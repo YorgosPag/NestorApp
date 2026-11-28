@@ -13,7 +13,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { userPerformer } from '@/lib/audit/audit-performer';
 import { FakeFirestore } from '@/test-utils/fake-firestore/fake-firestore';
-import { brandLogoFixture, normalize, normalizesTo, resetBrandLogoDoubles, shaOf, upload } from './brand-logo-doubles';
+import { brandLogoFixture, normalize, normalizesTo, resetBrandLogoDoubles, shaOf, stat, upload } from './brand-logo-doubles';
 import {
   createSelfContactFromWorkspace,
   linkSelfContact,
@@ -192,6 +192,22 @@ describe('Ε — «η εικόνα της επαφής γίνεται λογότ
     expect(brandLogoField()).toEqual(OLD_LOGO);
     expect(versions().size).toBe(0);
     expect(auditedFields()).toEqual([expect.objectContaining({ field: 'selfContact' })]);
+  });
+
+  it('Ε2β 🔴 (ζωντανό §4.5) η εικόνα = έκδοση του ιστορικού ⇒ επαναφορά ΤΗΣ ΙΔΙΑΣ στη συναλλαγή του δεσμού, κανένα διπλότυπο', async () => {
+    const KNOWN = brandLogoFixture(COMPANY, 'file_known', 'c');
+    versions().set('file_known', { companyId: COMPANY, brandLogo: KNOWN, source: 'adopted', createdAt: KNOWN.updatedAt, createdBy: null, createdByName: null });
+    normalizesTo(KNOWN.sha256);
+    stat.mockResolvedValue({ kind: 'found', generation: KNOWN.generation, size: 3 });
+    const outcome = await linkSelfContact(COMPANY, 'cont_a', 'use-contact-image', ADMIN);
+    expect(outcome).toMatchObject({ kind: 'linked', selfContact: { contactId: 'cont_a' } });
+    expect(upload).not.toHaveBeenCalled();
+    expect(brandLogoField()).toMatchObject({ fileId: 'file_known', generation: KNOWN.generation });
+    expect([...versions().keys()].sort()).toEqual(['file_known', 'file_old']);
+    expect(auditedFields()).toEqual([
+      expect.objectContaining({ field: 'brandLogo', oldValue: 'file_old', newValue: 'file_known' }),
+      expect.objectContaining({ field: 'selfContact', oldValue: null, newValue: 'cont_a' }),
+    ]);
   });
 
   it('Ε3 🔴 συναγωνισμός: άλλος συνδέει ανάμεσα στο stage και στο commit ⇒ already-linked ΚΑΙ λογότυπο ΑΝΕΠΑΦΟ', async () => {

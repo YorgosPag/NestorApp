@@ -13,7 +13,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { userPerformer } from '@/lib/audit/audit-performer';
 import { FakeFirestore } from '@/test-utils/fake-firestore/fake-firestore';
-import { brandLogoFixture, normalize, normalizesTo, resetBrandLogoDoubles, shaOf, upload } from './brand-logo-doubles';
+import { brandLogoFixture, normalize, normalizesTo, resetBrandLogoDoubles, shaOf, stat, upload } from './brand-logo-doubles';
 import { clearCompanyBrandLogo, setCompanyBrandLogo } from '../brand-logo-store.server';
 
 const fake = new FakeFirestore();
@@ -103,6 +103,57 @@ describe('Σ — ορισμός από ανέβασμα', () => {
     normalizesTo(shaOf('b'));
     expect(await setCompanyBrandLogo('comp_missing', BYTES, ADMIN)).toEqual({ kind: 'absent' });
     expect(upload).not.toHaveBeenCalled();
+  });
+});
+
+describe('Κ — ίδια bytes με έκδοση του ιστορικού: το ΙΔΙΟ asset, ποτέ διπλότυπο (ADR-951 §4.6)', () => {
+  const KNOWN = brandLogoFixture(COMPANY, 'file_known', 'c');
+  const knownVersion = { companyId: COMPANY, brandLogo: KNOWN, source: 'upload', createdAt: KNOWN.updatedAt, createdBy: 'u_first', createdByName: 'Πρώτος' };
+
+  beforeEach(() => {
+    versions().set('file_known', knownVersion);
+    normalizesTo(KNOWN.sha256);
+  });
+
+  it('Κ1 τα bytes υπάρχουν ⇒ γίνεται τρέχον το file_known: κανένα ανέβασμα, καμία νέα έκδοση, adopted το προηγούμενο, Ιστορικό', async () => {
+    stat.mockResolvedValue({ kind: 'found', generation: KNOWN.generation, size: 3 });
+    const outcome = await setCompanyBrandLogo(COMPANY, BYTES, ADMIN);
+    expect(outcome).toMatchObject({ kind: 'set', brandLogo: { fileId: 'file_known', generation: KNOWN.generation } });
+    expect(upload).not.toHaveBeenCalled();
+    expect(companyDoc()?.brandLogo).toMatchObject({ fileId: 'file_known', sha256: KNOWN.sha256 });
+    expect(companyDoc()?.logoURL).toContain('file_known.png');
+    expect([...versions().keys()].sort()).toEqual(['file_known', 'file_old']);
+    expect(versions().get('file_known')).toEqual(knownVersion);
+    expect(versions().get('file_old')).toMatchObject({ source: 'adopted' });
+    expect(recordChange).toHaveBeenCalledWith(expect.objectContaining({
+      changes: [expect.objectContaining({ field: 'brandLogo', oldValue: 'file_old', newValue: 'file_known' })],
+    }));
+  });
+
+  it.each([
+    ['άλλη γενιά (τα bytes αντικαταστάθηκαν)', { kind: 'found', generation: '999', size: 3 }],
+    ['το αντικείμενο λείπει', { kind: 'not-found' }],
+  ])('Κ2 %s ⇒ νέο asset, όπως πριν (ποτέ δείκτης σε κάτι που δεν ζωγραφίζεται)', async (_label, statResult) => {
+    stat.mockResolvedValueOnce(statResult);
+    const outcome = await setCompanyBrandLogo(COMPANY, BYTES, ADMIN);
+    expect(outcome).toMatchObject({ kind: 'set', brandLogo: { fileId: 'file_1' } });
+    expect(upload).toHaveBeenCalledTimes(1);
+  });
+
+  it('Κ3 έκδοση με άκυρο σχήμα ή ξένο id παραλείπεται ⇒ νέο asset', async () => {
+    versions().set('file_known', { ...knownVersion, brandLogo: { ...KNOWN, fileId: 'file_other' } });
+    stat.mockResolvedValue({ kind: 'found', generation: KNOWN.generation, size: 3 });
+    await setCompanyBrandLogo(COMPANY, BYTES, ADMIN);
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(companyDoc()?.brandLogo).toMatchObject({ fileId: 'file_1' });
+  });
+
+  it('Κ4 έκδοση άλλου χώρου (path εκτός χώρου) δεν επαναφέρεται ⇒ νέο asset', async () => {
+    const foreign = { ...KNOWN, storagePath: 'companies/comp_other/entities/company/comp_other/photos/file_known.png' };
+    versions().set('file_known', { ...knownVersion, brandLogo: foreign });
+    stat.mockResolvedValue({ kind: 'found', generation: KNOWN.generation, size: 3 });
+    await setCompanyBrandLogo(COMPANY, BYTES, ADMIN);
+    expect(upload).toHaveBeenCalledTimes(1);
   });
 });
 

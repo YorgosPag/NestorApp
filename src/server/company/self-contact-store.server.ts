@@ -48,6 +48,7 @@ import type {
 } from '@/types/company-self-contact';
 import {
   brandLogoAfter,
+  brandLogoChangeOf,
   prepareBrandLogoSwap,
   recordBrandLogoChange,
   stageBrandLogo,
@@ -136,7 +137,7 @@ async function stageContactImage(
   const staged = await stageBrandLogo(companyId, bytes, performer);
   if (staged.kind === 'refused') return { outcome: { kind: 'refused', refusal: 'contact-image-refused' } };
   if (staged.kind === 'absent') return { outcome: { kind: 'absent' } };
-  return { change: staged.kind === 'staged' ? { kind: 'new', brandLogo: staged.brandLogo, source: 'contact-image' } : null };
+  return { change: brandLogoChangeOf(staged, 'contact-image') };
 }
 
 interface LinkWrite {

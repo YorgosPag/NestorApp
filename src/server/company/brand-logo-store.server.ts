@@ -7,8 +7,10 @@ import 'server-only';
  * @related types/company-brand · server/company/brand-logo-normalize.server · server/company/brand-logo-versions.server
  *
  * **Δύο βήματα, ένας γραφέας** (ADR-951 §4.4):
- * 1. `stageBrandLogo` — κανονικοποίηση (bytes μας, όχι του χρήστη) → ίδιο sha256 με το τρέχον ⇒ `unchanged` → αλλιώς
- *    **νέο** αμετάβλητο αντικείμενο Storage (`uploadPublicFile`: claim πριν το ανέβασμα). **Κανένας** δείκτης.
+ * 1. `stageBrandLogo` — κανονικοποίηση (bytes μας, όχι του χρήστη) → ίδιο sha256 με το τρέχον ⇒ `unchanged` → ίδιο
+ *    sha256 με **έκδοση του ιστορικού** ⇒ `known` (ADR-951 §4.6: αποθήκευση κατά περιεχόμενο, μοντέλο Git — ίδια bytes =
+ *    ίδιο αντικείμενο, ποτέ διπλότυπο) → αλλιώς **νέο** αμετάβλητο αντικείμενο Storage (`uploadPublicFile`: claim πριν
+ *    το ανέβασμα). **Κανένας** δείκτης. `brandLogoChangeOf` το μεταφράζει σε αλλαγή (`new` · `restore` · καμία).
  * 2. `prepareBrandLogoSwap` + `writeBrandLogoSwap` — μέσα σε **οποιαδήποτε** συναλλαγή: ο δείκτης, το παράγωγο
  *    `logoURL` και οι εκδόσεις. Έτσι η σύνδεση της επαφής του χώρου γράφει λογότυπο **και** δεσμό σε ΜΙΑ συναλλαγή
  *    (όλα ή τίποτα), χωρίς δεύτερο γραφέα.
@@ -27,10 +29,12 @@ import { ENTITY_TYPES, FILE_CATEGORIES, FILE_DOMAINS } from '@/config/domain-con
 import { performerId, type AuditPerformer } from '@/lib/audit/audit-performer';
 import { nowISO } from '@/lib/date-local';
 import { FieldValue, getAdminFirestore } from '@/lib/firebaseAdmin';
+import { FILE_STORAGE_PLACEMENT_LEGACY } from '@/lib/files/file-storage-placement';
 import { statStorageObject } from '@/lib/storage/storage-object-stream';
+import { storagePathCustody } from '@/lib/storage/storage-path-custody';
 import { createModuleLogger } from '@/lib/telemetry';
 import type { BrandLogoRefusal } from '@/lib/company/brand-logo-policy';
-import { brandLogoOf } from '@/lib/company/brand-logo-ref';
+import { brandLogoOf, brandLogoVersionOf } from '@/lib/company/brand-logo-ref';
 import { fileStorageBucket, fileStoragePlacementOfBucket } from '@/server/files/file-record-bucket';
 import { auditActorOf, performerStamp, resolvePerformer, type ResolvedPerformer } from '@/server/lib/performer-stamp';
 import { generateFileId } from '@/services/enterprise-id.service';
@@ -45,6 +49,9 @@ const logger = createModuleLogger('BrandLogoStore');
 /** Τα bytes είναι αμετάβλητα (νέο όνομα σε κάθε ανέβασμα) ⇒ ο browser τα κρατά επ' αόριστον. */
 const BRAND_LOGO_CACHE_CONTROL = 'private, max-age=31536000, immutable';
 
+/** Πόσες εκδόσεις με ίδιο sha256 εξετάζονται (διπλότυπα πριν το §4.6 · εκδόσεις χωρίς bytes) — όριο, όχι σάρωση. */
+const KNOWN_VERSION_CANDIDATES = 5;
+
 type Tx = FirebaseFirestore.Transaction;
 
 export type StageBrandLogoOutcome =
@@ -52,6 +59,8 @@ export type StageBrandLogoOutcome =
   | { readonly kind: 'staged'; readonly brandLogo: CompanyBrandLogo }
   /** Ίδια bytes με το τρέχον — τίποτα να γραφτεί. */
   | { readonly kind: 'unchanged'; readonly brandLogo: CompanyBrandLogo }
+  /** Ίδια bytes με έκδοση του ιστορικού, που υπάρχει ακόμη — γίνεται τρέχον το ΙΔΙΟ asset (κανένα ανέβασμα). */
+  | { readonly kind: 'known'; readonly brandLogo: CompanyBrandLogo }
   | { readonly kind: 'refused'; readonly refusal: BrandLogoRefusal }
   | { readonly kind: 'absent' };
 
@@ -140,7 +149,52 @@ export async function stageBrandLogo(
   if (!current.exists) return { kind: 'absent' };
   const existing = brandLogoOf(current.data());
   if (existing !== null && existing.sha256 === normalized.logo.sha256) return { kind: 'unchanged', brandLogo: existing };
+  const known = await findBrandLogoVersionBySha256(companyId, normalized.logo.sha256);
+  if (known !== null) return { kind: 'known', brandLogo: { ...known, updatedAt: nowISO() } };
   return { kind: 'staged', brandLogo: await storeNewBrandLogo(companyId, normalized.logo, performerId(performer)) };
+}
+
+/** Τα bytes μιας έκδοσης υπάρχουν ακόμη, στη γενιά τους, μέσα στον χώρο; — ποτέ δείκτης σε κάτι που δεν ζωγραφίζεται. */
+export async function brandLogoBytesPresent(companyId: string, brandLogo: CompanyBrandLogo): Promise<boolean> {
+  const custody = storagePathCustody(brandLogo.storagePath);
+  if (custody.kind !== 'company' || custody.companyId !== companyId) return false;
+  const stat = await statStorageObject(brandLogo.storagePath, { bucket: fileStorageBucket(FILE_STORAGE_PLACEMENT_LEGACY) });
+  return stat.kind === 'found' && stat.generation === brandLogo.generation;
+}
+
+/**
+ * Η έκδοση του ιστορικού με αυτά τα bytes, αν τα bytes της υπάρχουν ακόμη (ADR-951 §4.6). Οι εκδόσεις δεν σβήνονται
+ * ποτέ ⇒ ανάγνωση έξω από τη συναλλαγή. Αποτυχία ερωτήματος ⇒ `null` με προειδοποίηση: το χειρότερο είναι ένα
+ * διπλότυπο στο ιστορικό, ποτέ αποτυχημένο ανέβασμα.
+ */
+async function findBrandLogoVersionBySha256(companyId: string, sha256: string): Promise<CompanyBrandLogo | null> {
+  try {
+    const snapshot = await companyRef(companyId).collection(SUBCOLLECTIONS.COMPANY_BRAND_LOGO_VERSIONS)
+      .where('companyId', '==', companyId).where('brandLogo.sha256', '==', sha256)
+      .limit(KNOWN_VERSION_CANDIDATES).get();
+    for (const doc of snapshot.docs) {
+      const version = brandLogoVersionOf(doc.data());
+      if (version === null || version.brandLogo.fileId !== doc.id) continue;
+      if (await brandLogoBytesPresent(companyId, version.brandLogo)) return version.brandLogo;
+    }
+    return null;
+  } catch (error) {
+    logger.warn('Brand logo version lookup failed', { companyId, error: error instanceof Error ? error.message : String(error) });
+    return null;
+  }
+}
+
+/**
+ * Το βήμα 1 ως αλλαγή: νέο asset ⇒ `new` (γεννά έκδοση `source`) · γνωστό από το ιστορικό ⇒ `restore` (καμία νέα
+ * έκδοση) · ίδιο με το τρέχον ⇒ `null` (τίποτα). Η ΜΙΑ μετάφραση για ανέβασμα και εικόνα επαφής.
+ */
+export function brandLogoChangeOf(
+  staged: Extract<StageBrandLogoOutcome, { readonly kind: 'staged' | 'known' | 'unchanged' }>,
+  source: Exclude<BrandLogoVersionSource, 'adopted'>,
+): BrandLogoChange | null {
+  if (staged.kind === 'staged') return { kind: 'new', brandLogo: staged.brandLogo, source };
+  if (staged.kind === 'known') return { kind: 'restore', brandLogo: staged.brandLogo };
+  return null;
 }
 
 /** **Βήμα 2α** (αναγνώσεις): το τρέχον λογότυπο του ήδη διαβασμένου χώρου, και αν έχει έκδοση. */
@@ -222,18 +276,22 @@ export async function applyBrandLogoChange(
   });
 }
 
-/** **Ορισμός λογοτύπου** από ανέβασμα. Ίδια bytes με το τρέχον ⇒ το τρέχον, χωρίς νέα εγγραφή. */
+/**
+ * **Ορισμός λογοτύπου** από ανέβασμα. Ίδια bytes με το τρέχον ⇒ το τρέχον, χωρίς νέα εγγραφή· ίδια με έκδοση του
+ * ιστορικού ⇒ εκείνη γίνεται τρέχον (ADR-951 §4.6), χωρίς νέο asset.
+ */
 export async function setCompanyBrandLogo(
   companyId: string, input: Buffer, performer: AuditPerformer,
 ): Promise<SetBrandLogoOutcome> {
   const staged = await stageBrandLogo(companyId, input, performer);
   if (staged.kind === 'refused' || staged.kind === 'absent') return staged;
-  if (staged.kind === 'unchanged') return { kind: 'set', brandLogo: staged.brandLogo };
+  const change = brandLogoChangeOf(staged, 'upload');
+  if (change === null) return { kind: 'set', brandLogo: staged.brandLogo };
   const actor = await resolvePerformer(performer);
-  const applied = await applyBrandLogoChange(companyId, { kind: 'new', brandLogo: staged.brandLogo, source: 'upload' }, actor);
+  const applied = await applyBrandLogoChange(companyId, change, actor, (previous) => previous?.fileId !== staged.brandLogo.fileId);
   if (applied === null) return { kind: 'absent' };
-  await recordBrandLogoChange(companyId, applied.previous, staged.brandLogo, actor);
-  logger.info('Brand logo set', { companyId, fileId: staged.brandLogo.fileId, contentType: staged.brandLogo.contentType });
+  if (applied.written) await recordBrandLogoChange(companyId, applied.previous, staged.brandLogo, actor);
+  logger.info('Brand logo set', { companyId, fileId: staged.brandLogo.fileId, change: change.kind, written: applied.written });
   return { kind: 'set', brandLogo: staged.brandLogo };
 }
 

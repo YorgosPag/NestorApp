@@ -17,14 +17,12 @@ import { SUBCOLLECTIONS } from '@/config/firestore-collections';
 import type { AuditPerformer } from '@/lib/audit/audit-performer';
 import { brandLogoOf, brandLogoVersionOf } from '@/lib/company/brand-logo-ref';
 import { nowISO } from '@/lib/date-local';
-import { FILE_STORAGE_PLACEMENT_LEGACY } from '@/lib/files/file-storage-placement';
-import { statStorageObject } from '@/lib/storage/storage-object-stream';
-import { storagePathCustody } from '@/lib/storage/storage-path-custody';
 import { createModuleLogger } from '@/lib/telemetry';
-import { fileStorageBucket } from '@/server/files/file-record-bucket';
 import { resolvePerformer } from '@/server/lib/performer-stamp';
 import type { CompanyBrandLogo, CompanyBrandLogoVersion } from '@/types/company-brand';
-import { applyBrandLogoChange, brandLogoVersionRef, companyRef, recordBrandLogoChange } from './brand-logo-store.server';
+import {
+  applyBrandLogoChange, brandLogoBytesPresent, brandLogoVersionRef, companyRef, recordBrandLogoChange,
+} from './brand-logo-store.server';
 
 const logger = createModuleLogger('BrandLogoVersions');
 
@@ -61,14 +59,6 @@ export async function listBrandLogoVersions(companyId: string): Promise<BrandLog
   return { kind: 'present', currentFileId: brandLogoOf(company.data())?.fileId ?? null, versions };
 }
 
-/** Τα bytes της έκδοσης υπάρχουν ακόμη, στη γενιά τους, μέσα στον χώρο; */
-async function versionBytesPresent(companyId: string, brandLogo: CompanyBrandLogo): Promise<boolean> {
-  const custody = storagePathCustody(brandLogo.storagePath);
-  if (custody.kind !== 'company' || custody.companyId !== companyId) return false;
-  const stat = await statStorageObject(brandLogo.storagePath, { bucket: fileStorageBucket(FILE_STORAGE_PLACEMENT_LEGACY) });
-  return stat.kind === 'found' && stat.generation === brandLogo.generation;
-}
-
 /** **Επαναφορά** μιας έκδοσης ως τρέχον λογότυπο — το ίδιο asset, νέα ώρα ορισμού, γραμμή Ιστορικού. */
 export async function restoreBrandLogoVersion(
   companyId: string, fileId: string, performer: AuditPerformer,
@@ -76,7 +66,7 @@ export async function restoreBrandLogoVersion(
   const snapshot = await brandLogoVersionRef(companyId, fileId).get();
   const version = snapshot.exists ? brandLogoVersionOf(snapshot.data()) : null;
   if (version === null || version.brandLogo.fileId !== fileId) return { kind: 'not-found' };
-  if (!(await versionBytesPresent(companyId, version.brandLogo))) {
+  if (!(await brandLogoBytesPresent(companyId, version.brandLogo))) {
     logger.warn('Brand logo version bytes unavailable', { companyId, fileId });
     return { kind: 'unavailable' };
   }
