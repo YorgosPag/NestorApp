@@ -30,8 +30,9 @@ export type { MediaCardProps } from './MediaCard';
 export { VideoPlayer } from './VideoPlayer';
 export type { VideoPlayerProps } from './VideoPlayer';
 
-export { FloorplanGallery } from './FloorplanGallery';
-export type { FloorplanGalleryProps } from './FloorplanGallery';
+// ⛔ ADR-954 §2 — ΟΧΙ `FloorplanGallery` σε αυτό το barrel: εισάγει στατικά όλο τον θεατή DXF/BIM/3Δ (~2.500 αρχεία).
+//    Ο θεατής φορτώνει στη χρήση μέσω `LazyFloorplanGallery` (`floorplan-gallery-surfaces.tsx`)· οι τύποι του ζουν στο
+//    `floorplan-gallery-props.ts`. Ένα barrel που τον επανεξάγει ξαναφέρνει τον θεατή σε κάθε εισαγωγέα του barrel.
 
 // Hooks
 export { useMediaGallery } from './hooks/useMediaGallery';

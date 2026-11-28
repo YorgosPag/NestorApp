@@ -33,7 +33,6 @@ import type { useZoomPan } from '@/hooks/useZoomPan';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { dxfViewerLevelHref } from '@/lib/dxf-viewer/dxf-viewer-routes';
 import { useRouter } from '@/lib/workspace/navigation';
-import { cn } from '@/lib/utils';
 import { Bim3DToggleButton } from '@/components/shared/files/media/Bim3DToggleButton';
 import { FloorplanGalleryZoomControls } from '@/components/shared/files/media/FloorplanGalleryZoomControls';
 import { FloorplanInkPicker } from '@/components/shared/files/media/FloorplanInkPicker';
@@ -42,9 +41,8 @@ import { OpenInDxfViewerButton } from '@/components/shared/files/media/OpenInDxf
 import { useLocalMeasurements } from '@/components/shared/files/media/useLocalMeasurements';
 import type { DxfDrawingMode } from '@/components/shared/files/media/floorplan-gallery-config';
 import { getFileIcon } from '@/components/shared/files/media/floorplan-gallery-config';
+import { FLOORPLAN_TOOLBAR_COMPACT_BELOW_REM, floorplanToolbarFrameClass } from '@/components/shared/files/media/floorplan-toolbar-frame';
 
-/** Κάτω από αυτό το πλάτος **της γραμμής** (rem) τα εργαλεία γίνονται μία σειρά + «⋯». */
-export const FLOORPLAN_TOOLBAR_COMPACT_BELOW_REM = 40;
 
 export interface FloorplanToolbarDxf {
   readonly drawingMode: DxfDrawingMode;
@@ -86,10 +84,7 @@ export function FloorplanGalleryToolbar(props: FloorplanGalleryToolbarProps) {
     <header
       ref={ref}
       data-floorplan-toolbar={compact ? 'compact' : 'wide'}
-      className={cn(
-        'flex items-center justify-between gap-1 border-b bg-background/95 p-1 backdrop-blur supports-[backdrop-filter]:bg-background/60',
-        compact ? 'flex-nowrap' : 'flex-wrap gap-y-1 sm:p-2',
-      )}
+      className={floorplanToolbarFrameClass(compact)}
       aria-label={t('files-media:floorplan.actions')}
     >
       {compact ? <CompactToolbar {...props} /> : <WideToolbar {...props} />}

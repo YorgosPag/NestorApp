@@ -15,7 +15,7 @@ import { SidebarBadge } from "@/components/sidebar/sidebar-badge"
 import { MenuCountBadge } from "@/components/sidebar/menu-count-badge"
 import { TRANSITION_PRESETS } from '@/components/ui/effects'
 import { useTranslation } from '@/i18n/hooks/useTranslation'
-import { preloadOnHover, getPreloadableRouteFromHref } from '@/utils/preloadRoutes'
+import { intentPreloadHandlers } from '@/utils/preloadRoutes'
 import type { JobRevealView } from "@/hooks/useJobFilteredNavigation"
 import type { MenuEntry, MenuLink } from "@/types/sidebar"
 
@@ -58,10 +58,9 @@ export function useSidebarLinkBehavior() {
   return { t, onNavigate }
 }
 
-/** Προφόρτωση του κώδικα της διαδρομής στο hover — κενό όταν η διαδρομή δεν προφορτώνεται. */
+/** Προφόρτωση κώδικα + κειμένων της διαδρομής στην πρόθεση (hover/focus) — κενό όταν δεν προφορτώνεται (ADR-954 §6). */
 export function prefetchHandlersFor(href: string) {
-  const preloadableRoute = getPreloadableRouteFromHref(href)
-  return preloadableRoute ? preloadOnHover(preloadableRoute) : {}
+  return intentPreloadHandlers(href)
 }
 
 /** Η κίτρινη κουκκίδα προσοχής — μόνο οπτική (`aria-hidden`). */

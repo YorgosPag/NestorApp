@@ -12,26 +12,42 @@
  * ⚠️ Ελαφρύ επίτηδες: ζει στη στατική κλειστότητα του μητρώου — μόνο spinner και το `common` (ήδη στην εκκίνηση).
  */
 
-import React from 'react';
+import React, { useRef } from 'react';
 import { cn } from '@/lib/utils';
 import { Spinner } from '@/components/ui/spinner';
+import { useContainerClass } from '@/hooks/media/useContainerClass';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import type { FloorplanGalleryProps } from './floorplan-gallery-props';
+import {
+  FLOORPLAN_TOOLBAR_COMPACT_BELOW_REM,
+  FLOORPLAN_TOOLBAR_ROW_CLASS,
+  floorplanToolbarFrameClass,
+} from './floorplan-toolbar-frame';
 
 type FloorplanGalleryLayout = NonNullable<FloorplanGalleryProps['layout']>;
 
+/**
+ * ADR-954 §4 — η όψη κρατά **και** τη γραμμή εργαλείων: ίδιο πλαίσιο (`floorplanToolbarFrameClass`), ίδιο κατώφλι
+ * συμπαγούς μορφής, μία σειρά ύψους κουμπιού. Χωρίς αυτήν η σελίδα πηδούσε όσο το ύψος της γραμμής όταν έφτανε ο θεατής.
+ */
 function FloorplanGalleryPending({ layout }: { readonly layout: FloorplanGalleryLayout }): React.ReactElement {
   const { t } = useTranslation(['common']);
+  const toolbarRef = useRef<HTMLElement>(null);
+  const compact = useContainerClass(toolbarRef, FLOORPLAN_TOOLBAR_COMPACT_BELOW_REM, { zeroWidth: 'measuring' }) === 'narrow';
   return (
-    <section
-      aria-busy="true"
-      className={cn(
-        'flex flex-col items-center justify-center bg-muted/30',
-        layout === 'fill' ? 'h-full min-h-0' : 'min-h-[500px]',
-      )}
-    >
-      <Spinner size="large" aria-label={t('common:common.loading')} />
-    </section>
+    <article aria-busy="true" className={cn('flex flex-col', layout === 'fill' ? 'h-full min-h-0' : undefined)}>
+      <header ref={toolbarRef} aria-hidden="true" className={floorplanToolbarFrameClass(compact)}>
+        <span className={FLOORPLAN_TOOLBAR_ROW_CLASS} />
+      </header>
+      <section
+        className={cn(
+          'flex flex-1 flex-col items-center justify-center bg-muted/30',
+          layout === 'fill' ? 'min-h-0' : 'min-h-[500px]',
+        )}
+      >
+        <Spinner size="large" aria-label={t('common:common.loading')} />
+      </section>
+    </article>
   );
 }
 
