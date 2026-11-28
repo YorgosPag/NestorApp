@@ -155,6 +155,18 @@ export function computePhotoScore(count: number, type: unknown): number {
 }
 
 /**
+ * **Πόσες φωτογραφίες λείπουν ως το `optimal`** του είδους — `0` όταν το κατώφλι έχει πιαστεί.
+ *
+ * 🔑 Το **ίδιο** κατώφλι με το {@link computePhotoScore}: όταν αυτό επιστρέφει `0`, εκείνο
+ * επιστρέφει `1`. Η οθόνη που λέει «λείπουν 5 ακόμη» **ρωτά εδώ** και δεν αφαιρεί μόνη της —
+ * αλλιώς ο αριθμός και το ποσοστό θα μπορούσαν να διαφωνήσουν (ADR-842 §7.7.6).
+ */
+export function photosShortOfOptimal(count: number, type: unknown): number {
+  const have = Number.isFinite(count) && count > 0 ? Math.floor(count) : 0;
+  return Math.max(0, getMediaThresholdForType(type).photos.optimal - have);
+}
+
+/**
  * Compute floorplan score `0..1` given count + level count.
  *
  * - Single-level unit: `count >= 1` → `1`, else `0`.

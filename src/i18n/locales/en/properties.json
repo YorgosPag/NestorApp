@@ -1085,6 +1085,9 @@
         "photos": "Photos"
       }
     },
+    "suggestion": {
+      "photosRemaining": "{count, plural, one {Photos — # more to go} other {Photos — # more to go}}"
+    },
     "improveLink": "Improve your listing"
   },
   "warningNoBuildingUnits": {

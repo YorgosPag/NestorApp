@@ -36,6 +36,9 @@
         "windowFrames": "Κουφώματα"
       },
       "improveLink": "Βελτίωσε την αγγελία σου",
+      "suggestion": {
+        "photosRemaining": "{count, plural, one {Φωτογραφίες — λείπει # ακόμη} other {Φωτογραφίες — λείπουν # ακόμη}}"
+      },
       "title": "Πληρότητα καταχώρησης"
     }
   },

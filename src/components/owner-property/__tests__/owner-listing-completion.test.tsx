@@ -274,3 +274,44 @@ describe('Δ4 — 🔴 ούτε «λείπει» ό,τι δεν έχει είσ�
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+// ============================================================================
+// Δ5 — Η ΓΡΑΜΜΗ ΦΩΤΟΓΡΑΦΙΩΝ ΛΕΕΙ ΠΟΣΕΣ ΛΕΙΠΟΥΝ (ADR-842 §7.7.6)
+// ============================================================================
+
+describe('Δ5 — η γραμμή φωτογραφιών μετρά την απόσταση από το κατώφλι', () => {
+  const photos = (n: number): PublicListing['gallery'] =>
+    Array.from({ length: n }, (_, i) => ({ url: `p${i}`, width: 1, height: 1, altKey: 'k', sources: [] }));
+
+  const items = () => screen.getAllByRole('listitem').map((li) => li.textContent);
+
+  it('🔴 μερικές φωτογραφίες ⇒ «λείπουν N ακόμη», με το κατώφλι του ΕΙΔΟΥΣ (διαμέρισμα = 8)', () => {
+    renderMeter({ gallery: photos(3) });
+    expect(items()).toContain('Φωτογραφίες — λείπουν 5 ακόμη');
+  });
+
+  it('🔴 ενικός: μία πριν το κατώφλι ⇒ «λείπει 1 ακόμη», ποτέ «λείπουν 1»', () => {
+    renderMeter({ gallery: photos(7) });
+    expect(items()).toContain('Φωτογραφίες — λείπει 1 ακόμη');
+  });
+
+  it('άλλο είδος, άλλο κατώφλι: στούντιο (5) με 3 ⇒ λείπουν 2', () => {
+    renderMeter({ type: 'studio', gallery: photos(3) });
+    expect(items()).toContain('Φωτογραφίες — λείπουν 2 ακόμη');
+  });
+
+  it('καμία φωτογραφία ⇒ σκέτο «Φωτογραφίες» (δεν υπάρχει «ακόμη» πριν από την πρώτη)', () => {
+    renderMeter();
+    expect(items()).toContain('Φωτογραφίες');
+  });
+
+  it('στο κατώφλι ⇒ η γραμμή φεύγει, και κανένας αριθμός δεν μένει πίσω', () => {
+    const { container } = renderMeter({ gallery: photos(8) });
+    expect(container.textContent).not.toContain('Φωτογραφίες');
+  });
+
+  it('🔴 ο αριθμός δεν κολλά σε ΑΛΛΗ γραμμή', () => {
+    renderMeter({ gallery: photos(3) });
+    expect(items().filter((text) => /ακόμη/.test(text ?? ''))).toHaveLength(1);
+  });
+});

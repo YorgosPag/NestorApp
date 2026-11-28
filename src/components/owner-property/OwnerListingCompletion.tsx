@@ -35,7 +35,8 @@
  * δείκτη. Και ο τίτλος λέει **πόσα** μένουν συνολικά — *«strong information scent»*
  * κατά NN/g, ποτέ «Περισσότερα».
  *
- * ⚠️ **ΜΗΔΕΝ ΝΕΑ ΚΛΕΙΔΙΑ i18n, ΜΕΤΡΗΜΕΝΟ.** Όλα τα κείμενα ζουν ήδη στο
+ * ⚠️ **ΕΝΑ ΜΟΝΟ ΔΙΚΟ ΤΟΥ ΚΛΕΙΔΙ i18n** (`completion.suggestion.photosRemaining`, §7.7.6 —
+ * η γραμμή φωτογραφιών με αριθμό). Όλα τα υπόλοιπα κείμενα ζουν ήδη στο
  * `properties:completion.*` (τίτλος, οι τρεις βαθμίδες, και **και τα 17** ονόματα
  * πεδίων) από το ADR-287. Ένα δεύτερο σύνολο ετικετών για τα ίδια πεδία θα ήταν
  * δεύτερο μητρώο — και θα απέκλινε την πρώτη φορά που κάποιος μετονόμαζε ένα.
@@ -53,6 +54,7 @@ import {
   completionFieldLabelKey,
   type FieldKey,
 } from '@/constants/field-completion-weights';
+import { photosShortOfOptimal } from '@/constants/media-completion-thresholds';
 import type { PropertyTypeCanonical } from '@/constants/property-types';
 import { listingCompletionArgs } from '@/lib/listings/listing-completion-slice';
 import { offerImproveHref } from '@/lib/owner-property/owner-property-routes';
@@ -87,16 +89,38 @@ const SUGGESTIONS_AT_A_TIME = 3;
 function Suggestion({
   fieldKey,
   propertyType,
+  photosRemaining,
 }: {
   fieldKey: FieldKey;
   propertyType: PropertyTypeCanonical | null;
+  /**
+   * ADR-842 §7.7.6 — πόσες φωτογραφίες λείπουν ως το κατώφλι, **μόνο όταν ο άνθρωπος έχει
+   * ήδη ανεβάσει κάποιες**. `null` ⇒ σκέτο όνομα πεδίου (και πάντα για κάθε άλλο πεδίο).
+   */
+  photosRemaining: number | null;
 }): React.ReactElement {
   const { t } = useTranslation([NS]);
   return (
     <li className="text-sm text-foreground">
-      {t(`${NS}:${completionFieldLabelKey(fieldKey, propertyType)}`)}
+      {fieldKey === 'photos' && photosRemaining !== null
+        ? t(`${K}.suggestion.photosRemaining`, { count: photosRemaining })
+        : t(`${NS}:${completionFieldLabelKey(fieldKey, propertyType)}`)}
     </li>
   );
+}
+
+/**
+ * **Ο αριθμός της γραμμής φωτογραφιών** — ή `null` όταν δεν έχει νόημα να ειπωθεί.
+ *
+ * 🔑 **Μόνο στο ΜΕΡΙΚΟ.** Με μηδέν φωτογραφίες το «λείπουν 8 **ακόμη**» θα ήταν ψέμα
+ * διατύπωσης (δεν υπάρχει «ακόμη» πριν από την πρώτη)· ο αριθμός κερδίζει τη θέση του όταν
+ * ο άνθρωπος έχει ξεκινήσει και θέλει να ξέρει πόσο απέχει (goal-gradient). Την αφαίρεση
+ * την κάνει ο ιδιοκτήτης των κατωφλίων, όχι η οθόνη.
+ */
+function photosRemainingFor(photoCount: number, type: unknown): number | null {
+  if (photoCount <= 0) return null;
+  const remaining = photosShortOfOptimal(photoCount, type);
+  return remaining > 0 ? remaining : null;
 }
 
 /**
@@ -127,18 +151,22 @@ export function OwnerListingCompletion({
   const { t } = useTranslation([NS]);
   const colors = useSemanticColors();
 
-  const assessment = React.useMemo(
-    () =>
-      subject === null
-        ? null
-        : assessPropertyCompleteness({
-            ...listingCompletionArgs(subject.listing),
-            unanswerableFields: subject.unanswerableFields,
-          }),
-    [subject],
-  );
+  // 🔑 Οι ΙΔΙΕΣ είσοδοι για το ποσοστό και για τον αριθμό της γραμμής φωτογραφιών — μία
+  //    μετάφραση της αγγελίας, ώστε τα δύο να μην μπορούν να διαφωνήσουν (ADR-842 §7.7.6).
+  const judged = React.useMemo(() => {
+    if (subject === null) return null;
+    const args = listingCompletionArgs(subject.listing);
+    return {
+      assessment: assessPropertyCompleteness({
+        ...args,
+        unanswerableFields: subject.unanswerableFields,
+      }),
+      photosRemaining: photosRemainingFor(args.mediaCounts.photos, args.formData.type),
+    };
+  }, [subject]);
 
-  if (assessment === null) return null;
+  if (judged === null) return null;
+  const { assessment, photosRemaining } = judged;
 
   // ⛔ Η μηχανή κρύβει τον δείκτη μόνο για `draft` — και μια **δημοσιευμένη** αγγελία
   //    δεν είναι πρόχειρο εξ ορισμού (δες `property-completion-stance.ts`). Η γραμμή
@@ -200,6 +228,7 @@ export function OwnerListingCompletion({
                   key={fieldKey}
                   fieldKey={fieldKey}
                   propertyType={assessment.propertyType}
+                  photosRemaining={photosRemaining}
                 />
               ))}
             </ul>

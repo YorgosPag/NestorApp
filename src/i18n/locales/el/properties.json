@@ -1085,6 +1085,9 @@
         "photos": "Φωτογραφίες"
       }
     },
+    "suggestion": {
+      "photosRemaining": "{count, plural, one {Φωτογραφίες — λείπει # ακόμη} other {Φωτογραφίες — λείπουν # ακόμη}}"
+    },
     "improveLink": "Βελτίωσε την αγγελία σου"
   },
   "warningNoBuildingUnits": {
