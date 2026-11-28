@@ -13,6 +13,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { userPerformer } from '@/lib/audit/audit-performer';
 import { FakeFirestore } from '@/test-utils/fake-firestore/fake-firestore';
+import { brandLogoFixture, normalize, normalizesTo, resetBrandLogoDoubles, shaOf, upload } from './brand-logo-doubles';
 import {
   createSelfContactFromWorkspace,
   linkSelfContact,
@@ -43,8 +44,13 @@ jest.mock('@/services/contact/account-contact-resolver', () => ({
   recordAccountContactBirth: (...a: unknown[]) => recordBirth(...(a as [])),
 }));
 
-const setBrandLogo = jest.fn();
-jest.mock('../brand-logo-store.server', () => ({ setCompanyBrandLogo: (...a: unknown[]) => setBrandLogo(...a) }));
+// Ο γραφέας λογοτύπου τρέχει ΑΛΗΘΙΝΟΣ (δείκτης + εκδόσεις στο ψεύτικο Firestore) — μόνο sharp/GCS είναι διπλά.
+jest.mock('../brand-logo-normalize.server', () => jest.requireActual('./brand-logo-doubles').normalizeModule);
+jest.mock('@/services/storage-admin/public-upload.service', () => jest.requireActual('./brand-logo-doubles').uploadModule);
+jest.mock('@/lib/storage/storage-object-stream', () => jest.requireActual('./brand-logo-doubles').statModule);
+jest.mock('@/server/files/file-record-bucket', () => jest.requireActual('./brand-logo-doubles').bucketModule);
+jest.mock('@/services/enterprise-id.service', () => jest.requireActual('./brand-logo-doubles').idModule);
+jest.mock('@/services/upload/utils/storage-path', () => jest.requireActual('./brand-logo-doubles').storagePathModule);
 
 const readImageBytes = jest.fn();
 jest.mock('../contact-image-bytes.server', () => ({ readContactImageBytes: (...a: unknown[]) => readImageBytes(...a) }));
@@ -78,6 +84,7 @@ beforeEach(() => {
   fake.seed(COLLECTIONS.COMPANIES, COMPANY, { name: 'A' });
   seedContact('cont_a');
   jest.clearAllMocks();
+  resetBrandLogoDoubles();
   readTax.mockResolvedValue(PROFILE_TAX);
   readChannels.mockResolvedValue(PROFILE_CHANNELS);
 });
@@ -145,56 +152,99 @@ describe('Λ — σύνδεση υπάρχουσας επαφής', () => {
   });
 });
 
-describe('Ε — «η εικόνα της επαφής γίνεται λογότυπο»: όλα ή τίποτα', () => {
-  it('Ε1 επιτυχία: τα bytes περνούν από τον ΕΝΑ γραφέα λογοτύπου, και μετά γίνεται ο δεσμός', async () => {
-    seedContact('cont_a', { logoURL: IMAGE_URL });
-    readImageBytes.mockResolvedValue(IMAGE_BYTES);
-    setBrandLogo.mockResolvedValue({ kind: 'set', brandLogo: {} });
-    const outcome = await linkSelfContact(COMPANY, 'cont_a', 'use-contact-image', ADMIN);
-    expect(readImageBytes).toHaveBeenCalledWith(IMAGE_URL, COMPANY);
-    expect(setBrandLogo).toHaveBeenCalledWith(COMPANY, IMAGE_BYTES, ADMIN);
-    expect(outcome).toMatchObject({ kind: 'linked', selfContact: { contactId: 'cont_a' } });
+describe('Ε — «η εικόνα της επαφής γίνεται λογότυπο»: λογότυπο ΚΑΙ δεσμός σε ΜΙΑ συναλλαγή (ADR-951 §4.4)', () => {
+  const OLD_LOGO = brandLogoFixture(COMPANY, 'file_old', 'a');
+  const versions = () => fake.pathBucket(`${COLLECTIONS.COMPANIES}/${COMPANY}/brand_logo_versions`);
+  const brandLogoField = () => companyDoc()?.brandLogo as Record<string, unknown> | null | undefined;
+  const auditedFields = () => recordChange.mock.calls.map((call) => {
+    const [entry] = call as unknown as [{ changes: { field: string; oldValue: unknown; newValue: unknown }[] }];
+    return entry.changes[0];
   });
 
-  it('Ε2 η επαφή δεν έχει εικόνα ⇒ contact-image-unavailable, ούτε λογότυπο ούτε δεσμός', async () => {
+  beforeEach(() => {
+    fake.seed(COLLECTIONS.COMPANIES, COMPANY, { name: 'A', brandLogo: OLD_LOGO });
+    seedContact('cont_a', { logoURL: IMAGE_URL });
+    readImageBytes.mockResolvedValue(IMAGE_BYTES);
+  });
+
+  it('Ε1 επιτυχία: νέο λογότυπο + δεσμός + εκδόσεις (η νέα ΚΑΙ η παλιά ως adopted) + δύο γραμμές Ιστορικού', async () => {
+    normalizesTo(shaOf('b'));
+    const outcome = await linkSelfContact(COMPANY, 'cont_a', 'use-contact-image', ADMIN);
+    expect(outcome).toMatchObject({ kind: 'linked', selfContact: { contactId: 'cont_a' } });
+    expect(readImageBytes).toHaveBeenCalledWith(IMAGE_URL, COMPANY);
+    expect(normalize).toHaveBeenCalledWith(IMAGE_BYTES);
+    expect(brandLogoField()).toMatchObject({ fileId: 'file_1', sha256: shaOf('b') });
+    expect(companyDoc()?.logoURL).toContain('file_1.png');
+    expect(selfContactField()).toMatchObject({ contactId: 'cont_a' });
+    expect(versions().get('file_1')).toMatchObject({ source: 'contact-image', createdBy: 'u_admin', brandLogo: { fileId: 'file_1' } });
+    expect(versions().get('file_old')).toMatchObject({ source: 'adopted', createdBy: null, createdAt: OLD_LOGO.updatedAt });
+    expect(auditedFields()).toEqual([
+      expect.objectContaining({ field: 'brandLogo', oldValue: 'file_old', newValue: 'file_1' }),
+      expect.objectContaining({ field: 'selfContact', oldValue: null, newValue: 'cont_a' }),
+    ]);
+  });
+
+  it('Ε2 ίδια bytes με το τρέχον ⇒ κανένα ανέβασμα, καμία έκδοση, το λογότυπο ανέπαφο — ο δεσμός γίνεται', async () => {
+    normalizesTo(OLD_LOGO.sha256);
+    const outcome = await linkSelfContact(COMPANY, 'cont_a', 'use-contact-image', ADMIN);
+    expect(outcome).toMatchObject({ kind: 'linked' });
+    expect(upload).not.toHaveBeenCalled();
+    expect(brandLogoField()).toEqual(OLD_LOGO);
+    expect(versions().size).toBe(0);
+    expect(auditedFields()).toEqual([expect.objectContaining({ field: 'selfContact' })]);
+  });
+
+  it('Ε3 🔴 συναγωνισμός: άλλος συνδέει ανάμεσα στο stage και στο commit ⇒ already-linked ΚΑΙ λογότυπο ΑΝΕΠΑΦΟ', async () => {
+    normalizesTo(shaOf('b'));
+    const rival = { contactId: 'cont_b', linkedAt: '2026-11-28T00:00:00.000Z', linkedBy: 'u_other' };
+    fake.interfere = () => fake.write(COLLECTIONS.COMPANIES, COMPANY, { name: 'A', brandLogo: OLD_LOGO, selfContact: rival });
+    const outcome = await linkSelfContact(COMPANY, 'cont_a', 'use-contact-image', ADMIN);
+    expect(outcome).toEqual({ kind: 'refused', refusal: 'already-linked' });
+    expect(brandLogoField()).toEqual(OLD_LOGO);
+    expect(selfContactField()).toEqual(rival);
+    expect(versions().size).toBe(0);
+    expect(recordChange).not.toHaveBeenCalled();
+  });
+
+  it('Ε4 η επαφή δεν έχει εικόνα ⇒ contact-image-unavailable, ούτε λογότυπο ούτε δεσμός', async () => {
+    seedContact('cont_a');
     const outcome = await linkSelfContact(COMPANY, 'cont_a', 'use-contact-image', ADMIN);
     expect(outcome).toEqual({ kind: 'refused', refusal: 'contact-image-unavailable' });
     expect(readImageBytes).not.toHaveBeenCalled();
-    expect(setBrandLogo).not.toHaveBeenCalled();
+    expect(normalize).not.toHaveBeenCalled();
     expect(selfContactField()).toBeUndefined();
   });
 
-  it('Ε3 η εικόνα δεν διαβάστηκε (ξένος χώρος · ξένος κάδος · μέγεθος) ⇒ contact-image-unavailable, κανένας δεσμός', async () => {
-    seedContact('cont_a', { logoURL: IMAGE_URL });
+  it('Ε5 η εικόνα δεν διαβάστηκε (ξένος χώρος · ξένος κάδος · μέγεθος) ⇒ contact-image-unavailable, κανένας δεσμός', async () => {
     readImageBytes.mockResolvedValue(null);
     const outcome = await linkSelfContact(COMPANY, 'cont_a', 'use-contact-image', ADMIN);
     expect(outcome).toEqual({ kind: 'refused', refusal: 'contact-image-unavailable' });
-    expect(setBrandLogo).not.toHaveBeenCalled();
+    expect(normalize).not.toHaveBeenCalled();
     expect(selfContactField()).toBeUndefined();
   });
 
-  it('Ε4 η κανονικοποίηση αρνήθηκε την εικόνα ⇒ contact-image-refused, κανένας δεσμός', async () => {
-    seedContact('cont_a', { logoURL: IMAGE_URL });
-    readImageBytes.mockResolvedValue(IMAGE_BYTES);
-    setBrandLogo.mockResolvedValue({ kind: 'refused', refusal: 'format' });
+  it('Ε6 η κανονικοποίηση αρνήθηκε την εικόνα ⇒ contact-image-refused, κανένα ανέβασμα, κανένας δεσμός', async () => {
+    normalize.mockResolvedValue({ kind: 'refused', refusal: 'format' });
     const outcome = await linkSelfContact(COMPANY, 'cont_a', 'use-contact-image', ADMIN);
     expect(outcome).toEqual({ kind: 'refused', refusal: 'contact-image-refused' });
+    expect(upload).not.toHaveBeenCalled();
     expect(selfContactField()).toBeUndefined();
+    expect(brandLogoField()).toEqual(OLD_LOGO);
   });
 
-  it('Ε5 σύνδεση που θα αρνηθεί ΔΕΝ αγγίζει το λογότυπο (ο προέλεγχος προηγείται της εικόνας)', async () => {
+  it('Ε7 σύνδεση που θα αρνηθεί ΔΕΝ διαβάζει την εικόνα ούτε ανεβάζει (ο προέλεγχος προηγείται)', async () => {
     seedContact('cont_x', { companyId: OTHER_COMPANY, logoURL: IMAGE_URL });
     const outcome = await linkSelfContact(COMPANY, 'cont_x', 'use-contact-image', ADMIN);
     expect(outcome).toEqual({ kind: 'refused', refusal: 'contact-not-found' });
     expect(readImageBytes).not.toHaveBeenCalled();
-    expect(setBrandLogo).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
   });
 
-  it('Ε6 «μένει το τρέχον λογότυπο» δεν διαβάζει καν την εικόνα της επαφής', async () => {
-    seedContact('cont_a', { logoURL: IMAGE_URL });
+  it('Ε8 «μένει το τρέχον λογότυπο» δεν διαβάζει καν την εικόνα της επαφής', async () => {
     await linkSelfContact(COMPANY, 'cont_a', 'keep-workspace-logo', ADMIN);
     expect(readImageBytes).not.toHaveBeenCalled();
-    expect(setBrandLogo).not.toHaveBeenCalled();
+    expect(normalize).not.toHaveBeenCalled();
+    expect(brandLogoField()).toEqual(OLD_LOGO);
   });
 });
 

@@ -129,6 +129,24 @@
         "size": "The file exceeds {maxMb} MB.",
         "tooSmall": "The image is too small — at least {minPx} px on the long side is needed.",
         "undecodable": "The file cannot be read as an image."
+      },
+      "versions": {
+        "title": "Logo history",
+        "description": "Every logo you set stays here. Restoring shows exactly the same file again — nothing is re-uploaded.",
+        "empty": "No versions yet. The current logo enters the history as soon as it is replaced.",
+        "current": "Current",
+        "restore": "Restore",
+        "restoring": "Restoring…",
+        "by": "by {name}",
+        "alt": "Logo from {date}",
+        "source": {
+          "upload": "Upload",
+          "contactImage": "From the workspace contact",
+          "adopted": "Before the history"
+        },
+        "loadFailed": "The history could not be loaded.",
+        "restoreFailed": "The restore did not happen. Please try again.",
+        "unavailableBytes": "The file of this version is no longer available — it cannot be restored."
       }
     },
     "selfContact": {
@@ -144,6 +162,14 @@
       "imageQuestion": "This contact has its own image. Make it the workspace logo?",
       "keepWorkspaceLogo": "No, keep the current logo",
       "useContactImage": "Yes, make it the workspace logo",
+      "preview": {
+        "loading": "Loading preview…",
+        "current": "Current logo",
+        "contactImage": "Contact image",
+        "noCurrent": "No logo set",
+        "sameAppearance": "Looks the same as the current logo — replacing it will change nothing visible.",
+        "failed": "The preview could not be loaded. You can still choose."
+      },
       "createFromWorkspace": "Create a contact from the workspace details",
       "createAnother": "None of these — create a new contact",
       "unnamedContact": "Unnamed contact",

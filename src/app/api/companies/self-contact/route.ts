@@ -25,6 +25,7 @@ import type { AuthContext, PermissionCache } from '@/lib/auth';
 import { userPerformer, type AuditPerformer } from '@/lib/audit/audit-performer';
 import { withHeavyRateLimit, withSensitiveRateLimit, withStandardRateLimit } from '@/lib/middleware/with-rate-limit';
 import { readSelfContactState } from '@/server/company/self-contact-read.server';
+import { selfContactRefusalStatus } from '@/server/company/self-contact-refusal-status';
 import {
   createSelfContactFromWorkspace,
   linkSelfContact,
@@ -52,9 +53,6 @@ const LinkBodySchema = z.object({
 /** `POST` — κενό σώμα = χωρίς επιβεβαίωση (συμβατό με τον παλιό πελάτη που έστελνε `{}`). */
 const CreateBodySchema = z.object({ confirmDuplicateTaxId: z.boolean().optional() }).strict();
 
-/** Οι αρνήσεις κατάστασης (σύγκρουση) ≠ αρνήσεις εισόδου (μη επεξεργάσιμο). */
-const CONFLICT_REFUSALS: ReadonlySet<SelfContactRefusal> = new Set(['already-linked', 'contact-inactive']);
-
 /** Το ΙΔΙΟ ταβάνι με τις εγγραφές, ώστε η οθόνη να μη δείχνει ενέργεια που ο server θα αρνηθεί. */
 const canEdit = (ctx: AuthContext): boolean => ADMINISTRATIVE_ROLES.includes(ctx.globalRole);
 
@@ -81,8 +79,9 @@ async function respond(ctx: AuthContext, outcome: SelfContactWriteOutcome) {
     );
   }
   if (outcome.kind === 'refused') {
-    const status = CONFLICT_REFUSALS.has(outcome.refusal) ? 409 : 422;
-    return NextResponse.json<SelfContactError>({ error: 'REFUSED', refusal: outcome.refusal }, { status });
+    return NextResponse.json<SelfContactError>(
+      { error: 'REFUSED', refusal: outcome.refusal }, { status: selfContactRefusalStatus(outcome.refusal) },
+    );
   }
   return viewResponse(ctx);
 }

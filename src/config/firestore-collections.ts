@@ -1577,6 +1577,10 @@ export const SUBCOLLECTIONS = {
   // 📜 ADR-928 §5.6 — αμετάβλητες αναθεωρήσεις συμφωνητικού, κάτω από `subcontract_agreements/{sca}`. IDs via scrv_*.
   // ⚠️ Όνομα ΜΟΝΑΔΙΚΟ, όχι `'revisions'` (το έχει ήδη το `LANDING_HERO_REVISIONS`) — ίδιο μάθημα με τις εκδόσεις ρήτρας.
   SUBCONTRACT_AGREEMENT_REVISIONS: process.env.NEXT_PUBLIC_SUBCONTRACT_AGREEMENT_REVISIONS_SUBCOL || 'subcontract_agreement_revisions',
+
+  // 🖼️ ADR-951 §4.4 — αμετάβλητες εκδόσεις λογοτύπου, κάτω από `companies/{companyId}`. Κλειδί = `fileId` του asset.
+  // Ο ΕΝΑΣ γραφέας: `server/company/brand-logo-store.server.ts`. ⚠️ Όνομα ΜΟΝΑΔΙΚΟ (μάθημα `WORKSPACE_MEMBERS`).
+  COMPANY_BRAND_LOGO_VERSIONS: process.env.NEXT_PUBLIC_COMPANY_BRAND_LOGO_VERSIONS_SUBCOL || 'brand_logo_versions',
 } as const;
 
 // ============================================================================
@@ -1707,6 +1711,7 @@ export const SUBCOLLECTION_PARENTS: Readonly<Record<string, string | readonly st
   COMPANY_PROPERTIES: 'COMPANIES',
   WORKSPACE_MEMBERS: 'COMPANIES',
   COMPANY_AUDIT_LOGS: 'COMPANIES',
+  COMPANY_BRAND_LOGO_VERSIONS: 'COMPANIES',
 
   // Ownership table subcollections → OWNERSHIP_TABLES
   OWNERSHIP_REVISIONS: 'OWNERSHIP_TABLES',

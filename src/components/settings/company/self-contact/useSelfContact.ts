@@ -19,13 +19,13 @@ import { ApiClientError } from '@/lib/api/api-client-types';
 import type {
   CreateSelfContactRequest,
   SelfContactLogoChoice,
-  SelfContactRefusal,
   SelfContactResponse,
   SelfContactTaxIdHolder,
 } from '@/types/company-self-contact';
+import { plainRefusalOf, type PlainSelfContactRefusal } from './self-contact-refusals';
 
 export type SelfContactProblem =
-  | { readonly kind: 'refused'; readonly refusal: Exclude<SelfContactRefusal, 'tax-id-taken'> }
+  | { readonly kind: 'refused'; readonly refusal: PlainSelfContactRefusal }
   /** Η δημιουργία αρνήθηκε: άλλες επαφές έχουν ήδη το ΑΦΜ — η οθόνη τις δείχνει και ζητά ρητή επιβεβαίωση. */
   | { readonly kind: 'tax-id-taken'; readonly holders: readonly SelfContactTaxIdHolder[] }
   | { readonly kind: 'load-failed' | 'save-failed' };
@@ -41,15 +41,6 @@ interface SelfContactState {
 
 const INITIAL: SelfContactState = { loading: true, view: null, pending: null, problem: null };
 
-type PlainRefusal = Exclude<SelfContactRefusal, 'tax-id-taken'>;
-
-const REFUSALS: ReadonlySet<unknown> = new Set<PlainRefusal>([
-  'contact-not-found', 'not-a-company', 'contact-inactive', 'already-linked',
-  'contact-image-unavailable', 'contact-image-refused', 'profile-nameless',
-]);
-
-const isPlainRefusal = (value: unknown): value is PlainRefusal => REFUSALS.has(value);
-
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null;
 
 /** Ο server είναι αξιόπιστος, αλλά η απάντηση είναι δίκτυο: κάθε κάτοχος ελέγχεται πριν φτάσει στην οθόνη. */
@@ -64,7 +55,8 @@ function problemOf(error: unknown): SelfContactProblem {
     if (body.refusal === 'tax-id-taken' && Array.isArray(body.holders)) {
       return { kind: 'tax-id-taken', holders: body.holders.filter(isTaxIdHolder) };
     }
-    if (isPlainRefusal(body.refusal)) return { kind: 'refused', refusal: body.refusal };
+    const refusal = plainRefusalOf(body);
+    if (refusal !== null) return { kind: 'refused', refusal };
   }
   return { kind: 'save-failed' };
 }

@@ -6,7 +6,14 @@
  *    δεν ζωγραφίζει ποτέ bytes που δεν μπορεί να αποδείξει (γενιά + sha256).
  */
 
-import type { BrandLogoContentType, BrandLogoRef, CompanyBrandLogo } from '@/types/company-brand';
+import {
+  BRAND_LOGO_VERSION_SOURCES,
+  type BrandLogoContentType,
+  type BrandLogoRef,
+  type BrandLogoVersionSource,
+  type CompanyBrandLogo,
+  type CompanyBrandLogoVersion,
+} from '@/types/company-brand';
 
 const SHA256_HEX = /^[0-9a-f]{64}$/;
 
@@ -44,4 +51,26 @@ export function brandLogoOf(companyData: unknown): CompanyBrandLogo | null {
   const { fileId, sizeBytes, updatedAt } = raw;
   if (!isNonEmpty(fileId) || !isPositiveInt(sizeBytes) || !isNonEmpty(updatedAt)) return null;
   return { ...ref, fileId, sizeBytes, updatedAt };
+}
+
+const VERSION_SOURCES: ReadonlySet<unknown> = new Set<BrandLogoVersionSource>(BRAND_LOGO_VERSION_SOURCES);
+
+const isVersionSource = (value: unknown): value is BrandLogoVersionSource => VERSION_SOURCES.has(value);
+
+const nullableString = (value: unknown): string | null | undefined =>
+  value === null ? null : typeof value === 'string' && value.length > 0 ? value : undefined;
+
+/**
+ * Μία έκδοση από τα δεδομένα του `companies/{id}/brand_logo_versions/{fileId}` (ADR-951 §4.4), ή `null`. Το λογότυπο
+ * ελέγχεται με τον ΙΔΙΟ αναγνώστη με το τρέχον — μια έκδοση που δεν αποδεικνύει τα bytes της δεν επαναφέρεται ποτέ.
+ */
+export function brandLogoVersionOf(versionData: unknown): CompanyBrandLogoVersion | null {
+  if (!isRecord(versionData)) return null;
+  const brandLogo = brandLogoOf(versionData);
+  const { source, createdAt } = versionData;
+  const createdBy = nullableString(versionData.createdBy);
+  const createdByName = nullableString(versionData.createdByName);
+  if (brandLogo === null || !isVersionSource(source) || !isNonEmpty(createdAt)) return null;
+  if (createdBy === undefined || createdByName === undefined) return null;
+  return { brandLogo, source, createdAt, createdBy, createdByName };
 }

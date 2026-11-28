@@ -566,6 +566,7 @@ src/subapps/accounting/
 | 2026-11-13 | **§16 (γ) — Η επίσκεψη ζει όσο ζει ο άνθρωπος (ADR-315 Α19).** Ζωντανό εύρημα: η σελίδα πέθαινε στο 16′ (`visit-expired`). Αδράνεια 15′ ανανεώσιμη σε κάθε θετική κρίση συνδέσμου + απόλυτη 8 ώρες· ένας σκελετός διαδρομών (`_shared/invoice-visit-route.ts`, αντί για τέσσερα αντίγραφα του ελέγχου κουπονιού)· αθόρυβη νέα επίσκεψη στη σελίδα (ADR-ACC-030 §5.6). |
 | 2026-11-24 | **§17.3 Φ1β — Λογότυπο του χώρου στο PDF τιμολογίου.** `InvoiceIssuer.logo` (αναφορά `BrandLogoRef`) γραμμένο μόνο από τον server με τον ΕΝΑ συνθέτη `liveInvoiceIssuer` (λογαριασμοί + λογότυπο)· `invoice-payment-snapshot.ts` → `invoice-issuer-snapshot.ts` (ζωντανό στο πρόχειρο, παγωμένο από τη διαβίβαση)· bytes με καρφωμένη γενιά + sha256 και φράχτη χώρου (server) / proxy + sha256 (browser)· aspect-fit 45×25 mm, κλικ λογοτύπου + υποσέλιδο → website (`normalisePublicWebsite`). Καταργήθηκε το `loadInvoiceLogo`· εκδομένα χωρίς `issuer.logo` ⇒ χωρίς λογότυπο. Εύρημα: δεν υπάρχει ακόμη γραφέας διαβίβασης | Giorgio + Claude Code |
 | 2026-11-24 | **§17.4 — Σελίδα «Ρυθμίσεις Εταιρείας»: καρτέλα στη διεύθυνση.** Μία δήλωση `company-settings-urls.ts` (διαδρομή · καρτέλες · builder)· `useActiveUrlTab` (προεπιλογή «Στοιχεία», `heal`)· τίτλος = η σελίδα· οργανόγραμμα μόνο για `org`/`routing`, χωρίς επεξεργαστή όταν αποτύχει η ανάγνωση· ο σύνδεσμος λογοτύπου ανοίγει τα «Στοιχεία». Εύρημα: η κάρτα βιτρίνας στέλνει εδώ για στοιχεία που ζουν στο προφίλ `accounting_settings` (→ Β) | Giorgio + Claude Code |
+| 2026-11-28 | **§17.5 — Γραφέας σε δύο βήματα · ιστορικό εκδόσεων · επαναφορά** (ADR-951 §4.4). `stageBrandLogo` + `prepareBrandLogoSwap`/`writeBrandLogoSwap` μέσα σε ξένη συναλλαγή· εκδόσεις `brand_logo_versions/{fileId}` με αυτοΐαση `adopted`· επαναφορά του ΙΔΙΟΥ asset (`GET/POST …/brand-logo/versions`)· αποτυχία Ιστορικού δεν ρίχνει πια την πράξη (ADR-195) | Giorgio + Claude Code |
 
 ---
 
@@ -820,6 +821,25 @@ src/subapps/accounting/
 Εταιρείας όποιον δεν έχει «στοιχεία εταιρείας». Όμως η κάρτα τα διαβάζει (`readCompanyContactDeclaration`) από το
 προφίλ `accounting_settings/{companyId}` (SSoT νομικής ταυτότητας, ADR-439) και το ΓΕΜΗ — όχι από αυτή τη σελίδα, όπου
 δεν υπάρχει διεύθυνση ούτε κανάλια. Ο σύνδεσμος υπήρχε ήδη πριν από αυτή την αλλαγή· να κριθεί μαζί με το Β.
+
+### 17.5 Ο γραφέας σε δύο βήματα · ιστορικό εκδόσεων · επαναφορά (2026-11-28, ADR-951 §4.4)
+
+Ο ΕΝΑΣ γραφέας (`brand-logo-store.server.ts`) σπάει σε **stage** (κανονικοποίηση + αμετάβλητο asset, κανένας
+δείκτης) και **swap μέσα σε οποιαδήποτε συναλλαγή** (`prepareBrandLogoSwap` αναγνώσεις → `writeBrandLogoSwap`
+εγγραφές, που επιστρέφει τα πεδία του χώρου για το **ένα** `update` του καλούντα). Έτσι η σύνδεση της επαφής του χώρου
+γράφει λογότυπο **και** δεσμό σε ΜΙΑ συναλλαγή (ADR-951 §4.4)· το `setCompanyBrandLogo`/`clearCompanyBrandLogo`
+είναι τα ίδια βήματα σε δική τους συναλλαγή (`applyBrandLogoChange`).
+
+| Στοιχείο | Αρχείο |
+|---|---|
+| Εκδόσεις | `companies/{id}/brand_logo_versions/{fileId}` (`SUBCOLLECTIONS.COMPANY_BRAND_LOGO_VERSIONS`): `brandLogo` · `source` (`upload` · `contact-image` · `adopted`) · `createdAt` · `createdBy(Name)`. Κλειδί = `fileId` ⇒ ιδεμποτία. Κανόνες: `read, write: false` (μόνο server) |
+| Αυτοΐαση | όποιο λογότυπο αντικαθίσταται ή αφαιρείται **χωρίς** έκδοση γράφεται `adopted` στην ίδια συναλλαγή — κανένα σενάριο μεταφοράς |
+| Λίστα · επαναφορά | `server/company/brand-logo-versions.server.ts` — η επαναφορά ξαναδείχνει το **ίδιο** asset (ίδια γενιά + sha256), αφού αποδειχθεί ότι τα bytes υπάρχουν στη γενιά τους και ανήκουν στον χώρο· «ήδη τρέχον» κρίνεται στη συναλλαγή |
+| API · UI | `GET/POST /api/companies/brand-logo/versions` · `brand/BrandLogoVersions.tsx` + `useBrandLogoVersions` (ξαναδιάβασμα μόνο όταν ο server επιβεβαιώσει ανέβασμα/αφαίρεση — `revision`) · `brand/BrandLogoPaper.tsx` = το ΕΝΑ «χαρτί» λογοτύπου |
+
+**Γιατί πέρα από τους μεγάλους.** Το Odoo αντικαθιστά επί τόπου (`image_1920`) — καμία επιστροφή· Google Workspace /
+Salesforce: «επαναφορά» = ξανανέβασμα του αρχείου. Εδώ η επαναφορά δεν ανεβάζει τίποτα και τα εκδομένα παραστατικά
+μένουν ανέπαφα ούτως ή άλλως (παγωμένη αναφορά).
 
 ---
 

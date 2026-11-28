@@ -7,7 +7,9 @@ import 'server-only';
  *
  * Τρεις πράξεις, όλες εδώ (CHECK της ADR-951: κανείς άλλος δεν γράφει το πεδίο):
  * - **σύνδεση** υπάρχουσας επαφής — προαιρετικά με «η εικόνα της επαφής γίνεται λογότυπο του χώρου», που περνά από
- *   τον ΕΝΑ γραφέα λογοτύπου (`setCompanyBrandLogo`: κανονικοποίηση, αμετάβλητο asset, Ιστορικό)·
+ *   τον ΕΝΑ γραφέα λογοτύπου σε δύο βήματα (ADR-951 §4.4): `stageBrandLogo` (κανονικοποίηση, αμετάβλητο asset) έξω
+ *   από τη συναλλαγή, και `prepareBrandLogoSwap`/`writeBrandLogoSwap` **μέσα** στη συναλλαγή του δεσμού ⇒ λογότυπο
+ *   **και** δεσμός ή τίποτα (πριν: δύο συναλλαγές — σε συναγωνισμό άλλαζε λογότυπο χωρίς δεσμό)·
  * - **δημιουργία** επαφής από τα στοιχεία του χώρου (μοτίβο Odoo `res.company.create` → partner) — επαφή **και**
  *   δεσμός στην **ίδια** συναλλαγή: ποτέ επαφή-ορφανή, ποτέ δεσμός σε επαφή που δεν γράφτηκε. Αν άλλη επαφή του
  *   χώρου έχει ήδη το ΑΦΜ του προφίλ (και αρχειοθετημένη — μοτίβο Odoo· στον κάδο όχι, ADR-944 §9.7), κρίνει ο
@@ -37,13 +39,21 @@ import { recordAccountContactBirth } from '@/services/contact/account-contact-re
 import { isInactiveContact } from '@/services/contact/platform-company-contact-resolver';
 import { generateContactId } from '@/services/enterprise-id-convenience';
 import { EntityAuditService } from '@/services/entity-audit.service';
+import type { CompanyBrandLogo } from '@/types/company-brand';
 import type {
   SelfContactLogoChoice,
   SelfContactRefusal,
   SelfContactTaxIdHolder,
   WorkspaceSelfContact,
 } from '@/types/company-self-contact';
-import { setCompanyBrandLogo } from './brand-logo-store.server';
+import {
+  brandLogoAfter,
+  prepareBrandLogoSwap,
+  recordBrandLogoChange,
+  stageBrandLogo,
+  writeBrandLogoSwap,
+  type BrandLogoChange,
+} from './brand-logo-store.server';
 import { readContactImageBytes } from './contact-image-bytes.server';
 
 const logger = createModuleLogger('SelfContactStore');
@@ -97,12 +107,15 @@ async function recordSelfContactChange(
   }
 }
 
-/** Προέλεγχος εκτός συναλλαγής — μόνο για να μη γραφτεί λογότυπο για σύνδεση που θα αρνηθεί. */
-type LinkPrecheck =
+/**
+ * Προέλεγχος εκτός συναλλαγής — για να μη γραφτεί asset λογοτύπου για σύνδεση που θα αρνηθεί, και για την
+ * προεπισκόπηση (`self-contact-logo-preview.server`): η ΙΔΙΑ κρίση, ώστε η οθόνη να μη δείχνει επιλογή που θα αρνηθεί.
+ */
+export type LinkPrecheck =
   | { readonly passed: true; readonly contact: Data }
   | { readonly passed: false; readonly outcome: SelfContactWriteOutcome };
 
-async function precheckLink(companyId: string, contactId: string): Promise<LinkPrecheck> {
+export async function precheckLink(companyId: string, contactId: string): Promise<LinkPrecheck> {
   const [company, contact] = await Promise.all([companyRef(companyId).get(), contactRef(contactId).get()]);
   if (!company.exists) return { passed: false, outcome: { kind: 'absent' } };
   const refusal = contactRefusalOf(companyId, contact.exists, contact.data()) ?? linkRefusalOf(company.data(), contactId);
@@ -110,34 +123,54 @@ async function precheckLink(companyId: string, contactId: string): Promise<LinkP
   return { passed: true, contact: contact.data() };
 }
 
-/** «Η εικόνα της επαφής γίνεται λογότυπο του χώρου» — μέσα από τον ΕΝΑ γραφέα λογοτύπου. */
-async function adoptContactImage(
+/**
+ * «Η εικόνα της επαφής γίνεται λογότυπο του χώρου» — **βήμα 1** του ΕΝΟΣ γραφέα λογοτύπου: το asset, όχι ο δείκτης.
+ * `change: null` ⇒ ίδια bytes με το τρέχον λογότυπο: τίποτα να αλλάξει (ιδεμποτία).
+ */
+async function stageContactImage(
   companyId: string, contact: Data, performer: AuditPerformer,
-): Promise<SelfContactWriteOutcome | null> {
+): Promise<{ readonly change: BrandLogoChange | null } | { readonly outcome: SelfContactWriteOutcome }> {
   const imageUrl = typeof contact?.logoURL === 'string' ? contact.logoURL.trim() : '';
   const bytes = imageUrl === '' ? null : await readContactImageBytes(imageUrl, companyId);
-  if (bytes === null) return { kind: 'refused', refusal: 'contact-image-unavailable' };
-  const outcome = await setCompanyBrandLogo(companyId, bytes, performer);
-  if (outcome.kind === 'refused') return { kind: 'refused', refusal: 'contact-image-refused' };
-  return outcome.kind === 'absent' ? { kind: 'absent' } : null;
+  if (bytes === null) return { outcome: { kind: 'refused', refusal: 'contact-image-unavailable' } };
+  const staged = await stageBrandLogo(companyId, bytes, performer);
+  if (staged.kind === 'refused') return { outcome: { kind: 'refused', refusal: 'contact-image-refused' } };
+  if (staged.kind === 'absent') return { outcome: { kind: 'absent' } };
+  return { change: staged.kind === 'staged' ? { kind: 'new', brandLogo: staged.brandLogo, source: 'contact-image' } : null };
 }
 
-/** Η εγγραφή του δεσμού σε συναλλαγή, με όλες τις κρίσεις ξανά. */
+interface LinkWrite {
+  readonly outcome: SelfContactWriteOutcome;
+  readonly previous: string | null;
+  readonly changed: boolean;
+  /** Το λογότυπο άλλαξε στην ίδια συναλλαγή — το προηγούμενο, για το Ιστορικό. */
+  readonly logo: { readonly previous: CompanyBrandLogo | null } | null;
+}
+
+const unchangedLink = (outcome: SelfContactWriteOutcome, previous: string | null = null): LinkWrite =>
+  ({ outcome, previous, changed: false, logo: null });
+
+/**
+ * Ο δεσμός — και το λογότυπο, αν ζητήθηκε — σε **μία** συναλλαγή, με όλες τις κρίσεις ξανά. Οι αναγνώσεις (χώρος ·
+ * επαφή · έκδοση του τρέχοντος λογοτύπου) προηγούνται κάθε εγγραφής· ο χώρος γράφεται με ΕΝΑ `update`.
+ */
 async function writeLink(
-  companyId: string, contactId: string, actor: ResolvedPerformer,
-): Promise<{ readonly outcome: SelfContactWriteOutcome; readonly previous: string | null; readonly changed: boolean }> {
-  return getAdminFirestore().runTransaction(async (tx) => {
+  companyId: string, contactId: string, actor: ResolvedPerformer, logoChange: BrandLogoChange | null,
+): Promise<LinkWrite> {
+  return getAdminFirestore().runTransaction(async (tx): Promise<LinkWrite> => {
     const [company, contact] = await Promise.all([tx.get(companyRef(companyId)), tx.get(contactRef(contactId))]);
-    if (!company.exists) return { outcome: { kind: 'absent' }, previous: null, changed: false };
+    if (!company.exists) return unchangedLink({ kind: 'absent' });
     const refusal = contactRefusalOf(companyId, contact.exists, contact.data()) ?? linkRefusalOf(company.data(), contactId);
-    if (refusal !== null) return { outcome: { kind: 'refused', refusal }, previous: null, changed: false };
+    if (refusal !== null) return unchangedLink({ kind: 'refused', refusal });
     const current = selfContactOf(company.data());
-    if (current !== null) return { outcome: { kind: 'linked', selfContact: current }, previous: current.contactId, changed: false };
+    if (current !== null) return unchangedLink({ kind: 'linked', selfContact: current }, current.contactId);
+    const swap = logoChange === null ? null : await prepareBrandLogoSwap(tx, companyId, company.data());
+    const logoFields = swap === null || logoChange === null ? {} : writeBrandLogoSwap(tx, swap, logoChange, actor);
     const selfContact: WorkspaceSelfContact = { contactId, linkedAt: nowISO(), linkedBy: actor.id };
     tx.update(companyRef(companyId), {
-      [SELF_CONTACT_FIELD]: selfContact, updatedAt: FieldValue.serverTimestamp(), ...performerStamp(actor),
+      ...logoFields, [SELF_CONTACT_FIELD]: selfContact, updatedAt: FieldValue.serverTimestamp(), ...performerStamp(actor),
     });
-    return { outcome: { kind: 'linked', selfContact }, previous: null, changed: true };
+    return { outcome: { kind: 'linked', selfContact }, previous: null, changed: true, logo: swap && { previous: swap.previous } };
   });
 }
 
@@ -147,15 +180,20 @@ export async function linkSelfContact(
 ): Promise<SelfContactWriteOutcome> {
   const precheck = await precheckLink(companyId, contactId);
   if (!precheck.passed) return precheck.outcome;
+  let logoChange: BrandLogoChange | null = null;
   if (logoChoice === 'use-contact-image') {
-    const adopted = await adoptContactImage(companyId, precheck.contact, performer);
-    if (adopted !== null) return adopted;
+    const staged = await stageContactImage(companyId, precheck.contact, performer);
+    if ('outcome' in staged) return staged.outcome;
+    logoChange = staged.change;
   }
   const actor = await resolvePerformer(performer);
-  const { outcome, previous, changed } = await writeLink(companyId, contactId, actor);
+  const { outcome, previous, changed, logo } = await writeLink(companyId, contactId, actor, logoChange);
+  if (logo !== null && logoChange !== null) {
+    await recordBrandLogoChange(companyId, logo.previous, brandLogoAfter(logoChange), actor);
+  }
   if (changed) {
     await recordSelfContactChange(companyId, previous, contactId, actor);
-    logger.info('Self contact linked', { companyId, contactId, logoChoice });
+    logger.info('Self contact linked', { companyId, contactId, logoChoice, logoChanged: logo !== null });
   }
   return outcome;
 }

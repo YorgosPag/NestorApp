@@ -29,9 +29,16 @@ interface CompanyBrandLogoState {
   readonly optimisticPreview: string | null;
   readonly pending: 'upload' | 'remove' | null;
   readonly problem: BrandLogoProblem | null;
+  /**
+   * Αυξάνει μόνο όταν ο **server επιβεβαιώσει** ανέβασμα ή αφαίρεση — το ιστορικό ξαναδιαβάζει τότε, ποτέ πάνω στην
+   * αισιόδοξη όψη (που αλλάζει πριν γραφτεί κάτι).
+   */
+  readonly revision: number;
 }
 
-const INITIAL: CompanyBrandLogoState = { loading: true, brandLogo: null, optimisticPreview: null, pending: null, problem: null };
+const INITIAL: CompanyBrandLogoState = {
+  loading: true, brandLogo: null, optimisticPreview: null, pending: null, problem: null, revision: 0,
+};
 
 /** Η κατονομασμένη άρνηση του server, ή «δεν αποθηκεύτηκε». */
 function problemOf(error: unknown): BrandLogoProblem {
@@ -76,7 +83,7 @@ export function useCompanyBrandLogo() {
     form.append(BRAND_LOGO_FORM_FIELD, file);
     try {
       const data = await apiClient.put<CompanyBrandLogoResponse>(API_ROUTES.COMPANY_BRAND_LOGO, form);
-      setState((s) => ({ ...s, pending: null, optimisticPreview: null, brandLogo: data.brandLogo }));
+      setState((s) => ({ ...s, pending: null, optimisticPreview: null, brandLogo: data.brandLogo, revision: s.revision + 1 }));
     } catch (error) {
       setState((s) => ({ ...s, pending: null, optimisticPreview: null, problem: problemOf(error) }));
     } finally {
@@ -90,11 +97,16 @@ export function useCompanyBrandLogo() {
     setState((s) => ({ ...s, pending: 'remove', problem: null, brandLogo: null }));
     try {
       await apiClient.delete<CompanyBrandLogoResponse>(API_ROUTES.COMPANY_BRAND_LOGO);
-      setState((s) => ({ ...s, pending: null }));
+      setState((s) => ({ ...s, pending: null, revision: s.revision + 1 }));
     } catch {
       setState((s) => ({ ...s, pending: null, brandLogo: previous, problem: { kind: 'save-failed' } }));
     }
   }, [state.pending, state.brandLogo]);
 
-  return { state, upload, remove };
+  /** Το τρέχον όπως το είπε ο server από άλλη πράξη (επαναφορά έκδοσης) — καμία ανάγνωση, καμία σύνθεση. */
+  const adopt = useCallback((brandLogo: CompanyBrandLogo | null) => {
+    setState((s) => ({ ...s, brandLogo, problem: null }));
+  }, []);
+
+  return { state, upload, remove, adopt };
 }

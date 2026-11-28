@@ -20,6 +20,8 @@ import {
   type BrandLogoRefusal,
 } from '@/lib/company/brand-logo-policy';
 import { fileDisplayUrl } from '@/lib/files/file-display-url';
+import { BrandLogoPaper } from './BrandLogoPaper';
+import { BrandLogoVersions } from './BrandLogoVersions';
 import { useCompanyBrandLogo, type BrandLogoProblem } from './useCompanyBrandLogo';
 
 const MAX_MB = BRAND_LOGO_MAX_INPUT_BYTES / (1024 * 1024);
@@ -38,7 +40,7 @@ function problemKey(problem: BrandLogoProblem): string {
 
 export function CompanyBrandLogoSection() {
   const { t } = useTranslation('org-structure');
-  const { state, upload, remove } = useCompanyBrandLogo();
+  const { state, upload, remove, adopt } = useCompanyBrandLogo();
   const inputRef = useRef<HTMLInputElement>(null);
   const titleId = useId();
   const hintId = useId();
@@ -64,12 +66,7 @@ export function CompanyBrandLogoSection() {
 
       <figure className="max-w-sm space-y-2">
         <figcaption className="text-xs text-muted-foreground">{t('orgStructure.brandLogo.previewLabel')}</figcaption>
-        {/* Χαρτί, όχι επιφάνεια θέματος: το PDF είναι πάντα λευκό — η προεπισκόπηση δείχνει ό,τι θα τυπωθεί. */}
-        <span className="flex aspect-[9/5] w-full items-center justify-start rounded-md border border-border bg-white p-3">
-          {shownUrl ? (
-            <img src={shownUrl} alt={t('orgStructure.brandLogo.alt')} className="max-h-full max-w-full object-contain" />
-          ) : null}
-        </span>
+        <BrandLogoPaper src={shownUrl} alt={t('orgStructure.brandLogo.alt')} />
         {shownUrl ? null : <p className="text-sm text-muted-foreground">{t('orgStructure.brandLogo.empty')}</p>}
       </figure>
 
@@ -106,6 +103,8 @@ export function CompanyBrandLogoSection() {
           {t(problemKey(state.problem), { maxMb: MAX_MB, minPx: BRAND_LOGO_MIN_EDGE_PX })}
         </p>
       ) : null}
+
+      <BrandLogoVersions revision={state.revision} onRestored={adopt} />
     </section>
   );
 }

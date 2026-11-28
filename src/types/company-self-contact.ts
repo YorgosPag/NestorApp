@@ -10,6 +10,7 @@
  * 🔑 Το σχήμα είναι γενικό σε «οντότητα ↔ επαφή» ώστε οι νομικές οντότητες του ADR-232 να το πάρουν χωρίς ξαναγράψιμο.
  */
 
+import type { CompanyBrandLogo } from '@/types/company-brand';
 import type { ContactType } from '@/types/contacts';
 
 /** Ο δεσμός όπως ζει στο `companies/{companyId}.selfContact`. */
@@ -102,6 +103,22 @@ export interface SelfContactTaxIdHolder {
    * κάτοχος καθόλου (ADR-944 §9.7), άρα δεν φτάνει ποτέ εδώ.
    */
   readonly archived: boolean;
+}
+
+/**
+ * Η απάντηση του `GET /api/companies/self-contact/logo-preview?contactId=` (ADR-951 §4.4): ό,τι χρειάζεται ο άνθρωπος
+ * για να απαντήσει «να γίνει η εικόνα της επαφής λογότυπο;» **βλέποντας** — όχι στα τυφλά.
+ */
+export interface SelfContactLogoPreview {
+  /** Η εικόνα της επαφής (ήδη ελεγμένη: ίδιος χώρος, αναγνώσιμη). */
+  readonly contactImageUrl: string;
+  /** Το τρέχον λογότυπο του χώρου, ή `null`. */
+  readonly currentLogo: CompanyBrandLogo | null;
+  /**
+   * Οι δύο φαίνονται ίδιες (`compareAppearance`, μετρημένα κατώφλια) — **ένδειξη**, όχι απόφαση: η αντικατάσταση θα
+   * έγραφε νέο αρχείο χωρίς ορατή αλλαγή. Χωρίς τρέχον λογότυπο ⇒ `false`.
+   */
+  readonly sameAppearance: boolean;
 }
 
 /** Το σώμα του `POST /api/companies/self-contact`. */

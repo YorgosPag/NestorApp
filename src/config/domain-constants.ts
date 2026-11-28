@@ -1432,9 +1432,13 @@ export const API_ROUTES = {
 
   // ── Λογότυπο του χώρου (ADR-ACC-018 §17) ─────────────────────────────
   COMPANY_BRAND_LOGO: '/api/companies/brand-logo',
+  /** Ιστορικό εκδόσεων + «Επαναφορά» (ADR-951 §4.4). */
+  COMPANY_BRAND_LOGO_VERSIONS: '/api/companies/brand-logo/versions',
 
   // ── Η επαφή του χώρου (ADR-951) ──────────────────────────────────────
   COMPANY_SELF_CONTACT: '/api/companies/self-contact',
+  /** Προεπισκόπηση «τρέχον λογότυπο ↔ εικόνα της επαφής» πριν τη σύνδεση (ADR-951 §4.4). */
+  COMPANY_SELF_CONTACT_LOGO_PREVIEW: '/api/companies/self-contact/logo-preview',
 
   // ── Επεξεργασία AI ανά εταιρεία (ADR-929 Δ15 #1) ─────────────────────
   AI_PROCESSING_SETTINGS: '/api/settings/ai-processing',

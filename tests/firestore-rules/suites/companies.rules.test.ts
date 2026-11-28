@@ -99,6 +99,46 @@ describe('companies.rules — projects/{P}/members: server-only (ADR-862 Φ0 Β1
 });
 
 /**
+ * ADR-951 §4.4 — `companies/{W}/brand_logo_versions/{fileId}` είναι ΜΟΝΟ διακομιστή.
+ *
+ * 🔴 Έκδοση από πελάτη = δείκτης σε μη κανονικοποιημένα bytes που η «Επαναφορά» θα έκανε λογότυπο παραστατικών.
+ * Ανάγνωση μόνο μέσω του route (έλεγχος σχήματος) — ούτε ο διαχειριστής του ΙΔΙΟΥ χώρου διαβάζει απευθείας.
+ */
+describe('companies.rules — brand_logo_versions: server-only (ADR-951 §4.4)', () => {
+  let env: RulesTestEnvironment;
+  const versionsPath = `companies/${SAME_TENANT_COMPANY_ID}/brand_logo_versions`;
+  const personas = ['super_admin', 'same_tenant_admin', 'same_tenant_user', 'cross_tenant_user'] as const;
+
+  beforeAll(async () => { env = await initEmulator(); });
+  afterAll(async () => { await teardownEmulator(env); });
+  beforeEach(async () => {
+    await withSeedContext(env, async (ctx) => {
+      await ctx.firestore().doc(`${versionsPath}/file_seed`).set({ companyId: SAME_TENANT_COMPANY_ID, source: 'upload' });
+    });
+  });
+  afterEach(async () => { await resetData(env); });
+
+  for (const persona of personas) {
+    it(`${persona} × get → deny`, async () => {
+      await expectDeny(getContext(env, persona).firestore().doc(`${versionsPath}/file_seed`).get());
+    });
+    it(`${persona} × list → deny`, async () => {
+      await expectDeny(getContext(env, persona).firestore().collection(versionsPath).get());
+    });
+    it(`${persona} × create → deny`, async () => {
+      const ctx = getContext(env, persona);
+      await expectDeny(ctx.firestore().doc(`${versionsPath}/file_forged`).set({ companyId: SAME_TENANT_COMPANY_ID, source: 'upload' }));
+    });
+    it(`${persona} × update → deny`, async () => {
+      await expectDeny(getContext(env, persona).firestore().doc(`${versionsPath}/file_seed`).update({ source: 'adopted' }));
+    });
+    it(`${persona} × delete → deny`, async () => {
+      await expectDeny(getContext(env, persona).firestore().doc(`${versionsPath}/file_seed`).delete());
+    });
+  }
+});
+
+/**
  * ADR-862 Φ1 — `companies/{W}/projects/{P}/engagements/{eng_…}`.
  *
  * 🔑 Ο εξωτερικός (εδώ: `cross_tenant_user` — δικηγόρος από ΑΛΛΟ γραφείο) διαβάζει ΜΟΝΟ τη ΔΙΚΗ του συμμετοχή·

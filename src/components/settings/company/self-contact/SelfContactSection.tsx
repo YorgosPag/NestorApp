@@ -22,22 +22,14 @@ import { Link } from '@/lib/workspace/navigation';
 import type {
   SelfContactCandidate,
   SelfContactLogoChoice,
-  SelfContactRefusal,
   SelfContactResponse,
   SelfContactSuggestion,
 } from '@/types/company-self-contact';
+import { LogoChoicePreview } from './LogoChoicePreview';
+import { SELF_CONTACT_REFUSAL_KEY } from './self-contact-refusals';
 import { TaxIdTakenPrompt } from './TaxIdTakenPrompt';
+import { useLogoChoicePreview } from './useLogoChoicePreview';
 import { useSelfContact, type SelfContactPending, type SelfContactProblem } from './useSelfContact';
-
-const REFUSAL_KEY: Readonly<Record<Exclude<SelfContactRefusal, 'tax-id-taken'>, string>> = {
-  'contact-not-found': 'orgStructure.selfContact.refusal.contactNotFound',
-  'not-a-company': 'orgStructure.selfContact.refusal.notACompany',
-  'contact-inactive': 'orgStructure.selfContact.refusal.contactInactive',
-  'already-linked': 'orgStructure.selfContact.refusal.alreadyLinked',
-  'contact-image-unavailable': 'orgStructure.selfContact.refusal.contactImageUnavailable',
-  'contact-image-refused': 'orgStructure.selfContact.refusal.contactImageRefused',
-  'profile-nameless': 'orgStructure.selfContact.refusal.profileNameless',
-};
 
 const SUGGESTION_KEY: Readonly<Record<SelfContactSuggestion['kind'], string>> = {
   suggested: 'orgStructure.selfContact.suggestion.suggested',
@@ -48,7 +40,7 @@ const SUGGESTION_KEY: Readonly<Record<SelfContactSuggestion['kind'], string>> = 
 
 /** Τα προβλήματα που λέγονται σε μία γραμμή — το `tax-id-taken` έχει δική του επιβεβαίωση. */
 function problemKey(problem: Exclude<SelfContactProblem, { readonly kind: 'tax-id-taken' }>): string {
-  if (problem.kind === 'refused') return REFUSAL_KEY[problem.refusal];
+  if (problem.kind === 'refused') return SELF_CONTACT_REFUSAL_KEY[problem.refusal];
   return problem.kind === 'load-failed' ? 'orgStructure.selfContact.loadFailed' : 'orgStructure.selfContact.saveFailed';
 }
 
@@ -60,10 +52,14 @@ interface CandidateProps {
   readonly onLink: (contactId: string, choice: SelfContactLogoChoice) => void;
 }
 
-/** Μία υποψήφια επαφή — με ερώτηση εικόνας όταν έχει δική της. */
+/**
+ * Μία υποψήφια επαφή — με ερώτηση εικόνας όταν έχει δική της. Η ερώτηση δείχνει **τι** ρωτά (τρέχον ↔ της επαφής,
+ * ADR-951 §4.4)· αν ο server ήδη ξέρει ότι η εικόνα θα απορριφθεί, το «Ναι» δεν προσφέρεται.
+ */
 function CandidateRow({ candidate, busy, canEdit, onLink }: CandidateProps) {
   const { t } = useTranslation('org-structure');
   const [asking, setAsking] = useState(false);
+  const preview = useLogoChoicePreview(candidate.contactId, asking);
   const link = (choice: SelfContactLogoChoice) => { setAsking(false); onLink(candidate.contactId, choice); };
   return (
     <li className="space-y-2 rounded-md border border-border p-3">
@@ -76,8 +72,14 @@ function CandidateRow({ candidate, busy, canEdit, onLink }: CandidateProps) {
       {!canEdit ? null : asking ? (
         <fieldset className="space-y-2">
           <legend className="text-sm text-muted-foreground">{t('orgStructure.selfContact.imageQuestion')}</legend>
+          <LogoChoicePreview state={preview} />
           <Button type="button" size="sm" disabled={busy} onClick={() => link('keep-workspace-logo')}>{t('orgStructure.selfContact.keepWorkspaceLogo')}</Button>{' '}
-          <Button type="button" size="sm" variant="outline" disabled={busy} onClick={() => link('use-contact-image')}>{t('orgStructure.selfContact.useContactImage')}</Button>
+          <Button
+            type="button" size="sm" variant="outline" disabled={busy || preview.kind === 'refused'}
+            onClick={() => link('use-contact-image')}
+          >
+            {t('orgStructure.selfContact.useContactImage')}
+          </Button>
         </fieldset>
       ) : (
         <Button
