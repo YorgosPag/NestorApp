@@ -95,10 +95,8 @@ function sentinel(field: string): string {
 /** Πεδία με κλειστό λεξιλόγιο: ο μάρτυρας είναι έγκυρη τιμή **διαφορετική** από την προεπιλογή. */
 const VOCABULARY_SAMPLES: Partial<Record<CompanyScalarField, string>> = {
   activityType: 'secondary',
-  // ADR-948 (`3bf9d7c8`) — κλειστό λεξιλόγιο `LEGAL_FORMS`: η ανάγνωση (`canonicalLegalForm`) δέχεται μόνο κωδικό της
-  // ρίζας ή παλιό ψευδώνυμο, άρα ο φρουρός `rt:legalForm` δεν είναι τιμή που μπορεί να ζήσει. Όχι το `ae`: δείγμα
-  // διαφορετικό από ό,τι θα μάντευε μια προεπιλογή.
-  legalForm: 'epe',
+  // ⚠️ ΟΧΙ `legalForm` εδώ (ADR-948 §8): ο φρουρός `rt:legalForm` είναι τιμή ΕΚΤΟΣ λεξιλογίου, και το ότι επιβιώνει
+  // τον κύκλο ΕΙΝΑΙ η απόδειξη μηδενικής απώλειας — η ανάγνωση θεραπεύει παλιά ψευδώνυμα, ποτέ δεν σβήνει το άγνωστο.
 };
 
 const SCALAR_ENTRIES = Object.entries(COMPANY_SCALAR_FIELDS) as ReadonlyArray<
@@ -143,6 +141,18 @@ describe('company scalar fields — form → document → form', () => {
   it('Δ.Ο.Υ. — the production loss — reaches the document', () => {
     const { stored: doc } = saveAndReload(companyForm({ taxOffice: 'ΦΑΕ Θεσσαλονίκης' }));
     expect(doc.taxOffice).toBe('ΦΑΕ Θεσσαλονίκης');
+  });
+
+  // ADR-948 §8 — η ανεκτική ανάγνωση του `legalForm`: θεραπεύει το γνωστό, ΔΕΝ σβήνει το άγνωστο.
+  it('νομική μορφή: παλιό ψευδώνυμο ⇒ κωδικός της ρίζας (αυτο-θεραπεία στην επόμενη αποθήκευση)', () => {
+    const { reloaded: healed } = saveAndReload(companyForm({ legalForm: 'ΑΕ' }));
+    expect(healed.legalForm).toBe('ae');
+  });
+
+  it('🔴 νομική μορφή: τιμή ΕΚΤΟΣ λεξιλογίου επιβιώνει ΔΥΟ κύκλους — ποτέ κενό που η αποθήκευση θα έσβηνε', () => {
+    const first = saveAndReload(companyForm({ legalForm: 'Συνεταιρισμός' }));
+    const second = saveAndReload(first.reloaded);
+    expect([first.reloaded.legalForm, second.stored.legalForm]).toEqual(['Συνεταιρισμός', 'Συνεταιρισμός']);
   });
 });
 

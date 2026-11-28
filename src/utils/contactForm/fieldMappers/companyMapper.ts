@@ -96,8 +96,9 @@ export function mapCompanyContactToFormData(contact: Contact): ContactFormData {
 
     ...scalars,
     // ADR-948 §8 — ανεκτική ανάγνωση: παλιό `AE`/`ΑΕ` ⇒ `ae`, ώστε το select να δείχνει την επιλογή και η επόμενη
-    // αποθήκευση να γράψει τον κωδικό της ρίζας (αυτο-θεραπεία). Άγνωστη τιμή ⇒ κενό, ποτέ μαντεψιά.
-    legalForm: canonicalLegalForm(scalars.legalForm) ?? '',
+    // αποθήκευση να γράψει τον κωδικό της ρίζας (αυτο-θεραπεία). Άγνωστη τιμή ⇒ ΜΕΝΕΙ ΩΣ ΕΧΕΙ, ποτέ μαντεψιά και ποτέ
+    // κενό: κενό εδώ = η επόμενη αποθήκευση τη σβήνει σιωπηλά (μηδενική απώλεια, ίδιο μοτίβο με `company-identity-guard`).
+    legalForm: canonicalLegalForm(scalars.legalForm) ?? scalars.legalForm,
     activityType: toLegacyKadActivityType(scalars.activityType),
     companyVatNumber: getSafeFieldValue(companyContact, 'vatNumber') ||
       getSafeFieldValue(companyContact, 'companyVatNumber'),
