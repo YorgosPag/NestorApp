@@ -1,8 +1,8 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AccountRoutes } from '@/components/account/account-routes';
 
 export default function NotificationsPage() {
-  const Notifications = LazyRoutes.AccountNotifications;
+  const Notifications = AccountRoutes.AccountNotifications;
   return <Notifications />;
 }

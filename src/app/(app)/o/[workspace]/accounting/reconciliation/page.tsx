@@ -1,8 +1,8 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AccountingRoutes } from '@/subapps/accounting/accounting-routes';
 
 export default function ReconciliationPage() {
-  const AccountingReconciliation = LazyRoutes.AccountingReconciliation;
+  const AccountingReconciliation = AccountingRoutes.AccountingReconciliation;
   return <AccountingReconciliation />;
 }

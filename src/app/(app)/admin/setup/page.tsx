@@ -1,8 +1,8 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AdminRoutes } from '@/components/admin/admin-routes';
 
 export default function AdminSetupPage() {
-  const Setup = LazyRoutes.AdminSetup;
+  const Setup = AdminRoutes.AdminSetup;
   return <Setup />;
 }

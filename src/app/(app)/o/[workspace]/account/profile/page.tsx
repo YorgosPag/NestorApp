@@ -1,8 +1,8 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AccountRoutes } from '@/components/account/account-routes';
 
 export default function ProfilePage() {
-  const Profile = LazyRoutes.AccountProfile;
+  const Profile = AccountRoutes.AccountProfile;
   return <Profile />;
 }

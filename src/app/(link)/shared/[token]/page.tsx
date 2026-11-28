@@ -1,7 +1,7 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { SharedLinkRoutes } from '@/components/shared/pages/shared-link-routes';
 
 export default function SharedFilePage() {
-  return <LazyRoutes.SharedFile />;
+  return <SharedLinkRoutes.SharedFile />;
 }

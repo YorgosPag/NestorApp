@@ -1,8 +1,8 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AccountingRoutes } from '@/subapps/accounting/accounting-routes';
 
 export default function NewInvoicePage() {
-  const AccountingNewInvoice = LazyRoutes.AccountingNewInvoice;
+  const AccountingNewInvoice = AccountingRoutes.AccountingNewInvoice;
   return <AccountingNewInvoice />;
 }

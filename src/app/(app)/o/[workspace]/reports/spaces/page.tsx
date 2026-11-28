@@ -6,9 +6,9 @@
  * @lazy ADR-294 Batch 2 — Thin wrapper, content loaded via dynamic import
  */
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { ReportRoutes } from '@/components/reports/report-routes';
 
-const ReportsSpaces = LazyRoutes.ReportsSpaces;
+const ReportsSpaces = ReportRoutes.ReportsSpaces;
 
 export default function SpacesReportsPage() {
   return <ReportsSpaces />;

@@ -1,8 +1,8 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AccountingRoutes } from '@/subapps/accounting/accounting-routes';
 
 export default function BankPage() {
-  const AccountingBank = LazyRoutes.AccountingBank;
+  const AccountingBank = AccountingRoutes.AccountingBank;
   return <AccountingBank />;
 }

@@ -1,7 +1,7 @@
 'use client';
 
 import { use } from 'react';
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AccountingRoutes } from '@/subapps/accounting/accounting-routes';
 
 interface EditInvoicePageProps {
   params: Promise<{ id: string }>;
@@ -9,6 +9,6 @@ interface EditInvoicePageProps {
 
 export default function EditInvoicePage({ params }: EditInvoicePageProps) {
   const { id } = use(params);
-  const AccountingEditInvoice = LazyRoutes.AccountingEditInvoice;
+  const AccountingEditInvoice = AccountingRoutes.AccountingEditInvoice;
   return <AccountingEditInvoice invoiceId={id} />;
 }

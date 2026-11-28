@@ -6,9 +6,9 @@
  *   Reuses ProcurementDetailPageContent which reads `poId` via useParams().
  */
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { ProcurementRoutes } from '@/components/procurement/procurement-routes';
 
-const ProcurementDetail = LazyRoutes.ProcurementDetail;
+const ProcurementDetail = ProcurementRoutes.ProcurementDetail;
 
 export default function ProjectScopedPurchaseOrderPage() {
   return <ProcurementDetail />;

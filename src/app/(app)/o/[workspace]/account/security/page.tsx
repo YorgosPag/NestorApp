@@ -1,8 +1,8 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AccountRoutes } from '@/components/account/account-routes';
 
 export default function SecurityPage() {
-  const Security = LazyRoutes.AccountSecurity;
+  const Security = AccountRoutes.AccountSecurity;
   return <Security />;
 }

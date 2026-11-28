@@ -6,9 +6,9 @@
  * @lazy ADR-294 Batch 3 — Thin wrapper, content loaded via dynamic import
  */
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { SalesRoutes } from '@/components/sales/sales-routes';
 
-const SalesAvailableStorage = LazyRoutes.SalesAvailableStorage;
+const SalesAvailableStorage = SalesRoutes.SalesAvailableStorage;
 
 export default function AvailableStoragePage() {
   return <SalesAvailableStorage />;

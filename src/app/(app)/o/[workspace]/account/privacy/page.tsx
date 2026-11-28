@@ -1,8 +1,8 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AccountRoutes } from '@/components/account/account-routes';
 
 export default function PrivacyPage() {
-  const Privacy = LazyRoutes.AccountPrivacy;
+  const Privacy = AccountRoutes.AccountPrivacy;
   return <Privacy />;
 }

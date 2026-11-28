@@ -14,7 +14,7 @@
 
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { ProcurementSectionShell } from '@/subapps/procurement/components/ProcurementSectionShell';
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { ProcurementRoutes } from '@/components/procurement/procurement-routes';
 // ADR-781 §19 — το κέλυφος αποδίδεται στον server· το `procurement` ΔΕΝ είναι στο κέλυφος της εφαρμογής ⇒ χωρίς το
 // slice, ωμά κλειδιά στο HTML. Καταχωρείται πριν από κάθε απόδοση.
 import routeSlice from '@/i18n/generated/routes/o__workspace__procurement.el.json';
@@ -22,7 +22,7 @@ import { registerRouteSlice } from '@/i18n/route-slice';
 
 registerRouteSlice(routeSlice);
 
-const Procurement = LazyRoutes.Procurement;
+const Procurement = ProcurementRoutes.Procurement;
 
 export default function ProcurementPage() {
   const { t } = useTranslation('procurement');

@@ -1,8 +1,8 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AdminRoutes } from '@/components/admin/admin-routes';
 
 export default function BackupPage() {
-  const BackupContent = LazyRoutes.AdminBackup;
+  const BackupContent = AdminRoutes.AdminBackup;
   return <BackupContent />;
 }

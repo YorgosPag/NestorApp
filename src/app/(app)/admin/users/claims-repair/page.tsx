@@ -1,8 +1,8 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AdminRoutes } from '@/components/admin/admin-routes';
 
 export default function ClaimsRepairPage() {
-  const ClaimsRepair = LazyRoutes.AdminClaimsRepair;
+  const ClaimsRepair = AdminRoutes.AdminClaimsRepair;
   return <ClaimsRepair />;
 }

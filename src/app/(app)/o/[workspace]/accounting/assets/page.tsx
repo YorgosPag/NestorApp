@@ -1,8 +1,8 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AccountingRoutes } from '@/subapps/accounting/accounting-routes';
 
 export default function AssetsPage() {
-  const AccountingAssets = LazyRoutes.AccountingAssets;
+  const AccountingAssets = AccountingRoutes.AccountingAssets;
   return <AccountingAssets />;
 }

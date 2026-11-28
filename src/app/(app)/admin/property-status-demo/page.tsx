@@ -1,8 +1,8 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AdminRoutes } from '@/components/admin/admin-routes';
 
 export default function PropertyStatusDemoPage() {
-  const Demo = LazyRoutes.AdminPropertyStatusDemo;
+  const Demo = AdminRoutes.AdminPropertyStatusDemo;
   return <Demo />;
 }

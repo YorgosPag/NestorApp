@@ -6,9 +6,9 @@
  * @lazy ADR-294 — Thin wrapper, content loaded via dynamic import
  */
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { ReportRoutes } from '@/components/reports/report-routes';
 
-const ReportsConstruction = LazyRoutes.ReportsConstruction;
+const ReportsConstruction = ReportRoutes.ReportsConstruction;
 
 export default function ConstructionReportsPage() {
   return <ReportsConstruction />;

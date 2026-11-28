@@ -1,8 +1,8 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AccountingRoutes } from '@/subapps/accounting/accounting-routes';
 
 export default function APYCertificatesPage() {
-  const AccountingAPYCertificates = LazyRoutes.AccountingAPYCertificates;
+  const AccountingAPYCertificates = AccountingRoutes.AccountingAPYCertificates;
   return <AccountingAPYCertificates />;
 }

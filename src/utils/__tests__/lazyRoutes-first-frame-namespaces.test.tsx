@@ -34,7 +34,7 @@ jest.mock('@/components/admin/pages/OwnershipVerificationsPageContent', () => ({
   OwnershipVerificationsPageContent: Page,
 }));
 
-import { lazyRoutesAdr294 } from '../lazyRoutesAdr294';
+import { AdminRoutes } from '@/components/admin/admin-routes';
 
 const loaderOf = (route: unknown): Loader => (route as { loader: Loader }).loader;
 
@@ -43,15 +43,15 @@ beforeEach(() => {
   loadNamespace.mockClear();
 });
 
-describe('LazyRoutes.AdminOwnershipVerifications — πρώτο καρέ χωρίς ωμά κλειδιά', () => {
+describe('AdminRoutes.AdminOwnershipVerifications — πρώτο καρέ χωρίς ωμά κλειδιά', () => {
   it('Π1 — το chunk ζητά το `property-market` (οι καρτέλες της ουράς ζουν εκεί)', () => {
-    void loaderOf(lazyRoutesAdr294.AdminOwnershipVerifications)();
+    void loaderOf(AdminRoutes.AdminOwnershipVerifications)();
     expect(loadNamespace).toHaveBeenCalledWith('property-market');
   });
 
   it('Π2 — η σελίδα ΔΕΝ αποδίδεται πριν φτάσει το namespace', async () => {
     let settled = false;
-    const done = loaderOf(lazyRoutesAdr294.AdminOwnershipVerifications)().then((mod) => { settled = true; return mod; });
+    const done = loaderOf(AdminRoutes.AdminOwnershipVerifications)().then((mod) => { settled = true; return mod; });
     await Promise.resolve(); await Promise.resolve();
     expect(settled).toBe(false);
     pendingNamespaces.forEach((resolve) => resolve());

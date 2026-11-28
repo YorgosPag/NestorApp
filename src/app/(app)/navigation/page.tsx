@@ -1,7 +1,7 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { NavigationRoutes } from '@/components/navigation/navigation-routes';
 
 export default function NavigationPage() {
-  return <LazyRoutes.Navigation />;
+  return <NavigationRoutes.Navigation />;
 }

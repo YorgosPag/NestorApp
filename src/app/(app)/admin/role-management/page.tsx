@@ -1,8 +1,8 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AdminRoutes } from '@/components/admin/admin-routes';
 
 export default function RoleManagementPage() {
-  const RoleManagement = LazyRoutes.AdminRoleManagement;
+  const RoleManagement = AdminRoutes.AdminRoleManagement;
   return <RoleManagement />;
 }

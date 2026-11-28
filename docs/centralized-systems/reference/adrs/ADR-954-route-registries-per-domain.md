@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | IN PROGRESS — 2026-11-28 · ✅ πιλότος (6 τομείς) · ✅ όριο θεατή κατόψεων (§2) · ✅ §4 Ε3/Ε4 · ✅ ξαναμέτρηση στο codespace (§5) · ⏳ 13 τομείς · ⏸ Ε5 (σφράγιση 3.34, §5.3) |
+| **Status** | IN PROGRESS — 2026-11-28 · ✅ πιλότος (6 τομείς) · ✅ όριο θεατή κατόψεων (§2) · ✅ §4 Ε3/Ε4 · ✅ ξαναμέτρηση στο codespace (§5) · ✅ 13 τομείς — το κοινό `LazyRoutes` διαγράφηκε (§6) · ⏸ Ε5 (σφράγιση 3.34, §5.3) |
 | **Date** | 2026-11-25 |
 | **Προέλευση** | Ο dev server (Turbopack) έπεφτε από μνήμη στο `/dashboard` (14,3 GB) — `HANDOFFS/2026-11-24_ROUTE-REGISTRY_dev-compile-OOM_handoff.md` |
 | **Σχετικά** | ADR-294 *(dynamic imports)* · ADR-858 §6α *(αρχή αξιολόγησης modules — `lazyRouteFactory`)* · ADR-280 §11.8 *(κώδικας + κείμενα ως ένα αίτημα)* · ADR-744 §27 *(τεμπέλικες επιφάνειες)* · ADR-796 *(δημόσια επιφάνεια `dxf-viewer`, CHECK 3.62)* · ADR-912 §12.17 *(`flow` · `fill`)* |
@@ -115,8 +115,7 @@
 
   ⚠️ **ΜΗΝ** εισαγάγεις από το `geometry-rendering-utils` ή το barrel `geometry-utils` μέσα σε **φύλλο** μαθηματικών:
   ξαναδένει τα καθαρά μαθηματικά με τον renderer (437 αρχεία για ένα `clamp`).
-- Οι υπόλοιποι 13 τομείς του κοινού `LazyRoutes` · διαγραφή `lazyRoutes.tsx` / `lazyRoutesAdr294.tsx` και των αναφορών τους.
-  **Είναι το μόνο βήμα αυτού του ADR που μειώνει τη μνήμη του dev** (§5.2).
+- ✅ Οι υπόλοιποι 13 τομείς — §6.
 - ⏸ **Ε5 — φύλλα γρήγορης δημιουργίας** (`BuildingQuickCreateSheet` · `ProjectQuickCreateSheet`): βλ. §5.3.
 - Η όψη αναμονής `flow` δεν κρατά το ύψος της γραμμής εργαλείων ⇒ μικρό πήδημα όταν φτάσει το chunk.
 
@@ -171,6 +170,51 @@ Codespace 4 πυρήνες / 16 GB, Next **15.5.22** + Turbopack, φρέσκος
 cgroup → `curl` ανά σελίδα. Η μνήμη του Turbopack δεν επιστρέφει μεταξύ σελίδων, γι' αυτό η σύγκριση γίνεται σε
 **κρύο** server με μία σελίδα.
 
+## 6. Οι 13 τομείς — το κοινό `LazyRoutes` διαγράφηκε (2026-11-28)
+
+Το `src/utils/lazyRoutes.tsx` + `lazyRoutesAdr294.tsx` **διαγράφηκαν**. Κάθε εγγραφή μετακόμισε αυτούσια (ίδιο κλειδί,
+ίδιος φορτωτής, ίδια σχόλια) στο μητρώο του τομέα της· οι 62 σελίδες εισάγουν μόνο το δικό τους:
+
+| μητρώο | κλειδιά |
+|---|---|
+| `src/subapps/accounting/accounting-routes.tsx` (`AccountingRoutes`) | `Accounting*` (15) |
+| `src/components/reports/report-routes.tsx` (`ReportRoutes`) | `Reports*` (12) |
+| `src/components/sales/sales-routes.tsx` (`SalesRoutes`) | `Sales*` · `FinancialIntelligence` |
+| `src/components/spaces/space-routes.tsx` (`SpaceRoutes`) | `Spaces*` · `StorageDetail` |
+| `src/components/procurement/procurement-routes.tsx` (`ProcurementRoutes`) | `Procurement` · `ProcurementDetail` |
+| `src/components/account/account-routes.tsx` (`AccountRoutes`) | `Account*` (5) |
+| `src/components/admin/admin-routes.tsx` (`AdminRoutes`) | `Admin*` (9) |
+| `src/components/settings/settings-routes.tsx` (`SettingsRoutes`) | `CompanySettings` · `SettingsShortcuts` |
+| `src/components/shared/pages/shared-link-routes.tsx` (`SharedLinkRoutes`) | `PublicPO` · `SharedFile` · `PhotoShare` |
+| `projects/project-routes` · `file-manager/file-manager-routes` · `navigation/navigation-routes` | `Projects` · `FileManager` · `Navigation` |
+
+**`Landing` διαγράφηκε** (απόφαση Giorgio 2026-11-28: «όπως οι μεγάλοι» — ο νεκρός κώδικας σβήνεται, το VCS είναι το
+αρχείο). Μόλις έφυγε από το κοινό αρχείο, το CHECK 3.22 είδε την αλήθεια: κανένα route δεν ζητούσε το κλειδί, άρα
+`LandingPage.tsx` (23,5 KB) + `LandingShowcaseCards.tsx` ήταν νεκρά — το `(light)/page.tsx` το έγραφε ήδη («μηδέν
+καταναλωτές, δεν αναστήθηκε», ADR-777). Σβήστηκαν και τα τρία. Το namespace `landing` μένει στο εγγυημένο σύνολο του
+κελύφους **χωρίς** καταναλωτή προϊόντος (~4 KB σε κάθε σελίδα)· η αφαίρεσή του είναι χωριστό, μετρημένο βήμα.
+Το `StorageDetail` (χωρίς σελίδα) **μένει** στο `SpaceRoutes` — το μητρώο είναι ζωντανό, άρα δεν είναι νεκρό αρχείο.
+Ο γεννήτορας του CHECK 3.34 δεν άλλαξε τίποτα στο `lazy-route-namespaces.json` (ίδια κλειδιά, ίδιες αναμονές)· το χρέος
+εισδοχής μένει **330** τριάδες (= σφράγιση).
+
+**Μέτρηση** (γράφος **με** τα `import()` — αυτό που μεταγλωττίζει ο dev στη 15.5, §5.2):
+
+| σελίδα | πριν | μετά |
+|---|---|---|
+| `/reports` | 6.128 / 2.572 dxf | **569 / 0 dxf** |
+| `/accounting` | 6.128 / 2.572 dxf | **880 / 0 dxf** |
+
+Το κοινό αντικείμενο έφερνε σε **κάθε** σελίδα τα `import()` **όλων** — μαζί και τον θεατή DXF μέσω `Projects` →
+`project-details` → καρτέλα κάτοψης.
+
+Υπολείμματα που **δεν** αγγίχτηκαν: `.depcruise-cycles-baseline.json` κρατά την ταυτότητα του κύκλου
+`lazyRoutes ↔ lazyRoutesAdr294` (η baseline ξανασπέρνεται από το CI· ratchet μόνο προς τα κάτω)·
+`scripts/enterprise-bundle-optimizer.js` (legacy, δεν το καλεί κανείς, ήδη μπαγιάτικο από τον πιλότο)·
+περιγραφικά σχόλια «lazy-loaded via LazyRoutes» στις σελίδες-περιεχόμενο.
+
+⚠️ **ΜΗΝ** ξαναφτιάξεις κοινό μητρώο ή barrel μητρώων. Νέα σελίδα ⇒ στο μητρώο του τομέα της· νέος τομέας ⇒ νέο
+`<τομέας>-routes.tsx` + γραμμή στο `lazyRouteRegistries`.
+
 ## Changelog
 
 | Ημερομηνία | Αλλαγή |
@@ -179,3 +223,4 @@ cgroup → `curl` ανά σελίδα. Η μνήμη του Turbopack δεν ε�
 | 2026-11-27 | §2: όριο θεατή κατόψεων (`floorplan-gallery-surfaces`) + `BuildingFloorplanService` με `await import()`. `/properties` 2.540 → 365 αρχεία `dxf-viewer` (γράφος). ADR γράφτηκε. CHECK 3.62 μετρά πλέον `import()` / `import('x').T` (7 αόρατες αξιώσεις δηλώθηκαν με λόγο). |
 | 2026-11-28 | **Επαναρίθμηση 953 → 954** πριν την ένταξη: ο αριθμός 953 δόθηκε στο `main` στο `ADR-953-owner-listing-concurrent-save.md` (`bc94c819`). Άλλαξε αριθμό αυτό το ADR, επειδή δεν είχε ενταχθεί ακόμη στο `main`. Τα μηνύματα των commits `77521ff6` και `bd53926e` γράφουν ακόμη «ADR-953» — το ιστορικό δεν ξαναγράφεται. |
 | 2026-11-28 | **§4 Ε3/Ε4**: ο «κύκλος των 346» ήταν εισαγωγή από την επανεξαγωγή συμβατότητας του `geometry-rendering-utils` — κάθε εισαγωγέας ζητά πλέον από τον ιδιοκτήτη (`geometry-vector-utils` · `@/lib/geometry/angle` · `utils/scalar-math`). `/properties` 365 → **37** αρχεία `dxf-viewer` (γράφος). **§5 ξαναμέτρηση στο codespace**: το §2 έδωσε ~2% μνήμη dev (9,56 → 9,40 GB κρύο `/properties`) — η 15.5 μεταγλωττίζει τους στόχους των `import()`· μόνο η **αφαίρεση** ακμής (13 τομείς) μειώνει τη μνήμη του dev. **Ε5** υλοποιήθηκε και παρκαρίστηκε: η σφράγιση του CHECK 3.34 το αρνείται (§5.3). |
+| 2026-11-28 | **§6 — οι 13 τομείς**: το κοινό `lazyRoutes.tsx` / `lazyRoutesAdr294.tsx` διαγράφηκε· 12 μητρώα τομέα, 62 σελίδες· `Landing` + `LandingPage` (νεκρά) διαγράφηκαν. Γράφος dev (`--dyn`): `/reports` 6.128 → **569**, `/accounting` 6.128 → **880** αρχεία (0 `dxf-viewer`). Χρέος εισδοχής 3.34 αμετάβλητο (330). |

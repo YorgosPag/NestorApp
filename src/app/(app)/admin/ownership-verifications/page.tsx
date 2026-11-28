@@ -5,9 +5,9 @@
  * Εργαλείο του παρόχου, πάνω από όλους τους χώρους (`workspace-scope.ts` → `admin`). Μόνο super_admin.
  */
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AdminRoutes } from '@/components/admin/admin-routes';
 
 export default function OwnershipVerificationsPage() {
-  const OwnershipVerifications = LazyRoutes.AdminOwnershipVerifications;
+  const OwnershipVerifications = AdminRoutes.AdminOwnershipVerifications;
   return <OwnershipVerifications />;
 }

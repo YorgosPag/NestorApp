@@ -26,7 +26,11 @@
  * 🔑 **Η ΑΡΧΗ (levelization — Lakos): ένα primitive δεν εισάγει ΠΟΤΕ αυτόν που το
  * καταναλώνει.** Με το `createLazyRoute` εδώ, ο γράφος γίνεται DAG:
  *
- *     lazyRouteSkeletons → lazyRouteFactory → lazyRoutesAdr294 → lazyRoutes
+ *     lazyRouteSkeletons → lazyRouteFactory → <τομέας>-routes · <τομέας>-surfaces
+ *
+ * ADR-954 (2026-11-28): το κοινό `lazyRoutes.tsx` / `lazyRoutesAdr294.tsx` **διαγράφηκε** — κάθε τομέας κατέχει
+ * το δικό του μητρώο (`scripts/lib/i18n-shell-slice/config.js` → `lazyRouteRegistries`). Ένα κοινό αντικείμενο
+ * έκανε κάθε σελίδα να μεταγλωττίζει τα `import()` **όλων** των σελίδων. ⚠️ ΜΗΝ το ξαναφτιάξεις.
  *
  * Ο κύκλος δεν «μειώνεται»: γίνεται **δομικά αδύνατος**. Το ίδιο φάρμακο με τη Φ.Β
  * του ADR-858 (`storage-utils`).

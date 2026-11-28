@@ -5,9 +5,9 @@
  * Εργαλείο του παρόχου, πάνω από όλους τους χώρους. Μόνο super_admin.
  */
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AdminRoutes } from '@/components/admin/admin-routes';
 
 export default function SupplierVerificationsPage() {
-  const SupplierVerifications = LazyRoutes.AdminSupplierVerifications;
+  const SupplierVerifications = AdminRoutes.AdminSupplierVerifications;
   return <SupplierVerifications />;
 }

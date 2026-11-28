@@ -1,8 +1,8 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AdminRoutes } from '@/components/admin/admin-routes';
 
 export default function SearchBackfillPage() {
-  const SearchBackfill = LazyRoutes.AdminSearchBackfill;
+  const SearchBackfill = AdminRoutes.AdminSearchBackfill;
   return <SearchBackfill />;
 }

@@ -1,8 +1,8 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AccountRoutes } from '@/components/account/account-routes';
 
 export default function PreferencesPage() {
-  const Preferences = LazyRoutes.AccountPreferences;
+  const Preferences = AccountRoutes.AccountPreferences;
   return <Preferences />;
 }

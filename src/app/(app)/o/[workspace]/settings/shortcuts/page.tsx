@@ -1,7 +1,7 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { SettingsRoutes } from '@/components/settings/settings-routes';
 
 export default function ShortcutsPage() {
-  return <LazyRoutes.SettingsShortcuts />;
+  return <SettingsRoutes.SettingsShortcuts />;
 }

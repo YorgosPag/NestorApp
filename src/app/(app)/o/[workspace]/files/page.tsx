@@ -12,7 +12,7 @@
 
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { FileManagerRoutes } from '@/components/file-manager/file-manager-routes';
 
 /**
  * File Manager page component
@@ -21,6 +21,6 @@ import { LazyRoutes } from '@/utils/lazyRoutes';
  * Protected by authentication via middleware.
  */
 export default function FileManagerPage() {
-  const FileManager = LazyRoutes.FileManager;
+  const FileManager = FileManagerRoutes.FileManager;
   return <FileManager />;
 }

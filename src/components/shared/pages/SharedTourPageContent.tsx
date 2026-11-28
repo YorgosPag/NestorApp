@@ -8,7 +8,7 @@
  * ξαναελέγχει ότι ο σύνδεσμος είναι **ακόμη** ενεργός και δείχνει **αυτή** την περιήγηση.
  *
  * 🔴 **Κανένα ωμό κλειδί στο πρώτο καρέ (ADR-884 §9.1 Α4)**: η `/shared/[token]` φορτώνεται τεμπέλικα και **μόνο στον
- * browser** (`LazyRoutes.SharedFile`, `ssr: false`), άρα το route slice της ADR-744 **δεν τη φτάνει** (μετρημένο: 0 ns).
+ * browser** (`SharedLinkRoutes.SharedFile`, `ssr: false`), άρα το route slice της ADR-744 **δεν τη φτάνει** (μετρημένο: 0 ns).
  * Το `spatial-tour` το περιμένει το **ίδιο το chunk** (`createLazyRoute({ namespaces })`) — ⚠️ ΟΧΙ φραγμός
  * `isNamespaceReady` εδώ: κενό καρέ σε κάθε επαναφόρτωση (CHECK 3.25).
  *

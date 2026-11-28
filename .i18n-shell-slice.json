@@ -40,7 +40,7 @@
     },
     "landing": {
       "budget": 4100,
-      "reason": "4.269 bytes. Measured: its only consumer (src/components/landing/LandingPage.tsx) is reachable solely through a dynamic import in src/utils/lazyRoutes.tsx, so this one probably IS droppable — it is kept only because 'probably' is not the standard this ADR is held to, and 4 KB is not worth being wrong about. Cheapest entry to retire first."
+      "reason": "4.269 bytes. ADR-954 §6 (2026-11-28): its only consumer, src/components/landing/LandingPage.tsx, had zero routes (ADR-777: 'not resurrected') and was DELETED together with the 'Landing' lazy-route key — so this namespace now has no consumer in the shell at all. Dropping it from the guaranteed set is a separate, measured step (pending Giorgio)."
     },
     "search-results": {
       "budget": 15200,

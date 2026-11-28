@@ -165,8 +165,6 @@ const DEFAULTS = Object.freeze({
    * κάθε `fallback` (π.χ. `property-market`) στη στατική κλειστότητα **κάθε** εισαγωγέα του.
    */
   lazyRouteRegistries: [
-    'src/utils/lazyRoutes.tsx',
-    'src/utils/lazyRoutesAdr294.tsx',
     'src/utils/lazyHarnessRoutes.tsx',
     'src/components/sales/sales-surfaces.tsx',
     'src/components/property-dossier/dossier-surfaces.tsx',
@@ -217,6 +215,20 @@ const DEFAULTS = Object.freeze({
     'src/components/crm/crm-routes.tsx',
     'src/components/obligations/obligation-routes.tsx',
     'src/utils/routes/dxf-viewer-routes.tsx',
+    // ADR-954 §4 — οι υπόλοιποι 13 τομείς: το κοινό `lazyRoutes.tsx` / `lazyRoutesAdr294.tsx` διαγράφηκε. Κάθε σελίδα
+    // που το εισήγαγε κουβαλούσε `import()` προς ΟΛΕΣ τις σελίδες — στη 15.5 ο dev τις μεταγλώττιζε όλες (§5.2).
+    'src/subapps/accounting/accounting-routes.tsx',
+    'src/components/reports/report-routes.tsx',
+    'src/components/sales/sales-routes.tsx',
+    'src/components/spaces/space-routes.tsx',
+    'src/components/procurement/procurement-routes.tsx',
+    'src/components/account/account-routes.tsx',
+    'src/components/admin/admin-routes.tsx',
+    'src/components/settings/settings-routes.tsx',
+    'src/components/shared/pages/shared-link-routes.tsx',
+    'src/components/projects/project-routes.tsx',
+    'src/components/file-manager/file-manager-routes.tsx',
+    'src/components/navigation/navigation-routes.tsx',
     // ADR-954 §2 — ο θεατής κατόψεων (DXF/BIM/3Δ μόνο-ανάγνωσης): φορτώνει μόνο όταν ανοίξει καρτέλα κάτοψης, με τα
     // κείμενά του στο chunk. Στατικά έφερνε 2.540 αρχεία `dxf-viewer` σε κάθε σελίδα ακινήτων/κτιρίων/έργων.
     'src/components/shared/files/media/floorplan-gallery-surfaces.tsx',

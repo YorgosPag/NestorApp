@@ -96,7 +96,6 @@ const DEAD_TYPES = {
     'BuildingFiltersData', 'PropertyFiltersData', 'TaskFiltersData',
   ],
   'src/types/workspace.ts': ['WorkspaceFirestoreDoc', 'WorkspaceMember', 'WorkspaceMemberFirestoreDoc'],
-  'src/utils/lazyRoutes.tsx': ['LazyRouteComponent'],
 };
 
 const project = new Project({

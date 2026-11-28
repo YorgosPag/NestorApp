@@ -1,8 +1,8 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AccountingRoutes } from '@/subapps/accounting/accounting-routes';
 
 export default function JournalPage() {
-  const AccountingJournal = LazyRoutes.AccountingJournal;
+  const AccountingJournal = AccountingRoutes.AccountingJournal;
   return <AccountingJournal />;
 }

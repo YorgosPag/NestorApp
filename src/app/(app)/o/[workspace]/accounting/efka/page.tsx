@@ -1,8 +1,8 @@
 'use client';
 
-import { LazyRoutes } from '@/utils/lazyRoutes';
+import { AccountingRoutes } from '@/subapps/accounting/accounting-routes';
 
 export default function EFKAPage() {
-  const AccountingEFKA = LazyRoutes.AccountingEFKA;
+  const AccountingEFKA = AccountingRoutes.AccountingEFKA;
   return <AccountingEFKA />;
 }
