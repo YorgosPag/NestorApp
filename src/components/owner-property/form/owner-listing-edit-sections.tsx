@@ -1,0 +1,210 @@
+'use client';
+
+/**
+ * @fileoverview **Οι ενότητες της αγγελίας** — ΕΝΑ μητρώο: ποια πεδία ζωγραφίζει κάθε ενότητα, ποιοι στόχοι βαθέος
+ * συνδέσμου, ποια πεδία της φόρμας και ποια εμπόδια/παραβιάσεις της ανήκουν.
+ * @related ADR-946 §3.4 (επεξεργασία ανά ενότητα) · ADR-842 §7.7.7 (στόχοι πληρότητας) · ADR-953 (αποθήκευση diff)
+ * @module components/owner-property/form/owner-listing-edit-sections
+ *
+ * 🔑 **Μία πηγή, δύο καταναλωτές**: η σελίδα της αγγελίας (μία ενότητα τη φορά, Airbnb Listings tab) και η φόρμα
+ *   δημιουργίας (όλες, με τη σειρά {@link OWNER_LISTING_CREATION_ORDER}). Μια δεύτερη λίστα πεδίων «για την
+ *   επεξεργασία» θα απέκλινε την πρώτη μέρα που προστίθεται πεδίο.
+ * 🔴 **Οι αντιστοιχίσεις είναι ΟΛΙΚΕΣ** (`Record` πάνω σε κλειστά σύνολα): νέο πεδίο φόρμας, νέος στόχος ή νέα
+ *   παραβίαση **χωρίς ενότητα δεν μεταγλωττίζεται**. Αλλιώς ένα εμπόδιο θα μπλόκαρε την αποθήκευση χωρίς να λέει πού
+ *   διορθώνεται.
+ */
+
+import React from 'react';
+
+import type { DraftFormValidation } from '@/lib/forms/draft-validation';
+import {
+  OWNER_PROPERTY_FORM_BLOCKERS,
+  type OwnerPropertyFormBlocker,
+  type OwnerPropertyFormValues,
+} from '@/lib/owner-property/owner-property-form-values';
+import type { OfferFormTarget } from '@/lib/owner-property/owner-property-routes';
+import { isOwnerPropertyInvariant, type OwnerPropertyInvariant } from '@/types/owner-property-invariants';
+
+import { offerFormTargetProps } from './offer-form-target-focus';
+import { OwnerPropertyDossierField } from './OwnerPropertyDossierField';
+import { OwnerBasicsFields, OwnerIdentityFields, OwnerOffersField } from './OwnerPropertyFields';
+import { OwnerPropertyMediaField } from './OwnerPropertyMediaField';
+import { OwnerPropertyPlaceField } from './OwnerPropertyPlaceField';
+
+/** Η σειρά της σελίδας αγγελίας: οι φωτογραφίες πρώτες, όπως στον επεξεργαστή του Airbnb. */
+export const OWNER_LISTING_EDIT_SECTION_IDS = ['photos', 'basics', 'offers', 'place'] as const;
+export type OwnerListingEditSectionId = (typeof OWNER_LISTING_EDIT_SECTION_IDS)[number];
+
+/** Η σειρά της φόρμας δημιουργίας — η **σημερινή**· αλλάζει στη Φ3 (βήματα). */
+export const OWNER_LISTING_CREATION_ORDER: readonly OwnerListingEditSectionId[] = ['basics', 'offers', 'place', 'photos'];
+
+export function isOwnerListingEditSection(id: string): id is OwnerListingEditSectionId {
+  return (OWNER_LISTING_EDIT_SECTION_IDS as readonly string[]).includes(id);
+}
+
+const SECTION_OF_TARGET: Readonly<Record<OfferFormTarget, OwnerListingEditSectionId>> = {
+  type: 'basics',
+  areaSqm: 'basics',
+  bedrooms: 'basics',
+  media: 'photos',
+  place: 'place',
+};
+
+/** Η ενότητα όπου ζει ο στόχος ενός βαθέος συνδέσμου (`?edit=…`) ή μιας πρότασης του δείκτη πληρότητας. */
+export function sectionOfTarget(target: OfferFormTarget): OwnerListingEditSectionId {
+  return SECTION_OF_TARGET[target];
+}
+
+/** Η ενότητα κάθε πεδίου της φόρμας — για τα `malformed` (ονόματα πεδίων). */
+const SECTION_OF_FIELD: Readonly<Record<keyof OwnerPropertyFormValues, OwnerListingEditSectionId>> = {
+  title: 'basics',
+  type: 'basics',
+  areaSqm: 'basics',
+  floorLevel: 'basics',
+  unitNumber: 'basics',
+  bedrooms: 'basics',
+  offerKinds: 'offers',
+  askingPrice: 'offers',
+  rentPrice: 'offers',
+  exchangePercentage: 'offers',
+  nightlyRate: 'offers',
+  minNights: 'offers',
+  maxGuests: 'offers',
+  petsAccepts: 'offers',
+  maxPets: 'offers',
+  petFeeAmount: 'offers',
+  petFeePer: 'offers',
+  placeAnswer: 'place',
+  placeQuery: 'place',
+  placePoint: 'place',
+  placeAccuracy: 'place',
+  placeRef: 'place',
+  placeAreaId: 'place',
+  media: 'photos',
+  publishedFileIds: 'photos',
+  publishedFileFocalPoints: 'photos',
+  publishedFileCaptureSpots: 'photos',
+  publishedFileFloorplanNorth: 'photos',
+  publishedFileCaptions: 'photos',
+};
+
+const SECTION_OF_BLOCKER: Readonly<Record<OwnerPropertyFormBlocker, OwnerListingEditSectionId>> = {
+  'place-unresolved': 'place',
+};
+
+const SECTION_OF_INVARIANT: Readonly<Record<OwnerPropertyInvariant, OwnerListingEditSectionId>> = {
+  'no-live-offer': 'offers',
+  'duplicate-offer-kind': 'offers',
+  'offer-amount-missing': 'offers',
+  'exchange-percentage-out-of-range': 'offers',
+  'short-lease-min-nights-invalid': 'offers',
+  'short-lease-max-guests-invalid': 'offers',
+  'short-lease-max-pets-invalid': 'offers',
+  'short-lease-pet-fee-invalid': 'offers',
+  'exchange-requires-land': 'offers',
+  'short-lease-requires-dwelling': 'offers',
+  'type-missing': 'basics',
+  'area-not-positive': 'basics',
+  'title-missing': 'basics',
+  'bedrooms-negative': 'basics',
+};
+
+function isFormBlocker(value: string): value is OwnerPropertyFormBlocker {
+  return (OWNER_PROPERTY_FORM_BLOCKERS as readonly string[]).includes(value);
+}
+
+function isFormField(value: string): value is keyof OwnerPropertyFormValues {
+  return Object.hasOwn(SECTION_OF_FIELD, value);
+}
+
+/** `media.0.url` ⇒ `media`: το σχήμα αναφέρει μονοπάτι, η ενότητα ανήκει στο πρώτο του κομμάτι. */
+function sectionOfMalformed(path: string): OwnerListingEditSectionId | null {
+  const field = path.split('.')[0] ?? '';
+  return isFormField(field) ? SECTION_OF_FIELD[field] : null;
+}
+
+/**
+ * **Ποιες ενότητες έχουν κάτι που εμποδίζει την αποθήκευση** — με τη σειρά της σελίδας.
+ *
+ * ⚠️ Εμπόδια **του περιβάλλοντος** (εντολή γραφείου · ταυτότητα) δεν ανήκουν σε καμία ενότητα αγγελίας και δεν
+ *   εμφανίζονται εδώ· τα λέει ήδη η λίστα της φόρμας ({@link FormIssues}).
+ */
+export function sectionsWithIssues(
+  validation: DraftFormValidation<unknown, string, string>,
+): readonly OwnerListingEditSectionId[] {
+  if (validation.kind === 'ready') return [];
+  const owners = new Set<OwnerListingEditSectionId>();
+  for (const blocker of validation.blockers) if (isFormBlocker(blocker)) owners.add(SECTION_OF_BLOCKER[blocker]);
+  for (const violation of validation.violations) {
+    if (isOwnerPropertyInvariant(violation)) owners.add(SECTION_OF_INVARIANT[violation]);
+  }
+  for (const path of validation.malformed) {
+    const section = sectionOfMalformed(path);
+    if (section !== null) owners.add(section);
+  }
+  return OWNER_LISTING_EDIT_SECTION_IDS.filter((id) => owners.has(id));
+}
+
+/** Ό,τι χρειάζονται τα πεδία μιας ενότητας από τη φόρμα που τα φιλοξενεί. */
+export interface OwnerListingFieldsContext {
+  readonly authorUserId: string | null;
+  /** Η ταυτότητα της αγγελίας (στην επεξεργασία **είναι** η αποθηκευμένη). */
+  readonly draftId: string;
+  /** Ο φάκελος της αγγελίας· `null` ⇒ το παλιό `media[]` (ADR-866 Φ1.3β, dual-read). */
+  readonly dossierId: string | null;
+  /** Ο φάκελος υπάρχει ήδη στον διακομιστή (επεξεργασία) ή γεννιέται με την αγγελία (δημιουργία). */
+  readonly dossierExists: boolean;
+  /** Φόρμα του γραφείου (ADR-846 Φάση 6): το ακροατήριο της δηλωμένης κάλυψης. */
+  readonly brokered: boolean;
+}
+
+/**
+ * 🔴 **DUAL-READ ΣΤΗΝ ΟΘΟΝΗ, ΟΠΩΣ ΚΑΙ ΣΤΟΝ ΔΙΑΚΟΜΙΣΤΗ** (ADR-866 §2.11.2 Δ4 · Φ1.3β Β6). Ο διακόπτης είναι **η ύπαρξη
+ * φακέλου** — ο ίδιος που κρίνει και το `ownerListingMediaSources`. ⚠️ Δύο ρητά μονοπάτια, όχι ένα με σημαία: το
+ * παλιό πεδίο ανεβάζει σε **άλλον κάδο**, με **άλλο** λεξιλόγιο και **άλλη** αυθεντία σειράς.
+ */
+function PhotosFields({ context }: { readonly context: OwnerListingFieldsContext }): React.ReactElement {
+  return (
+    <div {...offerFormTargetProps('media')}>
+      {context.dossierId === null ? (
+        <OwnerPropertyMediaField authorUserId={context.authorUserId} ownerPropertyId={context.draftId} />
+      ) : (
+        <OwnerPropertyDossierField
+          authorUserId={context.authorUserId}
+          dossierId={context.dossierId}
+          dossierExists={context.dossierExists}
+        />
+      )}
+    </div>
+  );
+}
+
+/** Τα πεδία **μίας** ενότητας. */
+export function OwnerListingSectionFields({
+  sectionId,
+  context,
+}: {
+  readonly sectionId: OwnerListingEditSectionId;
+  readonly context: OwnerListingFieldsContext;
+}): React.ReactElement {
+  switch (sectionId) {
+    case 'photos':
+      return <PhotosFields context={context} />;
+    case 'basics':
+      return (
+        <>
+          <OwnerIdentityFields />
+          <OwnerBasicsFields />
+        </>
+      );
+    case 'offers':
+      return <OwnerOffersField />;
+    case 'place':
+      // 🎯 ADR-842 §7.7.8 — στόχος της πρότασης «Θέση στον χάρτη» (`display: contents`: καμία διάταξη).
+      return (
+        <div {...offerFormTargetProps('place')}>
+          <OwnerPropertyPlaceField brokered={context.brokered} />
+        </div>
+      );
+  }
+}

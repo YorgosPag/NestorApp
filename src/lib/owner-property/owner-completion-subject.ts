@@ -22,6 +22,8 @@
  */
 
 import { FIELD_KEYS, type FieldKey } from '@/constants/field-completion-weights';
+import { assessPropertyCompleteness } from '@/constants/property-completion';
+import { listingCompletionArgs } from '@/lib/listings/listing-completion-slice';
 import type { OfferFormTarget } from '@/lib/owner-property/owner-property-routes';
 import type { PublicListingLookup } from '@/services/realtime/hooks/public-listings-source';
 import type { PublicListing } from '@/types/public-listing';
@@ -159,4 +161,27 @@ export function ownerCompletionSubject(
     case 'error':
       return { listing: projected, unanswerableFields: OWNER_UNANSWERABLE_WITH_UNKNOWN_MEDIA };
   }
+}
+
+/**
+ * **Η αξιολόγηση του δείκτη, με τις εισόδους της** — ΜΙΑ συναρμολόγηση (ADR-946 §3.4). Την καλούν ο δείκτης
+ * (`OwnerListingCompletion`) και η λίστα ενοτήτων της σελίδας αγγελίας (σήμα «λείπει κρίσιμο»), ώστε τα δύο να μην
+ * μπορούν να διαφωνήσουν για το τι λείπει.
+ */
+export function assessOwnerCompletion(subject: OwnerCompletionSubject) {
+  const args = listingCompletionArgs(subject.listing);
+  return { args, assessment: assessPropertyCompleteness({ ...args, unanswerableFields: subject.unanswerableFields }) };
+}
+
+/** Οι στόχοι φόρμας όπου λείπει κάτι **κρίσιμο**. `null` θέμα (διαβάζεται ακόμη) ⇒ κανένας: η σιωπή δεν είναι σήμα. */
+export function ownerCriticalFormTargets(subject: OwnerCompletionSubject | null): ReadonlySet<OfferFormTarget> {
+  if (subject === null) return new Set();
+  const { assessment } = assessOwnerCompletion(subject);
+  if (assessment.shouldHide) return new Set();
+  const targets = new Set<OfferFormTarget>();
+  for (const fieldKey of assessment.missingCritical) {
+    const entry = OWNER_ENTRY_FOR[fieldKey];
+    if (entry !== null && entry.kind === 'form') targets.add(entry.target);
+  }
+  return targets;
 }

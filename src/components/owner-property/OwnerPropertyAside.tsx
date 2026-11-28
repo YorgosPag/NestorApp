@@ -80,19 +80,17 @@ function LifecycleButton({ property }: { property: OwnerProperty }): React.React
 }
 
 /**
- * 🎯 ADR-770 §18 — **ΜΙΑ γραμμή ενεργειών, ΜΙΑ κύρια** (η επεξεργασία). Ο σύνδεσμος προς τη δημόσια αγγελία κλείνει
- * τον κύκλο της Α14 και εμφανίζεται **μόνο** όταν η αγγελία είναι πραγματικά δημοσιευμένη. Ημερολόγιο μόνο για
+ * 🎯 ADR-770 §18 — **ΜΙΑ γραμμή ενεργειών, ΜΙΑ κύρια**. 🔑 ADR-946 §3.4: **δεν υπάρχει πια κουμπί «Επεξεργασία»** —
+ * οι ενότητες της ομάδας «Η αγγελία» **είναι** ο επεξεργαστής (Airbnb Listings tab). Κύρια γίνεται η δημόσια αγγελία,
+ * που κλείνει τον κύκλο της Α14 και εμφανίζεται **μόνο** όταν είναι πραγματικά δημοσιευμένη. Ημερολόγιο μόνο για
  * βραχυχρόνια διάθεση (ADR-835 §20)· περιήγηση 360° σε δική της σελίδα (ADR-884 Κ3α).
  */
-function OwnerPropertyActions({ property, onMap, onEdit }: { property: OwnerProperty; onMap: boolean; onEdit: () => void }) {
+function OwnerPropertyActions({ property, onMap }: { property: OwnerProperty; onMap: boolean }) {
   const { t } = useTranslation([NS]);
   return (
     <nav aria-label={t(`${K}.sections.actionsLabel`)} className="flex flex-wrap gap-3">
-      <button type="button" onClick={onEdit} className={cn('rounded-md px-4 py-2 font-medium', COLOR_BRIDGE.action.primary)}>
-        {t(`${K}.detail.edit`)}
-      </button>
       {onMap && (
-        <Link href={listingDetailHref(property.id)} className={SECONDARY}>
+        <Link href={listingDetailHref(property.id)} className={cn('inline-block rounded-md px-4 py-2 font-medium', COLOR_BRIDGE.action.primary)}>
           {t(`${K}.publish.view`)}
         </Link>
       )}
@@ -113,7 +111,6 @@ export function OwnerPropertyAside({
   onMap,
   completionSubject,
   editing,
-  onEdit,
   onEditAt,
 }: {
   readonly property: OwnerProperty;
@@ -123,10 +120,12 @@ export function OwnerPropertyAside({
    * δημοσιευμένης αγγελίας. `null` όσο εκείνη διαβάζεται.
    */
   readonly completionSubject: OwnerCompletionSubject | null;
-  /** Ανοιχτή φόρμα ⇒ καμία ενέργεια (η φόρμα έχει τις δικές της)· πληρότητα και κύκλος ζωής μένουν. */
+  /**
+   * Ανοιχτή ενότητα αγγελίας (επεξεργαστής). Οι ενέργειες τότε **δεν** πάνε στην κάτω μπάρα του κινητού: εκεί κάτω ζει
+   * η μπάρα αποθήκευσης της ενότητας, και δύο κολλητές μπάρες θα σκέπαζαν η μία την άλλη (ADR-946 §3.4).
+   */
   readonly editing: boolean;
-  readonly onEdit: () => void;
-  /** ADR-842 §7.7.7 — ανοίγει τη φόρμα **στο σημείο** που ζητά μια πρόταση του δείκτη. */
+  /** ADR-842 §7.7.7 · ADR-946 §3.4 — ανοίγει την **ενότητα** του σημείου που ζητά μια πρόταση του δείκτη. */
   readonly onEditAt: (target: OfferFormTarget) => void;
 }) {
   // 🔑 Φόρμα ⇒ **ενέργεια** (ίδια σελίδα: καμία πλοήγηση)· «Βελτίωσε» ⇒ σύνδεσμος, και μόνο όσο η αγγελία είναι
@@ -141,10 +140,12 @@ export function OwnerPropertyAside({
   };
   return (
     <>
-      {/* Στο κινητό οι ενέργειες πάνε στην κάτω μπάρα (στον αντίχειρα)· παντού αλλού μένουν εδώ. */}
-      {!editing && (
+      {/* Στο κινητό οι ενέργειες πάνε στην κάτω μπάρα (στον αντίχειρα) — εκτός αν εκεί κάτω ζει η μπάρα αποθήκευσης. */}
+      {editing ? (
+        <OwnerPropertyActions property={property} onMap={onMap} />
+      ) : (
         <RecordActionLead>
-          <OwnerPropertyActions property={property} onMap={onMap} onEdit={onEdit} />
+          <OwnerPropertyActions property={property} onMap={onMap} />
         </RecordActionLead>
       )}
       <OwnerListingCompletion

@@ -16,6 +16,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 
 import { validOwnerProperty } from '@/lib/owner-property/__tests__/owner-property-fixtures';
+import { installLeavePrompt, markUnsavedEdits, resetLeaveGuardForTests } from '@/lib/unsaved-edits/leave-guard';
 import { mockViewport } from '@/test-utils/viewport';
 
 jest.mock('@/lib/workspace/navigation', () => ({
@@ -72,13 +73,9 @@ jest.mock('@/components/document-registry/PropertyUpkeepSection', () => ({
   },
 }));
 
-/** Στέλεχος φόρμας: «κλείνω» = καλώ ό,τι μου έδωσε η σελίδα (ή τίποτα, αν δεν μου έδωσε). */
-jest.mock('@/components/owner-property/OwnerPropertyFormContent', () => ({
-  OwnerPropertyFormContent: ({ onClose }: { onClose?: () => void }) => (
-    <button type="button" onClick={() => onClose?.()}>
-      form-stub-close
-    </button>
-  ),
+/** Στέλεχος επεξεργαστή ενότητας (ADR-946 §3.4): λέει ποια ενότητα του ζητήθηκε — η φόρμα έχει δικές της άγκυρες. */
+jest.mock('@/components/owner-property/OwnerListingSectionEditor', () => ({
+  OwnerListingSectionEditor: ({ sectionId }: { sectionId: string }) => <p>{`editor-stub:${sectionId}`}</p>,
 }));
 
 // 🧭 ADR-946 — η σελίδα είναι list-detail: ενέργειες στο πλαϊνό (`RecordActionLead` ⇒ ρωτά το πλάτος). Φαρδιά οθόνη ⇒
@@ -93,23 +90,47 @@ const { OwnerPropertyDetailContent } =
   require('@/components/owner-property/OwnerPropertyDetailContent') as typeof import('@/components/owner-property/OwnerPropertyDetailContent');
 
 const EDIT = 'property-market:offer.detail.edit';
+const S = 'property-market:offer.sections';
 
-describe('🔴 Σ — η σελίδα του ακινήτου κλείνει την επεξεργασία που άνοιξε', () => {
-  it('Σ0 — ο παρονομαστής: «Επεξεργασία» ανοίγει τη φόρμα στη θέση της προβολής', () => {
+afterEach(() => resetLeaveGuardForTests());
+
+/** Το στοιχείο της λίστας ενοτήτων με αυτή την ετικέτα (το κουμπί περιέχει και τη σύνοψη). */
+function sectionButton(titleKey: string): Element {
+  const button = screen.getByText(titleKey).closest('button');
+  if (button === null) throw new Error(`no section button for ${titleKey}`);
+  return button;
+}
+
+describe('🔴 Σ — ADR-946 §3.4: οι ενότητες της αγγελίας ΕΙΝΑΙ ο επεξεργαστής', () => {
+  it('Σ0 — καμία «λειτουργία επεξεργασίας»: χωρίς κουμπί «Επεξεργασία», με τις τέσσερις ενότητες της αγγελίας', () => {
     render(<OwnerPropertyDetailContent ownerPropertyId={validOwnerProperty().id} />);
-    fireEvent.click(screen.getByRole('button', { name: EDIT }));
 
-    expect(screen.getByRole('button', { name: 'form-stub-close' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: EDIT })).toBeNull();
+    for (const id of ['photos', 'basics', 'offers', 'place']) expect(screen.getByText(`${S}.${id}.title`)).toBeInTheDocument();
+    expect(screen.getByText(`${S}.groups.listing`)).toBeInTheDocument();
+    expect(screen.getByText(`${S}.groups.manage`)).toBeInTheDocument();
   });
 
-  it('🔴 Σ1 — η φόρμα κλείνει ⇒ ο άνθρωπος ΞΑΝΑΒΛΕΠΕΙ την αγγελία του', () => {
+  it('🔴 Σ1 — επιλογή ενότητας αγγελίας ⇒ ο επεξεργαστής ΑΥΤΗΣ της ενότητας, στη θέση της', async () => {
     render(<OwnerPropertyDetailContent ownerPropertyId={validOwnerProperty().id} />);
-    fireEvent.click(screen.getByRole('button', { name: EDIT }));
-    fireEvent.click(screen.getByRole('button', { name: 'form-stub-close' }));
+    fireEvent.click(sectionButton(`${S}.offers.title`));
 
-    expect(screen.getByRole('button', { name: EDIT })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'form-stub-close' })).toBeNull();
+    await waitFor(() => expect(screen.getByText('editor-stub:offers')).toBeInTheDocument());
+  });
+
+  it('🔴 Σ2 — αλλαγές που δεν αποθηκεύτηκαν ⇒ η αλλαγή ενότητας ΡΩΤΑ, και «μένω» κρατά την ενότητα', async () => {
+    window.history.replaceState(null, '', '/?section=offers');
+    const prompt = jest.fn().mockResolvedValue('stay');
+    installLeavePrompt(prompt);
+    render(<OwnerPropertyDetailContent ownerPropertyId={validOwnerProperty().id} />);
+    await waitFor(() => expect(screen.getByText('editor-stub:offers')).toBeInTheDocument());
+
+    markUnsavedEdits('form-under-test');
+    fireEvent.click(sectionButton(`${S}.place.title`));
+
+    await waitFor(() => expect(prompt).toHaveBeenCalledTimes(1));
+    expect(screen.getByText('editor-stub:offers')).toBeInTheDocument();
+    expect(screen.queryByText('editor-stub:place')).toBeNull();
   });
 
   it('§37 — «Μόνιμες υποχρεώσεις»: ο ιδιώτης χωρίς μεσίτη τις βλέπει για ΤΟ ακίνητο της σελίδας', async () => {

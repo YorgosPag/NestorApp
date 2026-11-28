@@ -38,6 +38,7 @@ import React from 'react';
 import { FormProvider, type FieldValues, type UseFormReturn } from 'react-hook-form';
 
 import type { DraftFormValidation } from '@/lib/forms/draft-validation';
+import { cn } from '@/lib/utils';
 
 import type { ListingCustody } from '@/lib/owner-property/listing-custody';
 
@@ -55,6 +56,15 @@ import type { DraftFormText } from '@/lib/forms/draft-form-labels';
  * κάτι. Ένα κοινό μήνυμα θα τον έστελνε να πειράξει κείμενο που ήταν σωστό.
  */
 export type DraftSubmitState = 'idle' | 'saving' | 'failed';
+
+/** Η κατάσταση της μπάρας αποθήκευσης μιας ενότητας σελίδας (ADR-946 §3.4). Τα κείμενα έρχονται μεταφρασμένα. */
+export interface DraftFormSectionFooter {
+  /** Η φόρμα έχει αλλαγές που δεν αποθηκεύτηκαν. */
+  readonly dirty: boolean;
+  /** Μία γραμμή κατάστασης δίπλα στα κουμπιά («Μη αποθηκευμένες αλλαγές» · «Αποθηκεύτηκε»)· `null` ⇒ τίποτα. */
+  readonly status: string | null;
+  readonly discardLabel: string;
+}
 
 /**
  * Τα props που **κάθε** φόρμα προσχεδίου δέχεται.
@@ -83,6 +93,7 @@ export function DraftFormShell<
   submitState,
   onSubmit,
   onCancel,
+  section,
   children,
 }: {
   /**
@@ -123,6 +134,11 @@ export function DraftFormShell<
   submitState: DraftSubmitState;
   onSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
   onCancel: () => void;
+  /**
+   * **Μία ενότητα σελίδας, όχι ολόκληρη φόρμα** (ADR-946 §3.4): χωρίς κεφαλίδα, με κολλητή μπάρα αποθήκευσης· ο
+   * `onCancel` σημαίνει τότε «απόρριψη των αλλαγών». Απόν ⇒ η κλασική φόρμα, αμετάβλητη.
+   */
+  section?: DraftFormSectionFooter;
   /** Τα πεδία **αυτής** της φόρμας — το μόνο που πραγματικά διαφέρει. */
   children: React.ReactNode;
 }): React.ReactElement {
@@ -130,12 +146,15 @@ export function DraftFormShell<
   return (
     <FormProvider {...form}>
       <form onSubmit={onSubmit} className="flex flex-col gap-4">
-        <header className="flex flex-col gap-2">
-          <h1 className="text-2xl font-semibold text-foreground">
-            {editing ? text('editTitle') : text('title')}
-          </h1>
-          <p className="text-sm text-muted-foreground">{text('lead')}</p>
-        </header>
+        {/* Ενότητα σελίδας ⇒ τον τίτλο τον δίνει ήδη η στήλη (`SectionListDetail`, `h2`)· δεύτερος θα ήταν θόρυβος. */}
+        {section === undefined && (
+          <header className="flex flex-col gap-2">
+            <h1 className="text-2xl font-semibold text-foreground">
+              {editing ? text('editTitle') : text('title')}
+            </h1>
+            <p className="text-sm text-muted-foreground">{text('lead')}</p>
+          </header>
+        )}
 
         {/*
           🔑 **Η ΔΗΛΩΣΗ ΧΩΡΟΥ — ΕΔΩ, ΜΙΑ ΦΟΡΑ, ΓΙΑ ΟΛΕΣ ΤΙΣ ΦΟΡΜΕΣ** (ADR-820 §5.2).
@@ -180,27 +199,78 @@ export function DraftFormShell<
           </p>
         )}
 
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="submit"
-            disabled={validation.kind !== 'ready' || submitState === 'saving'}
-            className="rounded-md border border-border bg-card px-4 py-2 font-medium text-foreground disabled:opacity-50"
-          >
-            {submitState === 'saving'
-              ? text('saving')
-              : editing
-                ? text('save')
-                : text('submit')}
-          </button>
-          <button
-            type="button"
-            onClick={onCancel}
-            className="rounded-md border border-border px-4 py-2 font-medium text-foreground"
-          >
-            {text('cancel')}
-          </button>
-        </div>
+        {section === undefined ? (
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="submit"
+              disabled={validation.kind !== 'ready' || submitState === 'saving'}
+              className={SUBMIT_CLASS}
+            >
+              {submitState === 'saving'
+                ? text('saving')
+                : editing
+                  ? text('save')
+                  : text('submit')}
+            </button>
+            <button type="button" onClick={onCancel} className={SECONDARY_CLASS}>
+              {text('cancel')}
+            </button>
+          </div>
+        ) : (
+          <SectionSaveBar
+            section={section}
+            canSave={validation.kind === 'ready'}
+            saving={submitState === 'saving'}
+            saveLabel={submitState === 'saving' ? text('saving') : text('save')}
+            onDiscard={onCancel}
+          />
+        )}
       </form>
     </FormProvider>
+  );
+}
+
+const SUBMIT_CLASS =
+  'rounded-md border border-border bg-card px-4 py-2 font-medium text-foreground disabled:opacity-50';
+const SECONDARY_CLASS = 'rounded-md border border-border px-4 py-2 font-medium text-foreground disabled:opacity-50';
+
+/**
+ * **Η μπάρα αποθήκευσης της επεξεργασίας ανά ενότητα** (ADR-946 §3.4) — το μοτίβο του Shopify *Save Bar*: κολλά στο
+ * κάτω μέρος της στήλης όσο κυλάς, λέει **σε μία γραμμή** αν υπάρχουν αλλαγές, και προσφέρει Απόρριψη · Αποθήκευση.
+ *
+ * 🔑 **Χωρίς αλλαγές, τίποτα δεν πατιέται** — ούτε η αποθήκευση (θα έστελνε κενό diff, ADR-953) ούτε η απόρριψη.
+ * 🔑 **`sticky`, ΟΧΙ `fixed`**: μένει μέσα στη στήλη της ενότητας και κρατά τον χώρο της στο τέλος της ροής — ίδιο
+ *   δόγμα με την κάτω μπάρα του κινητού (`record-action-bar`), χωρίς μαντεμένο `padding-bottom`.
+ */
+function SectionSaveBar({
+  section,
+  canSave,
+  saving,
+  saveLabel,
+  onDiscard,
+}: {
+  readonly section: DraftFormSectionFooter;
+  readonly canSave: boolean;
+  readonly saving: boolean;
+  readonly saveLabel: string;
+  readonly onDiscard: () => void;
+}): React.ReactElement {
+  return (
+    <footer
+      className={cn(
+        'sticky bottom-[max(0.5rem,env(safe-area-inset-bottom))] z-[var(--z-index-sticky)]',
+        'flex flex-wrap items-center gap-3 rounded-xl border bg-background p-3 shadow-lg',
+      )}
+    >
+      <p aria-live="polite" className="m-0 min-w-0 flex-1 text-sm text-muted-foreground">
+        {section.status}
+      </p>
+      <button type="button" onClick={onDiscard} disabled={!section.dirty || saving} className={SECONDARY_CLASS}>
+        {section.discardLabel}
+      </button>
+      <button type="submit" disabled={!section.dirty || !canSave || saving} className={SUBMIT_CLASS}>
+        {saveLabel}
+      </button>
+    </footer>
   );
 }

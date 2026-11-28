@@ -49,17 +49,15 @@ import { Progress } from '@/components/ui/progress';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { useSemanticColors } from '@/ui-adapters/react/useSemanticColors';
 import { cn } from '@/lib/utils';
-import { assessPropertyCompleteness } from '@/constants/property-completion';
 import {
   completionFieldLabelKey,
   type FieldKey,
 } from '@/constants/field-completion-weights';
 import { photosShortOfOptimal } from '@/constants/media-completion-thresholds';
 import type { PropertyTypeCanonical } from '@/constants/property-types';
-import { listingCompletionArgs } from '@/lib/listings/listing-completion-slice';
 import { offerImproveHref } from '@/lib/owner-property/owner-property-routes';
 import { Link } from '@/lib/workspace/navigation';
-import type { OwnerCompletionSubject } from '@/lib/owner-property/owner-completion-subject';
+import { assessOwnerCompletion, type OwnerCompletionSubject } from '@/lib/owner-property/owner-completion-subject';
 
 import {
   completionBucketIndicatorClass,
@@ -189,12 +187,10 @@ export function OwnerListingCompletion({
   //    μετάφραση της αγγελίας, ώστε τα δύο να μην μπορούν να διαφωνήσουν (ADR-842 §7.7.6).
   const judged = React.useMemo(() => {
     if (subject === null) return null;
-    const args = listingCompletionArgs(subject.listing);
+    // ADR-946 §3.4 — η ΙΔΙΑ συναρμολόγηση με το σήμα «λείπει κρίσιμο» της λίστας ενοτήτων.
+    const { args, assessment } = assessOwnerCompletion(subject);
     return {
-      assessment: assessPropertyCompleteness({
-        ...args,
-        unanswerableFields: subject.unanswerableFields,
-      }),
+      assessment,
       photosRemaining: photosRemainingFor(args.mediaCounts.photos, args.formData.type),
     };
   }, [subject]);
