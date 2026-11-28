@@ -131,6 +131,13 @@ function walkDts(dir, depth, seenDirs, onFile, maxDepth = VENDOR_MAX_DEPTH) {
  * Αυθεντία της ανάλυσης είναι το **ίδιο το Node** (`require.resolve`), όχι μαντεψιά για
  * τη διάταξη του pnpm.
  */
+/** `true` όταν ο (πραγματικός) φάκελος ζει ΜΕΣΑ στο repo και ΕΞΩ από το `node_modules` — δηλαδή είναι πηγαίος κώδικας. */
+function isRepoSource(projectRoot, dir) {
+  const rel = path.relative(fs.realpathSync(projectRoot), dir);
+  if (rel === '' || rel.startsWith('..') || path.isAbsolute(rel)) return false;
+  return rel.split(path.sep)[0] !== 'node_modules';
+}
+
 function vendorTypeRoots(projectRoot) {
   const dirs = new Set();
   const add = (p2) => { try { dirs.add(fs.realpathSync(p2)); } catch { /* δεν υπάρχει */ } };
@@ -150,6 +157,10 @@ function vendorTypeRoots(projectRoot) {
   for (const d of deps) {
     let own;
     try { own = fs.realpathSync(path.join(projectRoot, 'node_modules', ...d.split('/'))); } catch { continue; }
+    // 🔴 Πακέτο του WORKSPACE (`file:packages/core`) ⇒ ΚΩΔΙΚΑΣ ΤΟΥ REPO, όχι vendor: αλλάζει με το commit, όχι με το
+    //    lockfile που κλειδώνει αυτή τη μνήμη, και διαβάζεται από την ΕΙΣΟΔΟ (`collectProjectGlobals`, ADR-924). Πριν,
+    //    η κρύα μνήμη έκανε `readdirSync` όλο το `packages/core` από τον δίσκο — το ασταθές κόκκινο του `gate-input` Δ1.
+    if (isRepoSource(projectRoot, own)) continue;
     dirs.add(own);
     let meta;
     try { meta = JSON.parse(fs.readFileSync(path.join(own, 'package.json'), 'utf8')); } catch { continue; }
@@ -192,7 +203,8 @@ function collectGlobalsFrom(dirs, maxDepth) {
  */
 function collectProjectGlobals(input) {
   const names = new Set();
-  for (const file of input.files(['src', 'scripts', 'types'], { accept: (rel) => rel.endsWith('.d.ts') })) {
+  // `packages`: τα πακέτα του workspace είναι δικός μας κώδικας (βλ. `vendorTypeRoots`) — τα καθολικά τους από το commit.
+  for (const file of input.files(['src', 'scripts', 'types', 'packages'], { accept: (rel) => rel.endsWith('.d.ts') })) {
     const src = input.read(file);
     if (src === null) continue;
     harvestGlobals(ts.createSourceFile(file, src, ts.ScriptTarget.Latest, false, ts.ScriptKind.TS), names);

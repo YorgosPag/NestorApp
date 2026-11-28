@@ -30,8 +30,12 @@ jest.mock('@/lib/design-system', () => ({}));
 
 // Το primitives διαβάζει COMMUNICATION_STYLES από '../../config' — mock απευθείας
 // (ίδιο resolved module) ώστε να μη φορτώσει το heavy styles/effects graph.
+// ⚠️ Το `typeOptionsWithStored` (ADR-372 §8.5 b1) είναι η ΠΡΑΓΜΑΤΙΚΗ συνάρτηση, όχι ψεύτικη: είναι λογική
+// μηδενικής απώλειας (αποθηκευμένος τύπος που ο κάτοχος δεν προσφέρει κρατά την ετικέτα του) και ζει στο
+// ελαφρύ `CommunicationConfigs` (λεξιλόγια + εικονίδια), όχι στο βαρύ `CommunicationStyles`.
 jest.mock('../../config', () => ({
   COMMUNICATION_STYLES: { groupedTable: { input: 'input-cls' } },
+  typeOptionsWithStored: jest.requireActual('../../config/CommunicationConfigs').typeOptionsWithStored,
 }));
 
 jest.mock('@/core/badges', () => ({

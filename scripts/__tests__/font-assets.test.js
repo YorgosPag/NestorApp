@@ -18,6 +18,16 @@ const E = require('../lib/font-assets/evidence');
 
 const REPO_ROOT = path.join(__dirname, '..', '..');
 
+/**
+ * 🔑 Η ΜΙΑ λίστα αναφοράς των base64 modules γραμματοσειράς (ταξινομημένη, όπως τη δίνει η πύλη).
+ * Κάθε καταναλωτής `addFileToVFS` στο `greek-font-loader.ts` = ένα module εδώ. Το ADR-947 §11
+ * (`b53350a3`) πρόσθεσε το πραγματικό Bold· η λίστα ήταν γραμμένη τρεις φορές και έμεινε στο ένα.
+ */
+const BASE64_FONT_MODULES = [
+  'src/services/gantt-export/roboto-bold-font-data.ts',
+  'src/services/gantt-export/roboto-font-data.ts',
+];
+
 const OFL = {
   family: 'Liberation Sans',
   license: 'Licensed under the SIL Open Font License, Version 1.1',
@@ -197,8 +207,8 @@ describe('Α — η άδεια βγαίνει από το ΑΡΧΕΙΟ, όχι �
    * 🔴 Η πιο εκτεθειμένη διανομή: τα bytes που ενσωματώνονται σε **κάθε PDF πελάτη**. Κρίνονται
    * με τον **ίδιο** αναγνώστη — αποκωδικοποιώντας το base64, όχι εμπιστευόμενοι τη δήλωση.
    */
-  it('Α4: το base64 module αποκωδικοποιείται και ΚΡΙΝΕΤΑΙ σαν κάθε άλλο TTF', () => {
-    const ev = E.readEvidence(REPO_ROOT, 'src/services/gantt-export/roboto-font-data.ts');
+  it.each(BASE64_FONT_MODULES)('Α4: το base64 module %s αποκωδικοποιείται και ΚΡΙΝΕΤΑΙ σαν κάθε άλλο TTF', (file) => {
+    const ev = E.readEvidence(REPO_ROOT, file);
     expect(ev.family).toBe('Roboto');
     expect(ev.spdx).toBe('Apache-2.0');
     expect(ev.bytes).toBeGreaterThan(100000);
@@ -271,7 +281,7 @@ describe('Π — το πραγματικό δέντρο', () => {
     const inv = A.takeInventory(REPO_ROOT);
     expect(inv.shipped).toEqual(expect.arrayContaining([
       'public/fonts/LiberationSans-Regular.ttf',          // δυαδικό στο public/
-      'src/services/gantt-export/roboto-font-data.ts',    // base64 μέσα σε module
+      ...BASE64_FONT_MODULES,                             // base64 μέσα σε module
     ]));
     // …και ΔΕΝ πιάνει ό,τι δεν είναι γραμματοσειρά.
     expect(inv.shipped).not.toContain('src/subapps/accounting/services/pdf/logo-data.ts');
@@ -279,7 +289,7 @@ describe('Π — το πραγματικό δέντρο', () => {
 
   it('Π4: το base64 module εντοπίζεται ΑΚΟΛΟΥΘΩΝΤΑΣ ΤΟΝ ΚΑΤΑΝΑΛΩΤΗ — 0 ψευδώς θετικά', () => {
     const found = A.base64FontModules(REPO_ROOT);
-    expect(found).toEqual(['src/services/gantt-export/roboto-font-data.ts']);
+    expect(found).toEqual(BASE64_FONT_MODULES);
     // ⚠️ Το `logo-data.ts` εξάγει κι αυτό `*_BASE64` αλλά είναι **εικόνα**: το ευρετικό
     //    «εξάγει _BASE64» έδινε 50% ψευδώς θετικά, γι' αυτό απορρίφθηκε.
     expect(found).not.toContain('src/subapps/accounting/services/pdf/logo-data.ts');
@@ -298,7 +308,7 @@ describe('Π — το πραγματικό δέντρο', () => {
     const v = A.judge(A.takeInventory(REPO_ROOT, { policy: policyWith((raw) => { raw.assetExceptions = []; }) }));
     const notAllowed = A.idsOf(v, A.STATES.LICENSE_NOT_ALLOWED);
     expect(notAllowed.filter((id) => id.includes('Liberation')).length).toBeGreaterThan(0);
-    expect(notAllowed).not.toContain('src/services/gantt-export/roboto-font-data.ts');
+    for (const file of BASE64_FONT_MODULES) expect(notAllowed).not.toContain(file);
   });
 
   /**
@@ -325,8 +335,7 @@ describe('Π — το πραγματικό δέντρο', () => {
     expect([...stripComments(gateSource).matchAll(RE)]).toHaveLength(0);
 
     // Άρα η πραγματική απογραφή βλέπει ΜΟΝΟ τον έναν αληθινό καταναλωτή.
-    expect(A.base64FontModules(REPO_ROOT))
-      .toEqual(['src/services/gantt-export/roboto-font-data.ts']);
+    expect(A.base64FontModules(REPO_ROOT)).toEqual(BASE64_FONT_MODULES);
   });
 });
 

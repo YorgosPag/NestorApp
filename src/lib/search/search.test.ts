@@ -58,7 +58,9 @@ describe('Enterprise Search - normalizeSearchText', () => {
     expect(normalizeSearchText('κόσμος')).toBe('κοσμοσ');
     expect(normalizeSearchText('Αλέξης')).toBe('αλεξησ');
     expect(normalizeSearchText('πατέρας')).toBe('πατερασ');
-    expect(normalizeSearchText('ΚΟΣΜΟΣ')).toBe('κοσμος'); // Capital Σ doesn't have final form
+    // ADR-372 §8.7: η JS γράφει το κεφαλαίο τελικό Σ ως `ς` στο toLowerCase(), άρα πεζά ΠΡΙΝ το ς→σ ⇒
+    // «ΚΟΣΜΟΣ» ≡ «κόσμος» (Lucene GreekLowerCaseFilter). Η παλιά προσδοκία `κοσμος` κλείδωνε το σφάλμα.
+    expect(normalizeSearchText('ΚΟΣΜΟΣ')).toBe('κοσμοσ');
   });
 
   // Test 3: null/undefined - δεν πετάει και απλά αγνοεί

@@ -41,6 +41,9 @@ const DECLARED_EMPHASIS_TERNARIES = Object.freeze({
   'src/components/mandate/ShowcaseEmailConfirmationContent.tsx': 2,
   'src/components/mandate/inbox/MandateInboxRow.tsx': 1,
   'src/components/projects/ika/components/QrCodePanel.tsx': 1,
+  // ADR-951 §4.1 (`c49cee83`): «πρώτα σύνδεση, η δημιουργία δευτερεύουσα» — με υποψήφιες επαφές το «Δημιουργία νέας»
+  // υποβαθμίζεται σε `ghost`· χωρίς υποψήφιες είναι η μόνη ενέργεια (`outline`). Καμία κατάσταση on/off.
+  'src/components/settings/company/self-contact/SelfContactSection.tsx': 1,
   // ADR-884 Φ2στ-β: «Κλίμακα» γίνεται το κύριο κουμπί ΟΣΟ λείπει η βαθμονόμηση (το επόμενο βήμα), μετά δευτερεύον.
   'src/components/spatial-tour/editor/TourPlanPane.tsx': 1,
   'src/components/workspace-invite/WorkspaceInviteContent.tsx': 1,

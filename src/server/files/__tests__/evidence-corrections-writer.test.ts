@@ -19,6 +19,7 @@ jest.mock('@/services/file-audit-admin.service', () => ({
 }));
 
 import { ENTITY_TYPES } from '@/config/domain-constants';
+import { describeOwnershipCallSites, withOwner } from '@/lib/auth/__tests__/_harness/ownership-callsite-contract';
 
 import { applyEvidenceCorrection, type EvidenceCorrectionCommand } from '../evidence-corrections-writer';
 import { applyEvidenceDismissal } from '../evidence-dismissals-writer';
@@ -175,3 +176,27 @@ describe('«Αγνόηση» — πάνω στον κοινό πυρήνα', () 
     expect(updates).toEqual([{ evidenceDismissals: [] }]);
   });
 });
+
+// =============================================================================
+// 🔴 ADR-742 §7terdecies — ο φύλακας του κοινού πυρήνα `stored-evidence-reading` με ζεύγος κενό/κενό
+// =============================================================================
+// Ο έλεγχος «ξένος μισθωτής» παραπάνω δίνει **υπαρκτό** ξένο (`c2`): μένει πράσινος και με σκέτο `===` στη θέση του
+// SSoT. Μόνο το ζεύγος κενό/κενό (και το αρχείο χωρίς μισθωτή) το διακρίνει — εδώ, μέσα από τη δημόσια διαδρομή.
+
+let ownershipDb: ReturnType<typeof dbWith>;
+
+describeOwnershipCallSites('decideOnContactFile — ιδιοκτησία αρχείου επαφής (ADR-742 · ADR-950)', [
+  {
+    file: 'server/files/stored-evidence-reading.ts',
+    name: 'applyEvidenceCorrection → decideOnContactFile',
+    arrange: (owner) => {
+      ownershipDb = dbWith(withOwner(contactFile(), owner));
+      // Η ζημιά: εγγραφή διόρθωσης ή ίχνος πάνω σε ξένο αρχείο.
+      return { effects: () => [...ownershipDb.updates, ...mockRecordFileAudit.mock.calls] };
+    },
+    act: (callerCompanyId) =>
+      correct(ownershipDb.db, { act: 'correct', row: 'vatNumber', values: { vatNumber: VALID_VAT } }, callerCompanyId),
+    // Πολιτική «σιωπηλή»: ξένο = ανύπαρκτο.
+    refused: (result) => (result as { readonly kind: string }).kind === 'not-found',
+  },
+]);

@@ -314,6 +314,14 @@ describe('Φ5 — ΕΝΑ ΟΡΙΟ ΓΙΑ ΤΑ ΔΥΟ ΕΙΔΗ', () => {
 // Φ6 — Η ΑΝΑΓΝΩΣΗ ΤΩΝ ΔΥΟ ΠΕΔΙΩΝ ΓΙΝΕΤΑΙ ΜΕ **ΜΙΑ** ΚΛΗΣΗ
 // ============================================================================
 
+/**
+ * Η πλήρης δήλωση με ΜΟΝΟ τάξη και κατόψεις — κάθε άλλο πεδίο της μίας ανάγνωσης κενό. ΕΝΑ σημείο για το σχήμα: οι
+ * τέσσερις χειρόγραφες αντιγραφές του πάλιωσαν ΜΑΖΙ όταν το ADR-952 πρόσθεσε τις λεζάντες (`094c0abe`).
+ */
+const declared = (order: readonly string[], floorplans: readonly string[]) => ({
+  order, floorplans, focalPoints: new Map(), captureSpots: new Map(), floorplanNorth: new Map(), captions: new Map(),
+});
+
 describe('Φ6 — `agencyMediaDeclaration` ΔΙΑΒΑΖΕΙ ΚΑΙ ΤΑ ΔΥΟ', () => {
   it('🔴 και τα δύο πεδία, από το ίδιο έγγραφο', () => {
     expect(
@@ -321,21 +329,21 @@ describe('Φ6 — `agencyMediaDeclaration` ΔΙΑΒΑΖΕΙ ΚΑΙ ΤΑ ΔΥΟ',
         publishedMediaOrder: ['a', 'b'],
         publishedFloorplans: ['c'],
       }),
-    ).toEqual({ order: ['a', 'b'], floorplans: ['c'], focalPoints: new Map(), captureSpots: new Map(), floorplanNorth: new Map() });
+    ).toEqual(declared(['a', 'b'], ['c']));
   });
 
   it('🔴 σκουπίδι σε ΟΠΟΙΟΔΗΠΟΤΕ από τα δύο ⇒ κενό ΕΚΕΙΝΟ, ποτέ και τα δύο', () => {
     expect(
       agencyMediaDeclaration({ publishedMediaOrder: 42, publishedFloorplans: ['c'] }),
-    ).toEqual({ order: [], floorplans: ['c'], focalPoints: new Map(), captureSpots: new Map(), floorplanNorth: new Map() });
+    ).toEqual(declared([], ['c']));
 
     expect(
       agencyMediaDeclaration({ publishedMediaOrder: ['a'], publishedFloorplans: 'όχι' }),
-    ).toEqual({ order: ['a'], floorplans: [], focalPoints: new Map(), captureSpots: new Map(), floorplanNorth: new Map() });
+    ).toEqual(declared(['a'], []));
   });
 
   it('🔴 ΚΕΝΟ έγγραφο ⇒ καμία δήλωση, καμία εξαίρεση', () => {
-    expect(agencyMediaDeclaration({})).toEqual({ order: [], floorplans: [], focalPoints: new Map(), captureSpots: new Map(), floorplanNorth: new Map() });
+    expect(agencyMediaDeclaration({})).toEqual(declared([], []));
   });
 
   it('🎯 ADR-880 — τα σημεία εστίασης διαβάζονται από το ΙΔΙΟ έγγραφο, άκυρη γραμμή πέφτει μόνη της', () => {
@@ -343,5 +351,14 @@ describe('Φ6 — `agencyMediaDeclaration` ΔΙΑΒΑΖΕΙ ΚΑΙ ΤΑ ΔΥΟ',
       publishedMediaFocalPoints: { a: { x: 0.2, y: 0.8 }, b: { x: 7, y: 0 } },
     });
     expect([...(declaration.focalPoints ?? new Map()).entries()]).toEqual([['a', { x: 0.2, y: 0.8 }]]);
+  });
+
+  // ADR-952 (`094c0abe`) — η λεζάντα είναι το έκτο πεδίο της ΜΙΑΣ ανάγνωσης· ο αναγνώστης της κρίνεται στο
+  // `photo-caption.test.ts`, εδώ μόνο ότι ο γραφέας τη φέρνει από το ΙΔΙΟ έγγραφο και ότι η άκυρη πέφτει μόνη της.
+  it('🏷️ ADR-952 — οι λεζάντες διαβάζονται από το ΙΔΙΟ έγγραφο, άκυρη γραμμή πέφτει μόνη της', () => {
+    const declaration = agencyMediaDeclaration({
+      publishedPhotoCaptions: { a: { subject: 'cityPlan', text: 'Ο.Τ. Γ753' }, b: { subject: 'spaceship', text: null } },
+    });
+    expect([...(declaration.captions ?? new Map()).entries()]).toEqual([['a', { subject: 'cityPlan', text: 'Ο.Τ. Γ753' }]]);
   });
 });

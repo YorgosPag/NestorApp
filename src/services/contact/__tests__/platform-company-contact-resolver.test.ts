@@ -31,8 +31,10 @@ beforeEach(() => { fake = new FakeFirestore(); });
 const resolve = (input: PlatformCompanyContactInput = INPUT): Promise<PlatformCompanyContactResolution> =>
   fake.runTransaction((tx) => resolvePlatformCompanyContact(tx as unknown as Transaction, fake as unknown as Firestore, input));
 
+// Ρεαλιστικό σχήμα επαφής-εταιρείας: το όνομα ζει στο `companyName` (αυτό γράφει ο builder, βλ. το πρώτο test)·
+// το `displayName` ΔΕΝ είναι πεδίο της (ADR-951 §4 — ο αναγνώστης διαβάζει `extractContactDisplayName`).
 const linked = (over: Record<string, unknown> = {}) =>
-  ({ type: 'company', companyId: BUYER, platformCompanyId: SUPPLIER, status: 'active', displayName: 'ARIES ΑΕ', ...over });
+  ({ type: 'company', companyId: BUYER, platformCompanyId: SUPPLIER, status: 'active', companyName: 'ARIES ΑΕ', ...over });
 
 describe('resolvePlatformCompanyContact', () => {
   it('births one company contact, at the pair id, as a supplier, without any email', async () => {
@@ -55,6 +57,15 @@ describe('resolvePlatformCompanyContact', () => {
   it('a second request finds the same contact and writes nothing', async () => {
     fake.seed('contacts', PAIR_ID, linked());
     await expect(resolve()).resolves.toEqual({ kind: 'existing', contactId: PAIR_ID, displayName: 'ARIES ΑΕ' });
+  });
+
+  // 🔑 ROUND-TRIP, όχι χειρόγραφο fixture: ό,τι γεννά η πρώτη κλήση, η δεύτερη το ΒΡΙΣΚΕΙ με το ΙΔΙΟ όνομα. Ο γραφέας
+  // και ο αναγνώστης δεμένοι — το fixture με `displayName` πάλιωσε σιωπηλά όταν ο αναγνώστης έγινε ο σωστός (c49cee83).
+  it('what the first request births, the second one finds — same id, same name', async () => {
+    const first = await resolve();
+    if (first.kind !== 'new') throw new Error(`expected new, got ${first.kind}`);
+    fake.seed('contacts', first.contactId, first.doc);
+    await expect(resolve()).resolves.toEqual({ kind: 'existing', contactId: first.contactId, displayName: first.displayName });
   });
 
   it('a workspace never becomes its own supplier', async () => {

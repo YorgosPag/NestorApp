@@ -595,9 +595,20 @@ describe('Ζ — κάτοχοι καθολικής στοίβας', () => {
 describe('Η — εικόνες CI', () => {
   const ciImages = require('../lib/one-version/ci-images.js');
   const IMAGE = 'mcr.microsoft.com/playwright';
-  const FLOWS = [
+  /**
+   * 🔑 ΔΥΟ λίστες, γιατί απαντούν σε ΔΥΟ ερωτήσεις:
+   * - `LIVE_FLOWS` = οι ροές με browser του **σημερινού** δέντρου — golden: νέα ροή με browser
+   *   ⇒ προστίθεται ΕΔΩ συνειδητά (ADR-950 §8.19 πρόσθεσε το `contact-evidence-states-gate`, CHECK 3.117).
+   * - `CALIBRATION_FLOWS` = οι ροές όπως ήταν στο **καρφωμένο** `bffd72ca` — ιστορικό, **δεν μετακινείται
+   *   ΠΟΤΕ** μαζί με το δέντρο (ADR-790 §9.1: ο παρονομαστής δεν αλλάζει μαζί με τη θεραπεία).
+   */
+  const CALIBRATION_FLOWS = [
     'address-field-width-gate', 'camera-motion-gate', 'public-floorplan-pixels-gate',
     'public-reflow-gate', 'ui-contrast-ratchet',
+  ];
+  const LIVE_FLOWS = [
+    'address-field-width-gate', 'camera-motion-gate', 'contact-evidence-states-gate',
+    'public-floorplan-pixels-gate', 'public-reflow-gate', 'ui-contrast-ratchet',
   ];
   const REAL_LOCK = () => fs.readFileSync(path.join(REPO_ROOT, 'pnpm-lock.yaml'), 'utf8');
   const realFlow = (f) => fs.readFileSync(path.join(REPO_ROOT, `.github/workflows/${f}.yml`), 'utf8');
@@ -616,26 +627,26 @@ describe('Η — εικόνες CI', () => {
   }
   const statesOf = (rows) => rows.map((r) => r.state);
 
-  it('Η1: το ΠΡΑΓΜΑΤΙΚΟ δέντρο — οι 5 ροές με browser καρφωμένες στην έκδοση του lockfile, μηδέν παραβάσεις', () => {
+  it('Η1: το ΠΡΑΓΜΑΤΙΚΟ δέντρο — ΟΛΕΣ οι ροές με browser καρφωμένες στην έκδοση του lockfile, μηδέν παραβάσεις', () => {
     const { ledgers, rows } = sweep(REPO_ROOT);
     const tally = ledgers.ciImages.tally;
     expect(tally[S.CI_IMAGE_DRIFT] + tally[S.CI_IMAGE_UNPINNED] + tally[S.CI_IMAGE_AUTHORITY_BROKEN] + tally[S.CI_IMAGE_BYPASS]).toBe(0);
     const pinned = rows
       .filter((r) => r.state === S.CI_IMAGE_PINNED)
       .map((r) => r.id.replace(/^\.github\/workflows\/|\.yml:\d+$/g, ''));
-    expect(pinned.sort()).toEqual(FLOWS);
+    expect(pinned.sort()).toEqual(LIVE_FLOWS);
   });
 
   it('Η2: 🔴 ΒΑΘΜΟΝΟΜΗΣΗ — ετικέτα που έμεινε πίσω από το lockfile ⇒ version-drift, ΜΟΝΟ στη μεταλλαγμένη ροή', () => {
-    const files = Object.fromEntries(FLOWS.map((f) => [`.github/workflows/${f}.yml`, realFlow(f)]));
+    const files = Object.fromEntries(LIVE_FLOWS.map((f) => [`.github/workflows/${f}.yml`, realFlow(f)]));
     const key = '.github/workflows/public-reflow-gate.yml';
     files[key] = replaceOnce(files[key], /playwright:v1\.57\.0-noble/, 'playwright:v1.56.1-noble');
     const rows = judge(files);
     expect(rows.filter((r) => r.state === S.CI_IMAGE_DRIFT).map((r) => r.id)).toEqual([
       expect.stringMatching(/^\.github\/workflows\/public-reflow-gate\.yml:\d+$/),
     ]);
-    // Ο ΠΑΡΟΝΟΜΑΣΤΗΣ: οι άλλες τέσσερις μένουν πράσινες.
-    expect(statesOf(rows).filter((s) => s === S.CI_IMAGE_PINNED)).toHaveLength(4);
+    // Ο ΠΑΡΟΝΟΜΑΣΤΗΣ: όλες οι άλλες μένουν πράσινες.
+    expect(statesOf(rows).filter((s) => s === S.CI_IMAGE_PINNED)).toHaveLength(LIVE_FLOWS.length - 1);
   });
 
   it('Η3: χωρίς ακριβή έκδοση ⇒ unpinned — σκέτο όνομα, latest, μισή έκδοση, σκέτη σύνοψη', () => {
@@ -681,10 +692,10 @@ describe('Η — εικόνες CI', () => {
 
   it('Η10: 🔴 ΒΑΘΜΟΝΟΜΗΣΗ — οι 5 ροές όπως ήταν ΠΡΙΝ την εικόνα (καρφωμένο bffd72ca) ⇒ ΑΚΡΙΒΩΣ 5 bypass', () => {
     const PRE_IMAGE = 'bffd72ca';
-    const files = Object.fromEntries(FLOWS.map((f) => [`.github/workflows/${f}.yml`, gitShow(PRE_IMAGE, `.github/workflows/${f}.yml`)]));
+    const files = Object.fromEntries(CALIBRATION_FLOWS.map((f) => [`.github/workflows/${f}.yml`, gitShow(PRE_IMAGE, `.github/workflows/${f}.yml`)]));
     const rows = judge(files);
     const bypass = rows.filter((r) => r.state === S.CI_IMAGE_BYPASS).map((r) => r.id.replace(/^\.github\/workflows\/|\.yml:\d+$/g, ''));
-    expect(bypass.sort()).toEqual(FLOWS);
+    expect(bypass.sort()).toEqual(CALIBRATION_FLOWS);
     expect(statesOf(rows).filter((s) => s !== S.CI_IMAGE_BYPASS)).toEqual([]);
   });
 

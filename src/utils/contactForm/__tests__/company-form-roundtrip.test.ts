@@ -95,6 +95,10 @@ function sentinel(field: string): string {
 /** Πεδία με κλειστό λεξιλόγιο: ο μάρτυρας είναι έγκυρη τιμή **διαφορετική** από την προεπιλογή. */
 const VOCABULARY_SAMPLES: Partial<Record<CompanyScalarField, string>> = {
   activityType: 'secondary',
+  // ADR-948 (`3bf9d7c8`) — κλειστό λεξιλόγιο `LEGAL_FORMS`: η ανάγνωση (`canonicalLegalForm`) δέχεται μόνο κωδικό της
+  // ρίζας ή παλιό ψευδώνυμο, άρα ο φρουρός `rt:legalForm` δεν είναι τιμή που μπορεί να ζήσει. Όχι το `ae`: δείγμα
+  // διαφορετικό από ό,τι θα μάντευε μια προεπιλογή.
+  legalForm: 'epe',
 };
 
 const SCALAR_ENTRIES = Object.entries(COMPANY_SCALAR_FIELDS) as ReadonlyArray<

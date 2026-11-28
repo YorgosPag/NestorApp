@@ -408,6 +408,10 @@ describe('EnterpriseIdService', () => {
       // ADR-943 §5.7 — ΕΝΑΣ δικαιούχος marketplace ανά (πάροχος, χρήστης): τυχαίο id = δεύτερος πωλητής στον πάροχο για τον
       // ίδιο μηχανικό όταν δύο εγγραφές φτάσουν μαζί.
       'generateDeterministicPaymentPayeeId',
+      // ADR-947 Δ3 — ΕΝΑ αμετάβλητο στιγμιότυπο ανά (εκδότης, περιεχόμενο): ο σπόρος ΕΙΝΑΙ το digest του κανονικού
+      // περιεχομένου (content-addressed, όπως ένα Git object). Τυχαίος αδελφός = δεύτερο «ίδιο» στιγμιότυπο στη διπλή
+      // οριστικοποίηση, και η απόδειξη «αυτό το περιεχόμενο εκδόθηκε μία φορά» χάνεται.
+      'generateDeterministicObjectiveValueSnapshotId',
     ];
 
     const WITH_RANDOM_SIBLING = DETERMINISTIC_GENERATORS.filter(
@@ -603,6 +607,9 @@ describe('EnterpriseIdService', () => {
       generateDeterministicInvoicePaymentId: 'ipay_5a088c3e-8da8-4886-83bb-1764c714b97d',
       generateDeterministicPaymentPayeeId: 'ppye_0d4908a2-a7e9-4023-8cfe-cea77feb5bfb',
       generateDeterministicPaymentProviderEventId: 'pevt_fa88e3df-f81e-4595-872d-0cb19e598dab',
+      // ADR-947 Δ3 — σκέτος σπόρος ⇒ ίδιο uuid με το `cdp_`/`dibd_`. Καταγεγραμμένο από τον ίδιο τον γεννήτορα, 2026-11-29
+      //    (έλειπε από το `72feb4c1`, η σουίτα κοκκίνιζε).
+      generateDeterministicObjectiveValueSnapshotId: 'ovsn_a387d0b1-9ad7-4af3-8db1-b8faf2f9bf16',
     };
 
     // Ένας ΝΕΟΣ γεννήτορας δεν μπορεί να μπει σιωπηλά: οφείλει να δηλώσει το

@@ -183,6 +183,17 @@ const PROVEN_AFTER_PHASE_C: Readonly<Record<string, Classification>> = {
     kind: 'empty-pair',
     suite: 'src/subapps/procurement/services/__tests__/vendor-invite-resolver.test.ts',
   },
+  // ADR-948 §8 Βήμα 4 (`1b5ab1ae`) — ο έλεγχος ΓΕΜΗ επαφής γράφεται ΜΟΝΟ σε επαφή του χώρου, μέσα στη συναλλαγή.
+  // Γεννήθηκε χωρίς ταξινόμηση και κοκκίνιζε εδώ· η σουίτα του `verifyContactRegistry` (ψεύτικα deps) δεν φτάνει στον φύλακα.
+  'services/contact-registry/contact-registry-check-record.service.ts': {
+    kind: 'empty-pair',
+    suite: 'src/services/contact-registry/__tests__/contact-registry-check-record.test.ts',
+  },
+  // ADR-950 §10 (`226610d5`) — ο κοινός πυρήνας «Διόρθωσης»/«Αγνόησης» ανάγνωσης: ξένο αρχείο = ανύπαρκτο.
+  'server/files/stored-evidence-reading.ts': {
+    kind: 'empty-pair',
+    suite: 'src/server/files/__tests__/evidence-corrections-writer.test.ts',
+  },
 };
 
 /** Το αρχείο όπου ζει **σήμερα** η κλήση μιας αποδεδειγμένης γραμμής. */

@@ -691,6 +691,10 @@ const DOOR_CONSUMERS: Readonly<Record<string, readonly string[]>> = {
     'src/app/api/files/[fileId]/versions/promote/route.ts',
     'src/app/api/files/[fileId]/versions/route.ts',
     'src/app/api/files/batch-download/route.ts',
+    // 🗑️ ADR-920 §14.11 Ζ3b (`8c4b3d91`) — POST: κάδος/επαναφορά του ΠΡΟΣΩΠΙΚΟΥ αρχείου, που ως τότε γραφόταν από τον
+    //    browser (αρχείο φακέλου ακινήτου που πεταγόταν έμενε στην αγγελία ιδιοκτήτη). `runPersonalFileBatch` ⇒
+    //    `personalFileResource` (`userId == uid`, κανένα bypass super admin)· ξένο ⇒ το ίδιο «δεν βρέθηκε».
+    'src/app/api/files/trash/route.ts',
   ],
   gdprSubjectRoute: [
     'src/app/api/files/gdpr-delete/route.ts',

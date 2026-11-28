@@ -129,10 +129,14 @@ describe('Ζ — το ζωντανό δέντρο', () => {
   // 2026-11-19: +1 (ADR-332 §D33 — `address_position_work`: read, write `if false`) ⇒ 900, μετρημένο με την πύλη.
   // 2026-11-23: +2 (ADR-947 Φ2 — `objective_value_snapshots`: read/write `if false`) ⇒ 902. ⚠️ ΔΕΝ μετρήθηκε με την
   // πύλη (κανένα test χωρίς έγκριση Giorgio): 900 + 2 υποθέτει ότι η άγκυρα ήταν πράσινη πριν.
-  it('Ζ 🔑 0 ευρήματα — ΚΑΙ ο πληθυσμός είναι αυτός που μετρήθηκε (902 + 72 allow)', () => {
+  // 🔴 2026-11-29 (ADR-783 χάρτης κόκκινων): η υπόθεση ήταν ΨΕΥΔΗΣ. Μετρημένο ανά commit: `984a4159` = 900 · `3bf9d7c8`
+  // +2 (ADR-948 §8 — `contact_registry_checks`: read/write `if false`, παράλληλο του ADR-947, ΧΩΡΙΣ ενημέρωση άγκυρας)
+  // · `72feb4c1` +2 (ADR-947 Φ2) · `081a6baa` +1 (ADR-951 §4.4 — `companies/{W}/brand_logo_versions`: read, write `if false`)
+  // ⇒ 905. Όλα `if false` ⇒ κανένα δεν αγγίζει συνδεδεμένο άνθρωπο, 0 ευρήματα. Επιβεβαιωμένο με την πύλη.
+  it('Ζ 🔑 0 ευρήματα — ΚΑΙ ο πληθυσμός είναι αυτός που μετρήθηκε (905 + 72 allow)', () => {
     const result = sweep(ROOT);
     expect(result.violations).toEqual([]);
-    expect(result.perFile.map((f) => f.allows)).toEqual([902, 72]);
+    expect(result.perFile.map((f) => f.allows)).toEqual([905, 72]);
     expect(result.tally[GATE_STATES.COVERED]).toBeGreaterThan(600);
     expect(result.claimName).toBe('revokedSignIns');
   });

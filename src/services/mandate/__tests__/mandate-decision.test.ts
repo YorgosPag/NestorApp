@@ -38,6 +38,14 @@ jest.mock('@/services/ai-pipeline/shared/contact-lookup-search', () => ({
   }),
 }));
 
+// ⚠️ Το ίδιο όριο για τον αδελφό αναγνώστη του ADR-944 §9.9 (`59f1fe8f`): το `findContactVatHolders` καλεί κι αυτό
+//    **μόνο του** `getAdminFirestore()`. Χωρίς αντικατάσταση, κάθε απόφαση εδώ έβγαινε `unavailable` (πραγματικό Admin
+//    χωρίς διαπιστευτήρια). Η κρίση «ίδιο ΑΦΜ ⇒ ίδιος άνθρωπος» κρίνεται στο `account-contact-resolver.test.ts`·
+//    εδώ: κανένας κάτοχος ΑΦΜ.
+jest.mock('@/server/lib/contact-vat-holders.server', () => ({
+  findContactVatHolders: jest.fn(async () => []),
+}));
+
 const republished: string[] = [];
 jest.mock('@/services/owner-property/owner-property-publication.service', () => ({
   republishOwnerProperty: jest.fn(async (_db: unknown, property: { id: string }) => {
