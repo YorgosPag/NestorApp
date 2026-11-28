@@ -13,6 +13,7 @@
  *   ενότητα. Ένα component, γεωμετρία μόνο με CSS — σωστό από το πρώτο καρέ.
  */
 
+import { useId } from 'react';
 import { ChevronRight } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
@@ -28,6 +29,33 @@ export interface SectionEntry {
   readonly count?: number;
   /** Ο μετρητής ζητά προσοχή (π.χ. κάτι λήγει) ⇒ χρώμα προειδοποίησης. */
   readonly attention?: boolean;
+  /**
+   * Σήμα προσοχής **χωρίς** μετρητή (π.χ. «Λείπει κρίσιμο»): ορατή λέξη, όχι μόνο χρώμα (ADR-771 — κανάλι κατάστασης
+   * που διαβάζεται χωρίς χρώμα). Αγνοείται όταν υπάρχει μετρητής.
+   */
+  readonly attentionLabel?: string;
+  /**
+   * Η ομάδα του στοιχείου (μεταφρασμένη ετικέτα). **Διαδοχικά** στοιχεία με την ίδια ομάδα αποδίδονται κάτω από μία
+   * επικεφαλίδα (ADR-946 §3.4)· απούσα ⇒ στοιχείο χωρίς επικεφαλίδα, όπως πριν.
+   */
+  readonly group?: string;
+}
+
+/** Ένα κομμάτι της λίστας: διαδοχικά στοιχεία της ίδιας ομάδας. */
+interface SectionGroup {
+  readonly label: string | undefined;
+  readonly entries: readonly SectionEntry[];
+}
+
+/** Διαδοχικά στοιχεία ίδιας ομάδας ⇒ ένα κομμάτι. Η σειρά του μητρώου μένει ακριβώς η σειρά της οθόνης. */
+function groupsOf(sections: readonly SectionEntry[]): readonly SectionGroup[] {
+  const groups: { label: string | undefined; entries: SectionEntry[] }[] = [];
+  for (const entry of sections) {
+    const last = groups[groups.length - 1];
+    if (last !== undefined && last.label === entry.group) last.entries.push(entry);
+    else groups.push({ label: entry.group, entries: [entry] });
+  }
+  return groups;
 }
 
 interface SectionNavListProps {
@@ -71,6 +99,11 @@ function SectionNavItem({
               {entry.count}
             </Badge>
           )}
+          {!showCount && entry.attentionLabel !== undefined && (
+            <Badge variant="warning" className="shrink-0">
+              {entry.attentionLabel}
+            </Badge>
+          )}
         </span>
         {entry.summary !== undefined && <span className="text-sm text-muted-foreground">{entry.summary}</span>}
       </span>
@@ -79,16 +112,65 @@ function SectionNavItem({
   );
 }
 
-export function SectionNavList({ sections, currentId, onSelect, ariaLabel, className }: SectionNavListProps) {
+function SectionNavEntries({
+  entries,
+  currentId,
+  onSelect,
+  labelledBy,
+}: {
+  readonly entries: readonly SectionEntry[];
+  readonly currentId: string | null;
+  readonly onSelect: (sectionId: string) => void;
+  readonly labelledBy?: string;
+}) {
   return (
-    <nav aria-label={ariaLabel} className={className}>
-      <ul className="flex flex-col gap-2 pane-split:gap-1">
-        {sections.map((entry) => (
-          <li key={entry.id}>
-            <SectionNavItem entry={entry} current={entry.id === currentId} onSelect={onSelect} />
-          </li>
-        ))}
-      </ul>
+    <ul aria-labelledby={labelledBy} className="flex flex-col gap-2 pane-split:gap-1">
+      {entries.map((entry) => (
+        <li key={entry.id}>
+          <SectionNavItem entry={entry} current={entry.id === currentId} onSelect={onSelect} />
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** Κομμάτι με επικεφαλίδα: η λίστα του ονομάζεται από αυτήν (`aria-labelledby`), όχι από δεύτερο κείμενο. */
+function SectionNavGroup({
+  group,
+  currentId,
+  onSelect,
+}: {
+  readonly group: SectionGroup;
+  readonly currentId: string | null;
+  readonly onSelect: (sectionId: string) => void;
+}) {
+  const headingId = useId();
+  if (group.label === undefined) {
+    return <SectionNavEntries entries={group.entries} currentId={currentId} onSelect={onSelect} />;
+  }
+  return (
+    <section className="flex flex-col gap-2 pane-split:gap-1">
+      <h2 id={headingId} className="m-0 px-3 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {group.label}
+      </h2>
+      <SectionNavEntries entries={group.entries} currentId={currentId} onSelect={onSelect} labelledBy={headingId} />
+    </section>
+  );
+}
+
+export function SectionNavList({ sections, currentId, onSelect, ariaLabel, className }: SectionNavListProps) {
+  const groups = groupsOf(sections);
+  return (
+    // `space-y-*`, όχι `flex gap-*`: ο οικοδεσπότης δίνει `hidden pane-split:block` (drill-down) — το κενό μένει και σε `block`.
+    <nav aria-label={ariaLabel} className={cn('space-y-4', className)}>
+      {groups.map((group, index) => (
+        <SectionNavGroup
+          key={group.label ?? `ungrouped-${index}`}
+          group={group}
+          currentId={currentId}
+          onSelect={onSelect}
+        />
+      ))}
     </nav>
   );
 }

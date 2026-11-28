@@ -28,14 +28,15 @@ import { useOfferFormTargetFocus, type OfferFormFocusRequest } from './offer-for
 export interface OfferFormDeepLink {
   /** Το δοχείο της φόρμας — εκεί μέσα αναζητείται το σημείο. */
   readonly formRef: RefObject<HTMLDivElement | null>;
-  /** Ανοίγει τη φόρμα και εστιάζει στο σημείο. */
+  /** Ανοίγει την ενότητα του σημείου και εστιάζει σε αυτό. */
   readonly openFormAt: (target: OfferFormTarget) => void;
 }
 
 /**
- * @param openForm ανοίγει τη φόρμα επεξεργασίας της σελίδας (η σελίδα μένει ο κάτοχος του «ανοιχτή/κλειστή»).
+ * @param openForm ανοίγει ό,τι φιλοξενεί τον στόχο — στη σελίδα αγγελίας την **ενότητα** του (ADR-946 §3.4,
+ *   `sectionOfTarget`). Η σελίδα μένει ο κάτοχος του «ποια ενότητα είναι ανοιχτή».
  */
-export function useOfferFormDeepLink(openForm: () => void): OfferFormDeepLink {
+export function useOfferFormDeepLink(openForm: (target: OfferFormTarget) => void): OfferFormDeepLink {
   const formRef = useRef<HTMLDivElement | null>(null);
   const [request, setRequest] = useState<OfferFormFocusRequest | null>(null);
   const { raw, write } = useUrlTabParam(OFFER_EDIT_PARAM);
@@ -47,7 +48,7 @@ export function useOfferFormDeepLink(openForm: () => void): OfferFormDeepLink {
   });
 
   const openFormAt = useCallback((target: OfferFormTarget) => {
-    openFormRef.current();
+    openFormRef.current(target);
     setRequest((previous) => ({ target, nonce: (previous?.nonce ?? 0) + 1 }));
   }, []);
 

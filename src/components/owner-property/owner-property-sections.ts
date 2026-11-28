@@ -16,6 +16,8 @@ import { useTranslation, type Translate } from '@/i18n/hooks/useTranslation';
 import { CLOSED, EXPIRING } from '@/lib/mandate/mandate-standing';
 import type { OwnerMandateView } from '@/lib/mandate/owner-mandate-view';
 
+import { ownerListingSectionEntries, type OwnerListingSectionFacts } from './owner-listing-section-entries';
+
 const OWNER_PROPERTY_SECTION_IDS = ['overview', 'mandate', 'documents', 'history'] as const;
 type OwnerPropertySectionId = (typeof OWNER_PROPERTY_SECTION_IDS)[number];
 
@@ -90,13 +92,23 @@ const ENTRY_OF: Record<OwnerPropertySectionId, (facts: OwnerSectionFacts, t: Tra
   }),
 };
 
-/** Οι γραμμές της λίστας, στη σειρά του μητρώου. */
-function ownerPropertySectionEntries(facts: OwnerSectionFacts, t: Translate): readonly SectionEntry[] {
-  return OWNER_PROPERTY_SECTION_IDS.map((id) => ENTRY_OF[id](facts, t));
+/**
+ * Οι γραμμές της λίστας (ADR-946 §3.4): **Επισκόπηση** · ομάδα **«Η αγγελία»** (οι ενότητες-επεξεργαστές, μοντέλο
+ * Airbnb Listings tab) · ομάδα **«Διαχείριση»**. Η επισκόπηση μένει πρώτη, άρα και προεπιλογή.
+ */
+function ownerPropertySectionEntries(
+  facts: OwnerSectionFacts & OwnerListingSectionFacts,
+  t: Translate,
+): readonly SectionEntry[] {
+  const manage = t(`${OWNER_SECTIONS_KEY}.groups.manage`);
+  const managed = (['mandate', 'documents', 'history'] as const).map((id) => ({ ...ENTRY_OF[id](facts, t), group: manage }));
+  return [ENTRY_OF.overview(facts, t), ...ownerListingSectionEntries(facts, t), ...managed];
 }
 
 /** Οι γραμμές, μεταφρασμένες. */
-export function useOwnerPropertySectionEntries(facts: OwnerSectionFacts): readonly SectionEntry[] {
-  const { t } = useTranslation(['property-market']);
+export function useOwnerPropertySectionEntries(
+  facts: OwnerSectionFacts & OwnerListingSectionFacts,
+): readonly SectionEntry[] {
+  const { t } = useTranslation(['property-market', 'properties-enums']);
   return ownerPropertySectionEntries(facts, t);
 }

@@ -25,11 +25,12 @@
  * ⚠️ **Κανένα `@container`** — σπάει το `sticky` των παιδιών (ADR-797, `shell-surface.css`).
  */
 
-import { useId, useMemo, useRef, type ReactNode } from 'react';
+import { useId, useMemo, useRef, type ReactNode, type RefObject } from 'react';
 import { ChevronLeft } from 'lucide-react';
 
 import { useViewportClass, type ViewportClass } from '@/hooks/media/useViewportClass';
 import { useUrlSection } from '@/hooks/useUrlTabParam';
+import { guardSelectionChange } from '@/lib/unsaved-edits/leave-guard';
 import { cn } from '@/lib/utils';
 
 import { RecordActionBarProvider } from './record-action-bar';
@@ -112,35 +113,62 @@ function SectionPane({
   );
 }
 
-export function SectionListDetail({
-  sections,
+/**
+ * **Η πλοήγηση ανάμεσα στις ενότητες** — ποια είναι ανοιχτή και πώς ανοίγει άλλη. Ο καταναλωτής την κρατά μόνος του
+ * όταν χρειάζεται να ανοίξει ενότητα **από έξω** (βαθύς σύνδεσμος, πρόταση του πλαϊνού) — ADR-946 §3.4.
+ *
+ * 🔑 **Κάθε αλλαγή ενότητας περνά από τη φύλαξη εξόδου** (`guardSelectionChange`, ADR-912 §12.12): η ενότητα που
+ *   φεύγει ξεστήνεται, άρα μια φόρμα της με αλλαγές θα τις έχανε σιωπηλά. Χωρίς δηλωμένες αλλαγές ⇒ σύγχρονα, όπως πριν.
+ * 🔑 Το «‹ πίσω» του κινητού **δεν** ρωτά: η ενότητα μένει στημένη (μόνο κρυμμένη με CSS), τίποτα δεν χάνεται.
+ */
+export interface SectionListNavigation {
+  readonly activeId: string;
+  /** Ζητήθηκε ενότητα από τη διεύθυνση (στο κινητό: φαίνεται η ενότητα, όχι η λίστα). */
+  readonly drilled: boolean;
+  readonly gridRef: RefObject<HTMLDivElement | null>;
+  readonly select: (sectionId: string) => void;
+  readonly back: () => void;
+}
+
+export function useSectionListNavigation(
+  sections: readonly SectionEntry[],
   param = 'section',
+  onSelect?: (sectionId: string) => void,
+): SectionListNavigation {
+  const ids = useMemo(() => sections.map((entry) => entry.id), [sections]);
+  const { requested, open, close } = useUrlSection(param, ids);
+  const viewport = useViewportClass();
+  const activeId = requested ?? ids[0] ?? '';
+  const gridRef = useRef<HTMLDivElement>(null);
+
+  const select = (sectionId: string): void => {
+    guardSelectionChange(activeId, sectionId, () => {
+      open(sectionId, isSinglePane(gridRef.current, viewport) ? 'push' : 'replace');
+      onSelect?.(sectionId);
+    });
+  };
+
+  return { activeId, drilled: requested !== null, gridRef, select, back: close };
+}
+
+/** Η διάταξη με πλοήγηση που κρατά ο καταναλωτής ({@link useSectionListNavigation}). */
+export function SectionListDetailFrame({
+  sections,
+  navigation,
   navLabel,
   backLabel,
   asideLabel,
   aside,
   children,
-  onSelect,
-}: SectionListDetailProps) {
-  const ids = useMemo(() => sections.map((entry) => entry.id), [sections]);
-  const { requested, open, close } = useUrlSection(param, ids);
-  const viewport = useViewportClass();
-  const activeId = requested ?? ids[0] ?? '';
-  const drilled = requested !== null;
-  const gridRef = useRef<HTMLDivElement>(null);
-
-  const select = (sectionId: string): void => {
-    open(sectionId, isSinglePane(gridRef.current, viewport) ? 'push' : 'replace');
-    onSelect?.(sectionId);
-  };
-
+}: Omit<SectionListDetailProps, 'param' | 'onSelect'> & { readonly navigation: SectionListNavigation }) {
+  const { activeId, drilled } = navigation;
   return (
     <RecordActionBarProvider>
-      <div ref={gridRef} data-section-pane={drilled ? 'section' : 'list'} className={GRID}>
+      <div ref={navigation.gridRef} data-section-pane={drilled ? 'section' : 'list'} className={GRID}>
         <SectionNavList
           sections={sections}
           currentId={activeId}
-          onSelect={select}
+          onSelect={navigation.select}
           ariaLabel={navLabel}
           className={cn(NAV, drilled && SPLIT_ONLY_BLOCK)}
         />
@@ -150,7 +178,7 @@ export function SectionListDetail({
         <SectionPane
           title={sections.find((entry) => entry.id === activeId)?.label}
           backLabel={backLabel}
-          onBack={close}
+          onBack={navigation.back}
           drilled={drilled}
         >
           {children(activeId)}
@@ -158,4 +186,10 @@ export function SectionListDetail({
       </div>
     </RecordActionBarProvider>
   );
+}
+
+/** Η διάταξη με **δική της** πλοήγηση — για όποιον δεν ανοίγει ενότητες από έξω. */
+export function SectionListDetail({ param = 'section', onSelect, ...props }: SectionListDetailProps) {
+  const navigation = useSectionListNavigation(props.sections, param, onSelect);
+  return <SectionListDetailFrame {...props} navigation={navigation} />;
 }

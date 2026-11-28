@@ -847,7 +847,34 @@
       "history": {
         "title": "History",
         "summary": "What changed and when"
+      },
+      "groups": {
+        "listing": "The listing",
+        "manage": "Management"
+      },
+      "missingCritical": "Missing",
+      "photos": {
+        "title": "Photos & floor plans",
+        "count": "{count, plural, =0 {No published files} one {# published file} other {# published files}}"
+      },
+      "basics": {
+        "title": "Basic details"
+      },
+      "offers": {
+        "title": "Offer & price",
+        "none": "No offer declared",
+        "item": "{kind} {amount}",
+        "percentage": "{value}%"
+      },
+      "place": {
+        "title": "Location"
       }
+    },
+    "sectionEdit": {
+      "unsaved": "Unsaved changes",
+      "saved": "Saved",
+      "discard": "Discard",
+      "elsewhere": "To save, something is still needed in another section:"
     },
     "card": {
       "noPlace": "No stated location",

@@ -9,6 +9,7 @@
 import { renderHook } from '@testing-library/react';
 
 import { CLOSED, EXPIRING, SETTLED } from '@/lib/mandate/mandate-standing';
+import { validOwnerProperty } from '@/lib/owner-property/__tests__/owner-property-fixtures';
 
 import {
   isOwnerPropertySection,
@@ -24,11 +25,23 @@ jest.mock('@/i18n/hooks/useTranslation', () => {
 
 const S = 'property-market:offer.sections';
 
+/** Τα γεγονότα της αγγελίας (ADR-946 §3.4) — εδώ ουδέτερα· τα κρίνει το `owner-listing-section-entries.test.ts`. */
+const LISTING = { property: validOwnerProperty(), criticalTargets: new Set<never>() };
+
 describe('ADR-946 — μητρώο ενοτήτων ιδιοκτήτη', () => {
-  it('Μ1 — τέσσερις ενότητες, σε σταθερή σειρά (η πρώτη = προεπιλογή του φαρδιού)', () => {
-    const { result } = renderHook(() => useOwnerPropertySectionEntries({ mandateViews: [], stats: { state: 'loading' } }));
-    expect(result.current.map((entry) => entry.id)).toEqual(['overview', 'mandate', 'documents', 'history']);
-    expect(result.current.every((entry) => isOwnerPropertySection(entry.id))).toBe(true);
+  it('Μ1 — επισκόπηση · «Η αγγελία» (4) · «Διαχείριση» (3), σε σταθερή σειρά (η πρώτη = προεπιλογή)', () => {
+    const { result } = renderHook(() =>
+      useOwnerPropertySectionEntries({ mandateViews: [], stats: { state: 'loading' }, ...LISTING }),
+    );
+    expect(result.current.map((entry) => entry.id)).toEqual([
+      'overview', 'photos', 'basics', 'offers', 'place', 'mandate', 'documents', 'history',
+    ]);
+    expect(result.current.map((entry) => entry.group)).toEqual([
+      undefined,
+      ...Array<string>(4).fill(`${S}.groups.listing`),
+      ...Array<string>(3).fill(`${S}.groups.manage`),
+    ]);
+    expect(['overview', 'mandate', 'documents', 'history'].every(isOwnerPropertySection)).toBe(true);
     expect(isOwnerPropertySection('elsewhere')).toBe(false);
   });
 
@@ -36,13 +49,13 @@ describe('ADR-946 — μητρώο ενοτήτων ιδιοκτήτη', () => {
     const views = [{ group: SETTLED }, { group: EXPIRING }, { group: CLOSED }] as const;
     expect(ownerMandateTally(views)).toEqual({ live: 2, expiring: 1 });
 
-    const { result } = renderHook(() => useOwnerPropertySectionEntries({ mandateViews: views, stats: { state: 'loading' } }));
+    const { result } = renderHook(() => useOwnerPropertySectionEntries({ mandateViews: views, stats: { state: 'loading' }, ...LISTING }));
     const mandate = result.current.find((entry) => entry.id === 'mandate');
     expect(mandate).toMatchObject({ summary: `${S}.mandate.live|2`, count: 1, attention: true });
   });
 
   it('Μ3 — χωρίς εντολή ⇒ «χωρίς εντολή», κανένας μετρητής προσοχής', () => {
-    const { result } = renderHook(() => useOwnerPropertySectionEntries({ mandateViews: [{ group: CLOSED }], stats: { state: 'absent' } }));
+    const { result } = renderHook(() => useOwnerPropertySectionEntries({ mandateViews: [{ group: CLOSED }], stats: { state: 'absent' }, ...LISTING }));
     expect(result.current.find((entry) => entry.id === 'mandate')).toMatchObject({
       summary: `${S}.mandate.none`,
       count: 0,
@@ -55,7 +68,7 @@ describe('ADR-946 — μητρώο ενοτήτων ιδιοκτήτη', () => {
     expect(totalViewsOf({ state: 'unavailable' })).toBeNull();
     expect(totalViewsOf({ state: 'absent' })).toBeNull();
 
-    const { result } = renderHook(() => useOwnerPropertySectionEntries({ mandateViews: [], stats: { state: 'unavailable' } }));
+    const { result } = renderHook(() => useOwnerPropertySectionEntries({ mandateViews: [], stats: { state: 'unavailable' }, ...LISTING }));
     expect(result.current[0]?.summary).toBe(`${S}.overview.summary`);
   });
 });

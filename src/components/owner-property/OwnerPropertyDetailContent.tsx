@@ -25,7 +25,7 @@ import React from 'react';
 import { useRouter } from '@/lib/workspace/navigation';
 import { useAuth } from '@/auth/hooks/useAuth';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
-import { SectionListDetail } from '@/core/layouts';
+import { SectionListDetailFrame, useSectionListNavigation } from '@/core/layouts';
 import { nowISO } from '@/lib/date-local';
 import {
   ownerListingVisibility,
@@ -33,8 +33,7 @@ import {
   projectableFromOwnerProperty,
 } from '@/lib/owner-property/owner-property-projection';
 import { isOffered, projectListingShape } from '@/services/listings/public-listing-projection';
-import { ownerCompletionSubject } from '@/lib/owner-property/owner-completion-subject';
-import { ownerPropertyFormFrom } from '@/lib/owner-property/owner-property-form-values';
+import { ownerCompletionSubject, ownerCriticalFormTargets } from '@/lib/owner-property/owner-completion-subject';
 import { MY_OFFERS_ROUTE } from '@/lib/owner-property/owner-property-routes';
 import { useMyOwnerProperty } from '@/services/realtime/hooks/useMyOwnerProperties';
 import { usePublicListing } from '@/services/realtime/hooks/usePublicListings';
@@ -43,7 +42,13 @@ import { ownerMandateViews } from '@/lib/mandate/owner-mandate-view';
 import { usePlaceInterest } from '@/hooks/demand/usePlaceInterest';
 import { listingStatsStateOf, useOwnerPortfolioStats } from '@/hooks/owner-property/useOwnerPortfolioStats';
 import { useOfferFormDeepLink } from './form/use-offer-form-deep-link';
-import { OwnerPropertyFormContent } from './OwnerPropertyFormContent';
+import {
+  isOwnerListingEditSection,
+  sectionOfTarget,
+  type OwnerListingEditSectionId,
+} from './form/owner-listing-edit-sections';
+import { ownerListingSectionLabel } from './owner-listing-section-entries';
+import { OwnerListingSectionEditor } from './OwnerListingSectionEditor';
 import { OwnerPropertyAside } from './OwnerPropertyAside';
 import { OwnerPropertySectionContent, type OwnerSectionData } from './OwnerPropertySections';
 import { useOwnerPropertySectionEntries } from './owner-property-sections';
@@ -104,53 +109,68 @@ function useOwnerPropertyViewData(property: OwnerProperty, onEdit: () => void) {
 }
 
 /**
- * Η σελίδα του ακινήτου — λίστα ενοτήτων · ενότητα · πλαϊνό. 🔑 **Η επεξεργασία ανοίγει στη θέση της ενότητας**: λίστα
- * και πλαϊνό μένουν ορατά (πριν, η φόρμα αντικαθιστούσε ολόκληρη τη σελίδα). Επιλογή άλλης ενότητας κλείνει τη φόρμα —
- * το πρόχειρο το κρατά η μνήμη της φόρμας (`RestoredDraftNotice`).
+ * Η σελίδα του ακινήτου — λίστα ενοτήτων · ενότητα · πλαϊνό.
+ *
+ * 🔑 **ADR-946 §3.4 — ΚΑΜΙΑ «ΛΕΙΤΟΥΡΓΙΑ ΕΠΕΞΕΡΓΑΣΙΑΣ».** Οι ενότητες της ομάδας «Η αγγελία» **είναι** ο επεξεργαστής,
+ *   με δική τους αποθήκευση (μοντέλο Airbnb Listings tab). Πριν, μία μακριά φόρμα έπαιρνε τη θέση της ενότητας και
+ *   έκλεινε **σιωπηλά** μόλις ο άνθρωπος πατούσε άλλη ενότητα· τώρα κάθε αλλαγή ενότητας περνά από τη φύλαξη εξόδου
+ *   (`useSectionListNavigation` → `guardSelectionChange`).
+ * 🔑 Η πλοήγηση ζει **εδώ**, όχι μέσα στη διάταξη: την ανοίγουν και ο βαθύς σύνδεσμος (`?edit=`), και οι προτάσεις του
+ *   πλαϊνού, και το «Πρόσθεσε φωτογραφίες» της κάρτας.
  */
 function OwnerPropertyView({ property }: { property: OwnerProperty }): React.ReactElement {
   const { t } = useTranslation([NS]);
-  const [editing, setEditing] = React.useState(false);
-  const { formRef, openFormAt } = useOfferFormDeepLink(() => setEditing(true));
-  const { data, completionSubject } = useOwnerPropertyViewData(property, () => setEditing(true));
-  const sections = useOwnerPropertySectionEntries({ mandateViews: data.mandateViews, stats: data.stats });
+  const openSection = React.useRef<(sectionId: OwnerListingEditSectionId) => void>(() => undefined);
+  const { data, completionSubject } = useOwnerPropertyViewData(property, () => openSection.current('photos'));
+  const sections = useOwnerPropertySectionEntries({
+    mandateViews: data.mandateViews,
+    stats: data.stats,
+    property,
+    criticalTargets: ownerCriticalFormTargets(completionSubject),
+  });
+  const navigation = useSectionListNavigation(sections);
+  // Η τελευταία `select` για το «Πρόσθεσε φωτογραφίες» της κάρτας — ενημερώνεται μετά την απόδοση, όχι μέσα της.
+  React.useEffect(() => {
+    openSection.current = navigation.select;
+  });
+  const { formRef, openFormAt } = useOfferFormDeepLink((target) => navigation.select(sectionOfTarget(target)));
+  const sectionLabel = (sectionId: OwnerListingEditSectionId): string => ownerListingSectionLabel(sectionId, t);
 
   return (
-    <SectionListDetail
+    <SectionListDetailFrame
       sections={sections}
+      navigation={navigation}
       navLabel={t(`${K}.sections.navLabel`)}
       backLabel={t(`${K}.sections.back`)}
       asideLabel={t(`${K}.sections.asideLabel`)}
-      onSelect={() => setEditing(false)}
       aside={(
         <OwnerPropertyAside
           property={property}
           onMap={data.onMap}
           completionSubject={completionSubject}
-          editing={editing}
-          onEdit={() => setEditing(true)}
+          editing={isOwnerListingEditSection(navigation.activeId)}
           onEditAt={openFormAt}
         />
       )}
     >
-      {(sectionId) => (editing ? (
+      {(sectionId) => (
         // 🎯 ADR-842 §7.7.7 — το δοχείο όπου ο βαθύς σύνδεσμος ψάχνει το σημείο του (`display: contents`: καμία διάταξη).
         <div ref={formRef} className="contents">
-          {/* 🔑 ADR-866 Φ1.3β — ο φάκελος **της αποθηκευμένης αγγελίας**, ποτέ νέος· παλιά αγγελία ⇒ `null`. */}
-          <OwnerPropertyFormContent
-            initialValues={ownerPropertyFormFrom(property)}
-            editingId={property.id}
-            previousOffers={property.offers}
-            existingDossierId={property.dossierId ?? null}
-            // ADR-953 — η έκδοση περιεχομένου που βλέπει ο άνθρωπος όταν ανοίγει τη φόρμα.
-            baseContentAt={property.contentEdit?.at ?? null}
-            onClose={() => setEditing(false)}
-          />
+          {isOwnerListingEditSection(sectionId) ? (
+            // `key`: άλλη ενότητα ⇒ άλλος επεξεργαστής — καμία κατάσταση («έχει αλλαγές», «αποθηκεύτηκε») δεν ταξιδεύει.
+            <OwnerListingSectionEditor
+              key={sectionId}
+              sectionId={sectionId}
+              property={property}
+              sectionLabel={sectionLabel}
+              onOpenSection={navigation.select}
+            />
+          ) : (
+            <OwnerPropertySectionContent sectionId={sectionId} data={data} />
+          )}
         </div>
-      ) : (
-        <OwnerPropertySectionContent sectionId={sectionId} data={data} />
-      ))}
-    </SectionListDetail>
+      )}
+    </SectionListDetailFrame>
   );
 }
 

@@ -261,9 +261,10 @@ describe(`Π — βαθμονόμηση στο ${PINNED}`, () => {
   });
 
   it('Π3 — ΣΗΜΕΡΑ: η φόρμα καλεί τον SSoT, και ο δεύτερος φρουρός έφυγε από τον κώδικα', () => {
+    // ADR-946 §3.4 — η λογική της φόρμας μετακινήθηκε αυτούσια στον ελεγκτή της· εκεί ζει πλέον η υποβολή.
     const now = executableLines(
       require('node:fs').readFileSync(
-        'src/components/owner-property/OwnerPropertyFormContent.tsx',
+        'src/components/owner-property/form/useOwnerPropertyFormController.ts',
         'utf8',
       ),
     );

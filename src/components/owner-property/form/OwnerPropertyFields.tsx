@@ -209,7 +209,7 @@ interface OfferNumberField {
  * πρώτα το **ποσό** (χωρίς αυτό δεν δημοσιεύεται — Α22), μετά οι **όροι** (που
  * επιτρέπεται να μείνουν κενοί).
  */
-const OFFER_NUMBER_FIELDS: Readonly<Record<OfferKind, readonly OfferNumberField[]>> = {
+export const OFFER_NUMBER_FIELDS: Readonly<Record<OfferKind, readonly OfferNumberField[]>> = {
   sell: [
     { name: 'askingPrice', labelKey: 'property-market:offer.form.askingPriceLabel', min: 1 },
   ],
