@@ -92,9 +92,9 @@
     "src/i18n/generated/routes/offers.el.json": "9bb55581ec319b22e1ed3f0c129711b788413d1e8ba9a2e0173802e2d5a4e817",
     "src/i18n/generated/routes/offers__mandate__new.el.json": "dc84dd07a782be53464ec354d3118008b440496ef37cecbc4240aff92b68046e",
     "src/i18n/generated/routes/offers__new.el.json": "6346e982a02b7306d3501d5e72491b25ff99cb5401bdde2c706ee091ddb58772",
-    "src/i18n/generated/routes/offers__offerId.el.json": "47f7cbc28607bc9be2a6c405e3d57331f8251244cc9eacf9442b32c227f2a4b7",
+    "src/i18n/generated/routes/offers__offerId.el.json": "2cf8947bd8af46d9f8b9b01a812601715a8b2aa043c1ef02ad008ef50a049a49",
     "src/i18n/generated/routes/offers__offerId__calendar.el.json": "9a3202cadc030b777130a2bbada041272f02fbf2d4d38dc66a2ba28ebb793c40",
-    "src/i18n/generated/routes/offers__offerId__improve.el.json": "efdfbcb6c26d3bf66f2b2b1520f89f3deb911b96e2ec254c5f56ca33fe192271",
+    "src/i18n/generated/routes/offers__offerId__improve.el.json": "898e190246f0747f1d71b9d1f0e5db052c41fcb9b299d3718ed2825fcec54a55",
     "src/i18n/generated/routes/offers__offerId__tour.el.json": "84643b1347f58873468eede91adc022cdbf69f7863d5185d5533355c3e6944d8",
     "src/i18n/generated/routes/open-source.el.json": "8baf220e88bdc6a0ee04cd0a52a67d8cb4940ca7c4577693695d852b211636ce",
     "src/i18n/generated/routes/privacy-policy.el.json": "96e9b0f4dfc20673dd8ed2c2f8351da91a53600e1e4a1f818557b093997be52b",
@@ -211,7 +211,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "3622d717681dfc7c16f756f397fd7182201fc1e23684487df09af65e87e5e3e3",
+  "inputsSha256": "62ce82ae11120b62922ff0eda45ca5010560ed8035daaf26179593880c22ef0b",
   "languages": [
     "el"
   ],
@@ -41521,7 +41521,7 @@
   ],
   "stats": {
     "matchedKeys": 281,
-    "sliceBytes": 1383706
+    "sliceBytes": 1383898
   },
   "unresolvableKeys": [
     "a11y.addFavorite",

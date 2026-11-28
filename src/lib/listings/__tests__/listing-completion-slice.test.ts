@@ -45,6 +45,8 @@ function listing(over: Partial<PublicListing> = {}): PublicListing {
     areaKind: null,
     offerKinds: ['sell'],
     position: { kind: 'unknown', reason: 'never-asked' },
+    // Όπως η προβολή του browser: «το ράφι δεν ρωτήθηκε» (ADR-842 §7.7.8).
+    tour: null,
     place: null,
     adminArea: null,
     authorship: 'agency',
@@ -73,7 +75,15 @@ function denominatorOf(over: Partial<PublicListing> = {}): number {
 // 1. Η ΜΕΤΡΗΣΗ ΤΗΣ §5.1 — ΕΚΤΕΛΕΣΙΜΗ, ΟΧΙ ΓΡΑΜΜΕΝΗ
 // ============================================================================
 
-describe('🏆 16 από τα 17 FIELD_KEYS τροφοδοτούνται από τη δημόσια αγγελία', () => {
+/** ADR-842 §7.7.8 — σημάδι στον χάρτη, όπως το γράφει η προβολή για δηλωμένη θέση. */
+const ON_THE_MAP: PublicListing['position'] = {
+  kind: 'known',
+  provenance: 'manual',
+  point: { lat: 40.64, lng: 22.94 },
+  locatedAt: AT,
+};
+
+describe('🏆 18 από τα 19 FIELD_KEYS τροφοδοτούνται από τη δημόσια αγγελία', () => {
   /** Αγγελία με **κάθε** στοιχείο που μπορεί να δώσει το δημόσιο σχήμα. */
   const fullyDeclared = listing({
     areaSqm: 95,
@@ -90,6 +100,8 @@ describe('🏆 16 από τα 17 FIELD_KEYS τροφοδοτούνται από 
     flooring: ['tiles'],
     interiorFeatures: ['fireplace'],
     securityFeatures: ['alarm'],
+    position: ON_THE_MAP,
+    tour: { visibility: 'public' },
     gallery: [
       { url: 'a', width: 1, height: 1, altKey: 'k', sources: [] },
       { url: 'b', width: 1, height: 1, altKey: 'k', sources: [] },
@@ -107,8 +119,10 @@ describe('🏆 16 από τα 17 FIELD_KEYS τροφοδοτούνται από 
 
   const assessment = assessPropertyCompleteness(listingCompletionArgs(fullyDeclared));
 
-  it('η μηχανή έχει ακριβώς 17 βαθμολογήσιμα πεδία (ο παρονομαστής της §5.1)', () => {
-    expect(FIELD_KEYS).toHaveLength(17);
+  it('η μηχανή έχει ακριβώς 19 βαθμολογήσιμα πεδία (τα 17 της §5.1 + θέση + περιήγηση, §7.7.8)', () => {
+    expect(FIELD_KEYS).toHaveLength(19);
+    // ⛔ Στο ΤΕΛΟΣ: η σειρά του `FIELD_KEYS` είναι η σειρά του `breakdown`, και δεν αναδιατάσσεται.
+    expect(FIELD_KEYS.slice(-2)).toEqual(['location', 'tour']);
   });
 
   /**
@@ -132,7 +146,7 @@ describe('🏆 16 από τα 17 FIELD_KEYS τροφοδοτούνται από 
       listingCompletionArgs({ ...fullyDeclared, floorplans: [{ provenance: 'declared', value: { url: 'fp', width: 1, height: 1, altKey: 'k', sources: [] }, at: AT }] }),
     );
     expect(withFloorplan.missing).toEqual([]);
-    expect(withFloorplan.weightEarned).toBe(23);
+    expect(withFloorplan.weightEarned).toBe(25.5);
     expect(withFloorplan.percentage).toBe(100);
   });
 
@@ -149,10 +163,11 @@ describe('🏆 16 από τα 17 FIELD_KEYS τροφοδοτούνται από 
    * να ισχύει, η σωστή κίνηση είναι **εξαίρεση** της κάτοψης — όχι σιωπή — και αυτή η
    * γραμμή είναι που θα το πει.
    */
-  it('📐 χωρίς κάτοψη το μέγιστο είναι 91% — ΠΑΝΩ από το κατώφλι του πράσινου', () => {
-    expect(assessment.weightTotal).toBe(23);
-    expect(assessment.weightEarned).toBe(21);
-    expect(assessment.percentage).toBe(91);
+  it('📐 χωρίς κάτοψη το μέγιστο είναι 92% — ΠΑΝΩ από το κατώφλι του πράσινου', () => {
+    // Ήταν 21/23 = 91%· με θέση (+2) και περιήγηση (+0,5) δηλωμένες: 23,5/25,5.
+    expect(assessment.weightTotal).toBe(25.5);
+    expect(assessment.weightEarned).toBe(23.5);
+    expect(assessment.percentage).toBe(92);
     expect(assessment.bucketColor).toBe('green');
   });
 });
@@ -325,14 +340,44 @@ describe('🔴 §8 #7 — ο αριθμός επιπέδων φτάνει στη
 });
 
 // ============================================================================
+// 4β. ΘΕΣΗ ΣΤΟΝ ΧΑΡΤΗ ΚΑΙ ΠΕΡΙΗΓΗΣΗ 360° (ADR-842 §7.7.8)
+// ============================================================================
+
+describe('🗺️ §7.7.8 — η θέση και η περιήγηση μεταφράζονται χωρίς νέα κρίση', () => {
+  const factsOf = (over: Partial<PublicListing>) => listingCompletionArgs(listing(over)).listingFacts;
+
+  it('σημάδι στον χάρτη ⇒ έχει θέση', () => {
+    expect(factsOf({ position: ON_THE_MAP })?.hasMapPosition).toBe(true);
+  });
+
+  /**
+   * 🔴 **Η ΑΡΝΗΣΗ ΜΕΤΡΑ ΩΣ «ΟΧΙ».** Το «Δεν θέλω να το πω» είναι έγκυρη απάντηση για τη **δημοσίευση** — αλλά η
+   * αγγελία λείπει από τον χάρτη, και αυτό ακριβώς λέει ο δείκτης (idealista · Airbnb: η θέση υπάρχει πάντα, η
+   * ιδιωτικότητα λύνεται με θέση κατά προσέγγιση).
+   */
+  it.each(['owner-declined', 'never-asked'] as const)('🔴 θέση άγνωστη (%s) ⇒ ΔΕΝ έχει θέση', (reason) => {
+    const args = listingCompletionArgs(listing({ position: { kind: 'unknown', reason } }));
+    expect(args.listingFacts?.hasMapPosition).toBe(false);
+    expect(assessPropertyCompleteness(args).missingCritical).toContain('location');
+  });
+
+  it('περιήγηση: `null` ⇒ όχι · δημόσια ή με αίτημα ⇒ ναι (ο κριτής του σήματος «360°»)', () => {
+    expect(factsOf({ tour: null })?.hasTour).toBe(false);
+    expect(factsOf({ tour: { visibility: 'public' } })?.hasTour).toBe(true);
+    expect(factsOf({ tour: { visibility: 'on-request' } })?.hasTour).toBe(true);
+  });
+});
+
+// ============================================================================
 // 5. Ο ΠΑΡΟΝΟΜΑΣΤΗΣ — §8 #1 ΚΑΙ §8 #3, ΜΕ ΝΟΥΜΕΡΑ
 // ============================================================================
 
 describe('🔴 §8 #3 — το είδος διαλέγει τον ΣΩΣΤΟ πίνακα βαρών', () => {
   it('τα ονόματα του λεξιλογίου δίνουν τους δικούς τους παρονομαστές', () => {
-    expect(denominatorOf({ type: 'apartment' })).toBe(23);
-    expect(denominatorOf({ type: 'shop' })).toBe(14);
-    expect(denominatorOf({ type: 'storage' })).toBe(9);
+    // Φ5: 23 · 14 · 9. §7.7.8: +2 η θέση παντού, +0,5 η περιήγηση όπου ο χώρος περπατιέται.
+    expect(denominatorOf({ type: 'apartment' })).toBe(25.5);
+    expect(denominatorOf({ type: 'shop' })).toBe(16.5);
+    expect(denominatorOf({ type: 'storage' })).toBe(11);
   });
 
   /**
@@ -341,10 +386,10 @@ describe('🔴 §8 #3 — το είδος διαλέγει τον ΣΩΣΤΟ π�
    * να ζητούνται ως **κρίσιμα** από αποθήκη.
    */
   it('🔴 παλαιά ελληνική τιμή Firestore παίρνει τον ΔΙΚΟ της πίνακα, όχι του διαμερίσματος', () => {
-    expect(denominatorOf({ type: 'Αποθήκη' })).toBe(9);
-    expect(denominatorOf({ type: 'Κατάστημα' })).toBe(14);
-    expect(denominatorOf({ type: 'Στούντιο' })).toBe(21.5);
-    expect(denominatorOf({ type: 'Γκαρσονιέρα' })).toBe(22);
+    expect(denominatorOf({ type: 'Αποθήκη' })).toBe(11);
+    expect(denominatorOf({ type: 'Κατάστημα' })).toBe(16.5);
+    expect(denominatorOf({ type: 'Στούντιο' })).toBe(24);
+    expect(denominatorOf({ type: 'Γκαρσονιέρα' })).toBe(24.5);
   });
 
   it('η αποθήκη ΔΕΝ ζητά πια υπνοδωμάτια', () => {
@@ -356,7 +401,7 @@ describe('🔴 §8 #3 — το είδος διαλέγει τον ΣΩΣΤΟ π�
   });
 
   it('άγνωστο είδος πέφτει στη συντηρητική προεπιλογή (διαμέρισμα)', () => {
-    expect(denominatorOf({ type: 'κάτι τυχαίο' as PublicListing['type'] })).toBe(23);
+    expect(denominatorOf({ type: 'κάτι τυχαίο' as PublicListing['type'] })).toBe(25.5);
   });
 });
 
@@ -366,10 +411,11 @@ describe('🔴 §8 #1 — «σύντομα διαθέσιμο» δεν πληρ�
    * **14,5** *(−7,5 από τις επτά εξαιρέσεις, −1,0 από τις μισές φωτογραφίες)*.
    */
   it('η διάθεση «coming-soon» βγάζει φινιρίσματα/συστήματα/ΠΕΑ από τον παρονομαστή', () => {
-    expect(denominatorOf({ commercialStatus: 'for-sale' })).toBe(23);
+    // §7.7.8: η θέση (+2) μένει και προ-αποπεράτωσης· η περιήγηση (+0,5) εξαιρείται εκεί. 25,5 ⇒ 16,5.
+    expect(denominatorOf({ commercialStatus: 'for-sale' })).toBe(25.5);
     expect(
       denominatorOf({ commercialStatus: 'coming-soon' as PublicListing['commercialStatus'] }),
-    ).toBe(14.5);
+    ).toBe(16.5);
   });
 
   it('⛔ και ΔΕΝ κρύβει τον δείκτη — μια δημοσιευμένη αγγελία δεν είναι πρόχειρο', () => {

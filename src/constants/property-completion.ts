@@ -83,6 +83,20 @@ export interface CompletionMediaCounts {
   readonly floorplan: number;
 }
 
+/**
+ * **Γεγονότα της ΑΓΓΕΛΙΑΣ** που δεν είναι ούτε πεδίο φόρμας ούτε πλήθος αρχείων (ADR-842 §7.7.8).
+ *
+ * 🔑 **Δικό τους κουτί, όχι μέσα στο {@link CompletionFormSlice}**: η εταιρική φόρμα περνά το
+ * `PropertyFieldsFormData` **δομικά** ως φέτα — ένα πεδίο εκεί θα έμοιαζε «συμπληρώσιμο από τη φόρμα», ενώ η
+ * θέση και η περιήγηση τα ξέρει μόνο η προβολή της αγγελίας.
+ */
+export interface CompletionListingFacts {
+  /** Η αγγελία έχει σημείο στον χάρτη (`ListingPosition.kind === 'known'`). */
+  readonly hasMapPosition: boolean;
+  /** Η αγγελία έχει περιήγηση 360° που **φαίνεται** στον κόσμο (`hasListedTour`). */
+  readonly hasTour: boolean;
+}
+
 export interface CompletionBreakdownEntry {
   readonly fieldKey: FieldKey;
   readonly weight: number;
@@ -132,6 +146,11 @@ export interface AssessPropertyCompletionArgs {
   /** Number of floor levels (ADR-236) — defaults to 1 if omitted. */
   readonly levelCount?: number;
   /**
+   * Θέση στον χάρτη και περιήγηση 360° (ADR-842 §7.7.8). **Απόν ⇒ «όχι» και για τα δύο** — γι' αυτό ο καλών που
+   * δεν έχει πηγή τους τα δηλώνει `unanswerableFields` αντί να τα αφήσει να χρεωθούν.
+   */
+  readonly listingFacts?: CompletionListingFacts;
+  /**
    * **Πεδία που ο ΚΑΛΩΝ δεν μπορεί να απαντήσει** — βγαίνουν από τον παρονομαστή και από
    * τις προτάσεις (`status: 'exempt'`), όπως κάθε άλλη εξαίρεση (ADR-842 §7.7).
    *
@@ -140,8 +159,8 @@ export interface AssessPropertyCompletionArgs {
    * ποτέ στο 100% και πρόταση που κανένα πάτημα δεν κλείνει. Ο καλών ξέρει ποια πεδία
    * έχουν είσοδο στη δική του επιφάνεια· η μηχανή **δεν** το μαντεύει.
    *
-   * ⚠️ **Απόν = καμία εξαίρεση** — η εταιρική καρτέλα (`usePropertyCompletion`) δεν το
-   * δίνει και βαθμολογείται ακριβώς όπως πριν.
+   * ⚠️ **Απόν = καμία εξαίρεση.** Η εταιρική καρτέλα (`usePropertyCompletion`) δηλώνει εδώ τη θέση και την
+   * περιήγηση *(δεν έχει πηγή τους, §7.7.8)* — και βαθμολογείται ακριβώς όπως πριν από αυτές.
    */
   readonly unanswerableFields?: ReadonlySet<FieldKey>;
 }
@@ -164,6 +183,9 @@ const PRE_COMPLETION_EXEMPT_FIELDS: ReadonlySet<FieldKey> = new Set<FieldKey>([
   'glazing',
   'flooring',
   'interiorFeatures',
+  // ADR-842 §7.7.8 — περιήγηση 360° σε ακίνητο υπό κατασκευή δεν γυρίζεται. Η **θέση** δεν εξαιρείται: υπάρχει
+  // από την πρώτη μέρα.
+  'tour',
 ]);
 
 /** Photo weight reduction factor during under-construction phase. */
@@ -208,6 +230,7 @@ function resolveFieldCredit(
   formData: CompletionFormSlice,
   mediaCounts: CompletionMediaCounts,
   levelCount: number,
+  listingFacts: CompletionListingFacts | undefined,
 ): { earned: number; status: CompletionBreakdownEntry['status'] } {
   switch (fieldKey) {
     case 'type':
@@ -260,6 +283,11 @@ function resolveFieldCredit(
       };
     }
 
+    case 'location':
+      return binary(listingFacts?.hasMapPosition === true, weight);
+    case 'tour':
+      return binary(listingFacts?.hasTour === true, weight);
+
     // Should be unreachable — exhaustive over FIELD_KEYS
     default: {
       const _exhaustive: never = fieldKey;
@@ -296,7 +324,7 @@ function binary(
 export function assessPropertyCompleteness(
   args: AssessPropertyCompletionArgs,
 ): CompletionAssessment {
-  const { formData, mediaCounts, levelCount = 1, unanswerableFields } = args;
+  const { formData, mediaCounts, levelCount = 1, listingFacts, unanswerableFields } = args;
   const operationalStatus = formData.operationalStatus ?? null;
   const isPreCompletion = isPreCompletionOperationalStatus(operationalStatus);
   const isDraft = operationalStatus === 'draft';
@@ -358,6 +386,7 @@ export function assessPropertyCompleteness(
       formData,
       mediaCounts,
       levelCount,
+      listingFacts,
     );
 
     breakdown.push({

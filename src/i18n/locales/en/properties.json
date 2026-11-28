@@ -1079,6 +1079,8 @@
       "securityFeatures": "Security features",
       "floorplan": "Floorplan",
       "photos": "Photos",
+      "location": "Map location",
+      "tour": "360° tour",
       "land": {
         "areaGross": "Land area",
         "floorplan": "Survey plan",

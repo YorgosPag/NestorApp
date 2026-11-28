@@ -64,6 +64,9 @@ export const FIELD_KEYS = [
   'securityFeatures',
   'floorplan',
   'photos',
+  // ⚠️ ADR-842 §7.7.8 — τα νέα κλειδιά μπαίνουν **στο τέλος**: η σειρά εδώ είναι η σειρά του `breakdown`.
+  'location',
+  'tour',
 ] as const;
 
 export type FieldKey = (typeof FIELD_KEYS)[number];
@@ -107,21 +110,25 @@ export type FieldKey = (typeof FIELD_KEYS)[number];
 export const COMPLETION_SUGGESTION_RANK: Readonly<Record<FieldKey, number>> = {
   photos: 0,
   floorplan: 1,
-  type: 2,
-  areaGross: 3,
-  bedrooms: 4,
-  energyClass: 5,
-  condition: 6,
-  bathrooms: 7,
-  areaNet: 8,
-  orientations: 9,
-  heatingType: 10,
-  coolingType: 11,
-  windowFrames: 12,
-  glazing: 13,
-  flooring: 14,
-  interiorFeatures: 15,
-  securityFeatures: 16,
+  // ADR-842 §7.7.8 — η θέση αμέσως μετά τα μέσα: αγγελία χωρίς σημάδι στον χάρτη δεν βρίσκεται από όποιον
+  // ψάχνει με χάρτη, όσο πλήρης κι αν είναι η περιγραφή της.
+  location: 2,
+  type: 3,
+  areaGross: 4,
+  bedrooms: 5,
+  energyClass: 6,
+  condition: 7,
+  bathrooms: 8,
+  areaNet: 9,
+  orientations: 10,
+  heatingType: 11,
+  coolingType: 12,
+  windowFrames: 13,
+  glazing: 14,
+  flooring: 15,
+  interiorFeatures: 16,
+  securityFeatures: 17,
+  tour: 18,
 };
 
 // =============================================================================
@@ -152,6 +159,33 @@ const CRITICAL_MEDIA: readonly FieldWeightEntry[] = [
 ];
 
 /**
+ * **Η θέση στον χάρτη** — κρίσιμη για **κάθε** είδος (ADR-842 §7.7.8).
+ *
+ * 📐 **Έρευνα, όχι γνώμη** *(2026-11-28)*: το idealista ζητά τη διεύθυνση όλων των ακινήτων *«για να μπει
+ * χάρτης, που βελτιώνει την ποιότητα της αγγελίας»*· το Airbnb έχει **πάντα** θέση και λύνει την ιδιωτικότητα
+ * με θέση **κατά προσέγγιση**, όχι με απουσία της.
+ *
+ * ⛔ **ΔΕΝ μπαίνει μέσα στο {@link CRITICAL_IDENTITY}**: εκείνο είναι και το εφεδρικό του «άγνωστου είδους»
+ * στο {@link getFieldWeightsForType}, και πρέπει να μείνει *«τι είναι · πόσο μεγάλο»*.
+ *
+ * ⚠️ **Όποιος δεν έχει πηγή θέσης τη δηλώνει `unanswerableFields`** — η εταιρική καρτέλα το κάνει
+ * (`usePropertyCompletion`), αλλιώς τα ποσοστά της θα έπεφταν αναδρομικά.
+ */
+const CRITICAL_LOCATION: readonly FieldWeightEntry[] = [
+  { key: 'location', weight: 2, critical: true },
+];
+
+/**
+ * **Η περιήγηση 360°** — προαιρετική (0,5), μόνο όπου ένας χώρος **περπατιέται** (ADR-842 §7.7.8).
+ *
+ * 📐 idealista *(calidad del anuncio)*: 3D / tour virtual είναι ένας από τους πέντε παράγοντες ποιότητας, μετά
+ * τις φωτογραφίες και την κάτοψη. Γη και βοηθητικοί χώροι **δεν** τη ζητούν: δεν υπάρχει εσωτερικό να περπατηθεί.
+ */
+const OPTIONAL_TOUR: readonly FieldWeightEntry[] = [
+  { key: 'tour', weight: 0.5, critical: false },
+];
+
+/**
  * **Φινιρίσματα + μέσα ενός ΕΜΠΟΡΙΚΟΥ χώρου** — η ουρά που `shop` και `office`
  * μοιράζονται αυτούσια.
  *
@@ -171,6 +205,8 @@ const COMMERCIAL_FINISHES_AND_MEDIA: readonly FieldWeightEntry[] = [
   { key: 'flooring', weight: 0.5, critical: false },
   { key: 'securityFeatures', weight: 0.5, critical: false },
   ...CRITICAL_MEDIA,
+  ...CRITICAL_LOCATION,
+  ...OPTIONAL_TOUR,
 ];
 
 /**
@@ -192,6 +228,7 @@ const AUXILIARY_MATRIX: readonly FieldWeightEntry[] = [
   { key: 'securityFeatures', weight: 0.5, critical: false },
   { key: 'floorplan', weight: 2, critical: true },
   { key: 'photos', weight: 1, critical: false },
+  ...CRITICAL_LOCATION,
 ];
 
 const RESIDENTIAL_CORE: readonly FieldWeightEntry[] = [
@@ -207,6 +244,8 @@ const RESIDENTIAL_CORE: readonly FieldWeightEntry[] = [
   { key: 'flooring', weight: 1, critical: false },
   { key: 'securityFeatures', weight: 0.5, critical: false },
   ...CRITICAL_MEDIA,
+  ...CRITICAL_LOCATION,
+  ...OPTIONAL_TOUR,
 ];
 
 // =============================================================================
@@ -264,6 +303,8 @@ const RESIDENTIAL_CORE: readonly FieldWeightEntry[] = [
 const LAND_MATRIX: readonly FieldWeightEntry[] = [
   ...CRITICAL_IDENTITY,
   ...CRITICAL_MEDIA,
+  // ADR-842 §7.7.8 — πέμπτο κρίσιμο: για τη γη η θέση **είναι** το ακίνητο. Παρονομαστής 8,0 → 10,0.
+  ...CRITICAL_LOCATION,
 ];
 
 export const FIELD_WEIGHTS: Record<PropertyTypeCanonical, readonly FieldWeightEntry[]> = {

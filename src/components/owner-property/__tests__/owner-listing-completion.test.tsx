@@ -61,7 +61,10 @@ function listing(over: Partial<PublicListing> = {}): PublicListing {
     areaSqm: 95,
     areaKind: 'gross',
     offerKinds: ['sell'],
-    position: { kind: 'unknown', reason: 'never-asked' },
+    // ADR-842 §7.7.8 — η βάση κάθε σεναρίου **έχει** θέση και περιήγηση, ώστε κάθε άγκυρα να κρίνει μόνο ό,τι
+    // ονομάζει· η απουσία τους έχει τη δική της ομάδα (Δ7).
+    position: { kind: 'known', provenance: 'manual', point: { lat: 40.64, lng: 22.94 }, locatedAt: AT },
+    tour: { visibility: 'public' },
     place: null,
     adminArea: null,
     authorship: 'owner-declared',
@@ -95,7 +98,7 @@ function renderMeter(
   published: PublicListingLookup = { state: 'found', listing: listing(over) },
 ) {
   // Η προβολή του browser δεν ξέρει ΠΟΤΕ τα μέσα — τα γράφει κενά, όπως η `projectListingShape`.
-  const projected = listing({ ...over, gallery: [], floorplans: [] });
+  const projected = listing({ ...over, gallery: [], floorplans: [], tour: null });
   return render(
     <I18nextProvider i18n={instance}>
       <OwnerListingCompletion subject={ownerCompletionSubject(projected, published)} />
@@ -195,7 +198,7 @@ describe('Δ2 — 🔴 coaching, όχι κατηγορητήριο', () => {
 describe('Δ3 — κάθε χρώμα λέει το δικό του νούμερο', () => {
   it('κόκκινο ⇒ μετρά τα ΚΡΙΣΙΜΑ (εκεί είναι ο πόνος)', () => {
     renderMeter({ areaSqm: null, bedrooms: null });
-    // Μόνο το είδος δηλωμένο: 2 από 12 ⇒ 17%. Κρίσιμα που λείπουν = photos · floorplan ·
+    // Είδος + θέση + περιήγηση δηλωμένα: 4,5 από 14,5 ⇒ 31% (κόκκινο). Κρίσιμα που λείπουν = photos · floorplan ·
     // areaGross · bedrooms · energyClass. Η «κατάσταση διατήρησης» ΔΕΝ μετρά: ο ιδιώτης
     // δεν έχει πού να τη γράψει (§7.7). Το κείμενο λέει **αριθμό**, όχι «{count}».
     expect(screen.getByText(/κρίσιμα πεδία λείπουν/)).toBeInTheDocument();
@@ -204,9 +207,9 @@ describe('Δ3 — κάθε χρώμα λέει το δικό του νούμερ
 
   it('🔴 το ποσοστό ζωγραφίζεται, και είναι αυτό της μηχανής', () => {
     renderMeter();
-    // areaSqm 95 (2) + bedrooms 3 (2) + type (2) = 6 από **12** ⇒ 50%. Ο παρονομαστής
-    // είναι ό,τι ΜΠΟΡΕΙ να απαντήσει ο ιδιώτης (§7.7) — ήταν 23, και έδινε 26%.
-    expect(screen.getByText('50%')).toBeInTheDocument();
+    // areaSqm 95 (2) + bedrooms 3 (2) + type (2) + θέση (2) + περιήγηση (0,5) = 8,5 από **14,5** ⇒ 59%. Ο
+    // παρονομαστής είναι ό,τι ΜΠΟΡΕΙ να απαντήσει ο ιδιώτης (§7.7 · §7.7.8) — ήταν 23, και έδινε 26%.
+    expect(screen.getByText('59%')).toBeInTheDocument();
   });
 
   it('πράσινο ⇒ κείμενο ΧΩΡΙΣ αριθμό (δεν μένει τίποτα να μετρηθεί)', () => {
@@ -231,8 +234,8 @@ describe('Δ3 — κάθε χρώμα λέει το δικό του νούμερ
         sources: [],
       })),
     });
-    // 10 από 12 (λείπει μόνο η κάτοψη) ⇒ 83%.
-    expect(screen.getByText('83%')).toBeInTheDocument();
+    // 12,5 από 14,5 (λείπει μόνο η κάτοψη) ⇒ 86%.
+    expect(screen.getByText('86%')).toBeInTheDocument();
     expect(screen.getByText('Εξαιρετική πληρότητα')).toBeInTheDocument();
   });
 });
@@ -268,8 +271,8 @@ describe('Δ4 — 🔴 ούτε «λείπει» ό,τι δεν έχει είσ�
   it('🔑 χωρίς δημοσιευμένη αγγελία τα μέσα είναι ΑΓΝΩΣΤΑ — δεν προτείνονται και δεν χρεώνονται', () => {
     renderMeter({}, { state: 'absent' });
     expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Ενεργειακή κλάση']);
-    // type (2) + areaGross (2) + bedrooms (2) = 6 από 8.
-    expect(screen.getByText('75%')).toBeInTheDocument();
+    // type (2) + areaGross (2) + bedrooms (2) + θέση (2) = 8 από 10. Η περιήγηση είναι άγνωστη ⇒ εκτός.
+    expect(screen.getByText('80%')).toBeInTheDocument();
   });
 
   it('όσο η δημοσιευμένη αγγελία διαβάζεται, ο δείκτης ΔΕΝ ζωγραφίζεται', () => {
@@ -316,6 +319,62 @@ describe('Δ5 — η γραμμή φωτογραφιών μετρά την απ�
   it('🔴 ο αριθμός δεν κολλά σε ΑΛΛΗ γραμμή', () => {
     renderMeter({ gallery: photos(3) });
     expect(items().filter((text) => /ακόμη/.test(text ?? ''))).toHaveLength(1);
+  });
+});
+
+// ============================================================================
+// Δ7 — ΘΕΣΗ ΣΤΟΝ ΧΑΡΤΗ ΚΑΙ ΠΕΡΙΗΓΗΣΗ 360° (ADR-842 §7.7.8)
+// ============================================================================
+
+describe('Δ7 — 🗺️ η θέση είναι κρίσιμη, η περιήγηση προαιρετική', () => {
+  const FLOORPLAN: PublicListing['floorplans'] = [
+    { provenance: 'declared', value: { url: 'fp', width: 1, height: 1, altKey: 'k', sources: [] }, at: AT },
+  ];
+  const items = () => screen.getAllByRole('listitem').map((li) => li.textContent);
+
+  it.each(['owner-declined', 'never-asked'] as const)(
+    '🔴 θέση άγνωστη (%s) ⇒ «Θέση στον χάρτη» ανάμεσα στις προτάσεις, αμέσως μετά τα μέσα',
+    (reason) => {
+      renderMeter({ position: { kind: 'unknown', reason } });
+      expect(items()).toEqual(['Φωτογραφίες', 'Κάτοψη', 'Θέση στον χάρτη']);
+    },
+  );
+
+  it('🔴 η θέση που λείπει ΧΡΕΩΝΕΤΑΙ: ίδια αγγελία, 59% με σημάδι · 45% χωρίς', () => {
+    renderMeter({ position: { kind: 'unknown', reason: 'owner-declined' } });
+    // 6,5 από 14,5.
+    expect(screen.getByText('45%')).toBeInTheDocument();
+  });
+
+  it('🔴 η θέση κρίνεται ΚΑΙ πριν τη δημοσίευση — η προβολή του browser την ξέρει', () => {
+    renderMeter({ position: { kind: 'unknown', reason: 'owner-declined' } }, { state: 'absent' });
+    expect(items()).toEqual(['Θέση στον χάρτη', 'Ενεργειακή κλάση']);
+  });
+
+  it('χωρίς περιήγηση ⇒ προτείνεται ΤΕΛΕΥΤΑΙΑ, ως «Περιήγηση 360°»', () => {
+    renderMeter({ tour: null, energyClass: 'B', gallery: EIGHT_PHOTOS, floorplans: FLOORPLAN });
+    expect(items()).toEqual(['Περιήγηση 360°']);
+    // 14 από 14,5 ⇒ 97%: προαιρετικό, δεν ρίχνει τη βαθμίδα.
+    expect(screen.getByText('97%')).toBeInTheDocument();
+    expect(screen.getByText('Εξαιρετική πληρότητα')).toBeInTheDocument();
+  });
+
+  it('🔴 η περιήγηση διαβάζεται από τη ΔΗΜΟΣΙΕΥΜΕΝΗ αγγελία — η προβολή γράφει πάντα `null`', () => {
+    // Το `renderMeter` δίνει στην προβολή `tour: null`· η δημοσιευμένη έχει περιήγηση ⇒ δεν «λείπει».
+    renderMeter({ energyClass: 'B', gallery: EIGHT_PHOTOS, floorplans: FLOORPLAN });
+    expect(screen.queryAllByRole('listitem')).toHaveLength(0);
+    expect(screen.getByText('100%')).toBeInTheDocument();
+  });
+
+  it('🔑 χωρίς δημοσιευμένη αγγελία η περιήγηση είναι ΑΓΝΩΣΤΗ — ούτε προτείνεται ούτε χρεώνεται', () => {
+    renderMeter({ tour: null, energyClass: 'B' }, { state: 'absent' });
+    expect(screen.queryByText('Περιήγηση 360°')).not.toBeInTheDocument();
+    expect(screen.getByText('100%')).toBeInTheDocument();
+  });
+
+  it('το μητρώο: θέση ⇒ σημείο `place` της φόρμας · περιήγηση ⇒ η σελίδα της', () => {
+    expect(ownerCompletionEntryFor('location')).toEqual({ kind: 'form', target: 'place' });
+    expect(ownerCompletionEntryFor('tour')).toEqual({ kind: 'tour' });
   });
 });
 

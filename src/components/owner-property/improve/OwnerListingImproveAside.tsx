@@ -22,7 +22,7 @@ import { listingDetailHref } from '@/lib/listings/listing-routes';
 import { objectiveValueReturnOf } from '@/lib/objective-value/objective-value-return';
 import { Link } from '@/lib/workspace/navigation';
 import { ownerCompletionEntryFor, type OwnerCompletionSubject } from '@/lib/owner-property/owner-completion-subject';
-import { offerEditHref, offerImproveSectionHref } from '@/lib/owner-property/owner-property-routes';
+import { offerEditHref, offerImproveSectionHref, offerTourHref } from '@/lib/owner-property/owner-property-routes';
 
 import { OwnerListingCompletion } from '../OwnerListingCompletion';
 import { BuyerPreviewPending, ImproveSurfaces } from './improve-surfaces';
@@ -68,9 +68,9 @@ export function OwnerListingImproveAside({ ownerPropertyId, completionSubject, o
         resolveSuggestion={(fieldKey) => {
           const entry = ownerCompletionEntryFor(fieldKey);
           if (entry === null) return null;
-          return entry.kind === 'form'
-            ? { kind: 'link', href: offerEditHref(ownerPropertyId, entry.target) }
-            : { kind: 'link', href: offerImproveSectionHref(ownerPropertyId, entry.section) };
+          if (entry.kind === 'form') return { kind: 'link', href: offerEditHref(ownerPropertyId, entry.target) };
+          if (entry.kind === 'tour') return { kind: 'link', href: offerTourHref(ownerPropertyId) };
+          return { kind: 'link', href: offerImproveSectionHref(ownerPropertyId, entry.section) };
         }}
       />
       <Card asChild className="flex flex-col gap-3 p-4">

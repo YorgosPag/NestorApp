@@ -33,10 +33,11 @@ import type { PublicListing } from '@/types/public-listing';
  */
 export type OwnerCompletionImproveSection = 'energyCertificate';
 
-/** Ο προορισμός ενός πεδίου: σημείο της φόρμας αγγελίας, ή ενότητα της «Βελτίωσε». */
+/** Ο προορισμός ενός πεδίου: σημείο της φόρμας αγγελίας, ενότητα της «Βελτίωσε», ή η σελίδα της περιήγησης 360°. */
 export type OwnerCompletionEntry =
   | { readonly kind: 'form'; readonly target: OfferFormTarget }
-  | { readonly kind: 'improve'; readonly section: OwnerCompletionImproveSection };
+  | { readonly kind: 'improve'; readonly section: OwnerCompletionImproveSection }
+  | { readonly kind: 'tour' };
 
 /**
  * **Πού απαντά ο ιδιώτης κάθε πεδίο** — προορισμός μόνο όπου υπάρχει οθόνη που το γράφει, αλλιώς `null`.
@@ -46,6 +47,8 @@ export type OwnerCompletionEntry =
  * | `type` · `areaGross` · `bedrooms` | η φόρμα της αγγελίας (`/offers/new` και η επεξεργασία της) |
  * | `energyClass` | η ενότητα ΠΕΑ της «Βελτίωσε την αγγελία σου» |
  * | `photos` · `floorplan` | το ανέβασμα μέσων της αγγελίας |
+ * | `location` | το πεδίο θέσης της φόρμας (§7.7.8) |
+ * | `tour` | η σελίδα «Περιήγηση 360°» της αγγελίας (§7.7.8) |
  *
  * 🔑 **`Record<FieldKey, …>` και όχι λίστα**: νέο `FIELD_KEY` χωρίς απάντηση εδώ
  * είναι **σφάλμα μεταγλώττισης**, όχι σιωπηλή χρέωση του ιδιώτη.
@@ -61,6 +64,8 @@ const OWNER_ENTRY_FOR: Readonly<Record<FieldKey, OwnerCompletionEntry | null>> =
   energyClass: { kind: 'improve', section: 'energyCertificate' },
   photos: { kind: 'form', target: 'media' },
   floorplan: { kind: 'form', target: 'media' },
+  location: { kind: 'form', target: 'place' },
+  tour: { kind: 'tour' },
 
   areaNet: null,
   bathrooms: null,
@@ -91,8 +96,13 @@ export const OWNER_UNANSWERABLE_COMPLETION_FIELDS: ReadonlySet<FieldKey> = new S
   FIELD_KEYS.filter((key) => OWNER_ENTRY_FOR[key] === null),
 );
 
-/** Τα μέσα — άγνωστα όσο δεν υπάρχει δημοσιευμένη αγγελία να τα πει. */
-const MEDIA_FIELDS: readonly FieldKey[] = ['photos', 'floorplan'];
+/**
+ * Ό,τι ξέρει **μόνο ο γραφέας της δημοσίευσης** — άγνωστο όσο δεν υπάρχει δημοσιευμένη αγγελία να το πει.
+ *
+ * 🔑 Η περιήγηση είναι εδώ, η θέση **όχι** (ADR-842 §7.7.8): η προβολή του browser γράφει πάντα `tour: null`
+ * *(«το ράφι δεν ρωτήθηκε»)*, ενώ το `position` της το υπολογίζει η ίδια από τη δήλωση του ιδιώτη — είναι αληθινό.
+ */
+const MEDIA_FIELDS: readonly FieldKey[] = ['photos', 'floorplan', 'tour'];
 
 const OWNER_UNANSWERABLE_WITH_UNKNOWN_MEDIA: ReadonlySet<FieldKey> = new Set([
   ...OWNER_UNANSWERABLE_COMPLETION_FIELDS,
@@ -117,6 +127,8 @@ export interface OwnerCompletionSubject {
  * | `found` | της δημοσιευμένης αγγελίας | την αλήθεια του ραφιού — ό,τι βλέπει ο αγοραστής |
  * | `absent` · `error` | **άγνωστα** | τα μέσα **εξαιρούνται**: «δεν ξέρω» δεν γίνεται «λείπουν» |
  *
+ * *(«Μέσα» εδώ = φωτογραφίες · κατόψεις · περιήγηση 360° — ό,τι γράφει μόνο ο γραφέας της δημοσίευσης.)*
+ *
  * 🔑 **ΜΟΝΟ τα μέσα έρχονται από τη δημοσίευση.** Τα χαρακτηριστικά μένουν της προβολής:
  * είναι ό,τι **θα** δημοσιευτεί, και ο άνθρωπος που μόλις διόρθωσε τα υπνοδωμάτια
  * βλέπει τον δείκτη να κινείται **αμέσως**, όχι όταν τελειώσει ο γραφέας. Τα δύο πεδία
@@ -139,6 +151,7 @@ export function ownerCompletionSubject(
           ...projected,
           gallery: published.listing.gallery,
           floorplans: published.listing.floorplans,
+          tour: published.listing.tour,
         },
         unanswerableFields: OWNER_UNANSWERABLE_COMPLETION_FIELDS,
       };

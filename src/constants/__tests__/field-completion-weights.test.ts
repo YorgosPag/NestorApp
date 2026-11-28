@@ -34,12 +34,30 @@ describe('Β1 — κάθε κανονικό είδος παίρνει τον Δ�
     expect(getFieldWeightsForType(type)).toBe(FIELD_WEIGHTS[type]);
   });
 
-  it('οι παρονομαστές είναι αυτοί που λέει η τεκμηρίωση της Φ5', () => {
-    expect(denominator('apartment')).toBe(23);
-    expect(denominator('apartment_1br')).toBe(22);
-    expect(denominator('studio')).toBe(21.5);
-    expect(denominator('shop')).toBe(14);
-    expect(denominator('storage')).toBe(9);
+  /**
+   * ADR-842 §7.7.8 — κάθε είδος πήρε τη **θέση** (+2)· κατοικίες και επαγγελματικοί χώροι και την **περιήγηση 360°**
+   * (+0,5). Οι αριθμοί της Φ5 (23 · 22 · 21,5 · 14 · 9) μένουν στο σχόλιο ως σημείο αναφοράς.
+   */
+  it('οι παρονομαστές: Φ5 + θέση (+2) + περιήγηση όπου περπατιέται (+0,5)', () => {
+    expect(denominator('apartment')).toBe(25.5);
+    expect(denominator('apartment_1br')).toBe(24.5);
+    expect(denominator('studio')).toBe(24);
+    expect(denominator('shop')).toBe(16.5);
+    expect(denominator('storage')).toBe(11);
+    expect(denominator('plot')).toBe(10);
+  });
+
+  it.each([...PROPERTY_TYPES])('🔴 «%s» έχει τη θέση ως ΚΡΙΣΙΜΗ, ακριβώς μία φορά', (type) => {
+    const entries = getFieldWeightsForType(type).filter((entry) => entry.key === 'location');
+    expect(entries).toEqual([{ key: 'location', weight: 2, critical: true }]);
+  });
+
+  it('η περιήγηση 360° είναι προαιρετική, και ΔΕΝ ζητείται από γη ή βοηθητικό χώρο', () => {
+    const tourOf = (type: string) => getFieldWeightsForType(type).find((entry) => entry.key === 'tour');
+    expect(tourOf('apartment')).toEqual({ key: 'tour', weight: 0.5, critical: false });
+    expect(tourOf('shop')).toEqual({ key: 'tour', weight: 0.5, critical: false });
+    expect(tourOf('office')).toEqual({ key: 'tour', weight: 0.5, critical: false });
+    for (const type of ['storage', 'hall', 'plot', 'parcel']) expect(tourOf(type)).toBeUndefined();
   });
 });
 
@@ -52,13 +70,13 @@ describe('Β2 — 🔴 παλαιό/υποβαθμισμένο είδος ΔΕΝ
    * 🔴 **Η ΧΕΙΡΟΤΕΡΗ ΤΩΝ ΤΕΣΣΑΡΩΝ**: μια αποθήκη βαθμολογούνταν με παρονομαστή
    * **23,0** αντί για **9,0** — και της ζητούνταν **υπνοδωμάτια**, ως **κρίσιμα**.
    */
-  it('🔴 «Αποθήκη» ⇒ ο πίνακας της αποθήκης (9,0), όχι του διαμερίσματος (23,0)', () => {
-    expect(denominator('Αποθήκη')).toBe(9);
+  it('🔴 «Αποθήκη» ⇒ ο πίνακας της αποθήκης (11,0), όχι του διαμερίσματος (25,5)', () => {
+    expect(denominator('Αποθήκη')).toBe(11);
     expect(getFieldWeightsForType('Αποθήκη').map((e) => e.key)).not.toContain('bedrooms');
   });
 
-  it('🔴 «Κατάστημα» ⇒ ο πίνακας του καταστήματος (14,0)', () => {
-    expect(denominator('Κατάστημα')).toBe(14);
+  it('🔴 «Κατάστημα» ⇒ ο πίνακας του καταστήματος (16,5)', () => {
+    expect(denominator('Κατάστημα')).toBe(16.5);
     expect(getFieldWeightsForType('Κατάστημα').map((e) => e.key)).not.toContain('bedrooms');
   });
 
@@ -69,13 +87,13 @@ describe('Β2 — 🔴 παλαιό/υποβαθμισμένο είδος ΔΕΝ
    * υπνοδωμάτια» — για ακίνητο που εξ ορισμού δεν έχει.
    */
   it('🔴 «Στούντιο» ⇒ υπνοδωμάτια ΜΗ κρίσιμα, βάρος 0,5', () => {
-    expect(denominator('Στούντιο')).toBe(21.5);
+    expect(denominator('Στούντιο')).toBe(24);
     const bedrooms = getFieldWeightsForType('Στούντιο').find((e) => e.key === 'bedrooms');
     expect(bedrooms).toEqual({ key: 'bedrooms', weight: 0.5, critical: false });
   });
 
-  it('«Γκαρσονιέρα» ⇒ ο πίνακας του `apartment_1br` (22,0)', () => {
-    expect(denominator('Γκαρσονιέρα')).toBe(22);
+  it('«Γκαρσονιέρα» ⇒ ο πίνακας του `apartment_1br` (24,5)', () => {
+    expect(denominator('Γκαρσονιέρα')).toBe(24.5);
   });
 
   it('οι `@deprecated` παραλλαγές καταρρέουν στην οικογένεια του διαμερίσματος', () => {

@@ -15,6 +15,7 @@
 import {
   assessPropertyCompleteness,
   type CompletionFormSlice,
+  type CompletionListingFacts,
   type CompletionMediaCounts,
   type FieldKey,
 } from '../property-completion';
@@ -22,6 +23,12 @@ import {
 // ─── Fixtures ─────────────────────────────────────────────────────────────
 
 const EMPTY_MEDIA: CompletionMediaCounts = { photos: 0, floorplan: 0 };
+
+/** ADR-842 §7.7.8 — αγγελία με σημάδι στον χάρτη και περιήγηση 360°. Χωρίς αυτά το 100% δεν είναι εφικτό. */
+const FULL_FACTS: CompletionListingFacts = { hasMapPosition: true, hasTour: true };
+
+/** Ό,τι δηλώνει η εταιρική καρτέλα (`usePropertyCompletion`): δεν έχει πηγή θέσης ούτε περιήγησης. */
+const COMPANY_UNANSWERABLE: ReadonlySet<FieldKey> = new Set<FieldKey>(['location', 'tour']);
 
 function emptyForm(type: string, overrides: Partial<CompletionFormSlice> = {}): CompletionFormSlice {
   return {
@@ -104,7 +111,7 @@ describe('assessPropertyCompleteness — empty creation', () => {
 describe('assessPropertyCompleteness — fully populated', () => {
   it('fully-completed apartment with optimal media → 100%', () => {
     const media: CompletionMediaCounts = { photos: 8, floorplan: 1 };
-    const r = assessPropertyCompleteness({ formData: fullApartment(), mediaCounts: media });
+    const r = assessPropertyCompleteness({ formData: fullApartment(), mediaCounts: media, listingFacts: FULL_FACTS });
     expect(r.percentage).toBe(100);
     expect(r.bucketColor).toBe('green');
     expect(r.missingCritical).toHaveLength(0);
@@ -112,7 +119,7 @@ describe('assessPropertyCompleteness — fully populated', () => {
 
   it('fully-completed apartment with min photos → slightly below 100%', () => {
     const media: CompletionMediaCounts = { photos: 5, floorplan: 1 };
-    const r = assessPropertyCompleteness({ formData: fullApartment(), mediaCounts: media });
+    const r = assessPropertyCompleteness({ formData: fullApartment(), mediaCounts: media, listingFacts: FULL_FACTS });
     // Photos at minimum threshold → 0.5 credit of 2 weight = 1.0 earned vs 2.0 expected
     expect(r.percentage).toBeLessThan(100);
     expect(r.percentage).toBeGreaterThanOrEqual(90);
@@ -127,8 +134,90 @@ describe('assessPropertyCompleteness — fully populated', () => {
       securityFeatures: ['alarm'],
     });
     const media: CompletionMediaCounts = { photos: 2, floorplan: 1 };
-    const r = assessPropertyCompleteness({ formData: form, mediaCounts: media });
+    const r = assessPropertyCompleteness({ formData: form, mediaCounts: media, listingFacts: FULL_FACTS });
     expect(r.percentage).toBe(100);
+  });
+});
+
+// ─── 2β. Θέση στον χάρτη και περιήγηση 360° (ADR-842 §7.7.8) ─────────────
+
+describe('assessPropertyCompleteness — θέση στον χάρτη και περιήγηση 360°', () => {
+  const OPTIMAL: CompletionMediaCounts = { photos: 8, floorplan: 1 };
+
+  it('🔴 χωρίς θέση: ΚΡΙΣΙΜΟ κενό, και προτείνεται ΠΡΩΤΟ (όλα τα άλλα πλήρη)', () => {
+    const r = assessPropertyCompleteness({
+      formData: fullApartment(),
+      mediaCounts: OPTIMAL,
+      listingFacts: { hasMapPosition: false, hasTour: true },
+    });
+    expect(r.missingCritical).toEqual(['location']);
+    expect(r.missing).toEqual(['location']);
+    // 23,5 από 25,5
+    expect(r.weightTotal).toBe(25.5);
+    expect(r.weightEarned).toBe(23.5);
+    expect(r.percentage).toBe(92);
+  });
+
+  it('🔴 `listingFacts` απόν ⇒ «όχι» και για τα δύο — ποτέ σιωπηλό «ναι»', () => {
+    const r = assessPropertyCompleteness({ formData: fullApartment(), mediaCounts: OPTIMAL });
+    expect(r.missing).toEqual(['location', 'tour']);
+    expect(r.missingCritical).toEqual(['location']);
+  });
+
+  it('η σειρά πρότασης: φωτογραφίες → κάτοψη → θέση → τα υπόλοιπα κρίσιμα', () => {
+    const r = assessPropertyCompleteness({ formData: emptyForm('apartment'), mediaCounts: EMPTY_MEDIA });
+    expect(r.missingCritical.slice(0, 4)).toEqual(['photos', 'floorplan', 'location', 'areaGross']);
+  });
+
+  it('χωρίς περιήγηση: προαιρετικό κενό, ΤΕΛΕΥΤΑΙΟ, και το ποσοστό μένει πράσινο', () => {
+    const r = assessPropertyCompleteness({
+      formData: fullApartment(),
+      mediaCounts: OPTIMAL,
+      listingFacts: { hasMapPosition: true, hasTour: false },
+    });
+    expect(r.missingCritical).toEqual([]);
+    expect(r.missing).toEqual(['tour']);
+    expect(r.percentage).toBe(98);
+    expect(r.bucketColor).toBe('green');
+  });
+
+  it('🔴 ΕΤΑΙΡΙΚΗ ΚΑΡΤΕΛΑ: με τα δύο πεδία δηλωμένα αναπάντητα, το αποτέλεσμα είναι ΑΚΡΙΒΩΣ το προ-§7.7.8', () => {
+    // Ο παρονομαστής της Φ5 για διαμέρισμα ήταν 23· όποιο ποσοστό έβλεπε η εταιρεία πριν, το βλέπει και τώρα.
+    for (const media of [EMPTY_MEDIA, { photos: 5, floorplan: 0 }, OPTIMAL]) {
+      const r = assessPropertyCompleteness({
+        formData: fullApartment(),
+        mediaCounts: media,
+        unanswerableFields: COMPANY_UNANSWERABLE,
+      });
+      expect(r.weightTotal).toBe(23);
+      expect(r.missing).not.toContain('location');
+      expect(r.missing).not.toContain('tour');
+      expect(r.exemptFields).toEqual(expect.arrayContaining(['location', 'tour']));
+    }
+    const full = assessPropertyCompleteness({
+      formData: fullApartment(),
+      mediaCounts: OPTIMAL,
+      unanswerableFields: COMPANY_UNANSWERABLE,
+    });
+    expect(full.percentage).toBe(100);
+  });
+
+  it('υπό κατασκευή: η περιήγηση ΕΞΑΙΡΕΙΤΑΙ, η θέση ΟΧΙ', () => {
+    const r = assessPropertyCompleteness({
+      formData: { ...fullApartment(), operationalStatus: 'under-construction' },
+      mediaCounts: OPTIMAL,
+    });
+    expect(r.exemptFields).toContain('tour');
+    expect(r.exemptFields).not.toContain('location');
+    expect(r.missingCritical).toEqual(['location']);
+  });
+
+  it('γη και αποθήκη: θέση κρίσιμη, περιήγηση εκτός πίνακα', () => {
+    for (const type of ['plot', 'storage']) {
+      const r = assessPropertyCompleteness({ formData: emptyForm(type), mediaCounts: EMPTY_MEDIA });
+      expect(r.missingCritical).toContain('location');
+      expect(r.exemptFields).toContain('tour');
+    }
   });
 });
 
@@ -189,7 +278,11 @@ describe('assessPropertyCompleteness — operationalStatus gating', () => {
 
   it('inspection status → full scoring (no exemptions)', () => {
     const form = { ...fullApartment(), operationalStatus: 'inspection' };
-    const r = assessPropertyCompleteness({ formData: form, mediaCounts: { photos: 8, floorplan: 1 } });
+    const r = assessPropertyCompleteness({
+      formData: form,
+      mediaCounts: { photos: 8, floorplan: 1 },
+      listingFacts: FULL_FACTS,
+    });
     expect(r.exemptFields).toHaveLength(0);
     expect(r.percentage).toBe(100);
   });

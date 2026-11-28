@@ -81,6 +81,10 @@ const FIELD_TO_JUMP_TARGET: Record<FieldKey, string | null> = {
   securityFeatures: 'card:field-features',
   floorplan: 'tab:floor-plan', // Dedicated floorplan tab
   photos: 'tab:photos', // Dedicated photos tab
+  // ADR-842 §7.7.8 — η εταιρική καρτέλα τα δηλώνει `unanswerableFields` (βλ. `usePropertyCompletion`): εδώ δεν
+  // εμφανίζονται ποτέ ως κενό, άρα δεν έχουν προορισμό.
+  location: null,
+  tour: null,
 };
 
 /**

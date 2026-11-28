@@ -29,6 +29,7 @@ import {
   type CompletionAssessment,
   type CompletionFormSlice,
 } from '@/constants/property-completion';
+import type { FieldKey } from '@/constants/field-completion-weights';
 import { usePropertyMediaCounts } from './usePropertyMediaCounts';
 
 // =============================================================================
@@ -36,6 +37,20 @@ import { usePropertyMediaCounts } from './usePropertyMediaCounts';
 // =============================================================================
 
 const DISMISSAL_STORAGE_PREFIX = 'property-completion-meter:dismissed:v1';
+
+/**
+ * **Τι ΔΕΝ μπορεί να απαντήσει η εταιρική καρτέλα** (ADR-842 §7.7.8) — βγαίνει από παρονομαστή και προτάσεις.
+ *
+ * 🔴 **Χωρίς αυτή τη δήλωση, το ποσοστό ΚΑΘΕ εταιρικού ακινήτου θα έπεφτε αναδρομικά** τη μέρα που η μηχανή έμαθε
+ * τη θέση και την περιήγηση 360°: η καρτέλα δέχεται μόνο τη φόρμα και το id του ακινήτου, και **δεν έχει πηγή** για
+ * κανένα από τα δύο *(η θέση ενός εταιρικού ακινήτου κληρονομείται από κτίριο/έργο και υπολογίζεται στον server, στη
+ * δημοσίευση· η περιήγηση ζει σε δική της συλλογή)*. Βάρος σε πεδίο που η οθόνη δεν μπορεί ούτε να δει ούτε να
+ * συμπληρώσει είναι μετρητής που δεν φτάνει ποτέ στο 100%.
+ *
+ * ⚠️ **Όταν η καρτέλα αποκτήσει πηγή** *(π.χ. ανάγνωση της δημοσιευμένης αγγελίας)*, η γραμμή φεύγει από εδώ **στο
+ * ίδιο commit** — και τότε τα ποσοστά αλλάζουν επειδή υπάρχει πλέον κάτι να κριθεί.
+ */
+const COMPANY_UNANSWERABLE_COMPLETION_FIELDS: ReadonlySet<FieldKey> = new Set<FieldKey>(['location', 'tour']);
 
 // =============================================================================
 // TYPES
@@ -124,6 +139,7 @@ export function usePropertyCompletion(
         formData,
         mediaCounts: { photos, floorplan },
         levelCount,
+        unanswerableFields: COMPANY_UNANSWERABLE_COMPLETION_FIELDS,
       }),
     [formData, photos, floorplan, levelCount],
   );

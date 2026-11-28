@@ -460,7 +460,10 @@ export function OwnerPropertyFormContent({
           `mandate` που κάνει αυτή τη φόρμα «του γραφείου» δύο γραμμές πιο πάνω, είναι
           και ο λόγος που η δηλωμένη κάλυψη έχει υποκείμενο. Ανεξάρτητη σημαία εδώ θα
           μπορούσε μια μέρα να λέει «γραφείο» εκεί που η φόρμα λέει «ιδιώτης». */}
-      <OwnerPropertyPlaceField brokered={mandate !== undefined} />
+      {/* 🎯 ADR-842 §7.7.8 — στόχος της πρότασης «Θέση στον χάρτη» του δείκτη (`display: contents`: καμία διάταξη). */}
+      <div {...offerFormTargetProps('place')}>
+        <OwnerPropertyPlaceField brokered={mandate !== undefined} />
+      </div>
       {/*
         🔴 **DUAL-READ ΣΤΗΝ ΟΘΟΝΗ, ΟΠΩΣ ΚΑΙ ΣΤΟΝ ΔΙΑΚΟΜΙΣΤΗ** (ADR-866 §2.11.2 Δ4 · Φ1.3β Β6). Ο διακόπτης είναι
         **η ύπαρξη φακέλου** — ο ίδιος που κρίνει και το `ownerListingMediaSources`. Με φάκελο ⇒ τα αρχεία ζουν

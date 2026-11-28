@@ -117,9 +117,10 @@ export function offerImproveSectionHref(ownerPropertyId: string, sectionId: stri
 
 /**
  * ADR-842 §7.7.7 — **τα σημεία της φόρμας αγγελίας που δέχονται βαθύ σύνδεσμο**. Κλειστό σύνολο: μια πρόταση του
- * δείκτη πληρότητας οδηγεί **στο πεδίο της**, όχι «κάπου στη φόρμα». `media` = το ανέβασμα φωτογραφιών και κατόψεων.
+ * δείκτη πληρότητας οδηγεί **στο πεδίο της**, όχι «κάπου στη φόρμα». `media` = το ανέβασμα φωτογραφιών και κατόψεων·
+ * `place` = το πεδίο θέσης (§7.7.8).
  */
-export const OFFER_FORM_TARGETS = ['type', 'areaSqm', 'bedrooms', 'media'] as const;
+export const OFFER_FORM_TARGETS = ['type', 'areaSqm', 'bedrooms', 'media', 'place'] as const;
 export type OfferFormTarget = (typeof OFFER_FORM_TARGETS)[number];
 
 /** Η παράμετρος της σελίδας αγγελίας που ζητά *«άνοιξε τη φόρμα σε αυτό το σημείο»*. Πρόθεση, όχι κατάσταση: καταναλώνεται. */

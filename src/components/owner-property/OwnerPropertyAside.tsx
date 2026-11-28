@@ -135,6 +135,8 @@ export function OwnerPropertyAside({
     const entry = ownerCompletionEntryFor(fieldKey);
     if (entry === null) return null;
     if (entry.kind === 'form') return { kind: 'action', run: () => onEditAt(entry.target) };
+    // ADR-842 §7.7.8 — η ίδια σελίδα με το κουμπί «Περιήγηση 360°» των ενεργειών, που υπάρχει πάντα.
+    if (entry.kind === 'tour') return { kind: 'link', href: offerTourHref(property.id) };
     return onMap ? { kind: 'link', href: offerImproveSectionHref(property.id, entry.section) } : null;
   };
   return (

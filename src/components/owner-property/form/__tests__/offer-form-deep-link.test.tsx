@@ -29,10 +29,12 @@ describe('το μητρώο προορισμών — μία γραμμή για 
     }
   });
 
-  it('τα έξι πεδία με είσοδο, και πού οδηγεί το καθένα', () => {
+  it('τα οκτώ πεδία με είσοδο, και πού οδηγεί το καθένα', () => {
     expect(FIELD_KEYS.filter((key) => ownerCompletionEntryFor(key) !== null).sort()).toEqual(
-      ['areaGross', 'bedrooms', 'energyClass', 'floorplan', 'photos', 'type'],
+      ['areaGross', 'bedrooms', 'energyClass', 'floorplan', 'location', 'photos', 'tour', 'type'],
     );
+    expect(ownerCompletionEntryFor('location')).toEqual({ kind: 'form', target: 'place' });
+    expect(ownerCompletionEntryFor('tour')).toEqual({ kind: 'tour' });
     expect(ownerCompletionEntryFor('photos')).toEqual({ kind: 'form', target: 'media' });
     expect(ownerCompletionEntryFor('floorplan')).toEqual({ kind: 'form', target: 'media' });
     expect(ownerCompletionEntryFor('areaGross')).toEqual({ kind: 'form', target: 'areaSqm' });

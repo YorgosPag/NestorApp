@@ -108,8 +108,10 @@
 import {
   type AssessPropertyCompletionArgs,
   type CompletionFormSlice,
+  type CompletionListingFacts,
   type CompletionMediaCounts,
 } from '@/constants/property-completion';
+import { hasListedTour } from '@/lib/listings/listing-spatial-media';
 import { operationalStatusForListing } from '@/lib/property/property-completion-stance';
 import type { PublicListing } from '@/types/public-listing';
 
@@ -201,6 +203,19 @@ function completionMediaCounts(listing: PublicListing): CompletionMediaCounts {
 }
 
 /**
+ * **Θέση στον χάρτη και περιήγηση 360°** — τα δύο γεγονότα της αγγελίας που δεν είναι ούτε πεδίο ούτε πλήθος
+ * αρχείων (ADR-842 §7.7.8).
+ *
+ * 🔑 **Καμία νέα κρίση εδώ** — και οι δύο απαντήσεις υπάρχουν ήδη:
+ *  - θέση: `position.kind === 'known'`. Το `unknown/owner-declined` («Δεν θέλω να το πω») μετρά ως **όχι**: η
+ *    άρνηση είναι έγκυρη απάντηση για τη **δημοσίευση**, αλλά η αγγελία λείπει από τον χάρτη, και αυτό λέει ο δείκτης·
+ *  - περιήγηση: το `hasListedTour`, ο **ίδιος** κριτής με το σήμα «360°» της κάρτας — ό,τι βλέπει ο αγοραστής.
+ */
+function completionListingFacts(listing: PublicListing): CompletionListingFacts {
+  return { hasMapPosition: listing.position.kind === 'known', hasTour: hasListedTour(listing) };
+}
+
+/**
  * **Η δημόσια αγγελία, στη γλώσσα της μηχανής πληρότητας του ADR-287.**
  *
  * Το αποτέλεσμα δίνεται **αυτούσιο** στο `assessPropertyCompleteness`. Καθαρή
@@ -215,5 +230,6 @@ export function listingCompletionArgs(listing: PublicListing): AssessPropertyCom
     formData: completionFormSlice(listing),
     mediaCounts: completionMediaCounts(listing),
     levelCount: levelCountOf(listing),
+    listingFacts: completionListingFacts(listing),
   };
 }
