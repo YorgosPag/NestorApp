@@ -6,7 +6,10 @@
  *   Κ2  το εφήμερο ΠΟΤΕ δεν κυλά: χωρίς αίτημα · αλλαγή `peekedId` · δείκτης πάνω στην κάρτα
  *   Κ3  νέο κλικ στην ίδια κάρτα (νέο `seq`) ⇒ ξανά αποκάλυψη· ίδιο αίτημα σε ξανα-απόδοση ⇒ όχι
  *   Κ4  η κάρτα κρατά το `scroll-mt` ⇒ το `start` την αφήνει ΚΑΤΩ από την κολλημένη όψη, όχι από κάτω της
- *   Κ5  το εφήμερο ζει ΕΞΩ από το δέντρο (micro-leaf, ADR-040): η κάρτα ανάβει/σβήνει χωρίς να ξανα-αποδοθεί η λίστα
+ *   Κ5  το εφήμερο ζει ΕΞΩ από το δέντρο (micro-leaf, ADR-040): η κάρτα ανάβει/σβήνει χωρίς να ξανα-αποδοθεί η λίστα —
+ *       και ο ΑΡΙΘΜΟΣ αποδόσεων είναι κλειδωμένος (c1 → 1 · c1→c2 → 2 · ίδιο ξανά → 0). Η κλάση μόνη της ΔΕΝ το φυλάει: αν η
+ *       λίστα ξανάκουγε το id, το δαχτυλίδι θα ήταν ίδιο και το test πράσινο. Το `<Profiler>` ΔΕΝ αρκεί: μετρά commits του
+ *       υποδέντρου, άρα «μία κάρτα» και «όλη η λίστα» δίνουν το ίδιο 1.
  */
 
 import { act, fireEvent, render } from '@testing-library/react';
@@ -14,6 +17,7 @@ import '@testing-library/jest-dom';
 import React from 'react';
 
 import type { PlotCandidateRevealRequest } from '@/hooks/listings/usePlotDrawingImport';
+import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { revealInScroll } from '@/lib/a11y/reveal-in-scroll';
 import type { PlotOutlineCandidate, PlotOutlineRanking } from '@/lib/terrain/plot-outline/plot-outline-types';
 import { installPointerEvents } from '@/test-utils/pointer-event';
@@ -21,10 +25,13 @@ import { installPointerEvents } from '@/test-utils/pointer-event';
 import { PlotCandidateList, type PlotCandidateListProps } from '../PlotCandidateList';
 import { createPlotCandidatePeek } from '../plot-candidate-peek';
 
+// `jest.fn` = ο μετρητής του Κ5: η λίστα και ΚΑΘΕ κάρτα καλούν το `useTranslation` ΑΚΡΙΒΩΣ μία φορά ανά απόδοση ⇒ κάθε κλήση
+// είναι μία απόδοση ενός συστατικού. ⚠️ Αν κάποιο από αυτά πάψει να το καλεί (ή το καλέσει δύο φορές), αλλάζουν οι αριθμοί του Κ5.
 jest.mock('@/i18n/hooks/useTranslation', () => {
   const t = (key: string) => key;
-  return { useTranslation: () => ({ t, isNamespaceReady: true, i18n: { language: 'el' } }) };
+  return { useTranslation: jest.fn(() => ({ t, isNamespaceReady: true, i18n: { language: 'el' } })) };
 });
+const renders = jest.mocked(useTranslation);
 jest.mock('@/lib/a11y/reveal-in-scroll', () => ({ revealInScroll: jest.fn() }));
 
 const reveal = revealInScroll as jest.MockedFunction<typeof revealInScroll>;
@@ -124,6 +131,20 @@ describe('Κ5 — το εφήμερο ζει έξω από το δέντρο', (
     expect(other).not.toHaveClass('ring-2');
     fireEvent.pointerLeave(card, { pointerType: 'mouse' });
     expect(card).not.toHaveClass('ring-2');
+  });
+
+  it('ο αριθμός αποδόσεων: c1 → μόνο η c1 · c1→c2 → μόνο οι δύο · ίδιο ξανά → καμία (ποτέ η λίστα)', () => {
+    const peek = createPlotCandidatePeek();
+    render(<PlotCandidateList {...props({ peek })} />);
+    renders.mockClear();
+    act(() => peek.set('c1'));
+    expect(renders).toHaveBeenCalledTimes(1);
+    renders.mockClear();
+    act(() => peek.set('c2'));
+    expect(renders).toHaveBeenCalledTimes(2);
+    renders.mockClear();
+    act(() => peek.set('c2'));
+    expect(renders).not.toHaveBeenCalled();
   });
 
   it('η επιλεγμένη κάρτα δεν «προ-τονίζεται» — η επιλογή υπερισχύει (ADR-777)', () => {
