@@ -70,13 +70,10 @@ function DossierUploadButton({
   const inputId = React.useId();
 
   return (
-    <>
-      <label
-        htmlFor={inputId}
-        className="inline-block cursor-pointer rounded-md border border-border bg-card px-4 py-2 text-sm font-medium text-foreground"
-      >
-        {label}
-      </label>
+    // ⚠️ Δικό του περιτύλιγμα (`contents`: καμία διάταξη): το `peer` φωτίζει ΚΑΘΕ επόμενο αδελφό — χωρίς αυτό, η
+    //    εστίαση στο πρώτο κουμπί θα έβαζε δακτύλιο και στο δεύτερο.
+    <span className="contents">
+      {/* 🎯 ADR-842 §7.7.7 — το κρυφό πεδίο ΠΡΙΝ από την ετικέτα (`peer`): η εστίαση πέφτει στο πεδίο, ο δακτύλιος φαίνεται στο κουμπί. */}
       <input
         id={inputId}
         type="file"
@@ -90,9 +87,15 @@ function DossierUploadButton({
           event.target.value = '';
           onFiles(chosen);
         }}
-        className="sr-only"
+        className="peer sr-only"
       />
-    </>
+      <label
+        htmlFor={inputId}
+        className="inline-block cursor-pointer rounded-md border border-border bg-card px-4 py-2 text-sm font-medium text-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background"
+      >
+        {label}
+      </label>
+    </span>
   );
 }
 

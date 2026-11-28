@@ -232,19 +232,20 @@ export function OwnerPropertyMediaField({
       help={t(isLand ? `${K}.landHelp` : `${K}.help`)}
     >
       <div className="flex flex-col gap-2">
-        <label
-          htmlFor={inputId}
-          className="inline-block cursor-pointer rounded-md border border-border bg-card px-4 py-2 text-sm font-medium text-foreground"
-        >
-          {t(`${K}.add`)}
-        </label>
+        {/* 🎯 ADR-842 §7.7.7 — το κρυφό πεδίο ΠΡΙΝ από την ετικέτα (`peer`): η εστίαση πέφτει στο πεδίο, ο δακτύλιος φαίνεται στο κουμπί. */}
         <input
           id={inputId}
           type="file"
           multiple
           onChange={handleFiles}
-          className="sr-only"
+          className="peer sr-only"
         />
+        <label
+          htmlFor={inputId}
+          className="inline-block cursor-pointer rounded-md border border-border bg-card px-4 py-2 text-sm font-medium text-foreground peer-focus-visible:ring-2 peer-focus-visible:ring-ring peer-focus-visible:ring-offset-2 peer-focus-visible:ring-offset-background"
+        >
+          {t(`${K}.add`)}
+        </label>
 
         {state.state === 'uploading' && (
           <p aria-live="polite" className="text-sm text-muted-foreground">

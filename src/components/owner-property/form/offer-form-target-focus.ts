@@ -46,6 +46,42 @@ export interface OfferFormFocusRequest {
   readonly nonce: number;
 }
 
+/** Πόσο το πολύ κρατάμε το σημείο στο κέντρο όσο η φόρμα ακόμη γεμίζει. Μετά, η οθόνη ανήκει στον άνθρωπο. */
+const SETTLE_WINDOW_MS = 3000;
+
+/** Ό,τι σημαίνει «ο άνθρωπος πήρε την οθόνη στα χέρια του» — από εκεί και πέρα δεν την ξανακουνάμε. */
+const USER_TOOK_OVER = ['wheel', 'touchstart', 'pointerdown', 'keydown'] as const;
+
+function centerOnScreen(field: HTMLElement): void {
+  field.scrollIntoView?.({ block: 'center' });
+}
+
+/**
+ * Κρατά το `field` στο κέντρο **όσο η φόρμα αλλάζει ύψος**, και επιστρέφει το «σταμάτα».
+ *
+ * 🔴 **Γιατί δεν αρκεί μία κύλιση** (μετρημένο στην παραγωγή, ADR-842 §7.7.7): στο `?edit=media` η κύλιση έγινε με
+ * ύψος σελίδας 2037px και σταμάτησε στο **τέλος** της (916)· 190ms αργότερα φόρτωσε η λίστα αρχείων (2555px) και το
+ * σημείο έμεινε στο 80% του ύψους της οθόνης. Χρονόμετρο («ξανακύλισε σε 300ms») θα ήταν μαντεψιά για το πότε
+ * τελειώνει η φόρτωση — ο `ResizeObserver` **ρωτά τη διάταξη**.
+ *
+ * ⚠️ Σταματά στην **πρώτη** κίνηση του ανθρώπου: κύλιση που του παίρνει την οθόνη ενώ γράφει είναι χειρότερη από
+ * σημείο λίγο εκτός κέντρου.
+ */
+function keepCenteredWhileSettling(field: HTMLElement, container: HTMLElement): () => void {
+  if (typeof ResizeObserver === 'undefined') return () => undefined;
+  const observer = new ResizeObserver(() => centerOnScreen(field));
+  const stop = (): void => {
+    observer.disconnect();
+    window.clearTimeout(timer);
+    for (const type of USER_TOOK_OVER) window.removeEventListener(type, stop, true);
+  };
+  const timer = window.setTimeout(stop, SETTLE_WINDOW_MS);
+  for (const type of USER_TOOK_OVER) window.addEventListener(type, stop, { capture: true, passive: true });
+  // Το δοχείο είναι `display: contents` (χωρίς κουτί ⇒ δεν «αλλάζει μέγεθος» ποτέ)· η φόρμα του πεδίου έχει.
+  observer.observe(field.closest('form') ?? container);
+  return stop;
+}
+
 /**
  * Εστιάζει στο σημείο `request.target` μέσα στο `container`, και το φέρνει στο κέντρο της οθόνης.
  *
@@ -59,14 +95,20 @@ export function useOfferFormTargetFocus(
   useEffect(() => {
     if (request === null) return undefined;
     // Ένα καρέ αργότερα: η φόρμα που μόλις άνοιξε έχει ζωγραφιστεί, και η εστίαση δεν χάνεται σε επανασχεδίαση.
+    let stopSettling: (() => void) | null = null;
     const frame = requestAnimationFrame(() => {
-      const field = container.current
+      const form = container.current;
+      const field = form
         ?.querySelector(`[${TARGET_ATTRIBUTE}="${request.target}"]`)
         ?.querySelector<HTMLElement>(FOCUSABLE);
-      if (!field) return;
-      field.scrollIntoView?.({ block: 'center' });
+      if (!form || !field) return;
+      centerOnScreen(field);
       field.focus({ preventScroll: true });
+      stopSettling = keepCenteredWhileSettling(field, form);
     });
-    return () => cancelAnimationFrame(frame);
+    return () => {
+      cancelAnimationFrame(frame);
+      stopSettling?.();
+    };
   }, [container, request]);
 }

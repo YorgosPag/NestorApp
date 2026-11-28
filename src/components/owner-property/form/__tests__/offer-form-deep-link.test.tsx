@@ -3,7 +3,7 @@
  */
 
 import React from 'react';
-import { act, render, screen } from '@testing-library/react';
+import { act, cleanup, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 
 import { FIELD_KEYS } from '@/constants/field-completion-weights';
@@ -131,5 +131,73 @@ describe('useOfferFormDeepLink', () => {
     expect(screen.getByLabelText('τίτλος')).toBeInTheDocument();
     expect(screen.getByLabelText('τίτλος')).not.toHaveFocus();
     expect(screen.getByLabelText('υπνοδωμάτια')).not.toHaveFocus();
+  });
+});
+
+// ── Η φόρμα γεμίζει ΜΕΤΑ την κύλιση (μετρημένο στην παραγωγή: 2037px → 2555px σε 190ms) ──────────────
+
+describe('το σημείο μένει στο κέντρο όσο η φόρμα ακόμη γεμίζει', () => {
+  /** Ο jsdom δεν έχει διάταξη: ο παρατηρητής είναι ψεύτικος και το «άλλαξε ύψος» το λέμε εμείς. */
+  const observers: Array<{ fire: () => void; observed: Element[]; disconnected: boolean }> = [];
+  const original = { observer: globalThis.ResizeObserver, scroll: Element.prototype.scrollIntoView };
+  const scrollIntoView = jest.fn();
+
+  beforeEach(() => {
+    observers.length = 0;
+    scrollIntoView.mockClear();
+    Element.prototype.scrollIntoView = scrollIntoView;
+    globalThis.ResizeObserver = class {
+      private readonly record: (typeof observers)[number];
+      constructor(callback: ResizeObserverCallback) {
+        this.record = { fire: () => callback([], this), observed: [], disconnected: false };
+        observers.push(this.record);
+      }
+      observe(element: Element): void { this.record.observed.push(element); }
+      unobserve(): void {}
+      disconnect(): void { this.record.disconnected = true; }
+    };
+  });
+
+  afterEach(() => {
+    globalThis.ResizeObserver = original.observer;
+    Element.prototype.scrollIntoView = original.scroll;
+    setUrl('');
+  });
+
+  async function openAtBedrooms(): Promise<(typeof observers)[number]> {
+    render(<Page />);
+    act(() => screen.getByRole('button', { name: 'πρόταση' }).click());
+    await nextFrame();
+    expect(observers).toHaveLength(1);
+    return observers[0];
+  }
+
+  it('🔴 η φόρμα άλλαξε ύψος μετά την πρώτη κύλιση ⇒ το ΙΔΙΟ πεδίο ξαναέρχεται στο κέντρο', async () => {
+    const observer = await openAtBedrooms();
+    expect(scrollIntoView).toHaveBeenCalledTimes(1);
+
+    act(() => observer.fire());
+
+    expect(scrollIntoView).toHaveBeenCalledTimes(2);
+    expect(scrollIntoView.mock.instances[1]).toBe(screen.getByLabelText('υπνοδωμάτια'));
+    expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'center' });
+  });
+
+  it('🔴 ο άνθρωπος πήρε την οθόνη (ρόδα, πλήκτρο, άγγιγμα) ⇒ δεν του την ξανακουνάμε', async () => {
+    for (const type of ['wheel', 'keydown', 'pointerdown', 'touchstart']) {
+      const observer = await openAtBedrooms();
+      act(() => { window.dispatchEvent(new Event(type)); });
+      expect(observer.disconnected).toBe(true);
+      observers.length = 0;
+      cleanup();
+    }
+  });
+
+  it('η φόρμα έκλεισε (unmount) ⇒ ο παρατηρητής αποσυνδέεται', async () => {
+    const { unmount } = render(<Page />);
+    act(() => screen.getByRole('button', { name: 'πρόταση' }).click());
+    await nextFrame();
+    unmount();
+    expect(observers[0].disconnected).toBe(true);
   });
 });
