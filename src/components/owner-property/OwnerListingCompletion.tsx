@@ -79,6 +79,20 @@ const K = `${NS}:completion`;
 const SUGGESTIONS_AT_A_TIME = 3;
 
 /**
+ * **Πού οδηγεί μια πρόταση** (ADR-842 §7.7.7) — σύνδεσμος προς άλλη οθόνη, ή ενέργεια **πάνω στην ίδια** (η σελίδα
+ * της αγγελίας ανοίγει τη φόρμα της χωρίς πλοήγηση και χωρίς γύρο στον server).
+ *
+ * 🔑 **Το component δεν ξέρει διευθύνσεις.** Τον προορισμό τον δίνει ο οικοδεσπότης, που ρωτά το **ένα** μητρώο
+ * (`ownerCompletionEntryFor`) — το ίδιο που αποφασίζει και ποια πεδία εξαιρούνται.
+ */
+export type CompletionSuggestionDestination =
+  | { readonly kind: 'link'; readonly href: React.ComponentProps<typeof Link>['href'] }
+  | { readonly kind: 'action'; readonly run: () => void };
+
+/** Η πρόταση ως σύνδεσμος: υπογράμμιση (όχι μόνο χρώμα — WCAG 1.4.1), ίδιο ύφος σε `<a>` και `<button>`. */
+const SUGGESTION_LINK = 'text-left font-normal underline underline-offset-2';
+
+/**
  * Μία πρόταση: το όνομα του πεδίου, από το **υπάρχον** μητρώο ετικετών.
  *
  * ⚠️ **Το κλειδί το δίνει το {@link completionFieldLabelKey}, ποτέ το component**: για
@@ -90,6 +104,7 @@ function Suggestion({
   fieldKey,
   propertyType,
   photosRemaining,
+  destination,
 }: {
   fieldKey: FieldKey;
   propertyType: PropertyTypeCanonical | null;
@@ -98,13 +113,27 @@ function Suggestion({
    * ήδη ανεβάσει κάποιες**. `null` ⇒ σκέτο όνομα πεδίου (και πάντα για κάθε άλλο πεδίο).
    */
   photosRemaining: number | null;
+  /** ADR-842 §7.7.7 — πού απαντιέται η πρόταση. `null` ⇒ σκέτο κείμενο (ο οικοδεσπότης δεν έχει δρόμο ως εκεί). */
+  destination: CompletionSuggestionDestination | null;
 }): React.ReactElement {
   const { t } = useTranslation([NS]);
+  const label =
+    fieldKey === 'photos' && photosRemaining !== null
+      ? t(`${K}.suggestion.photosRemaining`, { count: photosRemaining })
+      : t(`${NS}:${completionFieldLabelKey(fieldKey, propertyType)}`);
   return (
     <li className="text-sm text-foreground">
-      {fieldKey === 'photos' && photosRemaining !== null
-        ? t(`${K}.suggestion.photosRemaining`, { count: photosRemaining })
-        : t(`${NS}:${completionFieldLabelKey(fieldKey, propertyType)}`)}
+      {destination === null ? (
+        label
+      ) : destination.kind === 'link' ? (
+        <Link href={destination.href} className={SUGGESTION_LINK}>
+          {label}
+        </Link>
+      ) : (
+        <button type="button" onClick={destination.run} className={SUGGESTION_LINK}>
+          {label}
+        </button>
+      )}
     </li>
   );
 }
@@ -140,6 +169,7 @@ function photosRemainingFor(photoCount: number, type: unknown): number | null {
 export function OwnerListingCompletion({
   subject,
   improveOfferId = null,
+  resolveSuggestion,
 }: {
   readonly subject: OwnerCompletionSubject | null;
   /**
@@ -147,6 +177,10 @@ export function OwnerListingCompletion({
    * δημοσίευση: πρώτα δημοσίευση, μετά βελτίωση (Airbnb) — ο σύνδεσμος δεν εμφανίζεται.
    */
   readonly improveOfferId?: string | null;
+  /**
+   * ADR-842 §7.7.7 — ο δρόμος κάθε πρότασης προς το πεδίο της. Παραλείπεται ⇒ οι προτάσεις μένουν σκέτο κείμενο.
+   */
+  readonly resolveSuggestion?: (fieldKey: FieldKey) => CompletionSuggestionDestination | null;
 }): React.ReactElement | null {
   const { t } = useTranslation([NS]);
   const colors = useSemanticColors();
@@ -229,6 +263,7 @@ export function OwnerListingCompletion({
                   fieldKey={fieldKey}
                   propertyType={assessment.propertyType}
                   photosRemaining={photosRemaining}
+                  destination={resolveSuggestion?.(fieldKey) ?? null}
                 />
               ))}
             </ul>

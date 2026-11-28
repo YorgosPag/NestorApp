@@ -107,3 +107,32 @@ export function offerTourHref(ownerPropertyId: string) {
 export function offerImproveHref(ownerPropertyId: string) {
   return typedHref(`${OFFER_DETAIL_ROUTE_BASE}/${encodeURIComponent(ownerPropertyId)}/improve`);
 }
+
+/** Η «Βελτίωσε», ανοιχτή **σε συγκεκριμένη ενότητα** — η παράμετρος `section` του `SectionListDetail` (ADR-946). */
+export function offerImproveSectionHref(ownerPropertyId: string, sectionId: string) {
+  return typedHref(
+    `${OFFER_DETAIL_ROUTE_BASE}/${encodeURIComponent(ownerPropertyId)}/improve?section=${encodeURIComponent(sectionId)}`,
+  );
+}
+
+/**
+ * ADR-842 §7.7.7 — **τα σημεία της φόρμας αγγελίας που δέχονται βαθύ σύνδεσμο**. Κλειστό σύνολο: μια πρόταση του
+ * δείκτη πληρότητας οδηγεί **στο πεδίο της**, όχι «κάπου στη φόρμα». `media` = το ανέβασμα φωτογραφιών και κατόψεων.
+ */
+export const OFFER_FORM_TARGETS = ['type', 'areaSqm', 'bedrooms', 'media'] as const;
+export type OfferFormTarget = (typeof OFFER_FORM_TARGETS)[number];
+
+/** Η παράμετρος της σελίδας αγγελίας που ζητά *«άνοιξε τη φόρμα σε αυτό το σημείο»*. Πρόθεση, όχι κατάσταση: καταναλώνεται. */
+export const OFFER_EDIT_PARAM = 'edit';
+
+/** Ωμή τιμή διεύθυνσης → σημείο της φόρμας· άγνωστη ή απούσα ⇒ `null` (παλιός σύνδεσμος δεν ανοίγει τίποτα). */
+export function parseOfferFormTarget(raw: string | null): OfferFormTarget | null {
+  return OFFER_FORM_TARGETS.find((target) => target === raw) ?? null;
+}
+
+/** Η σελίδα της αγγελίας με τη φόρμα επεξεργασίας **ανοιχτή στο σημείο** `target`. */
+export function offerEditHref(ownerPropertyId: string, target: OfferFormTarget) {
+  return typedHref(
+    `${OFFER_DETAIL_ROUTE_BASE}/${encodeURIComponent(ownerPropertyId)}?edit=${encodeURIComponent(target)}`,
+  );
+}

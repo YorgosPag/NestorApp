@@ -17,14 +17,20 @@ import { RecordActionLead } from '@/core/layouts/record-action-bar';
 import { COLOR_BRIDGE } from '@/design-system/color-bridge';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { listingDetailHref } from '@/lib/listings/listing-routes';
-import { offerStayCalendarHref, offerTourHref } from '@/lib/owner-property/owner-property-routes';
+import type { FieldKey } from '@/constants/field-completion-weights';
+import {
+  offerImproveSectionHref,
+  offerStayCalendarHref,
+  offerTourHref,
+  type OfferFormTarget,
+} from '@/lib/owner-property/owner-property-routes';
 import { Link } from '@/lib/workspace/navigation';
 import { cn } from '@/lib/utils';
-import type { OwnerCompletionSubject } from '@/lib/owner-property/owner-completion-subject';
+import { ownerCompletionEntryFor, type OwnerCompletionSubject } from '@/lib/owner-property/owner-completion-subject';
 import { setOwnerListingLifecycle } from '@/services/owner-property/owner-property.service';
 import { ownerPropertyOfferKinds, type OwnerProperty } from '@/types/owner-property';
 
-import { OwnerListingCompletion } from './OwnerListingCompletion';
+import { OwnerListingCompletion, type CompletionSuggestionDestination } from './OwnerListingCompletion';
 
 const NS = 'property-market';
 const K = `${NS}:offer`;
@@ -108,6 +114,7 @@ export function OwnerPropertyAside({
   completionSubject,
   editing,
   onEdit,
+  onEditAt,
 }: {
   readonly property: OwnerProperty;
   readonly onMap: boolean;
@@ -119,7 +126,17 @@ export function OwnerPropertyAside({
   /** Ανοιχτή φόρμα ⇒ καμία ενέργεια (η φόρμα έχει τις δικές της)· πληρότητα και κύκλος ζωής μένουν. */
   readonly editing: boolean;
   readonly onEdit: () => void;
+  /** ADR-842 §7.7.7 — ανοίγει τη φόρμα **στο σημείο** που ζητά μια πρόταση του δείκτη. */
+  readonly onEditAt: (target: OfferFormTarget) => void;
 }) {
+  // 🔑 Φόρμα ⇒ **ενέργεια** (ίδια σελίδα: καμία πλοήγηση)· «Βελτίωσε» ⇒ σύνδεσμος, και μόνο όσο η αγγελία είναι
+  //    δημοσιευμένη — η οθόνη εκείνη υπάρχει μόνο τότε (ADR-898 Φ3β-2).
+  const resolveSuggestion = (fieldKey: FieldKey): CompletionSuggestionDestination | null => {
+    const entry = ownerCompletionEntryFor(fieldKey);
+    if (entry === null) return null;
+    if (entry.kind === 'form') return { kind: 'action', run: () => onEditAt(entry.target) };
+    return onMap ? { kind: 'link', href: offerImproveSectionHref(property.id, entry.section) } : null;
+  };
   return (
     <>
       {/* Στο κινητό οι ενέργειες πάνε στην κάτω μπάρα (στον αντίχειρα)· παντού αλλού μένουν εδώ. */}
@@ -128,7 +145,11 @@ export function OwnerPropertyAside({
           <OwnerPropertyActions property={property} onMap={onMap} onEdit={onEdit} />
         </RecordActionLead>
       )}
-      <OwnerListingCompletion subject={completionSubject} improveOfferId={onMap ? property.id : null} />
+      <OwnerListingCompletion
+        subject={completionSubject}
+        improveOfferId={onMap ? property.id : null}
+        resolveSuggestion={resolveSuggestion}
+      />
       <LifecycleButton property={property} />
     </>
   );

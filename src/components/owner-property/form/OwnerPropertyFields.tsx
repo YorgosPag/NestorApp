@@ -39,6 +39,7 @@ import { isLandProperty } from '@/constants/property-classification';
 import { PROPERTY_TYPE_I18N_KEYS } from '@/constants/property-types';
 import { OFFER_KINDS, type OfferKind } from '@/types/property-offers';
 
+import { offerFormTargetProps } from './offer-form-target-focus';
 import { OwnerStayPetsField } from './OwnerStayPetsField';
 import { DeclaredFloorSelectField } from '@/components/shared/forms/DeclaredFloorSelectField';
 
@@ -81,13 +82,16 @@ export function OwnerIdentityFields(): React.ReactElement {
         placeholder={t(`${K}.form.titlePlaceholder`)}
       />
       <p className="text-sm text-foreground">{t(`${K}.form.typeLabel`)}</p>
-      <FormOptionsField<OwnerPropertyFormValues, (typeof PROPERTY_TYPES)[number]>
-        control={control}
-        name="type"
-        mode="single"
-        options={PROPERTY_TYPES}
-        labelOf={(type) => t(`properties-enums:${PROPERTY_TYPE_I18N_KEYS[type]}`)}
-      />
+      {/* ADR-842 §7.7.7 — στόχος βαθέος συνδέσμου: η πρόταση «Τύπος ακινήτου» του δείκτη εστιάζει εδώ. */}
+      <div {...offerFormTargetProps('type')}>
+        <FormOptionsField<OwnerPropertyFormValues, (typeof PROPERTY_TYPES)[number]>
+          control={control}
+          name="type"
+          mode="single"
+          options={PROPERTY_TYPES}
+          labelOf={(type) => t(`properties-enums:${PROPERTY_TYPE_I18N_KEYS[type]}`)}
+        />
+      </div>
     </FormFieldset>
   );
 }
@@ -122,13 +126,15 @@ export function OwnerBasicsFields(): React.ReactElement {
 
   return (
     <FormFieldset legend={t(`${K}.form.basics`)}>
-      <FormInputField<OwnerPropertyFormValues>
-        control={control}
-        name="areaSqm"
-        kind="number"
-        label={t(isLand ? `${K}.form.landAreaLabel` : `${K}.form.areaLabel`)}
-        min={1}
-      />
+      <div {...offerFormTargetProps('areaSqm')}>
+        <FormInputField<OwnerPropertyFormValues>
+          control={control}
+          name="areaSqm"
+          kind="number"
+          label={t(isLand ? `${K}.form.landAreaLabel` : `${K}.form.areaLabel`)}
+          min={1}
+        />
+      </div>
       {!isLand && (
         <>
           {/* ADR-900 §8 #2 (2β.2) — ΜΙΑ επιλογή στάθμης (πυλωτή ≠ ισόγειο) + αριθμός μονάδας, που ΔΕΝ δημοσιεύεται (Ε2). */}
@@ -146,13 +152,15 @@ export function OwnerBasicsFields(): React.ReactElement {
             placeholder={t(`${K}.form.unitNumberPlaceholder`)}
           />
           <p className="text-sm text-muted-foreground">{t(`${K}.form.unitNumberHelp`)}</p>
-          <FormInputField<OwnerPropertyFormValues>
-            control={control}
-            name="bedrooms"
-            kind="number"
-            label={t(`${K}.form.bedroomsLabel`)}
-            min={0}
-          />
+          <div {...offerFormTargetProps('bedrooms')}>
+            <FormInputField<OwnerPropertyFormValues>
+              control={control}
+              name="bedrooms"
+              kind="number"
+              label={t(`${K}.form.bedroomsLabel`)}
+              min={0}
+            />
+          </div>
           <p className="text-sm text-muted-foreground">{t(`${K}.form.bedroomsHelp`)}</p>
         </>
       )}

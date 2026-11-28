@@ -85,6 +85,7 @@ import type { OwnerPropertyDraft } from '@/types/owner-property';
 import type { PropertyOffer } from '@/types/property-offers';
 
 import { OwnerListingConflictDialog } from './form/OwnerListingConflictDialog';
+import { offerFormTargetProps } from './form/offer-form-target-focus';
 import { OwnerPropertyDossierField } from './form/OwnerPropertyDossierField';
 import { OwnerPropertyMediaField } from './form/OwnerPropertyMediaField';
 import { RestoredDraftNotice } from './form/RestoredDraftNotice';
@@ -469,18 +470,17 @@ export function OwnerPropertyFormContent({
         λεξιλόγιο («τι είναι;» ως κουτάκι) και **άλλη** αυθεντία σειράς. Μία συγχωνευμένη οθόνη θα κουβαλούσε και
         τα δύο μοντέλα, και η αφαίρεση του `media[]` στη Φ1.6 θα ήταν ξήλωμα αντί για διαγραφή.
       */}
-      {dossierId === null ? (
-        <OwnerPropertyMediaField
-          authorUserId={user?.uid ?? null}
-          ownerPropertyId={draftId}
-        />
-      ) : (
-        <OwnerPropertyDossierField
-          authorUserId={user?.uid ?? null}
-          dossierId={dossierId}
-          dossierExists={editingId !== null}
-        />
-      )}
+      <div {...offerFormTargetProps('media')}>
+        {dossierId === null ? (
+          <OwnerPropertyMediaField authorUserId={user?.uid ?? null} ownerPropertyId={draftId} />
+        ) : (
+          <OwnerPropertyDossierField
+            authorUserId={user?.uid ?? null}
+            dossierId={dossierId}
+            dossierExists={editingId !== null}
+          />
+        )}
+      </div>
     </DraftFormShell>
   );
 }

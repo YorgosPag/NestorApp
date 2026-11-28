@@ -42,6 +42,7 @@ import type { OwnerProperty } from '@/types/owner-property';
 import { ownerMandateViews } from '@/lib/mandate/owner-mandate-view';
 import { usePlaceInterest } from '@/hooks/demand/usePlaceInterest';
 import { listingStatsStateOf, useOwnerPortfolioStats } from '@/hooks/owner-property/useOwnerPortfolioStats';
+import { useOfferFormDeepLink } from './form/use-offer-form-deep-link';
 import { OwnerPropertyFormContent } from './OwnerPropertyFormContent';
 import { OwnerPropertyAside } from './OwnerPropertyAside';
 import { OwnerPropertySectionContent, type OwnerSectionData } from './OwnerPropertySections';
@@ -110,6 +111,7 @@ function useOwnerPropertyViewData(property: OwnerProperty, onEdit: () => void) {
 function OwnerPropertyView({ property }: { property: OwnerProperty }): React.ReactElement {
   const { t } = useTranslation([NS]);
   const [editing, setEditing] = React.useState(false);
+  const { formRef, openFormAt } = useOfferFormDeepLink(() => setEditing(true));
   const { data, completionSubject } = useOwnerPropertyViewData(property, () => setEditing(true));
   const sections = useOwnerPropertySectionEntries({ mandateViews: data.mandateViews, stats: data.stats });
 
@@ -127,20 +129,24 @@ function OwnerPropertyView({ property }: { property: OwnerProperty }): React.Rea
           completionSubject={completionSubject}
           editing={editing}
           onEdit={() => setEditing(true)}
+          onEditAt={openFormAt}
         />
       )}
     >
       {(sectionId) => (editing ? (
-        // 🔑 ADR-866 Φ1.3β — ο φάκελος **της αποθηκευμένης αγγελίας**, ποτέ νέος· παλιά αγγελία ⇒ `null`.
-        <OwnerPropertyFormContent
-          initialValues={ownerPropertyFormFrom(property)}
-          editingId={property.id}
-          previousOffers={property.offers}
-          existingDossierId={property.dossierId ?? null}
-          // ADR-953 — η έκδοση περιεχομένου που βλέπει ο άνθρωπος όταν ανοίγει τη φόρμα.
-          baseContentAt={property.contentEdit?.at ?? null}
-          onClose={() => setEditing(false)}
-        />
+        // 🎯 ADR-842 §7.7.7 — το δοχείο όπου ο βαθύς σύνδεσμος ψάχνει το σημείο του (`display: contents`: καμία διάταξη).
+        <div ref={formRef} className="contents">
+          {/* 🔑 ADR-866 Φ1.3β — ο φάκελος **της αποθηκευμένης αγγελίας**, ποτέ νέος· παλιά αγγελία ⇒ `null`. */}
+          <OwnerPropertyFormContent
+            initialValues={ownerPropertyFormFrom(property)}
+            editingId={property.id}
+            previousOffers={property.offers}
+            existingDossierId={property.dossierId ?? null}
+            // ADR-953 — η έκδοση περιεχομένου που βλέπει ο άνθρωπος όταν ανοίγει τη φόρμα.
+            baseContentAt={property.contentEdit?.at ?? null}
+            onClose={() => setEditing(false)}
+          />
+        </div>
       ) : (
         <OwnerPropertySectionContent sectionId={sectionId} data={data} />
       ))}

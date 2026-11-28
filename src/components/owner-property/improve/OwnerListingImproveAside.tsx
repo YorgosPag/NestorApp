@@ -21,7 +21,8 @@ import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { listingDetailHref } from '@/lib/listings/listing-routes';
 import { objectiveValueReturnOf } from '@/lib/objective-value/objective-value-return';
 import { Link } from '@/lib/workspace/navigation';
-import type { OwnerCompletionSubject } from '@/lib/owner-property/owner-completion-subject';
+import { ownerCompletionEntryFor, type OwnerCompletionSubject } from '@/lib/owner-property/owner-completion-subject';
+import { offerEditHref, offerImproveSectionHref } from '@/lib/owner-property/owner-property-routes';
 
 import { OwnerListingCompletion } from '../OwnerListingCompletion';
 import { BuyerPreviewPending, ImproveSurfaces } from './improve-surfaces';
@@ -60,7 +61,18 @@ export function OwnerListingImproveAside({ ownerPropertyId, completionSubject, o
   const headingId = useId();
   return (
     <>
-      <OwnerListingCompletion subject={completionSubject} improveOfferId={null} />
+      <OwnerListingCompletion
+        subject={completionSubject}
+        improveOfferId={null}
+        // ADR-842 §7.7.7 — από εδώ η φόρμα είναι **άλλη σελίδα** (σύνδεσμος με το σημείο της)· το ΠΕΑ είναι ενότητα αυτής.
+        resolveSuggestion={(fieldKey) => {
+          const entry = ownerCompletionEntryFor(fieldKey);
+          if (entry === null) return null;
+          return entry.kind === 'form'
+            ? { kind: 'link', href: offerEditHref(ownerPropertyId, entry.target) }
+            : { kind: 'link', href: offerImproveSectionHref(ownerPropertyId, entry.section) };
+        }}
+      />
       <Card asChild className="flex flex-col gap-3 p-4">
         <section aria-labelledby={headingId}>
           <header className="flex flex-col gap-1">

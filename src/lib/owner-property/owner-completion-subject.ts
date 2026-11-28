@@ -22,11 +22,24 @@
  */
 
 import { FIELD_KEYS, type FieldKey } from '@/constants/field-completion-weights';
+import type { OfferFormTarget } from '@/lib/owner-property/owner-property-routes';
 import type { PublicListingLookup } from '@/services/realtime/hooks/public-listings-source';
 import type { PublicListing } from '@/types/public-listing';
 
 /**
- * **Έχει ο ιδιώτης είσοδο για αυτό το πεδίο;** — `true` μόνο όπου υπάρχει οθόνη που το γράφει.
+ * Η ενότητα της «Βελτίωσε την αγγελία σου» που απαντά πεδίο του δείκτη. Κυριολεκτικό και όχι `ImproveSectionId`: το
+ * μητρώο ενοτήτων ζει στα components (κουβαλά React)· η συμφωνία των δύο **εκτελείται** από άγκυρα
+ * (`owner-listing-completion.test.tsx`), δεν εισάγεται.
+ */
+export type OwnerCompletionImproveSection = 'energyCertificate';
+
+/** Ο προορισμός ενός πεδίου: σημείο της φόρμας αγγελίας, ή ενότητα της «Βελτίωσε». */
+export type OwnerCompletionEntry =
+  | { readonly kind: 'form'; readonly target: OfferFormTarget }
+  | { readonly kind: 'improve'; readonly section: OwnerCompletionImproveSection };
+
+/**
+ * **Πού απαντά ο ιδιώτης κάθε πεδίο** — προορισμός μόνο όπου υπάρχει οθόνη που το γράφει, αλλιώς `null`.
  *
  * | Πεδίο | Πού απαντιέται |
  * |---|---|
@@ -34,37 +47,48 @@ import type { PublicListing } from '@/types/public-listing';
  * | `energyClass` | η ενότητα ΠΕΑ της «Βελτίωσε την αγγελία σου» |
  * | `photos` · `floorplan` | το ανέβασμα μέσων της αγγελίας |
  *
- * 🔑 **`Record<FieldKey, boolean>` και όχι λίστα**: νέο `FIELD_KEY` χωρίς απάντηση εδώ
+ * 🔑 **`Record<FieldKey, …>` και όχι λίστα**: νέο `FIELD_KEY` χωρίς απάντηση εδώ
  * είναι **σφάλμα μεταγλώττισης**, όχι σιωπηλή χρέωση του ιδιώτη.
  *
- * ⚠️ **ΟΤΑΝ ΧΤΙΣΤΕΙ ΟΙΚΟΓΕΝΕΙΑ ΤΗΣ Φ4, Η ΓΡΑΜΜΗ ΤΗΣ ΓΥΡΙΖΕΙ ΣΕ `true` ΣΤΟ ΙΔΙΟ COMMIT** —
+ * ⚠️ **ΟΤΑΝ ΧΤΙΣΤΕΙ ΟΙΚΟΓΕΝΕΙΑ ΤΗΣ Φ4, Η ΓΡΑΜΜΗ ΤΗΣ ΠΑΙΡΝΕΙ ΠΡΟΟΡΙΣΜΟ ΣΤΟ ΙΔΙΟ COMMIT** —
  * και τότε το ποσοστό κάθε αγγελίας ιδιώτη **πέφτει**, γιατί ο παρονομαστής μεγαλώνει.
  * Είναι η σωστή συμπεριφορά *(τώρα υπάρχει κάτι να συμπληρωθεί)*, όχι παλινδρόμηση.
  */
-const OWNER_HAS_ENTRY_FOR: Readonly<Record<FieldKey, boolean>> = {
-  type: true,
-  areaGross: true,
-  bedrooms: true,
-  energyClass: true,
-  photos: true,
-  floorplan: true,
+const OWNER_ENTRY_FOR: Readonly<Record<FieldKey, OwnerCompletionEntry | null>> = {
+  type: { kind: 'form', target: 'type' },
+  areaGross: { kind: 'form', target: 'areaSqm' },
+  bedrooms: { kind: 'form', target: 'bedrooms' },
+  energyClass: { kind: 'improve', section: 'energyCertificate' },
+  photos: { kind: 'form', target: 'media' },
+  floorplan: { kind: 'form', target: 'media' },
 
-  areaNet: false,
-  bathrooms: false,
-  orientations: false,
-  condition: false,
-  heatingType: false,
-  coolingType: false,
-  windowFrames: false,
-  glazing: false,
-  flooring: false,
-  interiorFeatures: false,
-  securityFeatures: false,
+  areaNet: null,
+  bathrooms: null,
+  orientations: null,
+  condition: null,
+  heatingType: null,
+  coolingType: null,
+  windowFrames: null,
+  glazing: null,
+  flooring: null,
+  interiorFeatures: null,
+  securityFeatures: null,
 };
+
+/**
+ * **Πού απαντά ο ιδιώτης αυτό το πεδίο** — ή `null` όταν δεν έχει πού (ADR-842 §7.7.7).
+ *
+ * 🔑 **Η ίδια γραμμή αποφασίζει ΚΑΙ την εξαίρεση ΚΑΙ τον σύνδεσμο**: πεδίο χωρίς προορισμό δεν χρεώνεται
+ * ({@link OWNER_UNANSWERABLE_COMPLETION_FIELDS})· πεδίο με προορισμό προτείνεται **ως δρόμος προς αυτόν**. Δύο
+ * πίνακες εδώ θα μπορούσαν να πουν «έχει είσοδο» για πεδίο που κανένας σύνδεσμος δεν φτάνει.
+ */
+export function ownerCompletionEntryFor(fieldKey: FieldKey): OwnerCompletionEntry | null {
+  return OWNER_ENTRY_FOR[fieldKey];
+}
 
 /** Τα πεδία της μηχανής που ο ιδιώτης **δεν έχει πού να απαντήσει** σήμερα. */
 export const OWNER_UNANSWERABLE_COMPLETION_FIELDS: ReadonlySet<FieldKey> = new Set(
-  FIELD_KEYS.filter((key) => !OWNER_HAS_ENTRY_FOR[key]),
+  FIELD_KEYS.filter((key) => OWNER_ENTRY_FOR[key] === null),
 );
 
 /** Τα μέσα — άγνωστα όσο δεν υπάρχει δημοσιευμένη αγγελία να τα πει. */

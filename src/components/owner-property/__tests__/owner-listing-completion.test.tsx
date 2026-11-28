@@ -21,7 +21,7 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import type { i18n } from 'i18next';
 import { I18nextProvider } from 'react-i18next';
@@ -29,9 +29,12 @@ import { I18nextProvider } from 'react-i18next';
 import { createRealI18n } from '@/test-utils/real-i18n';
 import { UNASKED_LISTING_ATTRIBUTES, type PublicListing } from '@/types/public-listing';
 
-import { OwnerListingCompletion } from '../OwnerListingCompletion';
+import { OwnerListingCompletion, type CompletionSuggestionDestination } from '../OwnerListingCompletion';
+import { IMPROVE_SECTION_IDS } from '../improve/improve-sections';
+import { FIELD_KEYS, type FieldKey } from '@/constants/field-completion-weights';
 import { UNDECLARED_LISTING_OBJECTIVE_VALUE } from '@/lib/objective-value/objective-value-declarations';
-import { ownerCompletionSubject } from '@/lib/owner-property/owner-completion-subject';
+import { ownerCompletionEntryFor, ownerCompletionSubject } from '@/lib/owner-property/owner-completion-subject';
+import { offerImproveSectionHref } from '@/lib/owner-property/owner-property-routes';
 import type { PublicListingLookup } from '@/services/realtime/hooks/public-listings-source';
 
 jest.mock('@/i18n/hooks/useTranslation', () => {
@@ -313,5 +316,55 @@ describe('Δ5 — η γραμμή φωτογραφιών μετρά την απ�
   it('🔴 ο αριθμός δεν κολλά σε ΑΛΛΗ γραμμή', () => {
     renderMeter({ gallery: photos(3) });
     expect(items().filter((text) => /ακόμη/.test(text ?? ''))).toHaveLength(1);
+  });
+});
+
+// ============================================================================
+// Δ6 — ΚΑΘΕ ΠΡΟΤΑΣΗ ΕΙΝΑΙ ΔΡΟΜΟΣ ΠΡΟΣ ΤΟ ΠΕΔΙΟ ΤΗΣ (ADR-842 §7.7.7)
+// ============================================================================
+
+describe('Δ6 — η πρόταση οδηγεί στο πεδίο της', () => {
+  function renderWith(resolve: (fieldKey: FieldKey) => CompletionSuggestionDestination | null) {
+    const subject = ownerCompletionSubject(listing(), { state: 'found', listing: listing() });
+    return render(
+      <I18nextProvider i18n={instance}>
+        <OwnerListingCompletion subject={subject} resolveSuggestion={resolve} />
+      </I18nextProvider>,
+    );
+  }
+
+  it('χωρίς οικοδεσπότη που να δίνει δρόμο ⇒ σκέτο κείμενο, κανένα ψεύτικο κουμπί', () => {
+    renderMeter();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(screen.queryAllByRole('link')).toHaveLength(0);
+  });
+
+  it('🔴 ενέργεια ⇒ κουμπί με το ΟΝΟΜΑ του πεδίου, που καλεί τον προορισμό ΤΟΥ πεδίου', () => {
+    const opened: FieldKey[] = [];
+    renderWith((fieldKey) => ({ kind: 'action', run: () => opened.push(fieldKey) }));
+    fireEvent.click(screen.getByRole('button', { name: 'Κάτοψη' }));
+    expect(opened).toEqual(['floorplan']);
+  });
+
+  it('🔴 σύνδεσμος ⇒ `<a>` με τη διεύθυνση του προορισμού', () => {
+    renderWith((fieldKey) =>
+      fieldKey === 'energyClass'
+        ? { kind: 'link', href: offerImproveSectionHref('ownp_1', 'energyCertificate') }
+        : null,
+    );
+    expect(screen.getByRole('link', { name: 'Ενεργειακή κλάση' })).toHaveAttribute(
+      'href',
+      expect.stringContaining('/offers/ownp_1/improve?section=energyCertificate'),
+    );
+    // Οι υπόλοιπες δύο προτάσεις δεν έχουν δρόμο ⇒ μένουν κείμενο.
+    expect(screen.getAllByRole('link')).toHaveLength(1);
+  });
+
+  it('🔴 ΑΓΚΥΡΑ: κάθε ενότητα «Βελτίωσε» του μητρώου προορισμών ΥΠΑΡΧΕΙ στον καταχωρητή ενοτήτων', () => {
+    const sections = FIELD_KEYS.map((key) => ownerCompletionEntryFor(key)).flatMap((entry) =>
+      entry?.kind === 'improve' ? [entry.section] : [],
+    );
+    expect(sections.length).toBeGreaterThan(0);
+    for (const section of sections) expect(IMPROVE_SECTION_IDS).toContain(section);
   });
 });
