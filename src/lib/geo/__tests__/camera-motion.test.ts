@@ -23,7 +23,7 @@
  */
 
 import { existsSync, readFileSync, readdirSync, statSync } from 'fs';
-import { join } from 'path';
+import { join, posix } from 'path';
 
 import {
   cameraFlight,
@@ -248,6 +248,28 @@ const NON_MAP_CAMERAS: Readonly<Record<string, string>> = {
     'κάμερα three.js του 3Δ εδάφους (`rig.flight.flyTo` → `Terrain3dFlight`): πτήση ανάμεσα σε όψεις μοντέλου, όχι χάρτη',
 };
 
+/**
+ * 📏 **ΟΡΓΑΝΑ ΜΕΤΡΗΣΗΣ** — χάρτες που κινούνται με **σταθερό σενάριο**, δηλωμένοι μία-μία, με λόγο (ADR-847 §10.10).
+ *
+ * Μια πτήση μέτρησης δεν είναι κίνηση προς άνθρωπο: η διάρκεια και η χρονική καμπύλη της **είναι ο ορισμός** του φορτίου που
+ * μετριέται. Αν περνούσε από την αρχή, (α) μια αλλαγή στην ταχύτητα του προϊόντος θα άλλαζε σιωπηλά τη μέτρηση και οι
+ * αριθμοί δεν θα συγκρίνονταν στον χρόνο, (β) με «λιγότερη κίνηση» η πτήση θα γινόταν ακαριαία. Ίδια πρακτική με τα
+ * benchmarks απόδοσης σχεδίασης του Chromium, που οδηγούνται από σκριπτογραφημένες χειρονομίες και όχι από τις ρυθμίσεις
+ * του χρήστη. 🔴 Κόκκινο στο CI από `628d689d` (2026-11-28): η άγκυρα κατήγγειλε το `probe-measurements.ts`.
+ *
+ * ⚠️ **ΟΧΙ εξαίρεση φακέλου** (ίδιος λόγος με το `NON_MAP_CAMERAS`): μια δήλωση ανά αρχείο, που οι δοκιμές του «Ε» την
+ *    ξανακρίνουν — ζει **μόνο** κάτω από `TEST_HARNESS_ROOT` και **κανένα** αρχείο εκτός harness δεν την εισάγει, ώστε η λίστα
+ *    να μη γίνει η πόρτα από την οποία περνά ο χάρτης του προϊόντος.
+ * ⚠️ Το όργανο οφείλει να **αρνείται** μέτρηση με «λιγότερη κίνηση» — το `essential: true` μένει απαγορευμένο παντού.
+ */
+const MEASUREMENT_INSTRUMENTS: Readonly<Record<string, string>> = {
+  'app/(bare)/test-harness/terrain-fusion/probe-measurements.ts':
+    'πτήση (β) του ADR-920 §14.12 Β4: 6 s γραμμική — το σταθερό φορτίο πάνω στο οποίο μετριούνται καρέ και πλακίδια',
+};
+
+/** Ο μόνος φάκελος όπου επιτρέπεται όργανο μέτρησης. */
+const TEST_HARNESS_ROOT = 'app/(bare)/test-harness/';
+
 /** Ό,τι κάνει ένα αρχείο **αρχείο χάρτη**: η βιβλιοθήκη, το React περιτύλιγμά της, ή το δικό μας σύνορο (CHECK 3.75). */
 const MAP_MODULE = /['"](?:maplibre-gl|react-map-gl(?:\/[^'"]*)?|@\/lib\/maps(?:\/[^'"]*)?)['"]/;
 
@@ -256,7 +278,8 @@ const relativeToSrc = (file: string): string => file.slice(SRC.length + 1).repla
 function cameraCalls(): CameraCall[] {
   const found: CameraCall[] = [];
   for (const file of sourceFiles(SRC)) {
-    if (file === AUTHORITY_FILE || relativeToSrc(file) in NON_MAP_CAMERAS) continue;
+    const relative = relativeToSrc(file);
+    if (file === AUTHORITY_FILE || relative in NON_MAP_CAMERAS || relative in MEASUREMENT_INSTRUMENTS) continue;
     const text = withoutComments(readFileSync(file, 'utf8'));
     FRAMING_CALL.lastIndex = 0;
     let match: RegExpExecArray | null;
@@ -347,6 +370,66 @@ describe('Δ. ΟΙ ΔΗΛΩΜΕΝΕΣ ΚΑΜΕΡΕΣ ΠΟΥ ΔΕΝ ΕΙΝΑΙ Χ
     const mapFiles = sourceFiles(SRC).filter(file => MAP_MODULE.test(withoutComments(readFileSync(file, 'utf8'))));
 
     expect(mapFiles.length).toBeGreaterThanOrEqual(8);
+  });
+});
+
+/** Specifier εισαγωγής (στατικής, `export … from` ή δυναμικής) → διαδρομή μέσα στο `src/`, χωρίς επέκταση. */
+const IMPORT_SPECIFIER = /(?:\bfrom|\bimport)\s*\(?\s*['"]([^'"]+)['"]/g;
+
+function resolvedImportsOf(relativeFile: string): string[] {
+  const text = withoutComments(readFileSync(join(SRC, relativeFile), 'utf8'));
+  const resolved: string[] = [];
+  IMPORT_SPECIFIER.lastIndex = 0;
+  let match: RegExpExecArray | null;
+  while ((match = IMPORT_SPECIFIER.exec(text)) !== null) {
+    const specifier = match[1];
+    if (specifier.startsWith('@/')) resolved.push(specifier.slice(2));
+    else if (specifier.startsWith('.')) resolved.push(posix.join(posix.dirname(relativeFile), specifier));
+  }
+  return resolved;
+}
+
+/** Ποια αρχεία του `src/` εισάγουν αυτό το αρχείο (με ή χωρίς επέκταση). */
+function importersOf(relativeTarget: string): string[] {
+  const bare = relativeTarget.replace(/\.tsx?$/, '');
+  return sourceFiles(SRC)
+    .map(relativeToSrc)
+    .filter(file => file !== relativeTarget && resolvedImportsOf(file).some(spec => spec === bare || spec === relativeTarget));
+}
+
+describe('Ε. ΤΑ ΔΗΛΩΜΕΝΑ ΟΡΓΑΝΑ ΜΕΤΡΗΣΗΣ — η εξαίρεση ξανακρίνεται, δεν εμπιστεύεται', () => {
+  const declared = Object.entries(MEASUREMENT_INSTRUMENTS);
+  const sourceOf = (file: string): string => withoutComments(readFileSync(join(SRC, file), 'utf8'));
+
+  it('κάθε δήλωση έχει λόγο — μια εξαίρεση χωρίς «γιατί» είναι απλώς τρύπα', () => {
+    expect(declared.length).toBeGreaterThan(0);
+    for (const [file, why] of declared) expect({ file, hasReason: why.trim().length >= 20 }).toEqual({ file, hasReason: true });
+  });
+
+  it('🔴 κάθε δηλωμένο όργανο ΥΠΑΡΧΕΙ και ΚΑΝΕΙ κλήση κάμερας — αλλιώς η δήλωση είναι ορφανή', () => {
+    const orphans = declared
+      .map(([file]) => file)
+      .filter(file => !existsSync(join(SRC, file)) || !new RegExp(FRAMING_CALL.source).test(sourceOf(file)));
+
+    expect(orphans).toEqual([]);
+  });
+
+  it('🔴 κάθε δηλωμένο όργανο ζει ΜΟΝΟ κάτω από το test-harness', () => {
+    const outside = declared.map(([file]) => file).filter(file => !file.startsWith(TEST_HARNESS_ROOT));
+
+    expect(outside).toEqual([]);
+  });
+
+  it('🔴 ΚΑΝΕΝΑ αρχείο εκτός test-harness δεν εισάγει όργανο — η λίστα δεν γίνεται πόρτα για τον χάρτη του προϊόντος', () => {
+    const leaks = declared.flatMap(([file]) =>
+      importersOf(file).filter(importer => !importer.startsWith(TEST_HARNESS_ROOT)).map(importer => `${importer} → ${file}`),
+    );
+
+    expect(leaks).toEqual([]);
+  });
+
+  it('ο ανιχνευτής εισαγωγών ΒΛΕΠΕΙ εισαγωγή — αλλιώς η προηγούμενη δοκιμή είναι πράσινη επειδή δεν κοίταξε', () => {
+    for (const [file] of declared) expect({ file, importers: importersOf(file).length > 0 }).toEqual({ file, importers: true });
   });
 });
 

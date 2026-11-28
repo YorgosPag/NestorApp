@@ -17,6 +17,7 @@ import type { Map as MapLibreMap } from 'maplibre-gl';
 
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { cameraFlight } from '@/lib/geo/camera-motion';
 import { DEFAULT_BASEMAP_SOURCE_ID } from '@/lib/maps/basemap-catalog';
 import { Map, registerMapProtocol, type MapRef } from '@/lib/maps/maplibre';
 import { protomapsStyle } from '@/lib/maps/protomaps-style';
@@ -219,7 +220,8 @@ function useProbe(): Probe {
   }, []);
 
   const look = useCallback<Probe['look']>((view) => {
-    probeRef.current?.map.easeTo({ center: [CENTER.lng, CENTER.lat], ...view, duration: 800 });
+    // Ο άνθρωπος ΚΟΙΤΑΖΕ τον χάρτη όταν πάτησε το κουμπί ⇒ `travel` (ADR-847): η κίνηση είναι εκείνη του προϊόντος.
+    probeRef.current?.map.flyTo({ center: [CENTER.lng, CENTER.lat], ...view, ...cameraFlight('travel') });
   }, []);
 
   return { mapRef, settings, results, busy, onLoad, change, look, run };

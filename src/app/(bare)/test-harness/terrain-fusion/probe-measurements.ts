@@ -8,6 +8,7 @@
 
 import type { Map as MapLibreMap } from 'maplibre-gl';
 
+import { prefersReducedMotion } from '@/lib/a11y/reduced-motion';
 import {
   elevationFusionCoarseArchive,
   fusedElevationsAt,
@@ -171,10 +172,19 @@ export async function sweepViews(map: MapLibreMap, center: GeoPoint, renew: () =
   return samples;
 }
 
+/**
+ * Ο **ορισμός** της μέτρησης (β), όχι επιλογή κίνησης: σταθερή διάρκεια και γραμμική χρονική καμπύλη, ώστε κάθε εκτέλεση
+ * να είναι το ΙΔΙΟ φορτίο και οι αριθμοί να συγκρίνονται στον χρόνο. Γι' αυτό ΔΕΝ περνά από το `cameraFlight()`
+ * (ADR-847): η ταχύτητα του προϊόντος μπορεί να αλλάξει, το όργανο όχι. Δηλωμένο όργανο στο
+ * `lib/geo/__tests__/camera-motion.test.ts` (`MEASUREMENT_INSTRUMENTS`).
+ */
 const FLIGHT_MS = 6000;
 
 /** (β) Πτήση 6 s (στροφή 180° + ζουμ 17,5 → 19) με **άδεια** μνήμη πλακιδίων — η χειρότερη περίπτωση. */
 export async function measureFlight(map: MapLibreMap, center: GeoPoint, renew: () => void): Promise<unknown> {
+  // Με «λιγότερη κίνηση» η MapLibre κάνει την πτήση ΑΚΑΡΙΑΙΑ (το `essential: true` απαγορεύεται σε όλο το δέντρο):
+  // οι αριθμοί θα έμοιαζαν σωστοί χωρίς να έχει πετάξει τίποτα. Άρνηση, ποτέ τιμή που μοιάζει με μέτρηση.
+  if (prefersReducedMotion()) return { valid: false, reason: 'prefers-reduced-motion' };
   map.jumpTo({ center: [center.lng, center.lat], zoom: 17.5, pitch: 60, bearing: 0 });
   await waitForIdle(map);
   log = [];
