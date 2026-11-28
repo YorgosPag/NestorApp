@@ -1,0 +1,436 @@
+diff --git a/scripts/lib/i18n-shell-slice/config.js b/scripts/lib/i18n-shell-slice/config.js
+index 8d1eccb6..70a63d6b 100644
+--- a/scripts/lib/i18n-shell-slice/config.js
++++ b/scripts/lib/i18n-shell-slice/config.js
+@@ -220,6 +220,10 @@ const DEFAULTS = Object.freeze({
+     // ADR-954 §2 — ο θεατής κατόψεων (DXF/BIM/3Δ μόνο-ανάγνωσης): φορτώνει μόνο όταν ανοίξει καρτέλα κάτοψης, με τα
+     // κείμενά του στο chunk. Στατικά έφερνε 2.540 αρχεία `dxf-viewer` σε κάθε σελίδα ακινήτων/κτιρίων/έργων.
+     'src/components/shared/files/media/floorplan-gallery-surfaces.tsx',
++    // ADR-954 §4 Ε5 — οι επεξεργαστές γρήγορης δημιουργίας (κτίριο · έργο): φορτώνουν όταν ανοίξει το φύλλο.
++    // Στατικά έφερναν όλο το `BuildingDetails` / `project-details` σε κάθε σελίδα που απλώς προσφέρει «νέο».
++    'src/components/building-management/dialogs/building-quick-create-surfaces.tsx',
++    'src/components/projects/dialogs/project-quick-create-surfaces.tsx',
+   ],
+ 
+   /**
+diff --git a/src/components/building-management/dialogs/BuildingQuickCreateEditor.tsx b/src/components/building-management/dialogs/BuildingQuickCreateEditor.tsx
+new file mode 100644
+index 00000000..0456637e
+--- /dev/null
++++ b/src/components/building-management/dialogs/BuildingQuickCreateEditor.tsx
+@@ -0,0 +1,57 @@
++'use client';
++
++/**
++ * @fileoverview Ο επεξεργαστής μέσα στο `BuildingQuickCreateSheet` — φορτώνει **στη χρήση** (ADR-954 §4 Ε5).
++ * @module components/building-management/dialogs/BuildingQuickCreateEditor
++ *
++ * Create = Edit (ADR-238 / ADR-284): ίδιο `<BuildingDetails>`, ίδια πεδία, ίδια επικύρωση, ίδιος δρόμος αποθήκευσης
++ * με τη σελίδα `/buildings`. Ζει σε δικό του module ώστε το φύλλο να μη φέρνει στατικά όλο τον επεξεργαστή κτιρίου
++ * σε κάθε σελίδα που απλώς **προσφέρει** «νέο κτίριο».
++ *
++ * 🔑 Μοντάρεται **μία φορά ανά άνοιγμα**: το `SheetContent` (Radix) αποσυναρμολογείται όταν κλείνει, άρα το πρότυπο
++ *   της προσωρινής οντότητας είναι πάντα καθαρό — χωρίς εξάρτηση από το `open`.
++ * ⚠️ Μόνο μέσω `LazyBuildingQuickCreateEditor` (`building-quick-create-surfaces.tsx`) — ποτέ στατική εισαγωγή.
++ */
++
++import React, { useMemo } from 'react';
++import { BuildingDetails } from '@/components/building-management/BuildingDetails';
++import { useAuth } from '@/auth/contexts/AuthContext';
++import type { Building } from '@/types/building/contracts';
++import { nowISO } from '@/lib/date-local';
++import type { QuickCreateEditorProps } from '@/components/shared/quick-create/quick-create-editor-props';
++
++const TEMP_BUILDING_ID = '__new__';
++
++export function BuildingQuickCreateEditor({ onCreated, onCancel }: QuickCreateEditorProps): React.ReactElement {
++  const { user } = useAuth();
++
++  const tempBuilding = useMemo<Building>(() => ({
++    id: TEMP_BUILDING_ID,
++    name: '',
++    description: '',
++    status: 'planning',
++    companyId: user?.companyId ?? '',
++    company: '',
++    address: '',
++    city: '',
++    location: '',
++    totalArea: 0,
++    builtArea: 0,
++    floors: 0,
++    units: 0,
++    totalValue: 0,
++    progress: 0,
++    projectId: '',
++    createdAt: nowISO(),
++  }), [user?.companyId]);
++
++  return (
++    <BuildingDetails
++      building={tempBuilding}
++      isCreateMode
++      startInEditMode
++      onBuildingCreated={onCreated}
++      onCancelCreate={onCancel}
++    />
++  );
++}
+diff --git a/src/components/building-management/dialogs/BuildingQuickCreateSheet.tsx b/src/components/building-management/dialogs/BuildingQuickCreateSheet.tsx
+index 972a0a48..d043abf9 100644
+--- a/src/components/building-management/dialogs/BuildingQuickCreateSheet.tsx
++++ b/src/components/building-management/dialogs/BuildingQuickCreateSheet.tsx
+@@ -17,19 +17,18 @@
+  *
+  * @module components/building-management/dialogs/BuildingQuickCreateSheet
+  * @enterprise SSoT Extension — ADR-238 / ADR-284 (same pattern as ProjectQuickCreateSheet)
++ *
++ * ADR-954 §4 Ε5 — το φύλλο είναι **κέλυφος**: ανοίγει αμέσως με τον τίτλο του, και ο επεξεργαστής
++ * (`BuildingQuickCreateEditor` → `<BuildingDetails>`) φορτώνει στη χρήση. Στατικά έφερνε όλο τον επεξεργαστή
++ * κτιρίου σε κάθε σελίδα που απλώς προσφέρει «νέο κτίριο».
+  */
+ 
+-import React, { useMemo, useCallback } from 'react';
++import React, { useCallback } from 'react';
+ import { cn } from '@/lib/utils';
+ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+-import { BuildingDetails } from '@/components/building-management/BuildingDetails';
+ import { useTranslation } from '@/i18n/hooks/useTranslation';
+-import { useAuth } from '@/auth/contexts/AuthContext';
+-import type { Building } from '@/types/building/contracts';
+ import { DIALOG_SCROLL } from '@/styles/design-tokens';
+-import { nowISO } from '@/lib/date-local';
+-
+-const TEMP_BUILDING_ID = '__new__';
++import { LazyBuildingQuickCreateEditor } from './building-quick-create-surfaces';
+ 
+ export interface BuildingQuickCreateSheetProps {
+   readonly open: boolean;
+@@ -44,30 +43,6 @@ export function BuildingQuickCreateSheet({
+   onBuildingCreated,
+ }: BuildingQuickCreateSheetProps) {
+   const { t } = useTranslation('building');
+-  const { user } = useAuth();
+-
+-  const tempBuilding = useMemo<Building | null>(() => {
+-    if (!open) return null;
+-    return {
+-      id: TEMP_BUILDING_ID,
+-      name: '',
+-      description: '',
+-      status: 'planning',
+-      companyId: user?.companyId ?? '',
+-      company: '',
+-      address: '',
+-      city: '',
+-      location: '',
+-      totalArea: 0,
+-      builtArea: 0,
+-      floors: 0,
+-      units: 0,
+-      totalValue: 0,
+-      progress: 0,
+-      projectId: '',
+-      createdAt: nowISO(),
+-    };
+-  }, [open, user?.companyId]);
+ 
+   const handleBuildingCreated = useCallback((realBuildingId: string) => {
+     onBuildingCreated?.(realBuildingId);
+@@ -91,15 +66,8 @@ export function BuildingQuickCreateSheet({
+           <SheetTitle>{t('details.addBuildingTitle')}</SheetTitle>
+         </SheetHeader>
+         <div className="flex-1 overflow-y-auto">
+-          {tempBuilding && (
+-            <BuildingDetails
+-              building={tempBuilding}
+-              isCreateMode
+-              startInEditMode
+-              onBuildingCreated={handleBuildingCreated}
+-              onCancelCreate={handleCancelCreate}
+-            />
+-          )}
++          {/* Το `SheetContent` αποσυναρμολογείται όταν κλείνει ⇒ ο επεξεργαστής ξαναστήνεται καθαρός σε κάθε άνοιγμα. */}
++          <LazyBuildingQuickCreateEditor onCreated={handleBuildingCreated} onCancel={handleCancelCreate} />
+         </div>
+       </SheetContent>
+     </Sheet>
+diff --git a/src/components/building-management/dialogs/building-quick-create-surfaces.tsx b/src/components/building-management/dialogs/building-quick-create-surfaces.tsx
+new file mode 100644
+index 00000000..ac08609f
+--- /dev/null
++++ b/src/components/building-management/dialogs/building-quick-create-surfaces.tsx
+@@ -0,0 +1,32 @@
++'use client';
++
++/**
++ * @fileoverview Η τεμπέλικη **επιφάνεια** του επεξεργαστή γρήγορης δημιουργίας κτιρίου (ADR-954 §4 Ε5 ·
++ * ADR-280 §11.8 Β4.1).
++ * @module components/building-management/dialogs/building-quick-create-surfaces
++ *
++ * 🔴 **Γιατί όριο εδώ (μετρημένο 2026-11-28, στατικός γράφος).** Το φύλλο «νέο κτίριο» εισήγαγε στατικά ολόκληρο το
++ *   `BuildingDetails` (όλες οι καρτέλες κτιρίου) — σε κάθε σελίδα που απλώς **προσφέρει** το κουμπί (π.χ. η φόρμα νέου
++ *   ακινήτου). Ο επεξεργαστής φορτώνει πλέον όταν ανοίξει το φύλλο, με τα κείμενά του στο ίδιο αίτημα.
++ *
++ * Λεπτό μητρώο: εισάγει μόνο το factory, την όψη αναμονής και τύπους από αρχείο **μόνο-τύπων**.
++ * ⚠️ Δηλωμένο στο `lazyRouteRegistries` (`scripts/lib/i18n-shell-slice/config.js`) — αλλιώς ο γεννήτορας αρνείται.
++ */
++
++import type { ComponentType } from 'react';
++
++import { defineLazySurfaces } from '@/utils/lazyRouteFactory';
++import { QuickCreateEditorPending } from '@/components/shared/quick-create/QuickCreateEditorPending';
++import type { QuickCreateEditorProps } from '@/components/shared/quick-create/quick-create-editor-props';
++
++const BuildingQuickCreateSurfaces = defineLazySurfaces({
++  BuildingQuickCreateEditor: {
++    load: () => import('@/components/building-management/dialogs/BuildingQuickCreateEditor')
++      .then((mod) => ({ default: mod.BuildingQuickCreateEditor })),
++    fallback: QuickCreateEditorPending,
++  },
++});
++
++/** Ο επεξεργαστής κτιρίου, φορτωμένος στη χρήση — το factory δέχεται οποιοδήποτε component, εδώ ξαναδένεται ο τύπος. */
++export const LazyBuildingQuickCreateEditor: ComponentType<QuickCreateEditorProps> =
++  BuildingQuickCreateSurfaces.BuildingQuickCreateEditor;
+diff --git a/src/components/projects/dialogs/ProjectQuickCreateEditor.tsx b/src/components/projects/dialogs/ProjectQuickCreateEditor.tsx
+new file mode 100644
+index 00000000..2fa59cdc
+--- /dev/null
++++ b/src/components/projects/dialogs/ProjectQuickCreateEditor.tsx
+@@ -0,0 +1,59 @@
++'use client';
++
++/**
++ * @fileoverview Ο επεξεργαστής μέσα στο `ProjectQuickCreateSheet` — φορτώνει **στη χρήση** (ADR-954 §4 Ε5).
++ * @module components/projects/dialogs/ProjectQuickCreateEditor
++ *
++ * Create = Edit: ίδιο `<ProjectDetails>`, ίδια πεδία, ίδια επικύρωση, ίδιος δρόμος αποθήκευσης με τη σελίδα
++ * `/projects`. Ζει σε δικό του module ώστε το φύλλο να μη φέρνει στατικά όλο τον επεξεργαστή έργου (καρτέλες,
++ * ΙΚΑ, κοινοποίηση) σε κάθε σελίδα που απλώς **προσφέρει** «νέο έργο».
++ *
++ * 🔑 Μοντάρεται **μία φορά ανά άνοιγμα**: το `SheetContent` (Radix) αποσυναρμολογείται όταν κλείνει, άρα το
++ *   πρότυπο είναι πάντα καθαρό — χωρίς εξάρτηση από το `open`.
++ * ⚠️ Μόνο μέσω `LazyProjectQuickCreateEditor` (`project-quick-create-surfaces.tsx`) — ποτέ στατική εισαγωγή.
++ */
++
++import React, { useMemo } from 'react';
++import { ProjectDetails } from '@/components/projects/project-details';
++import type { Project } from '@/types/project';
++import { nowISO } from '@/lib/date-local';
++import { DRAFT_ENTITY_ID } from '@/lib/draft-entity-id';
++import type { QuickCreateEditorProps } from '@/components/shared/quick-create/quick-create-editor-props';
++
++/**
++ * Builds the temp-project template used to drive the editor in create mode.
++ * Mirrors the template from `projects-page-content.tsx` (SSoT source).
++ */
++function buildTempProject(): Project & { companyName: string } {
++  return {
++    id: DRAFT_ENTITY_ID,
++    name: '',
++    title: '',
++    description: '',
++    status: 'planning',
++    companyId: '',
++    company: '',
++    companyName: '',
++    address: '',
++    city: '',
++    location: '',
++    projectCode: '',
++    progress: 0,
++    totalValue: 0,
++    totalArea: 0,
++    lastUpdate: nowISO(),
++  };
++}
++
++export function ProjectQuickCreateEditor({ onCreated, onCancel }: QuickCreateEditorProps): React.ReactElement {
++  const tempProject = useMemo(buildTempProject, []);
++
++  return (
++    <ProjectDetails
++      project={tempProject}
++      isCreateMode
++      onProjectCreated={onCreated}
++      onCancelCreate={onCancel}
++    />
++  );
++}
+diff --git a/src/components/projects/dialogs/ProjectQuickCreateSheet.tsx b/src/components/projects/dialogs/ProjectQuickCreateSheet.tsx
+index d82b6980..01dfe497 100644
+--- a/src/components/projects/dialogs/ProjectQuickCreateSheet.tsx
++++ b/src/components/projects/dialogs/ProjectQuickCreateSheet.tsx
+@@ -21,17 +21,18 @@
+  *
+  * @module components/projects/dialogs/ProjectQuickCreateSheet
+  * @enterprise "Fill then Create" pattern (Salesforce / Procore / SAP)
++ *
++ * ADR-954 §4 Ε5 — το φύλλο είναι **κέλυφος**: ανοίγει αμέσως με τον τίτλο του, και ο επεξεργαστής
++ * (`ProjectQuickCreateEditor` → `<ProjectDetails>`) φορτώνει στη χρήση. Στατικά έφερνε όλο τον επεξεργαστή
++ * έργου σε κάθε σελίδα που απλώς προσφέρει «νέο έργο».
+  */
+ 
+-import React, { useMemo, useCallback } from 'react';
++import React, { useCallback } from 'react';
+ import { cn } from '@/lib/utils';
+ import { Sheet, SheetContent, SheetHeader, SheetTitle } from '@/components/ui/sheet';
+-import { ProjectDetails } from '@/components/projects/project-details';
+ import { useTranslation } from '@/i18n/hooks/useTranslation';
+-import type { Project } from '@/types/project';
+ import { DIALOG_SCROLL } from '@/styles/design-tokens';
+-import { nowISO } from '@/lib/date-local';
+-import { DRAFT_ENTITY_ID } from '@/lib/draft-entity-id';
++import { LazyProjectQuickCreateEditor } from './project-quick-create-surfaces';
+ 
+ export interface ProjectQuickCreateSheetProps {
+   readonly open: boolean;
+@@ -40,31 +41,6 @@ export interface ProjectQuickCreateSheetProps {
+   readonly onProjectCreated?: (projectId: string) => void;
+ }
+ 
+-/**
+- * Builds the temp-project template used to drive the editor in create mode.
+- * Mirrors the template from `projects-page-content.tsx` (SSoT source).
+- */
+-function buildTempProject(): Project & { companyName: string } {
+-  return {
+-    id: DRAFT_ENTITY_ID,
+-    name: '',
+-    title: '',
+-    description: '',
+-    status: 'planning',
+-    companyId: '',
+-    company: '',
+-    companyName: '',
+-    address: '',
+-    city: '',
+-    location: '',
+-    projectCode: '',
+-    progress: 0,
+-    totalValue: 0,
+-    totalArea: 0,
+-    lastUpdate: nowISO(),
+-  };
+-}
+-
+ export function ProjectQuickCreateSheet({
+   open,
+   onOpenChange,
+@@ -72,9 +48,6 @@ export function ProjectQuickCreateSheet({
+ }: ProjectQuickCreateSheetProps) {
+   const { t } = useTranslation('projects');
+ 
+-  // 🏢 Reset the template each time the sheet opens — guarantees a clean form
+-  const tempProject = useMemo(() => (open ? buildTempProject() : null), [open]);
+-
+   const handleProjectCreated = useCallback((realProjectId: string) => {
+     onProjectCreated?.(realProjectId);
+     onOpenChange(false);
+@@ -99,14 +72,8 @@ export function ProjectQuickCreateSheet({
+           <SheetTitle>{t('header.addProjectTitle')}</SheetTitle>
+         </SheetHeader>
+         <div className="flex-1 overflow-y-auto">
+-          {tempProject && (
+-            <ProjectDetails
+-              project={tempProject}
+-              isCreateMode
+-              onProjectCreated={handleProjectCreated}
+-              onCancelCreate={handleCancelCreate}
+-            />
+-          )}
++          {/* Το `SheetContent` αποσυναρμολογείται όταν κλείνει ⇒ ο επεξεργαστής ξαναστήνεται καθαρός σε κάθε άνοιγμα. */}
++          <LazyProjectQuickCreateEditor onCreated={handleProjectCreated} onCancel={handleCancelCreate} />
+         </div>
+       </SheetContent>
+     </Sheet>
+diff --git a/src/components/projects/dialogs/project-quick-create-surfaces.tsx b/src/components/projects/dialogs/project-quick-create-surfaces.tsx
+new file mode 100644
+index 00000000..1a965c38
+--- /dev/null
++++ b/src/components/projects/dialogs/project-quick-create-surfaces.tsx
+@@ -0,0 +1,33 @@
++'use client';
++
++/**
++ * @fileoverview Η τεμπέλικη **επιφάνεια** του επεξεργαστή γρήγορης δημιουργίας έργου (ADR-954 §4 Ε5 ·
++ * ADR-280 §11.8 Β4.1).
++ * @module components/projects/dialogs/project-quick-create-surfaces
++ *
++ * 🔴 **Γιατί όριο εδώ (μετρημένο 2026-11-28, στατικός γράφος).** Το φύλλο «νέο έργο» εισήγαγε στατικά ολόκληρο το
++ *   `project-details` (καρτέλες, ΙΚΑ, κοινοποίηση) — σε κάθε σελίδα που απλώς **προσφέρει** το κουμπί (η φόρμα νέου
++ *   ακινήτου, η γενική καρτέλα κτιρίου). Ο επεξεργαστής φορτώνει πλέον όταν ανοίξει το φύλλο, με τα κείμενά του στο
++ *   ίδιο αίτημα.
++ *
++ * Λεπτό μητρώο: εισάγει μόνο το factory, την όψη αναμονής και τύπους από αρχείο **μόνο-τύπων**.
++ * ⚠️ Δηλωμένο στο `lazyRouteRegistries` (`scripts/lib/i18n-shell-slice/config.js`) — αλλιώς ο γεννήτορας αρνείται.
++ */
++
++import type { ComponentType } from 'react';
++
++import { defineLazySurfaces } from '@/utils/lazyRouteFactory';
++import { QuickCreateEditorPending } from '@/components/shared/quick-create/QuickCreateEditorPending';
++import type { QuickCreateEditorProps } from '@/components/shared/quick-create/quick-create-editor-props';
++
++const ProjectQuickCreateSurfaces = defineLazySurfaces({
++  ProjectQuickCreateEditor: {
++    load: () => import('@/components/projects/dialogs/ProjectQuickCreateEditor')
++      .then((mod) => ({ default: mod.ProjectQuickCreateEditor })),
++    fallback: QuickCreateEditorPending,
++  },
++});
++
++/** Ο επεξεργαστής έργου, φορτωμένος στη χρήση — το factory δέχεται οποιοδήποτε component, εδώ ξαναδένεται ο τύπος. */
++export const LazyProjectQuickCreateEditor: ComponentType<QuickCreateEditorProps> =
++  ProjectQuickCreateSurfaces.ProjectQuickCreateEditor;
+diff --git a/src/components/shared/quick-create/QuickCreateEditorPending.tsx b/src/components/shared/quick-create/QuickCreateEditorPending.tsx
+new file mode 100644
+index 00000000..34a72cea
+--- /dev/null
++++ b/src/components/shared/quick-create/QuickCreateEditorPending.tsx
+@@ -0,0 +1,22 @@
++'use client';
++
++/**
++ * @fileoverview Η όψη αναμονής του επεξεργαστή γρήγορης δημιουργίας (ADR-954 §4 Ε5).
++ * @module components/shared/quick-create/QuickCreateEditorPending
++ *
++ * Το φύλλο ανοίγει **αμέσως** με τον τίτλο του· αυτή η όψη κρατά τον χώρο του επεξεργαστή όσο φτάνουν κώδικας +
++ * κείμενα (ένα αίτημα, `defineLazySurfaces`). Γεμίζει ό,τι δίνει ο γονιός (`flex-1` του φύλλου), χωρίς δικό της ύψος.
++ */
++
++import React from 'react';
++import { Spinner } from '@/components/ui/spinner';
++import { useTranslation } from '@/i18n/hooks/useTranslation';
++
++export function QuickCreateEditorPending(): React.ReactElement {
++  const { t } = useTranslation(['common']);
++  return (
++    <section aria-busy="true" className="flex h-full min-h-[240px] items-center justify-center">
++      <Spinner size="large" aria-label={t('common:common.loading')} />
++    </section>
++  );
++}
+diff --git a/src/components/shared/quick-create/quick-create-editor-props.ts b/src/components/shared/quick-create/quick-create-editor-props.ts
+new file mode 100644
+index 00000000..a82f7aeb
+--- /dev/null
++++ b/src/components/shared/quick-create/quick-create-editor-props.ts
+@@ -0,0 +1,16 @@
++/**
++ * @fileoverview Το συμβόλαιο ενός **επεξεργαστή γρήγορης δημιουργίας** μέσα σε φύλλο (ADR-954 §4 Ε5).
++ * @module components/shared/quick-create/quick-create-editor-props
++ *
++ * 🔑 **Μόνο τύποι, καμία εισαγωγή — επίτηδες.** Ο γράφος του CHECK 3.34 μετρά και το `import type` ως ακμή·
++ *   το κέλυφος του φύλλου εισάγει αυτό το αρχείο, άρα ό,τι εισαγόταν εδώ θα ξαναγύριζε στη στατική κλειστότητα
++ *   της σελίδας (ίδιος λόγος με το `floorplan-gallery-props.ts`).
++ */
++
++/** Ό,τι δίνει το κέλυφος του φύλλου στον επεξεργαστή που φορτώνει στη χρήση. */
++export interface QuickCreateEditorProps {
++  /** Η οντότητα γράφτηκε — η πραγματική ταυτότητα Firestore. */
++  readonly onCreated: (id: string) => void;
++  /** Ο άνθρωπος ακύρωσε τη δημιουργία. */
++  readonly onCancel: () => void;
++}
