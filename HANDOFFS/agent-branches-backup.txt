@@ -1,0 +1,20 @@
+  agent/adr-829-role-matrix          52bba44c chore(adr-829): hold the backlog entries for after the land
++ agent/adr-915-f6c-review-fixes     39396429 test(one-version): Μ3/Μ4 ακολουθούν τη μετακίνηση του polygon-clipping στη ρίζα (ADR-800 · ADR-783)
+  agent/adr-923-phase3-close         74285eaf docs(handoff): main checkout and worktree cleanup after the f766205e land
+  agent/adr-923-phase5-publisher-b   fed37646 [ahead 58, behind 4] feat(catalog): supplier fonts, what changed and IDML; ADR-923
+  agent/adr-923-phase6b-s2           3ac836af docs(adr-923): update the phase 6b step 3 handoff
+  agent/adr-923-w3-l1-quote-delivery 663a7a11 chore(procurement): preserve superseded T5b draft — do not land; ADR-923 §5.13 T5
+  agent/adr-923-w3-l1-wip-archive    52dd2bb8 chore(procurement): archive the superseded L1 review round; ADR-923 T5
+  agent/adr-923-w3-l5-route-shield   9fdd4fcc fix(procurement): typed rule and not-found errors so the shield keeps user-facing messages; ADR-603
+  agent/adr-923-wave4-next           12b0a4c0 docs(handoff): ADR-923 wave 4 — all worktrees clean; next: Σ9 follow-ups, _adr929-measure
+  agent/adr-923-xchange-export       67507a24 docs(handoff): ADR-923 xChange export, what remains before it can land
+  agent/adr-927-inbox-hardening      bd5107b5 fix(notifications): inbox scrolls, keys work on any layout; ADR-927
+  agent/ai-tool-access               458a962d feat(ai): three-tier RBAC for agent tools
+  agent/bim-auto-submit-prompt       595725db feat(bim3d): wire the low-FPS report prompt, non-modal with review; ADR-366
+  agent/crm-task-dialog              e80308fb fix(crm): create real tasks from the lead page; ADR-089
+  agent/email-route-egress           1c7fb8f8 fix(communications): lead email route sends through the provider chain; ADR-877
+  agent/floor-wipe-hold              85c4e9e2 fix(adr-340): floor wipe hands files to the purge pipeline and keeps held ones
++ agent/objective-value-tiers        dca63e48 test(objective-value): άγκυρα της προσυμπλήρωσης από το ακίνητο (ADR-947 Φ1α)
+  agent/procurement-errors           cf3d3531 chore(procurement): WIP hooks via apiClient, error codes for forms — tests not yet run
++ agent/wt-prune                     39396429 test(one-version): Μ3/Μ4 ακολουθούν τη μετακίνηση του polygon-clipping στη ρίζα (ADR-800 · ADR-783)
+  agent/xchange-report-typography    da02a4b8 docs(handoff): RFQ invite E1-E4 done on branch; next: one share-by-email path; ADR-327 §7.5
