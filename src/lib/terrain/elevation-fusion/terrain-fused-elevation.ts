@@ -109,15 +109,15 @@ function set(
 
 /**
  * The fused height at `point`, written into `sink`. `surface: null` ⇒ no survey here; `coarse: null` ⇒ no coarse model.
- * The coarse field is expected to be the one around the point (`coarsePrimaryFor`). `road` defaults to the exact
- * projection; only a caller that fills a whole tile asks for the lattice.
+ * The coarse field is expected to be the one around the point (`coarsePrimaryFor`). `road` is always said by the caller
+ * (Σ4, no default): `exact` for a number shown to a person, `lattice` only for a caller that fills a whole tile.
  */
 export function fuseElevationInto(
   sink: FusedElevationSink,
   surface: TerrainFusionSurface | null,
   coarse: CoarseElevationField | null,
   point: FusionPoint,
-  road: FusionProjectionRoad = 'exact',
+  road: FusionProjectionRoad,
 ): void {
   judge(surface, point.lng, point.lat, road);
   const { kind } = VERDICT;
@@ -145,6 +145,6 @@ export function fusedElevationAt(
   point: GeoPoint,
 ): FusedElevation {
   const sink = createFusedElevationSink();
-  fuseElevationInto(sink, surface, coarse, fusionPointOf(point));
+  fuseElevationInto(sink, surface, coarse, fusionPointOf(point), 'exact');
   return sink;
 }

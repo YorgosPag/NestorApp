@@ -13,7 +13,7 @@
 import { nestRings } from '@/lib/geometry/ring-nesting';
 import { pointInPolygon, shoelaceArea, type PlanarPoint } from '@/lib/geometry/planar-polygon';
 import type { ArchiveTileAddress } from '@/lib/geo/osm/osm-archive-tile';
-import { readTerrarium } from '@/lib/maps/elevation-terrarium';
+import { decodeTerrarium, readTerrarium, writeTerrarium } from '@/lib/maps/elevation-terrarium';
 import { MAPLIBRE_TILE_SIZE_PX, worldPixelToLngLat } from '@/lib/maps/metric-size';
 import { terrainMapFeaturesOf } from '@/lib/terrain/map-placement/terrain-map-features';
 import { LISTING_TERRAIN_FUSION_PROJECTION_TOLERANCE_M } from '@/lib/terrain/publication/listing-terrain-config';
@@ -31,7 +31,7 @@ import {
   terrainFusionTransitionM,
   type TerrainFusionSurface,
 } from '../terrain-fusion-surface';
-import { composeFusedElevationTile, type FusedElevationTile } from '../terrain-fusion-tile';
+import { composeFusedElevationTile, fusedTileIsArchiveTile, type FusedElevationTile } from '../terrain-fusion-tile';
 import { transitionZoneOf } from '../terrain-fusion-transition';
 
 const E0_M = 476_000;
@@ -332,6 +332,124 @@ describe('composeFusedElevationTile — το πλακίδιο', () => {
   });
 });
 
+describe('Σ2 · Σ3 — ο ψηφιδωτής απέναντι στον ΟΡΙΣΜΟ του: κάθε pixel από τον γενικό δρόμο, bit προς bit', () => {
+  const PX = 64;
+
+  /** Ο ορισμός, όπως γραφόταν πριν από τα Σ2/Σ3: ΚΑΘΕ pixel ρωτά το `fuseElevationInto`, κανένα παράθυρο, καμία γραμμή. */
+  function definitionOf(tile: ArchiveTileAddress, coarse: CoarseElevationField | null, surface: TerrainFusionSurface | null) {
+    const n = 2 ** tile.z;
+    const rgba = new Uint8ClampedArray(PX * PX * 4);
+    const pixels = { measured: 0, interpolated: 0, indicative: 0, none: 0 };
+    const sink = createFusedElevationSink();
+    for (let row = 0; row < PX; row++) {
+      const v = (tile.y + (row + 0.5) / PX) / n;
+      const lat = worldPixelToLngLat(0, v * MAPLIBRE_TILE_SIZE_PX, 0)[1];
+      for (let column = 0; column < PX; column++) {
+        const u = (tile.x + (column + 0.5) / PX) / n;
+        const lng = worldPixelToLngLat(u * MAPLIBRE_TILE_SIZE_PX, 0, 0)[0];
+        fuseElevationInto(sink, surface, coarse, { u, v, lng, lat }, 'lattice');
+        writeTerrarium(rgba, (row * PX + column) * 4, sink.elevationM);
+        pixels[sink.provenance]++;
+      }
+    }
+    return { rgba, pixels };
+  }
+
+  function expectSameAsDefinition(tile: ArchiveTileAddress, coarse: CoarseElevationField | null, surface: TerrainFusionSurface | null) {
+    const composed = composeFusedElevationTile({ tile, tileSizePx: PX, coarse, surface });
+    const defined = definitionOf(tile, coarse, surface);
+    let differing = 0;
+    for (let at = 0; at < defined.rgba.length; at++) if (composed.rgba[at] !== defined.rgba[at]) differing++;
+    expect(differing).toBe(0);
+    expect(composed.pixels).toEqual(defined.pixels);
+    return composed.pixels;
+  }
+
+  it.each([10, 12, 13, 15, 17, 18, 19, 20, 22])('z%i γύρω από την αποτύπωση, με όλη τη γειτονιά του χοντρού', (z) => {
+    const tile = tileAt(z);
+    expectSameAsDefinition(tile, coarseAround(tile), SURFACE);
+  });
+
+  it('το παράθυρο κόβει ΜΕΣΑ στο πλακίδιο: υπάρχουν και pixels της αποτύπωσης και pixels μόνο χοντρού', () => {
+    const seen = { survey: 0, coarseOnly: 0 };
+    for (const z of [15, 17, 18]) {
+      const tile = tileAt(z);
+      const pixels = expectSameAsDefinition(tile, coarseAround(tile), SURFACE);
+      seen.survey += pixels.measured + pixels.interpolated;
+      seen.coarseOnly += pixels.indicative;
+    }
+    // Αλλιώς η σύγκριση δεν πέρασε από τη ραφή «παράθυρο ↔ γραμμή του χοντρού» και δεν έκρινε το Σ3.
+    expect(seen.survey).toBeGreaterThan(0);
+    expect(seen.coarseOnly).toBeGreaterThan(0);
+  });
+
+  it('γειτονικά πλακίδια γύρω από το πλακίδιο της αποτύπωσης (το παράθυρο σε κάθε άκρη, ή καθόλου)', () => {
+    const centre = tileAt(18);
+    for (let dx = -1; dx <= 1; dx++) {
+      for (let dy = -1; dy <= 1; dy++) {
+        const tile = { z: centre.z, x: centre.x + dx, y: centre.y + dy };
+        expectSameAsDefinition(tile, coarseAround(tile), SURFACE);
+      }
+    }
+  });
+
+  it('πλακίδιο που δεν αγγίζει (Σ2), βαθύ και ρηχό, με και χωρίς αποτύπωση', () => {
+    for (const z of [10, 12, 14, 18]) {
+      const near = tileAt(z);
+      const far = { z, x: near.x + 3, y: near.y - 2 };
+      const pixels = expectSameAsDefinition(far, coarseAround(far), SURFACE);
+      expect(pixels.indicative).toBe(PX * PX);
+      expectSameAsDefinition(far, coarseAround(far), null);
+    }
+  });
+
+  it('γείτονες του χοντρού που λείπουν: το σύνορο διαβάζεται όπως στον ορισμό', () => {
+    for (const z of [12, 13, 16, 18]) {
+      const tile = tileAt(z);
+      const primary = coarsePrimaryFor(tile, COARSE_ZOOM);
+      const alone = coarseFieldOf(primary, COARSE_PX, [{ address: primary, heights: coarseTileOf(primary) }]);
+      expectSameAsDefinition(tile, alone, SURFACE);
+      expectSameAsDefinition(tile, alone, null);
+    }
+  });
+
+  it('χωρίς χοντρό — ή με πεδίο χωρίς το κύριο πλακίδιό του: 0 m και «none» έξω από την αποτύπωση, όπως στον ορισμό', () => {
+    const tile = tileAt(18);
+    const primary = coarsePrimaryFor(tile, COARSE_ZOOM);
+    const neighboursOnly = coarseNeighbourhoodOf(primary).slice(1).map((address) => ({ address, heights: coarseTileOf(address) }));
+    const headless = coarseFieldOf(primary, COARSE_PX, neighboursOnly);
+    expect(expectSameAsDefinition(tile, null, SURFACE).none).toBeGreaterThan(0);
+    expect(expectSameAsDefinition(tile, headless, SURFACE).none).toBeGreaterThan(0);
+    expect(expectSameAsDefinition(tile, null, null).none).toBe(PX * PX);
+  });
+});
+
+describe('Σ1 — πλακίδιο που δεν αγγίζει, στο βάθος του αρχείου ή πιο ρηχά, ΕΙΝΑΙ το πλακίδιο του αρχείου', () => {
+  it('ο ψηφιδωτής γράφει ακριβώς τα bytes από τα οποία αποκωδικοποιήθηκαν τα ύψη του αρχείου', () => {
+    for (const z of [8, 10, COARSE_ZOOM]) {
+      const near = tileAt(z);
+      const far = { z, x: near.x + 3, y: near.y - 2 };
+      expect(fusedTileIsArchiveTile(far, SURFACE, COARSE_ZOOM)).toBe(true);
+      // Το «αρχείο»: bytes Terrarium· τα ύψη του πεδίου είναι η αποκωδικοποίησή τους, όπως στην παραγωγή.
+      const stored = new Uint8ClampedArray(COARSE_PX * COARSE_PX * 4);
+      coarseTileOf(far).forEach((heightM, i) => writeTerrarium(stored, i * 4, heightM));
+      const coarse = coarseFieldOf(far, COARSE_PX, [{ address: far, heights: decodeTerrarium(stored) }]);
+      const mosaic = composeFusedElevationTile({ tile: far, tileSizePx: COARSE_PX, coarse, surface: SURFACE });
+      expect(Array.from(mosaic.rgba)).toEqual(Array.from(stored));
+      expect(mosaic.pixels.indicative).toBe(COARSE_PX * COARSE_PX);
+    }
+  });
+
+  it('ΔΕΝ είναι το πλακίδιο του αρχείου: όταν αγγίζει την αποτύπωση, ή πιο βαθιά από το αρχείο', () => {
+    const near = tileAt(COARSE_ZOOM);
+    expect(fusedTileIsArchiveTile(near, SURFACE, COARSE_ZOOM)).toBe(false);
+    expect(fusedTileIsArchiveTile(near, null, COARSE_ZOOM)).toBe(true);
+    const deep = tileAt(COARSE_ZOOM + 1);
+    expect(fusedTileIsArchiveTile({ ...deep, x: deep.x + 3 }, SURFACE, COARSE_ZOOM)).toBe(false);
+    expect(fusedTileIsArchiveTile({ ...deep, x: deep.x + 3 }, null, COARSE_ZOOM)).toBe(false);
+  });
+});
+
 describe('transitionZoneOf — η ζώνη μετάβασης ως σχήμα', () => {
   const zone = transitionZoneOf(SURFACE);
   if (zone === null) throw new Error('expected a transition zone');
@@ -431,7 +549,7 @@ describe('Β3.1 — ο γρήγορος δρόμος κρίνεται απένα
       for (let row = 0; row < 64; row++) {
         for (let column = 0; column < 64; column++) {
           const point = fusionPointOf(centreOfPixel(tile, 64, row, column));
-          fuseElevationInto(exact, SURFACE, coarse, point);
+          fuseElevationInto(exact, SURFACE, coarse, point, 'exact');
           fuseElevationInto(fast, SURFACE, coarse, point, 'lattice');
           expect(fast.provenance).toBe(exact.provenance);
           expect(fast.cause).toBe(exact.cause);
@@ -444,13 +562,10 @@ describe('Β3.1 — ο γρήγορος δρόμος κρίνεται απένα
     expect([...seen].sort()).toEqual(['indicative', 'interpolated', 'measured']);
   });
 
-  it('η προεπιλογή είναι ο ακριβής δρόμος: ο κέρσορας δεν περνά ΠΟΤΕ από το πλέγμα', () => {
+  it('ο αριθμός που δείχνεται ζητά ρητά τον ακριβή δρόμο: ο κέρσορας δεν περνά ΠΟΤΕ από το πλέγμα', () => {
     const point = fusionPointOf(geo(HALF_M + 12.3, -4.56));
-    const byDefault = createFusedElevationSink();
     const exact = createFusedElevationSink();
-    fuseElevationInto(byDefault, SURFACE, COARSE, point);
     fuseElevationInto(exact, SURFACE, COARSE, point, 'exact');
-    expect(byDefault).toEqual(exact);
     expect(fusedElevationAt(SURFACE, COARSE, geo(HALF_M + 12.3, -4.56))).toEqual(exact);
   });
 

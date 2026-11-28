@@ -1,7 +1,8 @@
 /**
- * ADR-920 §14.12 Β4 — **the reader of the coarse elevation archive**: «the decoded heights of this tile», once.
+ * ADR-920 §14.12 Β4 — **the reader of the coarse elevation archive**: «this tile of the archive», once — as the bytes
+ * the archive stores, or as the heights decoded from them (Σ1: one mechanism, two readings, `createCoarseArchiveReaders`).
  *
- *   in memory            ─▶ the heights, at once
+ *   in memory            ─▶ the value, at once
  *   being read           ─▶ the SAME promise, joined
  *   neither              ─▶ one load (fetch + decode), under a deadline
  *
@@ -13,7 +14,7 @@
  * a download another tile is waiting for.
  *
  * 🔑 **Only a success is remembered.** A failed, timed-out or abandoned load leaves nothing behind — the next ask reads
- * the network again. «The archive has no tile here» IS a success (`heights: null`) and is remembered as such.
+ * the network again. «The archive has no tile here» IS a success (`value: null`) and is remembered as such.
  *
  * 🔑 **Bounded by bytes** (`bounded-lru.ts`): a decoded tile of 512² is a megabyte.
  *
@@ -41,26 +42,31 @@ export interface CoarseArchiveRef {
 export type CoarseTileHeights = Float32Array | null;
 
 /** Fetch + decode of one tile. Rejects on a network or decoding failure; resolves `null` for «no such tile». */
-export type CoarseTileLoad = (archive: CoarseArchiveRef, address: ArchiveTileAddress, signal: AbortSignal) => Promise<CoarseTileHeights>;
+export type CoarseTileLoad<T> = (archive: CoarseArchiveRef, address: ArchiveTileAddress, signal: AbortSignal) => Promise<T | null>;
 
 /** Where a reading came from: this reader's memory, a load this ask started, or a load another ask had started. */
 export type CoarseReadingOrigin = 'memory' | 'network' | 'shared';
 
-export interface CoarseTileReading {
+export interface CoarseTileReading<T> {
   readonly address: ArchiveTileAddress;
-  readonly heights: CoarseTileHeights;
+  /** `null` = the archive has no tile at that address. */
+  readonly value: T | null;
   readonly origin: CoarseReadingOrigin;
 }
 
-export interface FusionCoarseReader {
+export interface FusionCoarseReader<T> {
   /** Rejects with an `AbortError` when `signal` aborts first, with a `TimeoutError` when the deadline passes. */
-  readonly read: (archive: CoarseArchiveRef, address: ArchiveTileAddress, signal: AbortSignal) => Promise<CoarseTileReading>;
+  readonly read: (archive: CoarseArchiveRef, address: ArchiveTileAddress, signal: AbortSignal) => Promise<CoarseTileReading<T>>;
 }
 
-export interface FusionCoarseReaderOptions {
-  readonly load: CoarseTileLoad;
+export interface FusionCoarseReaderOptions<T> {
+  readonly load: CoarseTileLoad<T>;
   readonly maxBytes: number;
   readonly timeoutMs: number;
+  /** Bytes one remembered value holds. */
+  readonly weigh: (value: T) => number;
+  /** Throws when a loaded value cannot be a tile of this archive — it is then a failed load, never remembered. */
+  readonly check?: (value: T, archive: CoarseArchiveRef) => void;
 }
 
 /** The error MapLibre recognises as «the request was cancelled» (`isAbortError`: an `Error` named `AbortError`). */
@@ -73,30 +79,28 @@ export function fusionAbortError(): Error {
 /** Weight of a remembered «no tile here»: it holds no heights, but it must still be evictable. */
 const ABSENT_WEIGHT_BYTES = 64;
 
-interface Flight {
-  readonly promise: Promise<CoarseTileHeights>;
+interface Flight<T> {
+  readonly promise: Promise<T | null>;
   readonly abandon: () => void;
   waiting: number;
 }
 
-export function createFusionCoarseReader(options: FusionCoarseReaderOptions): FusionCoarseReader {
-  const { load, timeoutMs } = options;
-  const settled = createBoundedLru<{ readonly heights: CoarseTileHeights }>({
+export function createFusionCoarseReader<T>(options: FusionCoarseReaderOptions<T>): FusionCoarseReader<T> {
+  const { load, timeoutMs, weigh, check } = options;
+  const settled = createBoundedLru<{ readonly value: T | null }>({
     maxWeight: options.maxBytes,
-    weigh: ({ heights }) => heights?.byteLength ?? ABSENT_WEIGHT_BYTES,
+    weigh: ({ value }) => (value === null ? ABSENT_WEIGHT_BYTES : weigh(value)),
   });
-  const flights = new Map<string, Flight>();
+  const flights = new Map<string, Flight<T>>();
 
-  const start = (key: string, archive: CoarseArchiveRef, address: ArchiveTileAddress): Flight => {
+  const start = (key: string, archive: CoarseArchiveRef, address: ArchiveTileAddress): Flight<T> => {
     const deadline = createDeadline(timeoutMs);
     const abandoned = new AbortController();
     const promise = load(archive, address, linkedAbortSignal(deadline.signal, abandoned.signal))
-      .then((heights) => {
-        if (heights !== null && heights.length !== archive.tileSizePx * archive.tileSizePx) {
-          throw new Error(`terrain-fusion: coarse tile of ${heights.length} heights, expected ${archive.tileSizePx}²`);
-        }
-        settled.set(key, { heights });
-        return heights;
+      .then((value) => {
+        if (value !== null) check?.(value, archive);
+        settled.set(key, { value });
+        return value;
       }, (error: unknown) => {
         throw deadline.signal.aborted && !abandoned.signal.aborted ? new TimeoutError(timeoutMs) : error;
       })
@@ -106,12 +110,12 @@ export function createFusionCoarseReader(options: FusionCoarseReaderOptions): Fu
       });
     // A load every waiter has left rejects with nobody listening; that is not an unhandled error.
     promise.catch(() => undefined);
-    const flight: Flight = { promise, abandon: () => abandoned.abort(), waiting: 0 };
+    const flight: Flight<T> = { promise, abandon: () => abandoned.abort(), waiting: 0 };
     flights.set(key, flight);
     return flight;
   };
 
-  const join = (flight: Flight, key: string, signal: AbortSignal): Promise<CoarseTileHeights> =>
+  const join = (flight: Flight<T>, key: string, signal: AbortSignal): Promise<T | null> =>
     new Promise((resolve, reject) => {
       flight.waiting++;
       const onAbort = (): void => {
@@ -123,7 +127,7 @@ export function createFusionCoarseReader(options: FusionCoarseReaderOptions): Fu
       };
       signal.addEventListener('abort', onAbort, { once: true });
       const settle = (): void => signal.removeEventListener('abort', onAbort);
-      flight.promise.then((heights) => { settle(); resolve(heights); }, (error: unknown) => { settle(); reject(error); });
+      flight.promise.then((value) => { settle(); resolve(value); }, (error: unknown) => { settle(); reject(error); });
     });
 
   return {
@@ -131,10 +135,60 @@ export function createFusionCoarseReader(options: FusionCoarseReaderOptions): Fu
       if (signal.aborted) throw fusionAbortError();
       const key = `${archive.url}#${address.z}/${address.x}/${address.y}`;
       const known = settled.get(key);
-      if (known !== undefined) return { address, heights: known.heights, origin: 'memory' };
+      if (known !== undefined) return { address, value: known.value, origin: 'memory' };
       const flying = flights.get(key);
       const flight = flying ?? start(key, archive, address);
-      return { address, heights: await join(flight, key, signal), origin: flying === undefined ? 'network' : 'shared' };
+      return { address, value: await join(flight, key, signal), origin: flying === undefined ? 'network' : 'shared' };
     },
   };
 }
+
+// ── the two readings of one archive ─────────────────────────────────────────────────────────────────────────────────
+
+/**
+ * One archive, read two ways (ADR-920 §14.12 Σ1) — and fetched ONCE per tile: the heights are decoded from the bytes
+ * the `encoded` reader holds, so a tile handed to the map as it is and later needed as heights (a deeper mosaic under
+ * it) costs one request, not two.
+ */
+export interface CoarseArchiveReaders {
+  /** The archive's own bytes of a tile: an encoded image, exactly as stored. Never hand them out — give a copy. */
+  readonly encoded: FusionCoarseReader<ArrayBuffer>;
+  /** The heights of a tile in metres, row by row from the north. */
+  readonly heights: FusionCoarseReader<Float32Array>;
+}
+
+export interface CoarseArchiveReadersOptions {
+  /** The bytes of one tile from the archive. Rejects on a network failure; resolves `null` for «no such tile». */
+  readonly fetch: CoarseTileLoad<ArrayBuffer>;
+  /** Encoded image → heights. Must not keep or detach `encoded`. */
+  readonly decode: (encoded: ArrayBuffer) => Promise<Float32Array>;
+  readonly encodedMaxBytes: number;
+  readonly heightsMaxBytes: number;
+  readonly timeoutMs: number;
+}
+
+export function createCoarseArchiveReaders(options: CoarseArchiveReadersOptions): CoarseArchiveReaders {
+  const { fetch, decode, timeoutMs } = options;
+  const encoded = createFusionCoarseReader<ArrayBuffer>({
+    load: fetch,
+    maxBytes: options.encodedMaxBytes,
+    timeoutMs,
+    weigh: (bytes) => bytes.byteLength,
+  });
+  const heights = createFusionCoarseReader<Float32Array>({
+    load: async (archive, address, signal) => {
+      const { value } = await encoded.read(archive, address, signal);
+      return value === null ? null : decode(value);
+    },
+    maxBytes: options.heightsMaxBytes,
+    timeoutMs,
+    weigh: (tile) => tile.byteLength,
+    check: (tile, archive) => {
+      if (tile.length !== archive.tileSizePx * archive.tileSizePx) {
+        throw new Error(`terrain-fusion: coarse tile of ${tile.length} heights, expected ${archive.tileSizePx}²`);
+      }
+    },
+  });
+  return { encoded, heights };
+}
+

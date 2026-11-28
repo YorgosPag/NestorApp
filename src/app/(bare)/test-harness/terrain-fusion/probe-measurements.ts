@@ -80,9 +80,11 @@ function countBy<T>(entries: readonly T[], keyOf: (entry: T) => string): Record<
 }
 
 function timings(entries: readonly Answered[]) {
-  const composed = entries.filter((entry) => !entry.answer.fromMemory);
+  // Πλακίδιο που είναι το ίδιο το πλακίδιο του αρχείου (Σ1) δεν ψηφιδώθηκε: τα 0 ms του θα έριχναν ψευδώς τη διάμεσο.
+  const composed = entries.filter((entry) => !entry.answer.fromMemory && !entry.answer.archiveTile);
   return {
     count: entries.length,
+    archiveTiles: entries.filter((entry) => entry.answer.archiveTile).length,
     wallMs: summarize(entries.map((entry) => entry.wallMs)),
     coarseMs: summarize(composed.map((entry) => entry.answer.timing.coarseMs)),
     composeMs: summarize(composed.map((entry) => entry.answer.timing.composeMs)),

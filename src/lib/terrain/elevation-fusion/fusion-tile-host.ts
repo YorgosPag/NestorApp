@@ -4,6 +4,7 @@
  *
  *   `surface`    ─▶ build the fusion surface of a snapshot ONCE, keep it under its key
  *   `tile`       ─▶ read the coarse tiles the mosaic needs ─▶ `composeFusedElevationTile` ─▶ an image, ready for the map
+ *                   (a tile that IS the archive's tile ─▶ the archive's own bytes, nothing decoded or composed — Σ1)
  *   `elevations` ─▶ `fusedElevationAt` at given points (the exact road) — the number that belongs to the drawn ground
  *   `forget`     ─▶ drop a surface and its mosaics
  *
@@ -45,13 +46,14 @@ import {
 } from './coarse-elevation-field';
 import {
   fusionAbortError,
+  type CoarseArchiveReaders,
   type CoarseArchiveRef,
   type CoarseReadingOrigin,
   type FusionCoarseReader,
 } from './fusion-coarse-reader';
 import { fusedElevationAt, type FusedElevation, type TerrainElevationProvenance } from './terrain-fused-elevation';
 import { terrainFusionSurfaceOf, type TerrainFusionSurface } from './terrain-fusion-surface';
-import { composeFusedElevationTile } from './terrain-fusion-tile';
+import { composeFusedElevationTile, fusedTileIsArchiveTile } from './terrain-fusion-tile';
 
 export type FusionTileRequest =
   | { readonly kind: 'tile'; readonly surface: string; readonly tile: ArchiveTileAddress; readonly archive: CoarseArchiveRef }
@@ -75,10 +77,22 @@ export interface FusionTileTiming {
 /** `I` = the image the map receives (`ImageBitmap` in a browser). */
 export interface FusionTileAnswer<I> {
   readonly kind: 'tile';
-  readonly image: I;
+  /**
+   * What the map receives: the mosaic as an image — or, when {@link archiveTile}, the archive's own encoded tile, which
+   * the map decodes as it decodes every tile of the plain archive.
+   */
+  readonly image: I | ArrayBuffer;
+  /**
+   * The answer is the archive's tile itself, untouched (Σ1): at or below the archive's deepest level, for a tile the
+   * survey cannot reach, the mosaic would be those very heights — nothing was decoded, composed or encoded.
+   */
+  readonly archiveTile: boolean;
   /** Pixels per provenance — they sum to `tileSizePx²`. */
   readonly pixels: Readonly<Record<TerrainElevationProvenance, number>>;
-  /** Coarse tiles read for this mosaic, by where they came from — the archive requests a worker makes are counted here. */
+  /**
+   * Coarse tiles read for this answer, by where they came from. `network` = a load this request started; the bytes of a
+   * tile are fetched once (`CoarseArchiveReaders`), so a load of heights may find them already held.
+   */
   readonly coarse: Readonly<Record<CoarseReadingOrigin, number>>;
   /** The mosaic was already composed (an earlier, cancelled or repeated, request). */
   readonly fromMemory: boolean;
@@ -95,7 +109,8 @@ export type FusionTileReply<I> =
 export type FusionTileHandler<I> = (request: FusionTileRequest, context: Pick<WorkerRpcContext<never>, 'signal'>) => Promise<FusionTileReply<I>>;
 
 export interface FusionTileHostOptions<I> {
-  readonly reader: FusionCoarseReader;
+  /** The coarse archive: its tiles as heights (for a mosaic) and as their own bytes (for a tile passed as it is). */
+  readonly coarse: CoarseArchiveReaders;
   /** `tileSizePx² × 4` Terrarium bytes → the image handed to the map. Must not keep or detach `rgba`. */
   readonly encode: (rgba: Uint8ClampedArray<ArrayBuffer>, tileSizePx: number) => Promise<I>;
   readonly tileCacheBytes: number;
@@ -117,7 +132,7 @@ interface CoarseAround {
 
 /** Reads the given coarse tiles (the primary first) and makes the field around the primary; `null` field ⇒ no primary. */
 async function readCoarse(
-  reader: FusionCoarseReader,
+  reader: FusionCoarseReader<Float32Array>,
   archive: CoarseArchiveRef,
   addresses: readonly ArchiveTileAddress[],
   signal: AbortSignal,
@@ -125,11 +140,11 @@ async function readCoarse(
   const readings = await Promise.all(addresses.map((address) => reader.read(archive, address, signal)));
   const origins: Record<CoarseReadingOrigin, number> = { memory: 0, network: 0, shared: 0 };
   const tiles: CoarseElevationTile[] = [];
-  for (const { address, heights, origin } of readings) {
+  for (const { address, value, origin } of readings) {
     origins[origin]++;
-    if (heights !== null) tiles.push({ address, heights });
+    if (value !== null) tiles.push({ address, heights: value });
   }
-  const field = readings[0].heights === null ? null : coarseFieldOf(readings[0].address, archive.tileSizePx, tiles);
+  const field = readings[0].value === null ? null : coarseFieldOf(readings[0].address, archive.tileSizePx, tiles);
   return { field, origins };
 }
 
@@ -158,7 +173,8 @@ function createTileMemory(maxBytes: number) {
 
 /** **The handler** — one per thread, holding its surfaces and its mosaics. */
 export function createFusionTileHost<I>(options: FusionTileHostOptions<I>): FusionTileHandler<I> {
-  const { reader, encode, thread, now } = options;
+  const { coarse, encode, thread, now } = options;
+  const reader = coarse.heights;
   /** `null` = a snapshot without georeference: there is nothing to fuse, the tile is the coarse ground. */
   const surfaces = new Map<string, TerrainFusionSurface | null>();
   const memory = createTileMemory(options.tileCacheBytes);
@@ -177,9 +193,34 @@ export function createFusionTileHost<I>(options: FusionTileHostOptions<I>): Fusi
     return { composed: { surface: request.surface, rgba, pixels }, origins, coarseMs: t1 - t0, composeMs: now() - t1 };
   };
 
+  /** The archive's own tile as the answer (Σ1) — `null` when the archive has none here (the mosaic is then 0 m). */
+  const answerArchiveTile = async (request: TileRequest, signal: AbortSignal): Promise<FusionTileAnswer<I> | null> => {
+    const { tile, archive } = request;
+    const t0 = now();
+    const { value, origin } = await coarse.encoded.read(archive, tile, signal);
+    if (value === null) return null;
+    const origins: Record<CoarseReadingOrigin, number> = { memory: 0, network: 0, shared: 0 };
+    origins[origin] = 1;
+    return {
+      kind: 'tile',
+      // A copy: the reader keeps its bytes, and the answer may be moved to another thread.
+      image: value.slice(0),
+      archiveTile: true,
+      pixels: { measured: 0, interpolated: 0, indicative: archive.tileSizePx * archive.tileSizePx, none: 0 },
+      coarse: origins,
+      fromMemory: false,
+      thread,
+      timing: { coarseMs: now() - t0, composeMs: 0, encodeMs: 0 },
+    };
+  };
+
   const answerTile = async (request: TileRequest, signal: AbortSignal): Promise<FusionTileReply<I>> => {
     if (!surfaces.has(request.surface)) return { kind: 'need-surface', surface: request.surface };
     const { tile, archive } = request;
+    if (fusedTileIsArchiveTile(tile, surfaces.get(request.surface) ?? null, archive.maxZoom)) {
+      const passed = await answerArchiveTile(request, signal);
+      if (passed !== null) return passed;
+    }
     const key = `${request.surface}|${archive.url}|${tile.z}/${tile.x}/${tile.y}`;
     const remembered = memory.get(key);
     const fresh = remembered === undefined ? await compose(request, surfaces.get(request.surface) ?? null, signal) : null;
@@ -192,6 +233,7 @@ export function createFusionTileHost<I>(options: FusionTileHostOptions<I>): Fusi
     return {
       kind: 'tile',
       image,
+      archiveTile: false,
       pixels: composed.pixels,
       coarse: fresh?.origins ?? { memory: 0, network: 0, shared: 0 },
       fromMemory: fresh === null,

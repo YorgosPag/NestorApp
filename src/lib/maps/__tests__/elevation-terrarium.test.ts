@@ -47,6 +47,22 @@ describe('Terrarium', () => {
     expect(Array.from(out)).toEqual([7, 7, 7, 7, 128, 1, 0, 255, 7, 7, 7, 7]);
   });
 
+  it('ΚΑΘΕ pixel (2²⁴) επιβιώνει τον γύρο bytes → Float32 → bytes αυτούσιο — η βάση του Σ1 (ADR-920 §14.12)', () => {
+    // Το ύψος ενός pixel είναι (βήματα − 2²³)/256: ακέραιος ≤ 2²³ επί δύναμη του 2 ⇒ χωρά ακριβώς στα 24 bit του Float32.
+    const height = new Float32Array(1);
+    const out = new Uint8ClampedArray(TERRARIUM_BYTES_PER_PIXEL);
+    let broken = 0;
+    for (let steps = 0; steps < 2 ** 24; steps++) {
+      const r = steps >>> 16;
+      const g = (steps >>> 8) & 255;
+      const b = steps & 255;
+      height[0] = readTerrarium(r, g, b);
+      writeTerrarium(out, 0, height[0]);
+      if (out[0] !== r || out[1] !== g || out[2] !== b) broken++;
+    }
+    expect(broken).toBe(0);
+  });
+
   it('ολόκληρη εικόνα → ύψη, με τη σειρά των pixels', () => {
     const rgba = new Uint8ClampedArray(2 * TERRARIUM_BYTES_PER_PIXEL);
     writeTerrarium(rgba, 0, 12.5);

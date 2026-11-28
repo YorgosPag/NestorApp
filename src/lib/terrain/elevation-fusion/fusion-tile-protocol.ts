@@ -9,7 +9,8 @@
  * new snapshot is a new key, so a new tile address: the map drops what it held and asks again, and a request that was
  * already on its way still names the OLD surface — it can never be painted with the new one.
  *
- * 🔑 **Never an empty answer.** Every success is an image of `tileSizePx²` pixels. A cancelled request rejects with an
+ * 🔑 **Never an empty answer.** Every success is an image of `tileSizePx²` pixels — made here, or the archive's own
+ * tile handed over as it is stored (Σ1: where the mosaic would be those very heights). A cancelled request rejects with an
  * `AbortError` (the map ignores those); a tile that could not be made rejects with an error — after ONE more try,
  * because the map does not ask again for a tile that failed (it stays `errored` until the source is reloaded).
  *
@@ -79,8 +80,11 @@ export interface ElevationFusionProtocolOptions<I> {
 
 export interface ElevationFusionProtocol<I> {
   readonly retain: (snapshot: ListingTerrainSnapshot, transitionM: number) => ElevationFusionSurfaceHandle;
-  /** The image of one tile address. Rejects with an `AbortError` when cancelled, with an error when it cannot be made. */
-  readonly loadTile: (url: string, signal: AbortSignal) => Promise<I>;
+  /**
+   * What the map receives for one tile address: the mosaic as an image, or the archive's own encoded tile (Σ1). Rejects
+   * with an `AbortError` when cancelled, with an error when it cannot be made.
+   */
+  readonly loadTile: (url: string, signal: AbortSignal) => Promise<I | ArrayBuffer>;
   /** The fused ground at points of the earth, through the exact road. `surface: null` ⇒ the coarse ground alone. */
   readonly elevationsAt: (surface: string | null, points: readonly GeoPoint[], signal?: AbortSignal) => Promise<readonly FusedElevation[]>;
 }
@@ -158,7 +162,7 @@ export function createElevationFusionProtocol<I>(options: ElevationFusionProtoco
 
   const errorOf = (result: FusionResult<I>): string => (result.kind === 'failed' ? result.error : result.kind);
 
-  const loadTile = async (url: string, signal: AbortSignal): Promise<I> => {
+  const loadTile = async (url: string, signal: AbortSignal): Promise<I | ArrayBuffer> => {
     const address = parseElevationFusionTileUrl(url);
     if (address === null) throw new Error(`terrain-fusion: not a tile address: ${url}`);
     const { surface, ...tile } = address;
@@ -238,7 +242,7 @@ export function isElevationFusionSupported(): boolean {
 /** What we need of `registerMapProtocol` (`lib/maps/maplibre.ts`) — passed in, so this leaf never imports the map. */
 export type RegisterElevationFusionProtocol = (
   scheme: string,
-  loader: (parameters: { readonly url: string }, abort: AbortController) => Promise<{ data: ImageBitmap }>,
+  loader: (parameters: { readonly url: string }, abort: AbortController) => Promise<{ data: ImageBitmap | ArrayBuffer }>,
 ) => void;
 
 let registered = false;

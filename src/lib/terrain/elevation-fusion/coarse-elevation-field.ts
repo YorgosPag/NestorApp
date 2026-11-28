@@ -158,14 +158,22 @@ function pixelOrBorder(field: CoarseElevationField, primaryHeights: Float32Array
   return primaryHeights[row * tileSizePx + col];
 }
 
+/** Index of the primary tile in {@link CoarseElevationField.blocks}. */
+const PRIMARY_BLOCK = (BLOCKS_PER_AXIS * BLOCKS_PER_AXIS - 1) / 2;
+
 /**
- * The coarse elevation at Mercator (u, v) — both in [0, 1], v from the north — in metres; `null` when the archive has
- * no tile for the point («no data here», never a silent zero). The point is expected inside the primary tile.
+ * THE bilinear blend of the four pixels whose north-west one is `heights[at]` — all four inside one tile. Written once:
+ * the reading of a point and the reading of a row are the same expressions, so they are the same bits.
  */
-export function coarseElevationAt(field: CoarseElevationField, u: number, v: number): number | null {
-  const primaryHeights = field.blocks[(BLOCKS_PER_AXIS * BLOCKS_PER_AXIS - 1) / 2];
-  if (primaryHeights === null) return null;
-  const { pixelsPerWorld } = field;
+function blend(heights: Float32Array, at: number, tileSizePx: number, fx: number, fy: number): number {
+  const north = heights[at] * (1 - fx) + heights[at + 1] * fx;
+  const south = heights[at + tileSizePx] * (1 - fx) + heights[at + tileSizePx + 1] * fx;
+  return north * (1 - fy) + south * fy;
+}
+
+/** The reading at (u, v) of a field whose primary tile is `primaryHeights`. */
+function readAt(field: CoarseElevationField, primaryHeights: Float32Array, u: number, v: number): number {
+  const { pixelsPerWorld, tileSizePx } = field;
   // Pixel centres sit at half-integers of the global grid.
   const gx = u * pixelsPerWorld - 0.5;
   const gy = v * pixelsPerWorld - 0.5;
@@ -175,16 +183,80 @@ export function coarseElevationAt(field: CoarseElevationField, u: number, v: num
   const fy = gy - y0;
   // The common case, read directly: all four pixels inside the primary tile (Β3.1 — measured 0,17–0,30 µs per reading
   // through the general road below, which resolves the 3 × 3 block four times). Same pixels, same blend, same bits.
-  const { tileSizePx } = field;
   const column = x0 - field.primary.x * tileSizePx;
   const row = y0 - field.primary.y * tileSizePx;
   if (column >= 0 && row >= 0 && column < tileSizePx - 1 && row < tileSizePx - 1) {
-    const at = row * tileSizePx + column;
-    const north = primaryHeights[at] * (1 - fx) + primaryHeights[at + 1] * fx;
-    const south = primaryHeights[at + tileSizePx] * (1 - fx) + primaryHeights[at + tileSizePx + 1] * fx;
-    return north * (1 - fy) + south * fy;
+    return blend(primaryHeights, row * tileSizePx + column, tileSizePx, fx, fy);
   }
   const top = pixelOrBorder(field, primaryHeights, x0, y0) * (1 - fx) + pixelOrBorder(field, primaryHeights, x0 + 1, y0) * fx;
   const bottom = pixelOrBorder(field, primaryHeights, x0, y0 + 1) * (1 - fx) + pixelOrBorder(field, primaryHeights, x0 + 1, y0 + 1) * fx;
   return top * (1 - fy) + bottom * fy;
+}
+
+/**
+ * The coarse elevation at Mercator (u, v) — both in [0, 1], v from the north — in metres; `null` when the archive has
+ * no tile for the point («no data here», never a silent zero). The point is expected inside the primary tile.
+ */
+export function coarseElevationAt(field: CoarseElevationField, u: number, v: number): number | null {
+  const primaryHeights = field.blocks[PRIMARY_BLOCK];
+  return primaryHeights === null ? null : readAt(field, primaryHeights, u, v);
+}
+
+/**
+ * Where each column of an output tile reads the field (ADR-920 §14.12 Σ2): the `u`-half of {@link coarseElevationAt},
+ * worked out once per tile instead of once per pixel — the SAME expressions on the same `u`, so the same numbers.
+ */
+export interface CoarseColumns {
+  /** Mercator `u` of every column. */
+  readonly us: Float64Array;
+  /** Column, inside the primary tile, of the west pixel of the reading (outside `0 … tileSizePx − 2` ⇒ across a border). */
+  readonly column: Int32Array;
+  /** Weight of the east pixel. */
+  readonly fx: Float64Array;
+}
+
+export function coarseColumnsOf(field: CoarseElevationField, us: Float64Array): CoarseColumns {
+  const column = new Int32Array(us.length);
+  const fx = new Float64Array(us.length);
+  for (let i = 0; i < us.length; i++) {
+    const gx = us[i] * field.pixelsPerWorld - 0.5;
+    const x0 = Math.floor(gx);
+    fx[i] = gx - x0;
+    column[i] = x0 - field.primary.x * field.tileSizePx;
+  }
+  return { us, column, fx };
+}
+
+/**
+ * {@link coarseElevationAt} for the columns `from … to − 1` of one row of an output tile (Mercator `v`), written into
+ * `out` at the same indexes. `false` ⇒ the field has no primary tile («no data here») and `out` is left alone.
+ *
+ * 🔑 **Bit for bit the single reading.** A pixel whose four neighbours sit inside the primary tile goes through the same
+ * {@link blend} with the same weights; every other pixel (a border of the primary) IS the single reading.
+ */
+export function coarseRowInto(
+  out: Float64Array,
+  field: CoarseElevationField,
+  columns: CoarseColumns,
+  v: number,
+  from: number,
+  to: number,
+): boolean {
+  const heights = field.blocks[PRIMARY_BLOCK];
+  if (heights === null) return false;
+  const { tileSizePx } = field;
+  const { us, column, fx } = columns;
+  const gy = v * field.pixelsPerWorld - 0.5;
+  const y0 = Math.floor(gy);
+  const fy = gy - y0;
+  const row = y0 - field.primary.y * tileSizePx;
+  const rowInside = row >= 0 && row < tileSizePx - 1;
+  const rowAt = row * tileSizePx;
+  for (let i = from; i < to; i++) {
+    const at = column[i];
+    out[i] = rowInside && at >= 0 && at < tileSizePx - 1
+      ? blend(heights, rowAt + at, tileSizePx, fx[i], fy)
+      : readAt(field, heights, us[i], v);
+  }
+  return true;
 }

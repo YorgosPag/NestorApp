@@ -120,6 +120,15 @@ export const LISTING_TERRAIN_FUSION_PROJECTION_TOLERANCE_M = 1e-5;
 export const LISTING_TERRAIN_FUSION_COARSE_CACHE_BYTES = 48 * 1024 * 1024;
 
 /**
+ * ADR-920 §14.12 Σ1 — memory for tiles of the coarse elevation archive AS STORED (the encoded image, not its heights).
+ * They are what the map receives for a tile the survey cannot reach, and what the heights are decoded from — held so
+ * that a tile needed both ways is fetched once.
+ * ⚠️ OUR value: neither the size of an encoded tile of this archive nor how often a tile is needed both ways has been
+ * measured.
+ */
+export const LISTING_TERRAIN_FUSION_ARCHIVE_BYTES_CACHE_BYTES = 16 * 1024 * 1024;
+
+/**
  * ADR-920 §14.12 Β4 — memory for the bytes of mosaics already composed (1 MiB per 512² tile). The map cancels and asks
  * again as the camera moves; a mosaic that finished after its request was cancelled is answered from here next time.
  * ⚠️ OUR value: how often a tile is asked twice has not been measured.

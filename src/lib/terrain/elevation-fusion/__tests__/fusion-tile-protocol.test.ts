@@ -12,13 +12,20 @@
 import { TimeoutError } from '@/lib/async-utils';
 import type { ArchiveTileAddress } from '@/lib/geo/osm/osm-archive-tile';
 import { elevationFusionTileTemplate } from '@/lib/maps/basemap-catalog';
+import { decodeTerrarium, writeTerrarium } from '@/lib/maps/elevation-terrarium';
 import { buildListingTerrainSnapshot } from '@/lib/terrain/publication/listing-terrain-snapshot';
 import type { ListingTerrainSnapshot } from '@/lib/terrain/publication/listing-terrain-types';
 import type { TopoPoint } from '@/lib/terrain/terrain-types';
 import type { WorkerRpcCancellableResult } from '@/lib/workers/worker-rpc-protocol';
 
 import { coarseFieldOf, coarseNeighbourhoodOf, coarsePrimaryFor } from '../coarse-elevation-field';
-import { createFusionCoarseReader, type CoarseArchiveRef, type CoarseTileHeights, type CoarseTileLoad } from '../fusion-coarse-reader';
+import {
+  createCoarseArchiveReaders,
+  createFusionCoarseReader,
+  type CoarseArchiveRef,
+  type CoarseTileHeights,
+  type CoarseTileLoad,
+} from '../fusion-coarse-reader';
 import { createFusionTileHost, type FusionTileHandler, type FusionTileReply, type FusionTileRequest } from '../fusion-tile-host';
 import { createElevationFusionProtocol, type ElevationFusionProtocol, type ElevationFusionTileEvent } from '../fusion-tile-protocol';
 import { fusionPointOf } from '../terrain-fused-elevation';
@@ -60,6 +67,31 @@ function coarseHeights({ z, x, y }: ArchiveTileAddress): Float32Array {
   return Float32Array.from({ length: PX * PX }, (_, i) => 300 + 0.25 * (x * PX + (i % PX)) - 0.125 * (y * PX + Math.floor(i / PX)));
 }
 
+/**
+ * Το πλακίδιο όπως το «αποθηκεύει» το αρχείο του test: τα bytes Terrarium των υψών του (στην παραγωγή: κωδικοποιημένη
+ * εικόνα). Τα ύψη του τύπου είναι πολλαπλάσια του 1/8 m, άρα η αποκωδικοποίησή τους είναι τα ίδια τα ύψη.
+ */
+function storedBytesOf(heights: Float32Array): ArrayBuffer {
+  const rgba = new Uint8ClampedArray(heights.length * 4);
+  heights.forEach((heightM, i) => writeTerrarium(rgba, i * 4, heightM));
+  return rgba.buffer;
+}
+
+/** Η απάντηση ως ψηφιδωτό (η «εικόνα» του test είναι τα bytes του)· πλακίδιο του αρχείου εδώ είναι σφάλμα του test. */
+function mosaicOf(image: Uint8ClampedArray | ArrayBuffer): Uint8ClampedArray {
+  if (!ArrayBuffer.isView(image)) throw new Error('expected a mosaic, got the archive tile');
+  return image;
+}
+
+/**
+ * Η απάντηση ως τα bytes του αρχείου. `ArrayBuffer.isView`, όχι `instanceof`: το `slice` του χειριστή γεννά buffer στο
+ * βασίλειο της Node, ενώ το `ArrayBuffer` του test είναι του jsdom — το `instanceof` θα έλεγε «όχι» για σωστή απάντηση.
+ */
+function archiveBytesOf(image: Uint8ClampedArray | ArrayBuffer): ArrayBuffer {
+  if (ArrayBuffer.isView(image)) throw new Error('expected the archive tile, got a mosaic');
+  return image;
+}
+
 interface RigState {
   /** Κάθε αίτημα που έφτασε στον χειριστή, με τη σειρά. */
   readonly requests: FusionTileRequest[];
@@ -77,13 +109,20 @@ interface Rig extends RigState {
 
 function createRig(heightsOf: (address: ArchiveTileAddress) => CoarseTileHeights = coarseHeights): Rig {
   const rig: RigState = { requests: [], loads: [], events: [], failures: 0 };
-  const load: CoarseTileLoad = async (_archive, address) => {
+  const fetch: CoarseTileLoad<ArrayBuffer> = async (_archive, address) => {
     rig.loads.push(`${address.z}/${address.x}/${address.y}`);
     if (rig.failures > 0) { rig.failures--; throw new Error('network down'); }
-    return heightsOf(address);
+    const heights = heightsOf(address);
+    return heights === null ? null : storedBytesOf(heights);
   };
   const host = createFusionTileHost<Uint8ClampedArray>({
-    reader: createFusionCoarseReader({ load, maxBytes: 64 * PX * PX * 4, timeoutMs: 1_000 }),
+    coarse: createCoarseArchiveReaders({
+      fetch,
+      decode: async (encoded) => decodeTerrarium(new Uint8ClampedArray(encoded)),
+      encodedMaxBytes: 64 * PX * PX * 4,
+      heightsMaxBytes: 64 * PX * PX * 4,
+      timeoutMs: 1_000,
+    }),
     encode: async (rgba) => rgba.slice(),
     tileCacheBytes: 64 * PX * PX * 4,
     thread: 'main',
@@ -126,7 +165,7 @@ describe('το πλακίδιο του πρωτοκόλλου', () => {
     const { protocol } = createRig();
     const handle = protocol.retain(SNAPSHOT, WIDTH_M);
     const tile = tileAt(z);
-    const image = await protocol.loadTile(urlOf(handle.tileTemplate, tile), idle);
+    const image = mosaicOf(await protocol.loadTile(urlOf(handle.tileTemplate, tile), idle));
     expect(image).toHaveLength(PX * PX * 4);
     expect(Array.from(image)).toEqual(Array.from(definitionOf(tile, SNAPSHOT)));
   });
@@ -135,7 +174,7 @@ describe('το πλακίδιο του πρωτοκόλλου', () => {
     const rig = createRig(() => null);
     const handle = rig.protocol.retain(SNAPSHOT, 0);
     const far: ArchiveTileAddress = { z: 6, x: 1, y: 1 };
-    const image = await rig.protocol.loadTile(urlOf(handle.tileTemplate, far), idle);
+    const image = mosaicOf(await rig.protocol.loadTile(urlOf(handle.tileTemplate, far), idle));
     expect(image).toHaveLength(PX * PX * 4);
     expect(rig.events[0].answer?.pixels).toEqual({ measured: 0, interpolated: 0, indicative: 0, none: PX * PX });
   });
@@ -144,9 +183,9 @@ describe('το πλακίδιο του πρωτοκόλλου', () => {
     const rig = createRig();
     const handle = rig.protocol.retain(SNAPSHOT, WIDTH_M);
     const url = urlOf(handle.tileTemplate, tileAt(18));
-    const first = await rig.protocol.loadTile(url, idle);
+    const first = mosaicOf(await rig.protocol.loadTile(url, idle));
     const loadsAfterFirst = rig.loads.length;
-    const second = await rig.protocol.loadTile(url, idle);
+    const second = mosaicOf(await rig.protocol.loadTile(url, idle));
     expect(Array.from(second)).toEqual(Array.from(first));
     expect(rig.loads).toHaveLength(loadsAfterFirst);
     expect(rig.events.map((event) => event.answer?.fromMemory)).toEqual([false, true]);
@@ -155,9 +194,72 @@ describe('το πλακίδιο του πρωτοκόλλου', () => {
   it('στο βάθος του αρχείου διαβάζεται ΕΝΑ χοντρό πλακίδιο, όχι εννέα', async () => {
     const rig = createRig();
     const handle = rig.protocol.retain(SNAPSHOT, WIDTH_M);
-    await rig.protocol.loadTile(urlOf(handle.tileTemplate, tileAt(12)), idle);
+    mosaicOf(await rig.protocol.loadTile(urlOf(handle.tileTemplate, tileAt(12)), idle));
     expect(rig.loads).toHaveLength(1);
     expect(rig.events[0].answer?.coarse).toEqual({ memory: 0, network: 1, shared: 0 });
+  });
+});
+
+describe('Σ1 — πλακίδιο που είναι το ίδιο το πλακίδιο του αρχείου', () => {
+  /** Πλακίδιο στο βάθος του αρχείου (ή πιο ρηχά) που η αποτύπωση δεν αγγίζει. */
+  const farAt = (z: number): ArchiveTileAddress => ({ ...tileAt(z), x: tileAt(z).x + 3 });
+
+  it.each([8, 10, 12])('z%i: ο χάρτης παίρνει τα bytes του αρχείου, και αυτά ΕΙΝΑΙ τα ύψη του ψηφιδωτή', async (z) => {
+    const rig = createRig();
+    const handle = rig.protocol.retain(SNAPSHOT, WIDTH_M);
+    const tile = farAt(z);
+    const image = archiveBytesOf(await rig.protocol.loadTile(urlOf(handle.tileTemplate, tile), idle));
+    expect(Array.from(new Uint8ClampedArray(image))).toEqual(Array.from(new Uint8ClampedArray(storedBytesOf(coarseHeights(tile)))));
+    // Η εγγύηση του Σ1: η αποκωδικοποίηση των bytes = τα ύψη που θα έγραφε ο ψηφιδωτής για το ίδιο πλακίδιο.
+    expect(Array.from(decodeTerrarium(new Uint8ClampedArray(image)))).toEqual(Array.from(decodeTerrarium(definitionOf(tile, SNAPSHOT))));
+    expect(rig.loads).toEqual([`${tile.z}/${tile.x}/${tile.y}`]);
+    expect(rig.events[0].answer).toMatchObject({
+      archiveTile: true,
+      fromMemory: false,
+      pixels: { measured: 0, interpolated: 0, indicative: PX * PX, none: 0 },
+      coarse: { memory: 0, network: 1, shared: 0 },
+      timing: { composeMs: 0, encodeMs: 0 },
+    });
+  });
+
+  it('πλακίδιο που αγγίζει, ή πιο βαθύ από το αρχείο: ψηφιδωτό, όχι τα bytes του αρχείου', async () => {
+    const rig = createRig();
+    const handle = rig.protocol.retain(SNAPSHOT, WIDTH_M);
+    for (const tile of [tileAt(12), farAt(13)]) {
+      const image = await rig.protocol.loadTile(urlOf(handle.tileTemplate, tile), idle);
+      expect(Array.from(mosaicOf(image))).toEqual(Array.from(definitionOf(tile, SNAPSHOT)));
+    }
+    expect(rig.events.map((event) => event.answer?.archiveTile)).toEqual([false, false]);
+  });
+
+  it('η απάντηση είναι ΑΝΤΙΓΡΑΦΟ: όποιος την πάρει δεν αλλάζει ό,τι κρατά ο αναγνώστης', async () => {
+    const rig = createRig();
+    const handle = rig.protocol.retain(SNAPSHOT, WIDTH_M);
+    const url = urlOf(handle.tileTemplate, farAt(12));
+    const first = archiveBytesOf(await rig.protocol.loadTile(url, idle));
+    new Uint8Array(first).fill(0);
+    const second = archiveBytesOf(await rig.protocol.loadTile(url, idle));
+    expect(Array.from(new Uint8ClampedArray(second))).toEqual(Array.from(new Uint8ClampedArray(storedBytesOf(coarseHeights(farAt(12))))));
+    expect(rig.loads).toHaveLength(1);
+    expect(rig.events[1].answer?.coarse).toEqual({ memory: 1, network: 0, shared: 0 });
+  });
+
+  it('το ίδιο πλακίδιο ως bytes και μετά ως ύψη (βαθύτερο ψηφιδωτό από κάτω του): ΜΙΑ λήψη από το αρχείο', async () => {
+    const rig = createRig();
+    const handle = rig.protocol.retain(SNAPSHOT, WIDTH_M);
+    const parent = farAt(12);
+    await rig.protocol.loadTile(urlOf(handle.tileTemplate, parent), idle);
+    const child = { z: 13, x: 2 * parent.x, y: 2 * parent.y };
+    const image = await rig.protocol.loadTile(urlOf(handle.tileTemplate, child), idle);
+    expect(Array.from(mosaicOf(image))).toEqual(Array.from(definitionOf(child, SNAPSHOT)));
+    expect(rig.loads.filter((load) => load === `${parent.z}/${parent.x}/${parent.y}`)).toHaveLength(1);
+  });
+
+  it('χωρίς γεωαναφορά (τίποτα να συντηχθεί): κάθε πλακίδιο ως το βάθος του αρχείου είναι του αρχείου', async () => {
+    const rig = createRig();
+    const handle = rig.protocol.retain({ ...SNAPSHOT, georeference: null }, WIDTH_M);
+    const image = await rig.protocol.loadTile(urlOf(handle.tileTemplate, tileAt(12)), idle);
+    expect(archiveBytesOf(image).byteLength).toBe(PX * PX * 4);
   });
 });
 
@@ -167,7 +269,7 @@ describe('η επιφάνεια και το κλειδί της', () => {
     const handle = rig.protocol.retain(SNAPSHOT, WIDTH_M);
     const tiles = [tileAt(16), tileAt(17), tileAt(18), tileAt(19)];
     const images = await Promise.all(tiles.map((tile) => rig.protocol.loadTile(urlOf(handle.tileTemplate, tile), idle)));
-    expect(images.every((image) => image.length === PX * PX * 4)).toBe(true);
+    expect(images.every((image) => mosaicOf(image).length === PX * PX * 4)).toBe(true);
     expect(rig.requests.filter((request) => request.kind === 'surface')).toHaveLength(1);
   });
 
@@ -186,10 +288,10 @@ describe('η επιφάνεια και το κλειδί της', () => {
     const old = rig.protocol.retain(SNAPSHOT, WIDTH_M);
     const next = rig.protocol.retain(flat, WIDTH_M);
     const tile = tileAt(18);
-    const [withSurvey, withoutSurvey] = await Promise.all([
+    const [withSurvey, withoutSurvey] = (await Promise.all([
       rig.protocol.loadTile(urlOf(old.tileTemplate, tile), idle),
       rig.protocol.loadTile(urlOf(next.tileTemplate, tile), idle),
-    ]);
+    ])).map(mosaicOf);
     expect(Array.from(withSurvey)).toEqual(Array.from(definitionOf(tile, SNAPSHOT)));
     expect(Array.from(withoutSurvey)).toEqual(Array.from(definitionOf(tile, null)));
     expect(Array.from(withSurvey)).not.toEqual(Array.from(withoutSurvey));
@@ -224,7 +326,7 @@ describe('ακύρωση και αποτυχία', () => {
     const handle = rig.protocol.retain(SNAPSHOT, WIDTH_M);
     const tile = tileAt(12);
     rig.failures = 1;
-    const image = await rig.protocol.loadTile(urlOf(handle.tileTemplate, tile), idle);
+    const image = mosaicOf(await rig.protocol.loadTile(urlOf(handle.tileTemplate, tile), idle));
     expect(Array.from(image)).toEqual(Array.from(definitionOf(tile, SNAPSHOT)));
     expect(rig.loads).toHaveLength(2);
   });
@@ -236,7 +338,7 @@ describe('ακύρωση και αποτυχία', () => {
     rig.failures = 2;
     await expect(rig.protocol.loadTile(url, idle)).rejects.toThrow('network down');
     expect(rig.events.map((event) => event.outcome)).toEqual(['failed']);
-    await expect(rig.protocol.loadTile(url, idle)).resolves.toHaveLength(PX * PX * 4);
+    expect(mosaicOf(await rig.protocol.loadTile(url, idle))).toHaveLength(PX * PX * 4);
   });
 
   it('διεύθυνση που δεν είναι πλακίδιο ⇒ σφάλμα με όνομα', async () => {
@@ -264,14 +366,15 @@ describe('ο αναγνώστης του χοντρού', () => {
   /** Φόρτωση που τελειώνει όταν το πει το test, και γράφει αν ακυρώθηκε. */
   function controlledLoad() {
     const state = { calls: 0, aborted: false, release: (_heights: CoarseTileHeights): void => undefined };
-    const load: CoarseTileLoad = (_archive, _address, signal) => {
+    const load: CoarseTileLoad<Float32Array> = (_archive, _address, signal) => {
       state.calls++;
       return new Promise((resolve, reject) => {
         state.release = resolve;
         signal.addEventListener('abort', () => { state.aborted = true; reject(new Error('aborted')); }, { once: true });
       });
     };
-    return { state, reader: createFusionCoarseReader({ load, maxBytes: 16 * PX * PX * 4, timeoutMs: 40 }) };
+    const weigh = (heights: Float32Array): number => heights.byteLength;
+    return { state, reader: createFusionCoarseReader({ load, maxBytes: 16 * PX * PX * 4, timeoutMs: 40, weigh }) };
   }
 
   it('δύο που ζητούν το ίδιο πλακίδιο μοιράζονται ΜΙΑ φόρτωση', async () => {
@@ -307,7 +410,7 @@ describe('ο αναγνώστης του χοντρού', () => {
     const again = reader.read(ARCHIVE, address, idle);
     expect(state.calls).toBe(2);
     state.release(null);
-    await expect(again).resolves.toMatchObject({ heights: null, origin: 'network' });
+    await expect(again).resolves.toMatchObject({ value: null, origin: 'network' });
   });
 
   it('η προθεσμία περνά ⇒ TimeoutError, και η επόμενη ερώτηση ξαναδιαβάζει το αρχείο', async () => {
@@ -320,7 +423,13 @@ describe('ο αναγνώστης του χοντρού', () => {
   });
 
   it('πλακίδιο λάθος μεγέθους ⇒ σφάλμα, όχι σιωπηλή ανάγνωση', async () => {
-    const reader = createFusionCoarseReader({ load: async () => new Float32Array(9), maxBytes: 1024, timeoutMs: 1_000 });
-    await expect(reader.read(ARCHIVE, address, idle)).rejects.toThrow('expected 8²');
+    const { heights } = createCoarseArchiveReaders({
+      fetch: async () => new ArrayBuffer(4),
+      decode: async () => new Float32Array(9),
+      encodedMaxBytes: 1024,
+      heightsMaxBytes: 1024,
+      timeoutMs: 1_000,
+    });
+    await expect(heights.read(ARCHIVE, address, idle)).rejects.toThrow('expected 8²');
   });
 });

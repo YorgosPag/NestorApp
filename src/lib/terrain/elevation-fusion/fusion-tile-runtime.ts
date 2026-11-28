@@ -1,6 +1,7 @@
 /**
  * ADR-920 §14.12 Β4 — **the fusion handler wired to a browser thread**: the archive is read with `pmtiles`, a coarse
- * tile is decoded through a canvas, and the mosaic leaves as an `ImageBitmap`. The worker and the main-thread safety
+ * tile is decoded through a canvas, and the mosaic leaves as an `ImageBitmap` (a tile that is the archive's own leaves
+ * as the archive's bytes — Σ1). The worker and the main-thread safety
  * net both call {@link createBrowserFusionTileHost} — one handler, two threads.
  *
  * 🔑 **Pixels are data here, not colour**: every `createImageBitmap` is asked for no colour-space conversion and no
@@ -22,12 +23,13 @@ import { PMTiles } from 'pmtiles';
 import { decodeTerrarium } from '@/lib/maps/elevation-terrarium';
 import { canvasReadsPixelsFaithfully, decodeImagePixels, RAW_IMAGE_BITMAP_OPTIONS } from '@/lib/media/image-pixels';
 import {
+  LISTING_TERRAIN_FUSION_ARCHIVE_BYTES_CACHE_BYTES,
   LISTING_TERRAIN_FUSION_COARSE_CACHE_BYTES,
   LISTING_TERRAIN_FUSION_COARSE_TIMEOUT_MS,
   LISTING_TERRAIN_FUSION_TILE_CACHE_BYTES,
 } from '@/lib/terrain/publication/listing-terrain-config';
 
-import { createFusionCoarseReader, type CoarseTileLoad } from './fusion-coarse-reader';
+import { createCoarseArchiveReaders, type CoarseTileLoad } from './fusion-coarse-reader';
 import { createFusionTileHost, type FusionThread, type FusionTileHandler, type FusionTileReply } from './fusion-tile-host';
 
 /** The error of a thread whose canvas does not return the pixels that were written. */
@@ -38,7 +40,8 @@ export function fusionRuntimeSupported(): boolean {
   return typeof createImageBitmap === 'function' && typeof ImageData !== 'undefined' && canvasReadsPixelsFaithfully();
 }
 
-function createArchiveLoad(): CoarseTileLoad {
+/** The bytes of one tile, as the archive stores them. */
+function createArchiveFetch(): CoarseTileLoad<ArrayBuffer> {
   const archives = new Map<string, PMTiles>();
   const archiveOf = (url: string): PMTiles => {
     const known = archives.get(url);
@@ -48,12 +51,16 @@ function createArchiveLoad(): CoarseTileLoad {
     return opened;
   };
   return async (archive, address, signal) => {
-    if (!canvasReadsPixelsFaithfully()) throw new Error(FUSION_CANVAS_UNFAITHFUL);
     const response = await archiveOf(archive.url).getZxy(address.z, address.x, address.y, signal);
-    if (response === undefined) return null;
-    const pixels = await decodeImagePixels(new Blob([response.data]), RAW_IMAGE_BITMAP_OPTIONS);
-    return decodeTerrarium(pixels.rgba);
+    return response === undefined ? null : response.data;
   };
+}
+
+/** Encoded tile → heights, through a canvas that was checked to return the pixels it was given. */
+async function decodeArchiveTile(encoded: ArrayBuffer): Promise<Float32Array> {
+  if (!canvasReadsPixelsFaithfully()) throw new Error(FUSION_CANVAS_UNFAITHFUL);
+  const pixels = await decodeImagePixels(new Blob([encoded]), RAW_IMAGE_BITMAP_OPTIONS);
+  return decodeTerrarium(pixels.rgba);
 }
 
 function encodeBitmap(rgba: Uint8ClampedArray<ArrayBuffer>, tileSizePx: number): Promise<ImageBitmap> {
@@ -66,9 +73,11 @@ export type BrowserFusionTileHandler = FusionTileHandler<ImageBitmap>;
 /** The handler of this thread. */
 export function createBrowserFusionTileHost(thread: FusionThread): BrowserFusionTileHandler {
   return createFusionTileHost<ImageBitmap>({
-    reader: createFusionCoarseReader({
-      load: createArchiveLoad(),
-      maxBytes: LISTING_TERRAIN_FUSION_COARSE_CACHE_BYTES,
+    coarse: createCoarseArchiveReaders({
+      fetch: createArchiveFetch(),
+      decode: decodeArchiveTile,
+      encodedMaxBytes: LISTING_TERRAIN_FUSION_ARCHIVE_BYTES_CACHE_BYTES,
+      heightsMaxBytes: LISTING_TERRAIN_FUSION_COARSE_CACHE_BYTES,
       timeoutMs: LISTING_TERRAIN_FUSION_COARSE_TIMEOUT_MS,
     }),
     encode: encodeBitmap,
