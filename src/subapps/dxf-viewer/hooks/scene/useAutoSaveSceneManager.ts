@@ -130,6 +130,9 @@ export function useAutoSaveSceneManager(
   // ADR-913 — levelId → fileId εισαγωγής που περιμένει το link της. Όσο εκκρεμεί, ο loader
   // δεν ανοίγει στόχο γέννησης πάνω από τον στόχο της εισαγωγής.
   const pendingLevelFileTargetRef = useRef<Map<string, string>>(new Map());
+  // 🛡️ ADR-714 §2.9 — levelId → το έγγραφο από το οποίο ήρθε η σκηνή του (CAS «πηγή σκηνής»).
+  // Δύο γραφείς: ο loader (αρχείο που φόρτωσε / στόχος γέννησης) και η εισαγωγή (νέο έγγραφο).
+  const levelSceneSourceRef = useRef<Map<string, string>>(new Map());
 
   /** Stable setter — updates ref (sync) and state (triggers re-render for consumers). */
   const setCurrentFileName = useCallback((fileName: string | null) => {
@@ -172,6 +175,11 @@ export function useAutoSaveSceneManager(
   /** ADR-913 — το επίπεδο απέκτησε `sceneFileId`: η εκκρεμότητα της εισαγωγής έκλεισε. */
   const clearPendingLevelFileTarget = useCallback((levelId: string) => {
     pendingLevelFileTargetRef.current.delete(levelId);
+  }, []);
+
+  /** 🛡️ ADR-714 §2.9 — από ποιο έγγραφο ήρθε η σκηνή ενός επιπέδου (βλ. `isSceneSourceMismatch`). */
+  const declareLevelSceneSource = useCallback((levelId: string, fileId: string) => {
+    if (levelId && fileId) levelSceneSourceRef.current.set(levelId, fileId);
   }, []);
 
   /** 🛡️ ADR-714 — ο loader δηλώνει σε ποιον όροφο ανήκει κάθε επίπεδο. */
@@ -254,6 +262,7 @@ export function useAutoSaveSceneManager(
     levelFloorScopeRef.current.clear();
     persistedDxfBaselineRef.current.clear();
     explicitEmptyingLevelsRef.current.clear();
+    levelSceneSourceRef.current.clear();
     setSaveStatus('idle');
     requestAnimationFrame(() => {
       isLoadingFromFirestoreRef.current = false;
@@ -357,6 +366,7 @@ export function useAutoSaveSceneManager(
         scene,
         birth: !!birthContext,
         explicitEmptying,
+        sceneSourceFileId: levelSceneSourceRef.current.get(levelId) ?? null,
       });
 
       // Clear existing timeout
@@ -467,6 +477,7 @@ export function useAutoSaveSceneManager(
     markFileTargetUnborn,
     getPendingLevelFileTarget,
     clearPendingLevelFileTarget,
+    declareLevelSceneSource,
     resetSceneSession,
   }), [
     sceneManager, setLevelSceneWithAutoSave, currentFileName,
@@ -475,6 +486,6 @@ export function useAutoSaveSceneManager(
     setFileRecordId, setLevelFloorScope, setPersistedDxfBaseline, setOnSaveBlocked,
     setCurrentFileName, setSaveContext, setOnSceneSaved, setIsLoadingFromFirestore,
     markFileTargetOrphaned, isFileTargetOrphaned, markFileTargetUnborn,
-    getPendingLevelFileTarget, clearPendingLevelFileTarget, resetSceneSession,
+    getPendingLevelFileTarget, clearPendingLevelFileTarget, declareLevelSceneSource, resetSceneSession,
   ]);
 }

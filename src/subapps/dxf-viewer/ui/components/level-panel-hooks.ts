@@ -26,6 +26,8 @@ import type { WizardCompleteMeta } from '@/features/floorplan-import';
 import i18next from 'i18next';
 import { provisionLevelForBinding } from '../../systems/levels/level-provision';
 import { wizardMetaToBinding } from './open-create/wizard-meta-binding';
+import { useLevels } from '../../systems/levels';
+import { entityTypeToFloorplanType } from './level-panel-helpers';
 
 /** Όνομα κάτοψης ακινήτου όταν ο οδηγός δεν έδωσε ετικέτα — κλειδί, όχι κείμενο (N.11). */
 const PROPERTY_PLAN_FALLBACK_KEY = 'dxf-viewer-panels:panels.openCreate.fallbackLabel';
@@ -185,6 +187,29 @@ export function useFloorplanImportComplete(deps: FloorplanImportCompleteDeps) {
       triggerAllFloorsBackfill,
     ],
   );
+}
+
+/**
+ * 🛡️ ADR-714 §2.9 — **Η ΜΙΑ πόρτα εισαγωγής του viewer**, δεμένη στο σύστημα επιπέδων.
+ *
+ * Το `useFloorplanImportComplete` ήταν ήδη το σωστό SSoT (ADR-420: λύσε το επίπεδο του ορόφου,
+ * μετάβαση, εισαγωγή εκεί) — αλλά το καλούσε **μόνο** το `LevelPanel`. Ο οδηγός του ribbon και το
+ * «Enhanced Import» (`DxfViewerDialogs`) το παρέκαμπταν και έστελναν το αρχείο στο **ανοιχτό**
+ * επίπεδο: έτσι υπεργράφτηκε το σχέδιο του «1ος Όροφος» (περιστατικό 2026-11-29). Εδώ ζει η
+ * καλωδίωση μία φορά· όποιος θέλει να εισαγάγει στον καμβά ζητά αυτό το hook, όχι το ωμό import.
+ */
+export function useViewerImportComplete(onSceneImported: OnSceneImported | undefined) {
+  const { levels, addLevel, currentLevelId, setCurrentLevel, updateLevelContext } = useLevels();
+  const triggerAllFloorsBackfill = useAllFloorsBackfill({ levels, addLevel });
+  return useFloorplanImportComplete({
+    resolver: { levels, addLevel },
+    currentLevelId,
+    setCurrentLevel,
+    updateLevelContext,
+    entityTypeToFloorplanType,
+    triggerAllFloorsBackfill,
+    onSceneImported,
+  });
 }
 
 export interface LevelDeletionDeps {

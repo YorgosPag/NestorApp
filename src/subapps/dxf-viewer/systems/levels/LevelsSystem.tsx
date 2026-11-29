@@ -350,6 +350,8 @@ function useLevelsSystemState({
       setCurrentFileName: sceneManager.setCurrentFileName,
       setAutoSaveEnabled: sceneManager.setAutoSaveEnabled,
       setFileRecordId: sceneManager.setFileRecordId,
+      markFileTargetUnborn: sceneManager.markFileTargetUnborn,
+      declareLevelSceneSource: sceneManager.declareLevelSceneSource,
       fileRecordId: sceneManager.fileRecordId,
       setSaveContext: sceneManager.setSaveContext,
       saveContext: sceneManager.saveContext,

@@ -101,20 +101,32 @@ export function levelDrawingFileId(levelId: string): string {
 }
 
 /**
+ * ADR-714 §2.9 — ρητή ταυτότητα εγγράφου αντί της ντετερμινιστικής του επιπέδου. Τη δίνει η
+ * εισαγωγή που δεν φέρει δικό της FileRecord: κάθε εισαγωγή είναι **νέα έκδοση**, άρα νέο έγγραφο.
+ */
+export interface LevelDrawingBirthIdentity {
+  readonly fileId: string;
+  readonly fileName: string;
+}
+
+/**
  * Ο στόχος γέννησης ενός επιπέδου χωρίς αρχείο, ή `null` όταν δεν ορίζεται κάτοχος
  * (χωρίς `companyId`, ή επίπεδο ακινήτου που δεν ξέρει το ακίνητό του — βλ. {@link resolveDrawingBinding}).
  *
  * Ίδια είσοδος ⇒ ίδια έξοδος: δεν διαβάζει «τρέχον» τίποτα (ADR-714).
+ *
+ * @param identity Απόν ⇒ το ντετερμινιστικό αρχείο του επιπέδου (ADR-913, όπως πάντα).
  */
 export function resolveLevelDrawingBirthTarget(
   level: DrawingBearingLevel,
   companyId: string | null | undefined,
+  identity?: LevelDrawingBirthIdentity,
 ): LevelDrawingBirthTarget | null {
   if (!companyId) return null;
   const binding = resolveDrawingBinding(level, companyId);
   if (!binding) return null;
 
-  const fileId = levelDrawingFileId(level.id);
+  const fileId = identity?.fileId ?? levelDrawingFileId(level.id);
   const filesCategory = binding.entityType ? FILE_CATEGORIES.FLOORPLANS : FILE_CATEGORIES.DRAWINGS;
   const { path } = buildStoragePath({
     companyId,
@@ -128,7 +140,7 @@ export function resolveLevelDrawingBirthTarget(
 
   return {
     fileId,
-    fileName: birthFileName(level),
+    fileName: identity?.fileName ?? birthFileName(level),
     saveContext: {
       companyId,
       ...(level.projectId ? { projectId: level.projectId } : {}),

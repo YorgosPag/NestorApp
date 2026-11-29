@@ -82,6 +82,12 @@ export interface SceneSaveTicket {
    * περνά τους φρουρούς άδειας σκηνής / `isDxfWipe`. Απόν/`false` ⇒ οι φρουροί αυτούσιοι.
    */
   readonly explicitEmptying?: boolean;
+  /**
+   * ADR-714 §2.9 — **από ποιο έγγραφο ήρθε η σκηνή** αυτού του επιπέδου: το αρχείο που φόρτωσε ο
+   * loader ή το έγγραφο της τελευταίας εισαγωγής. `null`/απόν = άγνωστο ⇒ καμία κρίση (όπως πριν).
+   * Βλ. {@link isSceneSourceMismatch}.
+   */
+  readonly sceneSourceFileId?: string | null;
 }
 
 /** Πεδία του ticket χωρίς τη σκηνή — βολικό για logging χωρίς το ~950KB blob. */
@@ -128,6 +134,27 @@ export function ownedSaveContext(
   if (context.fileRecordId === fileId) return context;
   const fileName = context.canonicalScenePath?.split('/').pop() ?? '';
   return fileName.startsWith(`${fileId}.`) ? context : null;
+}
+
+/**
+ * 🛡️ ADR-714 §2.9 — CAS «πηγή σκηνής»: true όταν η εγγραφή θα έγραφε τη σκηνή σε **άλλο έγγραφο**
+ * από εκείνο από το οποίο προήλθε.
+ *
+ * ## Γιατί
+ *
+ * Ο φρουρός cross-floor ρωτά «ανήκει ο προορισμός στον όροφό μου;» — και στο περιστατικό
+ * 2026-11-29 ανήκε: η εισαγωγή άλλου DXF γράφτηκε στο αρχείο του **ίδιου** ορόφου, πάνω στο
+ * σχέδιο που ήδη είχε (57 → 7 οντότητες). Ο σωστός έλεγχος είναι «λάθος **έγγραφο**», όχι
+ * «λάθος όροφος»: Figma — κάθε operation φέρει το `fileKey` του εγγράφου που άνοιξες· ADR-769 —
+ * CAS πάνω στην τιμή που διάβασες. Εδώ: γράφεις **μόνο** στο έγγραφο από το οποίο ήρθε η σκηνή.
+ *
+ * Fail-safe κατεύθυνση: με άγνωστη πηγή ή άγνωστο προορισμό επιστρέφει `false` — δεν μπλοκάρει
+ * ποτέ γνήσιο πρώτο save· μπλοκάρει μόνο όταν **και οι δύο** είναι γνωστές και διαφέρουν.
+ */
+export function isSceneSourceMismatch(
+  ticket: Pick<SceneSaveTicket, 'fileId' | 'sceneSourceFileId'>,
+): boolean {
+  return !!ticket.fileId && !!ticket.sceneSourceFileId && ticket.fileId !== ticket.sceneSourceFileId;
 }
 
 /** Η ταυτότητα του ticket χωρίς τη σκηνή (για logger/telemetry). */

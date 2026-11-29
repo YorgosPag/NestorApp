@@ -94,6 +94,11 @@ export interface AutoSaveSceneManagerState extends SceneManagerState {
   /** ADR-913 — κλείνει την εκκρεμότητα εισαγωγής ενός επιπέδου (απέκτησε `sceneFileId`). */
   clearPendingLevelFileTarget: (levelId: string) => void;
   /**
+   * 🛡️ ADR-714 §2.9 — δηλώνει από ποιο έγγραφο ήρθε η σκηνή ενός επιπέδου (CAS «πηγή σκηνής»).
+   * Γραφείς: ο loader (φόρτωση / στόχος γέννησης) και η εισαγωγή (νέο έγγραφο). Τίποτε άλλο.
+   */
+  declareLevelSceneSource: (levelId: string, fileId: string) => void;
+  /**
    * 🏢 ADR-354 Phase B Part 1: full session reset for super admin company switch.
    * Cancels pending debounced auto-save, clears scenes + saveContext + fileRecordId +
    * currentFileName + per-file caches, and engages the loading guard so any subsequent

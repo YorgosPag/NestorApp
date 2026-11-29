@@ -20,9 +20,13 @@ import { useNotifications } from '../../../../providers/NotificationProvider';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 // ✅ ENTERPRISE: Centralized copy-to-clipboard hook
 import { useCopyToClipboard } from '@/hooks/useCopyToClipboard';
-// ADR-862 Φ0 Β10 — η αντικατάσταση επιπέδου περνά από τον ΕΝΑ γραφέα, με ονομασμένη έκβαση
-import { FileRecordService } from '@/services/file-record.service';
-import { useSupersessionNotice } from '@/hooks/files/useSupersessionNotice';
+// 🛡️ ADR-714 §2.9 — εισαγωγή = ΝΕΟ έγγραφο (ποτέ το αρχείο του επιπέδου)· η αρχειοθέτηση της
+// προηγούμενης έκδοσης ζει πλέον στη σύνδεση (`level-scene-link.ts`), μετά από επιτυχές link.
+import { openImportDocumentTarget, type ImportDocumentPort } from '../../systems/levels/level-file-less-target';
+import type { DrawingBearingLevel } from '../../systems/levels/level-drawing-birth';
+import type { Level } from '../../systems/levels/config';
+import { generateFileId } from '@/services/enterprise-id-convenience';
+import { useAuth } from '@/auth/hooks/useAuth';
 // 🏢 ADR-118: Centralized Zero Point Pattern
 import { EMPTY_BOUNDS } from '../../config/geometry-constants';
 // 🏢 ADR-358 Phase 9D-3: id-first reader SSoT + DXF default-layer constant
@@ -38,7 +42,7 @@ export function useSceneState() {
   // ✅ ENTERPRISE: 2 separate copy instances for error notification actions
   const { copy: copyErrorMessage } = useCopyToClipboard();
   const { copy: copyImportError } = useCopyToClipboard();
-  const noticeSupersession = useSupersessionNotice();
+  const { user } = useAuth();
   // Levels and scene management
   const levelsSystem = useLevels();
   const { currentLevelId, getLevelScene, setLevelScene, addLevel, levels, setCurrentLevel } = levelsSystem;
@@ -98,6 +102,53 @@ export function useSceneState() {
     }
   }, [currentLevelId, setLevelScene]);
 
+  /**
+   * 🛡️ ADR-714 §2.9 — η ταυτότητα εγγράφου μιας εισαγωγής, ανοιχτή ως στόχος του auto-save.
+   *
+   * - Φέρει FileRecord (οδηγός · «Enhanced Import») ⇒ αυτό, δηλωμένο για το επίπεδο-στόχο (ADR-913).
+   * - Δεν φέρει ⇒ **νέο** έγγραφο (enterprise id, N.6) μέσω του στόχου γέννησης· ποτέ το αρχείο
+   *   του επιπέδου. `null` όταν δεν ορίζεται κάτοχος — ο καλών αρνείται (fail-closed).
+   */
+  const openImportDocument = useCallback((
+    file: File,
+    targetLevelId: string,
+    targetLevel: Level | undefined,
+    saveContext: DxfSaveContext | undefined,
+    fileRecordId: string | undefined,
+  ): string | null => {
+    const existingFileId = fileRecordId ?? saveContext?.fileRecordId;
+    if (existingFileId) {
+      // CAS «πηγή σκηνής»: από εδώ η σκηνή του επιπέδου προέρχεται από ΑΥΤΟ το έγγραφο.
+      levelsSystem.declareLevelSceneSource?.(targetLevelId, existingFileId);
+      levelsSystem.setCurrentFileName?.(file.name);
+      // ADR-913 — δηλώνεται ΚΑΙ το επίπεδο-στόχος: όσο το link εκκρεμεί, ο loader δεν
+      // ανοίγει άλλον στόχο πάνω από τον στόχο αυτής της εισαγωγής.
+      levelsSystem.setFileRecordId?.(existingFileId, targetLevelId);
+      // 🏢 ADR-240: Inject save context from Wizard (entityType/floorId/purpose)
+      levelsSystem.setSaveContext?.(saveContext ?? null);
+      return existingFileId;
+    }
+    const port: ImportDocumentPort = {
+      markFileTargetUnborn: (id, ctx) => levelsSystem.markFileTargetUnborn?.(id, ctx),
+      setSaveContext: (ctx) => levelsSystem.setSaveContext?.(ctx),
+      setCurrentFileName: (name) => levelsSystem.setCurrentFileName?.(name),
+      setFileRecordId: (id, forLevelId) => levelsSystem.setFileRecordId?.(id, forLevelId),
+    };
+    // Το `levels` closure μπορεί να μην έχει ακόμη επίπεδο που μόλις γεννήθηκε: τότε η δέσμευση
+    // προκύπτει από τη δήλωση της ίδιας της εισαγωγής.
+    const level: DrawingBearingLevel = targetLevel ?? {
+      id: targetLevelId,
+      name: file.name,
+      floorId: saveContext?.floorId,
+      buildingId: saveContext?.buildingId,
+      projectId: saveContext?.projectId,
+    };
+    const companyId = targetLevel?.companyId ?? saveContext?.companyId ?? user?.companyId;
+    const opened = openImportDocumentTarget(port, level, companyId, { fileId: generateFileId(), fileName: file.name });
+    if (opened) levelsSystem.declareLevelSceneSource?.(targetLevelId, opened);
+    return opened;
+  }, [levelsSystem, user?.companyId]);
+
   // File import handler
   const handleFileImport = useCallback(async (file: File, fileRecordId?: string, saveContext?: DxfSaveContext, targetLevelIdOverride?: string) => {
     // ADR-420 — when the wizard resolves the level owning the selected floor it
@@ -138,52 +189,23 @@ export function useSceneState() {
     }
 
     try {
-      // Set current filename for auto-save (levelsSystem has access to the auto-save scene manager)
-      if (levelsSystem.setCurrentFileName) {
-        levelsSystem.setCurrentFileName(file.name);
+      const targetLevel = levels.find((l) => l.id === targetLevelId);
+      // 🛡️ ADR-714 §2.9 — Η ΤΑΥΤΟΤΗΤΑ ΕΓΓΡΑΦΟΥ ΤΗΣ ΕΙΣΑΓΩΓΗΣ, ΠΑΝΤΑ ΡΗΤΗ.
+      // Πριν, εισαγωγή χωρίς FileRecord κληρονομούσε σιωπηλά το αρχείο του επιπέδου και το
+      // auto-save το υπεργράφε (περιστατικό 2026-11-29: «1ος Όροφος» 57 οντότητες → 7).
+      const documentFileId = openImportDocument(file, targetLevelId, targetLevel, saveContext, fileRecordId);
+      if (!documentFileId) {
+        notifications.error(t('callbacks.importNoDocumentOwner'), { duration: 8000 });
+        return;
       }
-      // 🏢 ENTERPRISE: Inject FileRecord ID so cadFiles uses the same ID as files collection.
-      // Prefer explicitly-passed fileRecordId; fall back to saveContext.fileRecordId (from wizard).
+      // Υπαρκτό FileRecord (οδηγός · «Enhanced Import») ⇒ σύνδεση ΤΩΡΑ, ώστε η σκηνή να επιβιώσει
+      // σε hard-refresh (ADR-526 Φ5a). Νέο έγγραφο ⇒ τη σύνδεση την κάνει η πρώτη αποθήκευση
+      // (`onSceneSaved`), γιατί η `PATCH /api/dxf-levels` απαιτεί υπαρκτό αρχείο. Και στις δύο
+      // περιπτώσεις η προηγούμενη έκδοση αρχειοθετείται μόνο ΜΕΤΑ από επιτυχές link.
       const resolvedFileRecordId = fileRecordId ?? saveContext?.fileRecordId;
-      if (resolvedFileRecordId && levelsSystem.setFileRecordId) {
-        // ADR-913 — δηλώνεται ΚΑΙ το επίπεδο-στόχος: όσο το link εκκρεμεί, ο loader δεν
-        // ανοίγει στόχο γέννησης πάνω από τον στόχο αυτής της εισαγωγής.
-        levelsSystem.setFileRecordId(resolvedFileRecordId, targetLevelId);
-      }
-      // 🛡️ ADR-526 Φ5a / ADR-399 — link the level to its canonical FileRecord NOW
-      // (deterministic, not the 2s debounced round-trip) so the scene blob survives a
-      // hard-refresh, and SUPERSEDE the level's PREVIOUS scene file on replace (FILE-LESS
-      // levels never run the wizard floor-wipe → otherwise each replace leaves the old
-      // FileRecord active). ADR-862 Φ0 Β10: superseded = ARCHIVED, never trash/purge —
-      // ISO 19650 keeps every superseded revision as record (UK BIM Framework Part C §6.3).
-      // Idempotent; skips when there is no canonical id. Shared by BOTH the Tekton and DXF
-      // import branches (N.18 — one copy instead of two twins).
       const linkSceneFileToLevel = (): void => {
-        const link = levelsSystem.linkSceneToLevel;
-        if (!(resolvedFileRecordId && link)) return;
-        const prevFileId = levels.find((l) => l.id === targetLevelId)?.sceneFileId;
-        // 🔁 ADR-845 Ο-16 · ADR-862 Φ0 Β10 — ΝΕΑ ΕΚΔΟΣΗ, ΟΧΙ ΔΙΑΓΡΑΦΗ.
-        // (1) ΠΡΩΤΑ ο δείκτης στο νέο: η `PATCH /api/dxf-levels` απαιτεί το αρχείο να
-        //     υπάρχει, άρα όταν ζητηθεί η διαδοχή ο διάδοχος έχει ήδη αποδειχθεί υπαρκτός.
-        // (2) ΜΕΤΑ η αντικατάσταση: ο διακομιστής αρχειοθετεί την παλιά και ο πελάτης εκπέμπει
-        //     `FILE_SUPERSEDED` — γεγονός που ο `useLevelFloorplanSync` **δεν ακούει**, άρα ο
-        //     καμβάς δεν μπορεί να σβηστεί (δομικά, όχι με σημαία).
-        // (3) Κάθε «όχι» λέγεται με όνομα — ποτέ πια `.catch(() => {})`.
-        void (async () => {
-          await link(targetLevelId, resolvedFileRecordId, file.name);
-          if (prevFileId && prevFileId !== resolvedFileRecordId) {
-            // 🗂️ ADR-866 2β.3β — **εταιρικό, δηλωμένο**: οι στάθμες DXF ζουν στον χώρο του
-            //     γραφείου (ο προσωπικός φάκελος δεν έχει στάθμες στη Φ0).
-            noticeSupersession(
-              await FileRecordService.supersedeFileRecord(prevFileId, resolvedFileRecordId, 'company'),
-            );
-          }
-        })();
+        if (resolvedFileRecordId) void levelsSystem.linkSceneToLevel?.(targetLevelId, resolvedFileRecordId, file.name);
       };
-      // 🏢 ADR-240: Inject save context from Wizard (entityType/floorId/purpose)
-      if (levelsSystem.setSaveContext) {
-        levelsSystem.setSaveContext(saveContext ?? null);
-      }
 
       // 🛡️ ADR-635 Φ C.16 — ο ΣΤΟΧΟΣ αυτής της εισαγωγής, δηλωμένος ΡΗΤΑ, ώστε τα
       // per-entity first-saves να γράψουν στον σωστό όροφο ανεξάρτητα από το τι είναι
@@ -197,11 +219,11 @@ export function useSceneState() {
       // η δήλωση του wizard για ΑΥΤΗ την εισαγωγή, άρα το φρεσκότερο. Το `levels` closure
       // μπορεί να ΜΗΝ περιέχει ακόμα ένα level που μόλις έφτιαξε το
       // `findOrCreateLevelForFloor` (level-panel-hooks) — γι' αυτό είναι fallback.
-      const targetLevel = levels.find((l) => l.id === targetLevelId);
+      // ADR-714 §2.9 — `floorplanId` = το έγγραφο ΑΥΤΗΣ της εισαγωγής, ποτέ το παλιό `sceneFileId`.
       const importTargetScope = {
         levelId: targetLevelId,
         floorId: saveContext?.floorId ?? targetLevel?.floorId ?? null,
-        floorplanId: resolvedFileRecordId ?? targetLevel?.sceneFileId ?? null,
+        floorplanId: documentFileId,
       };
 
       // 🛡️ ADR-635 Φ C.17 — Η ΜΙΑ πόρτα εισαγωγής (setLevelScene → emit → capture → link →
@@ -273,7 +295,7 @@ export function useSceneState() {
         }]
       });
     }
-  }, [currentLevelId, importDxfFile, setLevelScene, addLevel, levels, setCurrentLevel, levelsSystem, noticeSupersession, copyErrorMessage, copyImportError, notifications, importError, t]);
+  }, [currentLevelId, importDxfFile, setLevelScene, addLevel, levels, setCurrentLevel, levelsSystem, openImportDocument, copyErrorMessage, copyImportError, notifications, importError, t]);
 
   return {
     currentScene,

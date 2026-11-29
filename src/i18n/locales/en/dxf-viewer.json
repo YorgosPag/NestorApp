@@ -174,6 +174,7 @@
     "tekImportFailed": "Tekton (.tek) file import failed",
     "dxfImportFailed": "DXF import failed.",
     "dxfImportFailedWithReason": "DXF import failed: {reason}",
+    "importNoDocumentOwner": "Import cancelled: the owner of the new drawing could not be determined. The level's existing drawing was not changed.",
     "copiedToClipboard": "Copied to clipboard!",
     "copyFailed": "Copy failed",
     "perfMonitorOn": "FPS, Memory, Rendering metrics active",
@@ -1514,6 +1515,7 @@
     "crossFloorLinkCleared": "The floorplan of «{floor}» was linked to a different floor and has been unlinked. Please re-import the DXF file.",
     "crossFloorSaveBlocked": "Save aborted: the floorplan file belongs to a different floor.",
     "dxfWipeBlocked": "Save aborted: it would erase the entire DXF geometry of this floor.",
+    "sceneSourceMismatchBlocked": "Save aborted: the drawing on screen comes from a different file and would overwrite this level's drawing. The saved drawing was not changed.",
     "birthTargetRetired": "The drawing is not being saved: this level's previous file is in the trash or archived. Restore it or import a new floorplan.",
     "floorplanDeletedExternally": "The floorplan of «{level}» was deleted. The canvas is empty because the file went to the trash — not because there is no drawing."
   }

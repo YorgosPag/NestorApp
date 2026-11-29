@@ -23,6 +23,7 @@ import { PANEL_LAYOUT } from '../config/panel-tokens';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { dlog, derr } from '../debug';
 import { useFloorplanImport } from './useFloorplanImport';
+import type { WizardCompleteMeta } from '@/features/floorplan-import';
 import { CompanyStep, ProjectStep, BuildingStep } from './WizardSteps';
 import { UnitStep, StatusCounts, SitePlanSection } from './WizardStepsUnit';
 
@@ -30,13 +31,14 @@ import { UnitStep, StatusCounts, SitePlanSection } from './WizardStepsUnit';
 interface SimpleProjectDialogProps {
   isOpen: boolean;
   onClose: () => void;
-  onFileImport?: (file: File) => Promise<void>;
+  /** ADR-714 §2.9 — κάτοψη ορόφου αποθηκεύτηκε· ο καμβάς την ανοίγει στο επίπεδο του ορόφου. */
+  onFloorImported?: (file: File, meta: WizardCompleteMeta) => void;
 }
 
 type DialogStep = 'company' | 'project' | 'building' | 'property';
 
 // ── Component ──────────────────────────────────────────────────
-export function SimpleProjectDialog({ isOpen, onClose, onFileImport }: SimpleProjectDialogProps) {
+export function SimpleProjectDialog({ isOpen, onClose, onFloorImported }: SimpleProjectDialogProps) {
   const { t } = useTranslation('dxf-viewer');
   const { user } = useAuth();
   const colors = useSemanticColors();
@@ -76,7 +78,7 @@ export function SimpleProjectDialog({ isOpen, onClose, onFileImport }: SimplePro
   const floorplanImport = useFloorplanImport({
     selectedProjectId, selectedBuildingId, selectedUnitId,
     selectedFloorId, selectedCompanyId, currentStep,
-    buildings, floors, onFileImport, onClose: handleClose,
+    buildings, floors, onFloorImported, onClose: handleClose,
   });
 
   // ── Auto-load Companies ──────────────────────────────────────

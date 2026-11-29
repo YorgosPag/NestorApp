@@ -189,15 +189,19 @@ export class FloorFloorplanService {
    * 2. Upload the ORIGINAL (gzip DXF / PDF) — or, without one, the scene — at the canonical path
    * 3. Finalize FileRecord with downloadUrl
    * 4. Ask the server to process the original (APS model) — the floor viewer reads it meanwhile
+   *
+   * @returns Το id του FileRecord που γεννήθηκε, ή `null` σε αποτυχία. ADR-714 §2.9: ο καλών που
+   *   θέλει να ανοίξει την κάτοψη στον καμβά χρειάζεται **αυτή** την ταυτότητα εγγράφου — χωρίς
+   *   αυτήν η εισαγωγή κληρονομούσε το αρχείο του ανοιχτού επιπέδου και το υπεργράφε.
    */
-  static async saveFloorplan(params: SaveFloorplanParams): Promise<boolean> {
+  static async saveFloorplan(params: SaveFloorplanParams): Promise<string | null> {
     const { buildingId, floorId } = params;
 
     try {
       const upload = FloorFloorplanService.uploadOf(params);
       if (!upload) {
         floorplanLogger.warn('Floor floorplan save: no original file, scene or image', { buildingId, floorId });
-        return false;
+        return null;
       }
 
       // 🏢 ENTERPRISE: Delegate to centralized FloorplanSaveOrchestrator (ADR-202)
@@ -222,14 +226,14 @@ export class FloorFloorplanService {
         timestamp: Date.now(),
       });
 
-      return true;
+      return result.fileId;
     } catch (error) {
       floorplanLogger.error(`Error saving floor floorplan`, {
         buildingId,
         floorId,
         error: getErrorMessage(error)
       });
-      return false;
+      return null;
     }
   }
 

@@ -1176,12 +1176,24 @@
     "dxf-viewer-wizard"
   ],
   "HarnessDxfCanvas": [
+    "common",
+    "common-account",
+    "common-actions",
+    "common-empty-states",
+    "common-navigation",
+    "common-photos",
+    "common-sales",
+    "common-shared",
+    "common-status",
+    "common-validation",
     "dxf-viewer",
     "dxf-viewer-guides",
     "dxf-viewer-panels",
     "dxf-viewer-settings",
     "dxf-viewer-shell",
-    "dxf-viewer-wizard"
+    "dxf-viewer-wizard",
+    "files",
+    "files-media"
   ],
   "IssuanceSubjectFacts": [
     "conveyance",

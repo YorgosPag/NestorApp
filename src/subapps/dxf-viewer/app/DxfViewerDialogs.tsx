@@ -24,7 +24,8 @@ import { useLevels } from '../systems/levels';
 import { useSelectedEntityIds } from '../systems/selection';
 import { useActiveBuildingId } from '../systems/levels/hooks/useActiveBuildingId';
 import { EventBus } from '../systems/events/EventBus';
-import { buildDxfImportSaveContext } from './dxf-import-save-context';
+// 🛡️ ADR-714 §2.9 — η ΜΙΑ πόρτα εισαγωγής: επίπεδο του επιλεγμένου ορόφου, ποτέ το ανοιχτό.
+import { useViewerImportComplete } from '../ui/components/level-panel-hooks';
 // ADR-652 M6 — «Δημιουργία Block» host (always-mounted outer reads the light request store;
 // the heavy inner mounts only while a create is requested — gate-at-mount).
 import { CreateBlockDialogHost } from '../ui/panels/block-library/CreateBlockDialogHost';
@@ -41,7 +42,7 @@ import {
   OpeningSchedulePdfHost, ThermalEnvelopeHost, BimScheduleHost, TopoRibbonHost, AdminLayerManagerPalette, ExternalReferencesPalette, ExternalReferencesAutoResolveHost, TitleBlockBindingPalette,
   ImportedMeshBoqHost,
   ImportedMeshMaterialMapHost,
-  DxfAiChatPanel, ColumnPerimeterConfirmDialog, GapCloseConfirmDialog, ColumnAdoptSizeDialog, ColumnBecomesWallDialog, ShearWallExtentDialog, SectionRelationshipDialog, ColumnBatchFillConfirmDialog, AutoDimensionOptionsDialog, DxfSymbolDetectConfirmDialog, ColumnPromoteConfirmDialog, HatchOverlapConfirmDialog, TableRangeOverwriteConfirmDialog, TableMergeDiscardConfirmDialog, TableXlsxOpenConfirmDialog, TableInsertFunctionDialog, TableFunctionArgumentsDialog, TableFormatCellsDialogHost, AutoFillListsDialogHost, TableSortDialogHost, PrintHost, ExportHost, PublishModelHost, PublishFloorplanHost, StampHost, AiTitleBlockHost, RevisionsHost, TitleBlockLibraryDialogHost, ColumnDetailHost, FoundationDetailHost, BeamDetailHost,
+  DxfAiChatPanel, ColumnPerimeterConfirmDialog, GapCloseConfirmDialog, ColumnAdoptSizeDialog, ColumnBecomesWallDialog, ShearWallExtentDialog, SectionRelationshipDialog, ColumnBatchFillConfirmDialog, AutoDimensionOptionsDialog, DxfSymbolDetectConfirmDialog, ColumnPromoteConfirmDialog, HatchOverlapConfirmDialog, LevelReplaceConfirmDialog, TableRangeOverwriteConfirmDialog, TableMergeDiscardConfirmDialog, TableXlsxOpenConfirmDialog, TableInsertFunctionDialog, TableFunctionArgumentsDialog, TableFormatCellsDialogHost, AutoFillListsDialogHost, TableSortDialogHost, PrintHost, ExportHost, PublishModelHost, PublishFloorplanHost, StampHost, AiTitleBlockHost, RevisionsHost, TitleBlockLibraryDialogHost, ColumnDetailHost, FoundationDetailHost, BeamDetailHost,
   SlabDetailHost, FloorManagementDialogHost, MatchPropertiesDialogHost,
 } from './dxf-viewer-lazy-components';
 
@@ -91,6 +92,10 @@ export function DxfViewerDialogs(props: DxfViewerDialogsProps): React.JSX.Elemen
   // 🛡️ ADR-845 §7.15 (Ο-32): το modal άνοιγε τους ορόφους ενός **αυθαίρετου**
   // κτηρίου — εκείνου του πρώτου επιπέδου — ανεξαρτήτως του τι ήταν ανοιχτό.
   const buildingId = useActiveBuildingId(levelManager.levels, levelManager.currentLevelId);
+  // 🛡️ ADR-714 §2.9 — ο οδηγός και το «Enhanced Import» περνούν από την ΙΔΙΑ πόρτα με το πάνελ
+  // επιπέδων. Πριν έστελναν το αρχείο στο ΑΝΟΙΧΤΟ επίπεδο: ο οδηγός μπλοκαριζόταν ως cross-floor
+  // και το Enhanced υπεργράφε το σχέδιο του ανοιχτού επιπέδου (περιστατικό 2026-11-29).
+  const importIntoTargetLevel = useViewerImportComplete(handleFileImportWithEncoding);
 
   // ADR-526 — Tekton .tek import: ribbon action emits the event; we open a native
   // file picker and route the file through the SAME import path as DXF (level
@@ -195,6 +200,8 @@ export function DxfViewerDialogs(props: DxfViewerDialogsProps): React.JSX.Elemen
       {/* ADR-507 Φ3 — «η περιοχή έχει ήδη γραμμοσκίαση» confirm (warn+allow, self-subscribing). */}
       <React.Suspense fallback={hiddenFallback}>
         <HatchOverlapConfirmDialog />
+        {/* ADR-714 §2.9 — ρώτα πριν το «άνοιξε εδώ» αλλάξει επίπεδο που έχει σχέδιο. */}
+        <LevelReplaceConfirmDialog />
         {/* ADR-739 §36.22 — ρώτα πριν σβήσεις: μεταφορά περιοχής πάνω σε κελιά με περιεχόμενο. */}
         <TableRangeOverwriteConfirmDialog />
         {/* ADR-755 — ρώτα πριν χάσεις: συγχώνευση κρατά μόνο την επάνω αριστερή τιμή. */}
@@ -247,7 +254,7 @@ export function DxfViewerDialogs(props: DxfViewerDialogsProps): React.JSX.Elemen
           <SimpleProjectDialog
             isOpen={ui.showEnhancedImport}
             onClose={() => ui.setShowEnhancedImport(false)}
-            onFileImport={(file: File) => handleFileImportWithEncoding(file)}
+            onFloorImported={(file, meta) => { void importIntoTargetLevel(file, meta); }}
           />
         </React.Suspense>
       )}
@@ -258,8 +265,7 @@ export function DxfViewerDialogs(props: DxfViewerDialogsProps): React.JSX.Elemen
             onClose={() => ui.setShowImportWizard(false)}
             onComplete={(file, meta) => {
               ui.setShowImportWizard(false);
-              if (meta.format && meta.format !== 'dxf') return;
-              void handleFileImportWithEncoding(file, undefined, buildDxfImportSaveContext(meta));
+              void importIntoTargetLevel(file, meta);
             }}
           />
         </React.Suspense>

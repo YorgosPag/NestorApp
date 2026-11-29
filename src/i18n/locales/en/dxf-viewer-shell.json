@@ -898,6 +898,13 @@
     "mergeButton": "Merge",
     "cancel": "Cancel"
   },
+  "levelReplace": {
+    "title": "Replace this level's drawing?",
+    "message": "{count, plural, one {\"{level}\" has # entity. \"{file}\" will become its drawing.} other {\"{level}\" has # entities. \"{file}\" will become its drawing.}}",
+    "versionNote": "The current drawing is not deleted: it is kept as the previous version in the files.",
+    "replaceButton": "Replace",
+    "cancel": "Cancel"
+  },
   "hatchOverlap": {
     "title": "Region already hatched",
     "message": "This region already has a hatch. Add another one on top?",

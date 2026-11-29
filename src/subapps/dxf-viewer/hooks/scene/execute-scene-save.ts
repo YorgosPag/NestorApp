@@ -30,12 +30,18 @@ import { isCrossFloorSceneLink } from '../../systems/levels/cross-floor-link';
 import {
   countDxfEntities,
   isDxfWipe,
+  isSceneSourceMismatch,
   ticketIdentity,
   type SceneSaveTicket,
 } from './scene-save-ticket';
 
 /** Γιατί ματαιώθηκε μια εγγραφή. Κάθε τιμή έχει i18n μήνυμα προς τον χρήστη. */
-export type SceneSaveBlockReason = 'cross-floor-target' | 'dxf-wipe' | 'retired-target';
+export type SceneSaveBlockReason =
+  | 'cross-floor-target'
+  | 'dxf-wipe'
+  | 'retired-target'
+  /** ADR-714 §2.9 — η σκηνή ήρθε από ΑΛΛΟ έγγραφο από τον προορισμό (CAS «πηγή σκηνής»). */
+  | 'scene-source-mismatch';
 
 /** Γιατί παραλείφθηκε σιωπηλά μια εγγραφή (αναμενόμενο, χωρίς μήνυμα χρήστη). */
 export type SceneSaveSkipReason = 'orphaned-target' | 'unresolvable-target';
@@ -156,6 +162,14 @@ export async function executeSceneSave(
   deps: ExecuteSceneSaveDeps,
 ): Promise<SceneSaveOutcome> {
   try {
+    // 🛡️ ADR-714 §2.9 — ΠΡΩΤΟΣ φρουρός, χωρίς δίκτυο: γράφουμε ΜΟΝΟ στο έγγραφο από το οποίο
+    // ήρθε η σκηνή. Ο cross-floor φρουρός δεν το βλέπει όταν το λάθος έγγραφο είναι του ίδιου ορόφου.
+    if (isSceneSourceMismatch(ticket)) {
+      console.error('[SceneSave] ADR-714 §2.9 — αποτροπή εγγραφής σε άλλο έγγραφο από την πηγή της σκηνής', {
+        ...ticketIdentity(ticket),
+      });
+      return { status: 'blocked', reason: 'scene-source-mismatch' };
+    }
     const resolved = ticket.fileId
       ? await resolveKnownFileTarget(ticket, ticket.fileId)
       : await resolveNewFileTarget(ticket);

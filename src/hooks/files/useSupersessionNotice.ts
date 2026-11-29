@@ -21,7 +21,7 @@ import { useCallback } from 'react';
 
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { createModuleLogger } from '@/lib/telemetry';
-import { useNotifications } from '@/providers/NotificationProvider';
+import { useOptionalNotifications } from '@/providers/NotificationProvider';
 import type { SupersedeOutcome } from '@/services/filesystem/container-transition.client';
 
 const logger = createModuleLogger('useSupersessionNotice');
@@ -36,14 +36,16 @@ function reasonKeyOf(outcome: Extract<SupersedeOutcome, { kind: 'refused' | 'fai
 /** @returns Η απόδοση μιας έκβασης — καλείται **αφού** ο διακομιστής απάντησε. */
 export function useSupersessionNotice(): (outcome: SupersedeOutcome) => void {
   const { t } = useTranslation(['files']);
-  const notifications = useNotifications();
+  // Προαιρετικό: το καλεί πλέον και ο loader επιπέδων (ADR-714 §2.9), που ζει και σε δέντρα χωρίς
+  // πάροχο ειδοποιήσεων (test harness)· εκεί η άρνηση μένει στο log, ποτέ σιωπηλή.
+  const notifications = useOptionalNotifications();
 
   return useCallback(
     (outcome: SupersedeOutcome): void => {
       if (outcome.kind === 'superseded' || outcome.kind === 'noop') return;
       const reasonKey = reasonKeyOf(outcome);
       logger.warn('Η προηγούμενη έκδοση δεν αρχειοθετήθηκε', { reason: reasonKey });
-      notifications.warning(t(`${K}.notArchived`, { reason: t(`${K}.reason.${reasonKey}`) }), { duration: 8000 });
+      notifications?.warning(t(`${K}.notArchived`, { reason: t(`${K}.reason.${reasonKey}`) }), { duration: 8000 });
     },
     [notifications, t],
   );

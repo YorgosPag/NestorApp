@@ -93,6 +93,8 @@ export const DxfSymbolDetectConfirmDialog = React.lazy(() => import('../ui/dialo
 export const ColumnPromoteConfirmDialog = React.lazy(() => import('../ui/dialogs/ColumnPromoteConfirmDialog').then(mod => ({ default: mod.ColumnPromoteConfirmDialog })));
 // ADR-507 Φ3 — «η περιοχή έχει ήδη γραμμοσκίαση» confirm dialog (warn+allow, self-subscribing)
 export const HatchOverlapConfirmDialog = React.lazy(() => import('../ui/dialogs/HatchOverlapConfirmDialog').then(mod => ({ default: mod.HatchOverlapConfirmDialog })));
+// ADR-714 §2.9 — «Αντικατάσταση σχεδίου επιπέδου;» πριν το «άνοιξε εδώ» αλλάξει επίπεδο με σχέδιο.
+export const LevelReplaceConfirmDialog = React.lazy(() => import('../ui/dialogs/LevelReplaceConfirmDialog').then(mod => ({ default: mod.LevelReplaceConfirmDialog })));
 // ADR-739 §36.22 — «υπάρχουν ήδη δεδομένα εδώ» (μεταφορά περιοχής πίνακα).
 export const TableRangeOverwriteConfirmDialog = React.lazy(() => import('../ui/dialogs/TableRangeOverwriteConfirmDialog').then(mod => ({ default: mod.TableRangeOverwriteConfirmDialog })));
 // ADR-755 — «θα κρατηθεί μόνο η επάνω αριστερή τιμή» (συγχώνευση κελιών πάνω σε περιεχόμενο).

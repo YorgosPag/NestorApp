@@ -213,6 +213,11 @@ link, εκτός από την προστασία της σκηνής κάνει
 versioning + lifecycle 30 ημερών (`scripts/storage-lifecycle-30d.json`), το ισοδύναμο του
 Revit `.0001.rvt` backup και του Figma version history.
 
+> ⚠️ **ΔΙΟΡΘΩΣΗ ADR vs πραγματικότητα (μετρημένο 2026-11-29):** το versioning του bucket
+> `pagonis-87766.firebasestorage.app` είναι **Suspended**. Η ενεργοποίηση που περιγράφει αυτή η
+> ενότητα **δεν** ισχύει σήμερα. Το περιστατικό της §2.9 ανακτήθηκε μόνο χάρη στο **soft delete
+> 7 ημερών**. Η ενεργοποίηση εκκρεμεί ως ξεχωριστή, εγκεκριμένη αλλαγή υποδομής (ιστορικό εκδόσεων).
+
 ### 2.8 Ρητό άδειασμα — ο χρήστης έσβησε, δεν χάσαμε (2026-11-14)
 
 **Εύρημα (ADR-941 §8.3, ζωντανά δύο φορές):** Delete της τελευταίας οντότητας ή Ctrl+Z
@@ -247,6 +252,55 @@ isExplicitDxfEmptying(prev, next, origin) :=
 δικά του per-entity docs· μένει μόνο μπαγιάτικο BIM στο blob (το διαβάζει η 3Δ πολλών ορόφων,
 ADR-399). Δεν διευρύνθηκε χωρίς απόφαση.
 
+### 2.9 Ταυτότητα ΕΓΓΡΑΦΟΥ, όχι μόνο ορόφου — η εισαγωγή δεν γράφει ποτέ πάνω στο ανοιχτό σχέδιο (2026-11-29)
+
+**Περιστατικό (ζωντανή δοκιμή ADR-922 §3.11).** Viewer ανοιχτός στο «1ος Όροφος» (σχέδιο Σμύρνης,
+57 οντότητες). «Enhanced DXF Import» → όροφος SP → `regression.dxf`. Ο διάλογος αποθήκευσε σωστά
+στον SP **και** έστειλε το αρχείο στο `handleFileImportWithEncoding(file)` **χωρίς στόχο** ⇒ ενεργό
+επίπεδο ⇒ `commitImportedScene` (`local-edit`) ⇒ το ticket πάγωσε `fileId` = το αρχείο **του ανοιχτού
+επιπέδου** ⇒ 57 → 7 οντότητες. Ανακτήθηκε μόνο από το soft delete.
+
+**Γιατί κανένα από τα έξι στρώματα δεν το είδε.** Όλα ρωτούν «**ποιος όροφος**;». Εδώ ο όροφος ήταν
+σωστός· λάθος ήταν το **έγγραφο**. Ο `isDxfWipe` δεν χτυπά (7 > 0).
+
+**Η αρχή (Revit · Figma · ISO 19650).** Revit: η εισαγωγή πάει στη ρητή όψη/στάθμη. Figma: κάθε
+operation φέρει το `fileKey` του εγγράφου που άνοιξες. ISO 19650 / ADR-862: αντικατάσταση = **νέα
+αναθεώρηση** + η παλιά αρχειοθετείται, ποτέ υπεργραφή. Τρία ανεξάρτητα στρώματα:
+
+| # | Στρώμα | Πού | Τι εγγυάται |
+|---|---|---|---|
+| 7 | **Μία πόρτα στόχευσης** | `useViewerImportComplete` (`ui/components/level-panel-hooks.ts`) | Οδηγός ribbon + «Enhanced Import» + πάνελ επιπέδων περνούν από το ΙΔΙΟ `useFloorplanImportComplete` (ADR-420): επίπεδο του επιλεγμένου ορόφου, μετάβαση, εισαγωγή **εκεί**. Ο διάλογος δεν αγγίζει πια τον ανοιχτό καμβά (ούτε `resetScene` στο PDF). |
+| 8 | **Εισαγωγή = νέο έγγραφο** | `openImportDocumentTarget` (`systems/levels/level-file-less-target.ts`) | Εισαγωγή χωρίς δικό της FileRecord γεννά **νέο** (enterprise id, στόχος γέννησης ADR-913)· **ποτέ** το αρχείο του επιπέδου. Χωρίς κάτοχο ⇒ άρνηση (`callbacks.importNoDocumentOwner`). Εκκρεμής εισαγωγή κρατά τον στόχο της απέναντι στο `levels` snapshot (`pendingImportTargetDecision`). |
+| 9 | **CAS «πηγή σκηνής»** | `isSceneSourceMismatch` (`scene-save-ticket.ts`) + `executeSceneSave` | Το ticket φέρει `sceneSourceFileId` (έγγραφο που φόρτωσε ο loader ή άνοιξε η εισαγωγή)· εγγραφή σε **άλλο** έγγραφο ⇒ `blocked: 'scene-source-mismatch'` + `scene.sceneSourceMismatchBlocked`. Πρώτος φρουρός, χωρίς δίκτυο. Άγνωστη πηγή ⇒ καμία κρίση (fail-safe). |
+
+**Σύνδεση + αρχειοθέτηση σε ΕΝΑ σημείο** (`systems/levels/level-scene-link.ts` →
+`switchLevelSceneFile`). Η προηγούμενη έκδοση αρχειοθετείται **μόνο** μετά από επιτυχή σύνδεση —
+πριν, το `link` επέστρεφε `void` και η αρχειοθέτηση έτρεχε ακόμη κι αν απέτυχε. Ο κανόνας ζει μέσα
+στη συνάρτηση (όχι στο hook), ώστε η άγκυρα να εκτελεί τον ίδιο κώδικα που τρέχει. Για νέο έγγραφο
+η σύνδεση γίνεται στην πρώτη αποθήκευση (`onSceneSaved`), γιατί η `PATCH /api/dxf-levels` απαιτεί
+υπαρκτό αρχείο.
+
+**Belt-and-suspenders: επιβεβαίωση.** «Άνοιξε εδώ» (χωρίς ρητό στόχο: legacy modal, `.tek`,
+`dxf:import-file`) σε επίπεδο με DXF γεωμετρία ⇒ `LevelReplaceConfirmDialog` με αριθμούς, και ότι η
+τρέχουσα έκδοση **κρατιέται**. Ο ρητός στόχος του οδηγού έχει ήδη δική του ερώτηση.
+⚠️ Ο διάλογος είναι χτισμένος στο SSoT `ConfirmDialog` (Radix AlertDialog, ADR-003), **όχι** σε δικό
+του portal: ανοίγει πάνω από το modal εισαγωγής (Radix Dialog), που βάζει `pointer-events: none` στο
+`<body>`. Μετρημένο ζωντανά: το αρχικό portal το κληρονομούσε ⇒ το «Άκυρο» δεν δεχόταν κλικ και το κλικ
+έπεφτε στο κουμπί μονάδων από κάτω (άλλαζε σιωπηλά τις μονάδες σε «Πόδια»).
+
+**Ζωντανή επαλήθευση (2026-11-29, dev, Firestore/Storage πριν/μετά).**
+(1) Ενεργό κενό «Πρόχειρο 7» → Enhanced → SP: νέο `files` + νέο επίπεδο SP, μετάβαση καμβά, το
+πρόχειρο ανέγγιχτο. (2) Ενεργό «1ος Όροφος» (57) → Enhanced → SP: μετάβαση στο SP, md5/generation του
+`file_5eb60a3d` **αμετάβλητα**, το προηγούμενο αρχείο του SP `SUPERSEDED` με `supersededByFileId`.
+(3) Ενεργό «1ος Όροφος» → legacy → διάλογος «57 οντότητες» → Άκυρο: καμία εγγραφή, κανένα upload.
+(4) «Αντικατάσταση» σε δοκιμαστικό επίπεδο: σειρά δικτύου `cad-files` → `PATCH dxf-levels` → `POST …/cde`.
+
+**Γνωστά όρια (σκόπιμα).** (α) Το «Enhanced Import» ανοίγει στον καμβά **μόνο** κάτοψη ορόφου: για
+ακίνητο/κτίριο αποθηκεύει αλλά δεν αγγίζει τον καμβά — το `Unit` του διαλόγου δεν φέρει όροφο και το
+`BuildingFloorplanService` δεν επιστρέφει ενιαία ταυτότητα εγγράφου. (β) Αν ο άνθρωπος αλλάξει
+επίπεδο και επιστρέψει **πριν** την πρώτη αποθήκευση νέου εγγράφου, ο στόχος κλείνει (`'reset'`):
+η σκηνή μένει στη μνήμη αναποθήκευτη, το παλιό αρχείο ανέγγιχτο.
+
 ---
 
 ## 3. Αρχεία
@@ -260,7 +314,11 @@ ADR-399). Δεν διευρύνθηκε χωρίς απόφαση.
 | `systems/levels/hooks/useLevelSceneLoader.ts` | `setLevelFloorScope`· baseline· write guard· θεραπεία |
 | `services/dxf-firestore.service.ts` | `findFloorFloorplanFileRecord`· `getFileFloorScope` (πηγή σκηνής = `fileRecordSceneSource`, v1.4) |
 | `app/api/dxf-levels/dxf-levels.handlers.ts` | server-side 409· ξαναπετά τα `ApiError` |
-| `i18n/locales/{el,en}/dxf-viewer.json` | `scene.*` μηνύματα (N.11) |
+| `i18n/locales/{el,en}/dxf-viewer.json` | `scene.*` μηνύματα (N.11)· v1.6: `scene.sceneSourceMismatchBlocked`, `callbacks.importNoDocumentOwner` |
+| `systems/levels/level-scene-link.ts` | **νέο (v1.6)** — σύνδεση επιπέδου↔αρχείου + αρχειοθέτηση μόνο μετά από επιτυχές link (§2.9) |
+| `systems/levels/level-file-less-target.ts` | v1.6: `openImportDocumentTarget` · `pendingImportTargetDecision` (§2.9) |
+| `systems/levels/level-replace-confirm-store.ts` + `ui/dialogs/LevelReplaceConfirmDialog.tsx` | **νέα (v1.6)** — επιβεβαίωση «άνοιξε εδώ» (§2.9) |
+| `ui/components/level-panel-hooks.ts` | v1.6: `useViewerImportComplete` — η μία πόρτα εισαγωγής (§2.9) |
 
 **N.7.1:** ο executor εξήχθη και για μέγεθος — η `setLevelSceneWithAutoSave` ήταν **154
 γραμμές** με ~107 μέσα στο `setTimeout` (όριο: 40).
@@ -281,12 +339,18 @@ ADR-399). Δεν διευρύνθηκε χωρίς απόφαση.
 | `scene-save-ticket.test.ts` (10) | freeze· `isDxfWipe` στο **πραγματικό** σενάριο (1169→0 με 12 BIM)· fail-safe |
 | `execute-scene-save-floor-scope.test.ts` (8) | **εναλλαγή ορόφου μέσα στο debounce δεν ανακατευθύνει την εγγραφή**· cross-floor block· cached path ≠ ιδιοκτησία· floor-scoped resolution |
 | `cross-floor-guard.test.ts` (8) | server 409/404· null πάντα επιτρεπτό· κρίση με τον όροφο **μετά** το PATCH |
+| `level-import-document-identity.test.ts` (9, v1.7) | `isSceneSourceMismatch` · `openImportDocumentTarget` (νέα ταυτότητα, fail-closed χωρίς κάτοχο) · `pendingImportTargetDecision` (ποτέ επιστροφή στο παλιό `sceneFileId`) |
+| `level-scene-link.test.ts` (6, v1.7) | αρχειοθέτηση **μόνο** μετά από `'linked'`, και **μετά** το PATCH· failed/offline/cross-floor/already-linked ⇒ καμία αρχειοθέτηση. Μετάλλαξη (αφαίρεση φρουρού) ⇒ 3 κόκκινα |
 
 Σύνολο επηρεαζόμενων: **20 suites / 221 tests πράσινα**.
 
 ---
 
 ## 5. Changelog
+
+- **2026-11-29 — v1.7 (§2.9 ζωντανή επαλήθευση + διόρθωση διαλόγου, Opus 5.5, `main`).** Τα τέσσερα σενάρια της §2.9 επαληθεύτηκαν ζωντανά με Firestore/Storage πριν/μετά (όλα ✅). Εύρημα: το «Άκυρο» του `LevelReplaceConfirmDialog` **δεν δεχόταν κλικ** (portal κάτω από `pointer-events: none` του Radix modal· το κλικ άλλαζε τις μονάδες του modal από κάτω) ⇒ ο διάλογος ξαναχτίστηκε στο SSoT `ConfirmDialog` και ξαναδοκιμάστηκε ζωντανά. Ο κανόνας «αρχειοθέτηση μόνο μετά από επιτυχή σύνδεση» μεταφέρθηκε από το hook στο `switchLevelSceneFile` (`level-scene-link.ts`). Νέες άγκυρες: `level-import-document-identity.test.ts` + `level-scene-link.test.ts`. Tests: **45 suites / 481 tests πράσινα** (scene + levels + ui/components + hooks/files)· tsc όχι (N.17).
+
+- **2026-11-29 — v1.6 (§2.9 ταυτότητα ΕΓΓΡΑΦΟΥ, Opus 5.5, `main`).** Αφορμή: το «Enhanced Import» υπεργράφει το σχέδιο του ανοιχτού επιπέδου (57 → 7, ανάκτηση από soft delete). Τρία νέα στρώματα: **(7)** μία πόρτα στόχευσης `useViewerImportComplete` για οδηγό ribbon + Enhanced + πάνελ· **(8)** εισαγωγή χωρίς FileRecord = νέο έγγραφο (`openImportDocumentTarget`), και εκκρεμής εισαγωγή δεν σκεπάζεται από το παλιό `sceneFileId` (`pendingImportTargetDecision` — εύρημα ανάγνωσης κώδικα: κάθε `levels` snapshot ξανάστρεφε τον στόχο στο παλιό αρχείο)· **(9)** CAS `sceneSourceFileId` / `'scene-source-mismatch'`. Σύνδεση + αρχειοθέτηση σε ένα σημείο (`level-scene-link.ts`, αρχειοθέτηση **μόνο** μετά από επιτυχές link). Επιβεβαίωση «άνοιξε εδώ» με αριθμούς. `FloorFloorplanService.saveFloorplan` επιστρέφει το `fileId`. `useSupersessionNotice` → `useOptionalNotifications` (ο loader ζει και σε δέντρα χωρίς πάροχο). Διόρθωση §2.7: το versioning είναι **Suspended**. **Tests: δεν έτρεξαν** (κανόνας έγκρισης 2026-11-05)· tsc όχι (N.17).
 
 - **2026-11-15 — v1.5 (ADR-913 v1.4 — baseline 0 μόνο από αποδεδειγμένα άδειο δίσκο, Opus 5.5).** Ο loader ανοίγει πλέον τον στόχο υπαρκτού **άδειου** αρχείου με `setPersistedDxfBaseline(fileId, 0)`. Το 0 δεν είναι υπόθεση: δίνεται **μόνο** όταν κάθε βαθμίδα του Storage απάντησε «δεν υπάρχει» ή «ρητά άδεια» (`dxf-scene-storage-load.ts`, λόγος `empty`) — σφάλμα δικτύου ή κατεστραμμένο JSON δίνουν `unreadable` ⇒ latch, άρα ο `isDxfWipe` δεν χάνει ποτέ γεωμετρία που απλώς δεν κατέβηκε. Τα πέντε στρώματα αμετάβλητα. Λεπτομέρειες: ADR-913 §9 v1.4.
 - **2026-11-15 — v1.4 (ADR-913 v1.3 — «πού γράφω» = «από πού διαβάζω», Opus 5.5, κλαδί `agent/pdf-import-persist`).** Το `storagePath` που επιστρέφει το `getFileFloorScope` παράγεται πλέον από το **ίδιο** SSoT με τη φόρτωση (`fileRecordSceneSource`: `storagePath`, αλλιώς `processedData.processedDataPath`). Πριν, ένα αρχείο γεννημένο στον viewer (χωρίς `storagePath`) έπεφτε στο `if (!scope.storagePath) return 'orphaned'` του `resolveKnownFileTarget` σε κάθε νέα συνεδρία — **σιωπηλή απώλεια κάθε αλλαγής**, ίδιας τάξης με το περιστατικό της v1.0. Τα πέντε στρώματα δεν αλλάζουν· ο cross-floor φρουρός κρίνει όπως πριν (`entityType`/`entityId`). Tests: +1 στο `execute-scene-save-floor-scope.test.ts` + νέο `services/__tests__/file-record-scene-source.test.ts` — **30 πράσινα**, μετάλλαξη ⇒ 3 κόκκινα. Λεπτομέρειες: ADR-913 §9 v1.3.

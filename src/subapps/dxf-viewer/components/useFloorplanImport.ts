@@ -10,11 +10,11 @@ import { FloorFloorplanService, type FloorFloorplanData } from '../../../service
 import { useAuth } from '@/auth/contexts/AuthContext';
 import { resolveCompanyIdForBuilding } from '@/services/company-id-resolver';
 import { PdfRenderer } from '../pdf-background/services/PdfRenderer';
-import { unifiedSceneManager } from '../managers/SceneUpdateManager';
 import { dlog, dwarn, derr } from '../debug';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { apiClient } from '@/lib/api/enterprise-api-client';
-import { API_ROUTES } from '@/config/domain-constants';
+import { API_ROUTES, ENTITY_TYPES, FLOORPLAN_PURPOSES } from '@/config/domain-constants';
+import type { WizardCompleteMeta } from '@/features/floorplan-import';
 import type { SceneModel } from '../types/scene';
 import type { SceneUnits } from '../utils/scene-units';
 
@@ -30,7 +30,13 @@ interface UseFloorplanImportParams {
   currentStep: DialogStep;
   buildings: Building[];
   floors: Floor[];
-  onFileImport?: (file: File) => Promise<void>;
+  /**
+   * 🛡️ ADR-714 §2.9 — η κάτοψη ορόφου **αποθηκεύτηκε**· ο καμβάς την ανοίγει στο επίπεδο ΕΚΕΙΝΟΥ
+   * του ορόφου, μέσα από την ΙΔΙΑ πόρτα με τον οδηγό (`useFloorplanImportComplete`), δεμένη στο
+   * FileRecord που μόλις γεννήθηκε. Πριν, ο διάλογος έστελνε το αρχείο στο **ανοιχτό** επίπεδο
+   * χωρίς ταυτότητα εγγράφου και το auto-save υπεργράφε το σχέδιό του (περιστατικό 2026-11-29).
+   */
+  onFloorImported?: (file: File, meta: WizardCompleteMeta) => void;
   onClose: () => void;
 }
 
@@ -42,7 +48,7 @@ export function useFloorplanImport(params: UseFloorplanImportParams) {
   const {
     selectedProjectId, selectedBuildingId, selectedUnitId,
     selectedFloorId, selectedCompanyId, currentStep,
-    buildings, floors, onFileImport, onClose,
+    buildings, floors, onFloorImported, onClose,
   } = params;
 
   const { t } = useTranslation('dxf-viewer');
@@ -137,10 +143,10 @@ export function useFloorplanImport(params: UseFloorplanImportParams) {
     fileName: string,
     originalFile?: File,
     userDrawingUnits?: SceneUnits,
-  ): Promise<boolean> => {
+  ): Promise<string | null> => {
     const { companyId } = resolveCompanyId();
     const createdBy = user?.uid;
-    if (!companyId || !createdBy) return false;
+    if (!companyId || !createdBy) return null;
 
     const floorNumber = floors.find(f => f.id === selectedFloorId)?.number;
     return FloorFloorplanService.saveFloorplan({
@@ -155,15 +161,32 @@ export function useFloorplanImport(params: UseFloorplanImportParams) {
     });
   };
 
+  /**
+   * 🛡️ ADR-714 §2.9 — η επιλογή του διαλόγου στο ΙΔΙΟ σχήμα με τον οδηγό, ώστε ο καμβάς να
+   * περάσει από τη μία πόρτα στόχευσης. Το `fileId` είναι η ταυτότητα εγγράφου της εισαγωγής.
+   */
+  const floorImportMeta = (fileId: string, userDrawingUnits?: SceneUnits): WizardCompleteMeta => ({
+    companyId: resolveCompanyId().companyId ?? '',
+    projectId: selectedProjectId || undefined,
+    entityType: ENTITY_TYPES.FLOOR,
+    entityId: selectedFloorId,
+    buildingId: selectedBuildingId || undefined,
+    floorId: selectedFloorId,
+    purpose: FLOORPLAN_PURPOSES.FLOOR,
+    entityLabel: floors.find((f) => f.id === selectedFloorId)?.name,
+    fileId,
+    format: 'dxf',
+    ...(userDrawingUnits ? { userDrawingUnits } : {}),
+    loadAllFloors: false,
+  });
+
   // ── DXF Import ───────────────────────────────────────────────
   const performFloorplanImport = async (
     file: File, encoding: string, type: FloorplanType, userDrawingUnits?: SceneUnits
   ) => {
-    if (onFileImport) {
-      await onFileImport(file);
-    } else {
-      dwarn('ProjectDialog', '🔺 onFileImport callback not provided!');
-    }
+    // 🛡️ ADR-714 §2.9 — ΚΑΜΙΑ εισαγωγή στον ανοιχτό καμβά από εδώ. Ο διάλογος αποθηκεύει στον
+    // στόχο που διάλεξε ο άνθρωπος· μόνο η κάτοψη ορόφου ανοίγει μετά στον καμβά, στο ΔΙΚΟ της επίπεδο.
+    let floorFileId: string | null = null;
 
     const scene = await parseDxfForProjectTab(file, encoding, userDrawingUnits);
     if (!scene) {
@@ -211,7 +234,8 @@ export function useFloorplanImport(params: UseFloorplanImportParams) {
       }
     } else if (currentStep === 'building' && type === 'floor' && selectedFloorId) {
       // ADR-922 §3.10 — ο όροφος κρατά το ΠΡΩΤΟΤΥΠΟ, όπως ακίνητο/κτίριο, μαζί με τη ρητή μονάδα (ADR-716 Φ5).
-      saved = await saveFloorScopedFloorplan({ fileType: 'dxf', scene }, file.name, file, userDrawingUnits);
+      floorFileId = await saveFloorScopedFloorplan({ fileType: 'dxf', scene }, file.name, file, userDrawingUnits);
+      saved = floorFileId !== null;
     } else if (currentStep === 'building' && (type === 'building' || type === 'storage')) {
       const buildingData = {
         buildingId: selectedBuildingId, type: type as 'building' | 'storage',
@@ -238,12 +262,14 @@ export function useFloorplanImport(params: UseFloorplanImportParams) {
 
     setShowDxfModal(false);
     onClose();
+    if (floorFileId && onFloorImported) onFloorImported(file, floorImportMeta(floorFileId, userDrawingUnits));
   };
 
   // ── PDF Import ───────────────────────────────────────────────
+  // 🛡️ ADR-714 §2.9 — ο διάλογος ΔΕΝ μηδενίζει πια τη σκηνή του ανοιχτού καμβά: αποθηκεύει σε
+  // όροφο/κτήριο/έργο, και ο ανοιχτός καμβάς δεν είναι δική του υπόθεση.
   const performPdfFloorplanImport = async (file: File, type: FloorplanType) => {
     dlog('ProjectDialog', '📄 Performing PDF floorplan import:', file.name, type);
-    unifiedSceneManager.resetScene('pdf-import');
 
     const loadResult = await PdfRenderer.loadDocument(file);
     if (!loadResult.success) {
@@ -281,11 +307,11 @@ export function useFloorplanImport(params: UseFloorplanImportParams) {
     const createdBy = user?.uid;
 
     if (currentStep === 'building' && type === 'floor' && selectedFloorId) {
-      saved = await saveFloorScopedFloorplan(
+      saved = (await saveFloorScopedFloorplan(
         { fileType: 'pdf', scene: null, pdfImageUrl, pdfDimensions },
         file.name,
         file,
-      );
+      )) !== null;
     } else if (currentStep === 'building' && (type === 'building' || type === 'storage')) {
       const buildingData = {
         buildingId: selectedBuildingId, type: type as 'building' | 'storage',

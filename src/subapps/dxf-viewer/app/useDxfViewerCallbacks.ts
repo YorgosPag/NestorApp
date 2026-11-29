@@ -30,6 +30,9 @@ import { nowISO } from '@/lib/date-local';
 import { useAuth } from '@/auth/hooks/useAuth';
 // ADR-547 Stage 4 — special-action dispatcher extracted to its own SRP module.
 import { dispatchDxfSpecialAction } from './dxf-special-actions';
+// 🛡️ ADR-714 §2.9 — «άνοιξε εδώ» πάνω σε επίπεδο με σχέδιο ⇒ ρητή επιβεβαίωση με αριθμούς.
+import { countDxfEntities } from '../hooks/scene/scene-save-ticket';
+import { requestLevelReplaceConfirm } from '../systems/levels/level-replace-confirm-store';
 import type { DxfShellModalSetters } from './dxf-shell-modal-setters';
 
 /** Structural overlay entry shape used by callbacks */
@@ -186,6 +189,14 @@ export function useDxfViewerCallbacks(params: DxfViewerCallbacksParams): DxfView
     );
   }, [wrappedHandleTransformChange, showCopyableNotification]);
 
+  /** ADR-714 §2.9 — `false` όταν ο άνθρωπος αρνήθηκε την αντικατάσταση του σχεδίου του επιπέδου. */
+  const confirmActiveLevelReplace = async (levelId: string, fileName: string): Promise<boolean> => {
+    const entityCount = countDxfEntities(levelManager.getLevelScene(levelId));
+    if (entityCount === 0) return true;
+    const levelName = levelManager.levels.find((l) => l.id === levelId)?.name ?? levelId;
+    return (await requestLevelReplaceConfirm({ levelName, entityCount, fileName })) === 'replace';
+  };
+
   // 🏢 ADR-240: Wrapper για handleFileImport with encoding + saveContext.
   // ADR-532 Stage 4a.1 — stabilized via useEventCallback: this is passed as
   // `onSceneImported` down to SidebarSection → FloatingPanelContainer. Its old
@@ -198,6 +209,10 @@ export function useDxfViewerCallbacks(params: DxfViewerCallbacksParams): DxfView
       // passes it explicitly. Target THAT level (race-free) rather than whatever is
       // currently active, so importing onto floor B never overwrites floor A.
       const resolvedLevel = targetLevelId ?? levelManager.currentLevelId;
+
+      // 🛡️ ADR-714 §2.9 — ΧΩΡΙΣ ρητό στόχο η εισαγωγή αλλάζει το σχέδιο του ΑΝΟΙΧΤΟΥ επιπέδου.
+      // Αν εκείνο έχει DXF γεωμετρία, ρωτάμε πρώτα (ο ρητός στόχος του οδηγού έχει δική του ερώτηση).
+      if (!targetLevelId && resolvedLevel && !(await confirmActiveLevelReplace(resolvedLevel, file.name))) return;
 
       if (resolvedLevel) {
         overlayStore.setCurrentLevel(resolvedLevel);

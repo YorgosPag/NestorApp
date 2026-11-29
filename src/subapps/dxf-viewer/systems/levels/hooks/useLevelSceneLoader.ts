@@ -3,7 +3,6 @@ import * as React from 'react';
 import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import { useTranslation } from '@/i18n';
-import { DxfFirestoreService } from '../../../services/dxf-firestore.service';
 import { useAutoSaveSceneManager } from '../../../hooks/scene/useAutoSaveSceneManager';
 import { countDxfEntities, type SceneSaveTicket } from '../../../hooks/scene/scene-save-ticket';
 import type { SceneSaveBlockReason } from '../../../hooks/scene/execute-scene-save';
@@ -12,7 +11,10 @@ import { isCrossFloorSceneLink } from '../cross-floor-link';
 import { buildLoadedLevelSaveContext } from '../level-loaded-save-context';
 import { settleMissingLevelScene } from '../level-missing-scene';
 import { loadSceneFromStorageWithReason } from '../../../services/dxf-scene-storage-load';
-import { openFileLessLevelTarget } from '../level-file-less-target';
+import { openFileLessLevelTarget, pendingImportTargetDecision } from '../level-file-less-target';
+import { switchLevelSceneFile } from '../level-scene-link';
+import { levelDrawingFileId } from '../level-drawing-birth';
+import { useSupersessionNotice } from '@/hooks/files/useSupersessionNotice';
 import { createSceneLoadGuard } from '../scene-load-guard';
 import { useAuth } from '@/auth/hooks/useAuth';
 import {
@@ -74,6 +76,7 @@ export function useLevelSceneLoader({
   const { t } = useTranslation('dxf-viewer');
   // ADR-913 — κάτοχος του στόχου γέννησης όταν το έγγραφο του επιπέδου δεν φέρει companyId.
   const { user } = useAuth();
+  const noticeSupersession = useSupersessionNotice();
 
   // 🏢 ENTERPRISE: AbortController ref for cancelling pending scene loads on rapid level switch
   const sceneLoadAbortRef = React.useRef<AbortController | null>(null);
@@ -179,8 +182,16 @@ export function useLevelSceneLoader({
     // φρουρός cross-floor να έχει με τι να συγκρίνει.
     sceneManager.setLevelFloorScope?.(currentLevelId, level?.floorId ?? null);
 
-    if (sceneFileId && !isOrphaned) {
+    // 🛡️ ADR-714 §2.9 — εισαγωγή που περιμένει τη σύνδεσή της κρατά τον ΔΙΚΟ της στόχο. Χωρίς
+    // αυτό, κάθε snapshot του `levels` ξανάστρεφε το auto-save στο ΠΑΛΙΟ `sceneFileId` και η νέα
+    // εισαγωγή γραφόταν πάνω στο σχέδιο που αντικαθιστά (περιστατικό 2026-11-29).
+    const importDecision = pendingImportTargetDecision(sceneManager, currentLevelId, sceneFileId ?? null);
+    if (importDecision) {
+      if (importDecision === 'reset') resetDxfAutoSaveTarget();
+    } else if (sceneFileId && !isOrphaned) {
       sceneManager.clearPendingLevelFileTarget?.(currentLevelId);
+      // ADR-714 §2.9 — η σκηνή αυτού του επιπέδου προέρχεται από ΑΥΤΟ το έγγραφο (CAS).
+      sceneManager.declareLevelSceneSource?.(currentLevelId, sceneFileId);
       sceneManager.setFileRecordId?.(sceneFileId);
       sceneManager.setCurrentFileName?.(level?.sceneFileName ?? null);
     } else if (
@@ -191,6 +202,10 @@ export function useLevelSceneLoader({
       || openFileLessLevelTarget(sceneManager, level, level?.companyId ?? user?.companyId) === 'reset'
     ) {
       resetDxfAutoSaveTarget();
+    } else {
+      // ADR-714 §2.9 — η πηγή του επιπέδου είναι πλέον το ΔΙΚΟ του αρχείο γέννησης (π.χ. μετά από
+      // θεραπεία cross-floor): αλλιώς ο CAS θα έκρινε με το παλιό, αποσυνδεδεμένο αρχείο.
+      sceneManager.declareLevelSceneSource?.(currentLevelId, levelDrawingFileId(currentLevelId));
     }
 
     // Check if scene is already in memory (fast path — instant render). The auto-save
@@ -386,47 +401,17 @@ export function useLevelSceneLoader({
   // 🏢 ENTERPRISE: Persist level→DXF association via API route (Admin SDK).
   // Firestore rules do NOT allow client-side updates on dxf_viewer_levels.
   // Uses /api/dxf-levels PATCH — same route as updateLevelContext.
+  // 🛡️ ADR-714 §2.9 — σύνδεση και αρχειοθέτηση της προηγούμενης έκδοσης σε ΕΝΑ σημείο
+  // (`level-scene-link.ts`): η παλιά έκδοση αρχειοθετείται ΜΟΝΟ μετά από επιτυχή σύνδεση.
   const linkSceneToLevel = useCallback(
     async (levelId: string, fileId: string, fileName: string): Promise<void> => {
       if (!enableFirestore) return;
-
-      // Idempotent guard — skip if already linked
       const level = levels.find(l => l.id === levelId);
-      if (level?.sceneFileId === fileId) return;
-
-      // 🛡️ ADR-714 — WRITE-SIDE cross-floor guard.
-      //
-      // Μέχρι τώρα ο έλεγχος ορόφου υπήρχε ΜΟΝΟ στο load path (`isCrossFloorSceneLink`
-      // παραπάνω): η λάθος σύνδεση γραφόταν ελεύθερα στη βάση και ανακαλυπτόταν αργότερα,
-      // όταν το μόνο που μπορούσε να γίνει ήταν να μείνει ο όροφος άδειος. Ο φρουρός ήταν
-      // στη λάθος πλευρά της πόρτας. Επαληθεύουμε ΠΡΙΝ γράψουμε.
-      //
-      // Ο διακομιστής επαναλαμβάνει τον ίδιο έλεγχο (`/api/dxf-levels` PATCH) — αυτός εδώ
-      // γλιτώνει το άσκοπο round-trip και δίνει άμεση ανάδραση στον χρήστη.
-      const scope = await DxfFirestoreService.getFileFloorScope(fileId);
-      if (isCrossFloorSceneLink(scope, level?.floorId)) {
-        console.error(
-          `[LevelsSystem] ADR-714 — άρνηση σύνδεσης: το αρχείο ${fileId} ανήκει στον όροφο ` +
-          `${scope?.entityId} αλλά το επίπεδο ${levelId} είναι στον όροφο ${level?.floorId}.`,
-        );
-        toast.error(t('scene.crossFloorSaveBlocked'));
-        return;
-      }
-
-      try {
-        const res = await fetch('/api/dxf-levels', {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ levelId, sceneFileId: fileId, sceneFileName: fileName }),
-        });
-        if (!res.ok) {
-          console.error('[LevelsSystem] Failed to link scene to level:', res.status, res.statusText);
-        }
-      } catch (err) {
-        console.error('[LevelsSystem] Failed to link scene to level:', err);
-      }
+      const { outcome, superseded } = await switchLevelSceneFile(level, levelId, fileId, fileName);
+      if (outcome === 'cross-floor') toast.error(t('scene.crossFloorSaveBlocked'));
+      if (superseded) noticeSupersession(superseded);
     },
-    [enableFirestore, levels, t]
+    [enableFirestore, levels, t, noticeSupersession]
   );
 
   // 🏢 ENTERPRISE: Wire onSceneSaved callback — auto-save notifies us when scene is persisted
@@ -461,6 +446,7 @@ export function useLevelSceneLoader({
       // Ρητές κλήσεις `t('…')` ανά λόγο — τα κλειδιά μένουν ορατά στον έλεγχο i18n (CHECK 3.8).
       if (reason === 'cross-floor-target') toast.error(t('scene.crossFloorSaveBlocked'));
       else if (reason === 'retired-target') toast.error(t('scene.birthTargetRetired'));
+      else if (reason === 'scene-source-mismatch') toast.error(t('scene.sceneSourceMismatchBlocked'));
       else toast.error(t('scene.dxfWipeBlocked'));
     });
     return () => {

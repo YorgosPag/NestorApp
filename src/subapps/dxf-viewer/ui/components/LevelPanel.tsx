@@ -21,14 +21,14 @@ import { SceneInfoSection } from './SceneInfoSection';
 import { OpenCreateLauncher } from './open-create/OpenCreateLauncher';
 import { LayersSection } from './LayersSection';
 import type { LevelPanelProps, EditingMode } from './level-panel-types';
-import { entityTypeToFloorplanType, buildDuplicateDestinations } from './level-panel-helpers';
+import { buildDuplicateDestinations } from './level-panel-helpers';
 import type { SceneModel } from '../../types/scene';
 import { useLevels } from '../../systems/levels';
 import { countSceneEntities } from '../../utils/scene-entity-count';
 import { orderLevelsForPanel } from '../../systems/levels/level-display-order';
 import { useActiveBuildingId } from '../../systems/levels/hooks/useActiveBuildingId';
 import { useFloorsByBuilding } from '@/components/properties/shared/useFloorsByBuilding';
-import { useAllFloorsBackfill, useLevelDeletion, useFloorplanImportComplete } from './level-panel-hooks';
+import { useLevelDeletion, useViewerImportComplete } from './level-panel-hooks';
 import { useLevelRename } from './useLevelRename';
 import { useNotifications } from '../../../../providers/NotificationProvider';
 import { createOverlayHandlers } from '../../overlays/types';
@@ -68,16 +68,11 @@ export function LevelPanel({
     levels,
     currentLevelId,
     setCurrentLevel,
-    addLevel,
     deleteLevel,
     renameLevel,
     getLevelScene,
     linkLevelToFloor,
-    updateLevelContext,
   } = useLevels();
-
-  // ADR-448 Phase 3 — «Φόρτωσε ΟΛΟΥΣ τους ορόφους» backfill (decoupled hook).
-  const triggerAllFloorsBackfill = useAllFloorsBackfill({ levels, addLevel });
 
   const { gripSettings, updateGripSettings } = useGripContext();
   const notifications = useNotifications();
@@ -185,15 +180,8 @@ export function LevelPanel({
 
   // ADR-420/465 — SSoT import-complete handler (extracted to level-panel-hooks),
   // reused by BOTH the import wizard and the cross-floor duplicate dialog.
-  const handleImportComplete = useFloorplanImportComplete({
-    resolver: { levels, addLevel },
-    currentLevelId,
-    setCurrentLevel,
-    updateLevelContext,
-    entityTypeToFloorplanType,
-    triggerAllFloorsBackfill,
-    onSceneImported,
-  });
+  // ADR-714 §2.9 — η ΜΙΑ πόρτα εισαγωγής του viewer (κοινή με τον οδηγό του ribbon).
+  const handleImportComplete = useViewerImportComplete(onSceneImported);
 
   // ADR-465 — destination floors for the cross-floor duplicate dialog (SSoT helper).
   const duplicateDestinations = useMemo(
