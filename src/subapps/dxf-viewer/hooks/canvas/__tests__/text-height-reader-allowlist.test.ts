@@ -52,8 +52,12 @@ const ALLOWED: Readonly<Record<string, string>> = {
     + 'δύο μεγέθη (η ασυμμετρία που έκλεισε το ADR-737 §18 #6).',
 };
 
-/** Το ίδιο το αρχείο ορισμού — ούτε επιτρέπεται ούτε απαγορεύεται, απλώς δεν είναι καταναλωτής. */
-const DEFINITION_FILE = 'hooks/canvas/dxf-text-style-extractor.ts';
+/**
+ * Το ίδιο το αρχείο ορισμού — ούτε επιτρέπεται ούτε απαγορεύεται, απλώς δεν είναι καταναλωτής.
+ * ADR-922 §5.1: ο καθαρός αναγνώστης μετακόμισε αυτούσιος στο `dxf-text-style-core.ts` (ο
+ * extractor απλώς τον επανεξάγει και κρατά μόνο τον ζωντανό).
+ */
+const DEFINITION_FILE = 'hooks/canvas/dxf-text-style-core.ts';
 
 /** Καλεί ο πηγαίος κώδικας —**όχι** τα σχόλια— τον καθαρό αναγνώστη; */
 function callsPureReader(source: string): boolean {

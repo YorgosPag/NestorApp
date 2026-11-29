@@ -59,7 +59,7 @@ import { TEXT_METRICS_RATIOS } from '../../config/text-rendering-config';
 // ADR-557 Φ-attachment — metrics-accurate width: the box measures with the SAME real
 // glyph advance the renderer paints (`getGlyphRun` / CSS `measureText`), not a monospace
 // approximation, so grips / hover / hitTest coincide with the drawn glyphs.
-import { measureTextAdvanceWorld, measureTextGlyphInk, type TextAdvanceStyle, type TextGlyphInk } from '../../text-engine/fonts';
+import { measureTextAdvanceWorld, measureTextGlyphInk, type TextGlyphInk } from '../../text-engine/fonts';
 // ADR-635 Φ C.26 — the ONE anchor→baseline rule, shared with `drawGlyphRunToCanvas`. The box
 // seats its baseline with the SAME function the painter seats the glyphs with, so the two
 // cannot drift (they used to hold the identical algebra in two hand-written ternaries).
@@ -82,6 +82,9 @@ import { layoutTextBlock, layoutLineStrings, totalExtraLineRatio } from './text-
 // ADR-557 — the oblique shear SSoT (angle → tan θ). The SAME map the renderer uses, so the
 // box parallelogram leans by exactly what the drawn glyphs lean by (no second `Math.tan`).
 import { obliqueShearFromAngle } from './text-oblique';
+// ADR-922 §5.1 — μετακόμισε σε ελαφρύ φύλλο (τρέχει και στον server)· επανεξάγεται για τους καλούντες.
+import { advanceStyleOf } from './text-advance-style';
+export { advanceStyleOf };
 // ADR-794 — ΕΝΑ όνομα για το ορθογώνιο κάτοψης. Το σχόλιο έλεγε ήδη «matches
 // `getEntityBBox`'s shape» — δηλαδή ομολογούσε το διπλότυπο.
 import type { Bbox } from '../../types/coordinate-space';
@@ -99,19 +102,6 @@ const DEFAULT_TEXT_HEIGHT = 2.5;
 function naturalTextWidth(text: string | undefined | null, height: number): number {
   const len = text ? text.length : 0;
   return Math.max(len, 1) * height * CHAR_WIDTH;
-}
-
-/** Font/X-scale inputs for the metrics-accurate advance, read off the flat `DxfText`. */
-export function advanceStyleOf(text: DxfText): TextAdvanceStyle {
-  const style = text.textStyle;
-  return {
-    fontFamily: style?.fontFamily,
-    bold: style?.bold,
-    italic: style?.italic,
-    widthFactor: text.widthFactor ?? 1,
-    // AutoCAD `\T` tracking so the grip/hover box hugs the tracked glyphs (ADR-557 parity).
-    tracking: style?.tracking ?? 1,
-  };
 }
 
 /** A finite, positive box height (world units) — guards undefined/0/NaN at the source. */

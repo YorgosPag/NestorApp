@@ -33,7 +33,9 @@
  */
 
 import type { DxfText } from '../../canvas-v2/dxf-canvas/dxf-types';
-import { measureTextAdvanceWorld, type TextAdvanceStyle } from '../../text-engine/fonts';
+// ADR-922 §5.1 — από το ΦΥΛΛΟ, όχι από το barrel `text-engine/fonts`: το barrel σέρνει font-loader →
+// firebase client, και η διάταξη τρέχει πλέον και στον server (μικρογραφία/PNG δημοσίευσης).
+import { measureTextAdvanceWorld, type TextAdvanceStyle } from '../../text-engine/fonts/text-advance';
 import type { TextVerticalAnchor } from '../../text-engine/types';
 import { fittingPrefixLengthByWord } from './text-fit';
 import { sourceLinesOf } from './text-layout-source';

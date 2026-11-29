@@ -24,7 +24,9 @@
  * @module bim/text/text-layout-justify
  */
 
-import { measureTextAdvanceWorld } from '../../text-engine/fonts';
+// ADR-922 §5.1 — από το ΦΥΛΛΟ, όχι από το barrel `text-engine/fonts`: το barrel σέρνει font-loader →
+// firebase client, και η διάταξη τρέχει πλέον και στον server (μικρογραφία/PNG δημοσίευσης).
+import { measureTextAdvanceWorld } from '../../text-engine/fonts/text-advance';
 import type {
   ParagraphJustification, TextLayoutLine, TextLayoutSpan,
 } from './text-layout-types';

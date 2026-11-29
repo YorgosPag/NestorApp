@@ -56,13 +56,14 @@
     "src/subapps/dxf-viewer/snapping/engines/__tests__/TextSnapEngine.test.ts": "013e14980622d075",
     "src/subapps/dxf-viewer/snapping/orchestrator/__tests__/SnapOrchestrator.behavioral-anchors.test.ts": "6cb3b39baa2faa47",
     "src/subapps/dxf-viewer/snapping/orchestrator/__tests__/SnapOrchestrator.broad-phase-equivalence.test.ts": "2b13008ddd978943",
-    "src/subapps/dxf-viewer/systems/explode/__tests__/explode-text.test.ts": "655f088073291f7f",
+    "src/subapps/dxf-viewer/systems/explode/__tests__/explode-text.test.ts": "21096ed3b71e55c7",
     "src/subapps/dxf-viewer/systems/selection/shared/__tests__/selection-combined-bounds.test.ts": "a4cdb0112eaea12e",
     "src/subapps/dxf-viewer/systems/topography/__tests__/topo-bake-frame-seam.test.ts": "d6739911e3c4c3ee",
     "src/subapps/dxf-viewer/text-engine/fonts/__tests__/_stub-font.ts": "1000f1f1795db37c",
     "src/subapps/dxf-viewer/text-engine/fonts/__tests__/glyph-tracking.test.ts": "7bf8a830c9ea64b0",
     "src/subapps/dxf-viewer/text-engine/fonts/__tests__/text-advance.test.ts": "c28568e1d061c1db",
     "src/subapps/dxf-viewer/text-engine/fonts/text-advance.ts": "4f4536bc00574eee",
+    "src/subapps/dxf-viewer/text-engine/outline/__tests__/text-outlines.test.ts": "85a73e821d2af655",
     "src/subapps/dxf-viewer/ui/table-cell-editor/__tests__/table-active-cell-move.test.tsx": "09e3f92f1aa4fe54",
     "src/subapps/dxf-viewer/ui/table-cell-editor/__tests__/table-cell-editor-leaves-layout-alone.test.ts": "a793562ac6bc4dc6",
     "src/subapps/dxf-viewer/ui/table-cell-editor/__tests__/table-double-click-entry.test.tsx": "ba997b102c20663b",
@@ -485,9 +486,9 @@
     },
     {
       "file": "src/subapps/dxf-viewer/systems/explode/__tests__/explode-text.test.ts",
-      "glyph": 0,
+      "glyph": 17,
       "css": 0,
-      "nominal": 19,
+      "nominal": 2,
       "dropped": []
     },
     {
@@ -516,6 +517,13 @@
       "glyph": 2,
       "css": 0,
       "nominal": 3,
+      "dropped": []
+    },
+    {
+      "file": "src/subapps/dxf-viewer/text-engine/outline/__tests__/text-outlines.test.ts",
+      "glyph": 13,
+      "css": 0,
+      "nominal": 1,
       "dropped": []
     },
     {

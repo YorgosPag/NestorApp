@@ -18,7 +18,14 @@ import { stringToPath2D, measureText, type TextMetrics } from './glyph-renderer'
 export const GLYPH_REFERENCE_SIZE = 100;
 
 export interface GlyphRun {
-  /** Path2D laid out at baseline y=0, left edge x=0, at GLYPH_REFERENCE_SIZE. */
+  /**
+   * Path2D laid out at baseline y=0, left edge x=0, at GLYPH_REFERENCE_SIZE.
+   *
+   * ADR-922 §5.1 — χτίζεται **στην πρώτη ανάγνωση** και απομνημονεύεται στο ίδιο αντικείμενο.
+   * Η μέτρηση (`measureTextAdvanceWorld`, άτλαντας 3D) χρειάζεται **μόνο** `metrics`· η διάταξη
+   * τρέχει πλέον και στον server, όπου `Path2D` δεν υπάρχει. Ο ζωγράφος πληρώνει ακριβώς ό,τι
+   * πλήρωνε (μία κατασκευή ανά run)· ο μετρητής δεν πληρώνει πια κατασκευή που δεν διαβάζει.
+   */
   readonly path: Path2D;
   /** Metrics at GLYPH_REFERENCE_SIZE (width/ascent/descent), scaled at draw time. */
   readonly metrics: TextMetrics;
@@ -48,12 +55,26 @@ export function getGlyphRun(font: Font, fontName: string, text: string, tracking
   const hit = cache.get(key);
   if (hit) return remember(hit, text);
 
-  const run: GlyphRun = {
-    path: stringToPath2D(font, text, 0, 0, GLYPH_REFERENCE_SIZE, tracking),
-    metrics: measureText(font, text, GLYPH_REFERENCE_SIZE, tracking),
-  };
+  const run = createGlyphRun(font, text, tracking);
   cache.set(key, run);
   return remember(run, text);
+}
+
+/**
+ * Ένα run με **lazy, memoized** `path` (ADR-922 §5.1). Ίδιο αντικείμενο στο cache, ίδιο κλειδί,
+ * ίδια κατασκευή `stringToPath2D` με τα ίδια ορίσματα — μόνο η **στιγμή** της μετακινείται, από
+ * τη δημιουργία στην πρώτη ανάγνωση. ADR-040/530: η καυτή διαδρομή ζωγραφίσματος βλέπει το
+ * ίδιο `Path2D` σε κάθε καρέ, όπως πριν.
+ */
+function createGlyphRun(font: Font, text: string, tracking: number): GlyphRun {
+  let path: Path2D | undefined;
+  return {
+    get path(): Path2D {
+      if (path === undefined) path = stringToPath2D(font, text, 0, 0, GLYPH_REFERENCE_SIZE, tracking);
+      return path;
+    },
+    metrics: measureText(font, text, GLYPH_REFERENCE_SIZE, tracking),
+  };
 }
 
 /** Clear the glyph-path cache (e.g. when a new font replaces a cached name). */

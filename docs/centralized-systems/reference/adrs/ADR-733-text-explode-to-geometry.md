@@ -184,3 +184,23 @@ world = position + R(θ) · Shear(+tanφ) · Scale(wf, 1) · diag(1, −1) · p
   `verticalAnchorToRow`, baseline μέσω `baselineOffsetFromAnchor`, διακοσμήσεις μέσω
   `anchorBandFraction` — κανένα τοπικό ternary. Tests: `__tests__/explode-text.test.ts` (9) +
   υπάρχοντα explode (12) + fillet/corner (51) πράσινα· jscpd:diff καθαρό (7 αρχεία).
+- **2026-11-29** — ADR-922 §5.1 (Βήματα 1–2): **ο πυρήνας «κείμενο → περιγράμματα» εξάχθηκε** από
+  το `explode-text.ts` στο νέο `text-engine/outline/text-outlines.ts` (`textOutlinesOf(DxfText)` →
+  `{ frame, pieces, missingGlyphs }` + `textLocalToWorld` + `decorationCorners`), ώστε ο rasterizer
+  του server να ζωγραφίζει κείμενο με τα **ίδια** περιγράμματα, ως αληθινές καμπύλες (χωρίς flatten).
+  Το explode κράτησε μόνο ό,τι είναι δικό του: `toDxfText`, flatten, ομαδοποίηση ανά γράμμα,
+  κληρονομιά στυλ, ids· σειρά εκπομπής ίδια με πριν (span-προς-span: γράμματα, μετά διακοσμήσεις).
+  Νέο: `missingGlyphs` = χαρακτήρες (όχι κενά) με δείκτη γλύφου 0 (`.notdef`) — μετριούνται, δεν
+  χάνονται σιωπηλά. **Φορητότητα (μετρημένη)**: το κλείσιμο εισαγωγών του πυρήνα έπεσε από **130**
+  αρχεία (+ firebase/zustand/Sentry) σε **31** αρχεία με **μηδέν** εξωτερικά σε χρόνο εκτέλεσης·
+  μόνο φύλλα (`font-resolver`, `text-advance`, `text-height-scale`, `glyph-renderer`, `@/lib/geometry/angle`),
+  κανένα barrel. Στήριξη: `advanceStyleOf` → `bim/text/text-advance-style.ts` (επανεξάγεται από
+  `text-box`)· καθαρά βήματα στυλ/ύψους → `hooks/canvas/dxf-text-style-core.ts` (επανεξάγονται από
+  τον extractor, που κράτησε μόνο τον ζωντανό αναγνώστη)· προβολή σκηνής με ρητό, ήδη λυμένο ύψος →
+  `bim/text/project-scene-text-core.ts` (`projectSceneTextToDxfAt`)· `font-bytes.ts` (bytes → `fontCache`)·
+  lazy `Path2D` στο `glyph-path-cache` (ADR-040). Test: το mock του `resolveEntityFont` μετακινήθηκε
+  από το barrel στο φύλλο `font-resolver` (ο πυρήνας δεν περνά πια από barrel)· ισχυρισμοί αμετάβλητοι.
+  Νέα σουίτα `text-engine/outline/__tests__/text-outlines.test.ts` με την **αληθινή** όψη Liberation Sans.
+  ⚠️ **Εύρημα, όχι διορθωμένο**: το `toDxfText` του explode διαβάζει το **επίπεδο** `.text`/`height`,
+  ενώ ο καμβάς (`projectSceneTextToDxf`) διαβάζει κείμενο και ύψος από το `textNode`. Άρα σε
+  εισαγόμενο κείμενο που επεξεργάστηκε, το explode μπορεί να παράγει το **παλιό** κείμενο.

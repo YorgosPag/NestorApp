@@ -5,9 +5,12 @@
  *   - em μέσω `emSizeForTextHeight` (sCapHeight) + baseline από `baselineOffsetFromAnchor`
  *   - style inheritance (χρώμα/layer ΝΑΙ — text πεδία ΟΧΙ)· unresolved font → null
  *
- * Το `resolveEntityFont` του barrel mock-άρεται (stub opentype Font με ντετερμινιστικά
- * τετράγωνα glyphs)· τα υπόλοιπα SSoTs (layout, em, baseline) τρέχουν πραγματικά — το
- * `measureTextAdvanceWorld` του layout πέφτει στο monospace tier (κενό fontCache σε jest).
+ * Το `resolveEntityFont` mock-άρεται στο ΦΥΛΛΟ `font-resolver` (stub opentype Font με
+ * ντετερμινιστικά τετράγωνα glyphs)· τα υπόλοιπα SSoTs (layout, em, baseline) τρέχουν
+ * πραγματικά. ADR-922 §5.1: ο πυρήνας περιγραμμάτων εισάγει από φύλλα (τρέχει και στον
+ * server), οπότε το mock του barrel δεν τον έφτανε πια· στο φύλλο φτάνει ΚΑΙ το
+ * `measureTextAdvanceWorld` της διάταξης ⇒ η διάταξη μετρά στη βαθμίδα `glyph` (η βαθμίδα
+ * της παραγωγής), όχι στη monospace.
  */
 
 import { explodeEntity, isExplodable } from '../explode-entity';
@@ -16,8 +19,8 @@ import type { Entity, GroupEntity, LWPolylineEntity, TextEntity } from '../../..
 import type { Font, Path as OtPath, PathCommand } from 'opentype.js';
 import { resolveEntityFont } from '../../../text-engine/fonts';
 
-jest.mock('../../../text-engine/fonts', () => ({
-  ...jest.requireActual('../../../text-engine/fonts'),
+jest.mock('../../../text-engine/fonts/font-resolver', () => ({
+  ...jest.requireActual('../../../text-engine/fonts/font-resolver'),
   resolveEntityFont: jest.fn(),
 }));
 
@@ -58,6 +61,8 @@ const stubFont = {
   descender: -200,
   tables: { os2: { sCapHeight: 700 } },
   getAdvanceWidth: (text: string, size: number) => [...text].length * ADV * size,
+  // Κάθε χαρακτήρας έχει γλύφο (δείκτης ≠ 0 ⇒ όχι `.notdef`) — ADR-922 §5.1 `missingGlyphs`.
+  charToGlyphIndex: () => 1,
   getPath: (text: string, x: number, y: number, size: number) => glyphFor(text, x, y, size),
   getPaths: (text: string, x: number, y: number, size: number) => {
     const out: OtPath[] = [];
@@ -153,9 +158,9 @@ describe('ADR-753 §21 — οριζόντια αγκύρωση: η γεωμετ�
   // γεωμετρία ταυτόσημη με ό,τι βλέπει ο χρήστης· χωρίς αυτό το δίχτυ, μια μετατόπιση κατά
   // ολόκληρο το πλάτος της λέξης δεν θα φαινόταν πουθενά.
   //
-  // Οι αξιώσεις είναι **σχέσεις**, όχι απόλυτοι αριθμοί: το `line.widthWorld` βγαίνει από το
-  // monospace tier του `measureTextAdvanceWorld` (κενό fontCache σε jest), οπότε ένας απόλυτος
-  // αριθμός θα κλείδωνε τον μετρητή, όχι την αγκύρωση.
+  // Οι αξιώσεις είναι **σχέσεις**, όχι απόλυτοι αριθμοί: το `line.widthWorld` βγαίνει από τον
+  // μετρητή `measureTextAdvanceWorld`, οπότε ένας απόλυτος αριθμός θα κλείδωνε τον μετρητή,
+  // όχι την αγκύρωση.
   const startX = (textAlign: 'left' | 'center' | 'right'): number => {
     const out = explodeTextEntity(mkText('AB', { textStyle: { textAlign } })) as LWPolylineEntity[];
     return out[0].vertices[0].x;
