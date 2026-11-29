@@ -70,6 +70,8 @@ interface FloorFloorplanLike {
   fileName?: string;
   fileType?: string;
   pdfImageUrl?: string;
+  /** ADR-922 §3.10 — URL of the stored bytes when there is no processed scene yet */
+  sourceUrl?: string;
   timestamp?: number;
   processedDataPath?: string;
   scene?: object | null;
@@ -118,7 +120,9 @@ export function adaptFloorFloorplanToFileRecord(
     contentType,
     sizeBytes: 0,
     storagePath: '',
-    downloadUrl: floorplan.pdfImageUrl || '',
+    // ADR-922 §3.10 — χωρίς επεξεργασμένη σκηνή, τα bytes (πρωτότυπο DXF/JSON σκηνής) τα διαβάζει ο ΕΝΑΣ
+    // αναγνώστης του gallery (PATH C) από αυτό το URL.
+    downloadUrl: floorplan.pdfImageUrl || floorplan.sourceUrl || '',
     status: 'ready',
     lifecycleState: 'active',
     companyId,

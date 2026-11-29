@@ -20,7 +20,11 @@ import {
   processFloorplanWithPolicy,
   isInProgress,
 } from '@/services/floorplans/floorplan-processing-mutation-gateway';
-import { isAutoProcessableFloorplan } from '@/services/floorplans/floorplan-processability';
+import {
+  isAutoProcessableFloorplan,
+  NOT_DXF_PAYLOAD_ERROR_CODE,
+} from '@/services/floorplans/floorplan-processability';
+import { ApiClientError } from '@/lib/api/api-client-types';
 // ADR-635 Φ3 — Revit-style import-warnings toast (SSoT).
 import { useDxfImportNotifications } from '@/hooks/notifications/useDxfImportNotifications';
 
@@ -65,6 +69,11 @@ async function processOne(
     notifications.importedWithWarnings(result.warnings);
     return true;
   } catch (err) {
+    // ADR-922 §3.10 — μόνιμη άρνηση (τα bytes δεν είναι DXF): το id ΜΕΝΕΙ στα submitted ⇒ καμία επανάληψη.
+    if (err instanceof ApiClientError && err.errorCode === NOT_DXF_PAYLOAD_ERROR_CODE) {
+      logger.info('Floorplan is not a DXF payload — not retried', { fileId, payloadKind: err.details });
+      return false;
+    }
     // Allow retry on next render
     submittedIds.delete(fileId);
     logger.warn('Auto-process failed (non-blocking)', { fileId, error: String(err) });

@@ -19,6 +19,7 @@ jest.mock('@/services/filesystem/upload-orchestrator-gateway', () => ({
 
 jest.mock('@/services/floorplans/floorplan-processing-mutation-gateway', () => ({
   processFloorplanWithPolicy: jest.fn().mockResolvedValue(undefined),
+  requestFloorplanProcessing: jest.fn(),
 }));
 
 jest.mock('@/services/floorplans/FloorplanProcessor', () => ({

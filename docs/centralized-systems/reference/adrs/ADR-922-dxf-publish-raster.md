@@ -251,6 +251,19 @@ download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLL
 - **Browser**: ίδιος κριτής ορατότητας· **κρατά** το πλαίσιό του, γιατί ζωγραφίζει και κείμενα, που για τον κριτή δεν
   είναι ακόμη μελάνι (§5.5) — πλαίσιο μόνο από γραμμές θα έκοβε τις ετικέτες.
 - **Φρουρός**: `thumbnailMethod` στα `measuredKeys()` (+ γραμμή στο `MEASURED_FIELD_CASES` της σουίτας `files`).
+- **Ο parser αρνείται ό,τι ΔΕΝ είναι DXF** (2026-11-29, εύρημα του πρώτου migrate στην παραγωγή): `parseDxfScene` ρωτά
+  πρώτα τα **bytes** με τον **υπάρχοντα** κριτή `classifyScenePayloadHead` (ADR-899 §9 θέμα 8 — ίδιος με τον φορτωτή του
+  πελάτη, ίδια αποκωδικοποίηση κεφαλής UTF-8) και πετά `NotDxfPayloadError(payloadKind)` αντί για «επιτυχία με 0
+  οντότητες». Ένα σημείο ⇒ καλύπτει **και τους τρεις** καλούντες: `/api/floorplans/process` · self-heal/`migrate`
+  (εκεί ⇒ `skipped: not a DXF payload (…)`, **κανένα** `processedData` δεν γράφεται) · εικόνα δημοσίευσης (ήδη ⇒
+  `unreadable`). 🔴 **Ρίζα**: ο `FloorFloorplanService` ανέβαζε τη **σκηνή** (JSON) με `originalFilename` το όνομα του DXF
+  και χωρίς `ext` ⇒ το `file-record-core` έβγαζε `ext: 'dxf'` από το όνομα ⇒ `….dxf` με bytes JSON. Διορθώθηκε με ρητό
+  `ext: 'json'` — η **ίδια** σύμβαση με Property/Building όταν δεν υπάρχει πρωτότυπο. Μόνος αναγνώστης `ext` στις εγγραφές
+  ορόφου είναι ο ίδιος ο `FloorFloorplanService` (μη-PDF/μη-εικόνα ⇒ σκηνή, διαδρομή V1/V2) ⇒ καμία αλλαγή ανάγνωσης.
+  ⚠️ **Ξεπεράστηκε από το §3.11**: ο όροφος ανεβάζει πλέον το **πρωτότυπο**, και η διαδρομή V1/V2 δεν διαβάζει μόνη της.
+  **Μόνιμη άρνηση, όχι βλάβη:** το `/api/floorplans/process` απαντά **422** `errorCode: NOT_DXF_PAYLOAD` (σταθερά
+  `NOT_DXF_PAYLOAD_ERROR_CODE` στο `floorplan-processability`, το διαβάζουν και οι δύο πλευρές)· ο `useFloorplanAutoProcess`
+  κρατά το id στα `submittedIds` ⇒ **καμία** επανάληψη (πριν: κάθε αποτυχία ⇒ νέο αίτημα στο επόμενο render).
 
 **Επαναπόδοση των υπαρχουσών:** (α) τεμπέλικα, στο self-heal του showcase· (β) μαζικά, `POST /api/admin/migrate-dxf-thumbnails`
 (παραλείπει μόνο τις τρέχουσες).
@@ -262,9 +275,46 @@ download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLL
 (γ) Ο εσωτερικός `computeBounds` του σειριοποιητή (όταν λείπουν όρια) είναι ακόμη δεύτερο αντίγραφο του `scene-bounds` —
 **δεν** αλλάχτηκε (πρόταση).
 
+### 3.11 Ο όροφος κρατά το ΠΡΩΤΟΤΥΠΟ · ΜΙΑ απόφαση ανεβάσματος · επεξεργασία αμέσως (μοντέλο APS) (2026-11-29)
+
+**Τα κενά (επαληθευμένα στον κώδικα):**
+- Η εισαγωγή DXF σε **όροφο** (`useFloorplanImport`) ανέβαζε μόνο τη σκηνή, **χωρίς** το πρωτότυπο και **χωρίς** το
+  `userDrawingUnits` (ADR-716 Φ5). Ακίνητο/Κτίριο κρατούσαν το πρωτότυπο. Η ρίζα του `file_dfd2582b` (§3.10).
+- Η απόφαση `ext/contentType/payload` ήταν **αντίγραφο** σε `PropertyFloorplanService` και `BuildingFloorplanService`.
+- **Καμία επεξεργασία μετά το ανέβασμα από τον orchestrator.** Ο `FloorplanSaveOrchestrator` τρέχει στον browser, ενώ ο
+  post-finalize hook (`file-record-post-finalize-hooks.ts`) γυρίζει αμέσως όταν υπάρχει `window`. Άρα το πρωτότυπο έμενε
+  ανεπεξέργαστο μέχρι να ανοίξει κάποιος την καρτέλα κατόψεων (`useFloorplanAutoProcess`). Ως τότε τα gzip bytes κρίνονταν
+  `unknown`: «σφάλμα σκηνής» στο gallery, σιωπηλό «καμία κάτοψη» στον read-only viewer ορόφου (`safeJsonParse` πάνω σε gzip).
+
+**Έρευνα:** Autodesk APS (Revit/ACC): ανέβασμα πρωτοτύπου ⇒ η εφαρμογή **ζητά ρητά** τη μετατροπή
+(`POST /modelderivative/v2/designdata/job`) ⇒ κατάσταση από manifest. Google Drive: η μετατροπή ξεκινά από το γεγονός
+του ανεβάσματος. Trigger Function στο ωμό `.dxf` **αποκλείεται**: θα χρειαζόταν δεύτερο αναλυτή DXF στις Functions,
+που το ADR-033 απαγορεύει (`dxf-thumbnail-onfinalize.ts`). Το μοτίβο APS υπήρχε ήδη στο `useFloorplanUpload` (Phase 3).
+
+**Απόφαση:**
+- **ΜΙΑ απόφαση ανεβάσματος** `resolveFloorplanUpload` (`floorplan-save-orchestrator.ts`, ADR-202). Το πρωτότυπο κερδίζει
+  πάντα. Τη χρησιμοποιούν Property · Building · Floor. Ο όροφος κρατά χωριστά **μόνο** την παλιά περίπτωση «PDF αποδομένο σε
+  PNG data URL χωρίς πρωτότυπο».
+- **Ο όροφος ανεβάζει το πρωτότυπο** (`raw-file`, gzip, `ext: 'dxf'`) **και** το `userDrawingUnits`.
+- **Step 5 του orchestrator**: πρωτότυπο DXF/PDF ⇒ `requestFloorplanProcessing(fileId)` (gateway, fire-and-forget,
+  ιδεμποτικό με το κλείδωμα Firestore). Ο ίδιος βοηθός αντικατέστησε το inline δίδυμο του `useFloorplanUpload`. Η αυτόματη
+  επεξεργασία της καρτέλας μένει δίχτυ ασφαλείας.
+- **Πέρα από το APS — το πρωτότυπο φαίνεται αμέσως**: ο ΕΝΑΣ αναγνώστης bytes (`loadSceneFromBytes`) αποσυμπιέζει πρώτα
+  ό,τι έχει σφραγίδα gzip (`isGzipHead`, `scene-payload-kind.ts`) και μετά ρωτά το `classifyScenePayloadHead`. Ο χρήστης
+  δεν περιμένει τη μετατροπή· όταν γραφτεί το `processedData`, το gallery περνά στη διαδρομή B.
+- **Ο φορτωτής ορόφου δεν διαβάζει μόνος του**: χωρίς `processedDataPath` επιστρέφει `sourceUrl` (`fileDisplayUrl`), και
+  το `adaptFloorFloorplanToFileRecord` το δίνει ως `downloadUrl` ⇒ το FloorplanGallery διαβάζει με τον ΕΝΑ αναγνώστη (PATH C).
+  Καλύπτει πρωτότυπο gzip, ασυμπίεστο DXF και τις παλιές σκηνές JSON (όπως η `file_dfd2582b`).
+
+⚠️ **Όρια:** (α) Μέχρι να τελειώσει η επεξεργασία, ο browser αναλύει το πρωτότυπο **και** ο server το ίδιο. Είναι η ίδια
+διπλή δουλειά που ήδη έκανε το PATH C για ασυμπίεστο DXF. (β) Το `json` payload του orchestrator δεν έχει πια γραφέα.
+Μένει στην ένωση· η αφαίρεσή του είναι **πρόταση**. (γ) Ο read-only viewer ορόφου κρατά το αντίγραφο της εγγραφής από τη
+στιγμή της φόρτωσης. Όταν τελειώσει η επεξεργασία, η σκηνή μένει αυτή του browser μέχρι νέα φόρτωση. Είναι σωστή, απλώς
+όχι το παράγωγο του server.
+
 ## 4. Τι ΔΕΝ άλλαξε
 
-- Ο εταιρικός αγωγός (`/api/floorplans/process`) — ανέγγιχτος. ⚠️ Το `onDxfProcessedFinalize` και η μικρογραφία 1200×800 **άλλαξαν** στο §3.10.
+- Ο εταιρικός αγωγός (`/api/floorplans/process`) — ανέγγιχτος, **εκτός** από τον φρουρό bytes του §3.10 (ό,τι δεν είναι DXF ⇒ σφάλμα, όχι κενή σκηνή). ⚠️ Το `onDxfProcessedFinalize` και η μικρογραφία 1200×800 **άλλαξαν** στο §3.10.
 - Το `isDeliverableListingImage` — το DXF δεν έγινε «εικόνα»· έγινε αρχείο **με** εικόνα.
 - ~~Τα αντίγραφα `functions/src/shared/*` του rasterizer — καμία αλλαγή~~ ⇒ **ισχύει μέχρι το §3.6**· το §3.10 διέγραψε τον χειρόγραφο σειριοποιητή και θέλει deploy Functions.
 
@@ -320,6 +370,16 @@ download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLL
 | `functions/src/storage/dxf-thumbnail-onfinalize.ts` · `src/services/floorplans/dxf-thumbnail-selfheal.ts` · `src/app/api/admin/migrate-dxf-thumbnails/helpers.ts` | οι παραγωγοί του server (§3.10) |
 | `src/services/thumbnail-generator.ts` | browser: κριτής ορατότητας (§3.10) |
 | `tests/firestore-rules/suites/files.rules.test.ts` | `thumbnailMethod` στο `MEASURED_FIELD_CASES` (§3.10) |
+| `src/app/api/floorplans/process/floorplan-process.service.ts` | `NotDxfPayloadError` · ο parser κρίνει τα bytes (§3.10) |
+| `src/services/floorplans/FloorFloorplanService.ts` | ~~σκηνή ορόφου με ρητό `ext: 'json'` (§3.10)~~ ⇒ πρωτότυπο + `userDrawingUnits` μέσω `resolveFloorplanUpload` · φορτωτής με `sourceUrl` (§3.11) |
+| `src/services/floorplans/floorplan-save-orchestrator.ts` | `resolveFloorplanUpload` + Step 5 αίτηση επεξεργασίας (§3.11, ADR-202) |
+| `src/services/floorplans/floorplan-processing-mutation-gateway.ts` · `src/hooks/useFloorplanUpload.ts` (+ mock στο `useFloorplanUpload.level-floor.test.tsx`) | `requestFloorplanProcessing` — ο ΕΝΑΣ βοηθός (§3.11) |
+| `src/services/floorplans/PropertyFloorplanService.ts` · `src/services/floorplans/BuildingFloorplanService.ts` | καταναλωτές του `resolveFloorplanUpload` (§3.11) |
+| `src/subapps/dxf-viewer/components/useFloorplanImport.ts` | ο όροφος περνά `file` + `userDrawingUnits` (§3.11) |
+| `src/lib/dxf-scene/scene-payload-kind.ts` · `src/components/shared/files/media/floorplan-scene-bytes.ts` | `isGzipHead` · ο αναγνώστης bytes αποσυμπιέζει (§3.11) |
+| `src/features/read-only-viewer/components/read-only-media-types.ts` | `sourceUrl` ⇒ `downloadUrl` του προσαρμογέα (§3.11) |
+| `src/app/api/floorplans/process/route.ts` · `src/services/floorplans/floorplan-processability.ts` · `src/components/shared/files/hooks/useFloorplanAutoProcess.ts` | 422 `NOT_DXF_PAYLOAD` + καμία επανάληψη (§3.10) |
+| `src/app/api/floorplans/process/__tests__/not-dxf-payload-guard.test.ts` | άγκυρες του φρουρού bytes (§3.10) |
 
 ## 8. Επαλήθευση
 
@@ -343,6 +403,29 @@ download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLL
   1200×800 με **το ίδιο token** με το `thumbnailUrl` της εγγραφής (όχι παλιό αντίγραφο cache)· έγχρωμη, ολόκληρη,
   κεντραρισμένη. Κονσόλα browser: 0 σφάλματα μετά από επαναφόρτωση. Η ένδειξη «Issue» του dev overlay **δεν**
   διαβάστηκε (μηδενικό μέγεθος στην καρτέλα του πράκτορα) — ανοιχτό.
+- §3.10 **deploy** (commit `d3f21bd492`, run `46260271162`): `firestore.rules` release 2026-11-29T12:08:08 (`✓ Synced`) ·
+  Cloud Functions `onDxfProcessedFinalize` + `onDxfProcessedFinalizeFilesEu` ⇒ «Successful update» · Next build
+  (`build-and-push`) **success** 12:23:28 · «Κυκλοφορία στο Netcup» **success**.
+- §3.10 **migrate στην παραγωγή** (`comp_9c7c1a50…`, `limit: 200`): **13 rasterized · 11 skipped · 1 failed** ⇒ 14 αρχεία
+  με `thumbnailMethod: 3`· δεύτερο `dryRun` ⇒ τίποτα νέο (ιδεμποτία). Η `comp_9c7c1a50…` είναι η **μόνη** εταιρεία με DXF
+  (36 εγγραφές `ext == 'dxf'` σε όλη τη συλλογή).
+  - **11 skipped** = εγγραφές σκηνής **χωρίς** `storagePath` (μόνο `processedDataPath` → `*.scene.json`, `status: ready`):
+    7 κατόψεις ορόφων · 2 ακινήτων · 1 έργου · 2 πρόχειρα εταιρείας. Χωρίς πρωτότυπο ⇒ η μικρογραφία δεν έχει πού να ζήσει
+    (μπαίνει δίπλα στο πρωτότυπο) — **σκόπιμη** παράλειψη, όχι βλάβη.
+  - **1 failed** = `file_dfd2582b…` («processed JSON has no entities»): τα 2.049.815 bytes του `….dxf` ήταν **JSON σκηνής**
+    (8.897 οντότητες, 14 `layersById`· `contentType: application/json`, `originalFilename: Pal_B_D4.1.dxf`). Ο parser DXF
+    τα διάβασε ως DXF ⇒ 0 οντότητες, όρια ±100 ⇒ το migrate **έγραψε** κενό `processedData` (291 bytes) ⇒ ο φορτωτής
+    (`ext === 'dxf'` + `processedDataPath` ⇒ διαδρομή B) θα έδειχνε κενό. **Επαναφορά** με Admin SDK σε συναλλαγή με
+    προϋπόθεση (μόνο αν `processedAt`/`entityCount: 0` ήταν αυτά του migrate): `processedData` διαγράφηκε, το
+    `.dxf.processed.json` σβήστηκε — επιβεβαιωμένο με ανάγνωση μετά. Ρίζα + διόρθωση: §3.10 «Ο parser αρνείται…».
+- §3.10 **φρουρός ζωντανά** (localhost, ίδιο Firestore/Storage): `dryRun` ⇒ `dfd2582b: would generate processedData` ·
+  πραγματική κλήση ⇒ **`dfd2582b: skipped: not a DXF payload (scene-json)`**, 0 failed· η εγγραφή έμεινε **χωρίς**
+  `processedData`.
+- §3.10 **jest φρουρού** (`not-dxf-payload-guard.test.ts`, έγκριση Giorgio): ASCII DXF (CRLF/LF/`999`/BOM) · δυαδικό ·
+  UTF-16LE περνούν· JSON σκηνής ⇒ `scene-json`· κείμενο/PNG/gzip χωρίς δήλωση/κενό ⇒ `unknown`· ο `parseDxfScene` αρνείται
+  JSON **πριν** αναλύσει ⇒ **14/14 PASS**. Μετάλλαξη (φρουρός ⇒ no-op): **7/14 κόκκινα** — ακριβώς οι αρνήσεις.
+- §3.10 **διόρθωση δεδομένων** (έγκριση Giorgio): `file_dfd2582b…` `ext: 'dxf'` ⇒ `'json'` (συναλλαγή με προϋπόθεση
+  `ext dxf · contentType json · χωρίς processedData`) ⇒ ο πελάτης δεν ζητά πια επεξεργασία DXF γι' αυτήν.
 
 ## Changelog
 
@@ -356,3 +439,7 @@ download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLL
 | 2026-11-29 | **Επαλήθευση §3.8 + §3.9** (έγκριση Giorgio): jest `jest.config.js`, 10 suites (`dxf-publish-raster` · `dxf-publish-raster.service` · `listing-media-fingerprint-shape` · `listing-media-fingerprint` · `listing-media-fingerprint-stamp` · `listing-shelf-routing` · `dossier-media-publication` · `dossier-publish-rasters.server` · `listing-recipe-backfill` · `listing-media-reconciliation`) ⇒ **131/131 PASS**. Μέτρηση Firestore στο §3.9 (κύμα deploy ≤ 2 αποδόσεις). Πύλες/tsc **δεν έτρεξαν**· καμία μετάλλαξη των νέων αγκυρών. |
 | 2026-11-29 | **Ευρήματα pre-commit hook** (commit `24c1a85c17`): (1) CHECK 3.7 `normalize-angle-deg` — το `scene-bounds` χρησιμοποιεί το SSoT `normalizeAngleDeg` (`src/lib/geometry/angle.ts`) αντί για τοπικό αντίγραφο. (2) CHECK 3.7 `entity-layer-id-canonical` — το `resolveEntityLayerName` **δεν** ταιριάζει στον server (διαβάζει το `LayerStore` του browser, άδειο στον server ⇒ τα FROZEN θα ξανάμπαιναν στο πλαίσιο)· νέος **ΕΝΑΣ** κριτής `sceneLayerOf` στο `svg-from-dxf-scene.ts` (σύνδεση με **όνομα** layer της αποθηκευμένης σκηνής), κοινός για σειριοποιητή και `publish-ink-bounds` ⇒ ό,τι βάφεται και ό,τι μετρά στο πλαίσιο δεν μπορούν να διαφωνήσουν· κάτοπτρο `functions/src/shared/` συγχρονισμένο (ίδια συμπεριφορά, χωρίς deploy Functions). (3) CHECK 3.62 — `LayerVisibilityFlags` + `isLayerRenderable` δηλωμένα με λόγο στο `.dxf-viewer-public-api.json` + `public-surface:baseline` (437 σύμβολα), με έγκριση Giorgio. Hook: όλες οι πύλες PASS. |
 | 2026-11-29 | **§3.10** (πρώην §5.4 + §5.6, έγκριση Giorgio): μικρογραφία 1200×800 με τον ΙΔΙΟ κριτή πλαισίου (μελάνι) και ορατότητας (`isLayerRenderable`, τώρα μέσα στον σειριοποιητή) · `DXF_THUMBNAIL_METHOD = 3` / `thumbnailMethod` + `isThumbnailCurrent` (ο server ξαναποδίδει μόνο τις δικές του) · `processedSceneFromJson` αντί για τα δύο `extractScene` (+ το σημερινό `layersById`, εύρημα ζωντανής επαλήθευσης) · 8 modules στην προβολή ADR-874, διαγραφή του χειρόγραφου `functions/src/shared/svg-from-dxf-scene.ts` · `thumbnailMethod` στα `measuredKeys()`. jest 55/55 + 45/45 · μετάλλαξη 2/2 · ζωντανά σε 1 αρχείο. **Θέλει deploy κανόνων + Cloud Functions.** |
+| 2026-11-29 | **§3.10 deploy + migrate** (§8): κανόνες + 2 Functions + Next/Netcup αναπτύχθηκαν · migrate 13/11/1. Το 1 failed (`file_dfd2582b`) = JSON σκηνής αποθηκευμένο ως `.dxf` ⇒ (Α) επαναφορά του κενού `processedData` που έγραψε το migrate · (Β) `parseDxfScene` κρίνει τα bytes με το SSoT `classifyScenePayloadHead` ⇒ `NotDxfPayloadError` (migrate ⇒ `skipped`) · (Γ) `FloorFloorplanService` γράφει τη σκηνή με ρητό `ext: 'json'`. Ζωντανά: `skipped: not a DXF payload (scene-json)`. Έγκριση Giorgio. jest/tsc **δεν έτρεξαν**. |
+| 2026-11-29 | **§3.10 συνέχεια** (έγκριση Giorgio): 422 `NOT_DXF_PAYLOAD` + ο πελάτης δεν ξαναδοκιμάζει · άγκυρες φρουρού 14/14, μετάλλαξη 7/14 κόκκινα · `file_dfd2582b` `ext ⇒ 'json'`. **Εκκρεμούν** (εγκρίθηκαν, νέα συνεδρία): πρωτότυπο DXF στην εισαγωγή ορόφου · μία απόφαση `ext`/`contentType`/payload στον orchestrator. tsc **δεν έτρεξε**. |
+| 2026-11-29 | **§3.11** (έγκριση Giorgio, plan mode): ο όροφος ανεβάζει το **πρωτότυπο** DXF (gzip) + `userDrawingUnits` · `resolveFloorplanUpload` = η ΜΙΑ απόφαση ext/contentType/payload (Property · Building · Floor) · Step 5 του orchestrator `requestFloorplanProcessing` (μοντέλο APS· ο ίδιος βοηθός στο `useFloorplanUpload`) · ο αναγνώστης bytes αποσυμπιέζει gzip (`isGzipHead`) ⇒ το πρωτότυπο φαίνεται αμέσως · ο φορτωτής ορόφου δίνει `sourceUrl` αντί να αναλύει μόνος του. Ενημερώθηκε το ADR-202. jest/tsc **δεν έτρεξαν** (αναμένεται έγκριση για tests). |
+| 2026-11-29 | **§3.11 επαλήθευση** (έγκριση Giorgio): νέες άγκυρες `src/services/floorplans/__tests__/floorplan-upload-spec.test.ts` (10 — `resolveFloorplanUpload` + Step 5, μαζί με «σκηνή με ετικέτα DXF ⇒ καμία αίτηση») · `src/components/shared/files/media/__tests__/floorplan-scene-bytes-gzip.test.ts` (5 — `isGzipHead` + gzip DXF/JSON/σκουπίδια). jest `jest.config.js`, 5 suites **36/36 PASS** (+ `not-dxf-payload-guard` · `useFloorplanUpload.level-floor` · `scene-load-plan`). Μεταλλάξεις **5/5 κόκκινες** (αποσυμπίεση off · σκηνή κερδίζει · DXF ασυμπίεστο · χωρίς Step 5 · Step 5 για κάθε payload — η τελευταία επέζησε αρχικά και έκλεισε με την άγκυρα «σκηνή με ετικέτα DXF»). tsc **δεν έτρεξε**· ζωντανή δοκιμή **δεν έγινε**. |

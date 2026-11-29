@@ -29,15 +29,23 @@
 
 | Kind | Usage | Compression |
 |------|-------|-------------|
-| `json` | FloorFloorplanService (scene JSON) | None |
-| `gzip-json` | Unit/Building (scene data) | pako gzip |
-| `raw-file` | DXF/PDF original files | Optional gzip for DXF |
+| `json` | **Κανένας γραφέας** από 2026-11-29 (ο όροφος ανεβάζει πλέον το πρωτότυπο — ADR-922 §3.11). Μένει στην ένωση για τις παλιές εγγραφές | None |
+| `gzip-json` | Σκηνή χωρίς πρωτότυπο (Property / Building / Floor) | pako gzip |
+| `raw-file` | DXF/PDF original files (Property / Building / Floor) | gzip for DXF |
 
 ### What Moved to Orchestrator
 
 - Steps 1-4 (create → upload → URL → finalize)
 - Thumbnail generation (optional, non-blocking)
 - Upload compression logic (gzip for DXF/JSON, raw for PDF)
+- **`resolveFloorplanUpload({ originalFile?, scene? }) ⇒ { ext, contentType, payload } | null`** (2026-11-29, ADR-922 §3.11) —
+  η ΜΙΑ απόφαση «τι ανεβαίνει». Το πρωτότυπο κερδίζει πάντα (`raw-file`, gzip μόνο για DXF· `ext` από το όνομα,
+  default `dxf`· `contentType` = `file.type` ή `application/pdf`/`application/dxf`). Χωρίς πρωτότυπο ⇒ σκηνή
+  `gzip-json` με `ext: 'json'`. Τίποτα ⇒ `null`. Ήταν αντίγραφο σε Property και Building· ο όροφος το χρειαζόταν τρίτο.
+- **Step 5 — αίτηση επεξεργασίας** (2026-11-29, ADR-922 §3.11): πρωτότυπο που ο server επεξεργάζεται
+  (`floorplanProcessKindOf` ⇒ DXF/PDF) ⇒ `requestFloorplanProcessing(fileId)` (fire-and-forget, gateway). Μοντέλο
+  Autodesk APS: ανέβασμα ⇒ **ρητή** αίτηση μετατροπής. Ο post-finalize hook τρέχει **μόνο** στον server, άρα πριν
+  κανένα ανέβασμα του orchestrator (browser) δεν τη ζητούσε. Ο ίδιος βοηθός χρησιμοποιείται και από το `useFloorplanUpload`.
 
 ### What Stays in Services
 
@@ -71,6 +79,7 @@
 | Date | Change |
 |------|--------|
 | 2026-03-12 | Initial implementation — centralized 4-step pattern |
+| 2026-11-29 | **ADR-922 §3.11**: `resolveFloorplanUpload` (η ΜΙΑ απόφαση ext/contentType/payload — αντικατέστησε τα αντίγραφα Property/Building, τη χρησιμοποιεί και ο όροφος) · **Step 5** `requestFloorplanProcessing` μετά το finalize για πρωτότυπο DXF/PDF (μοντέλο APS) — ο ίδιος βοηθός στο `useFloorplanUpload` · ο όροφος ανεβάζει πλέον το **πρωτότυπο** + `userDrawingUnits` ⇒ το `json` payload δεν έχει γραφέα · το σχόλιο του κώδικα έλεγε «ADR-201» (= company-id-resolver) ⇒ διορθώθηκε σε ADR-202. |
 
 ---
 

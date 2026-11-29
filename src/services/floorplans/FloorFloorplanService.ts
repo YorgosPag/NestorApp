@@ -14,16 +14,22 @@
  *
  * Storage Pattern:
  * - Firestore: `files` collection (FileRecord documents)
- * - Storage: `companies/{companyId}/projects/{projectId}/entities/floor/{floorId}/domains/construction/categories/floorplans/files/{fileId}.json`
+ * - Storage: `companies/{companyId}/projects/{projectId}/entities/floor/{floorId}/domains/construction/categories/floorplans/files/{fileId}.{dxf|pdf|png|json}`
+ *   — the ORIGINAL (gzip DXF / PDF) since ADR-922 §3.10; scene JSON only when there is no original.
  *
  * @see FileRecordService for the core file operations
  */
 
-import { safeJsonParse } from '@/lib/json-utils';
 import { ENTITY_TYPES, FILE_DOMAINS, FILE_CATEGORIES, FLOORPLAN_PURPOSES } from '@/config/domain-constants';
 import { FileRecordService } from '@/services/file-record.service';
-import { FloorplanSaveOrchestrator } from '@/services/floorplans/floorplan-save-orchestrator';
+import {
+  FloorplanSaveOrchestrator,
+  resolveFloorplanUpload,
+  type FloorplanUploadSpec,
+} from '@/services/floorplans/floorplan-save-orchestrator';
 import type { SceneModel } from '@/subapps/dxf-viewer/types/scene';
+import type { SceneUnits } from '@/subapps/dxf-viewer/utils/scene-units';
+import { fileDisplayUrl } from '@/lib/files/file-display-url';
 import type { FileRecord } from '@/types/file-record';
 import { Logger, LogLevel, DevNullOutput } from '@/subapps/dxf-viewer/settings/telemetry/Logger';
 import { getErrorMessage } from '@/lib/error-utils';
@@ -77,6 +83,12 @@ export interface FloorFloorplanData {
    * instead of trying to parse the raw DXF file client-side.
    */
   processedDataPath?: string;
+  /**
+   * ADR-922 §3.10 — URL of the stored bytes (original DXF, gzip or not, or a scene JSON) when there is no
+   * processed scene yet. The ONE reader (`loadSceneFromBytes`, via FloorplanGallery PATH C) decides the format
+   * from the bytes — this service no longer downloads/parses on its own.
+   */
+  sourceUrl?: string;
 }
 
 /**
@@ -97,8 +109,10 @@ export interface SaveFloorplanParams {
   data: FloorFloorplanData;
   /** User ID who created this */
   createdBy: string;
-  /** Original File object for PDF uploads (preferred over base64 pdfImageUrl) */
+  /** The user's ORIGINAL file (DXF or PDF) — what is stored (ADR-922 §3.10); preferred over scene/pdfImageUrl */
   originalFile?: File;
+  /** ADR-716 Φ5 — the engineer's explicit drawing units; stored on the FileRecord for every later re-parse */
+  userDrawingUnits?: SceneUnits;
 }
 
 /**
@@ -149,97 +163,62 @@ export class FloorFloorplanService {
   }
 
   /**
+   * **Τι ανεβαίνει για τον όροφο** — το πρωτότυπο (DXF/PDF), όπως ακίνητο και κτίριο (ADR-922 §3.11).
+   * Η απόφαση είναι η ΜΙΑ `resolveFloorplanUpload`· εδώ μένει μόνο η παλιά ειδική περίπτωση «PDF αποδομένο
+   * σε PNG data URL χωρίς πρωτότυπο».
+   */
+  private static uploadOf(params: SaveFloorplanParams): { fileName: string; spec: FloorplanUploadSpec } | null {
+    const { data, originalFile, floorId } = params;
+    const isPdfImageOnly = !originalFile && !!data.pdfImageUrl && (data.fileType === 'pdf' || !data.scene);
+    if (isPdfImageOnly && data.pdfImageUrl) {
+      const blob = dataUrlToBlob(data.pdfImageUrl);
+      const fileName = data.fileName || `floor_${floorId}_floorplan.png`;
+      const file = new File([blob], fileName, { type: blob.type });
+      return { fileName, spec: { ext: 'png', contentType: 'image/png', payload: { kind: 'raw-file', file } } };
+    }
+    const spec = resolveFloorplanUpload({ originalFile, scene: data.scene });
+    if (!spec) return null;
+    return { fileName: originalFile?.name || data.fileName || `floor_${floorId}_floorplan.json`, spec };
+  }
+
+  /**
    * 🏢 ENTERPRISE: Save floor floorplan using FileRecordService
    *
-   * Flow:
+   * Flow (ADR-202 orchestrator):
    * 1. Create FileRecord with status: pending
-   * 2. Upload scene JSON to Storage at canonical path
+   * 2. Upload the ORIGINAL (gzip DXF / PDF) — or, without one, the scene — at the canonical path
    * 3. Finalize FileRecord with downloadUrl
+   * 4. Ask the server to process the original (APS model) — the floor viewer reads it meanwhile
    */
   static async saveFloorplan(params: SaveFloorplanParams): Promise<boolean> {
-    const { companyId, projectId, buildingId, floorId, data, createdBy } = params;
+    const { buildingId, floorId } = params;
 
     try {
-      // Determine file type
-      const isPdfFloorplan = data.fileType === 'pdf' || (!data.scene && data.pdfImageUrl);
-
-      if (isPdfFloorplan) {
-        floorplanLogger.debug('Saving PDF floor floorplan', { floorId, buildingId });
-
-        if (!params.originalFile && !data.pdfImageUrl) {
-          floorplanLogger.warn('PDF save: no file or image URL', { floorId });
-          return false;
-        }
-
-        let uploadFile: File;
-        let ext: string;
-        let contentType: string;
-
-        if (params.originalFile) {
-          uploadFile = params.originalFile;
-          ext = 'pdf';
-          contentType = 'application/pdf';
-        } else {
-          const blob = dataUrlToBlob(data.pdfImageUrl!);
-          const fname = data.fileName || `floor_${floorId}_floorplan.png`;
-          uploadFile = new File([blob], fname, { type: blob.type });
-          ext = 'png';
-          contentType = 'image/png';
-        }
-
-        const result = await FloorplanSaveOrchestrator.save({
-          ...FloorFloorplanService.saveIdentity(params),
-          originalFilename: uploadFile.name,
-          contentType, ext,
-          payload: { kind: 'raw-file', file: uploadFile },
-        });
-
-        floorplanLogger.info('PDF floorplan save complete', {
-          floorId, buildingId, fileId: result.fileId, ext,
-        });
-
-        RealtimeService.dispatch('FLOORPLAN_CREATED', {
-          floorplanId: result.fileId,
-          floorplan: { name: uploadFile.name, entityType: ENTITY_TYPES.FLOOR, entityId: floorId },
-          timestamp: Date.now(),
-        });
-
-        return true;
-      }
-
-      // DXF floorplans: Save scene JSON using Enterprise pattern
-      if (!data.scene) {
-        floorplanLogger.warn(`No scene data for DXF floorplan`, { buildingId, floorId });
+      const upload = FloorFloorplanService.uploadOf(params);
+      if (!upload) {
+        floorplanLogger.warn('Floor floorplan save: no original file, scene or image', { buildingId, floorId });
         return false;
       }
 
-      floorplanLogger.debug(`Saving DXF floor floorplan via Enterprise storage`, { floorId, buildingId });
-
-      const fileName = data.fileName || `floor_${floorId}_floorplan.json`;
-
-      // 🏢 ENTERPRISE: Delegate to centralized FloorplanSaveOrchestrator (ADR-201)
+      // 🏢 ENTERPRISE: Delegate to centralized FloorplanSaveOrchestrator (ADR-202)
       const result = await FloorplanSaveOrchestrator.save({
         ...FloorFloorplanService.saveIdentity(params),
-        originalFilename: fileName,
-        contentType: 'application/json',
-        payload: { kind: 'json', data: data.scene },
+        originalFilename: upload.fileName,
+        ext: upload.spec.ext,
+        contentType: upload.spec.contentType,
+        payload: upload.spec.payload,
+        // ADR-716 Φ5 — η μονάδα ταξιδεύει μαζί με το πρωτότυπο: το re-parse στον server την τιμά.
+        userDrawingUnits: params.userDrawingUnits,
       });
 
-      floorplanLogger.info(`Enterprise save complete for floor`, {
-        floorId,
-        buildingId,
-        fileId: result.fileId,
-        storagePath: result.storagePath,
+      floorplanLogger.info('Enterprise save complete for floor', {
+        floorId, buildingId, fileId: result.fileId, ext: upload.spec.ext,
       });
 
       // 🏢 ENTERPRISE: Centralized Real-time Service (cross-page sync)
       RealtimeService.dispatch('FLOORPLAN_CREATED', {
         floorplanId: result.fileId,
-        floorplan: {
-          name: fileName,
-          entityType: ENTITY_TYPES.FLOOR,
-          entityId: floorId,
-        },
+        floorplan: { name: upload.fileName, entityType: ENTITY_TYPES.FLOOR, entityId: floorId },
         timestamp: Date.now(),
       });
 
@@ -369,23 +348,13 @@ export class FloorFloorplanService {
         };
       }
 
-      // ── V1/V2 pattern: scene stored as JSON file (downloadUrl points to JSON) ──
-      if (!fileRecord.downloadUrl) {
-        floorplanLogger.warn(`No download URL for DXF floorplan`, { floorId, fileId: fileRecord.id });
-        return null;
-      }
-
-      floorplanLogger.debug('Downloading DXF scene via downloadUrl', { fileId: fileRecord.id });
-      const response = await fetch(fileRecord.downloadUrl);
-      if (!response.ok) {
-        floorplanLogger.warn(`Download failed: ${response.status}`, { floorId, fileId: fileRecord.id });
-        return null;
-      }
-      const sceneJson = await response.text();
-      floorplanLogger.debug('Downloaded + parsing', { bytes: sceneJson.length });
-      const scene = safeJsonParse<SceneModel>(sceneJson, null as unknown as SceneModel);
-      if (!scene || !scene.layersById || !Array.isArray(scene.entities)) {
-        floorplanLogger.warn('V1/V2: downloaded JSON is not a valid scene (missing layersById/entities) — treating as no floorplan', { floorId, hasScene: !!scene });
+      // ── Not processed yet: original DXF (gzip or not) or a stored scene JSON ──
+      // ADR-922 §3.10 — ΔΕΝ κατεβάζουμε/αναλύουμε εδώ: ήταν δίδυμο του ΕΝΟΣ αναγνώστη, τυφλό στο gzip
+      // (`safeJsonParse` πάνω σε gzip ⇒ σιωπηλό «καμία κάτοψη»). Δίνουμε το URL· το FloorplanGallery (PATH C,
+      // `loadSceneFromBytes`) κρίνει τη μορφή από τα bytes — και η επεξεργασία στον server ήδη ζητήθηκε στο ανέβασμα.
+      const sourceUrl = fileDisplayUrl(fileRecord);
+      if (!sourceUrl) {
+        floorplanLogger.warn('No readable URL for DXF floorplan', { floorId, fileId: fileRecord.id });
         return null;
       }
 
@@ -397,8 +366,9 @@ export class FloorFloorplanService {
         fileName: fileRecord.originalFilename,
         timestamp: getTimestamp(),
         fileType: 'dxf',
-        scene,
+        scene: null,
         fileRecordId: fileRecord.id,
+        sourceUrl,
       };
     } catch (error) {
       floorplanLogger.error('EXCEPTION in loadFloorplan', error);

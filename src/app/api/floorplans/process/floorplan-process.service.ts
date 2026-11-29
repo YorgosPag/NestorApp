@@ -14,8 +14,31 @@ import { toDxfSceneData } from '@/services/floorplans/dxf-scene-data-projection'
 import { floorplanProcessKindOf, type FloorplanProcessKind } from '@/services/floorplans/floorplan-processability';
 import type { FileRecordData } from './floorplan-process.types';
 import { fileCompanionPath } from '@/lib/files/file-companion-objects';
+import {
+  classifyScenePayloadHead,
+  SCENE_PAYLOAD_HEAD_BYTES,
+  type ScenePayloadKind,
+} from '@/lib/dxf-scene/scene-payload-kind';
 
 const logger = createModuleLogger('FloorplanProcessService');
+
+/**
+ * **Τα bytes δεν είναι DXF** (ADR-922 §3.10 · ADR-899 §9 θέμα 8) — ο parser αρνείται ό,τι δεν είναι DXF, αντί να
+ * επιστρέψει «επιτυχία με 0 οντότητες». 🔴 Μετρημένο 2026-11-29 (`file_dfd2582b…`): JSON σκηνής 2 MB αποθηκευμένο ως
+ * `.dxf` πέρασε από τον parser ⇒ κενή σκηνή γράφτηκε ως `processedData` ⇒ ο φορτωτής έδειχνε λευκό καμβά.
+ */
+export class NotDxfPayloadError extends Error {
+  constructor(readonly payloadKind: Exclude<ScenePayloadKind, 'dxf'>) {
+    super(`payload is not a DXF drawing (${payloadKind})`);
+    this.name = 'NotDxfPayloadError';
+  }
+}
+
+/** Η μορφή κρίνεται από τα **bytes** — ίδιος κριτής και ίδια αποκωδικοποίηση κεφαλής (UTF-8) με τον client. */
+export function assertDxfPayload(rawBuffer: Buffer): void {
+  const kind = classifyScenePayloadHead(rawBuffer.subarray(0, SCENE_PAYLOAD_HEAD_BYTES).toString('utf8'));
+  if (kind !== 'dxf') throw new NotDxfPayloadError(kind);
+}
 
 export interface ProcessResult {
   processedData: FloorplanProcessedData;
@@ -74,6 +97,7 @@ export async function parseDxfScene(
   rawBuffer: Buffer,
   userDrawingUnits: FileRecordData['userDrawingUnits'],
 ): Promise<ParsedDxfScene> {
+  assertDxfPayload(rawBuffer);
   const parseStart = Date.now();
 
   const { encodingService } = await import(

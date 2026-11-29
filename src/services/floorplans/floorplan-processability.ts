@@ -18,6 +18,12 @@ import { FILE_STATUS, type FileStatus } from '@/config/domain-constants';
 import { fileCustodyKindOf, type FileOwnerFields } from '@/lib/files/file-custody';
 import type { CustodyKind } from '@/lib/workspace/custody-scope';
 
+/**
+ * **Μόνιμη άρνηση** (ADR-922 §3.10): τα bytes του αρχείου **δεν είναι** DXF (π.χ. JSON σκηνής ως `.dxf`). Ο διακομιστής
+ * απαντά `422` με αυτόν τον κωδικό· ο πελάτης **δεν** ξαναδοκιμάζει — η αιτία είναι το αρχείο, όχι η στιγμή.
+ */
+export const NOT_DXF_PAYLOAD_ERROR_CODE = 'NOT_DXF_PAYLOAD';
+
 /** Τα είδη που ξέρει να επεξεργαστεί ο αγωγός κάτοψης — **το μόνο** σημείο δήλωσής τους. */
 export type FloorplanProcessKind = 'dxf' | 'pdf';
 

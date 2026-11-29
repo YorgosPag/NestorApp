@@ -29,7 +29,7 @@ import { useState, useCallback } from 'react';
 import { uploadFileWithPolicy } from '@/services/filesystem/upload-orchestrator-gateway';
 import { isFloorplanFile } from '@/services/floorplans/FloorplanProcessor';
 import { isTekFileName } from '@/subapps/dxf-viewer/io/tek/tek-filename';
-import { processFloorplanWithPolicy } from '@/services/floorplans/floorplan-processing-mutation-gateway';
+import { requestFloorplanProcessing } from '@/services/floorplans/floorplan-processing-mutation-gateway';
 import type { FileRecord } from '@/types/file-record';
 import type { SceneUnits } from '@/subapps/dxf-viewer/utils/scene-units';
 import type { EntityType, FileDomain, FileCategory } from '@/config/domain-constants';
@@ -205,11 +205,7 @@ export function useFloorplanUpload(config: FloorplanUploadConfig): UseFloorplanU
       // Phase 3: Fire-and-forget DXF/PDF processing. ADR-526 Φ5 — ΟΧΙ για Tekton: το `.tek`
       // parse-άρεται client-side (`importTekFile`) και η scene σώζεται ως derived blob μέσω
       // auto-save· ο server DXF/PDF processor δεν καταλαβαίνει `.tek` (raw file = μόνο αρχείο).
-      if (!isTek) {
-        processFloorplanWithPolicy({ fileId: result.fileId, forceReprocess: false })
-          .then(() => logger.info('Floorplan processing started', { fileId: result.fileId }))
-          .catch((err) => logger.warn('Processing request failed', { fileId: result.fileId, error: String(err) }));
-      }
+      if (!isTek) requestFloorplanProcessing(result.fileId);
 
       const finalFileRecord: FileRecord = {
         ...result.fileRecord,

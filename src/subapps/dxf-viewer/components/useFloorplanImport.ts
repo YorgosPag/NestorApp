@@ -136,6 +136,7 @@ export function useFloorplanImport(params: UseFloorplanImportParams) {
     media: Pick<FloorFloorplanData, 'fileType' | 'scene' | 'pdfImageUrl' | 'pdfDimensions'>,
     fileName: string,
     originalFile?: File,
+    userDrawingUnits?: SceneUnits,
   ): Promise<boolean> => {
     const { companyId } = resolveCompanyId();
     const createdBy = user?.uid;
@@ -150,7 +151,7 @@ export function useFloorplanImport(params: UseFloorplanImportParams) {
         floorNumber: floorNumber || 0, type: 'floor',
         ...media, fileName, timestamp: Date.now(),
       },
-      createdBy, originalFile,
+      createdBy, originalFile, userDrawingUnits,
     });
   };
 
@@ -209,7 +210,8 @@ export function useFloorplanImport(params: UseFloorplanImportParams) {
         }).catch(() => { /* fire-and-forget */ });
       }
     } else if (currentStep === 'building' && type === 'floor' && selectedFloorId) {
-      saved = await saveFloorScopedFloorplan({ scene }, file.name);
+      // ADR-922 §3.10 — ο όροφος κρατά το ΠΡΩΤΟΤΥΠΟ, όπως ακίνητο/κτίριο, μαζί με τη ρητή μονάδα (ADR-716 Φ5).
+      saved = await saveFloorScopedFloorplan({ fileType: 'dxf', scene }, file.name, file, userDrawingUnits);
     } else if (currentStep === 'building' && (type === 'building' || type === 'storage')) {
       const buildingData = {
         buildingId: selectedBuildingId, type: type as 'building' | 'storage',

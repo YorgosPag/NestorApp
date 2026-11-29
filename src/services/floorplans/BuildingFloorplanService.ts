@@ -19,7 +19,7 @@
 
 import { FileRecordService } from '@/services/file-record.service';
 import { FILE_DOMAINS, FILE_CATEGORIES } from '@/config/domain-constants';
-import { FloorplanSaveOrchestrator } from '@/services/floorplans/floorplan-save-orchestrator';
+import { FloorplanSaveOrchestrator, resolveFloorplanUpload } from '@/services/floorplans/floorplan-save-orchestrator';
 import type { SceneModel } from '@/subapps/dxf-viewer/types/scene';
 import type { SceneUnits } from '@/subapps/dxf-viewer/utils/scene-units';
 import { Logger, LogLevel, DevNullOutput } from '@/subapps/dxf-viewer/settings/telemetry/Logger';
@@ -270,27 +270,16 @@ export class BuildingFloorplanService {
   ): Promise<void> {
     try {
       const fileName = data.fileName || `${buildingId}_${type}_floorplan.dxf`;
-      const hasOriginalFile = !!options.originalFile;
-      const fileExtension = hasOriginalFile
-        ? (options.originalFile!.name.split('.').pop()?.toLowerCase() || 'dxf')
-        : 'json';
-      const contentType = hasOriginalFile
-        ? (options.originalFile!.type || (fileExtension === 'pdf' ? 'application/pdf' : 'application/dxf'))
-        : 'application/json';
-
       const purpose = type === 'building' ? FLOORPLAN_PURPOSES.BUILDING : FLOORPLAN_PURPOSES.STORAGE;
       const entityLabel = type === 'building' ? `Building ${buildingId}` : `Storage ${buildingId}`;
 
-      // Determine payload
-      let payload: import('@/services/floorplans/floorplan-save-orchestrator').FloorplanPayload;
-      if (hasOriginalFile) {
-        payload = { kind: 'raw-file', file: options.originalFile!, compress: fileExtension === 'dxf' };
-      } else if (data.scene) {
-        payload = { kind: 'gzip-json', data: data.scene };
-      } else {
+      // ADR-922 §3.10 / ADR-202 — η ΜΙΑ απόφαση «τι ανεβαίνει» (ήταν αντίγραφο εδώ και στο ακίνητο).
+      const upload = resolveFloorplanUpload({ originalFile: options.originalFile, scene: data.scene });
+      if (!upload) {
         floorplanLogger.warn('No file or scene data for FileRecord creation', { buildingId, type });
         return;
       }
+      const { ext: fileExtension, contentType, payload } = upload;
 
       const result = await FloorplanSaveOrchestrator.save({
         companyId: options.companyId,

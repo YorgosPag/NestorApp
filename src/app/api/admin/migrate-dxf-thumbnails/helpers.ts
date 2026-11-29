@@ -17,6 +17,7 @@ import {
   rasterizeDxfThumbnail,
 } from '@/services/floorplans/dxf-thumbnail-selfheal';
 import { isThumbnailCurrent } from '@/services/dxf-raster/dxf-thumbnail-recipe';
+import { NotDxfPayloadError } from '@/app/api/floorplans/process/floorplan-process.service';
 
 const logger = createModuleLogger('MigrateDxfThumbnails');
 
@@ -102,6 +103,13 @@ export async function runDxfThumbnailMigration(
           data,
         });
       } catch (err) {
+        // ADR-922 §3.10 — bytes που ΔΕΝ είναι DXF (π.χ. JSON σκηνής ως `.dxf`) = ιδιότητα του αρχείου, όχι βλάβη:
+        // παραλείπεται με ονομασμένο λόγο και ΔΕΝ γράφεται κενό `processedData`.
+        if (err instanceof NotDxfPayloadError) {
+          items.push({ fileId: c.id, status: 'skipped', reason: `not a DXF payload (${err.payloadKind})` });
+          skipped += 1;
+          continue;
+        }
         const msg = err instanceof Error ? err.message : String(err);
         logger.warn('DXF processedData auto-generation failed', {
           fileId: c.id,

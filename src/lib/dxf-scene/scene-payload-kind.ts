@@ -21,6 +21,17 @@
 /** **Κλειστό σύνολο.** `unknown` = ούτε σκηνή ούτε DXF — ποτέ δεν μαντεύεται. */
 export type ScenePayloadKind = 'scene-json' | 'dxf' | 'unknown';
 
+/**
+ * **Είναι αυτά τα bytes συμπιεσμένα με gzip;** — η σφραγίδα `1f 8b` (RFC 1952 §2.3.1).
+ *
+ * Το gzip είναι **περιτύλιγμα**, όχι μορφή σκηνής: το πρωτότυπο DXF αποθηκεύεται gzip χωρίς `Content-Encoding`
+ * (ADR-922 §3.10), άρα ο browser δίνει τα συμπιεσμένα bytes αυτούσια. Ο αναγνώστης αποσυμπιέζει και **μετά**
+ * ρωτά το `classifyScenePayloadHead`.
+ */
+export function isGzipHead(bytes: Uint8Array): boolean {
+  return bytes.length >= 2 && bytes[0] === 0x1f && bytes[1] === 0x8b;
+}
+
 /** Πόσα bytes κεφαλής αρκούν: η πρώτη γραμμή ενός DXF είναι κωδικός ομάδας, το JSON ανοίγει με `{`. */
 export const SCENE_PAYLOAD_HEAD_BYTES = 512;
 

@@ -26,7 +26,14 @@ import type {
   FileRecordData,
   FirebaseAdminError,
 } from './floorplan-process.types';
-import { getFileType, downloadFile, processDxf, processPdf } from './floorplan-process.service';
+import {
+  getFileType,
+  downloadFile,
+  processDxf,
+  processPdf,
+  NotDxfPayloadError,
+} from './floorplan-process.service';
+import { NOT_DXF_PAYLOAD_ERROR_CODE } from '@/services/floorplans/floorplan-processability';
 import { fileResource } from '../../files/_shared/file-ownership';
 import { nowISO } from '@/lib/date-local';
 import { safeFireAndForget } from '@/lib/safe-fire-and-forget';
@@ -210,6 +217,20 @@ async function handleProcessFloorplan(
         adminDb.collection(COLLECTIONS.FILES).doc(lockedFileId).update({ processingStatus: 'error' }),
         'FloorplanProcessRoute.releaseLock',
         { fileId: lockedFileId }
+      );
+    }
+
+    // ADR-922 §3.10 — ιδιότητα του αρχείου, όχι βλάβη: 422 με ονομασμένο κωδικό ⇒ ο πελάτης δεν ξαναδοκιμάζει.
+    if (error instanceof NotDxfPayloadError) {
+      logger.warn('Payload is not a DXF drawing', { fileId: lockedFileId, payloadKind: error.payloadKind });
+      return NextResponse.json(
+        {
+          success: false,
+          error: 'Payload is not a DXF drawing',
+          errorCode: NOT_DXF_PAYLOAD_ERROR_CODE,
+          details: error.payloadKind,
+        },
+        { status: 422 }
       );
     }
 

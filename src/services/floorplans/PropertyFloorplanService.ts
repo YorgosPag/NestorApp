@@ -28,7 +28,7 @@ import { ref, getBytes } from 'firebase/storage';
 import pako from 'pako';
 import { storage } from '@/lib/firebase';
 import { FileRecordService } from '@/services/file-record.service';
-import { FloorplanSaveOrchestrator } from '@/services/floorplans/floorplan-save-orchestrator';
+import { FloorplanSaveOrchestrator, resolveFloorplanUpload } from '@/services/floorplans/floorplan-save-orchestrator';
 import { RealtimeService } from '@/services/realtime';
 import { ENTITY_TYPES, FILE_DOMAINS, FILE_CATEGORIES, FLOORPLAN_PURPOSES } from '@/config/domain-constants';
 import { Logger, LogLevel, DevNullOutput } from '@/subapps/dxf-viewer/settings/telemetry/Logger';
@@ -141,19 +141,13 @@ export class PropertyFloorplanService {
       logger.debug('Saving property floorplan via Enterprise storage', { propertyId, companyId });
 
       const fileName = data.fileName || `${propertyId}_unit_floorplan.dxf`;
-      const hasOriginalFile = !!originalFile;
-      const fileExtension = hasOriginalFile
-        ? (originalFile.name.split('.').pop()?.toLowerCase() || 'dxf')
-        : 'json';
-      const contentType = hasOriginalFile
-        ? (originalFile.type || (fileExtension === 'pdf' ? 'application/pdf' : 'application/dxf'))
-        : 'application/json';
-
-      // 🏢 ENTERPRISE: Delegate to centralized FloorplanSaveOrchestrator (ADR-201)
-      // Determine payload based on input type
-      const payload = hasOriginalFile
-        ? { kind: 'raw-file' as const, file: originalFile, compress: fileExtension === 'dxf' }
-        : { kind: 'gzip-json' as const, data: data.scene };
+      // ADR-922 §3.10 / ADR-202 — η ΜΙΑ απόφαση «τι ανεβαίνει» (ήταν αντίγραφο εδώ και στο κτίριο).
+      const upload = resolveFloorplanUpload({ originalFile, scene: data.scene });
+      if (!upload) {
+        logger.warn('No file or scene data for property floorplan', { propertyId });
+        return false;
+      }
+      const { ext: fileExtension, contentType, payload } = upload;
 
       const result = await FloorplanSaveOrchestrator.save({
         companyId,
