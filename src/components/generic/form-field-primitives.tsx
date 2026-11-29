@@ -36,6 +36,7 @@ import {
   shouldAllowClearForField,
   wrapClearableSelectHandler,
 } from './form-select-helpers';
+import { storedValueOutsideOptions } from '@/config/domain-constants';
 import { Textarea } from '@/components/ui/textarea';
 import { UniversalClickableField } from '@/components/ui/form/UniversalClickableField';
 import { createModuleLogger } from '@/lib/telemetry';
@@ -205,7 +206,10 @@ export interface FormSelectFieldProps {
 
 /**
  * Clearable <Select> field primitive. Reuses the clearable-select SSoT
- * (`form-select-helpers`) for the sentinel item + change wrapping.
+ * (`form-select-helpers`) for the sentinel item + change wrapping. A stored value
+ * outside the options (`storedValueOutsideOptions`, ADR-948 §8) is kept visible as an
+ * extra item until a human picks another. A generic select has no root vocabulary to
+ * label it with, so the raw value is the label (Odoo pattern for out-of-list selections).
  */
 export function FormSelectField({
   field,
@@ -219,6 +223,7 @@ export function FormSelectField({
   const valueStr =
     value !== null && value !== undefined ? String(value) : (fallbackValue ?? '');
   const allowClear = shouldAllowClearForField(field);
+  const storedOutside = storedValueOutsideOptions(field.options, valueStr);
 
   return (
     <Select
@@ -238,6 +243,10 @@ export function FormSelectField({
             {renderOptionLabel ? renderOptionLabel(option.label) : option.label}
           </SelectItem>
         ))}
+        {/* Stored data, not an i18n key → deliberately NOT passed through renderOptionLabel. */}
+        {storedOutside !== null && (
+          <SelectItem value={storedOutside}>{storedOutside}</SelectItem>
+        )}
       </SelectContent>
     </Select>
   );

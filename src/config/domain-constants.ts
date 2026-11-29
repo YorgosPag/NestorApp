@@ -1510,6 +1510,21 @@ export function isSelectClearValue(value: string | undefined | null): value is t
 }
 
 /**
+ * The STORED value of a select when its options do NOT offer it, else `null` (empty = no value).
+ * Radix renders an empty trigger for a value with no matching `SelectItem` — the human sees
+ * «nothing» while a value is stored, and may replace it unknowingly. Every caller answers this
+ * ONE question here and then decides only HOW to label the extra option (ADR-372 §8.5 b1:
+ * root labels · ADR-948 §8: the raw value). Never an empty trigger, never a silent rewrite.
+ */
+export function storedValueOutsideOptions(
+  options: ReadonlyArray<{ value: string }> | undefined,
+  stored: string | undefined,
+): string | null {
+  if (!stored) return null;
+  return options?.some((option) => option.value === stored) ? null : stored;
+}
+
+/**
  * Conversation preview length for lastMessage.content
  * @enterprise Used in conversation list views
  */

@@ -16,6 +16,7 @@ import { DEFAULT_EMAIL_TYPE, EMAIL_TYPES_BY_OWNER } from '@/lib/contact/email-ty
 import { DEFAULT_WEBSITE_TYPE, WEBSITE_TYPES_BY_OWNER } from '@/lib/contact/website-type-vocabulary';
 import { DEFAULT_SOCIAL_MEDIA_TYPE, SOCIAL_MEDIA_TYPES_BY_OWNER } from '@/lib/contact/social-media-type-vocabulary';
 import type { ContactOwnerKind } from '@/lib/contact/contact-owner-kind';
+import { storedValueOutsideOptions } from '@/config/domain-constants';
 import {
   PHONE_TYPE_LABELS,
   EMAIL_TYPE_LABELS,
@@ -353,8 +354,9 @@ const ROOT_TYPE_LABELS: Partial<Record<CommunicationType, Readonly<Record<string
  * silent rewrite. Values outside the root stay as they are (nothing to label them with).
  */
 export function typeOptionsWithStored(config: CommunicationConfig, storedType: string | undefined): TypeOption[] {
-  if (!storedType || config.types.some((option) => option.value === storedType)) return config.types;
+  const outside = storedValueOutsideOptions(config.types, storedType);
+  if (outside === null) return config.types;
   const roots = ROOT_TYPE_LABELS[config.type];
-  if (!roots || !Object.hasOwn(roots, storedType)) return config.types;
-  return [...config.types, { value: storedType, label: roots[storedType] }];
+  if (!roots || !Object.hasOwn(roots, outside)) return config.types;
+  return [...config.types, { value: outside, label: roots[outside] }];
 }

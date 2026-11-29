@@ -237,6 +237,38 @@ describe('FormSelectField', () => {
     fireEvent.click(screen.getByTestId('select-fire'));
     expect(onSelectChange).toHaveBeenCalledWith('status', 'picked');
   });
+
+  // ADR-948 §8 — a stored value the options do not offer must stay VISIBLE, never an empty trigger.
+  const renderSelect = (value: string | undefined) =>
+    render(
+      <FormSelectField
+        field={selectField}
+        value={value}
+        onSelectChange={jest.fn()}
+        disabled={false}
+        renderOptionLabel={(l) => `T:${l}`}
+      />,
+    );
+  const itemValues = () =>
+    screen.getAllByTestId('select-item').map((el) => el.getAttribute('data-value'));
+
+  it('shows a stored value outside the options as an extra item with its raw label', () => {
+    renderSelect('Συνεταιρισμός');
+    expect(itemValues()).toEqual(['a', 'b', 'Συνεταιρισμός']);
+    // Raw data, not an i18n key → not passed through renderOptionLabel.
+    expect(screen.getByText('Συνεταιρισμός')).toBeInTheDocument();
+    expect(screen.queryByText('T:Συνεταιρισμός')).not.toBeInTheDocument();
+  });
+
+  it('adds no duplicate item when the stored value is one of the options', () => {
+    renderSelect('b');
+    expect(itemValues()).toEqual(['a', 'b']);
+  });
+
+  it('adds no extra item when there is no stored value', () => {
+    renderSelect(undefined);
+    expect(itemValues()).toEqual(['a', 'b']);
+  });
 });
 
 // ─── renderFormField dispatch ────────────────────────────────────────────────
