@@ -52,7 +52,8 @@
       "applyingLogo": "Setting logo…",
       "saveFailed": "The change was not saved. Please try again.",
       "logoManagedInSettings": "This contact's logo is your workspace logo and is changed in the company Settings.",
-      "openSettings": "Company settings"
+      "openSettings": "Company settings",
+      "retireBlocked": "This contact is your workspace itself and cannot be deleted or archived. Unlink it first in the company Settings."
     },
     "professionalLink": {
       "region": "Professional account",

@@ -14,7 +14,7 @@ import {
   teardownEmulator,
   resetData,
 } from '../_harness/emulator';
-import { getContext } from '../_harness/auth-contexts';
+import { getContext, withSeedContext } from '../_harness/auth-contexts';
 import { assertCell, type AssertTarget } from '../_harness/assertions';
 import { seedContact } from '../_harness/seed-helpers';
 import { FIRESTORE_RULES_COVERAGE } from '../_registry/coverage-manifest';
@@ -99,6 +99,55 @@ describe('contacts.rules — tenant_direct pattern', () => {
       await assertFails(contacts().doc('c-platform').set({ ...fresh }));
       await assertSucceeds(contacts().doc('c-platform').update({ name: 'Renamed' }));
       await assertSucceeds(contacts().doc('c-plain').update({ name: 'Renamed' }));
+    });
+  });
+
+  // 🔒 ADR-951 Β3 — η επαφή που ΕΙΝΑΙ ο χώρος (`companies/{id}.selfContact`) δεν αρχειοθετείται, δεν πάει στον κάδο,
+  //    δεν διαγράφεται από τον browser — ούτε από super admin. Κάθε άλλη επαφή και κάθε άλλη εγγραφή: ως πριν.
+  describe('επαφή του χώρου — δεν αποσύρεται', () => {
+    const SELF = 'c-self';
+    const OTHER = 'c-other';
+    const contactsOf = (persona: 'same_tenant_admin' | 'super_admin') =>
+      getContext(env, persona).firestore().collection('contacts');
+
+    async function seedWorkspace(selfContact: unknown): Promise<void> {
+      await withSeedContext(env, async (ctx) => {
+        await ctx.firestore().collection('companies').doc(SAME_TENANT_COMPANY_ID).set({ name: 'Workspace', selfContact });
+      });
+    }
+
+    beforeEach(async () => {
+      await seedContact(env, SELF, { companyId: SAME_TENANT_COMPANY_ID, overrides: { status: 'active' } });
+      await seedContact(env, OTHER, { companyId: SAME_TENANT_COMPANY_ID, overrides: { status: 'active' } });
+    });
+
+    it('συνδεδεμένη ⇒ αρχείο · κάδος · διαγραφή άρνηση (admin και super admin)', async () => {
+      await seedWorkspace({ contactId: SELF, linkedAt: '2026-11-29T00:00:00Z', linkedBy: 'u1' });
+      for (const persona of ['same_tenant_admin', 'super_admin'] as const) {
+        await assertFails(contactsOf(persona).doc(SELF).update({ status: 'archived' }));
+        await assertFails(contactsOf(persona).doc(SELF).update({ status: 'deleted' }));
+        await assertFails(contactsOf(persona).doc(SELF).delete());
+      }
+    });
+
+    it('συνδεδεμένη ⇒ κάθε άλλη αλλαγή επιτρέπεται (όνομα · ίδια κατάσταση)', async () => {
+      await seedWorkspace({ contactId: SELF, linkedAt: '2026-11-29T00:00:00Z', linkedBy: 'u1' });
+      await assertSucceeds(contactsOf('same_tenant_admin').doc(SELF).update({ name: 'Renamed' }));
+      await assertSucceeds(contactsOf('same_tenant_admin').doc(SELF).update({ status: 'active' }));
+    });
+
+    it('άλλη επαφή του ίδιου χώρου ⇒ αρχείο και διαγραφή επιτρέπονται', async () => {
+      await seedWorkspace({ contactId: SELF, linkedAt: '2026-11-29T00:00:00Z', linkedBy: 'u1' });
+      await assertSucceeds(contactsOf('same_tenant_admin').doc(OTHER).update({ status: 'archived' }));
+      await assertSucceeds(contactsOf('same_tenant_admin').doc(OTHER).delete());
+    });
+
+    it('χωρίς δεσμό · χωρίς έγγραφο χώρου · άκυρο σχήμα ⇒ η επαφή αποσύρεται κανονικά', async () => {
+      await assertSucceeds(contactsOf('same_tenant_admin').doc(SELF).update({ status: 'archived' }));
+      await seedWorkspace(null);
+      await assertSucceeds(contactsOf('same_tenant_admin').doc(OTHER).update({ status: 'deleted' }));
+      await seedWorkspace('not-a-map');
+      await assertSucceeds(contactsOf('same_tenant_admin').doc(SELF).delete());
     });
   });
 });

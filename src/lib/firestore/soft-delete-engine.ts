@@ -30,6 +30,7 @@ import { FieldValue } from "firebase-admin/firestore";
 import { TRASHED_STATUS } from "./soft-delete-config";
 import { executeDeletion } from "./deletion-guard";
 import { conditionalBlockMessage } from "./deletion-common";
+import { assertNotDeletionProtected } from "./deletion-protections";
 import { extractEntityName, loadLifecycleTarget, type LifecycleTarget } from "./lifecycle-target";
 import { ARCHIVE, RETIREMENTS, TRASH, type Retirement } from "./lifecycle-retirements";
 import { LIFECYCLE_EFFECTS, type ReinstatePatch } from "./lifecycle-effects";
@@ -365,6 +366,8 @@ export async function softDelete(
 ): Promise<{ success: true; entityId: string }> {
   // Tenant isolation — bypassed for super admin (route-level guard already validated access)
   const target = await loadLifecycleTarget(db, entityType, entityId, companyId, isSuperAdmin);
+  // Οι εξαρτήσεις είναι απόφαση της διαδρομής· η προστασία (ADR-951 Β3) δεν είναι: ισχύει σε κάθε απόσυρση.
+  await assertNotDeletionProtected(db, entityType, entityId, target.data);
 
   await retire(target, TRASH, entityType, entityId, { uid: deletedBy, name: performedByName }, companyId);
 
@@ -468,6 +471,7 @@ export async function archive(
 ): Promise<{ success: true; entityId: string }> {
   const target = await loadLifecycleTarget(db, entityType, entityId, companyId);
   assertArchivable(target, entityType, options);
+  await assertNotDeletionProtected(db, entityType, entityId, target.data);
 
   const actor = { uid: archivedBy, name: performedByName, cause: options.cause };
   await retire(target, ARCHIVE, entityType, entityId, actor, companyId);

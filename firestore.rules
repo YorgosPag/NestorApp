@@ -3419,6 +3419,26 @@ service cloud.firestore {
     // =========================================================================
     match /contacts/{contactId} {
 
+      // 🔒 ADR-951 Β3 — «αυτή η επαφή ΕΙΝΑΙ ο χώρος;» Ο δεσμός ζει στο `companies/{companyId}.selfContact` (γραφέας μόνο
+      //    ο server). Δεύτερη άμυνα πίσω από τον φραγμό του server: ο browser αρχειοθετεί με `updateDoc` απευθείας.
+      function isWorkspaceSelfContact() {
+        let companyId = resource.data.get('companyId', null);
+        return companyId is string
+               && exists(/databases/$(database)/documents/companies/$(companyId))
+               && selfContactLinkIs(get(/databases/$(database)/documents/companies/$(companyId)).data.get('selfContact', null));
+      }
+
+      // Μισό/άκυρο σχήμα δεσμού ⇒ «όχι ο χώρος» (όπως το `selfContactOf`), ποτέ σφάλμα που θα έκλεινε κάθε διαγραφή.
+      function selfContactLinkIs(link) {
+        return link is map && link.get('contactId', null) == contactId;
+      }
+
+      // Η εγγραφή ΑΠΟΣΥΡΕΙ την επαφή (κάδος ή αρχείο). Μόνο τότε πληρώνεται η ανάγνωση του χώρου.
+      function retiresContact() {
+        let next = request.resource.data.get('status', null);
+        return next in ['archived', 'deleted'] && next != resource.data.get('status', null);
+      }
+
       // 📖 READ: Tenant-scoped - only users from the contact's company
       // 🔒 SECURITY: Prevents cross-tenant data leak
       // 🏢 ENTERPRISE: Follows SAP/Salesforce/Microsoft multi-tenant patterns
@@ -3471,7 +3491,9 @@ service cloud.firestore {
                     // Prevent changing companyId (no re-tenanting)
                     && request.resource.data.companyId == resource.data.companyId
                     // 🔒 ADR-923 §5.13 Τ5 — ούτε προσθήκη, ούτε αλλαγή, ούτε αφαίρεση του `platformCompanyId` από πελάτη.
-                    && request.resource.data.get('platformCompanyId', null) == resource.data.get('platformCompanyId', null);
+                    && request.resource.data.get('platformCompanyId', null) == resource.data.get('platformCompanyId', null)
+                    // 🔒 ADR-951 Β3 — η επαφή του χώρου δεν αρχειοθετείται / δεν πάει στον κάδο (και για super admin).
+                    && !(retiresContact() && isWorkspaceSelfContact());
 
       // 🗑️ DELETE: Creator or company admin
       allow delete: if isAuthenticated()
@@ -3479,7 +3501,9 @@ service cloud.firestore {
                          resource.data.createdBy == request.auth.uid
                          || isCompanyAdminOfCompany(resource.data.companyId)
                          || isSuperAdminOnly()
-                       );
+                       )
+                    // 🔒 ADR-951 Β3 — η επαφή του χώρου δεν διαγράφεται (και για super admin).
+                    && !isWorkspaceSelfContact();
 
       // =====================================================================
       // 🏦 BANK ACCOUNTS SUBCOLLECTION - INHERITS PARENT TENANT ISOLATION

@@ -142,6 +142,24 @@ interface ConditionalBlock {
   message: string;
 }
 
+/**
+ * Ένα **άλλο** έγγραφο δηλώνει ότι η οντότητα είναι αναντικατάστατη (ADR-951 Β3).
+ *
+ * Διαφέρει από το {@link ConditionalBlock}: εκείνο κρίνει πεδίο του **ίδιου** εγγράφου, αυτό ρωτά τον
+ * κάτοχο του δεσμού (π.χ. `companies/{id}` — «αυτή η επαφή ΕΙΝΑΙ ο χώρος»). Η κρίση ζει στον
+ * αξιολογητή του είδους (`deletion-protections`), όχι εδώ: εδώ μόνο η δήλωση και το μήνυμα.
+ *
+ * Μπλοκάρει **κάθε** απόσυρση: κάδο, αρχειοθέτηση, οριστική διαγραφή. Δεν προσφέρει αρχειοθέτηση
+ * ως έξοδο — η έξοδος είναι να λυθεί ο δεσμός.
+ */
+export type DeletionProtectionKind = 'workspace-self-contact';
+
+interface DeletionProtection {
+  readonly kind: DeletionProtectionKind;
+  /** Greek message shown when the protection holds */
+  readonly message: string;
+}
+
 /** Full deletion configuration for one entity type */
 export interface EntityDeletionConfig {
   strategy: DeletionStrategy;
@@ -151,6 +169,8 @@ export interface EntityDeletionConfig {
   /** Storage prefix cleanup executed AFTER Firestore cascade (best-effort). */
   storageCleanup?: readonly StorageCleanupDef[];
   conditionalBlock?: ConditionalBlock;
+  /** Δεσμοί άλλων εγγράφων που κάνουν την οντότητα αδιάγραπτη και μη αποσύρσιμη (ADR-951 Β3). */
+  protections?: readonly DeletionProtection[];
 }
 
 /** All entity types managed by the deletion guard */
@@ -238,6 +258,13 @@ export const DELETION_REGISTRY: Record<EntityType, EntityDeletionConfig> = {
   // ─── CONTACT ────────────────────────────────────────────────────────
   contact: {
     strategy: 'BLOCK',
+    // ADR-951 Β3 — η επαφή που ΕΙΝΑΙ ο χώρος δεν πάει σε κάδο, αρχείο ή οριστική διαγραφή (κενό του Odoo).
+    protections: [
+      {
+        kind: 'workspace-self-contact',
+        message: 'Η επαφή είναι ο ίδιος ο χώρος σας και δεν μπορεί να διαγραφεί ή να αρχειοθετηθεί. Αποσυνδέστε την πρώτα από τις Ρυθμίσεις → Εταιρεία.',
+      },
+    ],
     // Junction records — auto-deleted BEFORE blocking check
     cascadeDependencies: [
       {

@@ -19,6 +19,10 @@
 import { useCallback, useState } from 'react';
 import type { Contact } from '@/types/contacts';
 import { settledLeave } from '@/lib/unsaved-edits/leave-guard';
+import { useTranslation } from '@/i18n/hooks/useTranslation';
+import { useNotifications } from '@/providers/NotificationProvider';
+import { useWorkspaceIdentityView } from '@/contexts/WorkspaceIdentityContext';
+import { isWorkspaceSelfContactId } from '@/lib/contacts/contact-identity-image';
 
 interface UseContactBulkActionsParams {
   readonly selectedContact: Contact | null;
@@ -61,19 +65,37 @@ export function useContactBulkActions({
     [selectedContact, selectedContactIds, setSelectedContact, refreshContacts],
   );
 
+  /**
+   * ADR-951 Β3 — η επαφή που ΕΙΝΑΙ ο χώρος δεν διαγράφεται ούτε αρχειοθετείται. Η μία πύλη των δύο ενεργειών
+   * (εργαλειοθήκη · κεφαλίδα · λίστα · μαζική επιλογή): εξηγεί **πριν** τον διάλογο, αντί για άρνηση μετά.
+   * Η επιβολή ζει στον server και στους κανόνες· εδώ μόνο η εξήγηση. Ταυτότητα που φορτώνει ⇒ περνά (κρίνει ο server).
+   */
+  const workspaceIdentity = useWorkspaceIdentityView();
+  const { t } = useTranslation('contacts-core');
+  const { notify } = useNotifications();
+  const openUnlessWorkspaceSelf = useCallback(
+    (ids: string[], openDialog: (open: boolean) => void) => {
+      if (ids.some((id) => isWorkspaceSelfContactId(id, workspaceIdentity))) {
+        notify(t('header.workspaceSelf.retireBlocked'), { type: 'warning' });
+        return;
+      }
+      setSelectedContactIds(ids);
+      openDialog(true);
+    },
+    [workspaceIdentity, notify, t],
+  );
+
   const handleDeleteContacts = useCallback((ids?: string[]) => {
-    setSelectedContactIds(resolveBulkTargetIds(ids));
-    setShowDeleteContactDialog(true);
-  }, [resolveBulkTargetIds]);
+    openUnlessWorkspaceSelf(resolveBulkTargetIds(ids), setShowDeleteContactDialog);
+  }, [resolveBulkTargetIds, openUnlessWorkspaceSelf]);
 
   const handleContactsDeleted = useCallback(async () => {
     finishBulkContactAction(setShowDeleteContactDialog);
   }, [finishBulkContactAction]);
 
   const handleArchiveContacts = useCallback((ids?: string[]) => {
-    setSelectedContactIds(resolveBulkTargetIds(ids));
-    setShowArchiveContactDialog(true);
-  }, [resolveBulkTargetIds]);
+    openUnlessWorkspaceSelf(resolveBulkTargetIds(ids), setShowArchiveContactDialog);
+  }, [resolveBulkTargetIds, openUnlessWorkspaceSelf]);
 
   const handleContactsArchived = useCallback(async () => {
     finishBulkContactAction(setShowArchiveContactDialog);

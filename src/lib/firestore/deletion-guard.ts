@@ -37,6 +37,7 @@ import {
   toDependencyOutcome,
   unavailableDependencyOutcome,
 } from './deletion-common';
+import { deletionProtectionMessage, hasDeletionProtections } from './deletion-protections';
 import {
   executeStorageCleanup,
   type StorageCleanupResult,
@@ -68,14 +69,15 @@ export async function checkDeletionDependencies(
 ): Promise<DependencyCheckResult> {
   const config = DELETION_REGISTRY[entityType];
 
-  // ── Conditional block check (e.g., sold parking/storage) ──
-  if (config.conditionalBlock) {
+  // ── Conditional block / protection check (e.g., sold parking/storage · workspace self-contact) ──
+  if (config.conditionalBlock || hasDeletionProtections(entityType)) {
     const entityCollection = getEntityCollection(entityType);
     const entityDoc = await db.collection(entityCollection).doc(entityId).get();
 
-    // Ο κανόνας ζει μία φορά (`deletion-common`): τον ρωτά και η αρχειοθέτηση.
+    // Οι κανόνες ζουν μία φορά (`deletion-common` · `deletion-protections`): τους ρωτά και η αρχειοθέτηση.
     const blockedMessage = entityDoc.exists
-      ? conditionalBlockMessage(entityType, entityDoc.data())
+      ? (await deletionProtectionMessage(db, entityType, entityId, entityDoc.data()))
+        ?? conditionalBlockMessage(entityType, entityDoc.data())
       : null;
 
     if (blockedMessage !== null) {
