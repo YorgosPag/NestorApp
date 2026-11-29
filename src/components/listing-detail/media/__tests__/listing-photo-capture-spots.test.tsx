@@ -65,6 +65,14 @@ describe('Δ2 — μόνο κατόψεις που παρουσιάζονται,
     expect(floorplanSpotsByUrl(entries).has('https://shelf/guess.webp')).toBe(false);
   });
 
+  it('🔴 ADR-920 §14.13 Φ3 — τοπογραφικό ΠΡΙΝ από την κάτοψη: η κάτοψη μένει «Κάτοψη 1», το τοπογραφικό εκτός αρίθμησης', () => {
+    const topo = plan('topo');
+    const plotPlan = { ...topo, value: { ...topo.value, drawing: 'plot-plan' } } as ListingFloorplan;
+    const images = [photo('a', spot(0)), photo('b', spot(1))];
+    const entries = listingFloorplanSpots(listing({ gallery: images, floorplans: [plotPlan, plan('ground')] }), images);
+    expect(entries.map((entry) => [entry.floorplanIndex, entry.ordinal])).toEqual([[1, 1]]);
+  });
+
   it('δείκτης πέρα από τις κατόψεις ⇒ αγνοείται (ο αναγνώστης δεν εμπιστεύεται τον γραφέα)', () => {
     const images = [photo('a', spot(5))];
     expect(listingFloorplanSpots(listing({ gallery: images, floorplans: [plan('one')] }), images)).toEqual([]);

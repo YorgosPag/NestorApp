@@ -113,6 +113,22 @@
       "inferred": "Estimated — inferred by a model"
     }
   },
+  "plotPlan": {
+    "heading": "{count, plural, one {Site plan} other {Site plans}}",
+    "alt": {
+      "ownerDeclared": "Site plan — provided by the owner",
+      "agency": "Site plan — provided by the real-estate agency"
+    },
+    "note": {
+      "ownerDeclared": "The site plan is the owner’s own material, selected by them.",
+      "agency": "The site plan is the agency’s own material, selected by them."
+    },
+    "provenance": {
+      "declared": "Declared — uploaded by a person",
+      "measured": "Measured — produced from the drawing",
+      "inferred": "Estimated — inferred by a model"
+    }
+  },
   "sections": {
     "label": "Listing sections",
     "media": "Photos",
@@ -131,6 +147,7 @@
       "video": "Video",
       "floorplan": "Floor plan",
       "floorPlate": "Storey plan",
+      "plotPlan": "Site plan",
       "terrain": "Terrain",
       "tour": "3D tour"
     },

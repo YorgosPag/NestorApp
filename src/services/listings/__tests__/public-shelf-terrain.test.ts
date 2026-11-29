@@ -20,6 +20,7 @@ import {
 } from '@/lib/terrain/publication/terrain-survey-declaration';
 import type { ListingMaterial } from '@/lib/listings/listing-material';
 import { LISTING_MODEL_SHELF, LISTING_TERRAIN_SHELF, shelfRecipe } from '@/services/upload/utils/public-shelf-kinds';
+import { terrainShelfRecipe } from '@/services/upload/utils/public-shelf-terrain-kind';
 import { META_RECIPE, META_SOURCE_REF } from '../public-shelf-plan';
 import type { PublicShelfSource } from '@/services/upload/utils/storage-path-public-shelf';
 
@@ -112,7 +113,7 @@ const { bakeListingTerrain } = require('../public-shelf-terrain-bake') as typeof
 const LISTING = 'prop_77aa21bc';
 const PREFIX = `listings/${LISTING}/`;
 const PATH = 'companies/c1/entities/property/p1/domains/construction/categories/drawings/files/terrain-source.json';
-const SOURCE: PublicShelfSource<ListingMaterial> = { privateStoragePath: PATH, material: { kind: 'terrain' } };
+const SOURCE: PublicShelfSource<ListingMaterial> = { privateStoragePath: PATH, material: { kind: 'terrain', envelope: 'shown' } };
 const DECLARATION = { surveyorName: 'Τοπογράφος Α', surveyedOn: '2026-05-04', rightsAffirmed: true } as const;
 const E0 = 400_000_000;
 const N0 = 4_200_000_000;
@@ -146,7 +147,7 @@ beforeEach(() => {
 
 describe('bakeListingTerrain — ο ψήστης', () => {
   it('🔴 δημοσιεύει το ΣΤΙΓΜΙΟΤΥΠΟ, ποτέ την πηγή — καμία απόλυτη συντεταγμένη στα bytes', () => {
-    const baked = bakeListingTerrain(sourceBytes(), DECLARATION);
+    const baked = bakeListingTerrain(sourceBytes(), DECLARATION, 'shown');
     if (!baked.ok) throw new Error(baked.failure);
     const snapshot = JSON.parse(baked.json.toString('utf8')) as { version: number; points?: unknown; mesh: { positions: number[] } };
 
@@ -164,7 +165,7 @@ describe('bakeListingTerrain — ο ψήστης', () => {
     ];
     const bakedWith = (showInListing: boolean) => {
       const source = withPlotOutline(parseListingTerrainSource(JSON.parse(sourceBytes().toString('utf8')))!, { ringWorldMm: ring, showInListing });
-      const baked = bakeListingTerrain(Buffer.from(encodeListingTerrainSource(source!), 'utf8'), DECLARATION);
+      const baked = bakeListingTerrain(Buffer.from(encodeListingTerrainSource(source!), 'utf8'), DECLARATION, 'shown');
       if (!baked.ok) throw new Error(baked.failure);
       return JSON.parse(baked.json.toString('utf8')) as { plotOutline: unknown; plotOutlineOmission: unknown };
     };
@@ -177,7 +178,7 @@ describe('bakeListingTerrain — ο ψήστης', () => {
     const bakedWith = (system: 'EPSG:2100' | 'local' | null, consent: boolean) => {
       const base = parseListingTerrainSource(JSON.parse(sourceBytes().toString('utf8')))!;
       const source = withGeoreferenceChoice(base, { coordinateSystem: system, showLocationInListing: consent });
-      const baked = bakeListingTerrain(Buffer.from(encodeListingTerrainSource(source!), 'utf8'), DECLARATION);
+      const baked = bakeListingTerrain(Buffer.from(encodeListingTerrainSource(source!), 'utf8'), DECLARATION, 'shown');
       if (!baked.ok) throw new Error(baked.failure);
       return JSON.parse(baked.json.toString('utf8')) as { georeference: { centre: { lat: number; lng: number } } | null; georeferenceOmission: unknown };
     };
@@ -195,9 +196,24 @@ describe('bakeListingTerrain — ο ψήστης', () => {
     expect(shown.georeference?.centre.lng).toBeLessThan(24);
   });
 
+  it('🔴 ADR-920 §14.13 — `withheld` ⇒ ΚΑΝΕΝΑΣ όγκος στο δημόσιο στιγμιότυπο, ό,τι κι αν κουβαλά η πηγή', () => {
+    // Παλιό οικόπεδο με όγκο που έγινε βίλα: η πηγή μένει ίδια, η προβολή αποφασίζει.
+    const base = JSON.parse(sourceBytes().toString('utf8')) as Record<string, unknown>;
+    const footprint = [[E0 + 4_000, N0 + 4_000], [E0 + 16_000, N0 + 4_000], [E0 + 16_000, N0 + 16_000], [E0 + 4_000, N0 + 16_000]];
+    const raw = Buffer.from(JSON.stringify({ ...base, envelope: { footprint, maxHeightM: 7.5 } }), 'utf8');
+    const snapshotOf = (envelope: 'shown' | 'withheld') => {
+      const baked = bakeListingTerrain(raw, DECLARATION, envelope);
+      if (!baked.ok) throw new Error(baked.failure);
+      return JSON.parse(baked.json.toString('utf8')) as { envelope: unknown; envelopeOmission: unknown };
+    };
+
+    expect(snapshotOf('shown').envelope).not.toBeNull();
+    expect(snapshotOf('withheld')).toMatchObject({ envelope: null, envelopeOmission: null });
+  });
+
   it('ντετερμινιστικό: ίδια πηγή ⇒ ίδια bytes (άρα ίδιο κλειδί)', () => {
-    const a = bakeListingTerrain(sourceBytes(), DECLARATION);
-    const b = bakeListingTerrain(sourceBytes(), DECLARATION);
+    const a = bakeListingTerrain(sourceBytes(), DECLARATION, 'shown');
+    const b = bakeListingTerrain(sourceBytes(), DECLARATION, 'shown');
     if (!a.ok || !b.ok) throw new Error('bake');
     expect(a.json.equals(b.json)).toBe(true);
   });
@@ -207,7 +223,7 @@ describe('bakeListingTerrain — ο ψήστης', () => {
     ['άγνωστη έκδοση πηγής', Buffer.from(JSON.stringify({ version: 9, points: [] })), 'malformed-source'],
     ['δύο σημεία', Buffer.from(JSON.stringify({ version: 1, points: [[0, 0, 1], [1000, 0, 1]], breaklines: [], boundary: null, envelope: null })), 'insufficient-surface'],
   ])('ονομασμένη άρνηση (%s)', (_label, raw, failure) => {
-    expect(bakeListingTerrain(raw, DECLARATION)).toEqual({ ok: false, failure });
+    expect(bakeListingTerrain(raw, DECLARATION, 'shown')).toEqual({ ok: false, failure });
   });
 });
 
@@ -277,6 +293,16 @@ describe('reconcilePublicTerrainShelf — η συμφιλίωση', () => {
     expect(shelfRecipe({ ...encoding, snapshotVersion: encoding.snapshotVersion + 1 })).not.toBe(recipe);
     expect(shelfRecipe({ ...encoding, sourceVersion: encoding.sourceVersion + 1 })).not.toBe(recipe);
     expect(shelfRecipe({ ...encoding, builderRevision: encoding.builderRevision + 1 })).not.toBe(recipe);
+  });
+
+  it('🔴 ADR-920 §14.13 — η απόφαση για τον όγκο είναι στη συνταγή · `shown` = η ΙΔΙΑ συνταγή με πριν', () => {
+    const encoding = LISTING_TERRAIN_SHELF.encoding;
+    // Τα οικόπεδα που κάθονται ήδη στο ράφι δεν ξαναψήνονται χωρίς λόγο…
+    expect(terrainShelfRecipe(encoding, 'shown')).toBe(shelfRecipe(encoding));
+    // …αλλά ένα αποθηκευμένο ψήσιμο ΜΕ όγκο δεν ξαναχρησιμοποιείται ποτέ για σπίτι.
+    expect(terrainShelfRecipe(encoding, 'withheld')).not.toBe(shelfRecipe(encoding));
+    expect(LISTING_TERRAIN_SHELF.envelopeOf({ kind: 'terrain', envelope: 'withheld' })).toBe('withheld');
+    expect(LISTING_TERRAIN_SHELF.envelopeOf({ kind: 'photo' })).toBe('withheld');
   });
 
   it('Β6.9 Β — η αναθεώρηση του builder είναι στη συνταγή, χωριστά από την έκδοση ΣΧΗΜΑΤΟΣ', () => {

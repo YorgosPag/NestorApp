@@ -43,7 +43,7 @@ function photo(id: string, captureSpot: PhotoCaptureSpot | null): ProjectedShelf
 }
 
 function plan(id: string): ProjectedShelfImage {
-  return { ...photo(id, null), material: declaredFloorplanMaterial(AT) };
+  return { ...photo(id, null), material: declaredFloorplanMaterial(AT, 'floor-plan') };
 }
 
 function listing(): PublicListing {

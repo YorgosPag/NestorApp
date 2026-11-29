@@ -36,6 +36,7 @@ import {
 import * as propertyTypesModule from '@/constants/property-types';
 import {
   isLandProperty,
+  ownsItsGround,
   resolvedPropertyClassOf,
 } from '@/constants/property-classification';
 import {
@@ -126,6 +127,26 @@ describe('ADR-777 §8.32 — Ο δεύτερος άξονας: η κατηγορ
     // τον δεικτοδοτεί κατευθείαν, χωρίς να περάσει από κανονικοποίηση που θα ήταν
     // ταυτοτική. Ο κανόνας είναι «μία ερώτηση, μία πόρτα», όχι «λιγότερα exports».
     expect(PROPERTY_TYPE_CLASS.plot).toBe('land');
+  });
+
+  it('🔴 Κ2δ — «του ανήκει το οικόπεδο;» (ADR-920): γη ή αυτοτελές κτίσμα, ΠΟΤΕ «έχει κήπο»', () => {
+    // Τα είδη που κατέχουν το έδαφός τους — η αλυσίδα εδάφους ανοίγει μόνο σε αυτά.
+    for (const type of ['plot', 'parcel', 'detached_house', 'villa']) {
+      expect(ownsItsGround(type)).toBe(true);
+    }
+    // 🔑 Το σκέλος που διαφοροποιεί από ένα σκέτο `isStandaloneUnitType`: ωμή ΠΑΛΑΙΑ τιμή.
+    expect(ownsItsGround('Μονοκατοικία')).toBe(true);
+    expect(ownsItsGround('  μονοκατοικια ')).toBe(true);
+    expect(ownsItsGround('Οικόπεδο')).toBe(true);
+    // Κτίσμα μέσα σε κτίριο: ακόμη και ισόγειο διαμέρισμα με κήπο ΔΕΝ κατέχει το έδαφος.
+    for (const type of ['studio', 'apartment', 'maisonette', 'penthouse', 'loft', 'shop', 'office', 'hall', 'storage']) {
+      expect(ownsItsGround(type)).toBe(false);
+    }
+    expect(ownsItsGround(undefined)).toBe(false);
+    expect(ownsItsGround('')).toBe(false);
+    expect(ownsItsGround('κάτι τυχαίο')).toBe(false);
+    // ⚠️ Ο όγκος δόμησης μένει μόνο σε γη: το σπίτι κατέχει έδαφος, αλλά ΔΕΝ είναι γη.
+    expect(isLandProperty('villa')).toBe(false);
   });
 
   it('🔴 Κ3 — ΤΟ ΣΥΜΠΛΗΡΩΜΑ ΔΕΝ ΕΠΙΣΤΡΕΦΕΙ: καμία γη μέσα στην «κατοικία»', () => {

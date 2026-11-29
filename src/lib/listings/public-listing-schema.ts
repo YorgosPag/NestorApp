@@ -59,6 +59,7 @@ import type { ListingMigration, StoredListingDocument } from './public-listing-s
 import { LISTING_MIGRATIONS_02_10 } from './public-listing-migrations-02-10';
 import { LISTING_MIGRATIONS_11_20 } from './public-listing-migrations-11-20';
 import { LISTING_MIGRATIONS_21_30 } from './public-listing-migrations-21-30';
+import { LISTING_MIGRATIONS_31_40 } from './public-listing-migrations-31-40';
 
 // ============================================================================
 // Η ΕΚΔΟΣΗ
@@ -72,7 +73,7 @@ import { LISTING_MIGRATIONS_21_30 } from './public-listing-migrations-21-30';
  * χωρίς κρίκο θα σήμαινε «τα παλιά έγγραφα ανεβαίνουν μόνα τους», που είναι
  * ακριβώς το ψέμα που κατέρρευσε στις 31/08.
  */
-export const PUBLIC_LISTING_SCHEMA_VERSION = 30;
+export const PUBLIC_LISTING_SCHEMA_VERSION = 31;
 
 /**
  * **Η έκδοση κάθε εγγράφου που δεν το λέει.**
@@ -92,14 +93,15 @@ export const UNSTAMPED_SCHEMA_VERSION = 1;
  *
  * 🔴 **ΠΟΤΕ αναδιάταξη, ΠΟΤΕ διαγραφή, ΠΟΤΕ επεξεργασία** — δες την κεφαλίδα.
  *
- * Η αλυσίδα ζει σε αρχεία ανά δεκάδα: `public-listing-migrations-02-10.ts` και
- * `public-listing-migrations-11-20.ts` — παγωμένες — και η ανοιχτή `public-listing-migrations-21-30.ts`
- * (κρίκος 21: τα κοινόχρηστα, ADR-777 §8.93). Ο επόμενος κρίκος γράφεται **εκεί**, όχι εδώ.
+ * Η αλυσίδα ζει σε αρχεία ανά δεκάδα: `public-listing-migrations-02-10.ts`, `…-11-20.ts` και `…-21-30.ts` — παγωμένες —
+ * και η ανοιχτή `public-listing-migrations-31-40.ts` (κρίκος 31: το είδος σχεδίου, ADR-920 §14.13). Ο επόμενος κρίκος
+ * γράφεται **εκεί**, όχι εδώ.
  */
 export const LISTING_MIGRATIONS: readonly ListingMigration[] = [
   ...LISTING_MIGRATIONS_02_10,
   ...LISTING_MIGRATIONS_11_20,
   ...LISTING_MIGRATIONS_21_30,
+  ...LISTING_MIGRATIONS_31_40,
 ];
 
 // ============================================================================

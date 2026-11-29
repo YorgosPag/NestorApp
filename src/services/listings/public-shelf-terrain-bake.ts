@@ -20,6 +20,7 @@ import { parseListingTerrainSource, toListingTerrainInput } from '@/lib/terrain/
 import { listingTerrainCardOf, type ListingTerrainCard } from '@/lib/terrain/publication/listing-terrain-card';
 import type { ListingTerrainRejection } from '@/lib/terrain/publication/listing-terrain-types';
 import type { TerrainSurveyDeclaration } from '@/lib/terrain/publication/terrain-survey-declaration';
+import type { TerrainEnvelopeDisclosure } from '@/lib/listings/listing-material';
 
 /** Ο τύπος του **δημοσιευμένου** στιγμιοτύπου. */
 export const PUBLIC_SHELF_TERRAIN_CONTENT_TYPE = 'application/json';
@@ -45,13 +46,23 @@ function parseJson(raw: Buffer): unknown {
   }
 }
 
-/** **Bytes πηγής + δήλωση Δ2 → στιγμιότυπο + κάρτα**, ή ονομασμένη άρνηση. */
-export function bakeListingTerrain(raw: Buffer, declaration: TerrainSurveyDeclaration): TerrainBake {
+/**
+ * **Bytes πηγής + δήλωση Δ2 → στιγμιότυπο + κάρτα**, ή ονομασμένη άρνηση.
+ *
+ * @param envelope — η απόφαση της προβολής (ADR-920 §14.13, `terrainMaterialFor`): `withheld` ⇒ ο ενδεικτικός όγκος
+ *   **δεν** χτίζεται, ό,τι κι αν κουβαλά η πηγή (π.χ. παλιό οικόπεδο που έγινε βίλα). Η πηγή μένει ανέγγιχτη.
+ */
+export function bakeListingTerrain(
+  raw: Buffer,
+  declaration: TerrainSurveyDeclaration,
+  envelope: TerrainEnvelopeDisclosure,
+): TerrainBake {
   const source = parseListingTerrainSource(parseJson(raw));
   if (source === null) return { ok: false, failure: 'malformed-source' };
 
   // Ό,τι ψήνεται εδώ είναι ΔΗΜΟΣΙΟ: το περίγραμμα μπαίνει μόνο με το κουτάκι του ιδιοκτήτη (ADR-920 §14.11 Π9).
-  const built = buildListingTerrainSnapshot(toListingTerrainInput(source, 'public'));
+  const input = toListingTerrainInput(source, 'public');
+  const built = buildListingTerrainSnapshot(envelope === 'withheld' ? { ...input, envelope: null } : input);
   if (!built.ok) return { ok: false, failure: built.reason };
 
   const json = Buffer.from(JSON.stringify(built.snapshot), 'utf8');

@@ -8,7 +8,7 @@
  *   - ο διακομιστής **ξαναχτίζει** το στιγμιότυπο και αρνείται με όνομα ό,τι δεν δημοσιεύεται ποτέ·
  *   - αποθηκεύεται η **κανονική** πηγή, ποτέ η ωμή του πελάτη·
  *   - η δήλωση Δ2 φεύγει στο **ίδιο** `save()` με τα bytes·
- *   - μόνο **γη** (Δ1).
+ *   - μόνο ακίνητο που **κατέχει το οικόπεδό του** (§14.13: γη · μονοκατοικία · βίλα)· ο όγκος **μόνο** σε γη.
  *
  * 🔑 Πραγματικά: ο builder του στιγμιοτύπου, ο αναγνώστης πηγής και δήλωσης, ο κοινός κορμός. Ψεύτικα
  * είναι μόνο η ταυτότητα, η βάση, ο κάδος, η επαναπροβολή και το ιστορικό.
@@ -212,10 +212,24 @@ describe('ADR-920 Β3 — η πόρτα του τοπογραφικού', () => 
     expect(uploadPublicFile).not.toHaveBeenCalled();
   });
 
-  it('Τ6 — Δ1: ακίνητο που ΔΕΝ είναι γη ⇒ 422, πριν διαβαστεί η πηγή', async () => {
+  it('Τ6 — §14.13: ακίνητο που ΔΕΝ κατέχει το οικόπεδό του ⇒ 422, πριν διαβαστεί η πηγή', async () => {
     property = { companyId: 'comp_alfa', type: 'apartment' };
-    await expect(post(request(jsonFile(source())))).rejects.toMatchObject({ statusCode: 422, message: 'TERRAIN_NOT_LAND' });
+    await expect(post(request(jsonFile(source())))).rejects.toMatchObject({ statusCode: 422, message: 'TERRAIN_NO_OWN_GROUND' });
     expect(setDoc).not.toHaveBeenCalled();
+  });
+
+  it('Τ6β — 🏆 §14.13: μονοκατοικία/βίλα ΔΗΜΟΣΙΕΥΕΙ ανάγλυφο (κατέχει το οικόπεδό της)', async () => {
+    property = { companyId: 'comp_alfa', type: 'villa', name: 'Βίλα Κηφισιάς' };
+    await post(request(jsonFile(source())));
+    expect(uploadPublicFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('Τ6γ — 🔴 §14.13: ενδεικτικός όγκος σε ΜΗ-γη ⇒ 422 με όνομα, ποτέ σιωπηλό πέταγμα', async () => {
+    property = { companyId: 'comp_alfa', type: 'detached_house', name: 'Μονοκατοικία' };
+    const envelope = { footprint: [[0, 0], [5000, 0], [0, 5000]], maxHeightM: null };
+    await expect(post(request(jsonFile(source({ envelope })))))
+      .rejects.toMatchObject({ statusCode: 422, message: 'TERRAIN_ENVELOPE_LAND_ONLY' });
+    expect(uploadPublicFile).not.toHaveBeenCalled();
   });
 
   it('Τ7 — 🔒 χωρίς δικαίωμα δημοσίευσης ⇒ άρνηση ΠΡΙΝ από οτιδήποτε', async () => {

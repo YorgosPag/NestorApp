@@ -30,9 +30,11 @@ import { publishedAgencyMediaSources } from '@/services/listings/agency-media-se
 import { withPublishedGallery } from '@/services/listings/public-listing-projection';
 import type { ProjectedShelfImage } from '@/services/listings/public-listing-projection';
 import { LISTING_MATERIAL_KEYS } from '@/lib/listings/listing-authorship';
+import { LISTING_PLOT_PLAN_KEYS } from '@/lib/listings/listing-plot-plan-keys';
 import {
   LISTING_FLOORPLAN_PROVENANCE_KEYS,
   LISTING_MATERIAL_KINDS,
+  LISTING_PLOT_PLAN_PROVENANCE_KEYS,
   MODEL_MATERIAL,
   OWNER_DECLARABLE_MATERIAL_KINDS,
   PHOTO_MATERIAL,
@@ -111,7 +113,7 @@ describe('Κ1 — 🔴 Ο ΙΔΙΩΤΗΣ: η δηλωμένη κάτοψη ΔΕ�
     const result = withPublishedGallery(listing(), [
       shelfImage('https://shelf/photo.webp'),
       shelfImage('https://shelf/plan.webp', {
-        material: declaredFloorplanMaterial(UPLOADED_AT),
+        material: declaredFloorplanMaterial(UPLOADED_AT, 'floor-plan'),
       }),
     ]);
 
@@ -125,7 +127,7 @@ describe('Κ1 — 🔴 Ο ΙΔΙΩΤΗΣ: η δηλωμένη κάτοψη ΔΕ�
     const keys = LISTING_MATERIAL_KEYS['owner-declared'];
     const result = withPublishedGallery(listing(), [
       shelfImage('https://shelf/plan.webp', {
-        material: declaredFloorplanMaterial(UPLOADED_AT),
+        material: declaredFloorplanMaterial(UPLOADED_AT, 'floor-plan'),
       }),
     ]);
 
@@ -138,7 +140,7 @@ describe('Κ1 — 🔴 Ο ΙΔΙΩΤΗΣ: η δηλωμένη κάτοψη ΔΕ�
     //    η **ίδια** κλάση με το Ο-18: πρόταση αληθής όσο υπάρχει ΕΝΑΣ παραγωγός.
     const result = withPublishedGallery(listing({ authorship: 'agency' }), [
       shelfImage('https://shelf/plan.webp', {
-        material: declaredFloorplanMaterial(UPLOADED_AT),
+        material: declaredFloorplanMaterial(UPLOADED_AT, 'floor-plan'),
       }),
     ]);
 
@@ -151,7 +153,7 @@ describe('Κ1 — 🔴 Ο ΙΔΙΩΤΗΣ: η δηλωμένη κάτοψη ΔΕ�
     //    κάρτας — δηλαδή το σχέδιο θα ήταν *η* εικόνα του ακινήτου στα αποτελέσματα.
     const result = withPublishedGallery(listing(), [
       shelfImage('https://shelf/plan.webp', {
-        material: declaredFloorplanMaterial(UPLOADED_AT),
+        material: declaredFloorplanMaterial(UPLOADED_AT, 'floor-plan'),
       }),
       shelfImage('https://shelf/photo.webp'),
     ]);
@@ -168,7 +170,7 @@ describe('Κ2 — 🔴 Η ΠΡΟΕΛΕΥΣΗ: δηλωμένη, με τη στι
     //    ο άνθρωπος τη στιγμή του ανεβάσματος, όχι ο διακομιστής τη στιγμή της προβολής.
     const result = withPublishedGallery(listing(), [
       shelfImage('https://shelf/plan.webp', {
-        material: declaredFloorplanMaterial(UPLOADED_AT),
+        material: declaredFloorplanMaterial(UPLOADED_AT, 'floor-plan'),
       }),
     ]);
 
@@ -188,6 +190,28 @@ describe('Κ2 — 🔴 Η ΠΡΟΕΛΕΥΣΗ: δηλωμένη, με τη στι
   });
 });
 
+describe('Κ2β — ADR-920 §14.13 Φ3: το ΕΙΔΟΣ ΣΧΕΔΙΟΥ ταξιδεύει ως τη σελίδα, με το δικό του `alt`', () => {
+  it('🔴 κάτοψη ⇒ `floor-plan` + alt κάτοψης · τοπογραφικό ⇒ `plot-plan` + alt τοπογραφικού · `null` μένει `null`', () => {
+    const result = withPublishedGallery(listing(), [
+      shelfImage('https://shelf/plan.webp', { material: declaredFloorplanMaterial(UPLOADED_AT, 'floor-plan') }),
+      shelfImage('https://shelf/topo.webp', { material: declaredFloorplanMaterial(UPLOADED_AT, 'plot-plan') }),
+      shelfImage('https://shelf/old.webp', { material: declaredFloorplanMaterial(UPLOADED_AT, null) }),
+    ]);
+    const keys = LISTING_MATERIAL_KEYS['owner-declared'];
+
+    expect(result.floorplans.map((f) => f.value.drawing)).toEqual(['floor-plan', 'plot-plan', null]);
+    const plotPlanAlt = LISTING_PLOT_PLAN_KEYS['owner-declared'].alt;
+    expect(result.floorplans.map((f) => f.value.altKey)).toEqual([keys.floorplanAlt, plotPlanAlt, keys.floorplanAlt]);
+  });
+
+  it('🔴 ΚΑΘΕ προέλευση του τοπογραφικού έχει κλειδί — και ΟΧΙ το θηλυκό της κάτοψης', () => {
+    for (const provenance of ATTRIBUTE_PROVENANCES) {
+      expect(LISTING_PLOT_PLAN_PROVENANCE_KEYS[provenance]).toMatch(/\S/);
+    }
+    expect(LISTING_PLOT_PLAN_PROVENANCE_KEYS.declared).not.toBe(LISTING_FLOORPLAN_PROVENANCE_KEYS.declared);
+  });
+});
+
 // ===========================================================================
 describe('Κ3 — 🔴 Η ΔΗΛΩΣΗ ΤΑΞΙΔΕΥΕΙ ΑΠΟ ΤΗ ΦΟΡΜΑ ΩΣ ΤΟ ΡΑΦΙ', () => {
   it('🔴 `kind: floorplan` ⇒ το ράφι μαθαίνει ότι είναι κάτοψη', () => {
@@ -196,7 +220,7 @@ describe('Κ3 — 🔴 Η ΔΗΛΩΣΗ ΤΑΞΙΔΕΥΕΙ ΑΠΟ ΤΗ ΦΟΡΜΑ
     //    στο τέλος **δεν έχει με τι να γίνει**.
     const [source] = publishedOwnerMediaSources([ownerFile({ kind: 'floorplan' })]);
 
-    expect(source.material).toEqual({ kind: 'floorplan', at: UPLOADED_AT, provenance: 'declared' });
+    expect(source.material).toEqual({ kind: 'floorplan', at: UPLOADED_AT, provenance: 'declared', drawing: null });
   });
 
   it('🔑 ΚΑΙ Η ΚΑΤΟΨΗ ΠΕΡΝΑ ΑΠΟ ΤΟ ΡΑΦΙ — ένα πρόθεμα, μία συμφιλίωση', () => {
@@ -323,7 +347,7 @@ describe('🏆 Α-2 — ΥΠΑΡΧΕΙ ΤΙΜΗ ΤΟΥ ΛΕΞΙΛΟΓΙΟΥ ΠΟ
     expect([...LISTING_MATERIAL_KINDS]).toEqual(['photo', 'floorplan', 'model', 'video', 'floorPlate', 'terrain']);
     expect(PHOTO_MATERIAL.kind).toBe('photo');
     expect(MODEL_MATERIAL.kind).toBe('model');
-    expect(declaredFloorplanMaterial(UPLOADED_AT).kind).toBe('floorplan');
+    expect(declaredFloorplanMaterial(UPLOADED_AT, 'floor-plan').kind).toBe('floorplan');
   });
 
   it('🔴 Ο ΠΡΩΤΟΣ ΚΑΤΑΝΑΛΩΤΗΣ — το μοντέλο ΔΕΝ γίνεται σιωπηλά φωτογραφία της συλλογής', () => {

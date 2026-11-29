@@ -122,7 +122,7 @@ describe('Λ5 — η προβολή στο δημόσιο έγγραφο', () =>
   });
 
   it('κάτοψη δεν παίρνει ποτέ λεζάντα φωτογραφίας', () => {
-    const plan = { ...shelfImage('p', CAPTION), material: declaredFloorplanMaterial('2026-11-24T10:00:00.000Z') };
+    const plan = { ...shelfImage('p', CAPTION), material: declaredFloorplanMaterial('2026-11-24T10:00:00.000Z', 'floor-plan') };
     const result = withPublishedGallery(listing(), [plan]);
     expect('caption' in result.floorplans[0].value).toBe(false);
   });

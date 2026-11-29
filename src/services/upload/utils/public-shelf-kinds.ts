@@ -40,7 +40,7 @@ import { isValidPathSegment } from './storage-path-validation';
 import { LANDING_HERO_SHELF } from './public-shelf-landing-hero-kind';
 import { CATALOG_MODEL_SHELF, isPublicShelfCatalogSubject } from './public-shelf-catalog-kind';
 import type { VideoShelfKind } from './public-shelf-video-kind';
-import type { TerrainShelfKind } from './public-shelf-terrain-kind';
+import { listingTerrainEnvelopeOf, type TerrainShelfKind } from './public-shelf-terrain-kind';
 
 
 /**
@@ -479,6 +479,7 @@ export const LISTING_TERRAIN_SHELF: TerrainShelfKind<ListingMaterial> = {
     sourceVersion: LISTING_TERRAIN_SOURCE_VERSION,
     builderRevision: LISTING_TERRAIN_BUILDER_REVISION,
   },
+  envelopeOf: listingTerrainEnvelopeOf,
 };
 
 /**

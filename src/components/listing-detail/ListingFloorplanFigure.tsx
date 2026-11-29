@@ -31,6 +31,8 @@ export interface ListingFloorplanFigureProps {
  * ο τεμαχιστής να βλέπει **ένα** σημείο αντί για τρία.
  */
 export function useListingFloorplanAlt(): (floorplan: ListingFloorplan) => string {
+  // ⚠️ Το `alt` του τοπογραφικού (`listing-detail:plotPlan.alt.*`) το φορτώνει ο κάτοχός του, `ListingPlotPlans`,
+  //    πίσω από όριο `next/dynamic` — εδώ θα το πλήρωνε κάθε σελίδα κατόψεων (CHECK 3.34, ADR-920 §14.13 Φ3).
   const { t } = useTranslation(['search-results']);
   return useCallback((floorplan: ListingFloorplan) => t(floorplan.value.altKey), [t]);
 }

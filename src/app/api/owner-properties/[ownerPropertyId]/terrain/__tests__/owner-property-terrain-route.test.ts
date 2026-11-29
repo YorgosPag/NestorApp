@@ -322,10 +322,16 @@ describe('ADR-920 Β4.3 — η πόρτα του τοπογραφικού του
     expect(refreshOwner.mock.calls[0].slice(1)).toEqual([LISTING, OWNER]);
   });
 
-  it('Ι7 — ο κοινός κώδικας εδάφους ισχύει κι εδώ: ό,τι δεν είναι γη ⇒ 422', async () => {
+  it('Ι7 — ο κοινός κώδικας εδάφους ισχύει κι εδώ: ό,τι δεν κατέχει το οικόπεδό του ⇒ 422 (§14.13)', async () => {
     ownerProperty = { ...ownerProperty, type: 'apartment' };
-    await expect(post()).rejects.toMatchObject({ statusCode: 422, message: 'TERRAIN_NOT_LAND' });
+    await expect(post()).rejects.toMatchObject({ statusCode: 422, message: 'TERRAIN_NO_OWN_GROUND' });
     expect(setDoc).not.toHaveBeenCalled();
+  });
+
+  it('Ι7β — 🏆 §14.13: η μονοκατοικία του ιδιοκτήτη γεννά πηγή εδάφους στον φάκελο', async () => {
+    ownerProperty = { ...ownerProperty, type: 'detached_house', title: 'Μονοκατοικία' };
+    await post();
+    expect(setDoc).toHaveBeenCalledWith(expect.objectContaining({ publicationIdentity: 'terrain/measured' }));
   });
 
   it('Ι8 — 🔴 περίγραμμα που στέλνει ο BROWSER δεν είναι επιβεβαίωση: χωρίς σχέδιο στον φάκελο ⇒ αφαιρείται', async () => {

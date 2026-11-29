@@ -21,12 +21,15 @@
  */
 
 import { LISTING_MATERIAL_KEYS } from '@/lib/listings/listing-authorship';
+import { LISTING_PLOT_PLAN_KEYS } from '@/lib/listings/listing-plot-plan-keys';
+import type { ListingDrawingKind } from '@/lib/listings/listing-drawing-kind';
 import type { ListingMaterial } from '@/lib/listings/listing-material';
 import { resolvePhotoFocalPoint, type PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
 import { toListingCaptureSpot, type PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
 import type { PhotoCaption } from '@/lib/listings/photo-caption';
 import type {
   ListingFloorplan,
+  ListingFloorplanImage,
   ListingImage,
   ListingImageSource,
   PublicListing,
@@ -92,8 +95,13 @@ function toListingImage(image: ProjectedShelfImage, altKey: string): ListingImag
  * 🧭 **Η κάτοψη, με τον βορρά της όταν δηλώθηκε** (ADR-897 Φ5.2) — μόνο στον κλάδο της **κάτοψης**: μια φωτογραφία δεν
  * έχει βορρά, έχει κατεύθυνση (`captureSpot`). Χωρίς δήλωση το πεδίο **δεν** γράφεται (byte-προς-byte ίδια κάτοψη).
  */
-function toListingFloorplanImage(image: ProjectedShelfImage, altKey: string): ListingImage {
-  const plain = toListingImage(image, altKey);
+function toListingFloorplanImage(
+  image: ProjectedShelfImage,
+  alts: { readonly floorplan: string; readonly plotPlan: string },
+  drawing: ListingDrawingKind | null,
+): ListingFloorplanImage {
+  // ADR-920 §14.13 Φ3: το `alt` λέει ΤΙ σχέδιο είναι — «Κάτοψη» κάτω από τοπογραφικό θα ήταν το Ο-18 ξανά.
+  const plain = { ...toListingImage(image, drawing === 'plot-plan' ? alts.plotPlan : alts.floorplan), drawing };
   return image.declaredNorthRad === null ? plain : { ...plain, northRad: image.declaredNorthRad };
 }
 
@@ -183,6 +191,8 @@ export function withPublishedGallery(
   images: readonly ProjectedShelfImage[],
 ): PublicListing {
   const keys = LISTING_MATERIAL_KEYS[listing.authorship];
+  // ADR-920 §14.13 Φ3 — το `alt` του τοπογραφικού από τον ΔΙΚΟ του πίνακα (`listing-plot-plan-keys`, CHECK 3.34).
+  const floorplanAlts = { floorplan: keys.floorplanAlt, plotPlan: LISTING_PLOT_PLAN_KEYS[listing.authorship].alt };
   const gallery: ListingImage[] = [];
   const floorplans: ListingFloorplan[] = [];
   /** 📍 ADR-897 — οι φωτογραφίες **μαζί** με τη δήλωσή τους, ώστε τα σημεία να δεθούν μετά το πέρασμα. */
@@ -206,7 +216,7 @@ export function withPublishedGallery(
         //    καρφωμένη `'declared'`, και το κλειδί «Μετρημένη» δεν το παρήγαγε κανείς.
         floorplans.push({
           provenance: material.provenance,
-          value: toListingFloorplanImage(image, keys.floorplanAlt),
+          value: toListingFloorplanImage(image, floorplanAlts, material.drawing),
           at: material.at,
         });
         break;

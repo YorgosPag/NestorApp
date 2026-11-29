@@ -1,7 +1,7 @@
 {
   "adr": "ADR-744",
   "artifacts": {
-    "src/i18n/generated/lazy-route-namespaces.json": "1f99dbb1e134c1ef59acf5833715156be690b0b1627e4034adc567e538dffa08",
+    "src/i18n/generated/lazy-route-namespaces.json": "91470a1b533c4b75f523da1612fec0e49f6e4524dde89a3ea3e0461e7e4264ba",
     "src/i18n/generated/routes/area__id.el.json": "f106788944901e33ca37a741bad7fde9ee19ecf6a4b23b7b13a19e0fb03cbc8e",
     "src/i18n/generated/routes/attendance__check-in__token.el.json": "af686715d4e95402e34557c4f76aee9febb17dad10fe1fd6ec35f36bf58b1d31",
     "src/i18n/generated/routes/auth__action.el.json": "43a49dcb69050c49113a98b2a32eef16dcb6a4ed4f843ee9401ee65ab7ab5c00",
@@ -31,7 +31,7 @@
     "src/i18n/generated/routes/interest-check.el.json": "3690e1efa38a016b5eaf7b7a367d3e79643c656d5a1af4df1019a85a15e243de",
     "src/i18n/generated/routes/invite__token.el.json": "14d659a231e6bc8a89c08a3c83b19103a9c6c14cab339d7b9fe0e876d91528bf",
     "src/i18n/generated/routes/legal-notice.el.json": "5a606df1478ca8886ee00c31c28c13432bb95ca7d8818c9f5c16f8cd0e3b7087",
-    "src/i18n/generated/routes/listing__id.el.json": "06a18795437d6f6021c0f98952b06d071881f0713356a7d6a8e9075b1f711cc4",
+    "src/i18n/generated/routes/listing__id.el.json": "581da835515f2fdfa2631b7283dfadf8bee15de242d869d33983699dfa9b1243",
     "src/i18n/generated/routes/listing__id__floorplan.el.json": "40faa0a4a561d7e7c6ea0aa7c630472ec585301f9b4b3c5a774aa2c0aaa17387",
     "src/i18n/generated/routes/listing__id__photos.el.json": "9431084ded325033411a8df40088ca198abdadb0517dfda4b4967b3dadd91228",
     "src/i18n/generated/routes/listing__id__tour.el.json": "289ecb4a6197a553aae1d0b04480f282603f0834920ae61273804e0ec09ade17",
@@ -94,7 +94,7 @@
     "src/i18n/generated/routes/offers__new.el.json": "6346e982a02b7306d3501d5e72491b25ff99cb5401bdde2c706ee091ddb58772",
     "src/i18n/generated/routes/offers__offerId.el.json": "872be28ee9f1272788fc53bc484b5c6352f066752d0ca3a853b1477d6a4cff4c",
     "src/i18n/generated/routes/offers__offerId__calendar.el.json": "9a3202cadc030b777130a2bbada041272f02fbf2d4d38dc66a2ba28ebb793c40",
-    "src/i18n/generated/routes/offers__offerId__improve.el.json": "4ad483afa3be3eb2dd8e6253c0ca7cc375a83d4f20ae431f1a5d86c60f3ee871",
+    "src/i18n/generated/routes/offers__offerId__improve.el.json": "b76b2573be1d8434a6223c3f134c0a8ebc4ae57c34a6531b7354df3e8011d7bd",
     "src/i18n/generated/routes/offers__offerId__tour.el.json": "84643b1347f58873468eede91adc022cdbf69f7863d5185d5533355c3e6944d8",
     "src/i18n/generated/routes/open-source.el.json": "8baf220e88bdc6a0ee04cd0a52a67d8cb4940ca7c4577693695d852b211636ce",
     "src/i18n/generated/routes/privacy-policy.el.json": "96e9b0f4dfc20673dd8ed2c2f8351da91a53600e1e4a1f818557b093997be52b",
@@ -138,7 +138,7 @@
       "keyConstants": "db6b5eab44ffe652bbc9ca7d3aafb873bdac2ed339eaca29eeb35744177c6be7",
       "languages": "afe30b1f6e4e52b9eee8baf27b28a75ced4d23a86538e022f9e2d9708d2c51af",
       "lazyRouteOpaqueNamespaces": "ea809d3dd5036454f9723797b38acf84a96410a2cf8d926571c41a507acb0063",
-      "lazyRouteRegistries": "e532c44341c0a6e3432231aa0c96701ef76f9661fa518dfb89c9787679ffb3cd",
+      "lazyRouteRegistries": "64d7031a6928c6ea28b8ebd51c655d41d7173e7e688769ffb2c9ebdb7493e7f5",
       "localesDir": "a7045bc6e57a2ccd3b4834f975b27f55d6b1b2ace4e9df3ac06ebeced4b9590d",
       "outputDir": "3912195b17692b5eaf099bb5accb2bcf870fd0f9f4bd626e02929a8fa741d7ba",
       "routeSlices": "3463fd9666b61d2a3e504b0560c1e2c1bd9a491651a34eb68fd035adda7836af",
@@ -150,7 +150,7 @@
     },
     "lazyRoutes": {
       "compatNamespaces": "d7374cc4cc25adc3ae5ab1e4f74812d0f003be9b57b1ce1a9e39ae68e76de7f5",
-      "registries": "9eb326c53a3c7f3f2e443edb75f8143a8c9a35fafd08b58d6fb5fa5ebc160870",
+      "registries": "a790aa1713599d198c2488408be129cd04749903e9027f1d2b5cb4e3e7144ee1",
       "supportedNamespaces": "b3dec606cde1f3d914e3206109aa7c4447c6c17882103a096a8fe306e756a38f"
     },
     "namespaceBundles": {
@@ -165,7 +165,7 @@
       "scripts/lib/gate-trap.js": "fb3dee19dd96ed85be2b1c2233e0d6e39ee8d39eeafa26be299a17c5ca709b77",
       "scripts/lib/git-index-snapshot.js": "4d7aea351f65ad8b1ecf40ed8e6c2d55991cb260154053bf8908319daad8c7c9",
       "scripts/lib/i18n-namespace-extract.js": "6d98ca31338ee20e8f830df7ab806a0c2eb50a219b9c4412c80881860015baf8",
-      "scripts/lib/i18n-shell-slice/config.js": "b6d94bf18a638d1f340b25d76c63a5cc2337b3e12825b0a68ae0dcfbd5298670",
+      "scripts/lib/i18n-shell-slice/config.js": "8d9aa7ed304be4f9d4af4f57abc342d8b6e719fc92c49123b99cbab1044a53c8",
       "scripts/lib/i18n-shell-slice/constant-resolution.js": "48ea41bcc60262e92a0f02c29b6e487af01ef41621b7ed08bcaad7b88d13e48c",
       "scripts/lib/i18n-shell-slice/global-inputs.js": "32900f30571b332116a434afe36f4ec7b2bf71f7b818fa37f8e4ba39b453816d",
       "scripts/lib/i18n-shell-slice/key-extract.js": "302abf827ed96c1595c2facb1a755ed855123418e9d910ee86ccb80e1f73e71c",
@@ -211,7 +211,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "daf483648e1df6f48d7d60c8cd1b47513556b5610b57a745fea7715425ba7fb7",
+  "inputsSha256": "320ab9c1634295a0fa5ec62f102e81a5863c04be72d29d3241934d0e4728dd73",
   "languages": [
     "el"
   ],
@@ -4556,6 +4556,7 @@
             "media.tabs.floorPlate",
             "media.tabs.floorplan",
             "media.tabs.photos",
+            "media.tabs.plotPlan",
             "media.tabs.terrain",
             "media.tabs.tour",
             "media.tabs.video",
@@ -37883,6 +37884,7 @@
             "improve.sections.objectiveValue.lead",
             "improve.sections.objectiveValue.openCalculator",
             "improve.sections.terrain.lead",
+            "improve.sections.terrain.leadBuilt",
             "improve.sections.terrain.loading",
             "improve.signInNeeded",
             "improve.suggested",
@@ -41535,7 +41537,7 @@
   ],
   "stats": {
     "matchedKeys": 281,
-    "sliceBytes": 1384682
+    "sliceBytes": 1385046
   },
   "unresolvableKeys": [
     "a11y.addFavorite",

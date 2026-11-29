@@ -45,6 +45,7 @@ function declaredPlan(url = 'https://shelf/plan.webp'): ListingFloorplan {
       height: 960,
       altKey: LISTING_MATERIAL_KEYS.agency.floorplanAlt,
       sources: [],
+      drawing: 'floor-plan',
     },
   };
 }

@@ -142,8 +142,8 @@ describe('Ρ — αρνήσεις με όνομα', () => {
     post.mockRejectedValue(new ApiClientError('Conflict', 409, 'TERRAIN_NO_DOSSIER'));
     expect(await publishListingTerrain(OWNER, prepared())).toStrictEqual({ ok: false, refusal: 'TERRAIN_NO_DOSSIER' });
 
-    post.mockRejectedValue(new ApiClientError('TERRAIN_NOT_LAND', 422));
-    expect(await publishListingTerrain(OFFICE, prepared())).toStrictEqual({ ok: false, refusal: 'TERRAIN_NOT_LAND' });
+    post.mockRejectedValue(new ApiClientError('TERRAIN_NO_OWN_GROUND', 422));
+    expect(await publishListingTerrain(OFFICE, prepared())).toStrictEqual({ ok: false, refusal: 'TERRAIN_NO_OWN_GROUND' });
 
     post.mockRejectedValue(new ApiClientError('Forbidden', 403, 'ACCESS_DENIED'));
     expect(await publishListingTerrain(OFFICE, prepared())).toStrictEqual({ ok: false, refusal: 'rejected' });

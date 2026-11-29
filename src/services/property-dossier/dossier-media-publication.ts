@@ -49,6 +49,7 @@ import {
 } from '@/services/upload/utils/storage-path-public-shelf';
 import { currentTerrainSource } from '@/services/listings/terrain-source-selection';
 import { propertyDossierFileTabOf } from '@/lib/property-dossier/property-dossier-media';
+import { dossierDrawingKindOf } from '@/lib/property-dossier/dossier-drawing-kind';
 import type { PropertyDossierFileTab } from '@/config/upload-entry-points/entries-property-dossier';
 import type { FileRecord } from '@/types/file-record';
 import type { PropertyDossier } from '@/types/property-dossier';
@@ -130,11 +131,16 @@ function dossierImagePathOf(file: DossierMediaCandidate, tab: PublishableDossier
 }
 
 /** Το υλικό μιας καρτέλας — ή `null` (δεν φεύγει). */
-function tabMaterialOf(tab: PublishableDossierTab, file: DossierMediaCandidate): ListingMaterial | null {
+function tabMaterialOf(
+  dossier: DossierMediaOwner,
+  tab: PublishableDossierTab,
+  file: DossierMediaCandidate,
+): ListingMaterial | null {
   if (tab === 'photos') return PHOTO_MATERIAL;
   // 🔑 Η κάτοψη κουβαλά **πότε** (`SourcedAttribute`): η στιγμή του αρχείου, ή δεν φεύγει καθόλου.
   const at = normalizeToISO(file.createdAt);
-  return at === null ? null : declaredFloorplanMaterial(at);
+  // 🔑 ADR-920 §14.13 Φ3: η καρτέλα κρατά κατόψεις ΚΑΙ τοπογραφικό — τι είναι το λέει ο ΕΝΑΣ κριτής, ποτέ η καρτέλα.
+  return at === null ? null : declaredFloorplanMaterial(at, dossierDrawingKindOf(dossier.type, file));
 }
 
 /**
@@ -150,7 +156,7 @@ function dossierMediaPublication(
   if (tab !== 'photos' && tab !== 'floorplan') return null;
 
   const imagePath = dossierImagePathOf(file, tab);
-  const material = imagePath === null ? null : tabMaterialOf(tab, file);
+  const material = imagePath === null ? null : tabMaterialOf(dossier, tab, file);
   return imagePath === null || material === null ? null : { material, imagePath };
 }
 
@@ -228,12 +234,14 @@ export function publishedDossierMediaSources(
  *
  * 🔴 **Ο ΚΑΤΟΧΟΣ ΞΑΝΑΡΩΤΙΕΤΑΙ ΕΔΩ** (ζώνη ασφαλείας, όπως στο {@link dossierMediaMaterial}): ο αναγνώστης φέρνει ήδη
  * μόνο αρχεία του φακέλου, αλλά ο επιλογέας δεν εμπιστεύεται τη λίστα εισόδου — αρχείο άλλου φακέλου ή άλλου ανθρώπου
- * δεν γίνεται ποτέ έδαφος αυτής της αγγελίας. Το «είναι γη;» το κρίνει ο καλών, από το **δημοσιευόμενο** είδος.
+ * δεν γίνεται ποτέ έδαφος αυτής της αγγελίας. Το «σηκώνει έδαφος; με όγκο;» το κρίνει ο καλών, από το **δημοσιευόμενο**
+ * είδος (`terrainMaterialFor`, ADR-920 §14.13) — εδώ φτάνει ως υλικό.
  */
 export function dossierTerrainSource(
   dossier: DossierMediaOwner,
   files: readonly DossierMediaCandidate[],
+  material: ListingMaterial,
 ): PublicShelfSource | null {
   const owned = files.filter((file) => file.entityId === dossier.id && file.userId === dossier.userId);
-  return currentTerrainSource(owned, DOSSIER_ENTITY_TYPE);
+  return currentTerrainSource(owned, DOSSIER_ENTITY_TYPE, material);
 }

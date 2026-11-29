@@ -76,7 +76,9 @@ export const TERRAIN_REFUSAL_CODES = [
   'TERRAIN_DECLARATION_INVALID',
   'TERRAIN_SURVEY_DATE_IN_FUTURE',
   // The property and the survey itself.
-  'TERRAIN_NOT_LAND',
+  // ADR-920 §14.13: το έδαφος θέλει ακίνητο που κατέχει το οικόπεδό του · ο όγκος θέλει γη.
+  'TERRAIN_NO_OWN_GROUND',
+  'TERRAIN_ENVELOPE_LAND_ONLY',
   'TERRAIN_INSUFFICIENT_SURFACE',
   'TERRAIN_EMPTY_AFTER_CLIP',
   'TERRAIN_TOO_DENSE',

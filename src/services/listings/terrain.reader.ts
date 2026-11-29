@@ -11,7 +11,8 @@
  * 🔑 **Ένα ανά ακίνητο**: η πόρτα διαδέχεται την προηγούμενη (ISO 19650)· αν βρεθούν δύο, νικά η νεότερη. Την επιλογή
  * την κάνει ο **ένας** καθαρός κριτής (`./terrain-source-selection`), τον οποίο καλεί και ο φάκελος ιδιοκτήτη (Β4.4).
  *
- * 🔑 **Μόνο γη** (Δ1): ακίνητο που έπαψε να είναι οικόπεδο δεν δίνει πηγή ⇒ το ράφι αποσύρει το έδαφος μόνο του.
+ * 🔑 **Μόνο ακίνητο που κατέχει το οικόπεδό του** (§14.13: γη · μονοκατοικία · βίλα): αν το είδος πάψει να είναι τέτοιο,
+ * δεν δίνει πηγή ⇒ το ράφι αποσύρει το έδαφος μόνο του.
  *
  * ⚠️ Το ερώτημα είναι το **ίδιο** με του `findSupersededMaterial` (μόνο ισότητες) ⇒ κανένας νέος δείκτης.
  */
@@ -22,8 +23,8 @@ import type { Firestore as AdminFirestore } from 'firebase-admin/firestore';
 
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { ENTITY_TYPES, FILE_CATEGORIES } from '@/config/domain-constants';
-import { isLandProperty } from '@/constants/property-classification';
 import type { ListingMaterial } from '@/lib/listings/listing-material';
+import { terrainMaterialFor } from '@/lib/terrain/publication/terrain-listing-policy';
 import { createModuleLogger } from '@/lib/telemetry';
 import type { PublicShelfSource } from '@/services/upload/utils/storage-path-public-shelf';
 
@@ -47,7 +48,9 @@ async function readTerrainSources(
 ): Promise<readonly PublicShelfSource<ListingMaterial>[]> {
   const companyId = typeof property.companyId === 'string' && property.companyId.trim() !== '' ? property.companyId : null;
   // Χωρίς μισθωτή: σιωπή, ποτέ πλατύτερο ερώτημα (ίδιο συμβόλαιο με τον αναγνώστη των φωτογραφιών).
-  if (companyId === null || propertyId.trim() === '' || !isLandProperty(property.type)) return NO_TERRAIN;
+  // ADR-920 §14.13: ο ΕΝΑΣ κριτής — «σηκώνει έδαφος;» και «με όγκο;» μαζί, ως υλικό.
+  const material = terrainMaterialFor(property.type);
+  if (companyId === null || propertyId.trim() === '' || material === null) return NO_TERRAIN;
 
   try {
     const snapshot = await adminDb
@@ -61,6 +64,7 @@ async function readTerrainSources(
     const source = currentTerrainSource(
       snapshot.docs.map((doc) => ({ ...(doc.data() as AgencyMediaCandidate), id: doc.id })),
       AGENCY_ENTITY_TYPE,
+      material,
     );
     return source === null ? NO_TERRAIN : [source];
   } catch (error) {

@@ -27,8 +27,12 @@ import {
   decodeTerrainSurveyDeclaration,
 } from '@/lib/terrain/publication/terrain-survey-declaration';
 import { createModuleLogger } from '@/lib/telemetry';
-import { shelfRecipe, type PublicShelfKind } from '@/services/upload/utils/public-shelf-kinds';
-import { isTerrainShelfKind, type TerrainShelfKind } from '@/services/upload/utils/public-shelf-terrain-kind';
+import type { PublicShelfKind } from '@/services/upload/utils/public-shelf-kinds';
+import {
+  isTerrainShelfKind,
+  terrainShelfRecipe,
+  type TerrainShelfKind,
+} from '@/services/upload/utils/public-shelf-terrain-kind';
 import {
   buildPublicShelfKey,
   publicShelfUrl,
@@ -113,9 +117,12 @@ async function bakeOne<M>(
   own: readonly File[],
 ): Promise<AddressedTerrain | null> {
   const path = source.privateStoragePath;
+  // ADR-920 §14.13 — η απόφαση για τον όγκο μπαίνει στη συνταγή: άλλη απόφαση ⇒ κανένα cache hit ⇒ ξαναψήσιμο.
+  const envelope = kind.envelopeOf(source.material);
 
   try {
-    const { original, meta, origin, hit } = await readPrivateOrigin(source, shelfRecipe(kind.encoding), subjectId, own);
+    const recipe = terrainShelfRecipe(kind.encoding, envelope);
+    const { original, meta, origin, hit } = await readPrivateOrigin(source, recipe, subjectId, own);
     if (origin === null) return refuse(subjectId, path, 'undated-source', 'no timeCreated');
 
     const cached = hit === null ? null : cachedCardOf(hit);
@@ -127,7 +134,7 @@ async function bakeOne<M>(
     if (declaration === null) return refuse(subjectId, path, 'missing-declaration', 'no readable Δ2 declaration');
 
     const [raw] = await original.download();
-    const baked = bakeListingTerrain(raw, declaration);
+    const baked = bakeListingTerrain(raw, declaration, envelope);
     if (!baked.ok) return refuse(subjectId, path, baked.failure, 'bake refused');
     return toUpload(kind, origin, baked.json, baked.gzipped, baked.card);
   } catch (error) {

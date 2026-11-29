@@ -16,11 +16,13 @@ import { useTranslation } from '@/i18n/hooks/useTranslation';
 import routeSlice from '@/i18n/generated/routes/listing__id__floorplan.el.json';
 import { registerRouteSlice } from '@/i18n/route-slice';
 import { ListingFloorplanWithSpots } from '@/components/listing-detail/ListingFloorplanWithSpots';
+// ADR-920 §14.13 Φ3 — το τοπογραφικό πίσω από ΟΡΙΟ του εργοστασίου: το έχουν λίγες αγγελίες, δεν το πληρώνει κάθε σελίδα.
+import { LazyListingPlotPlans } from '@/components/listing-detail/plot-plan-surfaces';
 import { floorplanSpotsByUrl, listingFloorplanSpots } from '@/lib/listings/listing-capture-spots';
 import { LISTING_MATERIAL_KEYS } from '@/lib/listings/listing-authorship';
 import { LISTING_FLOORPLAN_PROVENANCE_KEYS } from '@/lib/listings/listing-material';
 import { listingGalleryImages } from '@/lib/listings/listing-images';
-import { isPubliclyPresentable } from '@/lib/property/attribute-provenance';
+import { presentedDrawingsOf } from '@/lib/listings/listing-drawing-kind';
 import { hasListedTour } from '@/lib/listings/listing-spatial-media';
 import type { ListingFloorplan, PublicListing } from '@/types/public-listing';
 
@@ -42,7 +44,10 @@ export function ListingFloorplanPageContent({ listingId }: { readonly listingId:
 
 function FloorplanPageBody({ listing }: { readonly listing: PublicListing }) {
   const { t } = useTranslation(['search-results', 'listing-detail']);
-  const shown = listing.floorplans.filter(isPubliclyPresentable);
+  // ADR-920 §14.13 Φ3: οι κατόψεις εδώ, το τοπογραφικό στη δική του ενότητα από κάτω — ένα οικόπεδο με μόνο
+  // τοπογραφικό δεν δείχνει «δεν υπάρχει κάτοψη» πάνω από το σχέδιό του.
+  const shown = presentedDrawingsOf(listing, 'floor-plan');
+  const plotPlanCount = presentedDrawingsOf(listing, 'plot-plan').length;
   const tourAvailable = hasListedTour(listing);
 
   return (
@@ -53,12 +58,19 @@ function FloorplanPageBody({ listing }: { readonly listing: PublicListing }) {
         current="floorplan"
         available={{ photos: listingGalleryImages(listing).length > 0, floorplan: true, tour: tourAvailable }}
       />
-      <section
-        aria-label={t('listing-detail:media.floorplanPage.heading', { count: shown.length })}
-        className="p-4"
-      >
-        <FloorplanStack shown={shown} listing={listing} />
-      </section>
+      {(shown.length > 0 || plotPlanCount === 0) && (
+        <section
+          aria-label={t('listing-detail:media.floorplanPage.heading', { count: shown.length })}
+          className="p-4"
+        >
+          <FloorplanStack shown={shown} listing={listing} />
+        </section>
+      )}
+      {plotPlanCount > 0 && (
+        <article className="mx-auto w-full max-w-4xl p-4">
+          <LazyListingPlotPlans listing={listing} />
+        </article>
+      )}
     </>
   );
 }

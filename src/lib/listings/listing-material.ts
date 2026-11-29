@@ -33,6 +33,7 @@
  * `withPublishedGallery`, εκεί όπου ζει ήδη η **μία** απόφαση αποκάλυψης του `altKey`.
  */
 
+import type { ListingDrawingKind } from '@/lib/listings/listing-drawing-kind';
 import type { AttributeProvenance } from '@/lib/property/attribute-provenance';
 import type { FloorPlateUnit } from '@/types/public-listing';
 
@@ -145,6 +146,11 @@ export type ListingMaterial =
        * έβγαλε από το σχέδιο (ADR-909 Α1). Το αποφασίζει ο **επιλογέας**, από πεδίο που ο browser δεν γράφει.
        */
       readonly provenance: FloorplanProvenance;
+      /**
+       * **Τι σχέδιο είναι** (ADR-920 §14.13 Φ3) — κάτοψη ή τοπογραφικό (RESO `Floor Plan` / `Plat Map`).
+       * **Υποχρεωτικό**, ώστε κάθε γραφέας να απαντήσει ρητά· `null` = «δεν ρωτήθηκε» (παλιό μέσο ιδιώτη), ποτέ μαντεψιά.
+       */
+      readonly drawing: ListingDrawingKind | null;
     }
   | {
       /**
@@ -209,7 +215,17 @@ export type ListingMaterial =
        * μόνη είσοδος είναι η πόρτα `POST …/terrain`, και ο μόνος αναγνώστης η ταυτότητα `terrain/measured`.
        */
       readonly kind: 'terrain';
+      /**
+       * **Δημοσιεύεται ο ενδεικτικός όγκος δόμησης;** *(ADR-920 §14.13)* — `shown` μόνο σε γη· σε μονοκατοικία/βίλα
+       * υπάρχει ήδη κτίσμα ⇒ `withheld`. Το αποφασίζει **μόνο** ο `terrainMaterialFor` (από το είδος του ακινήτου,
+       * τη στιγμή της προβολής) και ταξιδεύει ως τη **συνταγή** του ραφιού: αλλαγή είδους ⇒ άλλη συνταγή ⇒ ξαναψήσιμο.
+       * Δεν είναι πεδίο της πηγής, ώστε μια παλιά πηγή οικοπέδου να μη φέρει όγκο σε σπίτι.
+       */
+      readonly envelope: TerrainEnvelopeDisclosure;
     };
+
+/** Η απόφαση για τον ενδεικτικό όγκο δόμησης στο δημόσιο έδαφος (ADR-920 §14.13). */
+export type TerrainEnvelopeDisclosure = 'shown' | 'withheld';
 
 /** Το σκέλος της κάτοψης ορόφου — ό,τι χρειάζεται ο γραφέας της αφού η διαμέριση το ξεχωρίσει. */
 export type FloorPlateMaterial = Extract<ListingMaterial, { kind: 'floorPlate' }>;
@@ -235,12 +251,17 @@ export const MODEL_MATERIAL: ListingMaterial = { kind: 'model' } as const;
 /** **Βίντεο** — σταθερά για τον ίδιο λόγο με το {@link PHOTO_MATERIAL} *(ADR-907 §10)*. */
 export const VIDEO_MATERIAL: ListingMaterial = { kind: 'video' } as const;
 
-/** **Έδαφος** — σταθερά για τον ίδιο λόγο με το {@link PHOTO_MATERIAL} *(ADR-920 Β3β)*. */
-export const TERRAIN_MATERIAL: ListingMaterial = { kind: 'terrain' } as const;
+/**
+ * **Έδαφος** *(ADR-920 Β3β · §14.13)* — όχι πια σταθερά: κουβαλά την απόφαση για τον όγκο. Τον καλεί **μόνο** ο κριτής
+ * `terrainMaterialFor` (`lib/terrain/publication/terrain-listing-policy`), ώστε η απόφαση να ζει σε ένα σημείο.
+ */
+export function terrainMaterial(envelope: TerrainEnvelopeDisclosure): ListingMaterial {
+  return { kind: 'terrain', envelope };
+}
 
 /** **Κάτοψη δηλωμένη από άνθρωπο**, με τη στιγμή της δήλωσης. */
-export function declaredFloorplanMaterial(at: string): ListingMaterial {
-  return { kind: 'floorplan', at, provenance: 'declared' };
+export function declaredFloorplanMaterial(at: string, drawing: ListingDrawingKind | null): ListingMaterial {
+  return { kind: 'floorplan', at, provenance: 'declared', drawing };
 }
 
 /**
@@ -249,8 +270,8 @@ export function declaredFloorplanMaterial(at: string): ListingMaterial {
  * ⚠️ Το `at` εδώ είναι *«πότε την έβγαλε η πηγή»*: το `createdAt` της εγγραφής, που το γράφει ο
  * διακομιστής. Ίδιος κανόνας με τη δηλωμένη — ποτέ ρολόι διαβασμένο στον γραφέα της προβολής.
  */
-export function measuredFloorplanMaterial(at: string): ListingMaterial {
-  return { kind: 'floorplan', at, provenance: 'measured' };
+export function measuredFloorplanMaterial(at: string, drawing: ListingDrawingKind | null): ListingMaterial {
+  return { kind: 'floorplan', at, provenance: 'measured', drawing };
 }
 
 /**
@@ -318,6 +339,17 @@ export const LISTING_FLOORPLAN_PROVENANCE_KEYS: Readonly<Record<AttributeProvena
   inferred: 'search-results:detail.media.floorplanProvenance.inferred',
   // ADR-890 Φ0 — ΜΙΑ ετικέτα για κάτοψη και μοντέλο, στο `listing-detail` (per-route): στο
   // `search-results` θα πλήρωνε το κέλυφος κάθε σελίδας (CHECK 3.34, προϋπολογισμός 15.200).
+  'public-record': 'listing-detail:attributes.publicRecordSource',
+} as const;
+
+/**
+ * **Η προέλευση του τοπογραφικού** (ADR-920 §14.13 Φ3) — ίδιο λεξιλόγιο, ουδέτερο γένος («Δηλωμένο — το ανέβασε
+ * άνθρωπος»): το θηλυκό της κάτοψης κάτω από τοπογραφικό θα ήταν λάθος πρόταση. Στο `listing-detail` (CHECK 3.34).
+ */
+export const LISTING_PLOT_PLAN_PROVENANCE_KEYS: Readonly<Record<AttributeProvenance, string>> = {
+  declared: 'listing-detail:plotPlan.provenance.declared',
+  measured: 'listing-detail:plotPlan.provenance.measured',
+  inferred: 'listing-detail:plotPlan.provenance.inferred',
   'public-record': 'listing-detail:attributes.publicRecordSource',
 } as const;
 

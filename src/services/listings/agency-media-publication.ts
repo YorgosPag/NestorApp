@@ -257,9 +257,11 @@ function declaredFloorplanOrNull(
 
   // 🔑 **Η ΠΡΟΕΛΕΥΣΗ ΔΙΑΒΑΖΕΤΑΙ ΑΠΟ ΤΗΝ ΤΑΥΤΟΤΗΤΑ** (ADR-909 Α1): πεδίο θεματοφυλακής, που το γράφει
   //    μόνο η πόρτα `POST …/floorplan`. Κάτοψη χωρίς αυτήν είναι ό,τι ήταν πάντα — «Δηλωμένη».
+  // 🔑 ADR-920 §14.13 Φ3: εδώ φτάνει μόνο κατηγορία `floorplans` — η κατηγορία ΕΙΝΑΙ η δήλωση «κάτοψη»· το
+  //    τοπογραφικό της εταιρείας είναι `documents` και δεν περνά ποτέ από αυτόν τον κλάδο.
   return isMeasuredFloorplanIdentityKey(file.publicationIdentity)
-    ? measuredFloorplanMaterial(at)
-    : declaredFloorplanMaterial(at);
+    ? measuredFloorplanMaterial(at, 'floor-plan')
+    : declaredFloorplanMaterial(at, 'floor-plan');
 }
 
 /**

@@ -31,8 +31,12 @@ import {
   mediaTabScopePolicy,
   mediaTabUploadDefaults,
 } from '@/lib/files/media-tabs/media-tab-scope';
+import type { MediaTabConfig } from '@/lib/files/media-tabs/media-tab-configs';
+import type { ListingDrawingKind } from '@/lib/listings/listing-drawing-kind';
+import { topographicEntryPoint } from '@/lib/listings/topographic-drawing-file-record';
 import { propertyDossierMediaTab } from '@/lib/property-dossier/property-dossier-media';
 import { resolveUploadScope, type FileScope } from '@/lib/files/upload-scope';
+import type { UploadEntryPoint } from '@/config/upload-entry-points/types';
 import { createModuleLogger } from '@/lib/telemetry';
 import { validateCustodyUploadAuth } from '@/services/filesystem/file-mutation-gateway';
 import { uploadEntityFile } from '@/services/filesystem/upload-entity-file';
@@ -67,8 +71,12 @@ export interface OwnerPropertyDossierFiles {
    */
   readonly files: readonly FileRecord[];
   readonly upload: DossierUploadState;
-  /** Ανεβάζει **σειριακά** στην καρτέλα που ζήτησε ο άνθρωπος. Ποτέ δεν πετά — η αστοχία λέγεται στην οθόνη. */
-  readonly uploadFiles: (chosen: readonly File[], tab: PublishableDossierTab) => Promise<void>;
+  /**
+   * Ανεβάζει **σειριακά** στην καρτέλα που ζήτησε ο άνθρωπος. Ποτέ δεν πετά — η αστοχία λέγεται στην οθόνη.
+   * `drawing: 'plot-plan'` (ADR-920 §14.13 Φ3): το κουμπί «Προσθήκη τοπογραφικού» — ανεβαίνει με την είσοδο
+   * «Τοπογραφικό Διάγραμμα», ώστε ο κριτής να ξέρει τι σχέδιο είναι. Χωρίς αυτό: οι προεπιλογές της καρτέλας, όπως πριν.
+   */
+  readonly uploadFiles: (chosen: readonly File[], tab: PublishableDossierTab, drawing?: ListingDrawingKind) => Promise<void>;
 }
 
 /** Ο φάκελος όπως τον ξέρει η φόρμα τη στιγμή του ανεβάσματος — **όχι** στιγμιότυπο: ο τίτλος αλλάζει καθώς γράφει. */
@@ -96,11 +104,23 @@ function publishableReadScopes(dossier: DossierMediaOwner): readonly FileScope[]
 }
 
 /** **Πού γράφει** ένα ανέβασμα αυτής της καρτέλας — από τον **ίδιο** επιλυτή με το κέλυφος, ποτέ χειρόγραφο ζεύγος. */
-function tabUploadScope(dossier: DossierMediaOwner, tab: PublishableDossierTab): FileScope {
+export function tabUploadScope(dossier: DossierMediaOwner, tab: PublishableDossierTab, drawing?: ListingDrawingKind): FileScope {
   const binding = propertyDossierMediaBinding(dossier);
-  // ⚠️ `null` τύπος εγγράφου: η φόρμα **δεν** ζητά από τον ιδιώτη να διαλέξει «Κάτοψη ορόφου» ή «Τομή» — το ποια
-  //    καρτέλα πάτησε **είναι** η απάντηση (Α14: «δεν επιβάλλουμε στον χρήστη να γίνει ειδικός του κλάδου»).
-  return resolveUploadScope(null, mediaTabUploadDefaults(binding, propertyDossierMediaTab(tab, dossier.type)));
+  const media = propertyDossierMediaTab(tab, dossier.type);
+  // ⚠️ Η φόρμα **δεν** ζητά από τον ιδιώτη να διαλέξει «Κάτοψη ορόφου» ή «Τομή» — το ποιο **κουμπί** πάτησε **είναι**
+  //    η απάντηση (Α14: «δεν επιβάλλουμε στον χρήστη να γίνει ειδικός του κλάδου»). Το «Προσθήκη τοπογραφικού» είναι
+  //    τέτοιο κουμπί: φέρνει την είσοδο του τοπογραφικού (ADR-920 §14.13 Φ3).
+  return resolveUploadScope(drawing === 'plot-plan' ? offeredTopographicEntry(media, tab) : null,
+    mediaTabUploadDefaults(binding, media));
+}
+
+/** Η είσοδος του τοπογραφικού — **μόνο** αν την προσφέρει η καρτέλα· αλλιώς σφάλμα προγραμματισμού, ποτέ σιωπηλή εκτροπή. */
+function offeredTopographicEntry(media: MediaTabConfig, tab: PublishableDossierTab): UploadEntryPoint {
+  const entry = topographicEntryPoint();
+  if (!(media.entryPointScope?.offer ?? []).includes(entry.id)) {
+    throw new Error(`Tab «${tab}» does not offer upload entry point «${entry.id}»`);
+  }
+  return entry;
 }
 
 export function useOwnerPropertyDossierFiles(dossier: FormDossier): OwnerPropertyDossierFiles {
@@ -152,7 +172,7 @@ export function useOwnerPropertyDossierFiles(dossier: FormDossier): OwnerPropert
   }, []);
 
   const uploadFiles = React.useCallback(
-    async (chosen: readonly File[], tab: PublishableDossierTab): Promise<void> => {
+    async (chosen: readonly File[], tab: PublishableDossierTab, drawing?: ListingDrawingKind): Promise<void> => {
       // ⚠️ **Σειριακά, όχι `Promise.all`**: η κατάσταση ανεβάσματος είναι **μία** και δείχνει ένα όνομα αρχείου —
       //    ίδιο ιδίωμα με το `OwnerPropertyMediaField`, ώστε ο άνθρωπος να μη βλέπει ονόματα να πηδάνε.
       for (const file of chosen) {
@@ -165,7 +185,7 @@ export function useOwnerPropertyDossierFiles(dossier: FormDossier): OwnerPropert
           if (!(await ensureDossier())) throw new Error('DOSSIER_BIRTH_FAILED');
 
           const current = dossierRef.current;
-          const scope = tabUploadScope(current, tab);
+          const scope = tabUploadScope(current, tab, drawing);
           await uploadEntityFile(
             {
               custody: custodyScope,

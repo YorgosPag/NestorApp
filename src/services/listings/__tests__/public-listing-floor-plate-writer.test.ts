@@ -119,7 +119,7 @@ describe('ΚΟ-3 — Η ΑΡΝΗΣΗ ΓΙΝΕΤΑΙ ΠΡΙΝ ΑΠΟ ΤΟ ΡΑΦ�
     const sources = [
       carrying({ kind: 'photo' }, 'a'),
       carrying(floorPlate([SELF, NEIGHBOUR]), 'floor'),
-      carrying({ kind: 'floorplan', at: AT, provenance: 'declared' }, 'plan'),
+      carrying({ kind: 'floorplan', at: AT, provenance: 'declared', drawing: 'floor-plan' }, 'plan'),
     ];
 
     expect(withinFloorPlateAdmission(sources).map((s) => s.tag)).toEqual(['a', 'floor', 'plan']);

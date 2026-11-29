@@ -10,12 +10,12 @@
  * ⚠️ **Καθαρό module** — κανένα React.
  */
 
-import { isPubliclyPresentable } from '@/lib/property/attribute-provenance';
 import type { ListingFloorplan, ListingImage, PublicListing } from '@/types/public-listing';
 
 import type { FloorplanFigureSource, FloorplanSpotsEntry } from '@/lib/media/photo-floorplan-spots';
 
 import { readListingNorthRad } from './floorplan-north';
+import { isPresentedDrawing } from './listing-drawing-kind';
 import { listingImageSrcSet } from './listing-images';
 import { readListingCaptureSpot, type ListingCaptureSpot } from './photo-capture-spot';
 
@@ -57,7 +57,8 @@ export function listingFloorplanSpots(
 
   let ordinal = 0;
   return listing.floorplans.flatMap((floorplan, floorplanIndex) => {
-    if (!isPubliclyPresentable(floorplan)) return [];
+    // ADR-920 §14.13 Φ3: «Κάτοψη N» μετρά ΜΟΝΟ κατόψεις — το τοπογραφικό έχει δική του θέση, όχι αριθμό ανάμεσά τους.
+    if (!isPresentedDrawing(floorplan, 'floor-plan')) return [];
     ordinal += 1;
     const photos = byFloorplan.get(floorplanIndex);
     return photos === undefined ? [] : [{ floorplanIndex, ordinal, floorplan, photos }];

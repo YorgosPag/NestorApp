@@ -26,6 +26,7 @@ import { useFormContext } from 'react-hook-form';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { propertyDossierMediaTab, propertyDossierFileTabOf } from '@/lib/property-dossier/property-dossier-media';
 import { declaredFileIds } from '@/lib/listings/declared-file-ids';
+import type { ListingDrawingKind } from '@/lib/listings/listing-drawing-kind';
 import { withDeclaredFirst } from '@/lib/ordering/declared-order';
 import type { OwnerPropertyFormValues } from '@/lib/owner-property/owner-property-form-values';
 import {
@@ -49,6 +50,12 @@ import { OwnerPropertyDossierCaptureSpots } from './OwnerPropertyDossierCaptureS
 
 const NS = 'property-market';
 const K = `${NS}:offer.media`;
+
+/** Η ετικέτα του κουμπιού ανά σχέδιο — ολόκληρα κλειδιά, ώστε να τα βλέπει ο στατικός έλεγχος (CHECK 3.8). */
+const DRAWING_BUTTON_KEY: Readonly<Record<ListingDrawingKind, string>> = {
+  'floor-plan': `${K}.dossier.addFloorplan`,
+  'plot-plan': `${K}.dossier.addTopographic`,
+};
 
 /**
  * **Ένα κουμπί ανεβάσματος** — γραμμένο **μία** φορά για τις δύο καρτέλες.
@@ -102,9 +109,12 @@ function DossierUploadButton({
 export function OwnerPropertyDossierPanel({
   dossier,
   isLand,
+  drawings,
 }: {
   readonly dossier: FormDossier;
   readonly isLand: boolean;
+  /** Ένα κουμπί ανά σχέδιο που ανεβάζει αυτή η κλάση (`uploadableDrawingsOf`, ADR-920 §14.13 Φ3). */
+  readonly drawings: readonly ListingDrawingKind[];
 }): React.ReactElement {
   const { t } = useTranslation([NS]);
   const form = useFormContext<OwnerPropertyFormValues>();
@@ -165,12 +175,16 @@ export function OwnerPropertyDossierPanel({
           disabled={uploading}
           onFiles={(chosen) => void uploadFiles(chosen, 'photos')}
         />
-        <DossierUploadButton
-          label={t(isLand ? `${K}.dossier.addTopographic` : `${K}.dossier.addFloorplan`)}
-          accept={acceptOf('floorplan')}
-          disabled={uploading}
-          onFiles={(chosen) => void uploadFiles(chosen, 'floorplan')}
-        />
+        {/* ADR-920 §14.13 Φ3 — το κουμπί ΕΙΝΑΙ η δήλωση «τι σχέδιο»: σε βίλα δύο, σε γη μόνο το τοπογραφικό. */}
+        {drawings.map((drawing) => (
+          <DossierUploadButton
+            key={drawing}
+            label={t(DRAWING_BUTTON_KEY[drawing])}
+            accept={acceptOf('floorplan')}
+            disabled={uploading}
+            onFiles={(chosen) => void uploadFiles(chosen, 'floorplan', drawing)}
+          />
+        ))}
       </div>
 
       {upload.state === 'uploading' && (

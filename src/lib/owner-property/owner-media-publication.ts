@@ -32,7 +32,7 @@ import {
   publishedDossierMediaSources,
   type DossierMediaRead,
 } from '@/services/property-dossier/dossier-media-publication';
-import { isLandProperty } from '@/constants/property-classification';
+import { terrainMaterialFor } from '@/lib/terrain/publication/terrain-listing-policy';
 import {
   PUBLISHED_MEDIA_LIMIT,
   type PublicShelfSource,
@@ -112,7 +112,8 @@ export function ownerMediaMaterial(item: OwnerPropertyMedia): ListingMaterial {
       return PHOTO_MATERIAL;
 
     case 'floorplan':
-      return declaredFloorplanMaterial(item.uploadedAt);
+      // ADR-920 §14.13 Φ3: το παλιό μέσο (χωρίς φάκελο) δηλώνει μόνο «σχέδιο» — τι σχέδιο δεν ρωτήθηκε ⇒ `null`.
+      return declaredFloorplanMaterial(item.uploadedAt, null);
 
     case 'model':
       // 🔴 **ΠΟΤΕ ΦΩΤΟΓΡΑΦΙΑ** *(ADR-845 Φ4.1)*. Πριν από αυτόν τον κλάδο, μια δήλωση
@@ -237,7 +238,9 @@ export function ownerListingMediaSources(
       captions: readDeclaredCaptions(listing.publishedFileCaptions),
     },
   );
-  const terrain = isLandProperty(listing.type) ? dossierTerrainSource(dossierMedia.dossier, dossierMedia.files) : null;
+  // ADR-920 §14.13: ο ΕΝΑΣ κριτής της προβολής — έδαφος μόνο αν κατέχει το οικόπεδο· όγκος μόνο σε γη.
+  const terrainMaterial = terrainMaterialFor(listing.type);
+  const terrain = terrainMaterial === null ? null : dossierTerrainSource(dossierMedia.dossier, dossierMedia.files, terrainMaterial);
   return terrain === null ? media : [...media, terrain];
 }
 

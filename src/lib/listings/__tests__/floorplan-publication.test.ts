@@ -221,7 +221,7 @@ describe('ADR-909 Β1 — 🏆 η ραφή: κατασκευαστής → επ�
   it('Ρ3 — δηλωμένη ⇒ φεύγει ως ΜΕΤΡΗΜΕΝΗ κάτοψη, με τη στιγμή της εγγραφής', () => {
     const born = bornFloorplan();
 
-    expect(agencyMediaMaterial(born, new Set([born.id]))).toEqual({ kind: 'floorplan', at: AT, provenance: 'measured' });
+    expect(agencyMediaMaterial(born, new Set([born.id]))).toEqual({ kind: 'floorplan', at: AT, provenance: 'measured', drawing: 'floor-plan' });
   });
 
   it('Ρ4 — ⛔ ΧΩΡΙΣ ονομαστική δήλωση ΔΕΝ φεύγει — η παραγόμενη δεν εξαιρείται από τον φρουρό', () => {
@@ -231,7 +231,7 @@ describe('ADR-909 Β1 — 🏆 η ραφή: κατασκευαστής → επ�
   it('Ρ5 — η χειροκίνητη κάτοψη μένει ΔΗΛΩΜΕΝΗ, ακριβώς όπως πριν', () => {
     const manual = { ...bornFloorplan(), id: 'file_manual', publicationIdentity: undefined } as AgencyMediaCandidate;
 
-    expect(agencyMediaMaterial(manual, new Set(['file_manual']))).toEqual({ kind: 'floorplan', at: AT, provenance: 'declared' });
+    expect(agencyMediaMaterial(manual, new Set(['file_manual']))).toEqual({ kind: 'floorplan', at: AT, provenance: 'declared', drawing: 'floor-plan' });
   });
 
   it('Ρ6 — το δημόσιο έγγραφο γράφει την προέλευση ΤΟΥ ΥΛΙΚΟΥ, δεν την καρφώνει', () => {

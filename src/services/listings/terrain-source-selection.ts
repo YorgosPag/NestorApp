@@ -16,7 +16,7 @@
  * 🔑 **Ένα ανά ακίνητο**: αν βρεθούν δύο, νικά η νεότερη με τον **ίδιο** συγκριτή που κρίνει όλο το υλικό.
  */
 
-import { TERRAIN_MATERIAL, type ListingMaterial } from '@/lib/listings/listing-material';
+import type { ListingMaterial } from '@/lib/listings/listing-material';
 import { isDeliverableListingFile } from '@/lib/listings/listing-file-deliverability';
 import { TERRAIN_PUBLICATION_IDENTITY } from '@/lib/listings/terrain-file-record';
 import { TERRAIN_SOURCE_CONTENT_TYPE } from '@/lib/terrain/publication/terrain-publication-contract';
@@ -59,10 +59,13 @@ export function currentTerrainSourceRecord<T extends AgencyMediaCandidate>(
  *
  * @param entityType — ο τύπος που οφείλει να έχει το αρχείο (`property` | `property_dossier`). Ο **κάτοχος** (εταιρεία
  *   ή άνθρωπος) κρίνεται από τον καλούντα, γιατί μόνο εκείνος ξέρει ποιο υποκείμενο διάβασε.
+ * @param material — το υλικό εδάφους που **αποφάσισε** ο κριτής της προβολής (`terrainMaterialFor`, ADR-920 §14.13):
+ *   μαζί του ταξιδεύει η απόφαση για τον όγκο. Ο επιλογέας δεν την ξανακρίνει.
  */
 export function currentTerrainSource(
   files: readonly AgencyMediaCandidate[],
   entityType: FileRecord['entityType'],
+  material: ListingMaterial,
 ): PublicShelfSource<ListingMaterial> | null {
   const winner = currentTerrainSourceRecord(files, entityType);
   if (winner === null) return null;
@@ -70,7 +73,7 @@ export function currentTerrainSource(
   return {
     privateStoragePath: winner.storagePath,
     storagePlacement: winner.storagePlacement,
-    material: TERRAIN_MATERIAL,
+    material,
     sourceFileId: winner.id,
   };
 }

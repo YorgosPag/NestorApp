@@ -272,7 +272,8 @@ POST /api/properties/[id]/terrain   withHeavyRateLimit(withAuth(…, properties:
   `handover-disposition.ts` (ADR-916) και στα locales, που ανήκουν τώρα σε άλλη εργασία.
 - **Μία ταυτότητα ανά ακίνητο** (`terrain/measured`): νέα δημοσίευση **διαδέχεται** την προηγούμενη
   (ISO 19650), με ίχνος στο ιστορικό του ακινήτου (`changes: terrain`, παλιά → νέα).
-- **Μόνο γη** (Δ1): `isLandProperty` (ο ισχυρός κριτής). Ελέγχεται πριν διαβαστεί η πηγή.
+- ~~**Μόνο γη** (Δ1): `isLandProperty`~~ ⇒ **αναθεωρήθηκε 2026-11-29 (§14.13)**: ακίνητο που **κατέχει το οικόπεδό του**
+  (`ownsItsGround`: γη · μονοκατοικία · βίλα)· ο όγκος μόνο σε γη. Ελέγχεται πριν διαβαστεί η πηγή.
 - **Αναβλήθηκε συνειδητά**: η αποφυγή διπλής εγγραφής ίδιου περιεχομένου. Η ιδεμποτία ανά αίτημα
   (`Idempotency-Key`, `withAuth`) ήδη ισχύει· η διπλή εγγραφή ίδιου περιεχομένου θα ήθελε αλλαγή στον κοινό κορμό.
 
@@ -603,7 +604,7 @@ bytes · όριο northing αγνοείται). Πύλες: 3.28 ✅ · 3.62 ✅
   Ο `terrain.reader` τον καλεί με `property`.
 - `dossierTerrainSource(dossier, files)` στο `dossier-media-publication.ts`: **ζώνη ασφαλείας** `entityId === dossier.id &&
   userId === dossier.userId` πάνω από τον αναγνώστη, μετά ο ίδιος κριτής με `property_dossier`.
-- `ownerListingMediaSources`: **μόνο με φάκελο και μόνο για γη** (Δ1, `isLandProperty(listing.type)`), η πηγή μπαίνει
+- `ownerListingMediaSources`: **μόνο με φάκελο και μόνο για γη** (Δ1, `isLandProperty(listing.type)` — ⇒ `ownsItsGround` από 2026-11-29, §14.13), η πηγή μπαίνει
   δίπλα στα μέσα· το ράφι τη χωρίζει από το υλικό της (`partitionListingSources` → `terrain`). Κανένα δεύτερο κεφάλι ή binder.
   Το `type` είναι **υποχρεωτικό** στην είσοδο: καλών που το ξεχνά δεν χάνει το έδαφος σιωπηλά.
 - 🔑 **Η εξουσιοδότηση είναι η ΠΡΑΞΗ της πόρτας, όχι το `publishedFileIds`**: η δήλωση Δ2 γράφει `classification` +
@@ -1096,7 +1097,7 @@ reload: ο renderer του Chrome πάγωσε στη μεταγλώττιση �
 | `components/listing-detail/terrain/TerrainStatsList.tsx` | **Στατιστικά αγοραστή** (`<dl>`): έκταση · υψόμετρο · υψομετρική διαφορά · μέση/μέγιστη κλίση · «κατηφορίζει προς» · ισοδιάσταση. Μία όψη για προεπισκόπηση, «δημοσιευμένο τώρα» και τη δημόσια σελίδα (Β5) |
 | `lib/terrain/publication/terrain-downslope-orientation.ts` | Αζιμούθιο → ένας από τους **οκτώ** του `Orientation` (τομείς 45°, το όριο στον επόμενο)· επίπεδο ⇒ `null` |
 | `lib/terrain/publication/terrain-improve-subject.ts` · `owner-improve-subject.ts` | Ο κάτοχος: `{ target, listingId }`. Ιδιώτης ⇒ `ownerPropertyTerrainTarget` (θεματοφυλακή + φάκελος) · η δημόσια αγγελία έχει την ταυτότητα της καταχώρησης |
-| `owner-property/improve/TerrainImproveSection.tsx` + γραμμή `terrain` | Μόνο γη (Δ1, `isLandProperty`), μετά το ΠΕΑ και πριν την αντικειμενική. Διαβάζει ζωντανά τη δημόσια αγγελία (`usePublicListing`) ⇒ το «δημοσιευμένο τώρα» αλλάζει μόνο του μετά την επαναπροβολή |
+| `owner-property/improve/TerrainImproveSection.tsx` + γραμμή `terrain` | Μόνο γη (Δ1, `isLandProperty` — ⇒ `ownsItsGround` από 2026-11-29, §14.13), μετά το ΠΕΑ και πριν την αντικειμενική. Διαβάζει ζωντανά τη δημόσια αγγελία (`usePublicListing`) ⇒ το «δημοσιευμένο τώρα» αλλάζει μόνο του μετά την επαναπροβολή |
 | i18n **νέος χώρος ονομάτων `terrain-survey`** | Στήλες/ρόλοι/μορφές/μονάδες (από `dxf-viewer-panels`, **88 KB**) · αρνήσεις ανάγνωσης · σημεία · Δ2 · αρνήσεις πόρτας (από `property-market`) **+ `network` / `rejected`** · τρέχον. `listing-detail:terrain.stats.*` · `objective-value:improve.sections.terrain.*` |
 
 **Κεντρικοποιήσεις (N.0.2)**: `CLIENT_REFUSALS` (`lib/api/api-client-types`) — οι δύο αρνήσεις του client ως τιμές, ώστε το
@@ -3451,7 +3452,109 @@ Google Earth web · θόλωμα ντυμένων στρωμάτων σε z19–
 `terrain-georeference-declaration.test.ts` · `TerrainGeoreferenceCard.test.tsx` · Γ1–Γ10 στο
 `owner-property-terrain-route.test.ts`. Ενημερωμένα: πηγή, αναγνώστης, συμβόλαιο κωδικών, ράφι.
 
+### 14.13 Τοπογραφικό και ανάγλυφο σε μονοκατοικία/βίλα *(✅ ΕΓΚΡΙΘΗΚΕ 2026-11-29 · Φ1 ✅ κώδικας · Φ2 ✅ κώδικας · tests ✅ πράσινα + μεταλλάξεις 2/2 · Φ4 ✅ · Φ3 ✅ κώδικας + tests)*
+
+**Απόφαση Giorgio**: το ανάγλυφο, οι ισοϋψείς και ο χάρτης κλίσεων ισχύουν και για **αυτοτελή κτίσματα με δικό τους οικόπεδο**.
+Κριτής: **«του ανήκει το οικόπεδο»**, όχι «έχει κήπο» — ισόγειο διαμέρισμα με κήπο αποκλειστικής χρήσης ⇒ **όχι**. Ο
+**ενδεικτικός όγκος δόμησης μένει μόνο σε γη** (σε σπίτι υπάρχει ήδη κτίσμα).
+
+⚠️ **Διόρθωση ονομασίας**: η «μόνο γη» στις §11/§13 έφερε την ετικέτα «Δ1», αλλά το Δ1 (§4.1) είναι «ποιος ανεβάζει». Η
+απόφαση «μόνο γη» δεν ήταν δική του — **αναθεωρείται εδώ**.
+
+**Φ1 — ένας κριτής** (`constants/property-classification.ts`, registry `property-classification`): `ownsItsGround(type)` =
+γη **ή** `isStandaloneUnitType`, **πάνω στο `normalizePropertyType`**. Σκέτο `isStandaloneUnitType` δεν κανονικοποιεί ⇒ θα
+απαντούσε «όχι» στο ωμό `'Μονοκατοικία'` (το ελάττωμα του ADR-842 §7.6.11). Άγκυρα: Κ2δ στο `property-type-classes.test.ts`.
+
+**Φ2 — η αλυσίδα εδάφους ρωτά τον κριτή**:
+
+| Σημείο | Πριν | Τώρα |
+|---|---|---|
+| `server/listing-terrain/terrain-upload.server.ts` (πόρτα) | `isLandProperty` · `TERRAIN_NOT_LAND` | `ownsItsGround` · `TERRAIN_NO_OWN_GROUND` |
+| ίδιο, νέο `rejectEnvelopeOffLand` | — | πηγή με `envelope` σε μη-γη ⇒ `422 TERRAIN_ENVELOPE_LAND_ONLY` (ποτέ σιωπηλό πέταγμα) |
+| `services/listings/terrain.reader.ts` (εταιρεία) | `isLandProperty` | `ownsItsGround` |
+| `lib/owner-property/owner-media-publication.ts` (φάκελος) | `isLandProperty` | `ownsItsGround` |
+| `lib/terrain/publication/terrain-publish-target.ts` (×2) | `isLandProperty` | `ownsItsGround` |
+| `components/owner-property/improve/improve-sections.ts` (ενότητα) | `isLandProperty` | `ownsItsGround` |
+| `components/owner-property/improve/TerrainImproveSection.tsx` | `listingAreaM2 = areaSqm` πάντα | **μόνο σε γη** (σε σπίτι το `areaSqm` είναι το κτίσμα ⇒ η κατάταξη θα προτιμούσε το αποτύπωμα του σπιτιού)· κείμενο `leadBuilt` για σπίτι |
+
+Κωδικοί: `TERRAIN_REFUSAL_CODES` (`terrain-publication-contract.ts`) + μηνύματα el/en στο `terrain-survey.json`.
+Ο `TERRAIN_NOT_LAND` **αφαιρέθηκε** (κλειστή λίστα, κανένας άλλος καταναλωτής).
+
+**Δεύτερη ζώνη του όγκου — στην ΠΡΟΒΟΛΗ, όχι στην πηγή** (Giorgio 2026-11-29: «χωρίς εκπτώσεις»). Περίπτωση κινδύνου: οικόπεδο
+με όγκο που γίνεται βίλα — η πηγή μένει ίδια, άρα η πόρτα δεν ξαναρωτιέται. Το ράφι κρατά ψημένα αρχεία με κλειδί **πηγή +
+συνταγή**, και ο ψήστης δεν ήξερε το είδος. Λύση με το **ίδιο σχήμα** που ήδη έχει η γραμμή εικόνων (`framingOf` ⇒ συνταγή):
+
+| Κομμάτι | Τι κάνει |
+|---|---|
+| `lib/terrain/publication/terrain-listing-policy.ts` (νέο) | **Ο ΕΝΑΣ κριτής** `terrainMaterialFor(type)`: `null` (δεν κατέχει οικόπεδο) · `{kind:'terrain', envelope:'shown'}` (γη) · `'withheld'` (σπίτι). Οι δύο ερωτήσεις μαζί, ώστε κανείς αναγνώστης να μη ξεχάσει τη δεύτερη |
+| `lib/listings/listing-material.ts` | Το υλικό `terrain` κουβαλά `envelope: TerrainEnvelopeDisclosure`· το `TERRAIN_MATERIAL` έγινε `terrainMaterial(envelope)` |
+| `terrain.reader.ts` · `owner-media-publication.ts` | Ρωτούν τον κριτή (στη θέση του `ownsItsGround`)· `currentTerrainSource` / `dossierTerrainSource` παίρνουν το υλικό, δεν το ξανακρίνουν |
+| `public-shelf-terrain-kind.ts` | `envelopeOf` στη γραμμή + `terrainShelfRecipe(encoding, envelope)`: `withheld` ⇒ πρόσφυμα `-nv` · `shown` ⇒ **η ίδια** συνταγή με πριν (κανένα άσκοπο ξαναψήσιμο οικοπέδων) |
+| `public-shelf-terrain.service.ts` · `listing-shelf-routing.ts` | Η **ίδια** συνταγή στο ράφι και στο βραδινό πέρασμα |
+| `public-shelf-terrain-bake.ts` | `withheld` ⇒ `envelope: null` στην είσοδο του builder· η πηγή μένει ανέγγιχτη |
+
+⇒ Αλλαγή είδους ⇒ άλλο υλικό ⇒ άλλη συνταγή ⇒ κανένα cache hit ⇒ ξαναψήσιμο χωρίς όγκο. Η πόρτα (`TERRAIN_ENVELOPE_LAND_ONLY`)
+και η προβολή είναι **ανεξάρτητες** ζώνες.
+
+⚠️ `public-shelf-kinds.ts` ήταν **ήδη** 502 γραμμές (> 500, N.7.1)· η προσθήκη εδώ είναι **μία** γραμμή (η λογική ζει στο
+`public-shelf-terrain-kind.ts`) ⇒ 503. Το split του αρχείου είναι ξεχωριστή εργασία.
+
+**Tests (✅ έτρεξαν 2026-11-29, μεταλλάξεις 2/2 — δες changelog)**: `property-type-classes` (Κ2δ) · `property-terrain-route` (Τ6 · Τ6β βίλα δημοσιεύει · Τ6γ όγκος
+σε μη-γη) · `owner-property-terrain-route` (Ι7 · Ι7β μονοκατοικία) · `terrain-publish-target` (Θ2 · Θ2β) ·
+`terrain-improve-section` (Κ1) · `dossier-media-publication` (Α41.3 + `withheld` σε βίλα) · `publish-listing-terrain.client` ·
+`terrain-reader` (υλικό αυτούσιο) · `public-shelf-terrain` (`withheld` ⇒ κανένας όγκος · συνταγή) · `listing-shelf-routing`.
+
+#### Φ3 — Το τοπογραφικό ως ξεχωριστό έγγραφο στη δημόσια αγγελία *(✅ κώδικας 2026-11-29)*
+
+**Πρόβλημα (μετρημένο στο audit)**: το τοπογραφικό του φακέλου έφευγε ως **κάτοψη** (`declaredFloorplanMaterial`) και η
+σελίδα έγραφε «Κάτοψη 2» — και σε οικόπεδο «Κάτοψη». Στη βίλα η φόρμα δεν πρόσφερε καν «Προσθήκη τοπογραφικού». Και το
+κουμπί της φόρμας ανέβαζε **πάντα** με `construction/floorplans/dossier-floorplan`, **και στη γη** — άρα ο σκοπός μόνος δεν
+αρκούσε για να αναγνωριστεί τοπογραφικό. Πρότυπο αγοράς: RESO `Media.ImageOf` `Floor Plan` ≠ `Plat Map` · Rightmove:
+κατόψεις σε δική τους θέση, site plan χωριστά.
+
+| Κρίκος | Τι |
+|---|---|
+| Λεξιλόγιο | `lib/listings/listing-drawing-kind.ts`: `'floor-plan' \| 'plot-plan'` · `readStoredDrawingKind` · ο **ένας** επιλογέας `presentedDrawingsOf` (+ `isPresentedDrawing`) · `uploadableDrawingsOf` (γη ⇒ τοπογραφικό · βίλα/μονοκατοικία ⇒ και τα δύο · αλλιώς κάτοψη). `null` = «δεν ρωτήθηκε», η παρουσίαση το δείχνει στις κατόψεις όπως πάντα |
+| Κριτής φακέλου | `lib/property-dossier/dossier-drawing-kind.ts` `dossierDrawingKindOf`: φάκελος γης (`floorplanTabKind`) · ταυτότητα `terrain/plot-drawing` · σκοπός της εισόδου «Τοπογραφικό» (διαβασμένος από την είσοδο, `topographicEntryPoint()` — πλέον εξαγόμενο, ένα σημείο για τρεις καταναλωτές) ⇒ `plot-plan`· αλλιώς `floor-plan` |
+| Υλικό | `floorplan` αποκτά **υποχρεωτικό** `drawing` (ο μεταγλωττιστής αναγκάζει κάθε γραφέα να απαντήσει): φάκελος ⇒ κριτής · εταιρεία ⇒ `floor-plan` (η κατηγορία `floorplans` ΕΙΝΑΙ η δήλωση) · ιδιώτης χωρίς φάκελο ⇒ `null` |
+| Δημόσιο σχήμα | `ListingFloorplan = SourcedAttribute<ListingFloorplanImage>` (το πεδίο στο ωφέλιμο φορτίο· οι φωτογραφίες ανέγγιχτες). **Κρίκος 31** (`public-listing-migrations-31-40.ts`, `adds: []` όπως ο κρίκος 7 — πεδίο μέσα σε στοιχεία πίνακα): παλιό ⇒ `null`, έγκυρο μένει, σκουπίδι ⇒ `null` |
+| Προβολή | `withPublishedGallery` περνά το `drawing` και διαλέγει `alt` ανά είδος (`plotPlanAlt`) |
+| Σελίδα | νέα καρτέλα «Τοπογραφικό» (`ListingPlotPlans`, με μεγέθυνση) ανάμεσα στην «Κάτοψη ορόφου» και στο «Ανάγλυφο»· η «Κάτοψη» και το «Κάτοψη N» (σημεία λήψης) μετρούν **μόνο κατόψεις**· η σελίδα πλήρους παραθύρου δείχνει και τα τοπογραφικά. Κλειδιά στο `listing-detail` (per-route, CHECK 3.34): `plotPlan.{heading,alt,note,provenance}` (ουδέτερο γένος — το θηλυκό της κάτοψης θα ήταν το Ο-18) · `media.tabs.plotPlan` |
+| Πληρότητα | `completionMediaCounts`: γη ⇒ μετρά τοπογραφικό · κτίριο ⇒ κάτοψη · `null` και στα δύο. Τοπογραφικό μόνο του **δεν** ολοκληρώνει την κάτοψη βίλας |
+| Φόρμα | `OwnerPropertyDossierPanel`: ένα κουμπί ανά `uploadableDrawingsOf` · `uploadFiles(…, drawing)` ⇒ `tabUploadScope` δίνει την είσοδο του τοπογραφικού, με **φρουρό** «την προσφέρει η καρτέλα;» |
+
+**Tests**: `listing-drawing-kind` (Λ1–Λ3) · `owner-dossier-upload-scope` (Α1–Α3) · `public-listing-schema` (Κ22 + Κ11.2) ·
+`listing-floorplan-separation` (Κ2β) · `listing-completion-slice` · `listing-photo-capture-spots` (τοπογραφικό πριν την
+κάτοψη) · `dossier-media-publication` (Α41.5). **Μεταλλάξεις 8/8 κόκκινες** (κανόνας γης · σκοπός · `null` · αρίθμηση ·
+πληρότητα · κρίκος · κουμπί · προβολή). Η μετάλλαξη του κανόνα γης **επέζησε** στην πρώτη εκτέλεση — άγκυρα προστέθηκε
+(σημ.: το παλιό fixture `DOSSIER.type: 'land'` είναι **κλάση**, όχι είδος· τα είδη γης είναι `plot`/`parcel`).
+
+**Εκτός εύρους (προτάσεις)**: τοπογραφικό εταιρείας στη δημόσια αγγελία (σήμερα `documents` ⇒ δεν φεύγει καθόλου) ·
+το fixture `DOSSIER.type: 'land'` του `dossier-media-publication.test` · `owner-listing-completion.test.tsx` (αρχείο του §Α
+στο `main`): τρία fixtures κάτοψης χωρίς `drawing` — τρέχουν, αλλά ο έλεγχος τύπων θα τα ζητήσει.
+
 ## Changelog
+- **2026-11-29** — **§14.13 Φ3 — το τοπογραφικό ως ξεχωριστό έγγραφο** (RESO `Floor Plan` / `Plat Map`): λεξιλόγιο
+  `listing-drawing-kind` · κριτής `dossierDrawingKindOf` · υποχρεωτικό `drawing` στο υλικό κάτοψης · **κρίκος σχήματος 31** ·
+  καρτέλα «Τοπογραφικό» (`ListingPlotPlans`) · «Κάτοψη N» μόνο κατόψεις · πληρότητα ανά κλάση · δεύτερο κουμπί φόρμας με
+  την είσοδο του τοπογραφικού. Tests πράσινα, μεταλλάξεις 8/8. Λεπτομέρειες: §14.13 Φ3.
+  **CHECK 3.34 (commit `fc7cd2dcbd`)**: (1) τα `alt`/σημείωση του τοπογραφικού βγήκαν από το `LISTING_MATERIAL_KEYS` στο
+  `listing-plot-plan-keys` — η `/listing/[id]/floorplan` τα πλήρωνε μέσω του υπολογισμένου δείκτη (1411 → 1926 > 1502 bytes·
+  ίδια θεραπεία με ADR-907 §10.6) ⇒ πίσω στα **1411**· (2) η ενότητα φορτώνεται μέσω `defineLazySurfaces`
+  (`plot-plan-surfaces.tsx`, ADR-744 §27) αντί για σκέτο `next/dynamic` ⇒ χρέος εισδοχής **330 = σφράγιση**· +1 ζεύγος
+  αναμονής `ListingPlotPlans → listing-detail`, σφράγιση **126 → 127** με έγκριση Giorgio 2026-11-29.
+- **2026-11-29** — **§14.13 επαλήθευση Φ1+Φ2**: 10 σουίτες ✅ (151 tests) + `--findRelatedTests` στις πηγές (725 σουίτες:
+  723 ✅ · 2 ❌ **εκτός εδάφους**, `agency-floorplan-publication` πεδίο `captions` · `mandate-decision` `unavailable`). Δύο ελαττώματα
+  του commit διορθώθηκαν: (α) `TerrainImproveSection` έκρινε «σπίτι» με το αρνητικό «όχι γη» ⇒ άγνωστο είδος έπαιρνε το
+  κείμενο σπιτιού· τώρα θετική κρίση `ownsItsGround && !isLandProperty` (άγκυρα Κ3β: γη · βίλα · άγνωστο, με υπόδειξη εμβαδού)·
+  (β) συντακτικό λάθος (απόστροφος) στο `listing-shelf-routing.test`. **Κενό κάλυψης**: η μετάλλαξη «όγκος πάντα `shown`» την
+  έπιανε ΜΟΝΟ το `dossier-media-publication` ⇒ νέα άγκυρα `terrain-listing-policy.test` πάνω στον ΕΝΑ κριτή (10 περιπτώσεις).
+  Μεταλλάξεις: `ownsItsGround` χωρίς αυτοτελή κτίσματα ⇒ 6 σουίτες + η νέα κόκκινες· `terrainMaterialFor` πάντα `shown` ⇒ η νέα
+  κόκκινη (3/10). Φ4 (`src/types/i18n.ts`) ξαναπαράχθηκε στο commit `9a53636cb4`.
+- **2026-11-29** — **§14.13 Φ1+Φ2**: ο κριτής `ownsItsGround` (γη ή μονοκατοικία/βίλα, κανονικοποιημένος)· η
+  αλυσίδα εδάφους (7 σημεία) τον ρωτά· `TERRAIN_NOT_LAND` ⇒ `TERRAIN_NO_OWN_GROUND` · νέο `TERRAIN_ENVELOPE_LAND_ONLY` (όγκος μόνο
+  σε γη)· υπόδειξη εμβαδού περιγράμματος μόνο σε γη. Αναθεώρηση της «μόνο γη» (§11 · §13). Δεύτερη ζώνη του όγκου στην
+  προβολή: κριτής `terrainMaterialFor`, `envelope` στο υλικό και στη συνταγή του ραφιού. Tests γραμμένα, δεν έτρεξαν.
 - **2026-11-28** — **Β6.11 Ζ4 — κλείδωμα του αριθμού αποδόσεων** (§14.11): το Κ5 του `PlotCandidateList` μετρά πλέον αποδόσεις
   (c1 → 1 · c1→c2 → 2 · ίδιο → 0) αντί μόνο για την κλάση, που δεν θα κοκκίνιζε αν η λίστα ξανάκουγε το εφήμερο.
 - **2026-11-28** — **Β6.11 Ζ4 — ζωντανή μέτρηση της εφήμερης εστίασης** (§14.11): παραγωγή `4e2aa949` — hover ≤ 16 ms

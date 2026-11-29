@@ -181,6 +181,9 @@ export interface ListingMaterialKeys {
    * ακριβώς αυτό που ήταν λάθος.
    */
   readonly floorplanNote: string;
+  // ⚠️ **ΚΑΝΕΝΑ `plotPlanAlt` / `plotPlanNote` ΕΔΩ, ΕΠΙΤΗΔΕΣ** (ADR-920 §14.13 Φ3): ίδιος λόγος με το `videoNote` πιο κάτω —
+  //    μετρημένο, η `/listing/[id]/floorplan` πήγε 1411 → 1926 bytes (ταβάνι 1502) για κείμενα που δεν δείχνει ποτέ.
+  //    Ζουν στο `listing-plot-plan-keys`, που το εισάγουν μόνο η προβολή και το φύλλο του τοπογραφικού.
   /**
    * Το `alt` **κάθε δημοσιευμένου τρισδιάστατου μοντέλου** — το πεδίο `models[]`.
    *

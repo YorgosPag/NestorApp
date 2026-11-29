@@ -22,6 +22,7 @@ import type { StoredListingDocument } from '../public-listing-schema-types';
 import { LISTING_MIGRATIONS_02_10 } from '../public-listing-migrations-02-10';
 import { LISTING_MIGRATIONS_11_20 } from '../public-listing-migrations-11-20';
 import { LISTING_MIGRATIONS_21_30 } from '../public-listing-migrations-21-30';
+import { LISTING_MIGRATIONS_31_40 } from '../public-listing-migrations-31-40';
 import { readStoredListing, publicListingFromDocument } from '../public-listing-from-document';
 import { LISTING_MATERIAL_KEYS } from '../listing-authorship';
 import {
@@ -518,6 +519,7 @@ describe('Κ11 — η αλυσίδα είναι συνεχής και κάθε �
     expect(LISTING_MIGRATIONS_02_10.every((m) => m.to >= 2 && m.to <= 10)).toBe(true);
     expect(LISTING_MIGRATIONS_11_20.every((m) => m.to >= 11 && m.to <= 20)).toBe(true);
     expect(LISTING_MIGRATIONS_21_30.every((m) => m.to >= 21 && m.to <= 30)).toBe(true);
+    expect(LISTING_MIGRATIONS_31_40.every((m) => m.to >= 31 && m.to <= 40)).toBe(true);
   });
 });
 
@@ -773,5 +775,31 @@ describe('Κ21 — κρίκος 30: η εκτίμηση της ΜΕΑ για α�
     const junk = { ...V24_BOX, absence: 'under-construction', projection: { class: 'Z' } };
     expect((link.apply(stored({ energyCertificate: junk })).energyCertificate as { projection: unknown }).projection).toBeNull();
     expect(link.apply(stored({ type: 'land', energyCertificate: V24_BOX })).energyCertificate).toBeNull();
+  });
+});
+
+describe('Κ22 — κρίκος 31: τι σχέδιο είναι κάθε «κάτοψη» (ADR-920 §14.13 Φ3)', () => {
+  const link = LISTING_MIGRATIONS_31_40.find((migration) => migration.to === 31)!;
+  const plan = (value: Record<string, unknown>) => ({ provenance: 'declared', at: '2026-01-01T00:00:00.000Z', value });
+  const IMAGE = { url: 'https://x/p.png', width: 800, height: 600, altKey: 'k', sources: [] };
+  const drawingsOf = (doc: StoredListingDocument): unknown[] =>
+    (doc.floorplans as { value: { drawing?: unknown } }[]).map((entry) => entry.value.drawing);
+
+  it('παλιό σχέδιο ⇒ `null` («δεν ρωτήθηκε») — ΠΟΤΕ «κάτοψη», και τα υπόλοιπα πεδία μένουν αυτούσια', () => {
+    const after = link.apply({ floorplans: [plan(IMAGE)] });
+    expect(drawingsOf(after)).toEqual([null]);
+    expect((after.floorplans as { value: object }[])[0].value).toEqual({ ...IMAGE, drawing: null });
+  });
+
+  it('ιδεμπότητα: έγκυρη τιμή μένει · σκουπίδι ⇒ `null` · άδειος πίνακας και απών πίνακας μένουν ίδιοι', () => {
+    const once = link.apply({ floorplans: [plan({ ...IMAGE, drawing: 'plot-plan' }), plan({ ...IMAGE, drawing: 'Κάτοψη' })] });
+    expect(drawingsOf(once)).toEqual(['plot-plan', null]);
+    expect(link.apply(once)).toEqual(once);
+    expect(link.apply({ floorplans: [] })).toEqual({ floorplans: [] });
+    expect(link.apply({ title: 't' })).toEqual({ title: 't' });
+  });
+
+  it('στοιχείο που δεν είναι σχέδιο δεν «επισκευάζεται» με επινοημένο κουτί', () => {
+    expect(link.apply({ floorplans: [null, { value: 'x' }] })).toEqual({ floorplans: [null, { value: 'x' }] });
   });
 });

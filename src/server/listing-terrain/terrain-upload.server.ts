@@ -8,7 +8,7 @@ import 'server-only';
  *
  * ```
  * πελάτης: σημεία + όριο + αποτύπωμα (JSON) + δήλωση Δ2
- *   → εδώ: αρχείο · δήλωση · «είναι γη;» · ο ΕΝΑΣ κριτής (ξηρή εκτέλεση) · κανονική πηγή
+ *   → εδώ: αρχείο · δήλωση · «κατέχει έδαφος;» · όγκος μόνο σε γη · ο ΕΝΑΣ κριτής (ξηρή εκτέλεση) · κανονική πηγή
  *   → πόρτα: κηδεμονία · γέννηση εγγραφής · ιστορικό     → κινητήρας: εγγραφή · διαδοχή · επαναπροβολή
  * ```
  *
@@ -27,7 +27,7 @@ import 'server-only';
 
 import { ApiError } from '@/lib/api/ApiErrorHandler';
 import { FILE_CATEGORIES } from '@/config/domain-constants';
-import { isLandProperty } from '@/constants/property-classification';
+import { isLandProperty, ownsItsGround } from '@/constants/property-classification';
 import { judgeListingTerrainSource } from '@/lib/terrain/publication/listing-terrain-judge';
 import {
   NO_TERRAIN_GEOREFERENCE_CHOICE,
@@ -141,6 +141,15 @@ async function readSource(file: File): Promise<ListingTerrainSource> {
 }
 
 /**
+ * 🔴 **ADR-920 §14.13 — ΕΝΔΕΙΚΤΙΚΟΣ ΟΓΚΟΣ ΜΟΝΟ ΣΕ ΓΗ.** Σε μονοκατοικία/βίλα υπάρχει ήδη κτίσμα· ένας «όγκος που
+ * χωράει» πάνω του θα ήταν ψέμα. Πηγή με αποτύπωμα όγκου σε μη-γη **αρνείται με όνομα** — ποτέ σιωπηλό πέταγμα.
+ */
+function rejectEnvelopeOffLand(source: ListingTerrainSource, propertyType: unknown): ListingTerrainSource {
+  if (source.envelope !== null && !isLandProperty(propertyType)) throw new ApiError(422, 'TERRAIN_ENVELOPE_LAND_ONLY');
+  return source;
+}
+
+/**
  * 🔴 **ADR-920 §14.11 Π2 — ΤΟ ΠΕΡΙΓΡΑΜΜΑ ΤΟ ΒΑΖΕΙ Ο SERVER, ΠΑΝΤΑ.** Ό,τι περίγραμμα έστειλε ο browser μέσα στην πηγή
  * **αντικαθίσταται** από το περίγραμμα που **ισχύει** στον φάκελο (ή αφαιρείται, `null`): περίγραμμα που φτάνει μαζί με
  * ισοϋψείς δεν είναι επιβεβαίωση. Ζ3c: «ισχύει» = η νεότερη απόφαση (πηγή ή σχέδιο) — νέο ανάγλυφο **μεταφέρει** το
@@ -215,10 +224,10 @@ export async function readTerrainUpload(
 ): Promise<TerrainUpload> {
   const file = readSourceFile(formData);
   const declaration = readDeclaration(formData);
-  // Δ1: μόνο οικόπεδο / αγροτεμάχιο — ο ισχυρός κριτής, που λύνει και τις ελληνικές ετικέτες.
-  if (!isLandProperty(propertyType)) throw new ApiError(422, 'TERRAIN_NOT_LAND');
+  // ADR-920 §14.13: έδαφος μόνο σε ακίνητο που ΚΑΤΕΧΕΙ το οικόπεδό του (γη · μονοκατοικία · βίλα) — ο ΕΝΑΣ κριτής.
+  if (!ownsItsGround(propertyType)) throw new ApiError(422, 'TERRAIN_NO_OWN_GROUND');
 
-  const incoming = await readSource(file);
+  const incoming = rejectEnvelopeOffLand(await readSource(file), propertyType);
   const { outline, georeferenceFor } = await inherited();
   const outlined = withConfirmedOutline(incoming, outline);
   const source = withCarriedGeoreference(outlined, georeferenceFor(outlined));

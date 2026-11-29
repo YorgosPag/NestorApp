@@ -144,7 +144,7 @@
  */
 
 import { normalizePropertyType } from './property-type-aliases';
-import { PROPERTY_TYPE_CLASS, type PropertyClass } from './property-types';
+import { isStandaloneUnitType, PROPERTY_TYPE_CLASS, type PropertyClass } from './property-types';
 
 /**
  * **Η κατηγορία μιας ΟΠΟΙΑΣΔΗΠΟΤΕ τιμής** — κανονικής, παρωχημένης, ελληνικής
@@ -192,4 +192,31 @@ export function resolvedPropertyClassOf(type: unknown): PropertyClass | null {
  */
 export function isLandProperty(type: unknown): boolean {
   return resolvedPropertyClassOf(type) === 'land';
+}
+
+/**
+ * **Του ανήκει το οικόπεδο;** — ο **ΕΝΑΣ** κριτής της αλυσίδας εδάφους (ADR-920): τοπογραφικό, ανάγλυφο,
+ * ισοϋψείς, χάρτης κλίσεων.
+ *
+ * 🔑 **Η ερώτηση είναι η ιδιοκτησία του εδάφους, ΟΧΙ «έχει κήπο»**: γη (οικόπεδο · αγροτεμάχιο) **ή** αυτοτελές
+ * κτίσμα με δικό του οικόπεδο (μονοκατοικία · βίλα — ADR-284 Family B, `STANDALONE_UNIT_TYPES`). Ένα ισόγειο
+ * διαμέρισμα με κήπο αποκλειστικής χρήσης **δεν** κατέχει το έδαφος ⇒ `false`.
+ *
+ * ⚠️ **Ο ενδεικτικός όγκος δόμησης ΔΕΝ ρωτά εδώ** — ρωτά {@link isLandProperty}: σε σπίτι υπάρχει ήδη κτίσμα, και
+ * ένας «όγκος που χωράει» πάνω του θα ήταν ψέμα.
+ *
+ * ⚠️ **Κανονικοποιεί πριν ρωτήσει** (ίδιο δόγμα με τον αδελφό): το {@link isStandaloneUnitType} δέχεται μόνο
+ * κανονικές τιμές, άρα σκέτο θα έλεγε «όχι» στο ωμό `'Μονοκατοικία'` — δύο κριτές με διαφορετική δύναμη, το
+ * ελάττωμα του §7.6.11. Άγνωστη ή κενή είσοδος ⇒ `false`, ποτέ σφάλμα.
+ *
+ * @example
+ * ownsItsGround('plot')            // → true
+ * ownsItsGround('villa')           // → true
+ * ownsItsGround('Μονοκατοικία')    // → true   (ωμή παλαιά τιμή)
+ * ownsItsGround('apartment')       // → false  (ακόμη και ισόγειο με κήπο)
+ * ownsItsGround(undefined)         // → false
+ */
+export function ownsItsGround(type: unknown): boolean {
+  const canonical = normalizePropertyType(type);
+  return canonical !== null && (PROPERTY_TYPE_CLASS[canonical] === 'land' || isStandaloneUnitType(canonical));
 }

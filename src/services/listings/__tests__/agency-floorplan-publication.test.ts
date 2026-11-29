@@ -214,7 +214,7 @@ describe('Φ3 — Η ΔΗΛΩΜΕΝΗ ΚΑΤΟΨΗ ΦΕΥΓΕΙ ΩΣ ΚΑΤΟΨ�
   it('🔴 ΤΟ ΥΛΙΚΟ ΚΟΥΒΑΛΑΕΙ ΤΗ ΣΤΙΓΜΗ ΤΟΥ ΑΝΘΡΩΠΟΥ — ποτέ ρολόι του γραφέα', () => {
     const material = agencyMediaMaterial(PLAN, new Set(['file_plan']));
 
-    expect(material).toEqual({ kind: 'floorplan', at: PLAN_AT, provenance: 'declared' });
+    expect(material).toEqual({ kind: 'floorplan', at: PLAN_AT, provenance: 'declared', drawing: 'floor-plan' });
   });
 
   it('🔴 αδήλωτη κάτοψη ⇒ `null` — δεν γίνεται σιωπηλά φωτογραφία', () => {
@@ -306,7 +306,7 @@ describe('Φ5 — ΕΝΑ ΟΡΙΟ ΓΙΑ ΤΑ ΔΥΟ ΕΙΔΗ', () => {
     });
 
     expect(out).toHaveLength(PUBLISHED_MEDIA_LIMIT);
-    expect(out[0].material).toEqual({ kind: 'floorplan', at: LATE_AT, provenance: 'declared' });
+    expect(out[0].material).toEqual({ kind: 'floorplan', at: LATE_AT, provenance: 'declared', drawing: 'floor-plan' });
   });
 });
 

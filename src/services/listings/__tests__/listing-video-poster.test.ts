@@ -142,7 +142,7 @@ describe('videoPosterSources — ποια πηγή εξωφύλλου αντισ
 describe('splitVideoPosters — «εξώφυλλο ή συλλογή;» σε ΕΝΑ πέρασμα', () => {
   it('🔴 Ε4 κάθε εικόνα σε ΑΚΡΙΒΩΣ ένα από τα δύο — καμία δεν χάνεται, καμία δεν διπλογράφεται', () => {
     const photo = shelfImage(PHOTO, 'file_p1', 'p');
-    const plan = shelfImage({ kind: 'floorplan', at: '2026-01-01T00:00:00.000Z', provenance: 'declared' }, 'file_f1', 'f');
+    const plan = shelfImage({ kind: 'floorplan', at: '2026-01-01T00:00:00.000Z', provenance: 'declared', drawing: 'floor-plan' }, 'file_f1', 'f');
     const poster = shelfImage(VIDEO, 'file_v1', 'v');
 
     const { gallery, posterByVideo } = splitVideoPosters([photo, poster, plan]);

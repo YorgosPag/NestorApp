@@ -111,9 +111,10 @@ import {
   type CompletionListingFacts,
   type CompletionMediaCounts,
 } from '@/constants/property-completion';
+import { isLandProperty } from '@/constants/property-classification';
 import { hasListedTour } from '@/lib/listings/listing-spatial-media';
 import { operationalStatusForListing } from '@/lib/property/property-completion-stance';
-import type { PublicListing } from '@/types/public-listing';
+import type { ListingFloorplan, PublicListing } from '@/types/public-listing';
 
 // ============================================================================
 // ΟΙ ΜΙΚΡΟΙ ΜΕΤΑΤΡΟΠΕΙΣ — «κανείς δεν ρώτησε» στη γλώσσα της μηχανής
@@ -199,7 +200,16 @@ function completionFormSlice(listing: PublicListing): CompletionFormSlice {
  * επικαλύπτονται. Δες §2 της κεφαλίδας για το πώς έκλεισε το **§8 #2**.
  */
 function completionMediaCounts(listing: PublicListing): CompletionMediaCounts {
-  return { photos: listing.gallery.length, floorplan: listing.floorplans.length };
+  return { photos: listing.gallery.length, floorplan: listing.floorplans.filter((f) => answersFloorplanField(listing, f)).length };
+}
+
+/**
+ * **Απαντά αυτό το σχέδιο στο πεδίο «κάτοψη» της κλάσης;** (ADR-920 §14.13 Φ3) — γη ⇒ τοπογραφικό · κτίριο ⇒ κάτοψη.
+ * Ένα τοπογραφικό μόνο του **δεν** ολοκληρώνει την κάτοψη μιας βίλας. `null` («δεν ρωτήθηκε») μετρά όπως πριν.
+ */
+function answersFloorplanField(listing: PublicListing, floorplan: ListingFloorplan): boolean {
+  const drawing = floorplan.value.drawing ?? null;
+  return drawing === null || drawing === (isLandProperty(listing.type) ? 'plot-plan' : 'floor-plan');
 }
 
 /**

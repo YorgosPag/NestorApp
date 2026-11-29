@@ -1,7 +1,8 @@
 /**
  * ADR-920 Β4.9 — **η ενότητα «Τοπογραφικό»** στην οθόνη «Βελτίωσε την αγγελία σου».
  *
- *   Κ1  ο καταχωρητής την κρεμά ΜΟΝΟ σε γη (Δ1), με την ίδια προβολή που διαβάζει ο αγοραστής
+ *   Κ1  ο καταχωρητής την κρεμά ΜΟΝΟ σε ακίνητο που κατέχει το οικόπεδό του (§14.13: γη · μονοκατοικία · βίλα),
+ *       με την ίδια προβολή που διαβάζει ο αγοραστής
  *   Κ2  ο κάτοχος: πόρτα του φακέλου όταν υπάρχει φάκελος · `null` χωρίς — η αγγελία είναι η ίδια ταυτότητα
  *   Κ3  η ενότητα δίνει στο πάνελ την κάρτα που δημοσιεύεται ΤΩΡΑ (ζωντανή ανάγνωση της δημόσιας αγγελίας, από τη σελίδα)
  *   Κ4  η σύνοψη της λίστας ενοτήτων (ADR-946) λέει «δημοσιεύεται» με τον ΙΔΙΟ αναγνώστη (`publishedTerrainOf`)
@@ -29,9 +30,9 @@ const CARD = { survey: { surveyorName: 'Τοπογράφος Α.Ε.', surveyedOn
 const lookupOf = (value: object): PublicListingLookup => value as unknown as PublicListingLookup;
 
 /** Το πάνελ (πίσω από όριο φόρτωσης) — εδώ μετράει ΤΙ του δίνεται, όχι πώς ζωγραφίζει. */
-const received: { target: unknown; published: unknown }[] = [];
-jest.mock('next/dynamic', () => () => (props: { target: unknown; published: unknown }) => {
-  received.push({ target: props.target, published: props.published });
+const received: { target: unknown; published: unknown; listingAreaM2: unknown }[] = [];
+jest.mock('next/dynamic', () => () => (props: { target: unknown; published: unknown; listingAreaM2: unknown }) => {
+  received.push({ target: props.target, published: props.published, listingAreaM2: props.listingAreaM2 });
   return <p>panel</p>;
 });
 
@@ -43,6 +44,8 @@ describe('TerrainImproveSection', () => {
   it('Κ1 μόνο σε γη', () => {
     expect(applicableImproveSections(listingOf(validOwnerProperty({ type: 'plot' })))).toContain('terrain');
     expect(applicableImproveSections(listingOf(validOwnerProperty({ type: 'apartment' })))).not.toContain('terrain');
+    expect(applicableImproveSections(listingOf(validOwnerProperty({ type: 'villa' })))).toContain('terrain');
+    expect(applicableImproveSections(listingOf(validOwnerProperty({ type: 'detached_house' })))).toContain('terrain');
   });
 
   it('Κ2 πόρτα του φακέλου με φάκελο · null χωρίς', () => {
@@ -64,6 +67,24 @@ describe('TerrainImproveSection', () => {
 
     render(<TerrainImproveSection subject={{ target: null, listingId: 'ownp_a' }} lookup={lookupOf({ state: 'absent' })} />);
     expect(received.at(-1)?.published).toBeNull();
+  });
+
+  it('Κ3β κείμενο + υπόδειξη εμβαδού ανά κλάση: γη ⇒ lead + εμβαδόν · σπίτι ⇒ leadBuilt χωρίς εμβαδόν · άγνωστο ⇒ ουδέτερο', () => {
+    const LEAD = 'objective-value:improve.sections.terrain.lead';
+    const BUILT = 'objective-value:improve.sections.terrain.leadBuilt';
+    const cases = [
+      { type: 'plot', text: LEAD, area: 640 },
+      { type: 'villa', text: BUILT, area: null },
+      { type: undefined, text: LEAD, area: null },
+    ] as const;
+    for (const c of cases) {
+      received.length = 0;
+      const { unmount } = render(<TerrainImproveSection subject={{ target: null, listingId: 'ownp_a' }}
+        lookup={lookupOf({ state: 'found', listing: { type: c.type, areaSqm: 640, terrain: null } })} />);
+      expect(screen.getByText(c.text)).toBeInTheDocument();
+      expect(received.at(-1)?.listingAreaM2).toBe(c.area);
+      unmount();
+    }
   });
 
   it('Κ4 η σύνοψη της λίστας ενοτήτων διαβάζει τον ΙΔΙΟ αναγνώστη με την ενότητα', () => {

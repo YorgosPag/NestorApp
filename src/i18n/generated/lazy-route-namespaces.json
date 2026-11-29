@@ -1191,6 +1191,11 @@
   "LicenceGradesField": [
     "property-market"
   ],
+  "ListingPlotPlans": [
+    "common-photos",
+    "listing-detail",
+    "search-results"
+  ],
   "MyIssuanceCardView": [
     "conveyance",
     "document-registry",

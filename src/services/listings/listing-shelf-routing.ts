@@ -21,6 +21,7 @@ import {
   LISTING_VIDEO_SHELF,
   shelfRecipe,
 } from '@/services/upload/utils/public-shelf-kinds';
+import { terrainShelfRecipe } from '@/services/upload/utils/public-shelf-terrain-kind';
 import type { PublicShelfSource } from '@/services/upload/utils/storage-path-public-shelf';
 
 /** Τα τέσσερα ράφια μιας αγγελίας (μία ρίζα, τέσσερις καταλήξεις — άγκυρα Α-1ε). */
@@ -93,6 +94,6 @@ export function listingShelfRecipesOf(source: PublicShelfSource<ListingMaterial>
     case 'video':
       return [shelfRecipe(LISTING_VIDEO_SHELF.encoding), rasterRecipeOf(material)];
     case 'terrain':
-      return [shelfRecipe(LISTING_TERRAIN_SHELF.encoding)];
+      return [terrainShelfRecipe(LISTING_TERRAIN_SHELF.encoding, LISTING_TERRAIN_SHELF.envelopeOf(material))];
   }
 }

@@ -441,6 +441,7 @@
       "terrain": {
         "title": "Survey and relief",
         "lead": "Upload the plot's topographic survey: buyers will see a contour and slope map, the elevation difference and which way the ground falls — what decides what can be built.",
+        "leadBuilt": "Upload your plot's topographic survey: buyers will see a contour and slope map, the elevation difference and which way the grounds around the house fall.",
         "loading": "Loading the survey import…"
       },
       "objectiveValue": {

@@ -30,9 +30,12 @@ import { presentableFloorPlate } from '@/lib/listings/floor-plate/floor-plate-pu
 import { listingGalleryImages } from '@/lib/listings/listing-images';
 import { hasListedTour, presentableModels, presentableTerrain } from '@/lib/listings/listing-spatial-media';
 import { isPubliclyPresentable } from '@/lib/property/attribute-provenance';
+import { presentedDrawingsOf } from '@/lib/listings/listing-drawing-kind';
 import type { PublicListing } from '@/types/public-listing';
 
 import { ListingFloorPlates } from '../ListingFloorPlates';
+// ADR-920 §14.13 Φ3 — το τοπογραφικό πίσω από ΟΡΙΟ του εργοστασίου: το έχουν λίγες αγγελίες, δεν το πληρώνει κάθε σελίδα.
+import { LazyListingPlotPlans } from '../plot-plan-surfaces';
 import { ListingFloorplans } from '../ListingFloorplans';
 import { ListingGallery } from '../ListingGallery';
 import { ListingModels } from '../ListingModels';
@@ -83,7 +86,7 @@ function pictureTabs(listing: PublicListing, t: Translate): MediaViewerTab[] {
  */
 function planTabs(listing: PublicListing, t: Translate): MediaViewerTab[] {
   const tabs: MediaViewerTab[] = [];
-  const floorplanCount = listing.floorplans.filter(isPubliclyPresentable).length;
+  const floorplanCount = presentedDrawingsOf(listing, 'floor-plan').length;
   if (floorplanCount > 0) {
     tabs.push({
       id: 'floorplan',
@@ -100,6 +103,18 @@ function planTabs(listing: PublicListing, t: Translate): MediaViewerTab[] {
       label: t('listing-detail:media.tabs.floorPlate'),
       icon: Layers,
       panel: <Stage><ListingFloorPlates listing={listing} /></Stage>,
+    });
+  }
+  // ADR-920 §14.13 Φ3 — το τοπογραφικό διάγραμμα, χωριστά από τις κατόψεις (RESO `Plat Map`) και αμέσως πριν από το
+  // ανάγλυφο: τα δύο σχέδια του οικοπέδου δίπλα δίπλα.
+  const plotPlanCount = presentedDrawingsOf(listing, 'plot-plan').length;
+  if (plotPlanCount > 0) {
+    tabs.push({
+      id: 'plotPlan',
+      label: t('listing-detail:media.tabs.plotPlan'),
+      icon: MapIcon,
+      count: plotPlanCount,
+      panel: <Stage><LazyListingPlotPlans listing={listing} embedded /></Stage>,
     });
   }
   // ADR-920 Β6.6 — το ανάγλυφο του οικοπέδου, σχέδιο κι αυτό. Η σκηνή προσαρτάται μόνο όταν ανοίξει η καρτέλα (το κέλυφος

@@ -42,8 +42,11 @@ export interface TopographicDrawingFileRequest {
   readonly originalFilename: string;
 }
 
-/** Η είσοδος του φακέλου — δηλωμένη στο config· η απουσία της είναι σφάλμα προγραμματισμού, όχι άρνηση του ανθρώπου. */
-function topographicEntryPoint(): UploadEntryPoint {
+/**
+ * Η είσοδος του φακέλου — δηλωμένη στο config· η απουσία της είναι σφάλμα προγραμματισμού, όχι άρνηση του ανθρώπου.
+ * Τη ρωτούν ο γραφέας του σχεδίου (εδώ), ο κριτής «τι σχέδιο είναι» και το ανέβασμα της φόρμας (ADR-920 §14.13 Φ3).
+ */
+export function topographicEntryPoint(): UploadEntryPoint {
   const entry = findEntryPoint(ENTITY_TYPES.PROPERTY_DOSSIER, TOPOGRAPHIC_DRAWING_ENTRY_POINT_ID);
   if (entry === undefined) throw new Error(`Upload entry point «${TOPOGRAPHIC_DRAWING_ENTRY_POINT_ID}» is not offered by the dossier`);
   return entry;

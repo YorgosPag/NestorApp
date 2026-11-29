@@ -33,7 +33,7 @@ import { LISTING_FLOORPLAN_PROVENANCE_KEYS } from '@/lib/listings/listing-materi
 import { listingFloorplanHref } from '@/lib/listings/listing-routes';
 import { floorplanSpotsByUrl, listingFloorplanSpots } from '@/lib/listings/listing-capture-spots';
 import { listingGalleryImages } from '@/lib/listings/listing-images';
-import { isPubliclyPresentable } from '@/lib/property/attribute-provenance';
+import { presentedDrawingsOf } from '@/lib/listings/listing-drawing-kind';
 import { Link } from '@/lib/workspace/navigation';
 import type { ListingFloorplan, PublicListing } from '@/types/public-listing';
 
@@ -66,7 +66,8 @@ export function ListingFloorplans({ listing, embedded = false }: ListingFloorpla
   //    Κάτοψη που **μάντεψε μοντέλο** και **δεν ενέκρινε άνθρωπος** δεν φτάνει στον
   //    αγοραστή ως γεγονός. Σήμερα καμία δεν είναι `inferred` — αλλά η γραμμή γράφεται
   //    **τώρα**, γιατί η μέρα που θα υπάρξει δεν θα έρθει με υπενθύμιση.
-  const shown = listing.floorplans.filter(isPubliclyPresentable);
+  //    ADR-920 §14.13 Φ3: μόνο ΚΑΤΟΨΕΙΣ — το τοπογραφικό έχει δική του καρτέλα (`ListingPlotPlans`).
+  const shown = presentedDrawingsOf(listing, 'floor-plan');
 
   if (shown.length === 0) return null;
   // 📍 ADR-897 — τα σημεία λήψης, με τη σειρά που θα τα δει ο επισκέπτης στο lightbox.

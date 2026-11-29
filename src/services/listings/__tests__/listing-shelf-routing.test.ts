@@ -16,6 +16,7 @@ import {
   shelfRecipe,
 } from '@/services/upload/utils/public-shelf-kinds';
 import type { PublicShelfSource } from '@/services/upload/utils/storage-path-public-shelf';
+import { terrainShelfRecipe } from '@/services/upload/utils/public-shelf-terrain-kind';
 
 import { listingShelfLaneOf, listingShelfRecipesOf } from '../listing-shelf-routing';
 
@@ -48,6 +49,12 @@ describe('listingShelfRecipesOf — η ΙΔΙΑ συνταγή με το ράφ�
 
   it('🔑 βίντεο ⇒ ΔΥΟ συνταγές: MP4 και το raster εξώφυλλο', () => {
     expect(listingShelfRecipesOf(sourceOf('video'))).toEqual([shelfRecipe(LISTING_VIDEO_SHELF.encoding), RASTER]);
+  });
+
+  it('🔴 ADR-920 §14.13 — έδαφος ΧΩΡΙΣ όγκο (σπίτι) ⇒ η ΙΔΙΑ συνταγή που γράφει το ράφι γι’ αυτό', () => {
+    const house = { privateStoragePath: 'companies/c/terrain', material: { kind: 'terrain', envelope: 'withheld' } } as const;
+    expect(listingShelfRecipesOf(house)).toEqual([terrainShelfRecipe(LISTING_TERRAIN_SHELF.encoding, 'withheld')]);
+    expect(listingShelfRecipesOf(house)[0]).not.toBe(shelfRecipe(LISTING_TERRAIN_SHELF.encoding));
   });
 
   it('🏆 Β6.9 — η αναθεώρηση του builder εδάφους φτάνει στη συνταγή που κρίνει το βραδινό πέρασμα', () => {

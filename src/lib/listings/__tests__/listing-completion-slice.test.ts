@@ -143,7 +143,7 @@ describe('🏆 18 από τα 19 FIELD_KEYS τροφοδοτούνται από 
    */
   it('✅ με δημοσιευμένη κάτοψη δεν λείπει ΤΙΠΟΤΑ, και ο δείκτης φτάνει στο 100%', () => {
     const withFloorplan = assessPropertyCompleteness(
-      listingCompletionArgs({ ...fullyDeclared, floorplans: [{ provenance: 'declared', value: { url: 'fp', width: 1, height: 1, altKey: 'k', sources: [] }, at: AT }] }),
+      listingCompletionArgs({ ...fullyDeclared, floorplans: [{ provenance: 'declared', value: { url: 'fp', width: 1, height: 1, altKey: 'k', sources: [], drawing: null }, at: AT }] }),
     );
     expect(withFloorplan.missing).toEqual([]);
     expect(withFloorplan.weightEarned).toBe(25.5);
@@ -265,13 +265,27 @@ describe('τα μέσα — φωτογραφίες από τη συλλογή, �
 
   it('🔑 floorplan = floorplans.length — ΟΧΙ πια σταθερό μηδέν (§8 #2)', () => {
     const media = listingCompletionArgs(
-      listing({ floorplans: [{ provenance: 'declared', value: { url: 'fp', width: 1, height: 1, altKey: 'k', sources: [] }, at: AT }, { provenance: 'declared', value: { url: 'fp', width: 1, height: 1, altKey: 'k', sources: [] }, at: AT }] }),
+      listing({ floorplans: [{ provenance: 'declared', value: { url: 'fp', width: 1, height: 1, altKey: 'k', sources: [], drawing: null }, at: AT }, { provenance: 'declared', value: { url: 'fp', width: 1, height: 1, altKey: 'k', sources: [], drawing: null }, at: AT }] }),
     ).mediaCounts;
     expect(media.floorplan).toBe(2);
   });
 
+  it('🔴 ADR-920 §14.13 Φ3 — μετρά το σχέδιο που περιμένει η κλάση: τοπογραφικό ΔΕΝ ολοκληρώνει την κάτοψη μιας βίλας', () => {
+    const drawn = (drawing: 'floor-plan' | 'plot-plan' | null) =>
+      ({ provenance: 'declared', value: { url: `fp-${drawing}`, width: 1, height: 1, altKey: 'k', sources: [], drawing }, at: AT }) as const;
+    const count = (type: string, drawings: readonly ('floor-plan' | 'plot-plan' | null)[]) =>
+      listingCompletionArgs(listing({ type, floorplans: drawings.map(drawn) } as Partial<PublicListing>)).mediaCounts.floorplan;
+
+    expect(count('villa', ['plot-plan'])).toBe(0);
+    expect(count('villa', ['plot-plan', 'floor-plan'])).toBe(1);
+    expect(count('plot', ['plot-plan'])).toBe(1);
+    expect(count('plot', ['floor-plan'])).toBe(0);
+    expect(count('villa', [null])).toBe(1);
+    expect(count('plot', [null])).toBe(1);
+  });
+
   it('⛔ μια κάτοψη ΔΕΝ μετριέται και ως φωτογραφία — δύο κουτιά, δύο πλήθη', () => {
-    const media = listingCompletionArgs(listing({ floorplans: [{ provenance: 'declared', value: { url: 'fp', width: 1, height: 1, altKey: 'k', sources: [] }, at: AT }] })).mediaCounts;
+    const media = listingCompletionArgs(listing({ floorplans: [{ provenance: 'declared', value: { url: 'fp', width: 1, height: 1, altKey: 'k', sources: [], drawing: null }, at: AT }] })).mediaCounts;
     expect(media.photos).toBe(0);
   });
 

@@ -33,6 +33,7 @@ import { useFormContext } from 'react-hook-form';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { FormFieldset } from '@/components/shared/forms/form-field-primitives';
 import { isLandProperty } from '@/constants/property-classification';
+import { uploadableDrawingsOf } from '@/lib/listings/listing-drawing-kind';
 import { normalizePropertyType } from '@/constants/property-type-aliases';
 import { hasDraftIdentity } from '@/lib/forms/draft-identity';
 import { AUTH_ROUTES } from '@/lib/routes';
@@ -104,7 +105,7 @@ export function OwnerPropertyDossierField({
             </Link>
           </p>
         ) : (
-          <OwnerPropertyDossierPanel dossier={dossier} isLand={isLand} />
+          <OwnerPropertyDossierPanel dossier={dossier} isLand={isLand} drawings={uploadableDrawingsOf(rawType)} />
         )}
 
         <p className="text-sm text-muted-foreground">{t(`${K}.privateNote`)}</p>

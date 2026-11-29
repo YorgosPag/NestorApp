@@ -28,7 +28,7 @@ import { readCommonCharges } from '@/lib/common-charges/common-charges';
 import type { CommonChargesImproveSubject } from '@/lib/common-charges/common-charges-improve-subject';
 import { readEnergyCertificate, type EnergyCertificateAbsence } from '@/lib/energy-certificate/energy-certificate';
 import type { EnergyCertificateImproveSubject } from '@/lib/energy-certificate/energy-certificate-improve-subject';
-import { isLandProperty } from '@/constants/property-classification';
+import { ownsItsGround } from '@/constants/property-classification';
 import type { ObjectiveValueBounds } from '@/lib/objective-value/objective-value-bounds';
 import { objectiveValueFormOf } from '@/lib/objective-value/objective-value-form-of-type';
 import { offersObjectiveValue } from '@/lib/objective-value/objective-value-offer-kinds';
@@ -119,9 +119,9 @@ export const IMPROVE_SECTIONS: Readonly<Record<ImproveSectionId, ImproveSectionD
     },
   },
   terrain: {
-    // ADR-920 Β4.9 — Δ1: ανάγλυφο μόνο σε γη (οικόπεδο · αγροτεμάχιο), ο ΕΝΑΣ κριτής του τύπου. Μετά το ΠΕΑ (που η γη
-    // δεν έχει) και πριν την αντικειμενική: για οικόπεδο, το έδαφος είναι το πιο ουσιώδες που λείπει από την αγγελία.
-    isApplicable: (listing) => isLandProperty(listing.type),
+    // ADR-920 Β4.9 · §14.13 — ανάγλυφο σε ακίνητο που κατέχει το οικόπεδό του (γη · μονοκατοικία · βίλα), ο ΕΝΑΣ κριτής
+    // του τύπου. Μετά το ΠΕΑ και πριν την αντικειμενική: για οικόπεδο, το έδαφος είναι το πιο ουσιώδες που λείπει.
+    isApplicable: (listing) => ownsItsGround(listing.type),
     render: ({ subjects, publicListing }) =>
       createElement(TerrainImproveSection, { subject: subjects.terrain, lookup: publicListing }),
     status: ({ publicListing }) =>

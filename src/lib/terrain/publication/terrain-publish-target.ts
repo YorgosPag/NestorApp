@@ -5,7 +5,8 @@
  * @module lib/terrain/publication/terrain-publish-target
  *
  * 🔑 **`null` = δεν υπάρχει πού να δημοσιευτεί** ⇒ η οθόνη δεν δείχνει κουμπί, αντί να δείξει κουμπί που αποτυγχάνει.
- * Οι ίδιες ερωτήσεις με την πόρτα, πριν από το δίκτυο: σωσμένο ακίνητο · **γη** (Δ1 — αλλιώς `TERRAIN_NOT_LAND`) ·
+ * Οι ίδιες ερωτήσεις με την πόρτα, πριν από το δίκτυο: σωσμένο ακίνητο · **κατέχει το οικόπεδό του** (§14.13 — γη ·
+ * μονοκατοικία · βίλα, αλλιώς `TERRAIN_NO_OWN_GROUND`) ·
  * για τον ιδιοκτήτη, προσωπική θεματοφυλακή **με φάκελο** (αλλιώς `TERRAIN_NO_DOSSIER`). Η πόρτα κρίνει ξανά —
  * αυτό είναι η διεπαφή, όχι η εξουσία.
  *
@@ -13,7 +14,7 @@
  * άρα δεν χρειάζεται συνεδρία ή εταιρεία για να απαντηθεί το «πού».
  */
 
-import { isLandProperty } from '@/constants/property-classification';
+import { ownsItsGround } from '@/constants/property-classification';
 import { isPersistedPropertyId } from '@/lib/properties/unsaved-property';
 import { isPersonalCustody } from '@/lib/owner-property/listing-custody';
 import type { OwnerProperty } from '@/types/owner-property';
@@ -27,7 +28,7 @@ export type TerrainPublishTarget =
 export function companyPropertyTerrainTarget(
   property: { readonly id?: string | null; readonly type?: unknown } | null,
 ): TerrainPublishTarget | null {
-  if (property === null || !isPersistedPropertyId(property.id) || !isLandProperty(property.type)) return null;
+  if (property === null || !isPersistedPropertyId(property.id) || !ownsItsGround(property.type)) return null;
   return { kind: 'property', propertyId: property.id };
 }
 
@@ -36,6 +37,6 @@ export function ownerPropertyTerrainTarget(
   property: Pick<OwnerProperty, 'id' | 'type' | 'dossierId' | 'authorUserId' | 'authorCompanyId'>,
 ): TerrainPublishTarget | null {
   if (!isPersonalCustody(property) || !property.dossierId) return null;
-  if (!isPersistedPropertyId(property.id) || !isLandProperty(property.type)) return null;
+  if (!isPersistedPropertyId(property.id) || !ownsItsGround(property.type)) return null;
   return { kind: 'owner-property', ownerPropertyId: property.id };
 }

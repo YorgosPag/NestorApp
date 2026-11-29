@@ -29,8 +29,13 @@ import { ownerListingMediaSources } from '@/lib/owner-property/owner-media-publi
 import { PUBLISHED_MEDIA_LIMIT } from '@/services/upload/utils/storage-path-public-shelf';
 import { FILE_CLASSIFICATIONS } from '@/config/domain-constants';
 import { TERRAIN_PUBLICATION_IDENTITY } from '@/lib/listings/terrain-file-record';
+import { TOPOGRAPHIC_DRAWING_IDENTITY } from '@/lib/listings/topographic-drawing-file-record';
 import { TERRAIN_SOURCE_CONTENT_TYPE } from '@/lib/terrain/publication/terrain-publication-contract';
 import type { OwnerPropertyMedia } from '@/types/owner-property';
+import { terrainMaterial } from '@/lib/listings/listing-material';
+
+/** Το υλικό που θα έδινε ο κριτής της προβολής για οικόπεδο (ADR-920 §14.13). */
+const SHOWN = terrainMaterial('shown');
 
 const DOSSIER: DossierMediaOwner = { id: 'pdos_a', label: 'Σπίτι', userId: 'user-1', type: 'land' };
 const AT = '2026-09-22T10:41:33.000Z';
@@ -91,8 +96,9 @@ describe('Α41.1 — η δήλωση ΕΙΝΑΙ η εξουσιοδότηση, �
     expect(paths(sources)).toEqual(['file_progress.png', 'file_view.png']);
   });
 
-  it('τοπογραφικό (admin/documents) φεύγει ως ΚΑΤΟΨΗ — η καρτέλα της σελίδας, όχι η κατηγορία', () => {
-    expect(dossierMediaMaterial(DOSSIER, TOPOGRAPHIC)).toEqual({ kind: 'floorplan', at: AT, provenance: 'declared' });
+  it('τοπογραφικό (admin/documents) φεύγει από την καρτέλα σχεδίων — ΚΑΙ λέει ότι είναι τοπογραφικό (§14.13 Φ3)', () => {
+    expect(dossierMediaMaterial(DOSSIER, TOPOGRAPHIC))
+      .toEqual({ kind: 'floorplan', at: AT, provenance: 'declared', drawing: 'plot-plan' });
     expect(dossierMediaMaterial(DOSSIER, PROGRESS)).toEqual({ kind: 'photo' });
   });
 
@@ -172,12 +178,21 @@ describe('Α41.3 — ADR-920 Β4.4: το τοπογραφικό του φακέ�
     expect(terrainOf(sources)).toEqual([{
       privateStoragePath: TERRAIN.storagePath,
       storagePlacement: undefined,
-      material: { kind: 'terrain' },
+      material: { kind: 'terrain', envelope: 'shown' },
       sourceFileId: 'file_terrain',
     }]);
   });
 
-  it('⛔ Δ1 — μη οικόπεδο ⇒ κανένα έδαφος (το ράφι το αποσύρει μόνο του)', () => {
+  it('🏆 §14.13 — μονοκατοικία/βίλα ⇒ η πηγή εδάφους μπαίνει (κατέχει το οικόπεδό της)', () => {
+    const read = { dossier: DOSSIER, files: [TERRAIN] };
+    expect(terrainOf(ownerListingMediaSources({ ...plot, type: 'villa' }, read))).toHaveLength(1);
+    expect(terrainOf(ownerListingMediaSources({ ...plot, type: 'detached_house' }, read))).toHaveLength(1);
+    // 🔴 ο ενδεικτικός όγκος ΔΕΝ δημοσιεύεται σε σπίτι — η απόφαση ταξιδεύει με το υλικό ως τη συνταγή του ραφιού.
+    expect(terrainOf(ownerListingMediaSources({ ...plot, type: 'villa' }, read))[0].material)
+      .toEqual({ kind: 'terrain', envelope: 'withheld' });
+  });
+
+  it('⛔ §14.13 — ακίνητο που ΔΕΝ κατέχει το οικόπεδό του ⇒ κανένα έδαφος (το ράφι το αποσύρει μόνο του)', () => {
     const read = { dossier: DOSSIER, files: [TERRAIN] };
     expect(terrainOf(ownerListingMediaSources({ ...plot, type: 'apartment' }, read))).toEqual([]);
     expect(terrainOf(ownerListingMediaSources({ ...plot, type: null }, read))).toEqual([]);
@@ -188,18 +203,18 @@ describe('Α41.3 — ADR-920 Β4.4: το τοπογραφικό του φακέ�
   });
 
   it('🔴 ζώνη ασφαλείας — αρχείο άλλου φακέλου ή άλλου ανθρώπου ΔΕΝ γίνεται έδαφος', () => {
-    expect(dossierTerrainSource(DOSSIER, [{ ...TERRAIN, entityId: 'pdos_other' }])).toBeNull();
-    expect(dossierTerrainSource(DOSSIER, [{ ...TERRAIN, userId: 'user-2' }])).toBeNull();
+    expect(dossierTerrainSource(DOSSIER, [{ ...TERRAIN, entityId: 'pdos_other' }], SHOWN)).toBeNull();
+    expect(dossierTerrainSource(DOSSIER, [{ ...TERRAIN, userId: 'user-2' }], SHOWN)).toBeNull();
   });
 
   it('⛔ χωρίς την πράξη της πόρτας (διαβάθμιση · ταυτότητα) ⇒ κανένα έδαφος', () => {
-    expect(dossierTerrainSource(DOSSIER, [{ ...TERRAIN, classification: undefined }])).toBeNull();
-    expect(dossierTerrainSource(DOSSIER, [{ ...TERRAIN, publicationIdentity: undefined }])).toBeNull();
+    expect(dossierTerrainSource(DOSSIER, [{ ...TERRAIN, classification: undefined }], SHOWN)).toBeNull();
+    expect(dossierTerrainSource(DOSSIER, [{ ...TERRAIN, publicationIdentity: undefined }], SHOWN)).toBeNull();
   });
 
   it('🔑 ένα ανά φάκελο: νικά η νεότερη πηγή', () => {
     const newer = { ...TERRAIN, id: 'file_terrain_2', createdAt: '2026-10-24T09:00:00.000Z' };
-    expect(dossierTerrainSource(DOSSIER, [TERRAIN, newer])?.sourceFileId).toBe('file_terrain_2');
+    expect(dossierTerrainSource(DOSSIER, [TERRAIN, newer], SHOWN)?.sourceFileId).toBe('file_terrain_2');
   });
 
   it('🔑 η πηγή εδάφους ΔΕΝ φεύγει ως εικόνα, ακόμη κι αν δηλωθεί', () => {
@@ -230,7 +245,8 @@ describe('Α41.4 — ADR-922: το DXF φεύγει ΜΟΝΟ ως κάτοψη, 
 
   it('έτοιμη εικόνα ⇒ φεύγει ως ΚΑΤΟΨΗ, και το ράφι παραλαμβάνει το PNG δίπλα στο DXF — ποτέ το DXF', () => {
     const ready = { ...TOPO_DXF, publishRaster: READY, storagePlacement: { kind: 'regional', region: 'eu' } as never };
-    expect(dossierMediaMaterial(DOSSIER, ready)).toEqual({ kind: 'floorplan', at: AT, provenance: 'declared' });
+    expect(dossierMediaMaterial(DOSSIER, ready))
+      .toEqual({ kind: 'floorplan', at: AT, provenance: 'declared', drawing: 'plot-plan' });
     const [source] = publishedDossierMediaSources(DOSSIER, [ready], ['file_topo_dxf']);
     expect(source?.privateStoragePath).toBe(`${DXF_PATH}.publish.png`);
     expect(source?.storagePlacement).toBe(ready.storagePlacement);
@@ -247,5 +263,32 @@ describe('Α41.4 — ADR-922: το DXF φεύγει ΜΟΝΟ ως κάτοψη, 
     for (const over of [{ userId: 'user-2' }, { entityId: 'pdos_other' }, { isDeleted: true }, { status: 'pending' as const }]) {
       expect(dossierMediaMaterial(DOSSIER, { ...ready, ...over })).toBeNull();
     }
+  });
+});
+
+describe('Α41.5 — ADR-920 §14.13 Φ3: σε βίλα η καρτέλα σχεδίων κρατά ΚΑΙ κατόψεις ΚΑΙ τοπογραφικό — τι είναι το λέει ο κριτής', () => {
+  const VILLA: DossierMediaOwner = { ...DOSSIER, type: 'villa' };
+  const drawingOf = (candidate: DossierMediaCandidate): unknown => {
+    const material = dossierMediaMaterial(VILLA, candidate);
+    return material?.kind === 'floorplan' ? material.drawing : material;
+  };
+  const PLAN = file('file_plan', { domain: 'construction', category: 'floorplans', purpose: 'dossier-floorplan' });
+
+  it('κάτοψη από το κουμπί «Προσθήκη κάτοψης» ⇒ `floor-plan`', () => {
+    expect(drawingOf(PLAN)).toBe('floor-plan');
+  });
+
+  it('τοπογραφικό από την είσοδο «Τοπογραφικό Διάγραμμα» ⇒ `plot-plan`', () => {
+    expect(drawingOf(TOPOGRAPHIC)).toBe('plot-plan');
+  });
+
+  it('🔴 σε ΓΗ ό,τι ανέβηκε πριν το Φ3 με σκοπό `dossier-floorplan` ⇒ `plot-plan` (η καρτέλα ΕΙΝΑΙ «Τοπογραφικό»)', () => {
+    // ⚠️ `plot`, όχι το `DOSSIER.type: 'land'` των παλιών σεναρίων: το `land` είναι ΚΛΑΣΗ, όχι είδος ακινήτου.
+    const material = dossierMediaMaterial({ ...DOSSIER, type: 'plot' }, PLAN);
+    expect(material?.kind === 'floorplan' ? material.drawing : material).toBe('plot-plan');
+  });
+
+  it('το σχέδιο που γέννησε ο server (ταυτότητα `terrain/plot-drawing`) ⇒ `plot-plan`, όποιος κι αν είναι ο σκοπός', () => {
+    expect(drawingOf({ ...PLAN, publicationIdentity: TOPOGRAPHIC_DRAWING_IDENTITY })).toBe('plot-plan');
   });
 });

@@ -67,6 +67,7 @@ import type { PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
 import type { FloorPlateState } from '@/lib/listings/floor-plate/floor-plate-state';
 import type { ListingCaptureSpot } from '@/lib/listings/photo-capture-spot';
 import type { PhotoCaption } from '@/lib/listings/photo-caption';
+import type { ListingDrawingKind } from '@/lib/listings/listing-drawing-kind';
 import type { SourcedAttribute } from '@/lib/property/attribute-provenance';
 import type { ListingObjectiveValueDeclarations } from '@/lib/objective-value/objective-value-declarations';
 import type { CommonCharges } from '@/lib/common-charges/common-charges';
@@ -291,7 +292,18 @@ export interface ListingImage {
  * το αρχείο *(`uploadedAt`)*, **ποτέ** το ρολόι του γραφέα τη στιγμή της προβολής. Τα δύο
  * απαντούν διαφορετικές ερωτήσεις, και μόνο το πρώτο είναι αυτό που ρωτά ο τύπος.
  */
-export type ListingFloorplan = SourcedAttribute<ListingImage>;
+export type ListingFloorplan = SourcedAttribute<ListingFloorplanImage>;
+
+/**
+ * **Η εικόνα ενός σχεδίου, με το τι σχέδιο είναι** (ADR-920 §14.13 Φ3 · κρίκος 31) — κάτοψη ή τοπογραφικό
+ * (RESO `Media.ImageOf`: `Floor Plan` / `Plat Map`). Μπαίνει στο **ωφέλιμο φορτίο**, όπως προβλέπει το κουτί
+ * {@link SourcedAttribute}· οι φωτογραφίες (`ListingImage`) δεν αγγίζονται.
+ *
+ * ⚠️ `null` = «δεν ρωτήθηκε» (έγγραφο πριν τον κρίκο 31 ή παλιό μέσο ιδιώτη) — η σελίδα το δείχνει στις κατόψεις, όπως πάντα.
+ */
+export interface ListingFloorplanImage extends ListingImage {
+  readonly drawing: ListingDrawingKind | null;
+}
 
 /**
  * **ΤΟ ΑΡΧΕΙΟ ΕΝΟΣ ΔΗΜΟΣΙΕΥΜΕΝΟΥ ΜΟΝΤΕΛΟΥ** — και **ρητά ΟΧΙ** {@link ListingImage}

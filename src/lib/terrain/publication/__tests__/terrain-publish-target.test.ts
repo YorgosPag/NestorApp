@@ -2,7 +2,8 @@
  * ADR-920 Β4.7 — ΑΓΚΥΡΕΣ των δύο θυρών «πού δημοσιεύεται το τοπογραφικό».
  *
  *   Θ1  γραφείο: σωσμένο οικόπεδο ⇒ η πόρτα του · ακίνητο που δεν σώθηκε / χωρίς id / κανένα ⇒ `null`
- *   Θ2  Δ1: μόνο γη — διαμέρισμα ή άγνωστος τύπος ⇒ `null` (αλλιώς κουμπί που η πόρτα αρνείται με `TERRAIN_NOT_LAND`)
+ *   Θ2  §14.13: μόνο ακίνητο που κατέχει το οικόπεδό του — διαμέρισμα ή άγνωστος τύπος ⇒ `null` (αλλιώς κουμπί που η
+ *       πόρτα αρνείται με `TERRAIN_NO_OWN_GROUND`)· μονοκατοικία/βίλα ⇒ πόρτα
  *   Θ3  ιδιοκτήτης: προσωπική θεματοφυλακή ΜΕ φάκελο ⇒ η πόρτα του φακέλου · χωρίς φάκελο ⇒ `null` (`TERRAIN_NO_DOSSIER`)
  *   Θ4  μεσιτευμένη αγγελία (εταιρική θεματοφυλακή) ⇒ `null`, ακόμη και με φάκελο
  *   Σ1  ο ΕΝΑΣ ορισμός του «σωσμένου»: `'__new__'`, κενό, `null`, `undefined` ⇒ όχι
@@ -22,7 +23,13 @@ describe('Θ — η θύρα του γραφείου', () => {
     expect(companyPropertyTerrainTarget(null)).toBeNull();
   });
 
-  it('Θ2 μόνο γη', () => {
+  it('Θ2β §14.13: μονοκατοικία/βίλα έχουν πόρτα', () => {
+    expect(companyPropertyTerrainTarget({ id: 'prop_1', type: 'villa' })).toStrictEqual({ kind: 'property', propertyId: 'prop_1' });
+    expect(ownerPropertyTerrainTarget({ ...OWNER, type: 'detached_house' }))
+      .toStrictEqual({ kind: 'owner-property', ownerPropertyId: OWNER.id });
+  });
+
+  it('Θ2 μόνο ακίνητο που κατέχει το οικόπεδό του', () => {
     expect(companyPropertyTerrainTarget({ id: 'prop_1', type: 'apartment' })).toBeNull();
     expect(companyPropertyTerrainTarget({ id: 'prop_1', type: null })).toBeNull();
     expect(ownerPropertyTerrainTarget({ ...OWNER, type: 'apartment' })).toBeNull();
