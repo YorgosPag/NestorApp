@@ -44,6 +44,7 @@ import {
   type PromotionPreflightRefusal,
 } from './version-promotion-policy';
 import { readVersionStack } from './version-stack';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 const logger = createModuleLogger('VersionPromotion');
 
@@ -103,7 +104,9 @@ export async function promoteVersion(request: VersionPromotionRequest): Promise<
 
   const successorId = successorIdOf(request);
   const { storagePath, recordBase } = buildPendingFileRecordData(
-    successorBuilderInput({ source, head, successorId, custody: request.actor.custody, actorUid: request.actor.uid }),
+    successorBuilderInput({
+      source, head, successorId, custody: request.actor.custody, actorUid: request.actor.uid, labels: SERVER_FILE_LABELS,
+    }),
   );
 
   const copy = await copyPublicFile({

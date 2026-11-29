@@ -25,10 +25,41 @@
  */
 
 import type { SceneModel } from '../types/scene';
+import { isDerivedTopoProduct } from '../systems/topography/contour-entity-ids';
 
 /** Total entity count of a scene (DXF + BIM), or 0 for a missing/empty scene. */
 export function countSceneEntities(scene: SceneModel | null | undefined): number {
   return scene?.entities?.length ?? 0;
+}
+
+/**
+ * ADR-462 / ADR-650 §M10g — number of DRAWING elements (DXF + BIM) of a scene: every entity
+ * EXCEPT the derived topo products (contours, elevation labels, surface footprint), which are
+ * rebuilt from the survey on every load and never persisted. This is the count the level card
+ * shows, and it equals what the save writes into `files/{id}.processedData.sceneStats.entityCount`
+ * — so a loaded level and an unloaded one report the SAME number.
+ */
+export function countDrawingEntities(scene: SceneModel | null | undefined): number {
+  return countDrawingEntitiesWhere(scene, () => true);
+}
+
+/**
+ * The ONE drawing-element tally with an extra filter on top of «not a derived topo product» —
+ * e.g. `countDrawingDxfEntities` (DXF-native only). One loop, so the derived-product exclusion
+ * can never be forgotten by a sibling counter.
+ */
+export function countDrawingEntitiesWhere(
+  scene: SceneModel | null | undefined,
+  include: (entity: SceneModel['entities'][number]) => boolean,
+): number {
+  const entities = scene?.entities;
+  if (!Array.isArray(entities)) return 0;
+  const layersById = scene?.layersById;
+  let count = 0;
+  for (const entity of entities) {
+    if (!isDerivedTopoProduct(entity, layersById) && include(entity)) count += 1;
+  }
+  return count;
 }
 
 /**

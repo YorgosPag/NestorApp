@@ -37,6 +37,13 @@ export const TOPO_MINOR_LAYER_NAME = 'TOPO-CONTOUR-MINOR' as const;
 export const TOPO_MAJOR_LAYER_NAME = 'TOPO-CONTOUR-MAJOR' as const;
 /** DXF layer name for elevation labels. */
 export const TOPO_LABEL_LAYER_NAME = 'TOPO-CONTOUR-LABEL' as const;
+/**
+ * ADR-662 Φ2β — DXF layer name for the topo surface footprint (structural id, not UI copy).
+ * Lives HERE with the contour layer names (moved from `topo-surface-entity.ts`, which re-exports
+ * it) so the «derived topo product» membership test (`contour-entity-ids.ts`) reads every derived
+ * layer name from this one data module without pulling in the surface stores.
+ */
+export const TOPO_SURFACE_LAYER_NAME = 'TOPO-SURFACE' as const;
 
 /** Default contour layer colours (AutoCAD topo convention: brown family). */
 export const TOPO_MINOR_COLOR = '#B5651D' as const; // light brown
@@ -55,3 +62,36 @@ export const TOPO_MINOR_LINEWEIGHT_MM: LineweightMm = 0.18; // intermediate — 
 
 /** Default text height (mm) for elevation labels. */
 export const TOPO_LABEL_HEIGHT_MM = 300 as const;
+
+/** ADR-662 Φ2β — default topo surface footprint colour: dark olive «terrain border», distinct from the brown contour family. */
+export const TOPO_SURFACE_COLOR = '#556B2F' as const;
+
+/**
+ * ADR-650 §M10g — which derived-product family a layer belongs to. `contour` = plan-view contour
+ * lines + their elevation labels (skipped in the 3D overlay); `surface` = the topo surface
+ * footprint (ADR-662 Φ2β).
+ */
+export type TopoDerivedLayerFamily = 'contour' | 'surface';
+
+/** One row of the derived-topo layer standard (Revit «Object Styles» / AutoCAD layer standard). */
+export interface TopoDerivedLayerSpec {
+  readonly name: string;
+  readonly color: string;
+  /** ISO lineweight; omitted ⇒ the layer stays at the scene default (labels, surface). */
+  readonly lineweight?: LineweightMm;
+  readonly family: TopoDerivedLayerFamily;
+}
+
+/**
+ * ADR-650 §M10g — THE declaration of every layer that carries DERIVED topo products: one row per
+ * layer, name + colour + lineweight + family together. Every list of «topo-derived layers» — the
+ * rebuild's layers (`regenerate-topo.ts`), the «is this a drawing element?» test and the 3D contour
+ * skip (`contour-entity-ids.ts`) — is DERIVED from this table, never hand-written again.
+ * Order is significant: it is the order in which missing layers are created.
+ */
+export const TOPO_DERIVED_LAYERS: readonly TopoDerivedLayerSpec[] = [
+  { name: TOPO_MAJOR_LAYER_NAME, color: TOPO_MAJOR_COLOR, lineweight: TOPO_MAJOR_LINEWEIGHT_MM, family: 'contour' },
+  { name: TOPO_MINOR_LAYER_NAME, color: TOPO_MINOR_COLOR, lineweight: TOPO_MINOR_LINEWEIGHT_MM, family: 'contour' },
+  { name: TOPO_LABEL_LAYER_NAME, color: TOPO_LABEL_COLOR, family: 'contour' },
+  { name: TOPO_SURFACE_LAYER_NAME, color: TOPO_SURFACE_COLOR, family: 'surface' },
+];

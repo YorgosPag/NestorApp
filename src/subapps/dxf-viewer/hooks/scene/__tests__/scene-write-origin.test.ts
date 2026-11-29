@@ -10,6 +10,10 @@ describe('scene-write-origin (ADR-040 auto-save gating SSoT)', () => {
       expect(originSchedulesAutoSave('local-edit')).toBe(true);
     });
 
+    it('format-upgrade → true (ADR-714 · ADR-650 §M10g — the ONE upgrade-on-open write, same executor)', () => {
+      expect(originSchedulesAutoSave('format-upgrade')).toBe(true);
+    });
+
     it.each<SceneWriteOrigin>(['remote-echo', 'load', 'system-reconcile'])(
       '%s → false (non-local writes MUST NOT auto-save)',
       (origin) => {

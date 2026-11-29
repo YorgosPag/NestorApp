@@ -25,35 +25,14 @@
 import { srgbToLinearUnit } from '@/lib/color/srgb-transfer';
 import { clamp01, clamp255 } from '../utils/scalar-math';
 
-export interface Rgb {
-  readonly r: number;
-  readonly g: number;
-  readonly b: number;
-}
+import { parseHex, type Rgb } from '@/lib/color/hex-parse';
+
+// Ο ΕΝΑΣ αναλυτής hex ζει χωρίς εξαρτήσεις ώστε να προβάλλεται στα Functions (ADR-874 · `lib/color/paper-ink`).
+export { parseHex, type Rgb };
 
 /** Opaque-or-translucent χρώμα: `Rgb` + alpha 0..1. */
 export interface RgbaColor extends Rgb {
   readonly a: number;
-}
-
-/** Parse `#rgb` / `#rrggbb` (case-insensitive) → 0..255 channels, ή `null` σε άκυρο. */
-export function parseHex(hex: string): Rgb | null {
-  const m = hex.trim().replace(/^#/, '');
-  if (m.length === 3) {
-    const r = parseInt(m[0] + m[0], 16);
-    const g = parseInt(m[1] + m[1], 16);
-    const b = parseInt(m[2] + m[2], 16);
-    if ([r, g, b].some(Number.isNaN)) return null;
-    return { r, g, b };
-  }
-  if (m.length === 6) {
-    const r = parseInt(m.slice(0, 2), 16);
-    const g = parseInt(m.slice(2, 4), 16);
-    const b = parseInt(m.slice(4, 6), 16);
-    if ([r, g, b].some(Number.isNaN)) return null;
-    return { r, g, b };
-  }
-  return null;
 }
 
 /** Ένα κανάλι (0..255, clamped+rounded) → 2-ψήφιο hex. */

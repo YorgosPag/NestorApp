@@ -86,6 +86,7 @@ import {
   type TerrainUpload,
 } from '@/server/listing-terrain/terrain-upload.server';
 import { EntityAuditService } from '@/services/entity-audit.service';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 const logger = createModuleLogger('OwnerPropertyTerrainRoute');
 
@@ -141,7 +142,7 @@ const TERRAIN_DOOR: OwnerMaterialPublicationDoor<TerrainUpload> = {
       };
     },
     recordOf: ({ userId, dossierId, createdBy, sourceRevisions }) =>
-      buildPublishedTerrainFileRecord({ home: { userId, dossierId }, createdBy, sourceRevisions }),
+      buildPublishedTerrainFileRecord({ labels: SERVER_FILE_LABELS, home: { userId, dossierId }, createdBy, sourceRevisions }),
     recordPublished: (verdict, env) => recordOwnerTerrainChange(AUDIT_FIELDS.terrain, verdict.fileId, verdict.supersedes, env),
   }),
   codes: TERRAIN_DOOR_CODES,

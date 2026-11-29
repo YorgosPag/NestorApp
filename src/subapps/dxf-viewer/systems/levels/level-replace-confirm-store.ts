@@ -22,7 +22,7 @@ export interface LevelReplaceState {
   readonly open: boolean;
   /** Το όνομα του επιπέδου που θα αλλάξει σχέδιο. */
   readonly levelName: string;
-  /** Οι DXF οντότητες που έχει σήμερα το επίπεδο (`countDxfEntities`). */
+  /** Οι DXF οντότητες **σχεδίου** του επιπέδου, χωρίς παράγωγα τοπογραφίας (`countDrawingDxfEntities`). */
   readonly entityCount: number;
   /** Το αρχείο που πρόκειται να ανοίξει. */
   readonly fileName: string;

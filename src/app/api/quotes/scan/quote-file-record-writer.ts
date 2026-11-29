@@ -29,6 +29,7 @@ import { buildFileDisplayName } from '@/services/upload/utils/file-display-name'
 import { BIRTH_READ_REACH } from '@/lib/auth/container-read-reach';
 import { createModuleLogger } from '@/lib/telemetry';
 import { getErrorMessage } from '@/lib/error-utils';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 const logger = createModuleLogger('QuoteFileRecordWriter');
 
@@ -73,6 +74,7 @@ export async function writeQuoteFileRecord(params: WriteQuoteFileRecordParams): 
 
   try {
     const { displayName } = buildFileDisplayName({
+      labels: SERVER_FILE_LABELS,
       entityType: ENTITY_TYPES.QUOTE,
       entityId: quoteId,
       domain: FILE_DOMAINS.SALES,

@@ -301,6 +301,27 @@ operation φέρει το `fileKey` του εγγράφου που άνοιξε�
 επίπεδο και επιστρέψει **πριν** την πρώτη αποθήκευση νέου εγγράφου, ο στόχος κλείνει (`'reset'`):
 η σκηνή μένει στη μνήμη αναποθήκευτη, το παλιό αρχείο ανέγγιχτο.
 
+### 2.10 «Σχέδιο DXF» = DXF χωρίς παράγωγα τοπογραφίας — μία προβολή για εγγραφή ΚΑΙ φρουρούς (2026-11-29)
+
+Η αποθήκευση (`execute-scene-save.ts`) γράφει πλέον
+`withoutDerivedTopoProducts(stripForeignFloorBim(scene, floorId))`: οι ισοϋψείς, οι ετικέτες υψομέτρων
+και το footprint επιφάνειας **δεν** μπαίνουν στο blob, γιατί ξαναχτίζονται από την αποτύπωση σε κάθε
+φόρτωση (ADR-650 §M10g). Ο `isDxfWipe` και το `dxfCount` του outcome μετρούν ήδη τη σκηνή **προς
+εγγραφή**, άρα `countDxfEntities` / `isDxfWipe` **δεν άλλαξαν**.
+
+**Ο κανόνας:** κάθε μέτρηση που **συγκρίνεται** με ό,τι γράφεται μετρά την ΙΔΙΑ προβολή —
+`countDrawingDxfEntities` (`scene-save-ticket.ts`, δίπλα στο `countDxfEntities`):
+
+| Σημείο | Τι θα έσπαγε με το παλιό «DXF» |
+|---|---|
+| baseline στη φόρτωση (`useLevelSceneLoader`) | παλιό blob με ψημένες ισοϋψείς ως μόνο DXF ⇒ baseline > 0, εγγραφή 0 ⇒ **ψευδές `dxf-wipe` για πάντα** |
+| «έχει ήδη σχέδιο;» του loader | ο reconciler γράφει ισοϋψείς σε κενή σκηνή ⇒ «έχει DXF» ⇒ το αρχείο δεν κατεβαίνει ποτέ ⇒ η πρώτη επεξεργασία γράφει 0 με baseline 0 ⇒ **απώλεια** |
+| ρητό άδειασμα (§2.8, `explicit-emptying.ts`) | ο χρήστης σβήνει όλη την κάτοψη, οι ισοϋψείς μένουν ⇒ δεν αναγνωρίζεται άδειασμα ⇒ ψευδές μπλοκάρισμα |
+| ερώτηση αντικατάστασης (§2.9) | «57 οντότητες» όπου οι 8 ήταν ισοϋψείς — ο άνθρωπος αποφασίζει πάνω σε λάθος αριθμό |
+
+Κριτήριο: `isDerivedTopoProduct` (`systems/topography/contour-entity-ids.ts`) — **μία** λίστα ονομάτων
+layer, παραγόμενη από τη λίστα ισοϋψών + `TOPO-SURFACE`.
+
 ---
 
 ## 3. Αρχεία
@@ -347,6 +368,9 @@ operation φέρει το `fileKey` του εγγράφου που άνοιξε�
 ---
 
 ## 5. Changelog
+
+- **2026-11-29 — v1.9 (αναβάθμιση μορφής στο άνοιγμα, Opus 5.5, `main`).** Νέα `SceneWriteOrigin` = `'format-upgrade'` (`originSchedulesAutoSave` ⇒ `true`): η ΜΙΑ εγγραφή που ξαναγράφει blob παλιάς μορφής περνά από τον **ίδιο** executor και **όλους** τους φρουρούς του (CAS πηγής §2.9, wipe guard, cross-floor) — καμία παράκαμψη. Ο loader (`useLevelSceneLoader`) την ζητά μέσα στο ίδιο `requestAnimationFrame` που απελευθερώνει τον φρουρό φόρτωσης, μόνο αν η φόρτωση δεν ακυρώθηκε (αλλαγή επιπέδου ⇒ abort ⇒ καμία εγγραφή σε ξένο στόχο). Απόφαση/ιδεμπότητα: `systems/levels/level-scene-format-upgrade.ts`. Επαλήθευση: ADR-650 v47.
+- **2026-11-29 — v1.8 (§2.10 «σχέδιο DXF» χωρίς παράγωγα τοπογραφίας, Opus 5.5, `main`).** Η αποθήκευση αφαιρεί τα παράγωγα τοπογραφίας (`withoutDerivedTopoProducts`)· νέο `countDrawingDxfEntities` στην ΙΔΙΑ προβολή για baseline φόρτωσης, πρόωρη έξοδο του loader, ρητό άδειασμα και ερώτηση αντικατάστασης. `countDxfEntities` / `isDxfWipe` αμετάβλητα. Αρχεία: `execute-scene-save.ts` · `scene-save-ticket.ts` · `explicit-emptying.ts` · `useLevelSceneLoader.ts` · `useDxfViewerCallbacks.ts` · `level-replace-confirm-store.ts` (σχόλιο).
 
 - **2026-11-29 — v1.7 (§2.9 ζωντανή επαλήθευση + διόρθωση διαλόγου, Opus 5.5, `main`).** Τα τέσσερα σενάρια της §2.9 επαληθεύτηκαν ζωντανά με Firestore/Storage πριν/μετά (όλα ✅). Εύρημα: το «Άκυρο» του `LevelReplaceConfirmDialog` **δεν δεχόταν κλικ** (portal κάτω από `pointer-events: none` του Radix modal· το κλικ άλλαζε τις μονάδες του modal από κάτω) ⇒ ο διάλογος ξαναχτίστηκε στο SSoT `ConfirmDialog` και ξαναδοκιμάστηκε ζωντανά. Ο κανόνας «αρχειοθέτηση μόνο μετά από επιτυχή σύνδεση» μεταφέρθηκε από το hook στο `switchLevelSceneFile` (`level-scene-link.ts`). Νέες άγκυρες: `level-import-document-identity.test.ts` + `level-scene-link.test.ts`. Tests: **45 suites / 481 tests πράσινα** (scene + levels + ui/components + hooks/files)· tsc όχι (N.17).
 

@@ -31,7 +31,7 @@ import { useAuth } from '@/auth/hooks/useAuth';
 // ADR-547 Stage 4 — special-action dispatcher extracted to its own SRP module.
 import { dispatchDxfSpecialAction } from './dxf-special-actions';
 // 🛡️ ADR-714 §2.9 — «άνοιξε εδώ» πάνω σε επίπεδο με σχέδιο ⇒ ρητή επιβεβαίωση με αριθμούς.
-import { countDxfEntities } from '../hooks/scene/scene-save-ticket';
+import { countDrawingDxfEntities } from '../hooks/scene/scene-save-ticket';
 import { requestLevelReplaceConfirm } from '../systems/levels/level-replace-confirm-store';
 import type { DxfShellModalSetters } from './dxf-shell-modal-setters';
 
@@ -191,7 +191,7 @@ export function useDxfViewerCallbacks(params: DxfViewerCallbacksParams): DxfView
 
   /** ADR-714 §2.9 — `false` όταν ο άνθρωπος αρνήθηκε την αντικατάσταση του σχεδίου του επιπέδου. */
   const confirmActiveLevelReplace = async (levelId: string, fileName: string): Promise<boolean> => {
-    const entityCount = countDxfEntities(levelManager.getLevelScene(levelId));
+    const entityCount = countDrawingDxfEntities(levelManager.getLevelScene(levelId));
     if (entityCount === 0) return true;
     const levelName = levelManager.levels.find((l) => l.id === levelId)?.name ?? levelId;
     return (await requestLevelReplaceConfirm({ levelName, entityCount, fileName })) === 'replace';

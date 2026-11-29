@@ -30,6 +30,9 @@ import type { StatItem, ListCardAction } from '@/design-system';
 
 // 🏢 DOMAIN TYPES - Level from DXF Viewer
 import type { Level } from '@/subapps/dxf-viewer/systems/levels/config';
+import type { LevelDrawingSummary } from './level-drawing-summary.types';
+import { FileThumbnail } from '@/components/shared/files/FileThumbnail';
+import type { FileThumbnailSubject } from '@/components/shared/files/file-thumbnail-sources';
 
 // 🏢 ENTERPRISE: i18n support
 import { useTranslation } from '@/i18n/hooks/useTranslation';
@@ -43,8 +46,16 @@ import '@/lib/design-system';
 export interface LevelListCardProps {
   /** Level data from DXF Viewer */
   level: Level;
-  /** Number of entities in this level's scene */
-  entityCount?: number;
+  /**
+   * ADR-462 — how much drawing this level has (`useLevelDrawingSummaries`): live count, server
+   * metadata count, loading (skeleton), linked-without-summary, or empty. Absent ⇒ loading.
+   */
+  drawingSummary?: LevelDrawingSummary;
+  /**
+   * ADR-922 §3.10 — the server thumbnail of this level's drawing (`useLevelDrawingSummaries().thumbnails`).
+   * Absent / `null` ⇒ no image (never a placeholder that pretends there is a drawing).
+   */
+  thumbnailUrl?: string | null;
   /** Whether card is selected (current level) */
   isSelected?: boolean;
   /** Whether this is the only level (prevents delete) */
@@ -65,6 +76,23 @@ export interface LevelListCardProps {
   className?: string;
 }
 
+const LOADING_SUMMARY: LevelDrawingSummary = { kind: 'loading' };
+
+/** Η εγγραφή που χρειάζεται το `FileThumbnail` για τη μικρογραφία ενός σχεδίου DXF. */
+const DXF_THUMBNAIL_SUBJECT = (thumbnailUrl: string): FileThumbnailSubject => ({ ext: 'dxf', thumbnailUrl });
+
+type Translate = ReturnType<typeof useTranslation>['t'];
+
+/** ADR-462 — the stat value of each drawing-summary state (i18n, N.11). */
+function drawingSummaryLabel(summary: LevelDrawingSummary, t: Translate): string {
+  switch (summary.kind) {
+    case 'count':   return t('panels.levels.elementsCount', { count: summary.count });
+    case 'linked':  return t('panels.levels.drawingLinked');
+    case 'loading': return t('panels.levels.drawingLoading');
+    case 'empty':   return t('panels.levels.emptyLevel');
+  }
+}
+
 // =============================================================================
 // 🏢 COMPONENT
 // =============================================================================
@@ -79,7 +107,7 @@ export interface LevelListCardProps {
  * ```tsx
  * <LevelListCard
  *   level={level}
- *   entityCount={scene?.entities?.length || 0}
+ *   drawingSummary={drawingSummaries[level.id]}
  *   isSelected={currentLevelId === level.id}
  *   isOnlyLevel={levels.length === 1}
  *   onSelect={() => setCurrentLevel(level.id)}
@@ -90,7 +118,8 @@ export interface LevelListCardProps {
  */
 export function LevelListCard({
   level,
-  entityCount = 0,
+  drawingSummary = LOADING_SUMMARY,
+  thumbnailUrl = null,
   isSelected = false,
   isOnlyLevel = false,
   onSelect,
@@ -128,18 +157,18 @@ export function LevelListCard({
   const stats = useMemo<StatItem[]>(() => {
     const items: StatItem[] = [];
 
-    // Entity count with layer icon
+    // ADR-462 — drawing summary with layer icon: one row, four states, never «empty» before the server says so.
+    const hasDrawing = drawingSummary.kind === 'count' || drawingSummary.kind === 'linked';
     items.push({
       icon: Layers,
-      iconColor: entityCount > 0 ? NAVIGATION_ENTITIES.building.color : 'text-muted-foreground',
+      iconColor: hasDrawing ? NAVIGATION_ENTITIES.building.color : 'text-muted-foreground',
       label: t('levelCard.stats.elements'),
-      value: entityCount > 0
-        ? t('panels.levels.elementsCount', { count: entityCount })
-        : t('panels.levels.emptyLevel'),
+      value: drawingSummaryLabel(drawingSummary, t),
+      pending: drawingSummary.kind === 'loading',
     });
 
     return items;
-  }, [entityCount, t]);
+  }, [drawingSummary, t]);
 
   /**
    * 🏢 Build badges from level properties
@@ -247,7 +276,18 @@ export function LevelListCard({
       hideIcon // Hide icon to keep it minimal like current design
       className={className}
       aria-label={t('levelCard.ariaLabel', { name: contextTitle })}
-    />
+    >
+      {thumbnailUrl && (
+        // SSoT μικρογραφίας αρχείου (κλιμάκωση σφαλμάτων → εικονίδιο)· `contain`: σχέδιο χωρίς κόψιμο.
+        <FileThumbnail
+          file={DXF_THUMBNAIL_SUBJECT(thumbnailUrl)}
+          displayName={t('panels.levels.drawingThumbnailAlt', { name: contextTitle })}
+          size="lg"
+          fit="contain"
+          className="w-full"
+        />
+      )}
+    </ListCard>
   );
 }
 

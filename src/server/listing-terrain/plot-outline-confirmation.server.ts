@@ -59,6 +59,7 @@ import {
   type TerrainPublicationResponse,
   type TerrainUpload,
 } from './terrain-upload.server';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 /** Ό,τι μαθαίνει ο άνθρωπος — από την αλήθεια του server. */
 export interface PlotOutlineConfirmationResponse {
@@ -96,6 +97,7 @@ async function storeDrawing(env: OwnerMaterialDoorEnv, choice: PlotDrawingChoice
   const { adminDb, userId, dossier } = env;
   const actor = personalContainerActorOf(userId);
   const { fileId, storagePath, recordBase } = buildTopographicDrawingFileRecord({
+    labels: SERVER_FILE_LABELS,
     home: { userId, dossierId: dossier.id },
     createdBy: actor.uid,
     kind: choice.drawing.kind,

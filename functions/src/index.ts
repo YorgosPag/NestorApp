@@ -55,6 +55,9 @@ admin.initializeApp();
 export { onStorageFinalize } from './storage/orphan-cleanup';
 export { orphanSweeper } from './storage/orphan-sweeper';
 export { onDxfProcessedFinalize } from './storage/dxf-thumbnail-onfinalize';
+//  - onDxfSceneRevision + dxfThumbnailRefresh → ADR-922 §3.12: κάθε αποθήκευση σκηνής (νέο `revision`) ⇒ εργασία Cloud
+//    Tasks με καθυστέρηση ⇒ η μικρογραφία ακολουθεί το σχέδιο (μία απόδοση ανά ριπή, σφραγίδα έκδοσης + CAS)
+export { onDxfSceneRevision, dxfThumbnailRefresh } from './storage/dxf-thumbnail-refresh';
 export { orphanSpikeAlert } from './storage/orphan-spike-alert';
 //  - onImageDimensionsFinalize → ADR-899 §3.7: διαστάσεις εικόνας (μετά EXIF) στην εγγραφή + metadata αντικειμένου
 export { onImageDimensionsFinalize } from './storage/image-dimensions-onfinalize';

@@ -122,6 +122,8 @@ export interface FloorplanSaveInput {
   entityLabel: string;
   /** Additional descriptors for FileRecord */
   descriptors?: string[];
+  /** Οι γονείς στους οποίους δένεται το αρχείο πέρα από τον κάτοχο (π.χ. `building:…` για κάτοψη ορόφου). */
+  linkedTo?: string[];
   /** File extension override */
   ext?: string;
   /** User ID who performed the upload */
@@ -189,6 +191,7 @@ export class FloorplanSaveOrchestrator {
       purpose: input.purpose,
       ext: input.ext,
       descriptors: input.descriptors,
+      linkedTo: input.linkedTo,
       // ADR-716 Φ5 — η ρητή επιλογή μονάδων γίνεται ιδιότητα του αποθηκευμένου αρχείου.
       userDrawingUnits: input.userDrawingUnits,
     });

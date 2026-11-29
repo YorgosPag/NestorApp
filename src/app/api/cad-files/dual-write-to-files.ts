@@ -16,6 +16,7 @@
 
 import 'server-only';
 
+import type { Transaction } from 'firebase-admin/firestore';
 import { getAdminFirestore, FieldValue } from '@/lib/firebaseAdmin';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import {
@@ -28,6 +29,7 @@ import { buildFileDisplayName } from '@/services/upload/utils/file-display-name'
 import { BIRTH_READ_REACH } from '@/lib/auth/container-read-reach';
 import { createModuleLogger } from '@/lib/telemetry';
 import { getErrorMessage } from '@/lib/error-utils';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 const logger = createModuleLogger('CadFilesDualWrite');
 
@@ -77,6 +79,12 @@ export interface DualWriteParams {
    * When omitted/`false` the identity fields are preserved by `merge: true`.
    */
   isCreate?: boolean;
+  /**
+   * ADR-922 §3.12 — η γραφή μέσα στο transaction που **διάβασε** το `revision` (`POST /api/cad-files`). Το `revision`
+   * είναι η σφραγίδα περιεχομένου της μικρογραφίας και του δημοσιευμένου μοντέλου (ακριβής ισότητα)· διάβασμα-και-γραφή
+   * χωρίς transaction έδινε σε δύο ταυτόχρονες αποθηκεύσεις τον ΙΔΙΟ αριθμό. Απόν ⇒ απλή γραφή (ίδια με πριν).
+   */
+  transaction?: Transaction;
 }
 
 /**
@@ -159,6 +167,7 @@ export async function writeToFilesCollection(params: DualWriteParams): Promise<v
     // only on create; later saves omit the field so `merge: true` preserves it.
     const generatedDisplayName = isCreate
       ? buildFileDisplayName({
+          labels: SERVER_FILE_LABELS,
           entityType: resolvedEntityType as EntityType,
           entityId: resolvedEntityId,
           domain: 'construction' as FileDomain,
@@ -244,8 +253,12 @@ export async function writeToFilesCollection(params: DualWriteParams): Promise<v
       },
     };
 
-    const adminDb = getAdminFirestore();
-    await adminDb.collection(COLLECTIONS.FILES).doc(fileId).set(fileRecord, { merge: true });
+    const fileRef = getAdminFirestore().collection(COLLECTIONS.FILES).doc(fileId);
+    if (params.transaction) {
+      params.transaction.set(fileRef, fileRecord, { merge: true });
+    } else {
+      await fileRef.set(fileRecord, { merge: true });
+    }
 
     logger.debug('FileRecord written to files collection', { fileId });
   } catch (error) {

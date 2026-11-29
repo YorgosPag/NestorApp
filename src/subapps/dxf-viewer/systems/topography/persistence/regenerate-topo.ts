@@ -33,25 +33,14 @@ import type { Entity } from '../../../types/entities';
 import { getTopoSurface } from '../topo-surface';
 import { generateContoursFromSurface } from '../contour-generator';
 import { buildContourEntities, type ContourLayerIds } from '../topo-to-entities';
-import {
-  buildTopoSurfaceEntity, TOPO_SURFACE_LAYER_NAME, TOPO_SURFACE_COLOR,
-} from '../topo-surface-entity';
+import { buildTopoSurfaceEntity } from '../topo-surface-entity';
 import { getContourConfig } from '../contour-config-store';
 import { getContourDisplayStyle } from '../contour-display-store';
 import { getTopoDisplayProjector, projectContourLines } from '../topo-display-frame';
 import {
-  TOPO_MAJOR_LAYER_NAME, TOPO_MINOR_LAYER_NAME, TOPO_LABEL_LAYER_NAME,
-  TOPO_MAJOR_COLOR, TOPO_MINOR_COLOR, TOPO_LABEL_COLOR,
+  TOPO_MAJOR_LAYER_NAME, TOPO_MINOR_LAYER_NAME, TOPO_LABEL_LAYER_NAME, TOPO_SURFACE_LAYER_NAME,
+  TOPO_DERIVED_LAYERS,
 } from '../contour-config';
-
-interface LayerSpec { readonly name: string; readonly color: string }
-const LAYER_SPECS: readonly LayerSpec[] = [
-  { name: TOPO_MAJOR_LAYER_NAME, color: TOPO_MAJOR_COLOR },
-  { name: TOPO_MINOR_LAYER_NAME, color: TOPO_MINOR_COLOR },
-  { name: TOPO_LABEL_LAYER_NAME, color: TOPO_LABEL_COLOR },
-  // ADR-662 Φ2β — the topo surface footprint sits on its own structural layer.
-  { name: TOPO_SURFACE_LAYER_NAME, color: TOPO_SURFACE_COLOR },
-];
 
 /** Resolve (creating if absent) the topo-derived layer ids in a mutable layersById copy. */
 function ensureLayers(
@@ -59,7 +48,9 @@ function ensureLayers(
 ): { layersById: Record<string, SceneLayer>; ids: ContourLayerIds; surfaceLayerId: string } {
   const layersById = { ...scene.layersById } as Record<string, SceneLayer>;
   const idByName: Record<string, string> = {};
-  for (const spec of LAYER_SPECS) {
+  // ADR-650 §M10g — the layers come from THE derived-layer table (contours + surface footprint), the
+  // same declaration `isDerivedTopoProduct` reads. Only name + colour seed a new layer (unchanged).
+  for (const spec of TOPO_DERIVED_LAYERS) {
     const existing = Object.values(layersById).find((l) => l.name === spec.name);
     if (existing) { idByName[spec.name] = existing.id; continue; }
     const layer = createSceneLayer({ name: spec.name, color: spec.color, visible: true, locked: false });

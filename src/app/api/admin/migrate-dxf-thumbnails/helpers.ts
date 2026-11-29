@@ -77,16 +77,17 @@ export async function runDxfThumbnailMigration(
   let failed = 0;
 
   for (const c of candidates) {
-    const data = c.data;
+    let data = c.data;
     const storagePath = data.storagePath as string | undefined;
-    if (!storagePath) {
-      items.push({ fileId: c.id, status: 'skipped', reason: 'missing storagePath' });
+    const processedPath = (data.processedData as { processedDataPath?: string } | undefined)?.processedDataPath;
+    // ADR-922 §3.12 — εγγραφή χωρίς πρωτότυπο (γέννηση από τον viewer) αποδίδεται από τη σκηνή της· μόνο «τίποτα» παραλείπεται.
+    if (!processedPath && !storagePath) {
+      items.push({ fileId: c.id, status: 'skipped', reason: 'missing storagePath and scene' });
       skipped += 1;
       continue;
     }
-    let processedPath = (data.processedData as { processedDataPath?: string })?.processedDataPath;
 
-    if (!processedPath) {
+    if (!processedPath && storagePath) {
       if (opts.dryRun) {
         items.push({
           fileId: c.id,
@@ -97,11 +98,12 @@ export async function runDxfThumbnailMigration(
         continue;
       }
       try {
-        processedPath = await ensureProcessedDataForDxf({
+        const generatedPath = await ensureProcessedDataForDxf({
           fileId: c.id,
           storagePath,
           data,
         });
+        data = { ...data, processedData: { ...(data.processedData as object | undefined), processedDataPath: generatedPath } };
       } catch (err) {
         // ADR-922 §3.10 — bytes που ΔΕΝ είναι DXF (π.χ. JSON σκηνής ως `.dxf`) = ιδιότητα του αρχείου, όχι βλάβη:
         // παραλείπεται με ονομασμένο λόγο και ΔΕΝ γράφεται κενό `processedData`.
@@ -128,14 +130,21 @@ export async function runDxfThumbnailMigration(
     }
 
     try {
-      const result = await rasterizeDxfThumbnail({
+      // ADR-922 §3.12 — ο ΕΝΑΣ πυρήνας: η σκηνή που δείχνει σήμερα η εγγραφή, στον κάδο του είδους της.
+      const result = await rasterizeDxfThumbnail({ fileId: c.id, record: data });
+      if (result.status !== 'rendered') {
+        items.push({ fileId: c.id, status: 'skipped', reason: result.status });
+        skipped += 1;
+        continue;
+      }
+      items.push({
         fileId: c.id,
-        dxfStoragePath: storagePath,
-        processedPath,
-        // ADR-895 Α2 — η μικρογραφία ζει ΔΙΠΛΑ στο πρωτότυπο, άρα ίδιος κάδος.
-        record: data,
+        status: 'rasterized',
+        thumbnailUrl: result.thumbnailUrl,
+        pngBytes: result.pngBytes,
+        rendered: result.rendered,
+        skipped: result.skipped,
       });
-      items.push({ fileId: c.id, status: 'rasterized', ...result });
       rasterized += 1;
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);

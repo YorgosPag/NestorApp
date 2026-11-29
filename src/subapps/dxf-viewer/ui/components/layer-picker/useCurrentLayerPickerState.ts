@@ -5,8 +5,11 @@
  * `CurrentLayerPicker`. Owns:
  *
  *   - subscription to `LayerStore` (current + recent + layer list)
- *   - per-project + per-level persistence (localStorage primary,
- *     `userSettingsRepository.dxfViewer.dxfSettings.layerPicker` fallback)
+ *   - per-project + per-level READ of the persisted choice (localStorage primary,
+ *     `userSettingsRepository.dxfViewer.dxfSettings.layerPicker` fallback).
+ *     WRITING the choice is NOT here: it happens only at the human action, via
+ *     `persistCurrentLayerChoice` (`current-layer-choice.ts`) — a reactive write
+ *     wiped the level's memory and faked «settings saved» on every level switch.
  *   - hydration on project/level switch (LayerStore.setCurrentLayerId
  *     + setRecentLayerIds with stored values, only when scene already has
  *     the referenced layer)
@@ -40,7 +43,6 @@ import { useLayerStoreSnapshot } from '../../../stores/useLayerStore';
 import { toggleLayerFlag } from '../../../services/layer-flags-writer';
 import { useCurrentLayerChange } from './useCurrentLayerChange';
 import { compareByLocale } from '@/lib/intl-formatting';
-import { useLevels } from '../../../systems/levels/useLevels';
 import { useNotifications } from '../../../../../providers/NotificationProvider';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { userSettingsRepository } from '@/services/user-settings';
@@ -49,17 +51,12 @@ import type { SceneLayer, AecLayerCategory } from '../../../types/entities';
 import {
   readCurrentLayerLocal,
   readRecentLayersLocal,
-  writeCurrentLayerLocal,
-  writeRecentLayersLocal,
   pickCurrentFromSlice,
   pickRecentFromSlice,
-  mergeCurrentLayerIntoSlice,
-  mergeRecentIntoSlice,
   type LayerPickerFirestoreSlice,
 } from './layer-picker-persistence';
+import { LAYER_PICKER_SLICE_PATH as FIRESTORE_SLICE_PATH, useCurrentLayerScope } from './current-layer-choice';
 
-const LAYER_PICKER_SLICE_KEY = 'layerPicker' as const;
-const FIRESTORE_SLICE_PATH = 'dxfViewer.dxfSettings' as const;
 const RECENT_DISPLAY_TARGET = 5;
 
 export interface LayerPickerState {
@@ -134,13 +131,10 @@ export function useCurrentLayerPickerState(): {
 } {
   const snapshot = useLayerStoreSnapshot();
 
-  const levels = useLevels();
-  const currentLevelId = levels.currentLevelId;
-  const projectId = useMemo<string | null>(() => {
-    if (!currentLevelId) return null;
-    const level = levels.levels.find((l) => l.id === currentLevelId);
-    return level?.projectId ?? null;
-  }, [currentLevelId, levels.levels]);
+  // Το (έργο, επίπεδο) από τον ΕΝΑ υπολογισμό, κοινό με τον γραφέα της επιλογής.
+  const scope = useCurrentLayerScope();
+  const currentLevelId = scope?.levelId ?? null;
+  const projectId = scope?.projectId ?? null;
 
   const { warning: notifyWarning } = useNotifications();
   const { t } = useTranslation('dxf-viewer-shell');
@@ -186,61 +180,6 @@ export function useCurrentLayerPickerState(): {
     }
     hydratedKeyRef.current = hydrationKey;
   }, [projectId, currentLevelId, snapshot.layers, snapshot.currentLayerId]);
-
-  // ── Persistence: write on change (localStorage immediate + Firestore debounced) ──
-  const lastWrittenCurrentRef = useRef<string | null>(null);
-  const lastWrittenRecentRef = useRef<string>('');
-
-  useEffect(() => {
-    if (!projectId || !currentLevelId) return;
-    if (hydratedKeyRef.current === null) return;
-    const next = snapshot.currentLayerId;
-    if (next === lastWrittenCurrentRef.current) return;
-    lastWrittenCurrentRef.current = next;
-    writeCurrentLayerLocal(projectId, currentLevelId, next);
-
-    if (userSettingsRepository.isReady()) {
-      const existing =
-        (userSettingsRepository.getSlice(FIRESTORE_SLICE_PATH) as
-          | { layerPicker?: LayerPickerFirestoreSlice }
-          | undefined) ?? {};
-      const mergedPicker = mergeCurrentLayerIntoSlice(
-        existing.layerPicker ?? {},
-        projectId,
-        currentLevelId,
-        next,
-      );
-      userSettingsRepository.updateSlice(FIRESTORE_SLICE_PATH, {
-        ...existing,
-        [LAYER_PICKER_SLICE_KEY]: mergedPicker,
-      } as never);
-    }
-  }, [projectId, currentLevelId, snapshot.currentLayerId]);
-
-  useEffect(() => {
-    if (!projectId) return;
-    if (hydratedKeyRef.current === null) return;
-    const serialized = snapshot.recentLayerIds.join('|');
-    if (serialized === lastWrittenRecentRef.current) return;
-    lastWrittenRecentRef.current = serialized;
-    writeRecentLayersLocal(projectId, snapshot.recentLayerIds);
-
-    if (userSettingsRepository.isReady()) {
-      const existing =
-        (userSettingsRepository.getSlice(FIRESTORE_SLICE_PATH) as
-          | { layerPicker?: LayerPickerFirestoreSlice }
-          | undefined) ?? {};
-      const mergedPicker = mergeRecentIntoSlice(
-        existing.layerPicker ?? {},
-        projectId,
-        snapshot.recentLayerIds,
-      );
-      userSettingsRepository.updateSlice(FIRESTORE_SLICE_PATH, {
-        ...existing,
-        [LAYER_PICKER_SLICE_KEY]: mergedPicker,
-      } as never);
-    }
-  }, [projectId, snapshot.recentLayerIds]);
 
   // ── Derived: current + recent (+ alpha fallback) + grouped + filtered ──
   const layerById = useMemo(() => {

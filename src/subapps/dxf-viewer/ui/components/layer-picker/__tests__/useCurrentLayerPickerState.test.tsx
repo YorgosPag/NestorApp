@@ -32,6 +32,8 @@ jest.mock('../../../../../../providers/NotificationProvider', () => ({
 const mockUseLevels = jest.fn();
 jest.mock('../../../../systems/levels/useLevels', () => ({
   useLevels: () => mockUseLevels(),
+  // current-layer-choice (ο ΕΝΑΣ γραφέας της επιλογής) διαβάζει το scope μέσω του optional.
+  useLevelsOptional: () => mockUseLevels(),
 }));
 
 jest.mock('../../../../hooks/useCanEditText', () => ({

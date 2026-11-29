@@ -31,6 +31,7 @@ import {
   type FloorplanRenderRecipe,
 } from '../floorplan-render-recipe';
 import { isModelIdentityKey, modelPublicationIdentityKey } from '../model-publication-identity';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 const AT = '2026-10-08T12:00:00.000Z';
 const LEVEL = 'lvl_2a7ff5cc-4901-4dda-84f4-a2a243886dc2';
@@ -62,6 +63,7 @@ function pngHeader(widthPx: number, heightPx: number): Uint8Array {
 /** Το έγγραφο όπως θα καθόταν στη βάση **αφού** η πόρτα το οριστικοποιήσει. */
 function bornFloorplan(levelId = LEVEL): AgencyMediaCandidate {
   const { recordBase } = buildPublishedFloorplanFileRecord({
+    labels: SERVER_FILE_LABELS,
     companyId: 'comp_alfa',
     propertyId: 'prop_1',
     createdBy: 'user_1',

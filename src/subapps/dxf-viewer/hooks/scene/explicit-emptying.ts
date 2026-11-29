@@ -26,7 +26,9 @@
 
 import type { SceneModel } from '../../types/scene';
 import type { SceneWriteOrigin } from './scene-write-origin';
-import { countDxfEntities } from './scene-save-ticket';
+// ADR-650 §M10g — «σχέδιο» = DXF χωρίς παράγωγα τοπογραφίας: ο χρήστης που σβήνει όλη την κάτοψη
+// ενώ οι ισοϋψείς μένουν στην οθόνη ΑΔΕΙΑΖΕΙ το σχέδιο, και η εγγραφή (που αφαιρεί τα παράγωγα) γράφει 0.
+import { countDrawingDxfEntities } from './scene-save-ticket';
 
 /**
  * true όταν αυτή η εγγραφή είναι ο χρήστης που αφαιρεί την **τελευταία** γεωμετρία σχεδίου
@@ -38,7 +40,7 @@ export function isExplicitDxfEmptying(
   origin: SceneWriteOrigin,
 ): boolean {
   if (origin !== 'local-edit') return false;
-  return countDxfEntities(previous) > 0 && countDxfEntities(next) === 0;
+  return countDrawingDxfEntities(previous) > 0 && countDrawingDxfEntities(next) === 0;
 }
 
 /**
@@ -59,6 +61,6 @@ export function nextExplicitEmptying(
   origin: SceneWriteOrigin,
 ): boolean {
   if (origin === 'load') return false;
-  if (countDxfEntities(next) > 0) return false;
+  if (countDrawingDxfEntities(next) > 0) return false;
   return latched || isExplicitDxfEmptying(previous, next, origin);
 }

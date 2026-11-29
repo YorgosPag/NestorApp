@@ -29,10 +29,12 @@
 export type {
   FileDisplayNameInput,
   FileDisplayNameResult,
+  FileLabels,
 } from './file-display-name-types';
 
 export {
   ensureFilesNamespaceLoaded,
+  loadClientFileLabels,
   getDomainLabel,
   getFileCategoryLabel,
   getEntityTypeLabel,

@@ -17,6 +17,7 @@ import { API_ROUTES, ENTITY_TYPES, FLOORPLAN_PURPOSES } from '@/config/domain-co
 import type { WizardCompleteMeta } from '@/features/floorplan-import';
 import type { SceneModel } from '../types/scene';
 import type { SceneUnits } from '../utils/scene-units';
+import { storedFloorLabel } from '@/lib/floor/floor-label-bundle';
 
 type DialogStep = 'company' | 'project' | 'building' | 'property';
 type FloorplanType = 'project' | 'parking' | 'building' | 'storage' | 'property' | 'floor';
@@ -148,10 +149,13 @@ export function useFloorplanImport(params: UseFloorplanImportParams) {
     const createdBy = user?.uid;
     if (!companyId || !createdBy) return null;
 
-    const floorNumber = floors.find(f => f.id === selectedFloorId)?.number;
+    const floor = floors.find(f => f.id === selectedFloorId);
+    const floorNumber = floor?.number;
     return FloorFloorplanService.saveFloorplan({
       companyId, projectId: selectedProjectId || undefined,
       buildingId: selectedBuildingId, floorId: selectedFloorId, floorNumber,
+      // Το ΙΔΙΟ όνομα με τον οδηγό και τις καρτέλες ορόφων (ADR-914 §8.18) — ποτέ ο σύντομος κωδικός.
+      floorName: floor ? storedFloorLabel(floor) : undefined,
       data: {
         buildingId: selectedBuildingId, floorId: selectedFloorId,
         floorNumber: floorNumber || 0, type: 'floor',

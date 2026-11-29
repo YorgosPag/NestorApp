@@ -17,9 +17,11 @@ export type SceneWriteOrigin =
   | 'local-edit'        // user command / drawing / grip-drag / paste / delete → ΠΡΕΠΕΙ autosave
   | 'remote-echo'       // Firestore snapshot reconciliation (ήδη persisted) → ΟΧΙ autosave
   | 'load'              // initial load / restore / bootstrap → ΟΧΙ autosave
-  | 'system-reconcile'; // derived idempotent writes (hosting/fitting/connector reconcilers +
+  | 'system-reconcile'  // derived idempotent writes (hosting/fitting/connector reconcilers +
                         // type re-resolution, ADR-441/-408) — το source edit ήδη προγραμμάτισε
                         // save → ΟΧΙ autosave
+  | 'format-upgrade';   // ADR-714 · ADR-650 §M10g — αναβάθμιση μορφής στο άνοιγμα (Revit «upgrade on
+                        // open»): το blob είναι σε παλιά μορφή → ΜΙΑ εγγραφή από τον ίδιο executor
 
 /**
  * Default = `local-edit` → opt-OUT migration (safe): τα υπάρχοντα user-edit call sites
@@ -35,5 +37,5 @@ export const DEFAULT_SCENE_WRITE_ORIGIN: SceneWriteOrigin = 'local-edit';
  * doc state και δεν πρέπει να ξανα-σώσουν το παράγωγο cache.
  */
 export function originSchedulesAutoSave(origin: SceneWriteOrigin): boolean {
-  return origin === 'local-edit';
+  return origin === 'local-edit' || origin === 'format-upgrade';
 }

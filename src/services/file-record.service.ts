@@ -38,9 +38,7 @@ import type {
   CreateFileRecordResult,
   FinalizeFileRecordInput,
 } from '@/types/file-record';
-import {
-  ensureFilesNamespaceLoaded,
-} from '@/services/upload/utils/file-display-name';
+import { loadClientFileLabels } from '@/services/upload/utils/file-display-name';
 import {
   buildPendingFileRecordData,
   buildFinalizeFileRecordUpdate,
@@ -99,12 +97,14 @@ export class FileRecordService {
   static async createPendingFileRecord(
     input: CreateFileRecordInput
   ): Promise<CreateFileRecordResult> {
-    await ensureFilesNamespaceLoaded();
+    // ADR-887 — ο ρητός μεταφραστής του browser (φορτώνει το `files` και στις δύο γλώσσες).
+    const labels = await loadClientFileLabels();
 
     // ADR-866 §5.2 — ο κάτοχος (εταιρεία Ή άνθρωπος) κρίνεται από το ΕΝΑ πρωτογενές, όχι εδώ.
     const custody = requireFileCustody(input);
     const coreInput: BuildPendingFileRecordInput = {
       ...custody,
+      labels,
       entityType: input.entityType,
       entityId: input.entityId,
       domain: input.domain,

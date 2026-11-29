@@ -34,6 +34,7 @@
  */
 
 import { isLayerRenderable } from '../../subapps/dxf-viewer/config/layer-visibility';
+import { inkOnPaper } from '../../lib/color/paper-ink';
 
 export interface DxfSceneEntityLike {
   type: string;
@@ -209,7 +210,10 @@ export function serializeDxfSceneToSvg(
     const layer = sceneLayerOf(scene.layers, entity);
     // ADR-922 §3.10 — ONE judge (ON **and** not FROZEN): a frozen layer the designer hid never reaches a raster.
     if (!isLayerRenderable(layer)) { skipped += 1; continue; }
-    const stroke = layer?.color || opts.defaultStroke;
+    // ADR-922 §3.10 · ADR-909 — η επιφάνεια εδώ είναι ΧΑΡΤΙ (`background` ανοιχτό σε κάθε καλούντα): ACI 7 / λευκό
+    // μελάνι τυπώνεται μαύρο (AutoCAD plot · Revit print), ο ΙΔΙΟΣ κανόνας με την πολιτική εκτύπωσης. Ήταν αυτούσιο
+    // `#ffffff` πάνω σε `#f8f9fa` ⇒ μικρογραφία σχεδόν άδεια (1ος Όροφος, 2026-11-29).
+    const stroke = layer?.color ? inkOnPaper(layer.color) : opts.defaultStroke;
     const ex = entity as Record<string, unknown>;
 
     switch (entity.type) {

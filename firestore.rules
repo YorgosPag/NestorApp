@@ -6810,8 +6810,11 @@ service cloud.firestore {
     // 🖼️ ADR-922 §3.10 — `thumbnailMethod`: η έκδοση της συνταγής της μικρογραφίας DXF που έφτιαξε ο server. Ένα «τρέχουσα»
     //    γραμμένο από πελάτη θα πάγωνε για πάντα μια μπαγιάτικη μικρογραφία ⇒ ΜΟΝΟ `dxf-thumbnail-onfinalize` και
     //    `dxf-thumbnail-selfheal` (Admin SDK).
+    // 🖼️ ADR-922 §3.12 — `thumbnailSourceRevision`: η έκδοση σκηνής από την οποία βγήκε η μικρογραφία. Ένας πελάτης που
+    //    το γράφει ίσο με το `revision` θα δήλωνε «τρέχουσα» μια μπαγιάτικη εικόνα για πάντα ⇒ ΜΟΝΟ ο πυρήνας απόδοσης
+    //    (`dxf-thumbnail-render-core`, μέσω Functions και self-heal, Admin SDK).
     function measuredKeys() {
-      return ['imageDimensions', 'publishRaster', 'imageColour', 'catalogRenditions', 'plotOutline', 'thumbnailMethod'];
+      return ['imageDimensions', 'publishRaster', 'imageColour', 'catalogRenditions', 'plotOutline', 'thumbnailMethod', 'thumbnailSourceRevision'];
     }
 
     function measuredUnchanged() {

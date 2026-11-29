@@ -179,7 +179,8 @@ describe('Ο/Ι — η ολοκλήρωση', () => {
     expect(file).toMatchObject({ companyId: AGENCY, category: 'panoramas', status: 'ready', entityType: 'property', entityId: 'prop_1' });
     // 🔴 Κ3β — ήταν «panoramas panorama» (ωμό `purpose` που ο διακομιστής δεν μεταφράζει). Τώρα: κατηγορία + ακίνητο.
     expect(file).not.toHaveProperty('purpose');
-    expect(file?.displayName).toBe('panoramas - Διαμέρισμα Α2');
+    // ADR-293 (2026-11-29) — η κατηγορία μεταφράζεται στον server (`SERVER_FILE_LABELS`), όχι ωμό κλειδί `panoramas`.
+    expect(file?.displayName).toBe('Πανοράματα 360° - Διαμέρισμα Α2');
     expect((await ingestObject(uploadId).exists())[0]).toBe(false);
     // 🔴 ADR-895 Φ3: νέα περιήγηση (`tour-eu`) ⇒ το πρωτότυπο γεννιέται `eu-originals` — εγγραφή, bytes ΚΑΙ URL.
     //    Ποτέ στον κανονικό (ΗΠΑ), ποτέ στον κάδο μέσων (soft delete 0 — λάθος πολιτική για πρωτότυπο).

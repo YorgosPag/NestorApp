@@ -35,6 +35,7 @@ import { readHandoverProtocolManifest } from '@/services/pdf/renderers/handover-
 import type { HandoverProtocolView } from '@/services/pdf/renderers/handover-protocol/handover-protocol-view';
 import { HANDOVER_PROTOCOL_WORDING } from '@/services/pdf/renderers/handover-protocol/handover-protocol-wording';
 import type { PropertyHandover } from '@/types/property-handover';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 /** Ο δρών στο ιστορικό — ονομασμένος αυτοματισμός: κανείς άνθρωπος δεν ανέβασε ούτε υπέγραψε το Πρωτόκολλο. */
 export const HANDOVER_PROTOCOL_ACTOR = 'system:property-handover-protocol';
@@ -73,6 +74,7 @@ export type HandoverProtocolStoreOutcome =
 /** Ό,τι **ταυτίζει** ένα αντίτυπο με το πρωτόκολλο — το ίδιο και στα δύο (τίτλος του παγωμένου κειμένου + αναθεώρηση). */
 function describedAs(view: HandoverProtocolView, handoverId: string) {
   return {
+    labels: SERVER_FILE_LABELS,
     domain: FILE_DOMAINS.LEGAL,
     // 🔑 `contracts` για την **πολιτική διατήρησης** (αρχειοθέτηση 15 έτη) — ένα αποδεικτικό πρέπει να ζει πέρα από την
     //    πενταετία του ΑΚ 554· **όχι** ισχυρισμός ότι είναι σύμβαση (η ρήτρα `noWaiver` λέει ρητά ότι κανείς δεν υπογράφει).

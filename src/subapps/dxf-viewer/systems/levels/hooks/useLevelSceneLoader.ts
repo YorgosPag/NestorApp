@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { toast } from 'sonner';
 import { useTranslation } from '@/i18n';
 import { useAutoSaveSceneManager } from '../../../hooks/scene/useAutoSaveSceneManager';
-import { countDxfEntities, type SceneSaveTicket } from '../../../hooks/scene/scene-save-ticket';
+import { countDrawingDxfEntities, type SceneSaveTicket } from '../../../hooks/scene/scene-save-ticket';
 import type { SceneSaveBlockReason } from '../../../hooks/scene/execute-scene-save';
 import { onSuperAdminActiveCompanyChange } from '@/services/firestore/super-admin-active-company';
 import { isCrossFloorSceneLink } from '../cross-floor-link';
@@ -16,6 +16,7 @@ import { switchLevelSceneFile } from '../level-scene-link';
 import { levelDrawingFileId } from '../level-drawing-birth';
 import { useSupersessionNotice } from '@/hooks/files/useSupersessionNotice';
 import { createSceneLoadGuard } from '../scene-load-guard';
+import { requestFormatUpgrade } from '../level-scene-format-upgrade';
 import { useAuth } from '@/auth/hooks/useAuth';
 import {
   reconcileLoadedSceneBim,
@@ -226,10 +227,14 @@ export function useLevelSceneLoader({
     // φρουρό (`countDxfEntities`) — αν αλλάξει ο ορισμός του «DXF», load και guard κινούνται
     // μαζί· δύο ορισμοί θα ξανάνοιγαν το ίδιο κενό.
     //
+    // ADR-650 §M10g — «DXF **σχεδίου**» (`countDrawingDxfEntities`): οι ισοϋψείς που ο reconciler
+    // μπορεί να έχει ήδη γράψει σε κενή σκηνή ΔΕΝ είναι σχέδιο. Αν μετρούσαν, το load θα πίστευε
+    // «έχει DXF» και δεν θα κατέβαζε ποτέ το αρχείο — και η αποθήκευση (που τα αφαιρεί) θα έγραφε 0.
+    //
     // Δεν δημιουργεί re-fetch loop: το `loadedSceneLevelsRef` παρακάτω κρατά την προσπάθεια
     // one-shot ακόμη κι όταν το αρχείο όντως δεν έχει DXF οντότητες.
     const existingScene = sceneManager.getLevelScene(currentLevelId);
-    if (existingScene && countDxfEntities(existingScene) > 0) return;
+    if (existingScene && countDrawingDxfEntities(existingScene) > 0) return;
 
     if (!sceneFileId || isOrphaned) {
       // No DXF linked (or a known-orphaned/file-less floor) — create empty scene (target
@@ -261,7 +266,8 @@ export function useLevelSceneLoader({
     const releaseLoad = sceneLoadGuard.begin();
 
     const loadScene = async () => {
-
+      // ADR-714 · ADR-650 §M10g — αναβάθμιση μορφής στο άνοιγμα, ΜΕΤΑ την απελευθέρωση του φρουρού φόρτωσης.
+      let upgradeOnOpen: (() => void) | null = null;
       try {
         // ADR-913 §2 — η φόρτωση λέει και ΓΙΑΤΙ δεν βρήκε σκηνή (άδειο αρχείο ≠ ορφανό αρχείο).
         const sceneLoad = await loadSceneFromStorageWithReason(sceneFileId);
@@ -327,8 +333,10 @@ export function useLevelSceneLoader({
           // ο φρουρός `isDxfWipe` δεν έχει με τι να συγκρίνει και μια εγγραφή που
           // μηδενίζει τη γεωμετρία περνά αθόρυβα. Μετράμε το ΦΟΡΤΩΜΕΝΟ snapshot, όχι το
           // `reconciled` — το τελευταίο έχει ήδη αφαιρέσει BIM (δεν αλλάζει τους DXF
-          // αριθμούς, αλλά το snapshot είναι η αλήθεια του δίσκου).
-          sceneManager.setPersistedDxfBaseline?.(sceneFileId, countDxfEntities(fileRecord.scene));
+          // αριθμούς, αλλά το snapshot είναι η αλήθεια του δίσκου). ADR-650 §M10g — στην ΙΔΙΑ
+          // προβολή με την εγγραφή (χωρίς παράγωγα τοπογραφίας): παλιό blob με ψημένες ισοϋψείς
+          // αλλιώς θα έδινε baseline > 0 απέναντι σε εγγραφή 0 ⇒ ψευδές «dxf-wipe».
+          sceneManager.setPersistedDxfBaseline?.(sceneFileId, countDrawingDxfEntities(fileRecord.scene));
           // 🛡️ ADR-635 Φ C.18 — first-save the no-doc entities with an EXPLICIT target
           // scope (Φ C.16), so the write lands on THIS floor independently of the
           // persistence host's render timing. `isCrossFloorSceneLink` (above) already
@@ -358,6 +366,7 @@ export function useLevelSceneLoader({
           const loadedContext = buildLoadedLevelSaveContext(fileRecord, sceneFileId);
           if (loadedContext) sceneManager.setSaveContext?.(loadedContext);
           loadedSceneLevelsRef.current.add(currentLevelId);
+          upgradeOnOpen = () => requestFormatUpgrade(sceneManager, currentLevelId, { ...fileRecord, id: sceneFileId });
         } else {
           // 🛡️ ADR-469 v1.2 latch ΜΟΝΟ για αρχείο που λείπει/δεν διαβάζεται· υπαρκτό ΑΔΕΙΟ αρχείο του ορόφου
           // κρατά τον στόχο ανοιχτό με baseline 0 (ADR-913 §2). Η απόφαση: `level-missing-scene.ts`.
@@ -379,7 +388,10 @@ export function useLevelSceneLoader({
       } finally {
         if (!abortController.signal.aborted) {
           // Release loading guard after next frame to prevent auto-save race condition
-          requestAnimationFrame(releaseLoad);
+          requestAnimationFrame(() => {
+            releaseLoad();
+            if (!abortController.signal.aborted) upgradeOnOpen?.();
+          });
           setSceneLoading(false);
         }
       }

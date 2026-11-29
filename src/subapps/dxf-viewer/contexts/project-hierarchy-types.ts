@@ -27,6 +27,8 @@ export interface Floor {
   id: string;
   number: number;
   name: string;
+  /** Το πλήρες όνομα («1ος Όροφος») — το `/api/floors` το επιστρέφει· το `name` είναι ο σύντομος κωδικός (ADR-369). */
+  longName?: string | null;
   elevation?: number;
   /** ADR-461 — Revit-style classification; lets the level card flag special levels. */
   kind?: FloorKind;

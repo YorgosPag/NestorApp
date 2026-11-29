@@ -44,6 +44,7 @@ import type { PropertyHandover } from '@/types/property-handover';
 
 import { deliveryLedgerRef, stageDeliveryLedgerRow, type HandoverLedgerProof, type HandoverSourceObject } from './handover-delivery-ledger.server';
 import { handoverEntityKey, type HandoverDossierTargets } from './handover-delivery-dossiers.server';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 /** Ο δρών της παράδοσης στο ιστορικό — ονομασμένος αυτοματισμός, ποτέ ο αγοραστής (δεν το ανέβασε εκείνος). */
 export const HANDOVER_DELIVERY_ACTOR = 'system:property-handover';
@@ -98,6 +99,7 @@ async function prepareCopy(ctx: HandoverCopyContext, planned: PlannedHandoverCop
   const placement = placementForNewFile({ kind: 'handover-copy', sourcePlacement: fileStoragePlacementOf(data) });
   const { candidate } = item.file;
   const built = buildPendingFileRecordData({
+    labels: SERVER_FILE_LABELS,
     userId: ctx.recipientUserId, entityType: ENTITY_TYPES.PROPERTY_DOSSIER, entityId: dossierId,
     domain: candidate.domain, category: candidate.category, purpose: candidate.purpose,
     originalFilename: text(data.originalFilename) ?? item.file.preview.displayName,

@@ -91,6 +91,8 @@ const MEASURED_FIELD_CASES = [
   },
   // ADR-922 §3.10 — η σφραγίδα συνταγής της μικρογραφίας: ο πελάτης δεν δηλώνει «τρέχουσα» μια μπαγιάτικη μικρογραφία.
   { key: 'thumbnailMethod', stored: 1, forged: 99 },
+  // ADR-922 §3.12 — η σφραγίδα έκδοσης περιεχομένου: ο πελάτης δεν δηλώνει «αποδόθηκε από την τελευταία σκηνή».
+  { key: 'thumbnailSourceRevision', stored: 3, forged: 9_999 },
 ] as const;
 
 const UPDATE_LEGS = [

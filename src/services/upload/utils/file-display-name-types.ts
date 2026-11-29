@@ -11,11 +11,24 @@
  */
 
 import type { EntityType, FileDomain, FileCategory } from '@/config/domain-constants';
+import type { BundleTranslate } from '@/i18n/bundle-translate';
+
+/**
+ * Οι λέξεις του ονόματος (`files:categories.*` · `files:purposes.*`) ανά γλώσσα αποθήκευσης.
+ *
+ * 🔑 **ΡΗΤΟΣ και ΥΠΟΧΡΕΩΤΙΚΟΣ** (ADR-887): το όνομα γεννιέται στον server, όπου δεν υπάρχει i18next·
+ * ο σιωπηλός δρόμος έγραφε το κλειδί ως όνομα. Υποχρεωτικός στον τύπο ⇒ κανένας καλών δεν μπορεί να
+ * τον ξεχάσει. Server: `SERVER_FILE_LABELS` (`file-display-labels.server.ts`).
+ */
+export type FileLabels = Readonly<Record<'el' | 'en', BundleTranslate>>;
 
 /**
  * Input parameters for building file display name
  */
 export interface FileDisplayNameInput {
+  /** Ο ρητός μεταφραστής των λέξεων του ονόματος — βλ. {@link FileLabels}. */
+  labels: FileLabels;
+
   /** Entity type (contact, building, floor, unit, project) */
   entityType: EntityType;
 

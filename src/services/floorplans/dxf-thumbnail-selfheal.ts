@@ -24,11 +24,10 @@
  *     linked parking/storage DXF is discovered without `thumbnailUrl`.
  *   - `api/admin/migrate-dxf-thumbnails/helpers.ts` — batch back-fill.
  *
- * The rasterizer (`rasterizeDxfScene`), the thumbnail recipe (`thumbnailSceneOf`),
- * the processed-JSON reader (`processedSceneFromJson`) and decoder
- * (`decodeProcessedJsonBytes`) and the DXF parser (`processDxf`) are all
- * pre-existing SSoT modules; this file is pure orchestration — zero
- * duplicated logic.
+ * ADR-922 §3.12 — the rendering ORDER and JUDGEMENTS (which scene the record points at today, which bucket,
+ * re-check of the scene revision before upload, CAS stamp) live in the ONE portable core
+ * `renderDxfThumbnailWith` (`services/dxf-raster/dxf-thumbnail-render-core.ts`), the same one the Cloud
+ * Functions run. This file supplies only the Next.js I/O ports — zero duplicated logic.
  *
  * @module services/floorplans/dxf-thumbnail-selfheal
  * @enterprise ADR-312 Phase 7.3
@@ -36,16 +35,24 @@
 import 'server-only';
 
 import type { Bucket } from '@google-cloud/storage';
-import { getAdminFirestore } from '@/lib/firebaseAdmin';
-import { fileRecordBucket } from '@/server/files/file-record-bucket';
+import { FieldValue, getAdminFirestore } from '@/lib/firebaseAdmin';
+import { fileRecordBucket, fileStorageBucket } from '@/server/files/file-record-bucket';
+import { FILE_STORAGE_PLACEMENT_LEGACY } from '@/lib/files/file-storage-placement';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { rasterizeDxfScene } from '@/services/dxf-raster/dxf-raster-generator';
 import {
-  DXF_THUMBNAIL_METHOD,
   isThumbnailCurrent,
-  thumbnailSceneOf,
+  mayStampThumbnail,
+  sceneRevisionOf,
+  type ThumbnailObjectRef,
 } from '@/services/dxf-raster/dxf-thumbnail-recipe';
-import { processedSceneFromJson } from '@/lib/dxf/processed-scene';
+import {
+  firebaseDownloadUrl,
+  renderDxfThumbnailWith,
+  thumbnailStampFields,
+  type DxfThumbnailRenderOutcome,
+  type DxfThumbnailRenderPorts,
+} from '@/services/dxf-raster/dxf-thumbnail-render-core';
 import { generateOpaqueToken } from '@/services/enterprise-id.service';
 import { createModuleLogger } from '@/lib/telemetry/Logger';
 import {
@@ -53,8 +60,6 @@ import {
   processDxf,
 } from '@/app/api/floorplans/process/floorplan-process.service';
 import type { FileRecordData } from '@/app/api/floorplans/process/floorplan-process.types';
-import { decodeProcessedJsonBytes } from '@/lib/dxf/decode-processed-json';
-import { fileCompanionPath } from '@/lib/files/file-companion-objects';
 
 const logger = createModuleLogger('DxfThumbnailSelfheal');
 
@@ -63,13 +68,6 @@ export type EnsureThumbnailStatus =
   | 'queued-processing'
   | 'rasterized'
   | 'skipped';
-
-export interface RasterizeResult {
-  thumbnailUrl: string;
-  pngBytes: number;
-  rendered: number;
-  skipped: number;
-}
 
 /**
  * Self-heal orchestrator — reads the FileRecord state and advances the DXF to
@@ -88,18 +86,18 @@ export async function ensureDxfThumbnail(fileId: string): Promise<EnsureThumbnai
   const ext = (data.ext as string | undefined)?.toLowerCase();
   if (ext !== 'dxf') return 'skipped';
 
-  // ADR-922 §3.10 — «υπάρχει» δεν αρκεί: μικρογραφία παλιότερης συνταγής ξαναποδίδεται εδώ (τεμπέλικα, στην ανάγνωση).
+  // ADR-922 §3.10 · §3.12 — «υπάρχει» δεν αρκεί: μικρογραφία παλιότερης συνταγής Ή παλιότερης έκδοσης σκηνής
+  // ξαναποδίδεται εδώ (τεμπέλικα, στην ανάγνωση — το δίχτυ πίσω από την ουρά `dxfThumbnailRefresh`).
   if (isThumbnailCurrent(data)) {
     return 'already-present';
   }
 
   const storagePath = data.storagePath as string | undefined;
-  if (!storagePath) return 'skipped';
-
   const processedPath = (data.processedData as { processedDataPath?: string } | undefined)
     ?.processedDataPath;
 
   if (!processedPath) {
+    if (!storagePath) return 'skipped';
     // Generate the `.processed.json` artifact — the Cloud Function trigger
     // `onDxfProcessedFinalize` will rasterize the PNG once it lands on
     // Storage. Zero duplicate rasterization path.
@@ -108,19 +106,10 @@ export async function ensureDxfThumbnail(fileId: string): Promise<EnsureThumbnai
     return 'queued-processing';
   }
 
-  // processedData exists but thumbnail is missing — the Cloud Function
-  // finalize already fired once (or failed). Rasterize directly instead of
-  // re-uploading the processed JSON (which wouldn't re-fire the trigger
-  // anyway, `onFinalize` only runs on the initial object write).
-  await rasterizeDxfThumbnail({
-    fileId,
-    dxfStoragePath: storagePath,
-    processedPath,
-    // ADR-895 Α2 — η μικρογραφία ζει ΔΙΠΛΑ στο πρωτότυπο, άρα ίδιος κάδος.
-    record: data,
-  });
-  logger.info('DXF self-heal rasterized', { fileId });
-  return 'rasterized';
+  // Η σκηνή υπάρχει αλλά η μικρογραφία λείπει ή είναι μπαγιάτικη — απόδοση εδώ, με τον ΙΔΙΟ πυρήνα με τα Functions.
+  const outcome = await rasterizeDxfThumbnail({ fileId, record: data });
+  logger.info('DXF self-heal', { fileId, status: outcome.status });
+  return outcome.status === 'rendered' ? 'rasterized' : 'skipped';
 }
 
 /**
@@ -170,89 +159,60 @@ export async function ensureProcessedDataForDxf(args: {
   return processedDataPath;
 }
 
-/**
- * Download `.dxf.processed.json`, rasterize through the SSoT
- * `rasterizeDxfScene()`, upload PNG to `{dxfPath}.thumbnail.png`, patch the
- * Firestore doc with `{thumbnailUrl, thumbnailStoragePath, thumbnailUpdatedAt}`.
- * Mirror of the Cloud Function `regenerateDxfThumbnail()` for on-demand runs
- * from the Next.js server. Both converge on the same rasterizer output.
- */
-export async function rasterizeDxfThumbnail(args: {
-  fileId: string;
-  dxfStoragePath: string;
-  processedPath: string;
-  /** ADR-895 Α2 — η εγγραφή που αποφασίζει τον κάδο· η μικρογραφία ζει δίπλα στο πρωτότυπο. */
-  record: { storagePlacement?: unknown };
-}): Promise<RasterizeResult> {
-  // ADR-895 Α2 — ο κάδος αποφασίζεται από την εγγραφή, ποτέ σιωπηλά.
-  const bucket = fileRecordBucket(args.record);
+/** Ο κάδος ενός αντικειμένου από το είδος του: δίπλα στο πρωτότυπο ⇒ κάδος της εγγραφής (ADR-895 Α2)· αλλιώς ο κανονικός. */
+function bucketOf(ref: ThumbnailObjectRef, record: Record<string, unknown>): Bucket {
+  return ref.home === 'client-default' ? fileStorageBucket(FILE_STORAGE_PLACEMENT_LEGACY) : fileRecordBucket(record);
+}
+
+/** Οι θύρες I/O του Next για τον ΕΝΑΝ πυρήνα (`renderDxfThumbnailWith`) — ίδιος με των Cloud Functions. */
+function selfHealPorts(fileId: string, record: Record<string, unknown>): DxfThumbnailRenderPorts {
   const adminDb = getAdminFirestore();
   if (!adminDb) throw new Error('Admin Firestore unavailable');
-
-  const [processedBuffer] = await bucket.file(args.processedPath).download();
-  const raw = JSON.parse(decodeProcessedJsonBytes(processedBuffer)) as unknown;
-  const parsed = processedSceneFromJson(raw);
-  if (!parsed) throw new Error('processed JSON has no entities');
-
-  // ADR-922 §3.10 — η ΜΙΑ συνταγή, ίδια με το Cloud Function: πλαίσιο = μελάνι, ορατότητα = `isLayerRenderable`.
-  const { scene, framing } = thumbnailSceneOf(parsed);
-  const raster = rasterizeDxfScene(scene);
-  const pngBuffer = Buffer.from(raster.png);
-  const thumbnailPath = fileCompanionPath(args.dxfStoragePath, 'dxfRasterThumbnail');
-  const downloadToken = generateOpaqueToken();
-
-  await persistThumbnail({
-    bucket,
-    fileId: args.fileId,
-    thumbnailPath,
-    pngBuffer,
-    downloadToken,
-  });
-
-  const thumbnailUrl = buildFirebaseDownloadUrl(bucket.name, thumbnailPath, downloadToken);
-
-  await adminDb.collection(COLLECTIONS.FILES).doc(args.fileId).update({
-    thumbnailUrl,
-    thumbnailStoragePath: thumbnailPath,
-    thumbnailMethod: DXF_THUMBNAIL_METHOD,
-    thumbnailUpdatedAt: new Date(),
-  });
-  if (framing.excludedOutliers > 0) {
-    logger.info('DXF thumbnail framed without isolated ink', {
-      fileId: args.fileId,
-      excludedOutliers: framing.excludedOutliers,
-    });
-  }
-
+  const ref = adminDb.collection(COLLECTIONS.FILES).doc(fileId);
   return {
-    thumbnailUrl,
-    pngBytes: pngBuffer.byteLength,
-    rendered: raster.svgStats.renderedEntities,
-    skipped: raster.svgStats.skippedEntities,
+    download: async (source) => (await bucketOf(source, record).file(source.path).download())[0],
+    rasterize: (scene) => rasterizeDxfScene(scene),
+    currentRevision: async () => {
+      const snap = await ref.get();
+      return snap.exists ? sceneRevisionOf(snap.data() as Record<string, unknown>) : undefined;
+    },
+    upload: async (target, png) => {
+      const bucket = bucketOf(target, record);
+      const token = generateOpaqueToken();
+      await bucket.file(target.path).save(png, {
+        contentType: 'image/png',
+        resumable: false,
+        metadata: {
+          cacheControl: 'public, max-age=3600',
+          metadata: { firebaseStorageDownloadTokens: token, derivedFrom: fileId, source: 'dxf-thumbnail-selfheal' },
+        },
+      });
+      return firebaseDownloadUrl(bucket.name, target.path, token);
+    },
+    stamp: (stamp) =>
+      adminDb.runTransaction(async (tx) => {
+        const snap = await tx.get(ref);
+        if (!snap.exists || !mayStampThumbnail(snap.data() as Record<string, unknown>, stamp.thumbnailSourceRevision)) return false;
+        tx.update(ref, { ...thumbnailStampFields(stamp), thumbnailUpdatedAt: FieldValue.serverTimestamp() });
+        return true;
+      }),
   };
 }
 
-async function persistThumbnail(args: {
-  bucket: Bucket;
+/**
+ * Απόδοση της μικρογραφίας της σκηνής που δείχνει **σήμερα** η εγγραφή — ο ΙΔΙΟΣ πυρήνας με τα Cloud Functions
+ * (ADR-922 §3.12): σωστή σκηνή, σωστός κάδος, σφραγίδα έκδοσης με CAS.
+ */
+export async function rasterizeDxfThumbnail(args: {
   fileId: string;
-  thumbnailPath: string;
-  pngBuffer: Buffer;
-  downloadToken: string;
-}): Promise<void> {
-  await args.bucket.file(args.thumbnailPath).save(args.pngBuffer, {
-    contentType: 'image/png',
-    resumable: false,
-    metadata: {
-      cacheControl: 'public, max-age=3600',
-      metadata: {
-        firebaseStorageDownloadTokens: args.downloadToken,
-        derivedFrom: args.fileId,
-        source: 'dxf-thumbnail-selfheal',
-      },
-    },
-  });
-}
-
-function buildFirebaseDownloadUrl(bucketName: string, path: string, token: string): string {
-  return `https://firebasestorage.googleapis.com/v0/b/${bucketName}/o/${encodeURIComponent(path)}?alt=media&token=${token}`;
+  record: Record<string, unknown>;
+}): Promise<DxfThumbnailRenderOutcome> {
+  const outcome = await renderDxfThumbnailWith(args.fileId, args.record, selfHealPorts(args.fileId, args.record));
+  if (outcome.status === 'rendered' && outcome.excludedOutliers > 0) {
+    logger.info('DXF thumbnail framed without isolated ink', {
+      fileId: args.fileId,
+      excludedOutliers: outcome.excludedOutliers,
+    });
+  }
+  return outcome;
 }

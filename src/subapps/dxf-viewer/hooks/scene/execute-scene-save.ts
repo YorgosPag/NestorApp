@@ -26,6 +26,7 @@
 
 import { DxfFirestoreService, type DxfSaveContext } from '../../services/dxf-firestore.service';
 import { stripForeignFloorBim } from '../../systems/levels/scene-bim-load-policy';
+import { withoutDerivedTopoProducts } from '../../systems/topography/contour-entity-ids';
 import { isCrossFloorSceneLink } from '../../systems/levels/cross-floor-link';
 import {
   countDxfEntities,
@@ -204,7 +205,11 @@ export async function executeSceneSave(
     const { fileId, canonicalScenePath } = resolved;
 
     // ADR-459 Φ7 — ένα floor snapshot κρατά ΜΟΝΟ τα δικά του BIM entities.
-    const sceneToPersist = stripForeignFloorBim(ticket.scene, ticket.floorId);
+    // ADR-650 §M10g — και ΚΑΝΕΝΑ παράγωγο τοπογραφίας (ισοϋψείς/ετικέτες/footprint): ξαναχτίζονται
+    // από την αποτύπωση σε κάθε φόρτωση, άρα στο blob θα ήταν «ψημένο» αντίγραφο που φουσκώνει το
+    // `sceneStats` και στοιβάζεται σε κάθε όροφο. Η σκηνή μνήμης ΔΕΝ αγγίζεται — μόνο ό,τι γράφεται.
+    // Ο φρουρός παρακάτω μετρά αυτή την ίδια προβολή, όπως και το baseline (`countDrawingDxfEntities`).
+    const sceneToPersist = withoutDerivedTopoProducts(stripForeignFloorBim(ticket.scene, ticket.floorId));
 
     const baselineDxf = deps.getBaselineDxfCount(fileId);
     // ADR-714 §2.8 — το ρητό άδειασμα του χρήστη ΔΕΝ είναι απώλεια: εκεί τα DXF τα αφαίρεσε

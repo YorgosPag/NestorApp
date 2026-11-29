@@ -57,6 +57,7 @@ import {
 } from './tour-capture-upload';
 import { effectiveMediaPlacement, tourMediaBucket } from './tour-media-store';
 import { readTourUploadTicket, type TourUploadTicket } from './tour-upload-ticket';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 const logger = createModuleLogger('tour-capture-finalize');
 
@@ -199,6 +200,7 @@ async function finalizeFromQuarantine(db: Firestore, ctx: FinalizeContext): Prom
 async function persistOriginal(db: Firestore, ctx: FinalizeContext, sizeBytes: number, contentHash: string): Promise<string> {
   const { ticket, custody } = ctx;
   const { fileId, storagePath, recordBase } = buildPendingFileRecordData({
+    labels: SERVER_FILE_LABELS,
     ...custodyOnly(custody),
     entityType: tourSubjectFileEntityType(ticket.subject),
     entityId: ticket.subject.id,

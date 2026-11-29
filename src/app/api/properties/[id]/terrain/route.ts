@@ -53,6 +53,7 @@ import {
   type MaterialDoorEnv,
   type MaterialPublicationDoor,
 } from '../_shared/publish-property-material';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 const logger = createModuleLogger('PropertyTerrainRoute');
 
@@ -88,7 +89,7 @@ const TERRAIN_DOOR: MaterialPublicationDoor<TerrainUpload> = {
     // ADR-920 §14.12 φάση Α — ούτε κάρτα ιδιοκτήτη: καμία δήλωση συστήματος, καμία συγκατάθεση θέσης.
     inheritedOf: async () => NO_TERRAIN_INHERITANCE,
     recordOf: ({ companyId, propertyId, createdBy, sourceRevisions }) =>
-      buildPublishedTerrainFileRecord({ home: { companyId, propertyId }, createdBy, sourceRevisions }),
+      buildPublishedTerrainFileRecord({ labels: SERVER_FILE_LABELS, home: { companyId, propertyId }, createdBy, sourceRevisions }),
     recordPublished: (verdict, env) => recordTerrainPublished(verdict.fileId, verdict.supersedes, env),
   }),
   // 🔒 Η πρόθεση εγγραφής γράφεται **εδώ** (CHECK 3.100)· το **πότε** τρέχει το αποφασίζει ο κορμός — πρώτο.

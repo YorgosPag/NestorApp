@@ -22,9 +22,8 @@ import { OpenCreateLauncher } from './open-create/OpenCreateLauncher';
 import { LayersSection } from './LayersSection';
 import type { LevelPanelProps, EditingMode } from './level-panel-types';
 import { buildDuplicateDestinations } from './level-panel-helpers';
-import type { SceneModel } from '../../types/scene';
 import { useLevels } from '../../systems/levels';
-import { countSceneEntities } from '../../utils/scene-entity-count';
+import { useLevelDrawingSummaries } from '../../systems/levels/hooks/useLevelDrawingSummaries';
 import { orderLevelsForPanel } from '../../systems/levels/level-display-order';
 import { useActiveBuildingId } from '../../systems/levels/hooks/useActiveBuildingId';
 import { useFloorsByBuilding } from '@/components/properties/shared/useFloorsByBuilding';
@@ -72,6 +71,7 @@ export function LevelPanel({
     renameLevel,
     getLevelScene,
     linkLevelToFloor,
+    sceneLoading,
   } = useLevels();
 
   const { gripSettings, updateGripSettings } = useGripContext();
@@ -101,16 +101,16 @@ export function LevelPanel({
   const unitPropertyId = currentLevel?.floorplanType === 'unit' ? currentLevel.propertyId : undefined;
   const selectedOverlayId = universalSelection.getPrimaryId();
   const selectedOverlay = selectedOverlayId ? (overlayStore.overlays[selectedOverlayId] ?? null) : null;
-  const levelScenes = useMemo(() => {
-    const scenes: Record<string, SceneModel> = {};
-    if (levels && getLevelScene) {
-      levels.forEach(level => {
-        const scene = getLevelScene(level.id);
-        if (scene) scenes[level.id] = scene;
-      });
-    }
-    return scenes;
-  }, [levels, getLevelScene]);
+  // ADR-462 §6 — ΜΙΑ πηγή για το «πόσο σχέδιο έχει»: ζωντανή σκηνή όταν υπάρχει,
+  // αλλιώς τα μεταδεδομένα του server (`files/{sceneFileId}.processedData.sceneStats`), skeleton όσο
+  // περιμένουμε. Αντικατέστησε το παγωμένο `levelScenes` memo, που έδινε «Κενό» σε κάθε αφόρτωτο επίπεδο.
+  const { summaries: drawingSummaries, thumbnails: drawingThumbnails } = useLevelDrawingSummaries({
+    levels,
+    currentLevelId,
+    activeScene: scene,
+    sceneLoading,
+    getLevelScene,
+  });
   // ADR-461 — order the cards physically (Επίπεδο 1 top, Θεμελίωση bottom, storeys by
   // number DESC, stair-penthouse/roof under «Επίπεδο 1») instead of creation order.
   // Kind/number live on the linked building FLOOR. Source the floors by the levels'
@@ -225,20 +225,6 @@ export function LevelPanel({
       {!isLevelsCollapsed && (isNonEmptyArray(levels) ? (
         <div className={PANEL_TOKENS.LEVEL_PANEL.CONTAINER.SECTION}>
           {orderedLevels.map((level) => {
-            const levelScene = levelScenes[level.id];
-            // ADR-309/399/462: for the ACTIVE level the live `scene` prop is the
-            // authoritative rendered scene — it tracks DXF + BIM additions in real
-            // time, whereas `levelScene` comes from a [levels]-keyed useMemo that is
-            // ref-stable and therefore FROZEN after mount (it never recomputes when
-            // a wall/column is drawn → setLevelScene only, no `levels` change). So
-            // for the active level the live prop MUST win over the cached snapshot,
-            // otherwise the count stays stuck at the DXF-only mount value (BUG A
-            // 2026-06-16). Inactive levels can't gain entities while not on canvas,
-            // so their frozen snapshot is correct.
-            const effectiveScene = level.id === currentLevelId ? (scene ?? levelScene ?? null) : levelScene;
-            // ADR-462: BIM entities live in the same `scene.entities` array as DXF,
-            // so this single count already covers both — via the SSoT counter.
-            const entityCount = countSceneEntities(effectiveScene);
             const isEditing = editingLevelId === level.id;
             const isOnlyLevel = levels.length === 1;
             const isSelected = currentLevelId === level.id;
@@ -270,7 +256,8 @@ export function LevelPanel({
               <div key={level.id}>
                 <LevelListCard
                   level={level}
-                  entityCount={entityCount}
+                  drawingSummary={drawingSummaries[level.id]}
+                  thumbnailUrl={drawingThumbnails[level.id]}
                   isSelected={isSelected}
                   isOnlyLevel={isOnlyLevel}
                   onSelect={() => {

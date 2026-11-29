@@ -11,6 +11,8 @@ import { useLayerStoreSnapshot } from '../../../stores/useLayerStore';
 import { toggleLayerFlag } from '../../../services/layer-flags-writer';
 // ADR-557 — live current-level scene via the `useCurrentLevelScene()` SSoT hook (Level interface has no `scene` field; storage lives in `LevelsSystem.sceneManagerRef`).
 import { useCurrentLevelScene } from '../../../systems/levels/useCurrentLevelScene';
+// ADR-358 Q8 — η επιλογή «τρέχον layer» γράφεται ΜΟΝΟ στην ανθρώπινη ενέργεια (μία πόρτα).
+import { persistCurrentLayerChoice, useCurrentLayerScope } from '../layer-picker/current-layer-choice';
 import type { SceneLayer, AecLayerCategory, AnySceneEntity } from '../../../types/entities';
 import type { Layer, Category, LayerManagerState, LayerManagerActions } from './types';
 
@@ -92,11 +94,13 @@ export function useLayerManagerState(): LayerManagerStateHook {
     toggleLayerFlag(layerId, 'visible', true);
   }, []);
 
+  const currentLayerScope = useCurrentLayerScope();
   const setCurrentLayer = useCallback(
     (layerId: string) => {
       setCurrentLayerId(layerId);
+      persistCurrentLayerChoice(currentLayerScope);
     },
-    [],
+    [currentLayerScope],
   );
 
   const updateSearchQuery = useCallback((query: string) => {

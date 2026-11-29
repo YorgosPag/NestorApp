@@ -12,7 +12,7 @@
 
 import type { SceneModel } from '../../types/scene';
 import type { SceneLayer } from '../../types/entities';
-import { TOPO_MAJOR_LAYER_NAME, TOPO_MINOR_LAYER_NAME, TOPO_LABEL_LAYER_NAME } from './contour-config';
+import { TOPO_MAJOR_LAYER_NAME, TOPO_MINOR_LAYER_NAME, TOPO_DERIVED_LAYERS } from './contour-config';
 
 /**
  * ADR-650 M10d — the three canonical layer names a plan-view contour (line OR label) lives on.
@@ -20,9 +20,9 @@ import { TOPO_MAJOR_LAYER_NAME, TOPO_MINOR_LAYER_NAME, TOPO_LABEL_LAYER_NAME } f
  * overlay skip (`isTopoContourEntity`, lines + labels) derive from — so «what is a contour» has
  * one home, not two drifting name lists.
  */
-const TOPO_CONTOUR_LAYER_NAMES: ReadonlySet<string> = new Set([
-  TOPO_MAJOR_LAYER_NAME, TOPO_MINOR_LAYER_NAME, TOPO_LABEL_LAYER_NAME,
-]);
+const TOPO_CONTOUR_LAYER_NAMES: ReadonlySet<string> = new Set(
+  TOPO_DERIVED_LAYERS.filter((spec) => spec.family === 'contour').map((spec) => spec.name),
+);
 
 /**
  * ADR-650 M10d — is this entity a plan-view topo contour (polyline OR elevation label)?
@@ -36,9 +36,50 @@ export function isTopoContourEntity(
   entity: { readonly layerId?: string },
   layersById: Record<string, SceneLayer> | undefined,
 ): boolean {
+  return isOnNamedLayer(entity, layersById, TOPO_CONTOUR_LAYER_NAMES);
+}
+
+/** Η ΜΙΑ ερώτηση «βρίσκεται η οντότητα σε layer με ένα από αυτά τα ονόματα;» — κοινή για τα δύο κατηγορήματα. */
+function isOnNamedLayer(
+  entity: { readonly layerId?: string },
+  layersById: Record<string, SceneLayer> | undefined,
+  names: ReadonlySet<string>,
+): boolean {
   if (!entity.layerId || !layersById) return false;
   const layer = layersById[entity.layerId];
-  return !!layer && TOPO_CONTOUR_LAYER_NAMES.has(layer.name);
+  return !!layer && names.has(layer.name);
+}
+
+/**
+ * ADR-650 §M10g — every layer whose entities are DERIVED topo products: the contour family above
+ * plus the surface footprint (ADR-662 Φ2β). Read FROM `TOPO_DERIVED_LAYERS` — the SAME table
+ * `rebuildTopoDerivedScene` creates its layers from — so «what the rebuild owns» and «what is not a
+ * drawing element» cannot drift. Nothing on these layers belongs to the drawing.
+ */
+const TOPO_DERIVED_LAYER_NAMES: ReadonlySet<string> = new Set(TOPO_DERIVED_LAYERS.map((spec) => spec.name));
+
+/**
+ * ADR-650 §M10g — THE «is this a drawing element?» criterion, negated: true for an entity that is a
+ * derived topo product (contour line, elevation label, surface footprint). Such entities are rebuilt
+ * from the survey (the SSoT) on every load, so they are neither persisted into the drawing blob nor
+ * counted as drawing elements. The user-owned baked products (grid, labels, north arrow —
+ * `TOPO_BAKED_GROUPS`) live on other layers and stay drawing elements.
+ */
+export function isDerivedTopoProduct(
+  entity: { readonly layerId?: string },
+  layersById: Record<string, SceneLayer> | undefined,
+): boolean {
+  return isOnNamedLayer(entity, layersById, TOPO_DERIVED_LAYER_NAMES);
+}
+
+/**
+ * The scene as it is PERSISTED: every derived topo product removed (they are rebuilt on load).
+ * Returns the SAME reference when there is nothing to remove — zero allocation on the common path.
+ */
+export function withoutDerivedTopoProducts(scene: SceneModel): SceneModel {
+  const { layersById } = scene;
+  if (!scene.entities.some((e) => isDerivedTopoProduct(e, layersById))) return scene;
+  return { ...scene, entities: scene.entities.filter((e) => !isDerivedTopoProduct(e, layersById)) };
 }
 
 /** Entity ids of the major+minor contour lwpolylines in a scene (labels excluded). */

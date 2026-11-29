@@ -9,9 +9,25 @@
 
 import type { FloorplanUploadConfig } from '@/hooks/useFloorplanUpload';
 import { ENTITY_TYPES } from '@/config/domain-constants';
-import type { EntityType, FileCategory, FileDomain } from '@/config/domain-constants';
+import type { EntityType, FileCategory, FileDomain, FloorplanPurpose } from '@/config/domain-constants';
 import { fileLinkTag } from '@/lib/files/file-link-tag';
 import { FLOORPLAN_PURPOSE_BY_TYPE, type FloorplanImportSelection } from '../hooks/floorplan-import-types';
+
+/** Ό,τι από την επιλογή ορίζει **ποιο αρχείο είναι** η κάτοψη — χωρίς εταιρεία/χρήστη. */
+export type FloorplanIdentitySelection = Omit<FloorplanImportSelection, 'companyId' | 'companyName'>;
+
+/**
+ * **Η ταυτότητα αρχείου μιας κάτοψης** — κάτοχος, ετικέτα, σκοπός, γονείς. Ο ΕΝΑΣ κανόνας για τον οδηγό
+ * εισαγωγής ΚΑΙ για την αποθήκευση ορόφου του DXF Viewer (`FloorFloorplanService`)· ήταν δύο, και ο δεύτερος
+ * έγραφε ελληνικά στον κώδικα («Όροφος N») χωρίς γονείς (ADR-202).
+ */
+export interface FloorplanFileIdentity {
+  readonly entityType: EntityType;
+  readonly entityId: string;
+  readonly entityLabel: string | undefined;
+  readonly purpose: FloorplanPurpose;
+  readonly linkedTo?: string[];
+}
 
 /** Ό,τι χρειάζεται από τον συνδεδεμένο χρήστη. */
 export interface FloorplanUploadActor {
@@ -25,7 +41,7 @@ interface UploadTarget {
   readonly entityLabel: string | undefined;
 }
 
-function resolveUploadTarget(selection: FloorplanImportSelection): UploadTarget | null {
+function resolveUploadTarget(selection: FloorplanIdentitySelection): UploadTarget | null {
   switch (selection.floorplanType) {
     case 'project':
       return selection.projectId
@@ -61,7 +77,7 @@ function resolveUploadTarget(selection: FloorplanImportSelection): UploadTarget 
  * πολυεπίπεδης μονάδας το `levelFloorId`, αλλιώς ο όροφος του βήματος 4. Το βήμα 4 μόνο του
  * είναι ο ΚΥΡΙΟΣ όροφος του ακινήτου — το ίδιο κριτήριο με το `wizardMetaToBinding`.
  */
-function resolveLinkedTo(selection: FloorplanImportSelection): string[] {
+function resolveLinkedTo(selection: FloorplanIdentitySelection): string[] {
   const linkedTo: string[] = [];
   if (selection.floorplanType === 'property') {
     const depictedFloorId = selection.levelFloorId ?? selection.floorId;
@@ -73,25 +89,35 @@ function resolveLinkedTo(selection: FloorplanImportSelection): string[] {
   return linkedTo;
 }
 
+/** `null` όσο η επιλογή δεν ορίζει τύπο ή στόχο. */
+export function resolveFloorplanFileIdentity(selection: FloorplanIdentitySelection): FloorplanFileIdentity | null {
+  if (!selection.floorplanType) return null;
+  const target = resolveUploadTarget(selection);
+  if (!target) return null;
+  const linkedTo = resolveLinkedTo(selection);
+  return {
+    ...target,
+    purpose: FLOORPLAN_PURPOSE_BY_TYPE[selection.floorplanType],
+    ...(linkedTo.length > 0 ? { linkedTo } : {}),
+  };
+}
+
 /** `null` όσο η επιλογή δεν ορίζει στόχο ή ο χρήστης δεν είναι γνωστός. */
 export function buildFloorplanUploadConfig(
   selection: FloorplanImportSelection,
   actor: FloorplanUploadActor | null | undefined,
 ): FloorplanUploadConfig | null {
-  if (!selection.companyId || !selection.floorplanType || !actor?.uid) return null;
-  const target = resolveUploadTarget(selection);
-  if (!target) return null;
-  const linkedTo = resolveLinkedTo(selection);
+  if (!selection.companyId || !actor?.uid) return null;
+  const identity = resolveFloorplanFileIdentity(selection);
+  if (!identity) return null;
 
   return {
     companyId: actor.companyId ?? selection.companyId,
     projectId: selection.projectId ?? undefined,
-    ...target,
+    ...identity,
     domain: 'construction' as FileDomain,
     category: 'floorplans' as FileCategory,
     userId: actor.uid,
-    purpose: FLOORPLAN_PURPOSE_BY_TYPE[selection.floorplanType],
     ...(selection.levelFloorId ? { levelFloorId: selection.levelFloorId } : {}),
-    ...(linkedTo.length > 0 ? { linkedTo } : {}),
   };
 }

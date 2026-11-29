@@ -312,6 +312,59 @@ download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLL
 στιγμή της φόρτωσης. Όταν τελειώσει η επεξεργασία, η σκηνή μένει αυτή του browser μέχρι νέα φόρτωση. Είναι σωστή, απλώς
 όχι το παράγωγο του server.
 
+### 3.12 Η μικρογραφία ακολουθεί το σχέδιο — σφραγίδα έκδοσης, ουρά, ένας πυρήνας (2026-11-29)
+
+**Εύρημα (μετρημένο στον κώδικα).** Μετά από επεξεργασία η μικρογραφία δεν άλλαζε **ποτέ**. Υπήρχαν τρία ελαττώματα, όχι ένα:
+1. **Λάθος πηγή.** Το Cloud Function διάβαζε **πάντα** το `.processed.json`, δηλαδή το σχέδιο της εισαγωγής. Το auto-save
+   γράφει το `.scene.json` και ξαναδείχνει εκεί το `processedDataPath`. Το self-heal διάβαζε το σωστό αρχείο, αλλά από τον
+   κάδο της εγγραφής, ενώ το `.scene.json` ζει στον κάδο του **είδους** του (`cadScene.home = 'client-default'`).
+   Ήταν δύο αδελφά αντίγραφα με δύο διαφορετικά λάθη.
+2. **Κανένα έναυσμα.** Το trigger ακούει μόνο `.dxf.processed.json`.
+3. **Η κρίση «τρέχουσα» δεν έβλεπε περιεχόμενο.** Έκρινε μόνο τη συνταγή. Η μικρογραφία του browser θεωρούνταν τρέχουσα
+   για πάντα.
+Ζωντανά υπάρχουν επίσης εγγραφές γεννημένες από τον viewer **χωρίς** `storagePath` (π.χ. «2ος Όροφος», `revision` 23), που
+δεν είχαν ποτέ μικρογραφία.
+
+**Πρακτική.** Google Drive: η μικρογραφία ακυρώνεται σε κάθε αλλαγή περιεχομένου και ξαναβγαίνει ασύγχρονα
+(`thumbnailVersion` για ακύρωση cache). Autodesk APS: κάθε παράγωγο ανήκει σε **έκδοση**. Figma: ασύγχρονα, «ως 60s» κατά
+την υποστήριξή της, αλλά χωρίς σταθερό ρυθμό στην πράξη (αναφορές χρηστών). **Πέρα από αυτούς:** σφραγίδα **ακριβούς
+έκδοσης** αντί για «κάποια στιγμή», μία απόδοση ανά ριπή αποθηκεύσεων, **εγγυημένη σύγκλιση** στην τελευταία έκδοση και
+**καμία οπισθοδρόμηση**.
+
+**Απόφαση.**
+- **Μετρητής = `files.revision`.** Υπάρχει ήδη, γράφεται μόνο από το `POST /api/cad-files` και χρησιμοποιείται με ακριβή
+  ισότητα για τα μοντέλα (`model-source-revisions.ts`). Κανένας δεύτερος μετρητής. Νέο μετρημένο πεδίο
+  `thumbnailSourceRevision`: μόνο Admin SDK, μπαίνει στο `measuredKeys()`.
+- **`isThumbnailCurrent` = συνταγή ΚΑΙ περιεχόμενο.** Αν δεν έγινε καμία αποθήκευση σκηνής (`revision` απόν), ισχύει η εικόνα
+  της εισαγωγής. Αλλιώς η μικρογραφία είναι τρέχουσα **μόνο** αν `thumbnailSourceRevision >= revision`. Η μικρογραφία του
+  browser ισχύει πλέον μόνο όσο το σχέδιο μένει ανέγγιχτο. Έτσι ο server γίνεται ο **ένας** ιδιοκτήτης μετά την πρώτη
+  επεξεργασία.
+- **`thumbnailRenderPlanOf`** (συνταγή, προβαλλόμενη) δίνει τη **μία** απάντηση στο «ποια σκηνή, ποιος κάδος, πού η εικόνα,
+  ποια έκδοση». Χωρίς πρωτότυπο, η εικόνα ονομάζεται `{fileId}.dxf.thumbnail.png` δίπλα στη σκηνή, σχήμα που ο φρουρός του
+  purge ήδη αναγνωρίζει.
+- **Ένας πυρήνας απόδοσης** `renderDxfThumbnailWith` (`dxf-thumbnail-render-core.ts`, προβαλλόμενος). Περιέχει τη σειρά και
+  τις κρίσεις· Functions και Next δίνουν μόνο θύρες I/O. Η σειρά: απόδοση → **επανέλεγχος `revision` ακριβώς πριν το
+  ανέβασμα** → ανέβασμα → σφραγίδα σε **transaction CAS** (`mayStampThumbnail`: ποτέ πάνω σε σφραγίδα νεότερης έκδοσης).
+- **Έναυσμα και ουρά** (`functions/src/storage/dxf-thumbnail-refresh.ts`). Το `onDxfSceneRevision` (Firestore, `files/{id}`)
+  ενεργεί μόνο όταν **αλλάζει** το `revision` ενός DXF και η μικρογραφία δεν είναι τρέχουσα. Τότε βάζει στην ουρά
+  Cloud Tasks την εργασία `dxfThumbnailRefresh` με καθυστέρηση `DXF_THUMBNAIL_SETTLE_SECONDS` (20s) και ντετερμινιστικό `id`.
+  Αν όταν τρέξει η εργασία υπάρχει νεότερο `revision`, **παραλείπεται**. Έτσι γίνεται μία απόδοση ανά ριπή αποθηκεύσεων
+  (το auto-save γράφει ~2s μετά από κάθε παύση). Οι επαναλήψεις (5, backoff 30–600s) εξασφαλίζουν τη σύγκλιση.
+  Δεν μπαίνει νέο πακέτο npm.
+- **Γιατί δεν γυρίζει ποτέ πίσω το PNG.** Η απόδοση ελέγχει το `revision` πριν ανεβάσει την εικόνα. Η εργασία μιας νεότερης
+  αποθήκευσης τρέχει το νωρίτερο 20s μετά από αυτήν, άρα πολύ μετά το ανέβασμα. Η σφραγίδα είναι CAS.
+- **`revision` σε transaction** (`cad-files.handlers.ts` · `commitCadFileRevision`). Η ανάγνωση και η γραφή γίνονταν
+  χωριστά, οπότε δύο ταυτόχρονες αποθηκεύσεις έπαιρναν τον ίδιο αριθμό για διαφορετικό περιεχόμενο. Η σφραγίδα ισότητας θα
+  έλεγε ψέματα. Το ίχνος της απόρριψης ενοικιαστή γράφεται έξω από το transaction, μία φορά ανά αίτημα.
+- **Οθόνη.** Καμία αλλαγή. Η κάρτα επιπέδου διαβάζει την εγγραφή με ζωντανή συνδρομή (`useFileMetadataById`), οπότε δείχνει
+  την παλιά εικόνα μέχρι να σφραγιστεί η νέα και μετά αλλάζει μόνη της. Το self-heal της βιτρίνας μένει δίχτυ ασφαλείας
+  στην ανάγνωση.
+
+⚠️ **Όρια (μόνο αναφορά).** (α) Το `.scene.json` εγγραφής ΕΕ ζει στον κανονικό κάδο (`cadScene.home`). Είναι προϋπάρχον
+ζήτημα τοποθεσίας (ADR-895). Η ουρά τρέχει στην κανονική περιοχή και δεν μεταφέρει bytes ΕΕ πέρα από όσα ήδη ζουν εκεί.
+(β) Η μικρογραφία του server δεν έχει ακόμη κείμενα (§5.1). Όταν μια μικρογραφία browser αντικατασταθεί μετά την πρώτη
+επεξεργασία, χάνονται τα κείμενά της μέχρι να λυθεί το §5.1.
+
 ## 4. Τι ΔΕΝ άλλαξε
 
 - Ο εταιρικός αγωγός (`/api/floorplans/process`) — ανέγγιχτος, **εκτός** από τον φρουρό bytes του §3.10 (ό,τι δεν είναι DXF ⇒ σφάλμα, όχι κενή σκηνή). ⚠️ Το `onDxfProcessedFinalize` και η μικρογραφία 1200×800 **άλλαξαν** στο §3.10.
@@ -341,6 +394,11 @@ download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLL
 - **§3.10 (σειρά):** (1) `firestore.rules` (`thumbnailMethod` στα `measuredKeys()`) **πριν** τον κώδικα · (2) **Cloud Functions**:
   `onDxfProcessedFinalize` + τα gen2 περιφερειακά bindings της μικρογραφίας (`regional-storage-triggers.ts`) · (3) Next ·
   (4) `POST /api/admin/migrate-dxf-thumbnails` για τις υπάρχουσες.
+- **§3.12 (σειρά, όλα από τον Giorgio):** (1) ενεργοποίηση **Cloud Tasks API** στο έργο · (2) `firestore.rules`
+  (`thumbnailSourceRevision` στα `measuredKeys()`) · (3) Cloud Functions `onDxfSceneRevision` + `dxfThumbnailRefresh` +
+  `onDxfProcessedFinalize` + `onDxfProcessedFinalizeFilesEu` · (4) Next (self-heal, migrate, `cad-files` transaction) ·
+  (5) `POST /api/admin/migrate-dxf-thumbnails`: όποια μικρογραφία έχει πλέον μπαγιάτικη έκδοση ξαναποδίδεται μία φορά,
+  μαζί με εκείνες χωρίς πρωτότυπο.
 
 ## 7. Αρχεία
 
@@ -380,6 +438,10 @@ download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLL
 | `src/features/read-only-viewer/components/read-only-media-types.ts` | `sourceUrl` ⇒ `downloadUrl` του προσαρμογέα (§3.11) |
 | `src/app/api/floorplans/process/route.ts` · `src/services/floorplans/floorplan-processability.ts` · `src/components/shared/files/hooks/useFloorplanAutoProcess.ts` | 422 `NOT_DXF_PAYLOAD` + καμία επανάληψη (§3.10) |
 | `src/app/api/floorplans/process/__tests__/not-dxf-payload-guard.test.ts` | άγκυρες του φρουρού bytes (§3.10) |
+| `src/services/dxf-raster/dxf-thumbnail-recipe.ts` | + `thumbnailRenderPlanOf` · `mayStampThumbnail` · έκδοση περιεχομένου στο `isThumbnailCurrent` (§3.12) |
+| `src/services/dxf-raster/dxf-thumbnail-render-core.ts` | ο ΕΝΑΣ πυρήνας απόδοσης, θύρες I/O (§3.12, προβεβλημένο) |
+| `functions/src/storage/dxf-thumbnail-render.ts` · `functions/src/storage/dxf-thumbnail-refresh.ts` · `functions/src/index.ts` | προσαρμογέας Functions · έναυσμα `revision` + ουρά Cloud Tasks (§3.12) |
+| `src/app/api/cad-files/cad-files.handlers.ts` · `src/app/api/cad-files/dual-write-to-files.ts` | `revision` σε transaction (§3.12) |
 
 ## 8. Επαλήθευση
 
@@ -444,3 +506,6 @@ download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLL
 | 2026-11-29 | **§3.11** (έγκριση Giorgio, plan mode): ο όροφος ανεβάζει το **πρωτότυπο** DXF (gzip) + `userDrawingUnits` · `resolveFloorplanUpload` = η ΜΙΑ απόφαση ext/contentType/payload (Property · Building · Floor) · Step 5 του orchestrator `requestFloorplanProcessing` (μοντέλο APS· ο ίδιος βοηθός στο `useFloorplanUpload`) · ο αναγνώστης bytes αποσυμπιέζει gzip (`isGzipHead`) ⇒ το πρωτότυπο φαίνεται αμέσως · ο φορτωτής ορόφου δίνει `sourceUrl` αντί να αναλύει μόνος του. Ενημερώθηκε το ADR-202. jest/tsc **δεν έτρεξαν** (αναμένεται έγκριση για tests). |
 | 2026-11-29 | **§3.11 επαλήθευση** (έγκριση Giorgio): νέες άγκυρες `src/services/floorplans/__tests__/floorplan-upload-spec.test.ts` (10 — `resolveFloorplanUpload` + Step 5, μαζί με «σκηνή με ετικέτα DXF ⇒ καμία αίτηση») · `src/components/shared/files/media/__tests__/floorplan-scene-bytes-gzip.test.ts` (5 — `isGzipHead` + gzip DXF/JSON/σκουπίδια). jest `jest.config.js`, 5 suites **36/36 PASS** (+ `not-dxf-payload-guard` · `useFloorplanUpload.level-floor` · `scene-load-plan`). Μεταλλάξεις **5/5 κόκκινες** (αποσυμπίεση off · σκηνή κερδίζει · DXF ασυμπίεστο · χωρίς Step 5 · Step 5 για κάθε payload — η τελευταία επέζησε αρχικά και έκλεισε με την άγκυρα «σκηνή με ετικέτα DXF»). tsc **δεν έτρεξε**· ζωντανή δοκιμή **δεν έγινε**. |
 | 2026-11-29 | **Ζωντανή δοκιμή §3.11 — εύρημα απώλειας δεδομένων εκτός εμβέλειας αυτού του ADR.** Η νέα διαδρομή πέρασε (ext `dxf` · `userDrawingUnits` · gzip · `processingStatus: done` ~7″). Το «Enhanced Import» όμως υπεργράφει το σχέδιο του **ανοιχτού** επιπέδου («1ος Όροφος», 57 → 7· ανάκτηση από soft delete). Ρίζα και διόρθωση: **ADR-714 §2.9** (μία πόρτα στόχευσης · εισαγωγή = νέο έγγραφο · CAS «πηγή σκηνής»). Από αυτό το ADR αλλάζει μόνο ότι το `FloorFloorplanService.saveFloorplan` επιστρέφει το `fileId` του FileRecord αντί για `true`. |
+| 2026-11-29 | **§3.10 μελάνι χαρτιού στη μικρογραφία (μέθοδος 4).** Μετρημένο: η μικρογραφία του 1ου Ορόφου (`file_5eb60a3d`, 1200×800) ήταν σχεδόν άδεια — `svg-from-dxf-scene` έβαζε το `#ffffff` του layer `RECOGNIZED_Geometry` αυτούσιο πάνω σε `#f8f9fa`. Λύση: ο **υπάρχων** κανόνας της πολιτικής εκτύπωσης (ADR-909: ACI 7 / σχεδόν λευκό ⇒ μαύρο μελάνι, AutoCAD plot · Revit print) εξήχθη στο φορητό `subapps/dxf-viewer/config/paper-ink-core.ts` (`survivesAsInk` · `inkOnPaper`)· το `print-color-policy` τον ξαναεξάγει και τον ρωτά (συμπεριφορά ταυτόσημη), ο σειριοποιητής τον καλεί. Το `parseHex` μετακόμισε στο `lib/color/hex-parse.ts` (μηδέν εξαρτήσεις· το `color-math` το ξαναεξάγει). Μανιφέστο προβολής +2 modules, γεννήτορας έτρεξε (37 αρχεία). `DXF_THUMBNAIL_METHOD` 3 → **4**. Ζωντανά: `migrate-dxf-thumbnails` (comp_9c7c1a50) 18 αποδόθηκαν / 12 χωρίς `storagePath` / 0 αποτυχίες· η εικόνα του 1ου Ορόφου δείχνει πλέον μαύρο σχέδιο. Κάρτα επιπέδου: βλ. ADR-462 (2026-11-29). ⚠️ **Ανοιχτό (μόνο αναφορά)**: η μικρογραφία ΔΕΝ ξαναγεννιέται σε αποθήκευση — ο trigger ακούει `.dxf.processed.json` ενώ το auto-save γράφει `{fileId}.scene.json`, και το `isThumbnailCurrent` κρίνει μόνο την έκδοση συνταγής, όχι το περιεχόμενο. Χρειάζεται σφραγίδα περιεχομένου (π.χ. revision της σκηνής) + trigger στο σωστό αντικείμενο. |
+| 2026-11-29 | **§3.12** (έγκριση Giorgio, plan mode): η μικρογραφία ακολουθεί το σχέδιο. Νέα σφραγίδα `thumbnailSourceRevision` (μόνο Admin SDK, `measuredKeys()`) · `isThumbnailCurrent` = συνταγή **και** έκδοση · `thumbnailRenderPlanOf` (σωστή σκηνή + σωστός κάδος + εγγραφές χωρίς πρωτότυπο) · ένας πυρήνας `renderDxfThumbnailWith` για Functions και self-heal (σβήστηκαν τα δύο αδελφά αντίγραφα) με επανέλεγχο έκδοσης πριν το ανέβασμα και σφραγίδα CAS · έναυσμα `onDxfSceneRevision` + ουρά Cloud Tasks `dxfThumbnailRefresh` (20s, ντετερμινιστικό id, παράλειψη όταν υπάρχει νεότερο) · `revision` του `POST /api/cad-files` σε transaction. Προβολή: +1 module (γεννήτορας έτρεξε). Tests γράφτηκαν/ενημερώθηκαν (`dxf-thumbnail-recipe` · νέο `dxf-thumbnail-render-core` · `functions/…/dxf-thumbnail-onfinalize` · νέο `functions/…/dxf-thumbnail-refresh` · κανόνες `files`), **δεν έτρεξαν**. tsc **δεν έτρεξε**. **Θέλει deploy** (§6). Uncommitted. |
+| 2026-11-29 | **§3.12 επαλήθευση + πύλες commit** (έγκριση Giorgio): jest 16 suites 185/185 · 3 suites εφαρμογής · Functions/προβολή 54/54 · κανόνες `files` (emulator) **122/122** · dxf-viewer levels/scene/topography 1342/1342. Διορθώσεις από το pre-commit hook: (1) CHECK 3.28 — `countDrawingEntitiesWhere` (ένας μετρητής στο `scene-entity-count`) · `isOnNamedLayer` (ένα κατηγόρημα layer στο `contour-entity-ids`). (2) CHECK 3.34 G — το `loadClientFileLabels` περνά από τη ΜΙΑ κλήση `t` του module (`getFileTranslation`). (3) CHECK 3.7 — κάδος μέσω `fileStorageBucket` · μετονομασία `toRecord`. (4) CHECK 3.78 — `category: 'SENSITIVE'` ρητά στο `repair-file-display-names`. (5) CHECK 3.62 — **καμία** αύξηση της δημόσιας επιφάνειας του dxf-viewer: ο κανόνας μελανιού μετακόμισε στο κοινό `src/lib/color/paper-ink.ts` (πρώην `subapps/dxf-viewer/config/paper-ink-core.ts`· προβολή ενημερώθηκε), και ο τύπος `LevelDrawingSummary` στο domain της κάρτας (`src/domain/cards/level/level-drawing-summary.types.ts`· η εξάρτηση πάει subapp → domain). |

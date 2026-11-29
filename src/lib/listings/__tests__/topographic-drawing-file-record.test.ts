@@ -18,8 +18,10 @@ import { propertyDossierFileTabOf } from '@/lib/property-dossier/property-dossie
 import type { PropertyDossier } from '@/types/property-dossier';
 
 import { TOPOGRAPHIC_DRAWING_IDENTITY, buildTopographicDrawingFileRecord } from '../topographic-drawing-file-record';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 const build = (kind: 'dxf' | 'pdf') => buildTopographicDrawingFileRecord({
+  labels: SERVER_FILE_LABELS,
   home: { userId: 'user_9', dossierId: 'pdos_1' },
   createdBy: 'user_9',
   kind,

@@ -49,6 +49,7 @@ import { nowISO } from '@/lib/date-local';
 import { fileCustodyKey } from '@/lib/files/file-custody';
 import type { CustodyScope } from '@/lib/workspace/custody-scope';
 import type { BuildPendingFileRecordInput } from '@/services/file-record/file-record-core';
+import type { FileLabels } from '@/services/upload/utils/file-display-name';
 import type { FileRecord } from '@/types/file-record';
 
 /** Γιατί **δεν** έγινε η προώθηση — πριν φτάσει στον γραφέα. Κλειστό σύνολο. */
@@ -110,10 +111,13 @@ export function successorBuilderInput(params: {
   readonly successorId: string;
   readonly custody: CustodyScope;
   readonly actorUid: string;
+  /** Ο ρητός μεταφραστής του `displayName` (ADR-887) — τον δίνει ο server γραφέας (`SERVER_FILE_LABELS`). */
+  readonly labels: FileLabels;
 }): BuildPendingFileRecordInput {
   const { source, head } = params;
   return {
     ...params.custody,
+    labels: params.labels,
     fileId: params.successorId,
     createdBy: params.actorUid,
     entityType: head.entityType,

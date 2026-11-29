@@ -16,6 +16,7 @@ import path from 'path';
 import { buildPendingFileRecordData } from '@/services/file-record/file-record-core';
 import type { BuildPendingFileRecordInput } from '@/services/file-record/file-record-core';
 import { FILE_HOLD_FIELDS } from '@/lib/files/file-hold';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 const { custodyFieldsOf } = require('../../../../scripts/check-cde-authority.js') as {
   custodyFieldsOf: (rulesText: string) => string[];
@@ -27,6 +28,7 @@ const CDE_CUSTODY_FIELDS = custodyFieldsOf(RULES);
 const HOLD_FIELDS: readonly string[] = FILE_HOLD_FIELDS;
 
 const COORDINATES = {
+  labels: SERVER_FILE_LABELS,
   createdBy: 'uid_owner',
   entityType: 'property',
   entityId: 'prop_1',

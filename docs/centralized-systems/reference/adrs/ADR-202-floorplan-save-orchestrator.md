@@ -80,6 +80,7 @@
 |------|--------|
 | 2026-03-12 | Initial implementation — centralized 4-step pattern |
 | 2026-11-29 | **ADR-922 §3.11**: `resolveFloorplanUpload` (η ΜΙΑ απόφαση ext/contentType/payload — αντικατέστησε τα αντίγραφα Property/Building, τη χρησιμοποιεί και ο όροφος) · **Step 5** `requestFloorplanProcessing` μετά το finalize για πρωτότυπο DXF/PDF (μοντέλο APS) — ο ίδιος βοηθός στο `useFloorplanUpload` · ο όροφος ανεβάζει πλέον το **πρωτότυπο** + `userDrawingUnits` ⇒ το `json` payload δεν έχει γραφέα · το σχόλιο του κώδικα έλεγε «ADR-201» (= company-id-resolver) ⇒ διορθώθηκε σε ADR-202. |
+| 2026-11-29 | **Μία ταυτότητα αρχείου κάτοψης**: `resolveFloorplanFileIdentity` (`features/floorplan-import/utils/floorplan-upload-config.ts`) — κάτοχος, ετικέτα, σκοπός, `linkedTo` — τη χρησιμοποιούν ο οδηγός (`buildFloorplanUploadConfig`) **και** το `FloorFloorplanService.saveIdentity`, που ήταν τρίτος ιδιοκτήτης με «Όροφος N» στον κώδικα (N.11), `descriptors: ['floor-N']` και **κανένα** `linkedTo` (37 αρχεία ορόφου χωρίς δεσμό κτιρίου). Η ετικέτα = `storedFloorLabel` (ADR-914 §8.18) — ο καλών (`useFloorplanImport`) τη δίνει από το `Floor` του DXF Viewer, που απέκτησε `longName` (το `/api/floors` το επέστρεφε ήδη). Το `FloorplanSaveInput` απέκτησε `linkedTo`. Η εξαίρεση του `FloorFloorplanService` στο `no-hand-floor-labels.test.ts` αφαιρέθηκε (ratchet ↓). Backfill: βλ. ADR-293 (2026-11-29). |
 
 ---
 

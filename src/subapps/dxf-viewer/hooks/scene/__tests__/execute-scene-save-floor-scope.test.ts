@@ -11,6 +11,9 @@
 import { createSceneSaveTicket } from '../scene-save-ticket';
 import { executeSceneSave } from '../execute-scene-save';
 import type { SceneModel } from '../../../types/scene';
+import {
+  TOPO_MAJOR_LAYER_NAME, TOPO_LABEL_LAYER_NAME, TOPO_SURFACE_LAYER_NAME,
+} from '../../../systems/topography/contour-config';
 
 jest.mock('../../../services/dxf-firestore.service', () => ({
   DxfFirestoreService: {
@@ -302,5 +305,78 @@ describe('executeSceneSave — εγγραφή γέννησης (ADR-913)', () =>
 
     expect(outcome).toEqual({ status: 'blocked', reason: 'cross-floor-target' });
     expect(DxfFirestoreService.autoSaveV2).not.toHaveBeenCalled();
+  });
+});
+
+/**
+ * ADR-650 §M10g — τα παράγωγα τοπογραφίας (ισοϋψείς · ετικέτες · footprint) ξαναχτίζονται από την
+ * αποτύπωση σε κάθε φόρτωση: ΠΟΤΕ στο blob. Και ο φρουρός σβησίματος μετρά την ΙΔΙΑ προβολή — μια
+ * σκηνή που έμεινε μόνο με ισοϋψείς ΜΗΔΕΝΙΖΕΙ το σχέδιο, δεν το «κρατά».
+ */
+describe('executeSceneSave — παράγωγα τοπογραφίας (ADR-650 §M10g)', () => {
+  const TOPO_LAYERS = {
+    lyr_1: { id: 'lyr_1', name: 'WALLS', color: '#000000', visible: true, locked: false },
+    lyr_major: { id: 'lyr_major', name: TOPO_MAJOR_LAYER_NAME, color: '#8B4513', visible: true, locked: false },
+    lyr_label: { id: 'lyr_label', name: TOPO_LABEL_LAYER_NAME, color: '#8B4513', visible: true, locked: false },
+    lyr_surface: { id: 'lyr_surface', name: TOPO_SURFACE_LAYER_NAME, color: '#556B2F', visible: true, locked: false },
+  };
+  const onLayer = (id: string, type: string, layerId: string): SceneEntity =>
+    ({ id, type, layerId, visible: true }) as unknown as SceneEntity;
+  const topoScene = (...entities: SceneEntity[]): SceneModel =>
+    ({ ...scene(...entities), layersById: TOPO_LAYERS }) as SceneModel;
+  const DERIVED = [
+    onLayer('c-major', 'lwpolyline', 'lyr_major'),
+    onLayer('c-label', 'text', 'lyr_label'),
+    onLayer('topo-surface-existing', 'topo-surface', 'lyr_surface'),
+  ];
+
+  beforeEach(() => {
+    DxfFirestoreService.getFileFloorScope.mockResolvedValue({
+      storagePath: PATH_A,
+      entityType: 'floor',
+      entityId: FLOOR_A,
+    });
+  });
+
+  it('γράφει ΜΟΝΟ το σχέδιο — τα παράγωγα αφαιρούνται, η σκηνή μνήμης μένει ανέπαφη', async () => {
+    const live = topoScene(onLayer('l1', 'line', 'lyr_1'), ...DERIVED, onLayer('l2', 'line', 'lyr_1'));
+
+    const outcome = await executeSceneSave(ticketFor({ scene: live }), deps);
+
+    expect(outcome).toMatchObject({ status: 'saved', fileId: FILE_A, dxfCount: 2 });
+    const persisted: SceneModel = DxfFirestoreService.autoSaveV2.mock.calls[0][2];
+    expect(persisted.entities.map((e) => e.id)).toEqual(['l1', 'l2']);
+    // Τα layers μένουν: η φόρτωση ξαναχτίζει τα παράγωγα πάνω τους, βρίσκοντάς τα με το όνομα.
+    expect(Object.keys(persisted.layersById)).toEqual(Object.keys(TOPO_LAYERS));
+    expect(live.entities).toHaveLength(5);
+  });
+
+  it('ΜΠΛΟΚΑΡΕΙ σκηνή που έμεινε ΜΟΝΟ με παράγωγα — οι ισοϋψείς δεν κρύβουν το σβήσιμο', async () => {
+    deps.getBaselineDxfCount.mockReturnValue(49);
+
+    const outcome = await executeSceneSave(ticketFor({ scene: topoScene(...DERIVED) }), deps);
+
+    expect(outcome).toEqual({ status: 'blocked', reason: 'dxf-wipe' });
+    expect(DxfFirestoreService.autoSaveV2).not.toHaveBeenCalled();
+  });
+
+  it('ρητό άδειασμα με τις ισοϋψείς στην οθόνη ⇒ γράφεται ΚΕΝΟ σχέδιο (όχι οι ισοϋψείς)', async () => {
+    deps.getBaselineDxfCount.mockReturnValue(49);
+
+    const outcome = await executeSceneSave(
+      ticketFor({ scene: topoScene(...DERIVED), explicitEmptying: true }),
+      deps,
+    );
+
+    expect(outcome).toMatchObject({ status: 'saved', dxfCount: 0 });
+    expect(DxfFirestoreService.autoSaveV2.mock.calls[0][2].entities).toEqual([]);
+  });
+
+  it('χωρίς παράγωγα στη σκηνή γράφεται η ΙΔΙΑ αναφορά — καμία περιττή αντιγραφή', async () => {
+    const live = topoScene(onLayer('l1', 'line', 'lyr_1'));
+
+    await executeSceneSave(ticketFor({ scene: live }), deps);
+
+    expect(DxfFirestoreService.autoSaveV2.mock.calls[0][2]).toBe(live);
   });
 });

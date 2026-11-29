@@ -583,6 +583,35 @@ technologismiki (Ν.4495/2017), xyz.gr/geodimetro.gr/greenbuilding.gr/cityengine
 
 ## Changelog
 
+- **2026-11-29 (v47)** — **§M10g: αναβάθμιση μορφής στο άνοιγμα (Revit «upgrade on open» / Figma file-format migration).** Blob αποθηκευμένο με **ψημένα** παράγωγα τοπογραφίας (παλιά μορφή) ξαναγράφεται **μία** φορά στη σημερινή από τον ΙΔΙΟ executor (`execute-scene-save`, με CAS πηγής ADR-714 §2.9 · wipe guard · cross-floor): νέα προέλευση `format-upgrade` στο `scene-write-origin` (προγραμματίζει auto-save) · `systems/levels/level-scene-format-upgrade.ts` (`blobNeedsFormatUpgrade` = `isDerivedTopoProduct` πάνω στο **φορτωμένο** blob · μία αίτηση ανά (αρχείο, revision) · καμία αν το blob είναι ήδη καθαρό · κανένα undo) · ο loader τη ζητά **μετά** την απελευθέρωση του φρουρού φόρτωσης και μόνο αν το επίπεδο δεν άλλαξε στο μεταξύ. **Ζωντανά, 1ος Όροφος `file_5eb60a3d`**: ΠΡΙΝ rev 12 · `entityCount` 57 · 26905 B · md5 `grxZjdyDLoqhGfmfSHVhdg==` → ΜΕΤΑ rev **13** · **49** · 20507 B · md5 `z37vkjARm6p+8dw6+3uRVw==` · ΜΙΑ εγγραφή (`POST /api/cad-files` version 13, `created:false`). ⛔ Κανένα script επανεγγραφής blob.
+- **2026-11-29 (v46)** — **§M10g: ΜΙΑ δήλωση των layers παραγώγων τοπογραφίας (`TOPO_DERIVED_LAYERS`).** Τα ονόματα
+  των 4 layers (MAJOR · MINOR · LABEL · SURFACE) ζούσαν σε **τρεις** χειρόγραφες λίστες: το `LAYER_SPECS` του
+  `regenerate-topo.ts` (όνομα + χρώμα), το `TOPO_CONTOUR_LAYER_NAMES` και το `TOPO_DERIVED_LAYER_NAMES` του
+  `contour-entity-ids.ts`. Αν προστεθεί layer στη μία, «τι ξαναχτίζει η φόρτωση» και «τι δεν είναι στοιχείο
+  σχεδίου» αποκλίνουν σιωπηλά. Νέα: πίνακας `TOPO_DERIVED_LAYERS` στο `contour-config.ts` (όνομα · χρώμα ·
+  πάχος · οικογένεια `contour`/`surface`, κατά το πρότυπο Revit «Object Styles» / AutoCAD layer standard)·
+  και οι τρεις λίστες **παράγονται** από αυτόν. Το `TOPO_SURFACE_COLOR` μετακόμισε στο `contour-config.ts`
+  (το `topo-surface-entity.ts` το ξαναεξάγει — κανένας εισαγωγέας δεν άλλαξε). **Συμπεριφορά αμετάβλητη:**
+  ίδια ονόματα, χρώματα, σειρά δημιουργίας· νέο layer του rebuild παίρνει ακόμη μόνο όνομα + χρώμα
+  (ο reconciler ανέγγιχτος). Tests: `contour-entity-ids.test.ts` (ο πίνακας: μοναδικά ονόματα, ακριβής
+  σύνθεση/σειρά, ισοδυναμία με τα κατηγορήματα · `isDerivedTopoProduct` · `withoutDerivedTopoProducts`) ·
+  `explicit-emptying.test.ts` (άδειασμα με τις ισοϋψείς να μένουν) · `execute-scene-save-floor-scope.test.ts`
+  (αφαίρεση πριν την εγγραφή + φρουρός σβησίματος· μετάλλαξη: 3 κόκκινα).
+  ⏳ Ανοιχτό: το `ensure-contour-layers.ts` κρατά ακόμη δική του λίστα 3 layers (με πάχη).
+
+- **2026-11-29 (v45)** — **§M10g: τα παράγωγα τοπογραφίας ΔΕΝ «ψήνονται» πλέον στο σχέδιο.** Το σχόλιο του
+  `regenerate-topo.ts` υποσχόταν *«never persisting baked contour geometry»*, αλλά η αποθήκευση αφαιρούσε μόνο ξένο BIM:
+  στην πρώτη επεξεργασία ορόφου οι ισοϋψείς/ετικέτες/footprint έμπαιναν στο blob και φούσκωναν το `sceneStats`
+  (μετρημένο: SP 7 αποθηκευμένα → 15 φορτωμένα). Τώρα: **ένα** κριτήριο `isDerivedTopoProduct` +
+  `withoutDerivedTopoProducts` στο `contour-entity-ids.ts` — `TOPO_DERIVED_LAYER_NAMES` **παράγεται** από τη λίστα
+  ισοϋψών + `TOPO-SURFACE` (το `TOPO_SURFACE_LAYER_NAME` μετακόμισε στο `contour-config.ts`, με re-export από το
+  `topo-surface-entity.ts` ώστε το κριτήριο να μη φέρνει τα stores της επιφάνειας). Η αποθήκευση
+  (`execute-scene-save.ts`) γράφει `withoutDerivedTopoProducts(stripForeignFloorBim(…))`. Ο reconciler και το
+  `rebuildTopoDerivedScene` **δεν άλλαξαν** — παραμένουν ο ΕΝΑΣ ιδιοκτήτης της αναγέννησης· η σκηνή μνήμης κρατά τις
+  ισοϋψείς, αφαιρούνται μόνο από ό,τι γράφεται. Τα ψημένα προϊόντα του χρήστη (`TOPO_BAKED_GROUPS`) ζουν σε άλλα layers
+  και αποθηκεύονται κανονικά. Οι φρουροί του ADR-714 μετρούν την ίδια προβολή (ADR-714 §2.10)· η κάρτα επιπέδου μετρά
+  «στοιχεία σχεδίου» χωρίς παράγωγα (ADR-462 §6). `isTopoContourEntity` (3D παράλειψη) αμετάβλητο.
+
 - **2026-11-23 (v44)** — **Το κατηγόρημα «κάνει για όριο;» του `topo-boundary-pick.ts` μετακόμισε στο `src/lib/geometry/closed-polyline-ring.ts`**
   ([ADR-920](./ADR-920-listing-plot-terrain.md) §14.11 Ζ1): `qualifiesAsClosedRing(closed, vertexCount)` — ένα κατηγόρημα για
   το όριο όγκων του viewer **και** το περίγραμμα οικοπέδου της αγγελίας. Η συμπεριφορά του viewer **δεν** άλλαξε (κλειστό + ≥ 3

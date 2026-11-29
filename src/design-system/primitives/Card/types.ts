@@ -75,6 +75,12 @@ export interface StatItem {
   valueColor?: string;
   /** Optional tooltip */
   tooltip?: string;
+  /**
+   * The value is not known yet (server metadata still loading): render a skeleton in its place,
+   * with `value` as the screen-reader text (e.g. «Loading…»). Never a placeholder like «0» or
+   * «empty» that a person would read as the answer (Google Drive / Figma list pattern).
+   */
+  pending?: boolean;
 }
 
 /**

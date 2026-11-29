@@ -29,6 +29,7 @@
 
 import { parseHex, luminance601 as luminance, channelToHex as toHex, type Rgb } from './color-math';
 import { adaptColorForSurface } from './contrast-adaptation';
+import { PAPER_BLACK_INK, survivesAsInk } from '@/lib/color/paper-ink';
 
 /** AutoCAD CTB / Revit plot-style families — the ONE enumeration; the type derives from it. */
 export const PRINT_PLOT_STYLES = ['colour', 'monochrome', 'grayscale', 'by-pen'] as const;
@@ -55,7 +56,7 @@ export interface PrintColorPolicy {
   minInkContrast?: number;
 }
 
-const PRINT_BLACK = '#000000';
+const PRINT_BLACK = PAPER_BLACK_INK;
 
 /**
  * **Το χαρτί** — η επιφάνεια κάθε print pass (ADR-454 / ADR-909 Β2.5). ΜΙΑ πηγή: ό,τι ρωτά «πάνω σε τι
@@ -64,40 +65,10 @@ const PRINT_BLACK = '#000000';
 // eslint-disable-next-line design-system/no-hardcoded-colors -- χαρτί παραδοτέου, όχι θέμα UI
 export const PRINT_PAPER_HEX = '#ffffff';
 
-/** Above this per-channel level (0..1) a colour is treated as "white" ink. */
-const NEAR_WHITE_THRESHOLD = 0.92;
-
-/** AutoCAD ACI 7 = white/black-on-white pen — always remapped to black ink. */
-const ACI_WHITE = 7;
-
-/**
- * True when every channel sits above the near-white threshold. (print-specific· `parseHex`/
- * `luminance601`/`channelToHex`/`Rgb` reused από το `color-math` SSoT — μηδέν duplicate.)
- */
-function isNearWhite(rgb: Rgb): boolean {
-  const t = NEAR_WHITE_THRESHOLD * 255;
-  return rgb.r >= t && rgb.g >= t && rgb.b >= t;
-}
-
-/**
- * ADR-739 Φ.Ε/Φ4 — **θα επιβιώσει αυτό το χρώμα ως μελάνι σε λευκό χαρτί;**
- *
- * `false` για ό,τι το {@link applyPlotColor} θα ισοπέδωνε σε μαύρο στον ρόλο `'ink'`: σχεδόν
- * λευκά, και το ACI 7 (η λευκή/μαύρη πένα). Ένας επιλογέας **χρώματος κειμένου** το χρειάζεται
- * *πριν* την εκτύπωση — για να μην προσφέρει καν δείγμα που θα κατέληγε αλλού απ' ό,τι δείχνει.
- *
- * 🔴 Εκτίθεται **αντί** να αντιγραφεί το κατώφλι: ένα δεύτερο `0.92` σε άλλο αρχείο θα ήταν δύο
- * πηγές για την ίδια απόφαση, που αποκλίνουν στην πρώτη ρύθμιση. Ο επιλογέας και ο εκτυπωτής
- * **οφείλουν** να απαντούν το ίδιο πράγμα, αλλιώς η παλέτα λέει ψέματα.
- *
- * @param colorHex χρώμα οθόνης· άκυρο/άγνωστο ⇒ `false` (δεν υπάρχει χρώμα να κρατηθεί).
- * @param colorAci δείκτης ACI όταν είναι γνωστός, αλλιώς `null`.
- */
-export function survivesAsInk(colorHex: string, colorAci: number | null = null): boolean {
-  if (colorAci === ACI_WHITE) return false;
-  const rgb = parseHex(colorHex);
-  return rgb !== null && !isNearWhite(rgb);
-}
+// ADR-909 · ADR-922 §3.10 — ο κανόνας «επιβιώνει ως μελάνι;» (ACI 7 / σχεδόν λευκό ⇒ μαύρο) ζει στο φορητό
+// `lib/color/paper-ink`, ώστε εκτυπωτής ΚΑΙ μικρογραφία DXF του server να απαντούν το ΙΔΙΟ. Εδώ μόνο ξαναεξάγεται:
+// ένα δεύτερο κατώφλι σε άλλο αρχείο θα ήταν δύο πηγές για την ίδια απόφαση (ADR-739 Φ.Ε/Φ4).
+export { survivesAsInk };
 
 /**
  * 🔴 ADR-739 Φ.Ε/Φ1 — **μελάνι ή φόντο;** Ο κανόνας «κοντά στο λευκό → μαύρο» δεν είναι
@@ -178,7 +149,7 @@ export function applyPlotColor(
   // Άγνωστο χρώμα (BIM neutral token) → μαύρο σε ΚΑΘΕ ρόλο: δεν υπάρχει χρώμα να κρατηθεί.
   if (rgb === null) return PRINT_BLACK;
   // ACI 7 (white pen) or near-white → black INK. A fill keeps its colour (see PlotColorRole).
-  const forcedWhite = role === 'ink' && (colorAci === ACI_WHITE || isNearWhite(rgb));
+  const forcedWhite = role === 'ink' && colorHex !== null && !survivesAsInk(colorHex, colorAci);
 
   if (forcedWhite) return PRINT_BLACK;
   // 'grayscale' → luminance grey · 'colour' and 'by-pen' (Slice 5 fallback): colour preserved.

@@ -28,7 +28,7 @@ import { logAuditEvent } from '@/lib/auth/audit';
 import { isRoleBypass } from '@/lib/auth/roles';
 import { getErrorMessage } from '@/lib/error-utils';
 import { safeParseBody } from '@/lib/validation/shared-schemas';
-import { UpsertCadFileSchema } from './cad-files.schemas';
+import { UpsertCadFileSchema, type UpsertCadFileInput } from './cad-files.schemas';
 import { writeToFilesCollection } from './dual-write-to-files';
 import type {
   CadFileDocument,
@@ -37,6 +37,53 @@ import type {
 } from './cad-files.types';
 
 const logger = createModuleLogger('CadFilesRoute');
+
+type CadFileRevisionOutcome =
+  | { readonly denied: true }
+  | { readonly denied: false; readonly created: boolean; readonly newVersion: number };
+
+/**
+ * 🔒 ADR-922 §3.12 — ανάγνωση `revision` + γραφή στο ΙΔΙΟ transaction. Το `revision` είναι σφραγίδα περιεχομένου
+ * (μικρογραφία · δημοσιευμένο μοντέλο, ακριβής ισότητα): χωρίς transaction δύο ταυτόχρονες αποθηκεύσεις έπαιρναν τον
+ * ΙΔΙΟ αριθμό για ΔΙΑΦΟΡΕΤΙΚΟ περιεχόμενο. Η απόρριψη ενοικιαστή αποφασίζεται μέσα, καταγράφεται από τον καλούντα (ένα
+ * ίχνος ανά αίτημα, όχι ανά επανάληψη transaction).
+ */
+async function commitCadFileRevision(body: UpsertCadFileInput, ctx: AuthContext): Promise<CadFileRevisionOutcome> {
+  const adminDb = getAdminFirestore();
+  const fileDocRef = adminDb.collection(COLLECTIONS.FILES).doc(body.fileId);
+  return adminDb.runTransaction(async (tx): Promise<CadFileRevisionOutcome> => {
+    const fileSnapshot = await tx.get(fileDocRef);
+    const existing = fileSnapshot.exists ? (fileSnapshot.data() as Record<string, unknown> | undefined) : undefined;
+    const existingCompanyId = existing?.companyId as string | null | undefined;
+
+    // Tenant isolation: bypass only for super_admin
+    if (existingCompanyId && existingCompanyId !== ctx.companyId && !isRoleBypass(ctx.globalRole)) {
+      return { denied: true };
+    }
+
+    const created = !fileSnapshot.exists;
+    const newVersion = created ? 1 : ((existing?.revision as number | undefined) ?? 0) + 1;
+
+    // 🏢 ADR-292 Phase 3: Write to `files` collection (primary — was dual-write)
+    await writeToFilesCollection({
+      fileId: body.fileId,
+      fileName: body.fileName,
+      downloadUrl: body.storageUrl,
+      sizeBytes: body.sizeBytes,
+      entityCount: body.entityCount,
+      layerCount: body.layerCount,
+      version: newVersion,
+      companyId: ctx.companyId,
+      createdBy: ctx.uid,
+      context: body.context,
+      // 🛡️ ADR-420 — write entity identity (entityType/entityId/projectId) ONLY on
+      // create so a later auto-save's stale context.floorId can't drift `entityId`.
+      isCreate: created,
+      transaction: tx,
+    });
+    return { denied: false, created, newVersion };
+  });
+}
 
 /**
  * POST /api/cad-files — Upsert DXF file metadata.
@@ -56,58 +103,18 @@ export async function handleUpsertCadFile(
     }
     const body = parsed.data;
 
-    const adminDb = getAdminFirestore();
+    const outcome = await commitCadFileRevision(body, ctx);
 
-    // Read existing FileRecord to compute version + tenant isolation
-    const fileDocRef = adminDb.collection(COLLECTIONS.FILES).doc(body.fileId);
-    const fileSnapshot = await fileDocRef.get();
-
-    let newVersion: number;
-    let created: boolean;
-
-    if (fileSnapshot.exists) {
-      const existing = fileSnapshot.data() as Record<string, unknown> | undefined;
-      const existingCompanyId = existing?.companyId as string | null | undefined;
-
-      // Tenant isolation: bypass only for super_admin
-      if (
-        existingCompanyId &&
-        existingCompanyId !== ctx.companyId &&
-        !isRoleBypass(ctx.globalRole)
-      ) {
-        await logAuditEvent(ctx, 'access_denied', body.fileId, 'api', {
-          metadata: {
-            path: '/api/cad-files (POST upsert)',
-            reason: 'Tenant isolation violation — files companyId mismatch',
-          },
-        });
-        throw new ApiError(403, 'Access denied — tenant isolation violation');
-      }
-
-      const existingRevision = (existing?.revision as number | undefined) ?? 0;
-      newVersion = existingRevision + 1;
-      created = false;
-    } else {
-      newVersion = 1;
-      created = true;
+    if (outcome.denied) {
+      await logAuditEvent(ctx, 'access_denied', body.fileId, 'api', {
+        metadata: {
+          path: '/api/cad-files (POST upsert)',
+          reason: 'Tenant isolation violation — files companyId mismatch',
+        },
+      });
+      throw new ApiError(403, 'Access denied — tenant isolation violation');
     }
-
-    // 🏢 ADR-292 Phase 3: Write to `files` collection (primary — was dual-write)
-    await writeToFilesCollection({
-      fileId: body.fileId,
-      fileName: body.fileName,
-      downloadUrl: body.storageUrl,
-      sizeBytes: body.sizeBytes,
-      entityCount: body.entityCount,
-      layerCount: body.layerCount,
-      version: newVersion,
-      companyId: ctx.companyId,
-      createdBy: ctx.uid,
-      context: body.context,
-      // 🛡️ ADR-420 — write entity identity (entityType/entityId/projectId) ONLY on
-      // create so a later auto-save's stale context.floorId can't drift `entityId`.
-      isCreate: created,
-    });
+    const { created, newVersion } = outcome;
 
     // Audit trail (best-effort)
     await logAuditEvent(ctx, 'data_created', body.fileId, 'api', {

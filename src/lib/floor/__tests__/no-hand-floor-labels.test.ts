@@ -35,8 +35,6 @@ const ALLOWED: Readonly<Record<string, string>> = {
     'Δεδομένα επίδειξης (mock attachments) — όχι μορφοποιητής· καμία παραγωγική διαδρομή.',
   'app/api/floorplan-backgrounds/floorplan-backgrounds.handlers.ts':
     'Ετικέτα αρχείου υποβάθρου (`Όροφος ${number}`) — αλλάζει μαζί με το κλειδί υποβάθρου ανά όψη, ADR-914 §8.2 / §8.21.',
-  'services/floorplans/FloorFloorplanService.ts':
-    'Αποθηκευμένη ετικέτα αρχείου κάτοψης (`Όροφος ${floorNumber}`) — pipeline αποθήκευσης, θέλει ρητή εντολή: ADR-914 §8.21.',
   'subapps/dxf-viewer/io/tek/tek-stair-extract.ts':
     'Προειδοποίηση εισαγωγής TEK: ο αριθμός είναι ο ΔΕΙΚΤΗΣ ορόφου μέσα στο αρχείο TEK, όχι στάθμη κτιρίου — ADR-914 §8.21.',
   'subapps/dxf-viewer/hooks/scene/useSceneState.ts':

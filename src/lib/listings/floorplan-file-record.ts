@@ -25,6 +25,7 @@ import { FLOORPLAN_CONTENT_TYPE } from './floorplan-publication-contract';
 import { floorplanPublicationIdentityKey } from './floorplan-publication-identity';
 import type { FloorplanRenderRecipe } from './floorplan-render-recipe';
 import type { ModelSourceRevision } from './model-source-revisions';
+import type { FileLabels } from '@/services/upload/utils/file-display-name';
 
 /** Η επέκταση της κανονικής διαδρομής — **χωρίς τελεία**. Η πόρτα δέχεται **μόνο** PNG. */
 const FLOORPLAN_FILE_EXT = 'png';
@@ -33,6 +34,8 @@ const FLOORPLAN_FILE_EXT = 'png';
 type FloorplanSourceRevisions = readonly [ModelSourceRevision];
 
 interface PublishedFloorplanFileRequest {
+  /** Ο ρητός μεταφραστής του `displayName` (ADR-887) — τον δίνει ο server καλών (`SERVER_FILE_LABELS`). */
+  readonly labels: FileLabels;
   readonly companyId: string;
   readonly propertyId: string;
   readonly createdBy: string;
@@ -64,6 +67,7 @@ export function buildPublishedFloorplanFileRecord(
   request: PublishedFloorplanFileRequest,
 ): BuildPendingFileRecordResult {
   return buildPendingFileRecordData({
+    labels: request.labels,
     companyId: request.companyId,
     entityType: ENTITY_TYPES.PROPERTY,
     entityId: request.propertyId,

@@ -5,145 +5,43 @@
  *
  * When the browser-side DXF processing pipeline (ADR-033) uploads the
  * processed scene JSON alongside the original `.dxf`, this trigger rasterizes
- * that scene into a PNG thumbnail and writes it back to Storage + the Firestore
- * `files` record (`thumbnailUrl`). The thumbnail becomes the SSoT preview
- * consumed by the property showcase surface (ADR-312 Phase 3) — PDF embed,
- * public showcase page, file lists — and any future reader that wants a raster
- * of a DXF without doing the parsing itself.
+ * the record's scene into a PNG thumbnail and writes it back to Storage + the
+ * Firestore `files` record (`thumbnailUrl`). The thumbnail becomes the SSoT
+ * preview consumed by the property showcase surface (ADR-312 Phase 3) — PDF
+ * embed, public showcase page, file lists, level cards.
  *
  * WHY we trigger on `.dxf.processed.json` (not the raw `.dxf`):
  *   - The browser is the SSoT DXF parser (ADR-033). When the processed JSON
  *     lands in Storage, the scene is *known* to be renderable.
  *   - A trigger on the raw `.dxf` would fire before processedData exists,
- *     forcing us to implement a second DXF parser inside Cloud Functions
- *     (drift risk + 300+ KB binary bloat for the same logic).
+ *     forcing us to implement a second DXF parser inside Cloud Functions.
+ *
+ * ⚠️ This is the **import** trigger only. Every later scene save is followed by the
+ * `dxfThumbnailRefresh` queue (ADR-922 §3.12, `dxf-thumbnail-refresh.ts`). Both run the
+ * ONE body, `renderDxfThumbnail` (`dxf-thumbnail-render.ts`).
  *
  * IDEMPOTENCY:
- *   - Exits early if the record carries a **current** thumbnail (`isThumbnailCurrent`: `thumbnailUrl` +
- *     `thumbnailMethod >= DXF_THUMBNAIL_METHOD`, ADR-922 §3.10) — an older recipe is re-rendered.
- *   - The thumbnail path is deterministic, so a retried upload overwrites.
- *   - The migration endpoint `POST /api/admin/migrate-dxf-thumbnails`
- *     calls `regenerateDxfThumbnail()` directly for legacy DXFs that
- *     uploaded their processed.json before this trigger existed.
+ *   - Exits early if the record's thumbnail is **current** (`isThumbnailCurrent`: recipe
+ *     AND content revision, ADR-922 §3.10 · §3.12).
+ *   - The thumbnail path is deterministic, so a retried upload overwrites; the stamp is CAS.
  *
  * @module functions/storage/dxf-thumbnail-onfinalize
- * @enterprise ADR-033 (Floorplan Processing), ADR-312 Phase 3 (Property Showcase)
+ * @enterprise ADR-033 (Floorplan Processing), ADR-312 Phase 3 (Property Showcase), ADR-922 §3.12
  */
 
 import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
 
 import { COLLECTIONS } from '../config/firestore-collections';
-import { generateOpaqueToken } from '../config/enterprise-id';
-import {
-  rasterizeDxfScene,
-  DXF_THUMBNAIL_WIDTH,
-  DXF_THUMBNAIL_HEIGHT,
-} from '../shared/dxf-raster-generator';
-import { decodeProcessedJsonBytes } from '../generated/lib/dxf/decode-processed-json';
-import { processedSceneFromJson } from '../generated/lib/dxf/processed-scene';
-import {
-  DXF_THUMBNAIL_METHOD,
-  isThumbnailCurrent,
-  thumbnailSceneOf,
-} from '../generated/services/dxf-raster/dxf-thumbnail-recipe';
-import { FILE_COMPANION_KINDS, fileCompanionPath } from '../generated/lib/files/file-companion-objects';
+import { isThumbnailCurrent } from '../generated/services/dxf-raster/dxf-thumbnail-recipe';
+import { FILE_COMPANION_KINDS } from '../generated/lib/files/file-companion-objects';
 import { fileStorageBucketNames } from './file-record-bucket';
 import { finalizedObjectOf, type FinalizedObject } from './finalized-object';
 import { FINALIZE_RUNTIME, gen1Memory } from './finalize-runtime';
+import { renderDxfThumbnail } from './dxf-thumbnail-render';
 
 /** Η επεξεργασμένη σκηνή ενός `.dxf` — η κατάληξη από το μητρώο συνοδευτικών, όχι ξαναγραμμένη εδώ (ADR-899 §9 θέμα 6). */
 const PROCESSED_SUFFIX = `.dxf${FILE_COMPANION_KINDS.dxfProcessedScene.suffix}`;
-
-interface RegenerateArgs {
-  /** Storage path of the original `.dxf` (not the processed JSON). */
-  dxfStoragePath: string;
-  /** Firestore document id of the `files` record (matches `{fileId}.dxf`). */
-  fileId: string;
-  /** Optional Firestore document snapshot — pass it if already loaded. */
-  fileDoc?: FirebaseFirestore.DocumentSnapshot;
-  /**
-   * Ο κάδος όπου ζει το πρωτότυπο `.dxf` (ADR-895 Α7) — ίδιος με το `object.bucket` του
-   * trigger που ξεκίνησε τη ροή. Απών ⇒ ο κανονικός κάδος (κλήσεις εκτός trigger, π.χ.
-   * self-heal). Ποτέ μαντεψιά: το processed JSON και η μικρογραφία ζουν πάντα ΔΙΠΛΑ στο
-   * πρωτότυπο, όχι σε άλλον κάδο.
-   */
-  bucketName?: string;
-}
-
-export async function regenerateDxfThumbnail(
-  args: RegenerateArgs
-): Promise<{ thumbnailUrl: string; pngBytes: number; rendered: number; skipped: number }> {
-  const db = admin.firestore();
-  const bucket = args.bucketName ? admin.storage().bucket(args.bucketName) : admin.storage().bucket();
-
-  // 🧩 Ονόματα από το μητρώο συνοδευτικών (προβολή ADR-874) — από εκεί τα βρίσκει και το purge (ADR-899 §2.2).
-  const processedPath = fileCompanionPath(args.dxfStoragePath, 'dxfProcessedScene');
-  const thumbnailPath = fileCompanionPath(args.dxfStoragePath, 'dxfRasterThumbnail');
-
-  const [processedBuffer] = await bucket.file(processedPath).download();
-  const processedText = decodeProcessedJsonBytes(processedBuffer);
-  let sceneJson: unknown;
-  try {
-    sceneJson = JSON.parse(processedText);
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    throw new Error(`Processed DXF JSON is not valid JSON at ${processedPath}: ${msg}`);
-  }
-  const parsed = processedSceneFromJson(sceneJson);
-  if (!parsed) {
-    throw new Error(`Processed DXF JSON at ${processedPath} has no entities`);
-  }
-  // ADR-922 §3.10 — η ΜΙΑ συνταγή: πλαίσιο = μελάνι, ορατότητα = `isLayerRenderable` (μέσα στον σειριοποιητή).
-  const { scene, framing } = thumbnailSceneOf(parsed);
-
-  const raster = rasterizeDxfScene(scene, {
-    width: DXF_THUMBNAIL_WIDTH,
-    height: DXF_THUMBNAIL_HEIGHT,
-  });
-
-  const downloadToken = generateOpaqueToken();
-  await bucket.file(thumbnailPath).save(raster.png, {
-    contentType: 'image/png',
-    resumable: false,
-    metadata: {
-      cacheControl: 'public, max-age=3600',
-      metadata: {
-        firebaseStorageDownloadTokens: downloadToken,
-        derivedFrom: args.fileId,
-        source: 'dxf-thumbnail-onfinalize',
-      },
-    },
-  });
-
-  const thumbnailUrl = buildFirebaseDownloadUrl(bucket.name, thumbnailPath, downloadToken);
-
-  const fileRef = db.collection(COLLECTIONS.FILES).doc(args.fileId);
-  await fileRef.update({
-    thumbnailUrl,
-    thumbnailStoragePath: thumbnailPath,
-    thumbnailMethod: DXF_THUMBNAIL_METHOD,
-    thumbnailUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
-  });
-
-  functions.logger.info('DXF thumbnail generated', {
-    fileId: args.fileId,
-    dxfStoragePath: args.dxfStoragePath,
-    thumbnailPath,
-    pngBytes: raster.png.byteLength,
-    rendered: raster.svgStats.renderedEntities,
-    skipped: raster.svgStats.skippedEntities,
-    excludedOutliers: framing.excludedOutliers,
-    method: DXF_THUMBNAIL_METHOD,
-  });
-
-  return {
-    thumbnailUrl,
-    pngBytes: raster.png.byteLength,
-    rendered: raster.svgStats.renderedEntities,
-    skipped: raster.svgStats.skippedEntities,
-  };
-}
 
 /**
  * **Το σώμα** — ίδιο για κάθε κάδο και κάθε γενιά (ADR-895 Α7 · Φ2). Το καλούν το gen1 binding του
@@ -157,28 +55,25 @@ export async function generateDxfThumbnailOnFinalize(object: FinalizedObject): P
   if (!filePath.startsWith('companies/')) return;
   if (!filePath.endsWith(PROCESSED_SUFFIX)) return;
 
-  const dxfStoragePath = filePath.slice(0, -'.processed.json'.length);
-
+  const dxfStoragePath = filePath.slice(0, -FILE_COMPANION_KINDS.dxfProcessedScene.suffix.length);
   const segments = dxfStoragePath.split('/');
-  const fileName = segments[segments.length - 1];
-  const fileId = fileName.split('.')[0];
+  const fileId = segments[segments.length - 1].split('.')[0];
   if (!fileId) return;
 
-  const db = admin.firestore();
-  const fileRef = db.collection(COLLECTIONS.FILES).doc(fileId);
-  const snap = await fileRef.get();
+  const snap = await admin.firestore().collection(COLLECTIONS.FILES).doc(fileId).get();
   if (!snap.exists) {
     functions.logger.warn('DXF thumbnail skipped — no file record', { fileId, filePath });
     return;
   }
-  const data = snap.data() as Record<string, unknown>;
-  if (isThumbnailCurrent(data)) {
-    functions.logger.info('DXF thumbnail skipped — current recipe already present', { fileId });
+  const record = snap.data() as Record<string, unknown>;
+  if (isThumbnailCurrent(record)) {
+    functions.logger.info('DXF thumbnail skipped — current thumbnail already present', { fileId });
     return;
   }
 
   try {
-    await regenerateDxfThumbnail({ dxfStoragePath, fileId, fileDoc: snap, bucketName: object.bucket });
+    const outcome = await renderDxfThumbnail({ fileId, record, originalBucketName: object.bucket });
+    if (outcome.status !== 'rendered') functions.logger.info('DXF thumbnail not stamped', { fileId, status: outcome.status });
   } catch (err) {
     functions.logger.error('DXF thumbnail generation failed', {
       fileId,
@@ -201,8 +96,3 @@ export const onDxfProcessedFinalize = functions
     const object = finalizedObjectOf(raw, fileStorageBucketNames());
     if (object) await generateDxfThumbnailOnFinalize(object);
   });
-
-function buildFirebaseDownloadUrl(bucketName: string, path: string, token: string): string {
-  const encodedPath = encodeURIComponent(path);
-  return `https://firebasestorage.googleapis.com/v0/b/${bucketName}/o/${encodedPath}?alt=media&token=${token}`;
-}

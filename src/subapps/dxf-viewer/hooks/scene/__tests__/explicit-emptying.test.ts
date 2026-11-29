@@ -8,6 +8,7 @@
 
 import { isExplicitDxfEmptying, nextExplicitEmptying } from '../explicit-emptying';
 import type { SceneModel } from '../../../types/scene';
+import { TOPO_MINOR_LAYER_NAME, TOPO_SURFACE_LAYER_NAME } from '../../../systems/topography/contour-config';
 
 type SceneEntity = SceneModel['entities'][number];
 const entity = (id: string, type: string): SceneEntity =>
@@ -67,5 +68,37 @@ describe('nextExplicitEmptying — η πρόθεση επιβιώνει μέχρ
   it('remote-echo χωρίς γεωμετρία ΔΕΝ γεννά πρόθεση, αλλά δεν σβήνει την υπάρχουσα', () => {
     expect(nextExplicitEmptying(false, withLines, empty, 'remote-echo')).toBe(false);
     expect(nextExplicitEmptying(true, empty, columnOnly, 'remote-echo')).toBe(true);
+  });
+});
+
+describe('ADR-650 §M10g — οι ισοϋψείς ΔΕΝ είναι σχέδιο', () => {
+  const TOPO_LAYERS = {
+    lyr_minor: { id: 'lyr_minor', name: TOPO_MINOR_LAYER_NAME, color: '#B5651D', visible: true, locked: false },
+    lyr_surface: { id: 'lyr_surface', name: TOPO_SURFACE_LAYER_NAME, color: '#556B2F', visible: true, locked: false },
+    lyr_1: { id: 'lyr_1', name: 'WALLS', color: '#000000', visible: true, locked: false },
+  };
+  const onLayer = (id: string, type: string, layerId: string): SceneEntity =>
+    ({ id, type, layerId, visible: true }) as unknown as SceneEntity;
+  const topoScene = (...entities: SceneEntity[]): SceneModel =>
+    ({ entities, layersById: TOPO_LAYERS, units: 'mm' }) as unknown as SceneModel;
+  const contour = onLayer('c-minor', 'lwpolyline', 'lyr_minor');
+  const surface = onLayer('topo-surface-existing', 'topo-surface', 'lyr_surface');
+
+  it('διαγραφή όλης της κάτοψης ενώ οι ισοϋψείς μένουν στην οθόνη ⇒ ρητό άδειασμα', () => {
+    const before = topoScene(onLayer('l1', 'line', 'lyr_1'), contour, surface);
+    const after = topoScene(contour, surface);
+    expect(isExplicitDxfEmptying(before, after, 'local-edit')).toBe(true);
+  });
+
+  it('σκηνή που είχε ΜΟΝΟ ισοϋψείς δεν είχε σχέδιο ⇒ ΟΧΙ άδειασμα (ο isDxfWipe μένει ενεργός)', () => {
+    expect(isExplicitDxfEmptying(topoScene(contour, surface), topoScene(surface), 'local-edit')).toBe(false);
+  });
+
+  it('η πρόθεση επιβιώνει όσο μένουν μόνο ισοϋψείς, και σβήνει όταν ξαναμπεί σχέδιο', () => {
+    const before = topoScene(onLayer('l1', 'line', 'lyr_1'), contour);
+    const latched = nextExplicitEmptying(false, before, topoScene(contour), 'local-edit');
+    expect(latched).toBe(true);
+    expect(nextExplicitEmptying(latched, topoScene(contour), topoScene(contour, surface), 'system-reconcile')).toBe(true);
+    expect(nextExplicitEmptying(latched, topoScene(contour), before, 'local-edit')).toBe(false);
   });
 });

@@ -57,6 +57,20 @@ describe('serializeDxfSceneToSvg', () => {
     expect(svg).toMatch(/<line[^>]*stroke="#64748b"/);
   });
 
+  it('ADR-922 §3.10 — white / near-white layer ink prints black on the light paper (lib/color/paper-ink)', () => {
+    const { svg } = serializeDxfSceneToSvg({
+      entities: [
+        { type: 'line', layer: 'W', start: { x: 0, y: 0 }, end: { x: 1, y: 1 } },
+        { type: 'line', layer: 'N', start: { x: 0, y: 0 }, end: { x: 1, y: 1 } },
+      ],
+      layers: { W: { color: '#ffffff', visible: true }, N: { color: '#f0f0f0', visible: true } },
+      bounds: { min: { x: 0, y: 0 }, max: { x: 1, y: 1 } },
+    });
+    expect(svg).not.toMatch(/stroke="#ffffff"/);
+    expect(svg).not.toMatch(/stroke="#f0f0f0"/);
+    expect(svg.match(/<line[^>]*stroke="#000000"/g)).toHaveLength(2);
+  });
+
   it('skips entities on invisible layers', () => {
     const { renderedEntities, skippedEntities } = serializeDxfSceneToSvg({
       entities: [

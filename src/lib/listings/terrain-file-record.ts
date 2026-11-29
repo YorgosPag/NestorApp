@@ -38,6 +38,7 @@ import {
 } from '@/services/file-record';
 import { TERRAIN_SOURCE_CONTENT_TYPE } from '@/lib/terrain/publication/terrain-publication-contract';
 import type { ModelSourceRevision } from './model-source-revisions';
+import type { FileLabels } from '@/services/upload/utils/file-display-name';
 
 /** Η επέκταση της κανονικής διαδρομής — **χωρίς τελεία**. */
 const TERRAIN_FILE_EXT = 'json';
@@ -66,6 +67,8 @@ function fileCoordinatesOf(home: TerrainSourceHome) {
 
 /** Ό,τι ξέρει η πόρτα τη στιγμή που γεννά το έγγραφο — και ούτε πεδίο παραπάνω. */
 export interface PublishedTerrainFileRequest {
+  /** Ο ρητός μεταφραστής του `displayName` (ADR-887) — τον δίνει ο server καλών (`SERVER_FILE_LABELS`). */
+  readonly labels: FileLabels;
   readonly home: TerrainSourceHome;
   readonly createdBy: string;
   /**
@@ -80,6 +83,7 @@ export function buildPublishedTerrainFileRecord(
   request: PublishedTerrainFileRequest,
 ): BuildPendingFileRecordResult {
   return buildPendingFileRecordData({
+    labels: request.labels,
     ...fileCoordinatesOf(request.home),
     domain: FILE_DOMAINS.CONSTRUCTION,
     category: FILE_CATEGORIES.DRAWINGS,

@@ -40,6 +40,7 @@
 import type { DxfSaveContext } from '../../services/dxf-firestore.service';
 import { isBimEntityType } from '../../types/entities';
 import type { SceneModel } from '../../types/scene';
+import { countDrawingEntitiesWhere } from '../../utils/scene-entity-count';
 
 /**
  * Immutable ταυτότητα ενός προγραμματισμένου scene save.
@@ -182,6 +183,23 @@ export function countDxfEntities(scene: SceneModel | null | undefined): number {
     if (!isBimEntityType(entity.type)) count += 1;
   }
   return count;
+}
+
+/**
+ * Πλήθος DXF οντοτήτων **σχεδίου**: DXF-native (μη-BIM) **χωρίς** τα παράγωγα τοπογραφίας
+ * (ισοϋψείς, ετικέτες υψομέτρων, footprint επιφάνειας — `isDerivedTopoProduct`, ADR-650 §M10g).
+ *
+ * Τα παράγωγα **δεν γράφονται** στο blob (η αποθήκευση τα αφαιρεί) και ξαναχτίζονται σε κάθε
+ * φόρτωση. Άρα κάθε μέτρηση που **συγκρίνεται** με ό,τι γράφεται — το baseline του `isDxfWipe`
+ * στη φόρτωση, το «έχει ήδη σχέδιο;» του loader, το ρητό άδειασμα, η ερώτηση αντικατάστασης —
+ * μετρά αυτή την ΙΔΙΑ προβολή. Αλλιώς ένα blob με ψημένες ισοϋψείς θα έδινε baseline > 0 και
+ * εγγραφή 0, δηλαδή ψευδές μπλοκάρισμα (ADR-714 §2.8).
+ *
+ * Το `countDxfEntities` μένει σκόπιμα ως έχει: ο `isDxfWipe` το καλεί πάνω στη σκηνή **προς
+ * εγγραφή**, που έχει ήδη περάσει από την αφαίρεση.
+ */
+export function countDrawingDxfEntities(scene: SceneModel | null | undefined): number {
+  return countDrawingEntitiesWhere(scene, (entity) => !isBimEntityType(entity.type));
 }
 
 /**

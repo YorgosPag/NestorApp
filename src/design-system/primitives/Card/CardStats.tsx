@@ -18,6 +18,7 @@ import { useIconSizes } from '@/hooks/useIconSizes';
 import { useSemanticColors } from '@/ui-adapters/react/useSemanticColors';
 import { useTypography } from '@/hooks/useTypography';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Skeleton } from '@/components/ui/skeleton';
 import type { CardStatsProps, StatItem, StatsLayout } from './types';
 import '@/lib/design-system';
 
@@ -152,17 +153,25 @@ function StatItemComponent({
           </span>
         )}
 
-        {/* Value - 🏢 ENTERPRISE: Using muted color for secondary hierarchy */}
-        <span
-          className={cn(
-            sizeClasses.value,
-            'truncate max-w-[120px]',
-            stat.valueColor || colors.text.muted
-          )}
-          title={String(stat.value)}
-        >
-          {stat.value}
-        </span>
+        {/* Value - 🏢 ENTERPRISE: Using muted color for secondary hierarchy.
+            `pending` ⇒ skeleton in the value's place; `value` is announced to screen readers only. */}
+        {stat.pending ? (
+          <div role="status" className={cn(sizeClasses.value, 'flex items-center')}>
+            <Skeleton className="h-3 w-16" aria-hidden="true" />
+            <span className="sr-only">{stat.value}</span>
+          </div>
+        ) : (
+          <span
+            className={cn(
+              sizeClasses.value,
+              'truncate max-w-[120px]',
+              stat.valueColor || colors.text.muted
+            )}
+            title={String(stat.value)}
+          >
+            {stat.value}
+          </span>
+        )}
       </div>
     </div>
   );

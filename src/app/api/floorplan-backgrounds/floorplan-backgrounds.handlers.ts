@@ -26,6 +26,7 @@ import { createModuleLogger } from '@/lib/telemetry';
 import { getErrorMessage } from '@/lib/error-utils';
 import { nowISO } from '@/lib/date-local';
 import type { ProviderId } from '@/subapps/dxf-viewer/floorplan-background/providers/types';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 const logger = createModuleLogger('FloorplanBackgroundsRoute');
 
@@ -132,6 +133,7 @@ export async function handlePost(
 
   const ext = providerId === 'pdf-page' ? 'pdf' : (file.type.split('/')[1] || 'bin');
   const { fileId, storagePath, recordBase } = buildPendingFileRecordData({
+    labels: SERVER_FILE_LABELS,
     companyId: ctx.companyId,
     projectId: typeof projectId === 'string' && projectId.length > 0 ? projectId : undefined,
     entityType: ENTITY_TYPES.FLOOR,

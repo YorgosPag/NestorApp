@@ -31,6 +31,11 @@ jest.mock('../../../../../../providers/NotificationProvider', () => ({
 
 // Permission is toggled per-test via `canUnlockLayer` (locked-layer branch).
 let canUnlockLayer = true;
+// current-layer-choice: χωρίς LevelsSystem ⇒ scope null ⇒ καμία εγγραφή (το test ελέγχει gate + toast).
+jest.mock('../../../../systems/levels/useLevels', () => ({
+  useLevelsOptional: () => null,
+}));
+
 jest.mock('../../../../hooks/useCanEditText', () => ({
   useCanEditText: () => ({
     canCreate: true,

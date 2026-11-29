@@ -47,6 +47,11 @@ interface FileThumbnailProps {
   className?: string;
   /** Border radius class override */
   borderRadius?: string;
+  /**
+   * Πώς γεμίζει η εικόνα το κουτί. `cover` (προεπιλογή) κόβει — σωστό για φωτογραφίες. `contain` δείχνει
+   * **ολόκληρο** το περιεχόμενο — σωστό για σχέδιο, όπου μια κομμένη άκρη είναι πληροφορία που λείπει.
+   */
+  fit?: 'cover' | 'contain';
 }
 
 // ============================================================================
@@ -59,6 +64,7 @@ export function FileThumbnail({
   size = 'sm',
   className,
   borderRadius = 'rounded-md',
+  fit = 'cover',
 }: FileThumbnailProps) {
   const sizeConfig = THUMBNAIL_SIZE_CONFIG[size];
   const ext = file.ext ?? undefined;
@@ -100,7 +106,8 @@ export function FileThumbnail({
           loading="lazy"
           decoding="async"
           onError={candidate ? handleImageError : undefined}
-          className="w-full h-full object-cover bg-transparency-grid"
+          // `contain`: το περιθώριο είναι χαρτί, όχι διαφάνεια — η σκακιέρα θα έλεγε «διαφανές» για ό,τι δεν είναι.
+          className={cn('w-full h-full', fit === 'contain' ? 'object-contain' : 'object-cover bg-transparency-grid')}
         />
       </figure>
     );

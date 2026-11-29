@@ -24,6 +24,7 @@ import { findEntryPoint } from '@/config/upload-entry-points';
 import type { UploadEntryPoint } from '@/config/upload-entry-points/types';
 import type { SurveyFileKind } from '@/lib/terrain/survey-import/survey-file-kind';
 import { buildPendingFileRecordData, type BuildPendingFileRecordResult } from '@/services/file-record';
+import type { FileLabels } from '@/services/upload/utils/file-display-name';
 
 /** Η ταυτότητα του σχεδίου του περιγράμματος — ΕΝΑ ανά φάκελο, αδελφό πρόθεμα του `terrain/measured`. */
 export const TOPOGRAPHIC_DRAWING_IDENTITY = 'terrain/plot-drawing';
@@ -35,6 +36,8 @@ export const TOPOGRAPHIC_DRAWING_ENTRY_POINT_ID = 'study-admin-topographic';
 export type TopographicDrawingKind = Extract<SurveyFileKind, 'dxf' | 'pdf'>;
 
 export interface TopographicDrawingFileRequest {
+  /** Ο ρητός μεταφραστής του `displayName` (ADR-887) — τον δίνει ο server καλών (`SERVER_FILE_LABELS`). */
+  readonly labels: FileLabels;
   readonly home: { readonly userId: string; readonly dossierId: string };
   readonly createdBy: string;
   readonly kind: TopographicDrawingKind;
@@ -56,6 +59,7 @@ export function topographicEntryPoint(): UploadEntryPoint {
 export function buildTopographicDrawingFileRecord(request: TopographicDrawingFileRequest): BuildPendingFileRecordResult {
   const { domain, category, purpose } = topographicEntryPoint();
   return buildPendingFileRecordData({
+    labels: request.labels,
     userId: request.home.userId,
     entityType: ENTITY_TYPES.PROPERTY_DOSSIER,
     entityId: request.home.dossierId,

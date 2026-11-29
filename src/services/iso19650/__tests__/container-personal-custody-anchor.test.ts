@@ -61,6 +61,7 @@ import { ACT_SPEC } from '../container-transition-policy';
 import type { ContainerAct } from '../container-transition-vocabulary';
 import { buildPendingFileRecordData } from '@/services/file-record/file-record-core';
 import type { FileRecord } from '@/types/file-record';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 const PREV = 'file_prev';
 const NEXT = 'file_next';
@@ -255,6 +256,7 @@ describe('Α34 — ο διάδοχος του προβιβασμού (καθαρ
 
   it('✅ Α34.6 — γεννιέται από το overload ΑΝΘΡΩΠΟΥ: κανένα companyId/cde*, ρίζα people/', () => {
     const input = successorBuilderInput({
+      labels: SERVER_FILE_LABELS,
       source: version('file_v1'),
       head: version('file_v2'),
       successorId: 'file_v3',

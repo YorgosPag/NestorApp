@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/services/dxf-raster/dxf-thumbnail-recipe.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:aed73571cd73d3f0f214fbe1e7f6ffa07b484e990c222cc1632adacd876b0e57
+// sha256:90752e529f4b24afdc6c666c948d253243eee54aa8455fc1e43c34dfdb9e954a
 
 /**
  * =============================================================================
@@ -24,48 +24,154 @@
  * {@link DXF_THUMBNAIL_METHOD}· νεότερη συνταγή ⇒ μπαγιάτικη μικρογραφία ⇒ ξαναποδίδεται. Τη σφραγίδα τη γράφει
  * **μόνο ο server** (`firestore.rules#measuredKeys`).
  *
+ * 🔑 **Έκδοση περιεχομένου** (§3.12 · Google Drive: η μικρογραφία ακυρώνεται σε κάθε αλλαγή περιεχομένου · Autodesk APS:
+ * κάθε παράγωγο ανήκει σε έκδοση): το παράγωγο σφραγίζεται και με το `revision` της σκηνής που απέδωσε
+ * (`thumbnailSourceRevision`)· τρέχουσα = **ακριβώς** αυτή η έκδοση ή νεότερη, ποτέ «πρόσφατη ημερομηνία».
+ *
  * ⚠️ Φορητό: προβάλλεται αυτούσιο στα Functions (ADR-874) ⇒ **μόνο** σχετικές εισαγωγές προβεβλημένων modules.
  *
  * @module services/dxf-raster/dxf-thumbnail-recipe
  */
 
+import { FILE_COMPANION_KINDS, fileCompanionPath, type FileCompanionHome } from '../../lib/files/file-companion-objects';
 import { publishFramingOf, type PublishFraming } from './publish-ink-bounds';
 import type { DxfSceneInput } from './svg-from-dxf-scene';
 
 /**
  * Η τρέχουσα μέθοδος της μικρογραφίας. Απούσα στην εγγραφή = 1 (πλαίσιο «όλων των οντοτήτων», FROZEN ορατά).
  * 2 = μελάνι + FROZEN κρυφά, αλλά ο αναγνώστης δεν έβλεπε το σημερινό `layersById` (άχρωμη, χωρίς απόκρυψη — μόνο σε
- * ζωντανή επαλήθευση dev, 2026-11-29)· **3** = + `layersById` στο σύνορο (`processedSceneFromJson`).
+ * ζωντανή επαλήθευση dev, 2026-11-29)· 3 = + `layersById` στο σύνορο (`processedSceneFromJson`)· **4** = μελάνι χαρτιού
+ * (`lib/color/paper-ink`: ACI 7 / λευκό ⇒ μαύρο — η μικρογραφία λευκών layers ήταν σχεδόν άδεια).
  * Ανέβασέ τη σε **κάθε** αλλαγή που αλλάζει τα pixels — αλλιώς οι παλιές μικρογραφίες δεν ξαναβγαίνουν ποτέ.
  */
-export const DXF_THUMBNAIL_METHOD = 3;
+export const DXF_THUMBNAIL_METHOD = 4;
 
-/** Τα πεδία της εγγραφής αρχείου που κρίνουν αν η μικρογραφία είναι τρέχουσα. */
+/**
+ * Πόσα δευτερόλεπτα ησυχίας μετά από αποθήκευση σκηνής πριν ξαναποδοθεί η μικρογραφία (ADR-922 §3.12). Το auto-save
+ * γράφει ~2s μετά από κάθε παύση ⇒ μια συνεδρία σχεδίασης γεννά δεκάδες `revision`· η εργασία κάθε revision
+ * **παραλείπεται** αν στο μεταξύ ήρθε νεότερο ⇒ μία απόδοση ανά ριπή, πάντα της τελευταίας.
+ * 🔒 Είναι και η εγγύηση κατά της οπισθοδρόμησης: μια απόδοση ελέγχει το revision **ακριβώς πριν** ανεβάσει το PNG· νεότερη
+ * εργασία τρέχει το νωρίτερο τόσα δευτερόλεπτα μετά τη νεότερη αποθήκευση — πολύ μετά το ανέβασμα (≪ 1s).
+ */
+export const DXF_THUMBNAIL_SETTLE_SECONDS = 20;
+
+/** Τα πεδία της εγγραφής αρχείου που κρίνουν αν η μικρογραφία είναι τρέχουσα και από πού αποδίδεται. */
 export interface ThumbnailStampLike {
   readonly thumbnailUrl?: unknown;
   readonly thumbnailStoragePath?: unknown;
   readonly thumbnailMethod?: unknown;
+  /** Το `revision` της σκηνής από την οποία βγήκε η μικρογραφία (ADR-922 §3.12) — μόνο ο server το γράφει. */
+  readonly thumbnailSourceRevision?: unknown;
+  /** Η έκδοση της σκηνής — `newVersion = existing + 1`, γράφεται ΜΟΝΟ από το `POST /api/cad-files`. */
+  readonly revision?: unknown;
+  readonly storagePath?: unknown;
+  readonly processedData?: unknown;
 }
 
 function isNonEmptyString(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
 }
 
+function positiveIntegerOrNull(value: unknown): number | null {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : null;
+}
+
+/** Η έκδοση της σκηνής της εγγραφής· `null` ⇒ καμία αποθήκευση σκηνής ποτέ (το περιεχόμενο είναι της εισαγωγής). */
+export function sceneRevisionOf(record: ThumbnailStampLike): number | null {
+  return positiveIntegerOrNull(record.revision);
+}
+
+/** Από ποια έκδοση σκηνής βγήκε η μικρογραφία· `null` ⇒ χωρίς σφραγίδα (της εισαγωγής: browser ή server πριν το §3.12). */
+export function thumbnailSourceRevisionOf(record: ThumbnailStampLike): number | null {
+  return positiveIntegerOrNull(record.thumbnailSourceRevision);
+}
+
 /**
  * Χρειάζεται ο server να (ξανα)αποδώσει τη μικρογραφία; `false` ⇒ άφησέ την.
  *
- * - Καμία μικρογραφία ⇒ **όχι** τρέχουσα (απόδωσέ τη).
- * - Μικρογραφία **του server** (έχει `thumbnailStoragePath` — το γράφουν ΜΟΝΟ το Cloud Function και το self-heal) ⇒
- *   τρέχουσα μόνο αν `thumbnailMethod >= DXF_THUMBNAIL_METHOD` (απούσα = 1).
- * - Μικρογραφία **του browser** (`floorplan-save-orchestrator`: 300×200, **με κείμενα**, χωρίς `thumbnailStoragePath`)
- *   ⇒ τρέχουσα. Ο server ξαναποδίδει **μόνο ό,τι έφτιαξε ο ίδιος**: η δική του δεν έχει ακόμη κείμενα (ADR-922 §5.1),
- *   και η αντικατάσταση θα άνοιγε κούρσα με το `finalizeFileRecord` του πελάτη.
+ * Δύο ερωτήσεις, και οι δύο πρέπει να απαντούν «ναι» (πρότυπο Autodesk APS: κάθε παράγωγο δένεται σε **έκδοση**):
+ * 1. **Συνταγή** — μικρογραφία του server (έχει `thumbnailStoragePath`) ⇒ `thumbnailMethod >= DXF_THUMBNAIL_METHOD`
+ *    (απούσα = 1). Η μικρογραφία του browser (`floorplan-save-orchestrator`, με κείμενα) δεν έχει συνταγή του server.
+ * 2. **Περιεχόμενο** (§3.12) — καμία αποθήκευση σκηνής (`revision` απόν) ⇒ η εικόνα της εισαγωγής ισχύει. Αλλιώς
+ *    τρέχουσα **μόνο** με σφραγίδα `thumbnailSourceRevision >= revision`. Χωρίς σφραγίδα ⇒ βγήκε από την εισαγωγή, ενώ
+ *    το σχέδιο αποθηκεύτηκε από τότε ⇒ μπαγιάτικη, όποιος κι αν την έφτιαξε. Ποτέ σύγκριση χρόνων.
  */
 export function isThumbnailCurrent(record: ThumbnailStampLike): boolean {
   if (!isNonEmptyString(record.thumbnailUrl)) return false;
-  if (!isNonEmptyString(record.thumbnailStoragePath)) return true;
-  const method = typeof record.thumbnailMethod === 'number' ? record.thumbnailMethod : 1;
-  return method >= DXF_THUMBNAIL_METHOD;
+  if (isNonEmptyString(record.thumbnailStoragePath)) {
+    const method = typeof record.thumbnailMethod === 'number' ? record.thumbnailMethod : 1;
+    if (method < DXF_THUMBNAIL_METHOD) return false;
+  }
+  const revision = sceneRevisionOf(record);
+  if (revision === null) return true;
+  const source = thumbnailSourceRevisionOf(record);
+  return source !== null && source >= revision;
+}
+
+/**
+ * 🔒 **Επιτρέπεται να σφραγίσει αυτή η απόδοση;** — ο φρουρός μέσα στο transaction πριν γραφτεί η σφραγίδα (CAS).
+ * Μια απόδοση της έκδοσης `rendered` **δεν** πατά ποτέ σφραγίδα νεότερης έκδοσης· ίδια έκδοση επιτρέπεται (ιδεμπότητα,
+ * νέα συνταγή). Απόδοση χωρίς έκδοση (εισαγωγή) δεν πατά ποτέ σφραγισμένη.
+ */
+export function mayStampThumbnail(record: ThumbnailStampLike, rendered: number | null): boolean {
+  const existing = thumbnailSourceRevisionOf(record);
+  if (existing === null) return true;
+  return rendered !== null && rendered >= existing;
+}
+
+/** Ένα αντικείμενο στον κάδο, με τον κάδο **του είδους του** (μητρώο συνοδευτικών, ADR-899 §2.2). */
+export interface ThumbnailObjectRef {
+  readonly path: string;
+  readonly home: FileCompanionHome;
+}
+
+/** Τι διαβάζει και πού γράφει μια απόδοση μικρογραφίας — η ΜΙΑ απάντηση για Cloud Function και self-heal. */
+export interface ThumbnailRenderPlan {
+  /** Η σκηνή που δείχνει **σήμερα** η εγγραφή: `.scene.json` του auto-save, αλλιώς το `.processed.json` της εισαγωγής. */
+  readonly source: ThumbnailObjectRef;
+  /** Η μικρογραφία: δίπλα στο πρωτότυπο· εγγραφή χωρίς πρωτότυπο (γέννηση από τον viewer) ⇒ δίπλα στη σκηνή. */
+  readonly target: ThumbnailObjectRef;
+  /** Η έκδοση της σκηνής που αποδίδεται — αυτή σφραγίζεται. */
+  readonly sourceRevision: number | null;
+}
+
+function processedDataPathOf(record: ThumbnailStampLike): string | null {
+  const processed = record.processedData;
+  if (typeof processed !== 'object' || processed === null) return null;
+  const path = (processed as { readonly processedDataPath?: unknown }).processedDataPath;
+  return isNonEmptyString(path) ? path : null;
+}
+
+const CAD_SCENE_SUFFIX = FILE_COMPANION_KINDS.cadScene.suffix;
+
+/**
+ * Εγγραφή → σχέδιο απόδοσης. `null` ⇒ δεν υπάρχει σκηνή να αποδοθεί (ούτε πρωτότυπο ούτε σκηνή).
+ *
+ * 🔴 Γιατί υπάρχει (ADR-922 §3.12): ο Cloud Function διάβαζε **πάντα** το `.processed.json` — το σχέδιο της
+ * **εισαγωγής** — ενώ το auto-save γράφει το `.scene.json` (και ξαναδείχνει εκεί το `processedDataPath`). Το self-heal
+ * διάβαζε το σωστό αρχείο αλλά από τον κάδο της εγγραφής, ενώ το `.scene.json` ζει στον κάδο του **είδους** του
+ * (`cadScene.home`). Δύο αδελφά, δύο διαφορετικά λάθη ⇒ μία συνάρτηση.
+ */
+export function thumbnailRenderPlanOf(record: ThumbnailStampLike): ThumbnailRenderPlan | null {
+  const original = isNonEmptyString(record.storagePath) ? record.storagePath : null;
+  const pointed = processedDataPathOf(record);
+  const scene = pointed !== null && pointed.endsWith(CAD_SCENE_SUFFIX) ? pointed : null;
+  const sourceRevision = sceneRevisionOf(record);
+
+  const source: ThumbnailObjectRef | null = scene !== null
+    ? { path: scene, home: FILE_COMPANION_KINDS.cadScene.home }
+    : original !== null
+      ? { path: pointed ?? fileCompanionPath(original, 'dxfProcessedScene'), home: FILE_COMPANION_KINDS.dxfProcessedScene.home }
+      : null;
+  if (source === null) return null;
+
+  // Χωρίς πρωτότυπο, το όνομα χτίζεται σαν να ήταν `{στέλεχος σκηνής}.dxf` ⇒ ίδιο σχήμα `{fileId}.dxf.thumbnail.png`,
+  // που ο φρουρός του purge (`isCompanionPathOf`, πρόθεμα `fileId.`) ήδη αναγνωρίζει.
+  const target: ThumbnailObjectRef = original !== null
+    ? { path: fileCompanionPath(original, 'dxfRasterThumbnail'), home: FILE_COMPANION_KINDS.dxfRasterThumbnail.home }
+    : { path: fileCompanionPath(`${source.path.slice(0, -CAD_SCENE_SUFFIX.length)}.dxf`, 'dxfRasterThumbnail'), home: FILE_COMPANION_KINDS.cadScene.home };
+
+  return { source, target, sourceRevision };
 }
 
 /** Η σκηνή έτοιμη για τον rasterizer + πώς πλαισιώθηκε (τα αδέσποτα που έμειναν έξω καταγράφονται). */

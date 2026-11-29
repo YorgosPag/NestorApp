@@ -26,10 +26,13 @@ import { getTopoSurface } from './topo-surface';
 import { topoSurfacePerimeter } from './topo-surface-perimeter';
 import { getTopoDisplayProjector, projectWorldRings } from './topo-display-frame';
 
-/** DXF layer name for the topo surface footprint — structural id, not UI copy (mirror TOPO_CONTOUR_*). */
-export const TOPO_SURFACE_LAYER_NAME = 'TOPO-SURFACE' as const;
-/** Default footprint colour — dark olive «terrain border», distinct from the brown contour family. */
-export const TOPO_SURFACE_COLOR = '#556B2F' as const;
+import { TOPO_SURFACE_COLOR } from './contour-config';
+
+/**
+ * DXF layer name + default colour of the topo surface footprint — declared in `contour-config` with
+ * every other derived topo layer (`TOPO_DERIVED_LAYERS`); re-exported so existing importers are unchanged.
+ */
+export { TOPO_SURFACE_LAYER_NAME, TOPO_SURFACE_COLOR } from './contour-config';
 
 /**
  * Stable, deterministic entity id per surface (`topo-surface-existing` / `-proposed`), so

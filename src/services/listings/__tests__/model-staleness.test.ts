@@ -64,6 +64,7 @@ import {
 } from '@/lib/listings/model-source-revisions';
 import { buildPublishedModelFileRecord } from '@/lib/listings/model-file-record';
 import { buildFinalizeFileRecordUpdate } from '@/services/file-record';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 const LISTING = 'prop_ef2eaebd-de24-4058-a76e-6f2ec389aff9';
 const COMPANY = 'comp_9c7c1a50-f370-466d-bdf7-aa7b2b2d7757';
@@ -95,6 +96,7 @@ describe('ADR-845 Ο-25 — η παλαιότητα του δημοσιευμέ�
     //    αριθμούς — το `revision` της σκηνής και τη στιγμή της δημοσίευσης — και **δεν κρατά
     //    κανέναν δεσμό ανάμεσά τους**. Γι' αυτό ο άνθρωπος χρειάστηκε να ρωτήσει άνθρωπο.
     const { recordBase } = buildPublishedModelFileRecord({
+      labels: SERVER_FILE_LABELS,
       companyId: COMPANY,
       propertyId: LISTING,
       contentType: MODEL_MIME,

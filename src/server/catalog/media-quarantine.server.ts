@@ -50,6 +50,7 @@ import type { CatalogAssetRole } from '@/subapps/catalog/vocabulary/asset-roles'
 import { ASSET_KINDS, type AssetKind } from '@/subapps/catalog/vocabulary/attribute-types';
 import type { MediaContentFacts } from '@/subapps/catalog/types/catalog-media';
 import { keepMediaContentRecord, mediaContentFileRef, mediaContentStateIn } from './media-content-revival.server';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 const MEDIA_PLACEMENT = placementForNewFile({ kind: 'catalog-media' });
 
@@ -99,6 +100,7 @@ function contentRecord(ctx: AuthContext, media: DownloadedMedia, accepted: Accep
   const { kind, signature } = accepted;
   const named = media.filename ?? filenameFromUrl(media.uri);
   return buildPendingFileRecordData({
+    labels: SERVER_FILE_LABELS,
     companyId: ctx.companyId,
     entityType: ENTITY_TYPES.CATALOG_MEDIA_CONTENT,
     entityId: measured.sha256,

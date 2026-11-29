@@ -21,6 +21,9 @@
  */
 
 import { ENTITY_TYPES, FILE_DOMAINS, FILE_CATEGORIES, FLOORPLAN_PURPOSES } from '@/config/domain-constants';
+import { resolveFloorplanFileIdentity } from '@/features/floorplan-import/utils/floorplan-upload-config';
+import { INITIAL_SELECTION } from '@/features/floorplan-import/hooks/floorplan-import-types';
+import { storedFloorLabel } from '@/lib/floor/floor-label-bundle';
 import { FileRecordService } from '@/services/file-record.service';
 import {
   FloorplanSaveOrchestrator,
@@ -105,6 +108,8 @@ export interface SaveFloorplanParams {
   floorId: string;
   /** Floor number for display */
   floorNumber?: number;
+  /** Το όνομα ορόφου όπως το βλέπει ο άνθρωπος (`storedFloorLabel`) — γίνεται `entityLabel` του αρχείου. */
+  floorName?: string;
   /** Floorplan data */
   data: FloorFloorplanData;
   /** User ID who created this */
@@ -135,15 +140,27 @@ export class FloorFloorplanService {
    * PDF/εικόνα και DXF (ήταν δίδυμο μπλοκ, CHECK 3.28 · ADR-866 §2.6.8).
    */
   private static saveIdentity(params: SaveFloorplanParams) {
-    const floorNumber = params.data.floorNumber ?? 0;
+    // 🔑 Ο ΕΝΑΣ κανόνας ταυτότητας του οδηγού (ADR-202): ετικέτα = όνομα ορόφου, γονέας = το κτίριο.
+    //    Ήταν τρίτος ιδιοκτήτης με «Όροφος N» στον κώδικα, `floor-N` ως περιγραφή και κανένα `linkedTo`.
+    const identity = resolveFloorplanFileIdentity({
+      ...INITIAL_SELECTION,
+      floorplanType: 'floor',
+      projectId: params.projectId ?? null,
+      buildingId: params.buildingId,
+      floorId: params.floorId,
+      floorName: params.floorName ?? storedFloorLabel({ number: params.data.floorNumber ?? 0 }),
+    });
+    if (!identity?.entityLabel) {
+      throw new Error(`Floor floorplan identity unresolved for floor ${params.floorId}`);
+    }
     return {
       companyId: params.companyId,
       projectId: params.projectId,
-      entityType: ENTITY_TYPES.FLOOR,
-      entityId: params.floorId,
-      purpose: FLOORPLAN_PURPOSES.FLOOR,
-      entityLabel: `Όροφος ${floorNumber}`,
-      descriptors: [`floor-${floorNumber}`],
+      entityType: identity.entityType,
+      entityId: identity.entityId,
+      purpose: identity.purpose,
+      entityLabel: identity.entityLabel,
+      ...(identity.linkedTo ? { linkedTo: identity.linkedTo } : {}),
       createdBy: params.createdBy,
     };
   }

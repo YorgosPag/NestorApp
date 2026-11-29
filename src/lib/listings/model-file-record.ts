@@ -43,6 +43,7 @@ import {
 import type { ModelPublicationDeclaration } from './listing-model-declaration';
 import { modelPublicationIdentityKey } from './model-publication-identity';
 import type { ModelSourceRevision } from './model-source-revisions';
+import type { FileLabels } from '@/services/upload/utils/file-display-name';
 
 /**
  * Η επέκταση της κανονικής διαδρομής — **χωρίς τελεία**, όπως τη θέλει το `buildStoragePath`.
@@ -54,6 +55,8 @@ export const MODEL_FILE_EXT = 'glb';
 
 /** Ό,τι ξέρει η πόρτα τη στιγμή που γεννά το έγγραφο — και ούτε πεδίο παραπάνω. */
 export interface PublishedModelFileRequest {
+  /** Ο ρητός μεταφραστής του `displayName` (ADR-887) — τον δίνει ο server καλών (`SERVER_FILE_LABELS`). */
+  readonly labels: FileLabels;
   readonly companyId: string;
   readonly propertyId: string;
   readonly contentType: string;
@@ -121,6 +124,7 @@ export function buildPublishedModelFileRecord(
   request: PublishedModelFileRequest,
 ): BuildPendingFileRecordResult {
   return buildPendingFileRecordData({
+    labels: request.labels,
     companyId: request.companyId,
     entityType: ENTITY_TYPES.PROPERTY,
     entityId: request.propertyId,

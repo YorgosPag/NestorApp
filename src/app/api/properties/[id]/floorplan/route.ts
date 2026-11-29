@@ -65,6 +65,7 @@ import {
   type MaterialDoorEnv,
   type MaterialPublicationDoor,
 } from '../_shared/publish-property-material';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 const logger = createModuleLogger('PropertyFloorplanRoute');
 
@@ -194,6 +195,7 @@ const FLOORPLAN_DOOR: MaterialPublicationDoor<FloorplanUpload, FloorplanDeclarat
     if (source === undefined || rest.length > 0) throw refusal(422, 'FLOORPLAN_SOURCE_UNREADABLE');
 
     return buildPublishedFloorplanFileRecord({
+      labels: SERVER_FILE_LABELS,
       companyId: birth.companyId,
       propertyId: birth.propertyId,
       createdBy: birth.createdBy,

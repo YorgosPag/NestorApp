@@ -9,12 +9,14 @@
  * controller and yields the SAME feedback — permission gate + toast + recent
  * FIFO — instead of a fragmented per-surface flow.
  *
- * Owns ONLY the imperative mutation + validation + toast. It holds NO effects:
+ * Owns the imperative mutation + validation + toast + PERSISTENCE. It holds NO effects:
  *   - the recent FIFO is written by `LayerStore.setCurrentLayerId`
  *     (`pushRecentInternal`) / `pushRecentLayer` here;
- *   - per-project / per-level persistence + hydration are owned by the
- *     always-mounted `useCurrentLayerPickerState` instance (status-bar variant),
- *     which reacts to the `LayerStore.currentLayerId` change this action makes.
+ *   - the choice is persisted HERE, at the human action (`persistCurrentLayerChoice`) —
+ *     never by reacting to `LayerStore.currentLayerId`, which also changes on every
+ *     level switch without a human (2026-11-29: that reaction wiped the level's memory
+ *     and faked «settings saved»);
+ *   - hydration (READ) stays in the always-mounted `useCurrentLayerPickerState`.
  * Keeping this hook effect-free is what lets a second consumer (the ribbon
  * bridge) call it WITHOUT double-mounting the picker's persistence/hydration
  * effects (which would otherwise race and reset the current layer).
@@ -31,6 +33,7 @@ import { useNotifications } from '../../../../../providers/NotificationProvider'
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { useCanEditText } from '../../../hooks/useCanEditText';
 import type { SceneLayer } from '../../../types/entities';
+import { persistCurrentLayerChoice, useCurrentLayerScope } from './current-layer-choice';
 
 /**
  * Outcome of a change attempt, so UI callers (popover) can branch on it:
@@ -55,6 +58,7 @@ export function useCurrentLayerChange(): UseCurrentLayerChange {
   const { success: notifySuccess, warning: notifyWarning } = useNotifications();
   const { t } = useTranslation('dxf-viewer-shell');
   const { canUnlockLayer } = useCanEditText();
+  const scope = useCurrentLayerScope();
 
   const layerById = useMemo(() => {
     const map = new Map<string, SceneLayer>();
@@ -80,13 +84,15 @@ export function useCurrentLayerChange(): UseCurrentLayerChange {
       // FIFO explicitly (keeps re-picks fresh) without a redundant toast.
       if (snapshot.currentLayerId === layerId) {
         pushRecentLayer(layerId);
+        persistCurrentLayerChoice(scope);
         return 'reselected';
       }
       setCurrentLayerId(layerId);
+      persistCurrentLayerChoice(scope);
       notifySuccess(t('layerPicker.toastChanged', { name: target.name }));
       return 'changed';
     },
-    [layerById, snapshot.currentLayerId, canUnlockLayer, notifySuccess, notifyWarning, t],
+    [layerById, snapshot.currentLayerId, canUnlockLayer, notifySuccess, notifyWarning, t, scope],
   );
 
   return { changeCurrentLayer };

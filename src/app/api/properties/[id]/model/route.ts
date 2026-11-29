@@ -65,6 +65,7 @@ import {
   type ModelPublicationDeclaration,
 } from '@/lib/listings/listing-model-declaration';
 import { createModuleLogger } from '@/lib/telemetry/Logger';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 const logger = createModuleLogger('PropertyModelRoute');
 
@@ -169,6 +170,7 @@ const MODEL_DOOR: MaterialPublicationDoor<ModelUpload> = {
   recordOf: (upload, birth) =>
     buildPublishedModelFileRecord({
       ...birth,
+      labels: SERVER_FILE_LABELS,
       contentType: upload.file.type,
       originalFilename: upload.file.name,
       declaration: upload.declaration,

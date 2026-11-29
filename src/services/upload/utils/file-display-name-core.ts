@@ -12,7 +12,6 @@
  */
 
 import type { FileDisplayNameInput, FileDisplayNameResult } from './file-display-name-types';
-import { getFileCategoryLabel, getPurposeLabel } from './file-display-name-i18n';
 import {
   purposeToLabelMap,
   formatDateForFilename,
@@ -74,12 +73,14 @@ export function buildFileDisplayName(input: FileDisplayNameInput): FileDisplayNa
       const label = language === 'en' ? entryPointLabel.en : entryPointLabel.el;
       parts.push(label);
     } else {
-      // Fallback: Category + purpose label for non-study files
-      const categoryLabel = getFileCategoryLabel(input.category, language);
+      // Fallback: Category + purpose label for non-study files — από τον ΡΗΤΟ μεταφραστή (ADR-887):
+      // λείπον κλειδί επιστρέφει τον εαυτό του, άρα γίνεται ορατό, ποτέ σιωπηλά «σωστό».
+      const translate = input.labels[language];
+      const categoryLabel = translate(`categories.${input.category}`);
       parts.push(categoryLabel);
 
       if (input.purpose) {
-        const purposeLabel = getPurposeLabel(input.purpose, language);
+        const purposeLabel = translate(`purposes.${input.purpose}`);
         parts[0] = `${categoryLabel} ${purposeLabel}`;
       }
     }

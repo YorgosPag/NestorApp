@@ -16,7 +16,7 @@ import {
   FILE_DOMAINS,
   FILE_CATEGORIES,
 } from '@/config/domain-constants';
-import type { FileDisplayNameResult } from './file-display-name-types';
+import type { FileDisplayNameResult, FileLabels } from './file-display-name-types';
 import { buildFileDisplayName } from './file-display-name-core';
 import { getFileCategoryLabel, getPurposeLabel } from './file-display-name-i18n';
 
@@ -25,20 +25,22 @@ import { getFileCategoryLabel, getPurposeLabel } from './file-display-name-i18n'
  * 🏢 ENTERPRISE: ext is REQUIRED - no hardcoded defaults (ADR-030)
  */
 export function buildContactPhotoDisplayName(
+  labels: FileLabels,
   contactName: string,
   ext: string,
   purpose: 'profile' | 'id' | 'other' = 'profile'
 ): FileDisplayNameResult {
-  // 🏢 ENTERPRISE: Use i18n labels instead of hardcoded values
-  const purposeLabel = purpose === 'other' ? '' : getPurposeLabel(purpose);
+  // Το ΚΛΕΙΔΙ του σκοπού· τη λέξη τη βάζει ο ρητός μεταφραστής του πυρήνα (ADR-887) — μία μετάφραση, όχι δύο.
+  const purposeKey = purpose === 'other' ? undefined : purpose;
 
   return buildFileDisplayName({
+    labels,
     entityType: ENTITY_TYPES.CONTACT,
     entityId: '', // Not needed for display name
     domain: FILE_DOMAINS.ADMIN,
     category: FILE_CATEGORIES.PHOTOS,
     entityLabel: contactName,
-    purpose: purposeLabel,
+    purpose: purposeKey,
     ext,
   });
 }
@@ -48,6 +50,7 @@ export function buildContactPhotoDisplayName(
  * 🏢 ENTERPRISE: ext is REQUIRED - no hardcoded defaults (ADR-030)
  */
 export function buildFloorplanDisplayName(
+  labels: FileLabels,
   buildingName: string,
   ext: string,
   floorLabel?: string,
@@ -56,6 +59,7 @@ export function buildFloorplanDisplayName(
   const descriptors = floorLabel ? [floorLabel] : [];
 
   return buildFileDisplayName({
+    labels,
     entityType: ENTITY_TYPES.FLOOR,
     entityId: '', // Not needed for display name
     domain: FILE_DOMAINS.CONSTRUCTION,
@@ -72,12 +76,14 @@ export function buildFloorplanDisplayName(
  * 🏢 ENTERPRISE: ext is REQUIRED - no hardcoded defaults (ADR-030)
  */
 export function buildContractDisplayName(
+  labels: FileLabels,
   entityLabel: string,
   ext: string,
   occurredAt?: Date,
   revision?: number
 ): FileDisplayNameResult {
   return buildFileDisplayName({
+    labels,
     entityType: ENTITY_TYPES.PROJECT,
     entityId: '', // Not needed for display name
     domain: FILE_DOMAINS.LEGAL,

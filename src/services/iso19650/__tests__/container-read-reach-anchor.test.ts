@@ -41,6 +41,7 @@ jest.mock('@/services/file-audit-admin.service', () => ({
 }));
 
 import { transitionContainer } from '../container-transitions';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 const FILE_ID = 'file_reach_anchor';
 const COMPANY = 'c_alpha';
@@ -94,6 +95,7 @@ describe('Α23.Π — ο πίνακας', () => {
 describe('Α23.Γ — η γέννηση', () => {
   it('ο builder γράφει τον φράχτη της γέννησης, και ο θεματοφύλακας διαβάζει pre-cde', () => {
     const { recordBase } = buildPendingFileRecordData({
+      labels: SERVER_FILE_LABELS,
       companyId: COMPANY,
       createdBy: AUTHOR,
       entityType: 'project',

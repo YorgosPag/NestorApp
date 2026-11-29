@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/services/dxf-raster/svg-from-dxf-scene.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:4ea44efdb46a67a046c47711f3c1f50185bb59a8d6d948e8e88f9dbd3389be38
+// sha256:c95a021039f79d87662b72efb9436ffcfcd59133ee015d418b89fc5b6f711ff8
 
 /**
  * =============================================================================
@@ -38,6 +38,7 @@
  */
 
 import { isLayerRenderable } from '../../subapps/dxf-viewer/config/layer-visibility';
+import { inkOnPaper } from '../../lib/color/paper-ink';
 
 export interface DxfSceneEntityLike {
   type: string;
@@ -213,7 +214,10 @@ export function serializeDxfSceneToSvg(
     const layer = sceneLayerOf(scene.layers, entity);
     // ADR-922 §3.10 — ONE judge (ON **and** not FROZEN): a frozen layer the designer hid never reaches a raster.
     if (!isLayerRenderable(layer)) { skipped += 1; continue; }
-    const stroke = layer?.color || opts.defaultStroke;
+    // ADR-922 §3.10 · ADR-909 — η επιφάνεια εδώ είναι ΧΑΡΤΙ (`background` ανοιχτό σε κάθε καλούντα): ACI 7 / λευκό
+    // μελάνι τυπώνεται μαύρο (AutoCAD plot · Revit print), ο ΙΔΙΟΣ κανόνας με την πολιτική εκτύπωσης. Ήταν αυτούσιο
+    // `#ffffff` πάνω σε `#f8f9fa` ⇒ μικρογραφία σχεδόν άδεια (1ος Όροφος, 2026-11-29).
+    const stroke = layer?.color ? inkOnPaper(layer.color) : opts.defaultStroke;
     const ex = entity as Record<string, unknown>;
 
     switch (entity.type) {

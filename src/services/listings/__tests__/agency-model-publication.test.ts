@@ -38,6 +38,7 @@ import {
 import { publishedAgencyMediaSources } from '../agency-media-selection';
 import { PUBLISHABLE_CATEGORIES } from '../agency-media.reader';
 import { LISTING_VIDEO_CONTENT_TYPE } from '@/lib/listings/listing-video-policy';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 const LISTING = 'prop_a0000009-7777-4aaa-8aaa-000000000009';
 const COMPANY = 'comp_9c7c1a50-f370-466d-bdf7-aa7b2b2d7757';
@@ -128,6 +129,7 @@ describe('ADR-845 Ο-9 — το σύνορο του γραφείου μαθαί�
  */
 function landedModelRecord(): AgencyMediaCandidate {
   const { recordBase, storagePath } = buildPublishedModelFileRecord({
+    labels: SERVER_FILE_LABELS,
     companyId: COMPANY,
     propertyId: LISTING,
     contentType: MODEL_MIME,

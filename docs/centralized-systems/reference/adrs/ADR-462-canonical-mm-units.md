@@ -30,6 +30,9 @@
 - 🔜 DEFER: (β) server-route explicit units param (τώρα auto-detect αρκεί), (γ) απλοποίηση παλιών ADR-368 R12/R13 dim-rescues (γίνονται no-op σε mm).
 
 ## 5. Changelog
+- **2026-11-29 (Opus 5.5) — Μικρογραφία σχεδίου στην κάρτα επιπέδου (§6 · ADR-922 §3.10).** Η ΙΔΙΑ συνδρομή του `useLevelDrawingSummaries` διαβάζει και το `thumbnailUrl` του αρχείου· το hook επιστρέφει πλέον `{ summaries, thumbnails }` — η εικόνα **χωριστά** από τη σύνοψη πλήθους (καθαρός `levelDrawingThumbnailOf`: μόνο από το αρχείο, ποτέ από ζωντανή σκηνή). `LevelListCard` → `thumbnailUrl` ως `children` του `ListCard`, μέσα από το SSoT `FileThumbnail` (κλιμάκωση σφαλμάτων → εικονίδιο), που απέκτησε προαιρετικό `fit` (`contain` για σχέδιο· προεπιλογή `cover` ⇒ κανένας άλλος καλών δεν αλλάζει). i18n `panels.levels.drawingThumbnailAlt` (el/en).
+- **2026-11-29 (Opus 5.5) — Πληθυντικός ICU στην κάρτα επιπέδου (§6, CHECK 3.115 / ADR-932).** Το `panels.levels.elementsCount` έλεγε «1 στοιχεία» / «1 elements»· τώρα `{count, plural, one {# στοιχείο} other {# στοιχεία}}` (el) και `{count, plural, one {# element} other {# elements}}` (en). Αφαιρέθηκαν οι 2 εγγραφές του από το `.i18n-plural-baseline.json` (ratchet: μόνο μικραίνει)· ξαναπαράχθηκε το `src/types/i18n.ts`. Tests: `level-drawing-summary.test.ts` (νέο — οι πέντε καταστάσεις της κάρτας, ζωντανό vs αποθηκευμένο, παράγωγα τοπογραφίας εκτός μέτρησης).
+- **2026-11-29 (Opus 5.5) — Η κάρτα επιπέδου λέει πόσο σχέδιο έχει, και όταν το επίπεδο ΔΕΝ είναι φορτωμένο (§6).** Ρίζα (μετρημένη): το `LevelPanel` μετρούσε μόνο φορτωμένη σκηνή (`countSceneEntities` πάνω σε παγωμένο `levelScenes` memo) ⇒ κάθε αφόρτωτο επίπεδο με αρχείο έλεγε «Κενό επίπεδο», ενώ ο server ήδη κρατούσε την περίληψη (`files/{id}.processedData.sceneStats.entityCount`). Επίσης οι ισοϋψείς μετρούσαν ως σχέδιο (SP: 7 αποθηκευμένα, 15 φορτωμένα). Νέα: `countDrawingEntities` (χωρίς παράγωγα τοπογραφίας) · καθαρός `resolveLevelDrawingSummary` · hook `useLevelDrawingSummaries` (ζωντανή συνδρομή ανά αρχείο) · `StatItem.pending` → skeleton στο `CardStats` · i18n `panels.levels.drawingLoading` / `drawingLinked`. Σχετικά: ADR-650 §M10g (η αποθήκευση δεν ψήνει τα παράγωγα) · ADR-714 §2.10.
 - **2026-10-25 (Opus 5.5) — Το Z είναι μήκος: κλιμακώνεται κι αυτό στη μετατροπή μονάδων.** Το canonical-mm pass καλούσε μόνο το `scaleEntity` (επιπεδομετρικό εκ συμβολαίου) ⇒ X/Y γίνονταν mm, το υψόμετρο έμενε στη μονάδα του αρχείου. Δεν φαινόταν μόνο επειδή το Z δεν διαβαζόταν καθόλου (ADR-635 Φ C.29)· με εκείνη τη διόρθωση, ένα αρχείο σε μέτρα θα έδινε 1 mm αντί για 1000 mm. Τώρα: `...scaledElevationFields(e, mmFactor)` (SSoT `utils/entity-elevation`). ⚠️ Η εντολή SCALE του χρήστη **δεν** αγγίζει το Z (απόφαση Giorgio 2026-10-25) — η μετατροπή μονάδων είναι άλλη πράξη από τη γεωμετρική κλίμακα. Μετάλλαξη: χωρίς τη γραμμή ⇒ 2 κόκκινα στο `dxf-elevation-import.test.ts`.
 - **2026-07-30 (Opus 5) — Το φίλτρο out-of-extents (R21) **μιλάει** πλέον: κάθε διαγραφή γράφεται στο `ImportDiagnostics`.**
   - **Τι συνέβη.** Το `dropOutOfExtentsEntities` έκανε **ακριβώς τη δουλειά του** και παρ' όλα αυτά συμμετείχε σε βλάβη. Το ADR-635 Φ C.27 / **ADR-737** βρήκε ότι ο parser δεν αναγνώριζε το group code `101` («Embedded Object») ως τομή ενότητας ⇒ οι κωδικοί του ενσωματωμένου αντικειμένου **επέγραφαν** τη θέση `10/20` ⇒ **10 MTEXT** έπαιρναν θέση `(1, 0)`. Επειδή το δείγμα (`47_ergasia.dxf`) είναι **γεωαναφερμένο** (ΕΓΣΑ87), το `(1,0)` είναι τέλειο «origin junk» ⇒ το φίλτρο τα πέταγε. Μετρημένο: **75 → 65** οντότητες σκηνής, ονομαστικά `I, II, II, II, II, I, I, ΠΟΛ, III, III` (**αριθμοί ορόφων**).
@@ -92,3 +95,35 @@
   - **Συμπέρασμα:** το «κολώνα μικροσκοπική στο Ισόγειο» (1000× mismatch) λύθηκε στη ρίζα — η μονάδα έρχεται από τη σκηνή που είναι πάντα mm, ανεξαρτήτως ορόφου.
 - **2026-06-16 (Opus 4.8) — Phase 2: Display-unit wiring (UNCOMMITTED, 44 jest, tsc):** Ο υπάρχων status-bar επιλογέας μονάδας (cm/m/mm/in/ft, `useDisplayUnit`) ήταν ασύνδετος — οι readouts έδειχναν ο καθένας δική του μονάδα (move=μέτρα, dim-pills=mm, drag-measure=raw mm). **SSoT design** (μηδέν circular deps): NEW `config/display-unit-state.ts` (non-React subscribable store, μοτίβο `cadToggleState`, init από localStorage) + NEW `config/display-length-format.ts` (`formatLengthMm(mm)` → display unit + locale + label, μέσω `toDisplay`+`FormatterRegistry`) + `useDisplayUnit` → `useSyncExternalStore` πάνω στο store (selector + render path = ΜΙΑ πηγή). **Wired chokepoints:** `move-readout.formatMoveDistance` (→ 2Δ pills + 3Δ `TempMoveReadoutOverlay` + move/grip previews), `bim-dim-labels` (wall L + foundation strip/tie L), `column-dim-labels` (shear-wall L), `BaseDragMeasurementRenderer.formatMeasurement` (όλα τα drag-measurements: line/circle/arc/rect/polyline). **Απόφαση Giorgio:** μήκη (L)→επιλεγμένη μονάδα, διατομές (t/w/d/h, pad footprint)→mm (Revit-style). Internal geometry canonical-mm αμετάβλητο. ⚠️ Redraw-on-change: live gestures + hover/select ξανασχεδιάζουν άμεσα· στατικά-επιλεγμένο pill ανανεώνεται στο επόμενο interaction (DEFER explicit redraw — δεν βρέθηκε καθαρό global invalidate). DEFER §4(δ) = primitive-entity distance labels + ruler + coordinate readout (hot path, browser-verify). 🔴 browser-verify (άλλαξε cm↔m → move/dim/drag readouts αλλάζουν) + commit.
 - **2026-06-16 (Opus 4.8) — Phase 2 ΕΠΕΚΤΑΣΗ: Revit-grade ΕΝΑ unit SoT + live (UNCOMMITTED):** μετά από ερώτηση Giorgio («θα το έκανε έτσι η Revit;»). (1) **Ruler unified**: ο χάρακας έδειχνε raw mm + δικό του `UnitConversion.format` (μη-locale, χωρίς conversion, δεμένο σε grid-settings.units — ΟΧΙ στον επιλογέα). FIX: `ruler-calculations` tick label + `RulersGridSystem.formatValue` → `formatLengthMm`· ο `UnitConversion.format` έγινε thin **deprecated adapter** που delegate-άρει στον SSoT (μηδέν duplicate formatter)· `convert`/`getStepForUnit` (γεωμετρικά) ανέπαφα. Πλέον ruler + dimensions + measurements = ΜΙΑ μονάδα, όπως Revit/AutoCAD. (2) **Live redraw**: `useDisplayUnit.setDisplayUnit` → `markAllCanvasDirty()` → όλα τα canvas readouts switch-άρουν μονάδα ΑΜΕΣΩΣ (λύνει και το stale-pill). (3) **Primitive entity labels**: `renderDistanceLabel`/`renderDistanceLabelStyled` (distance-label-utils chokepoint) → `formatLengthMm` → Line/Circle/Arc/Ellipse/Polyline/Rectangle + preview ακολουθούν τον επιλογέα με ΜΙΑ αλλαγή. ⚠️ render-path αρχεία (distance-label-utils, rulers-grid) → stage ADR-462/ADR-040 στο commit (CHECK 6D). 🔴 browser-verify (cm↔m → ruler+entity labels+pills αλλάζουν live) + commit.
+
+## 6. Κάρτα επιπέδου: σύνοψη σχεδίου από ΜΙΑ πηγή (2026-11-29)
+
+**Πρότυπο Google Drive / Figma:** η λίστα δείχνει **μεταδεδομένα του server** για ό,τι δεν είναι ανοιχτό,
+το **ζωντανό** πλήθος για ό,τι είναι, και **skeleton** όσο δεν ξέρει. Ποτέ «Κενό» για επίπεδο με
+αρχείο πριν το πει ο server.
+
+| Κατάσταση | Πότε | Κάρτα |
+|---|---|---|
+| `count/live` | η σκηνή στη μνήμη έχει σχέδιο (> 0) και δεν φορτώνει | «N στοιχεία» |
+| `loading` | αρχείο, μεταδεδομένα σε αναμονή | skeleton (+ «Φόρτωση σχεδίου…» για αναγνώστες οθόνης) |
+| `count/stored` | αρχείο με `sceneStats.entityCount` > 0 | «N στοιχεία» |
+| `linked` | αρχείο χωρίς σύνοψη ή σφάλμα ανάγνωσης | «Συνδεδεμένο σχέδιο» |
+| `empty` | χωρίς `sceneFileId` · ανύπαρκτο/αποσυρμένο αρχείο · server λέει 0 | «Κενό επίπεδο» |
+
+- **«Στοιχείο σχεδίου»** = κάθε οντότητα (DXF + BIM) **εκτός** των παραγώγων τοπογραφίας
+  (`countDrawingEntities`, `utils/scene-entity-count.ts` · κριτήριο `isDerivedTopoProduct`). Η
+  αποθήκευση γράφει την ίδια προβολή (ADR-650 §M10g), οπότε ζωντανό και αποθηκευμένο πλήθος
+  **συμπίπτουν**.
+- Ζωντανό **0** σε επίπεδο με αρχείο **δεν** είναι απόδειξη κενού (σκηνή-placeholder πριν τη
+  φόρτωση, ή άδειασμα που δεν γράφτηκε ακόμη): αποφασίζει ο server, που ενημερώνεται ζωντανά.
+- Αποσυρμένο αρχείο: ο **ίδιος** κριτής με τον loader (`isFileRecordRetired`).
+- Ανάγνωση: `firestoreQueryService.subscribeDoc('FILES', id)` ανά διακριτό αρχείο (ανάγνωση εγγράφου με
+  id, όχι λίστα). Διαβάζονται **μόνο** `isDeleted` · `lifecycleState` · `processedData.sceneStats.entityCount`
+  με φρουρούς τύπου — **ΟΧΙ** `normalizeFileRecord`: απαιτεί `storagePath`, που τα σχέδια γέννησης του
+  ADR-913 δεν έχουν (μετρημένο: το SP έβγαινε «Συνδεδεμένο σχέδιο» αντί για 7).
+
+Αρχεία: `systems/levels/level-drawing-summary.ts` · `systems/levels/hooks/useLevelDrawingSummaries.ts` ·
+`ui/components/LevelPanel.tsx` · `src/domain/cards/level/LevelListCard.tsx` ·
+`src/design-system/primitives/Card/{types.ts,CardStats.tsx}` (`StatItem.pending`).
+
+⚠️ Παλιά blobs με ήδη ψημένες ισοϋψείς κρατούν φουσκωμένο `sceneStats` μέχρι την επόμενη αποθήκευσή τους.

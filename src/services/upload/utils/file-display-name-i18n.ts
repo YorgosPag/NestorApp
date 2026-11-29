@@ -20,6 +20,7 @@
 
 import type { Language, Namespace } from '@/i18n/lazy-config';
 import { createModuleLogger } from '@/lib/telemetry';
+import type { FileLabels } from './file-display-name-types';
 
 const logger = createModuleLogger('FileDisplayNameI18n');
 
@@ -103,6 +104,24 @@ export async function ensureFilesNamespaceLoaded(): Promise<void> {
     loadNs('files', 'el'),
     loadNs('files', 'en'),
   ]);
+}
+
+/**
+ * **Ο ρητός μεταφραστής ονομάτων αρχείων του BROWSER** (ADR-887) — δίδυμος του `SERVER_FILE_LABELS`.
+ *
+ * Φορτώνει το namespace `files` και στις δύο γλώσσες και δένει κάθε γλώσσα ρητά (`lng`), ανεξάρτητα από
+ * τη γλώσσα της οθόνης. Χωρίς i18next (server) ⇒ **ορατό σφάλμα**: ο server έχει τον δικό του μεταφραστή,
+ * και ο σιωπηλός δρόμος εδώ ήταν αυτός που έγραφε το κλειδί ως όνομα.
+ */
+export async function loadClientFileLabels(): Promise<FileLabels> {
+  await ensureFilesNamespaceLoaded();
+  const i18n = await getI18nInstance();
+  if (!i18n) {
+    throw new Error('loadClientFileLabels: no i18next here — server writers pass SERVER_FILE_LABELS (ADR-887)');
+  }
+  // Η ΜΙΑ κλήση `t` του module (`getFileTranslation`) — όχι δεύτερη δυναμική κλήση (CHECK 3.34 G).
+  const boundTo = (lng: 'el' | 'en') => (key: string): string => getFileTranslation(key, key, lng);
+  return { el: boundTo('el'), en: boundTo('en') };
 }
 
 /**

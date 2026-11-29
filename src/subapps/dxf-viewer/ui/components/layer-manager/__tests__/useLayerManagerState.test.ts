@@ -61,6 +61,7 @@ jest.mock('../../../../systems/levels/useLevels', () => ({
   useLevelsOptional: () => ({
     currentLevelId: TEST_LEVEL_ID,
     getLevelScene: mockGetLevelScene,
+    levels: [],
   }),
 }));
 

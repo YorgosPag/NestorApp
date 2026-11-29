@@ -24,14 +24,17 @@ import {
   TERRAIN_PUBLICATION_IDENTITY,
   buildPublishedTerrainFileRecord,
 } from '../terrain-file-record';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 const REVISIONS = [{ fileId: 'file_scene', revision: 3 }];
 
 const company = () => buildPublishedTerrainFileRecord({
+  labels: SERVER_FILE_LABELS,
   home: { companyId: 'comp_a', propertyId: 'prop_1' }, createdBy: 'user_1', sourceRevisions: REVISIONS,
 }).recordBase as unknown as Record<string, unknown>;
 
 const personal = () => buildPublishedTerrainFileRecord({
+  labels: SERVER_FILE_LABELS,
   home: { userId: 'user_9', dossierId: 'pdos_a' }, createdBy: 'user_9', sourceRevisions: [],
 }).recordBase as unknown as Record<string, unknown>;
 

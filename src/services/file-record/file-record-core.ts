@@ -143,6 +143,7 @@ export function buildPendingFileRecordData(
 
   // 5. Build display name (centralized naming)
   const displayNameResult = buildFileDisplayName({
+    labels: input.labels,
     entityType: input.entityType,
     entityId: input.entityId,
     domain: input.domain,

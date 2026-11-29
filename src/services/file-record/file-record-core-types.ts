@@ -25,7 +25,7 @@ import type { SceneUnits } from '@/subapps/dxf-viewer/utils/scene-units';
 import type { ModelSourceRevision } from '@/lib/listings/model-source-revisions';
 import type { FloorplanRenderRecipe } from '@/lib/listings/floorplan-render-recipe';
 import type { CdeReadReach } from '@/config/iso19650-constants';
-import type { FileDisplayNameResult } from '@/services/upload/utils/file-display-name';
+import type { FileDisplayNameResult, FileLabels } from '@/services/upload/utils/file-display-name';
 import type { FileCustody } from '@/lib/files/file-custody';
 // ADR-895 Α1 — η θέση των bytes, γραμμένη στη γέννηση. Type-only.
 import type { FileStoragePlacement } from '@/lib/files/file-storage-placement';
@@ -93,6 +93,11 @@ export interface PendingFileRecordCoordinates {
   originalFilename: string;
   contentType: string;
   createdBy: string;
+  /**
+   * Ο ρητός μεταφραστής του `displayName` (ADR-887 · ADR-031). Υποχρεωτικός: η γέννηση γίνεται στον
+   * server, όπου ο σιωπηλός δρόμος έγραφε το κλειδί ως όνομα. Server: `SERVER_FILE_LABELS`.
+   */
+  labels: FileLabels;
 
   // Optional fields
   projectId?: string;

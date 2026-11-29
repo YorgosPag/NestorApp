@@ -86,6 +86,7 @@ import {
   orderedPublishableAgencyMedia,
   publishedAgencyMediaSources,
 } from '../agency-media-selection';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
 const LISTING = 'prop_ef2eaebd-de24-4058-a76e-6f2ec389aff9';
 const COMPANY = 'comp_9c7c1a50-f370-466d-bdf7-aa7b2b2d7757';
@@ -136,6 +137,7 @@ function publishedModel(
   state: ModelStateMark = 'as-built',
 ): AgencyMediaCandidate {
   const { recordBase, storagePath } = buildPublishedModelFileRecord({
+    labels: SERVER_FILE_LABELS,
     companyId: COMPANY,
     propertyId: LISTING,
     contentType: MODEL_MIME,
