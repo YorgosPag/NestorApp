@@ -7,6 +7,8 @@
  * | χωρίς όριο αναλογίας (λωρίδα 1×40) | «όριο» |
  * | η μονοχρωμία ανοίγει κρυφά επίπεδα | «κρυφά επίπεδα» |
  * | το PNG δεν είναι PNG / λάθος διαστάσεις | «απόδοση» |
+ * | το FROZEN layer βγαίνει στον κόσμο (μόνο OFF κρύβεται) | «παγωμένα» |
+ * | το πλαίσιο = όρια viewer, όχι μελάνι | «πλαίσιο = μελάνι» |
  */
 
 import { DXF_PUBLISH_LONG_EDGE_PX, publishCanvasOf, rasterizeDxfForPublication } from '../dxf-publish-rasterizer';
@@ -51,5 +53,35 @@ describe('rasterizeDxfForPublication — απόδοση', () => {
   it('🔒 τα κρυφά επίπεδα ΜΕΝΟΥΝ κρυφά — η μονοχρωμία αφαιρεί μόνο το χρώμα', () => {
     const raster = rasterizeDxfForPublication(scene);
     expect(raster.svgStats).toEqual({ renderedEntities: 2, skippedEntities: 1 });
+  });
+});
+
+describe('ADR-922 §3.6 — παγωμένα layers + πλαίσιο = μελάνι (μετρημένα στα σχέδια της δοκιμής 2026-11-29)', () => {
+  it('🔒 παγωμένα: layer FROZEN αλλά ON ΔΕΝ βγαίνει στον κόσμο', () => {
+    const raster = rasterizeDxfForPublication({
+      entities: [
+        { type: 'line', layer: 'WALLS', start: { x: 0, y: 0 }, end: { x: 30, y: 20 } },
+        { type: 'line', layer: 'ISO', start: { x: 0, y: 20 }, end: { x: 30, y: 0 } },
+      ],
+      layers: { WALLS: {}, ISO: { frozen: true } },
+      bounds: bounds(30, 20),
+    });
+    expect(raster.svgStats).toEqual({ renderedEntities: 1, skippedEntities: 1 });
+  });
+
+  it('πλαίσιο = μελάνι: γραμμές μηδενικού μήκους στο (0,0) και κρυμμένα layers δεν το τραβούν', () => {
+    const raster = rasterizeDxfForPublication({
+      entities: [
+        { type: 'line', layer: 'WALLS', start: { x: 17000, y: 4300 }, end: { x: 17030, y: 4320 } },
+        { type: 'line', layer: '02', start: { x: 0, y: 0 }, end: { x: 0, y: 0 } },
+        { type: 'polyline', layer: 'ISO', vertices: [{ x: 16900, y: 4300 }, { x: 16950, y: 4320 }] },
+      ],
+      layers: { WALLS: {}, '02': {}, ISO: { visible: false, frozen: true } },
+      // Τα όρια του viewer — αυτά που έδιναν τη λευκή εικόνα.
+      bounds: { min: { x: 0, y: 0 }, max: { x: 17030, y: 4320 } },
+    });
+    expect(raster.framing.bounds).toEqual({ min: { x: 17000, y: 4300 }, max: { x: 17030, y: 4320 } });
+    expect(raster.width).toBe(DXF_PUBLISH_LONG_EDGE_PX);
+    expect(raster.height).toBe(2000);
   });
 });

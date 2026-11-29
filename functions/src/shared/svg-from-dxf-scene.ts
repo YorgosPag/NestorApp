@@ -50,6 +50,21 @@ export interface DxfSceneInput {
   bounds?: DxfSceneBoundsLike;
 }
 
+/**
+ * The ONE answer to «which layer of a persisted scene owns this entity?» (ADR-922 §3.6).
+ *
+ * A persisted DXF scene binds entities to layers by **name** (`entity.layer`, `layers` keyed by name, `'0'` = the
+ * DXF default). This is NOT the viewer's id-first `resolveEntityLayerName` — that reads the browser `LayerStore`,
+ * which is empty on the server. The serializer (what gets **painted**) and the publish framing (what gets
+ * **measured**) ask the same question here, so they cannot disagree about a hidden layer.
+ */
+export function sceneLayerOf<L>(
+  layers: Readonly<Record<string, L>> | undefined,
+  entity: { readonly layer?: string },
+): L | undefined {
+  return layers?.[entity.layer || '0'];
+}
+
 export interface SvgRenderOptions {
   width?: number;
   height?: number;
@@ -182,8 +197,7 @@ export function serializeDxfSceneToSvg(
   let skipped = 0;
 
   for (const entity of scene.entities) {
-    const layerName = entity.layer || '0';
-    const layer = scene.layers?.[layerName];
+    const layer = sceneLayerOf(scene.layers, entity);
     if (layer?.visible === false) { skipped += 1; continue; }
     const stroke = layer?.color || opts.defaultStroke;
     const ex = entity as Record<string, unknown>;

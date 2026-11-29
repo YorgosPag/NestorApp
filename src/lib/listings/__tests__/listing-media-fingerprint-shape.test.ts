@@ -35,6 +35,8 @@ const COMMON = {
   caption: { subject: 'exterior', text: 'κείμενο' },
   northRad: 0.5,
   storagePlacement: 'eu-originals',
+  // 🍞 ADR-922 §3.8 — πηγαίνει στις ΣΥΝΤΑΓΕΣ, άρα ΔΕΝ εμφανίζεται στη μορφή των πηγών (Μ3).
+  bakeInputs: ['dxf-publish-raster:sha256:abc'],
 } as const;
 
 const SAMPLES: { readonly [K in ListingMaterialKind]: FullSource<K> } = {
@@ -109,4 +111,8 @@ describe('ADR-845 §7.17 Α5 — η μορφή του αποτυπώματος �
       expect(shapeOf(SAMPLES[kind])).toEqual([...PINNED_SHAPES[currentVersion][kind]].sort());
     },
   );
+
+  it('🍞 Μ3 (ADR-922 §3.8) — οι είσοδοι ψησίματος ΔΕΝ μπαίνουν στη μορφή των πηγών', () => {
+    for (const sample of Object.values(SAMPLES)) expect(shapeOf(sample).some((path) => path.startsWith('bakeInputs'))).toBe(false);
+  });
 });

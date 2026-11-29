@@ -7,7 +7,7 @@
  * These tests pin the superset so the convergence cannot be undone by accident.
  */
 
-import { computeSceneBounds } from '../scene-bounds';
+import { computeEntityBounds, computeSceneBounds } from '../scene-bounds';
 
 describe('computeSceneBounds', () => {
   it('falls back to a 100×100 box for an empty or missing entity list', () => {
@@ -48,7 +48,7 @@ describe('computeSceneBounds', () => {
     expect(bounds).toEqual({ min: { x: 2, y: 3 }, max: { x: 20, y: 30 } });
   });
 
-  it('uses the conservative full-circle AABB for circle and arc', () => {
+  it('uses the conservative full-circle AABB for circle and for an arc without a DXF sweep', () => {
     expect(computeSceneBounds([{ type: 'arc', center: { x: 0, y: 0 }, radius: 7 }])).toEqual({
       min: { x: -7, y: -7 },
       max: { x: 7, y: 7 },
@@ -86,5 +86,50 @@ describe('computeSceneBounds', () => {
     ]);
 
     expect(bounds).toEqual({ min: { x: -20, y: 0 }, max: { x: 55, y: 55 } });
+  });
+});
+
+/**
+ * ADR-922 §3.6 — arcs measured by their SWEEP, not their circle. A 1.2 km-radius kerb arc in the test topographic
+ * plan was framed as a 2.4 km box ⇒ ~20% empty paper on the published image.
+ */
+describe('arc bounds — exact sweep (DXF convention: CCW, degrees)', () => {
+  const arc = (startAngle: number, endAngle: number, extra: Record<string, unknown> = {}) => ({
+    type: 'arc', center: { x: 0, y: 0 }, radius: 10, startAngle, endAngle, ...extra,
+  });
+  const round = (b: ReturnType<typeof computeSceneBounds>) => ({
+    min: { x: Math.round(b.min.x * 1e6) / 1e6, y: Math.round(b.min.y * 1e6) / 1e6 },
+    max: { x: Math.round(b.max.x * 1e6) / 1e6, y: Math.round(b.max.y * 1e6) / 1e6 },
+  });
+
+  it('quarter arc 0°→90° = the first quadrant only', () => {
+    expect(round(computeSceneBounds([arc(0, 90)]))).toEqual({ min: { x: 0, y: 0 }, max: { x: 10, y: 10 } });
+  });
+
+  it('arc crossing 0° (350°→10°) reaches the +X extreme', () => {
+    const b = computeSceneBounds([arc(350, 10)]);
+    expect(b.max.x).toBeCloseTo(10);
+    expect(b.min.x).toBeCloseTo(10 * Math.cos((10 * Math.PI) / 180));
+  });
+
+  it('half arc 0°→180° = upper half (passes 90°)', () => {
+    expect(round(computeSceneBounds([arc(0, 180)]))).toEqual({ min: { x: -10, y: 0 }, max: { x: 10, y: 10 } });
+  });
+
+  it('a viewer arc with a direction flag keeps the conservative full circle', () => {
+    expect(computeSceneBounds([arc(0, 90, { counterclockwise: true })])).toEqual({
+      min: { x: -10, y: -10 },
+      max: { x: 10, y: 10 },
+    });
+  });
+});
+
+describe('computeEntityBounds — one entity, same walk', () => {
+  it('measures one line, null for an unmeasurable entity', () => {
+    expect(computeEntityBounds({ type: 'line', start: { x: 1, y: 2 }, end: { x: 3, y: 0 } })).toEqual({
+      min: { x: 1, y: 0 },
+      max: { x: 3, y: 2 },
+    });
+    expect(computeEntityBounds({ type: 'block' })).toBeNull();
   });
 });

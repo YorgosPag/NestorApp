@@ -15,6 +15,7 @@ import { publicShelfDouble } from '@/test-utils/public-shelf-double';
 import type { DocumentReference } from 'firebase-admin/firestore';
 
 import type { ListingMaterial } from '@/lib/listings/listing-material';
+import { mediaAgreement, recipeAgreement } from '@/lib/listings/listing-media-fingerprint';
 import type { PublicShelfSource } from '@/services/upload/utils/storage-path-public-shelf';
 import type { PublicListing } from '@/types/public-listing';
 
@@ -79,5 +80,33 @@ describe('ADR-845 §7.17 Α5 — το αποτύπωμα δίπλα στο `sche
 
     expect('mediaFingerprint' in doc).toBe(false);
     expect(typeof doc.schemaVersion).toBe('number');
+  });
+});
+
+describe('ADR-922 §3.8 — νέο PNG δημοσίευσης DXF (ίδια διαδρομή) ⇒ συνταγή `outdated`, ΠΟΤΕ «πόρτα που ξέφυγε»', () => {
+  const dxf = (bakeInputs?: readonly string[]) => [{
+    privateStoragePath: 'people/u/files/file_d.dxf.publish.png',
+    material: { kind: 'floorplan', at: '2026-11-29T00:00:00.000Z', provenance: 'declared', drawing: 'plot-plan' },
+    sourceFileId: 'file_d',
+    ...(bakeInputs === undefined ? {} : { bakeInputs }),
+  }] as unknown as readonly PublicShelfSource<ListingMaterial>[];
+
+  it('🏆 Στ4 — άλλη ταυτότητα παραγώγου ⇒ υλικό `current` · συνταγή `outdated`', () => {
+    const before = mediaFingerprintOf(dxf(['dxf-publish-raster:m1@2026-11-01T00:00:00.000Z']));
+    const after = mediaFingerprintOf(dxf([`dxf-publish-raster:sha256:${'d'.repeat(64)}`]));
+    expect(mediaAgreement(before, after)).toBe('current');
+    expect(recipeAgreement(before, after)).toBe('outdated');
+  });
+
+  it('🔑 Στ5 — αγγελία γραμμένη ΠΡΙΝ το §3.8 (χωρίς ταυτότητα) ⇒ ίδιο υλικό, συνταγή `outdated` (ξαναψήνεται με ρυθμό)', () => {
+    const stored = mediaFingerprintOf(dxf());
+    const now = mediaFingerprintOf(dxf([`dxf-publish-raster:sha256:${'d'.repeat(64)}`]));
+    expect(mediaAgreement(stored, now)).toBe('current');
+    expect(recipeAgreement(stored, now)).toBe('outdated');
+  });
+
+  it('Στ6 — ίδια ταυτότητα ⇒ συνταγή `current` (ιδεμποτία: καμία άσκοπη επαναπροβολή)', () => {
+    const one = mediaFingerprintOf(dxf([`dxf-publish-raster:sha256:${'d'.repeat(64)}`]));
+    expect(recipeAgreement(one, mediaFingerprintOf(dxf([`dxf-publish-raster:sha256:${'d'.repeat(64)}`])))).toBe('current');
   });
 });

@@ -82,6 +82,15 @@ export interface FileBytesRecord {
   userDrawingUnits?: FileRecord['userDrawingUnits'];
   /** ADR-922 — η καταγεγραμμένη έκβαση της εικόνας δημοσίευσης ενός DXF. */
   publishRaster?: FileRecord['publishRaster'];
+  /**
+   * ADR-922 §3.7 — **σε ποιον ανήκει** το αρχείο, όπως βγήκε από τη βάση: η πόρτα που αλλάζει την εικόνα δημοσίευσης
+   * βρίσκει από εδώ την αγγελία που πρέπει να ξαναπροβληθεί (`refreshListingsAfterFileChanges`). `unknown` επίτηδες —
+   * τα στενεύει ο βοηθός επαναπροβολής, όχι η παράδοση.
+   */
+  entityType?: unknown;
+  entityId?: unknown;
+  companyId?: unknown;
+  userId?: unknown;
 }
 
 export interface OwnedFileBytesQuery {

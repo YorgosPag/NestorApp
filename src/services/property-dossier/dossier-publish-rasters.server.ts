@@ -18,6 +18,7 @@ import 'server-only';
 import type { Firestore as AdminFirestore } from 'firebase-admin/firestore';
 
 import type { DeclaredFileIds } from '@/lib/listings/declared-file-ids';
+import type { DerivativeRenderBudget } from '@/lib/listings/listing-recipe-backfill';
 import { createModuleLogger } from '@/lib/telemetry';
 import { needsDxfPublishRaster } from '@/services/floorplans/dxf-publish-raster';
 import { ensureDxfPublishRaster } from '@/services/floorplans/dxf-publish-raster.service';
@@ -46,19 +47,26 @@ async function withPublishRaster(
 /**
  * Η ανάγνωση του φακέλου, με εικόνα δημοσίευσης σε κάθε **δηλωμένο** DXF που δεν είχε έκβαση. Σειριακά: τα DXF
  * μιας αγγελίας είναι λίγα, και η απόδοση είναι βαριά — παράλληλη θα έβαζε N σχέδια ταυτόχρονα στη μνήμη.
+ *
+ * @param budget — ADR-922 §3.9: όριο αποδόσεων του **βραδινού κριτή**. Εξαντλημένο ⇒ το αρχείο μένει όπως είναι (η
+ *   προηγούμενη εικόνα, αν υπάρχει, μένει δημοσιεύσιμη) και η απόδοση γίνεται στην επαναπροβολή με ρυθμό. Απόν ⇒ καμία
+ *   απαγόρευση — ο **γραφέας** αποδίδει πάντα ό,τι χρειάζεται, γιατί γράφει αυτό που βλέπει ο κόσμος.
  */
 export async function withDossierPublishRasters(
   adminDb: AdminFirestore,
   read: DossierMediaRead | null,
   declared: DeclaredFileIds,
+  budget?: DerivativeRenderBudget,
 ): Promise<DossierMediaRead | null> {
   if (read === null) return null;
   const declaredIds = new Set<string>(declared);
-  if (!read.files.some((file) => declaredIds.has(file.id) && needsDxfPublishRaster(file))) return read;
+  const due = (file: DossierMediaCandidate): boolean => declaredIds.has(file.id) && needsDxfPublishRaster(file);
+  if (!read.files.some(due)) return read;
 
   const files: DossierMediaCandidate[] = [];
   for (const file of read.files) {
-    files.push(declaredIds.has(file.id) && needsDxfPublishRaster(file) ? await withPublishRaster(adminDb, file) : file);
+    const renders = due(file) && (budget === undefined || budget.tryTake());
+    files.push(renders ? await withPublishRaster(adminDb, file) : file);
   }
   return { ...read, files };
 }

@@ -36,7 +36,7 @@ import {
   type PublishableDossierTab,
 } from '@/services/property-dossier/dossier-media-publication';
 import { PUBLISHED_MEDIA_LIMIT } from '@/services/upload/utils/storage-path-public-shelf';
-import { dxfPublishRasterProgressOf } from '@/services/floorplans/dxf-publish-raster';
+import { dxfPublishRasterExcludedOf, dxfPublishRasterProgressOf } from '@/services/floorplans/dxf-publish-raster';
 import {
   useOwnerPropertyDossierFiles,
   type FormDossier,
@@ -216,6 +216,7 @@ export function OwnerPropertyDossierPanel({
                   isLand={isLand}
                   deliverable={deliverable}
                   rasterProgress={deliverable || tab !== 'floorplan' ? null : dxfPublishRasterProgressOf(file)}
+                  rasterExcluded={tab === 'floorplan' ? dxfPublishRasterExcludedOf(file) : 0}
                   published={publishedIds.has(file.id)}
                   isLead={published[0]?.file.id === file.id}
                   canPublish={canPublish}

@@ -50,6 +50,11 @@ interface OwnerPropertyDossierItemProps {
    * Το DXF **θα** δημοσιευτεί μόλις υπάρξει η εικόνα του· να το λέγαμε «αδημοσίευτο» θα ήταν ψέμα.
    */
   readonly rasterProgress: DxfPublishRasterProgress | null;
+  /**
+   * 🖼️ ADR-922 §3.6 — ορατές οντότητες που η εικόνα **άφησε έξω** ως απομονωμένες, μακριά από το σχέδιο. Λέγεται
+   * πάντα (`0` = τίποτα): ό,τι λείπει από τη δημόσια εικόνα το ξέρει ο κάτοχος — ποτέ σιωπηλή περικοπή.
+   */
+  readonly rasterExcluded: number;
   readonly published: boolean;
   /** Είναι **η πρώτη που θα δει ο κόσμος**; Κρίση του SSoT, ποτέ «είναι η γραμμή 0;». */
   readonly isLead: boolean;
@@ -74,6 +79,7 @@ export function OwnerPropertyDossierItem({
   isLand,
   deliverable,
   rasterProgress,
+  rasterExcluded,
   published,
   isLead,
   canPublish,
@@ -122,6 +128,11 @@ export function OwnerPropertyDossierItem({
           <label htmlFor={checkboxId} className="text-xs text-muted-foreground">
             {t(`${K}.publish`)}
           </label>
+          {rasterExcluded > 0 && (
+            <span className="text-xs text-muted-foreground">
+              {t(`${K}.dossier.dxfStrayExcluded`, { excluded: rasterExcluded })}
+            </span>
+          )}
         </span>
       ) : (
         <span aria-live="polite" className="text-xs text-muted-foreground">

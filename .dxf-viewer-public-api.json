@@ -1478,6 +1478,14 @@
       "reason": "ΣΠΟΡΑ ADR-796 — υπάρχουσα δημόσια επιφάνεια, καταγεγραμμένη ΑΠΟ ΜΕΤΡΗΣΗ στις 2026-08-24. ⚠️ ΔΕΝ σημαίνει «σχεδιασμένο API»: το 76% των συμβόλων έχει ΕΝΑΝ καταναλωτή, άρα μεγάλο μέρος είναι τυχαία διαρροή. Ο λόγος οφείλει να αντικατασταθεί από πραγματικό «γιατί» όταν κάποιος αγγίξει τη γραμμή."
     },
     {
+      "file": "src/subapps/dxf-viewer/config/layer-visibility.ts",
+      "symbols": [
+        "LayerVisibilityFlags",
+        "isLayerRenderable"
+      ],
+      "reason": "ADR-922 §3.6: η εικόνα δημοσίευσης ενός DXF (server, `src/services/dxf-raster/`) ρωτά «ζωγραφίζεται αυτό το layer;» με τον ΕΝΑ κριτή του AutoCAD (ON **και** όχι FROZEN). Χωρίς αυτόν ο publish rasterizer έκρυβε μόνο το OFF ⇒ ένα παγωμένο layer θα έβγαινε στη δημόσια αγγελία, και κρυμμένες ισοϋψείς τραβούσαν το πλαίσιο 32 m μακριά (μετρημένο 2026-11-29). Δεύτερη γραφή του `visible !== false && !frozen` εκτός subapp θα ήταν ακριβώς η ασθένεια που θεραπεύει το ADR-721 §1. Καθαρό module, μηδέν εισαγωγές ⇒ ασφαλές για server. 🔑 Καταναλωτές, ονομαστικά: `src/services/dxf-raster/publish-ink-bounds.ts` + `src/services/dxf-raster/dxf-publish-rasterizer.ts` — αν πάψουν να το ζητούν, ΣΒΗΣΕ τη γραμμή."
+    },
+    {
       "file": "src/subapps/dxf-viewer/utils/scene-units.ts",
       "symbols": [
         "SceneUnits",

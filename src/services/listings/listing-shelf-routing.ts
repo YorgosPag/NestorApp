@@ -85,7 +85,13 @@ function rasterRecipeOf(material: ListingMaterial): string {
  * (`VIDEO_MATERIAL`, `listing-video-poster`). Αλλαγή σε **οποιαδήποτε** από τις δύο ⇒ η αγγελία ξαναψήνεται.
  */
 export function listingShelfRecipesOf(source: PublicShelfSource<ListingMaterial>): readonly string[] {
-  const material = source.material;
+  // 🍞 ADR-922 §3.8 — οι είσοδοι ψησίματος (ταυτότητα παραγώγου) ακολουθούν τις συνταγές του ραφιού, ως ΧΩΡΙΣΤΑ
+  //    στοιχεία: η συνταγή του ραφιού μένει η ΙΔΙΑ συμβολοσειρά που γράφει το ράφι.
+  return [...shelfRecipesOf(source.material), ...(source.bakeInputs ?? [])];
+}
+
+/** Οι συνταγές των ραφιών που ψήνουν αυτό το υλικό — μία ανά ράφι. */
+function shelfRecipesOf(material: ListingMaterial): readonly string[] {
   switch (listingShelfLaneOf(material)) {
     case 'raster':
       return [rasterRecipeOf(material)];

@@ -60,4 +60,11 @@ describe('listingShelfRecipesOf — η ΙΔΙΑ συνταγή με το ράφ�
   it('🏆 Β6.9 — η αναθεώρηση του builder εδάφους φτάνει στη συνταγή που κρίνει το βραδινό πέρασμα', () => {
     expect(listingShelfRecipesOf(sourceOf('terrain'))[0]).toMatch(/-b\d+$/u);
   });
+
+  it('🍞 ADR-922 §3.8 — οι είσοδοι ψησίματος ακολουθούν τη συνταγή του ραφιού, ΧΩΡΙΣ να την αλλάξουν', () => {
+    const dxf = { ...sourceOf('floorplan'), bakeInputs: ['dxf-publish-raster:sha256:abc'] };
+    expect(listingShelfRecipesOf(dxf)).toEqual([RASTER, 'dxf-publish-raster:sha256:abc']);
+    expect(listingShelfRecipesOf({ ...dxf, bakeInputs: ['dxf-publish-raster:sha256:def'] }))
+      .not.toEqual(listingShelfRecipesOf(dxf));
+  });
 });

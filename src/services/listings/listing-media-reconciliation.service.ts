@@ -40,9 +40,12 @@ import {
   type RecipeAgreement,
 } from '@/lib/listings/listing-media-fingerprint';
 import {
+  LISTING_DERIVATIVE_RENDERS_PER_RUN,
   LISTING_RECIPE_BACKFILL_PER_RUN,
+  createDerivativeRenderBudget,
   recipeBackfillRunIndex,
   recipeBackfillWindow,
+  type DerivativeRenderBudget,
 } from '@/lib/listings/listing-recipe-backfill';
 import { createModuleLogger } from '@/lib/telemetry';
 import { createAgencyIdentityResolver } from '@/services/company/company-public-name.reader';
@@ -339,9 +342,15 @@ async function judgeOfficeListings(pass: ReconciliationPass): Promise<Republicat
  * **Το τρέχον αποτύπωμα μιας αγγελίας ιδιοκτήτη** — από τον **ίδιο** δρόμο με τον γραφέα της. Βλάβη ανάγνωσης του
  * φακέλου ⇒ `null` (καταγεγραμμένο): «δεν ξέρω», ποτέ «συμφωνεί».
  */
-async function currentOwnerFingerprint(adminDb: AdminFirestore, property: OwnerProperty, at: string): Promise<string | null> {
+async function currentOwnerFingerprint(
+  adminDb: AdminFirestore,
+  property: OwnerProperty,
+  at: string,
+  renderBudget: DerivativeRenderBudget,
+): Promise<string | null> {
   try {
-    return mediaFingerprintOf((await currentOwnerListingProjection(adminDb, property, at)).publishedMedia ?? []);
+    const projection = await currentOwnerListingProjection(adminDb, property, at, renderBudget);
+    return mediaFingerprintOf(projection.publishedMedia ?? []);
   } catch (error) {
     logger.warn('Τα τρέχοντα μέσα αγγελίας ιδιοκτήτη δεν διαβάστηκαν — ξαναπροβάλλεται', {
       propertyId: property.id, error: error instanceof Error ? error.message : String(error),
@@ -360,6 +369,9 @@ async function judgeOwnerListings(pass: ReconciliationPass, at: string): Promise
   const { adminDb } = pass;
   const owners = await adminDb.collection(COLLECTIONS.OWNER_PROPERTIES).get();
   const outdated: Republication[] = [];
+  // 🖼️ ADR-922 §3.9 — ΕΝΑ όριο αποδόσεων DXF για όλη την κρίση: πέρα από αυτό ο κριτής κρίνει χωρίς απόδοση και η
+  //    αγγελία πηγαίνει στην ουρά του ρυθμού (η επαναπροβολή αποδίδει). Ο γραφέας δεν περιορίζεται ποτέ.
+  const renderBudget = createDerivativeRenderBudget(LISTING_DERIVATIVE_RENDERS_PER_RUN);
 
   for (const doc of owners.docs) {
     pass.tally.scanned += 1;
@@ -367,10 +379,12 @@ async function judgeOwnerListings(pass: ReconciliationPass, at: string): Promise
     if (property === null || !isPubliclyListed(projectableFromOwnerProperty(property, at))) continue;
 
     const stored = storedOf(pass, doc.id);
-    const judgement = judgementOf(stored, stored.exists ? await currentOwnerFingerprint(adminDb, property, at) : null);
+    const current = stored.exists ? await currentOwnerFingerprint(adminDb, property, at, renderBudget) : null;
     const run = async () => (await republishOwnerProperty(adminDb, property)).publish;
-    await settle(pass, { propertyId: doc.id, run }, judgement, outdated);
+    await settle(pass, { propertyId: doc.id, run }, judgementOf(stored, current), outdated);
   }
 
+  const renders = renderBudget.usage();
+  if (renders.taken > 0 || renders.deferred > 0) logger.info('Αποδόσεις DXF στην κρίση της συμφιλίωσης', renders);
   return outdated;
 }

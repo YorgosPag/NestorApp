@@ -55,6 +55,12 @@ describe('ADR-845 §7.17 Α5 — η κανονική μορφή του αποτ�
     expect(mediaFingerprintInput([photo('a', { fieldOfTomorrow: 1 })]))
       .not.toBe(mediaFingerprintInput([photo('a')]));
   });
+
+  it('🍞 Φ4β (ADR-922 §3.8) — η ΜΙΑ εξαίρεση: οι είσοδοι ψησίματος ΔΕΝ αλλάζουν τις πηγές (ζουν στις συνταγές)', () => {
+    const base = mediaFingerprintInput([photo('a')]);
+    expect(mediaFingerprintInput([photo('a', { bakeInputs: ['dxf-publish-raster:sha256:1'] })])).toBe(base);
+    expect(mediaFingerprintInput([photo('a', { bakeInputs: ['dxf-publish-raster:sha256:2'] })])).toBe(base);
+  });
 });
 
 const SRC_A = 'a'.repeat(64);

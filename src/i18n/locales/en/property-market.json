@@ -760,6 +760,7 @@
         "notDeliverable": "Cannot be published in this format — it stays in your dossier.",
         "dxfPreparing": "Preparing an image of the drawing for the listing…",
         "dxfFailed": "No image could be produced from this drawing — it stays in your dossier. To publish it, upload the drawing as an image (PNG or JPG).",
+        "dxfStrayExcluded": "{excluded, plural, one {# isolated element far from the drawing was left out of the image.} other {# isolated elements far from the drawing were left out of the image.}}",
         "keptNote": "Files are uploaded to your property dossier and stay there even if you withdraw the listing."
       }
     },

@@ -22,6 +22,7 @@
  * @enterprise ADR-033 (Floorplan Processing), ADR-370 (Read-only render)
  */
 
+import { normalizeAngleDeg } from '@/lib/geometry/angle';
 import type { SceneBounds, Vec2 } from './scene-fit-transform';
 
 /** Minimal entity contract — structural, satisfied by DxfSceneEntity and SceneModel entities. */
@@ -54,13 +55,44 @@ function expandPoint(acc: Extent, p: Vec2 | undefined): void {
   if (p) expand(acc, p.x, p.y);
 }
 
-/** Circle / arc: conservative full-circle AABB (avoids angle-sweep math). */
+/** Circle (and any arc whose sweep is not DXF-canonical): the full-circle AABB. */
 function expandRadial(acc: Extent, e: Record<string, unknown>): void {
   const center = e.center as Vec2 | undefined;
   const radius = e.radius as number | undefined;
   if (!center || radius == null) return;
   expand(acc, center.x - radius, center.y - radius);
   expand(acc, center.x + radius, center.y + radius);
+}
+
+/**
+ * Arc: the **exact** AABB of the swept curve — both endpoints plus every axis extreme (0°/90°/180°/270°) the sweep
+ * passes through. ADR-922 §3.6: the full-circle shortcut measured a 1.2 km-radius kerb arc as a 2.4 km box ⇒ the
+ * published topographic plan framed ~20% empty paper.
+ *
+ * Exact ONLY for the DXF convention the serializers paint (CCW from `startAngle` to `endAngle`, degrees, no
+ * `counterclockwise` flag). A viewer-drawn arc carrying the flag keeps the conservative full circle: its direction
+ * semantics flip with the Y axis (`angle-entity-math.arcTangentAt`), and an over-wide box is safe where a too-narrow
+ * one would clip ink.
+ */
+function expandArc(acc: Extent, e: Record<string, unknown>): void {
+  const center = e.center as Vec2 | undefined;
+  const radius = e.radius as number | undefined;
+  const start = e.startAngle as number | undefined;
+  const end = e.endAngle as number | undefined;
+  const canonical = typeof start === 'number' && typeof end === 'number' && e.counterclockwise === undefined;
+  if (!center || typeof radius !== 'number' || !canonical || !Number.isFinite(start) || !Number.isFinite(end)) {
+    expandRadial(acc, e);
+    return;
+  }
+  const from = normalizeAngleDeg(start);
+  const sweep = normalizeAngleDeg(end - start) || 360;
+  const at = (deg: number) =>
+    expand(acc, center.x + radius * Math.cos((deg * Math.PI) / 180), center.y + radius * Math.sin((deg * Math.PI) / 180));
+  at(from);
+  at(from + sweep);
+  for (const axis of [0, 90, 180, 270]) {
+    if (normalizeAngleDeg(axis - from) <= sweep) at(axis);
+  }
 }
 
 /**
@@ -97,8 +129,10 @@ function expandEntity(acc: Extent, entity: BoundsEntityLike): void {
       expandPoint(acc, e.corner2 as Vec2 | undefined);
       return;
     case 'circle':
-    case 'arc':
       expandRadial(acc, e);
+      return;
+    case 'arc':
+      expandArc(acc, e);
       return;
     case 'text':
     case 'mtext':
@@ -107,6 +141,23 @@ function expandEntity(acc: Extent, entity: BoundsEntityLike): void {
     default:
       return;
   }
+}
+
+function emptyExtent(): Extent {
+  return { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+}
+
+/**
+ * The bounding box of **one** entity — the same per-type walk as {@link computeSceneBounds}, or `null` when the
+ * entity carries no measurable coordinate. Consumers that must judge entities **individually** (the publish-raster
+ * framing, ADR-922 §3.6: zero-size ink, far-flung strays) ask here instead of re-deriving the per-type geometry.
+ */
+export function computeEntityBounds(entity: BoundsEntityLike): SceneBounds | null {
+  const acc = emptyExtent();
+  expandEntity(acc, entity);
+  if (!Number.isFinite(acc.minX) || !Number.isFinite(acc.minY)) return null;
+  if (!Number.isFinite(acc.maxX) || !Number.isFinite(acc.maxY)) return null;
+  return { min: { x: acc.minX, y: acc.minY }, max: { x: acc.maxX, y: acc.maxY } };
 }
 
 /**
@@ -119,7 +170,7 @@ export function computeSceneBounds(
 ): SceneBounds {
   if (!entities || entities.length === 0) return FALLBACK_BOUNDS;
 
-  const acc: Extent = { minX: Infinity, minY: Infinity, maxX: -Infinity, maxY: -Infinity };
+  const acc = emptyExtent();
   for (const entity of entities) expandEntity(acc, entity);
 
   if (!Number.isFinite(acc.minX)) return FALLBACK_BOUNDS;

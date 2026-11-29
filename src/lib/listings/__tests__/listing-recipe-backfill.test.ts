@@ -7,7 +7,9 @@
  */
 
 import {
+  LISTING_DERIVATIVE_RENDERS_PER_RUN,
   LISTING_RECIPE_BACKFILL_PER_RUN,
+  createDerivativeRenderBudget,
   recipeBackfillRunIndex,
   recipeBackfillWindow,
 } from '../listing-recipe-backfill';
@@ -54,5 +56,18 @@ describe('recipeBackfillRunIndex', () => {
 
   it('το όριο είναι θετικό', () => {
     expect(LISTING_RECIPE_BACKFILL_PER_RUN).toBeGreaterThan(0);
+  });
+});
+
+describe('createDerivativeRenderBudget — ADR-922 §3.9', () => {
+  it('🔴 ποτέ πάνω από το όριο · ό,τι περισσεύει μετριέται ως αναβολή', () => {
+    const budget = createDerivativeRenderBudget(2);
+    expect([budget.tryTake(), budget.tryTake(), budget.tryTake(), budget.tryTake()]).toEqual([true, true, false, false]);
+    expect(budget.usage()).toEqual({ taken: 2, deferred: 2 });
+  });
+
+  it('όριο 0 ⇒ καμία απόδοση · το προεπιλεγμένο όριο είναι θετικό', () => {
+    expect(createDerivativeRenderBudget(0).tryTake()).toBe(false);
+    expect(LISTING_DERIVATIVE_RENDERS_PER_RUN).toBeGreaterThan(0);
   });
 });

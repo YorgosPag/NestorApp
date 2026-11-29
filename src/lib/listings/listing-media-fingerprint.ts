@@ -52,11 +52,24 @@ const MEDIA_FINGERPRINT_VERSION = 'v3';
 const LEGACY_SOURCES_ONLY_VERSION = 'v2';
 const HEX_64 = /^[0-9a-f]{64}$/u;
 
-/** **Η κανονική συμβολοσειρά** — ό,τι ζητήθηκε από το ράφι, με τη σειρά του, κλειδιά ταξινομημένα. */
+/**
+ * **Η κανονική συμβολοσειρά** — ό,τι ζητήθηκε από το ράφι, με τη σειρά του, κλειδιά ταξινομημένα.
+ *
+ * 🍞 **Η ΜΙΑ εξαίρεση στο «ολόκληρη η έξοδος»** (ADR-922 §3.8): το `bakeInputs` λέει *«πώς ψήθηκε»* (ταυτότητα
+ * παραγώγου), όχι *«τι διαλέχτηκε»* — ζει στις **συνταγές** (`listingShelfRecipesOf`), όπως το Bazel χωρίζει input
+ * digest από action key. Στις πηγές θα έκανε κάθε αγγελία με DXF `stale` ⇒ ψευδές «ΠΟΡΤΑ ΠΟΥ ΞΕΦΥΓΕ» (§3.7).
+ * Κάθε **άλλο** πεδίο —και κάθε μελλοντικό— μπαίνει εδώ αυτόματα.
+ */
 export function mediaFingerprintInput(
   sources: readonly PublicShelfSource<ListingMaterial>[],
 ): string {
-  return canonicalJson(sources);
+  return canonicalJson(sources.map(withoutBakeInputs));
+}
+
+/** Η πηγή χωρίς τις εισόδους ψησίματος — ο ΜΟΝΟΣ τόπος που τις αφαιρεί. */
+function withoutBakeInputs(source: PublicShelfSource<ListingMaterial>): PublicShelfSource<ListingMaterial> {
+  const { bakeInputs: _recipeSide, ...chosen } = source;
+  return chosen;
 }
 
 /**

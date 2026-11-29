@@ -11,7 +11,8 @@
  *   1. `POST /api/files/{fileId}/publish-raster` — ο πελάτης το ζητά μόλις δει DXF χωρίς κατάσταση.
  *   2. Το δίχτυ ασφαλείας της δημοσίευσης (`ensureDossierPublishRasters`) — δηλωμένο DXF χωρίς έτοιμη εικόνα.
  *
- * IDEMPOTENCY: καταγεγραμμένη έκβαση (`ready`/`failed`) ⇒ επιστρέφεται χωρίς I/O. Το PNG έχει ντετερμινιστικό
+ * IDEMPOTENCY: καταγεγραμμένη έκβαση (`ready`/`failed`) της **τρέχουσας** μεθόδου (`DXF_PUBLISH_RASTER_METHOD`) ⇒
+ *   επιστρέφεται χωρίς I/O· παλιότερης μεθόδου ⇒ ξαναποδίδεται (ADR-922 §3.6). Το PNG έχει ντετερμινιστικό
  *   όνομα και η μετατροπή είναι καθαρή ⇒ δύο ταυτόχρονες κλήσεις γράφουν **τα ίδια** bytes και την ίδια έκβαση.
  *
  * ⚠️ **`failed` ΜΟΝΟ για τα bytes** (μη αναγνώσιμο · άδειο σχέδιο · αποτυχία απόδοσης). Βλάβη αποθήκευσης/δικτύου
@@ -24,6 +25,7 @@
 
 import 'server-only';
 
+import { createHash } from 'node:crypto';
 import { gunzipSync } from 'zlib';
 import type { Firestore as AdminFirestore } from 'firebase-admin/firestore';
 
@@ -38,7 +40,13 @@ import { parseDxfScene } from '@/app/api/floorplans/process/floorplan-process.se
 import { rasterizeDxfForPublication } from '@/services/dxf-raster/dxf-publish-rasterizer';
 import type { SceneUnits } from '@/subapps/dxf-viewer/utils/scene-units';
 
-import { isDxfFile, type DxfPublishRaster, type DxfPublishRasterFailure } from './dxf-publish-raster';
+import {
+  DXF_PUBLISH_RASTER_METHOD,
+  isDxfFile,
+  needsDxfPublishRaster,
+  type DxfPublishRaster,
+  type DxfPublishRasterFailure,
+} from './dxf-publish-raster';
 
 const logger = createModuleLogger('DxfPublishRaster');
 
@@ -74,11 +82,11 @@ function inflatedDxfBytes(bytes: Buffer): Buffer {
   return bytes.length > 2 && bytes[0] === GZIP_MAGIC_0 && bytes[1] === GZIP_MAGIC_1 ? gunzipSync(bytes) : bytes;
 }
 
-/** Bytes → PNG + διαστάσεις. Πετά {@link DxfContentError} για ό,τι ανήκει στο ίδιο το σχέδιο. */
+/** Bytes → PNG + διαστάσεις + αδέσποτα. Πετά {@link DxfContentError} για ό,τι ανήκει στο ίδιο το σχέδιο. */
 async function renderPublishRaster(
   bytes: Buffer,
   units: SceneUnits | undefined,
-): Promise<{ png: Buffer; width: number; height: number }> {
+): Promise<{ png: Buffer; width: number; height: number; excludedOutliers: number }> {
   let parsed: Awaited<ReturnType<typeof parseDxfScene>>;
   try {
     parsed = await parseDxfScene(inflatedDxfBytes(bytes), units);
@@ -93,10 +101,17 @@ async function renderPublishRaster(
   } catch (cause) {
     throw new DxfContentError('render-failed', cause instanceof Error ? cause.message : String(cause));
   }
-  if (raster.svgStats.renderedEntities === 0) {
+  // ADR-922 §3.6 — «τίποτα δεν αφήνει μελάνι» (π.χ. όλα σε κρυμμένα layers, ή μόνο κείμενα χωρίς γραμματοσειρά):
+  // ονομασμένη αιτία, ποτέ λευκό PNG που η αγγελία θα έδειχνε ως «κάτοψη».
+  if (raster.svgStats.renderedEntities === 0 || raster.framing.inkedEntities === 0) {
     throw new DxfContentError('empty-drawing', 'DXF has no drawable entities');
   }
-  return { png: Buffer.from(raster.png), width: raster.width, height: raster.height };
+  return {
+    png: Buffer.from(raster.png),
+    width: raster.width,
+    height: raster.height,
+    excludedOutliers: raster.framing.excludedOutliers,
+  };
 }
 
 async function recordOutcome(adminDb: AdminFirestore, target: DxfPublishRasterTarget, state: DxfPublishRaster) {
@@ -119,7 +134,8 @@ export async function ensureDxfPublishRaster(
 ): Promise<DxfPublishRaster | null> {
   const { record, fileId } = target;
   if (!isDxfFile(record)) return null;
-  if (record.publishRaster !== undefined) return record.publishRaster;
+  // Ο ΙΔΙΟΣ κριτής με τη φόρμα: καταγεγραμμένη έκβαση της τρέχουσας μεθόδου ⇒ χωρίς I/O· παλιότερης ⇒ ξανά.
+  if (!needsDxfPublishRaster(record)) return record.publishRaster ?? null;
   const storagePath = record.storagePath?.trim() ?? '';
   if (storagePath === '') return null;
 
@@ -127,9 +143,22 @@ export async function ensureDxfPublishRaster(
   const bucket = fileRecordBucket(record);
   const bytes = dxfBytes ?? (await bucket.file(storagePath).download())[0];
 
-  let state: DxfPublishRaster;
+  const state = await renderAndStore(bucket, storagePath, fileId, bytes, record.userDrawingUnits);
+  await recordOutcome(adminDb, target, state);
+  logger.info('DXF publish raster recorded', { fileId, status: state.status });
+  return state;
+}
+
+/** Απόδοση → PNG δίπλα στο πρωτότυπο → έκβαση. `failed` ΜΟΝΟ για τα bytes· κάθε άλλη βλάβη πετά. */
+async function renderAndStore(
+  bucket: ReturnType<typeof fileRecordBucket>,
+  storagePath: string,
+  fileId: string,
+  bytes: Buffer,
+  units: SceneUnits | undefined,
+): Promise<DxfPublishRaster> {
   try {
-    const { png, width, height } = await renderPublishRaster(bytes, record.userDrawingUnits);
+    const { png, width, height, excludedOutliers } = await renderPublishRaster(bytes, units);
     await bucket.file(fileCompanionPath(storagePath, 'dxfPublishRaster')).save(png, {
       contentType: 'image/png',
       resumable: false,
@@ -138,14 +167,13 @@ export async function ensureDxfPublishRaster(
         metadata: { derivedFrom: fileId, source: 'dxf-publish-raster' },
       },
     });
-    state = { status: 'ready', width, height, renderedAt: nowISO() };
+    const renderedAt = nowISO();
+    // ADR-922 §3.8 — η ταυτότητα του παραγώγου από το ΠΕΡΙΕΧΟΜΕΝΟ: ίδια pixels ⇒ ίδια ταυτότητα ⇒ καμία επαναπροβολή.
+    const contentHash = createHash('sha256').update(png).digest('hex');
+    return { status: 'ready', width, height, renderedAt, method: DXF_PUBLISH_RASTER_METHOD, excludedOutliers, contentHash };
   } catch (cause) {
     if (!(cause instanceof DxfContentError)) throw cause;
     logger.warn('DXF publish raster: the drawing does not render', { fileId, failure: cause.failure, error: cause.message });
-    state = { status: 'failed', failure: cause.failure, failedAt: nowISO() };
+    return { status: 'failed', failure: cause.failure, failedAt: nowISO(), method: DXF_PUBLISH_RASTER_METHOD };
   }
-
-  await recordOutcome(adminDb, target, state);
-  logger.info('DXF publish raster recorded', { fileId, status: state.status });
-  return state;
 }

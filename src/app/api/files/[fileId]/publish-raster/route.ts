@@ -20,7 +20,8 @@ import { getErrorMessage } from '@/lib/error-utils';
 import { getAdminFirestore } from '@/lib/firebaseAdmin';
 import { withHeavyRateLimit } from '@/lib/middleware/with-rate-limit';
 import { ensureDxfPublishRaster } from '@/services/floorplans/dxf-publish-raster.service';
-import { isDxfFile } from '@/services/floorplans/dxf-publish-raster';
+import { isDxfFile, needsDxfPublishRaster } from '@/services/floorplans/dxf-publish-raster';
+import { refreshListingsAfterFileChanges } from '@/services/listings/listing-media-refresh';
 
 import { authorityUnavailableResponse, fileNotFoundResponse, type FileSegment } from '../../_shared/container-route-responses';
 import { withFileCustodyAuth, type FileCustodyCaller } from '../../_shared/file-custody-route';
@@ -51,11 +52,18 @@ async function handlePost(
       return NextResponse.json({ error: 'Not a DXF', errorCode: 'NOT_DXF' }, { status: 422 });
     }
 
+    const adminDb = getAdminFirestore();
+    // Ο ΙΔΙΟΣ κριτής με τον γραφέα: θα αποδοθεί τώρα ⇒ τα bytes στη διαδρομή του PNG αλλάζουν.
+    const renders = needsDxfPublishRaster(owned.record);
     const publishRaster = await ensureDxfPublishRaster(
-      getAdminFirestore(),
+      adminDb,
       { custody: caller.custody, fileId, record: owned.record },
       owned.buffer,
     );
+    // ADR-922 §3.7 — νέα εικόνα ⇒ η αγγελία που τη δηλώνει την παραλαμβάνει ΤΩΡΑ (Ο-35: κάθε πόρτα ξαναπροβάλλει).
+    // Το ράφι κρατά καθαρισμένο αντίγραφο· χωρίς αυτό, νεότερη μέθοδος δεν θα έφτανε ΠΟΤΕ σε ήδη δημοσιευμένη αγγελία.
+    // Awaited, δεν πετά· χωρίς αναδρομή: η επαναπροβολή ξαναρωτά τον κριτή και βρίσκει την έκβαση ήδη τρέχουσα.
+    if (renders && publishRaster !== null) await refreshListingsAfterFileChanges(adminDb, [owned.record]);
     return NextResponse.json({ publishRaster }, { status: 200 });
   } catch (error) {
     return NextResponse.json({ error: getErrorMessage(error) }, { status: 500 });

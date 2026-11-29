@@ -37,7 +37,7 @@ import {
   isDeliverableListingImage,
   type ListingFileCandidate,
 } from '@/lib/listings/listing-file-deliverability';
-import { dxfPublishRasterPathOf } from '@/services/floorplans/dxf-publish-raster';
+import { dxfPublishRasterPathOf, dxfPublishRasterRevisionOf } from '@/services/floorplans/dxf-publish-raster';
 import type { DeclaredFileIds } from '@/lib/listings/declared-file-ids';
 import type { PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
 import type { PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
@@ -116,6 +116,21 @@ interface DossierMediaPublication {
    * δημοσίευσης** δίπλα του (ADR-922) — το DXF **δεν** φτάνει ποτέ στον καθαριστή.
    */
   readonly imagePath: string;
+  /**
+   * 🍞 ADR-922 §3.8 — η ταυτότητα του **παραγώγου** όταν η εικόνα είναι παράγωγο (DXF ⇒ PNG δημοσίευσης), αλλιώς κενό.
+   * Πηγαίνει στις **συνταγές** του αποτυπώματος, ποτέ στις πηγές (`PublicShelfSource.bakeInputs`).
+   */
+  readonly bakeInputs: readonly string[];
+}
+
+/** Η εικόνα που εκπροσωπεί ένα αρχείο, και —αν είναι παράγωγο— η ταυτότητά του. */
+type DossierImage = Pick<DossierMediaPublication, 'imagePath' | 'bakeInputs'>;
+
+/** Το PNG δημοσίευσης ενός DXF, μαζί με την ταυτότητά του — **και τα δύο** ή τίποτα. */
+function dxfPublishImageOf(file: DossierMediaCandidate): DossierImage | null {
+  const imagePath = dxfPublishRasterPathOf(file);
+  const revision = dxfPublishRasterRevisionOf(file);
+  return imagePath === null || revision === null ? null : { imagePath, bakeInputs: [revision] };
 }
 
 /**
@@ -124,10 +139,10 @@ interface DossierMediaPublication {
  * 🖼️ ADR-922: το DXF φεύγει **μόνο** ως κάτοψη/τοπογραφικό και **μόνο** όταν το παράγωγο είναι έτοιμο. Ίδιοι φρουροί
  * καταλληλότητας με κάθε αρχείο (κάτοχος · `ready` · ζωντανό) — αλλάζει μόνο η μορφή που κρίνεται αποκωδικοποιήσιμη.
  */
-function dossierImagePathOf(file: DossierMediaCandidate, tab: PublishableDossierTab): string | null {
-  if (isDeliverableListingImage(file, DOSSIER_ENTITY_TYPE)) return file.storagePath;
+function dossierImageOf(file: DossierMediaCandidate, tab: PublishableDossierTab): DossierImage | null {
+  if (isDeliverableListingImage(file, DOSSIER_ENTITY_TYPE)) return { imagePath: file.storagePath, bakeInputs: [] };
   if (tab !== 'floorplan' || !isDeliverableListingFile(file, DOSSIER_ENTITY_TYPE)) return null;
-  return dxfPublishRasterPathOf(file);
+  return dxfPublishImageOf(file);
 }
 
 /** Το υλικό μιας καρτέλας — ή `null` (δεν φεύγει). */
@@ -155,9 +170,9 @@ function dossierMediaPublication(
   const tab = propertyDossierFileTabOf(dossier, file, PUBLISHABLE_TABS);
   if (tab !== 'photos' && tab !== 'floorplan') return null;
 
-  const imagePath = dossierImagePathOf(file, tab);
-  const material = imagePath === null ? null : tabMaterialOf(dossier, tab, file);
-  return imagePath === null || material === null ? null : { material, imagePath };
+  const image = dossierImageOf(file, tab);
+  const material = image === null ? null : tabMaterialOf(dossier, tab, file);
+  return image === null || material === null ? null : { material, ...image };
 }
 
 /**
@@ -177,6 +192,8 @@ export interface PublishedDossierFile<T extends DossierMediaCandidate> {
   readonly material: ListingMaterial;
   /** Η ιδιωτική διαδρομή της εικόνας που παραλαμβάνει το ράφι (ADR-922: για DXF, το PNG δημοσίευσης). */
   readonly imagePath: string;
+  /** ADR-922 §3.8 — η ταυτότητα του παραγώγου (κενό για ό,τι δεν είναι παράγωγο). */
+  readonly bakeInputs: readonly string[];
 }
 
 /**
@@ -211,9 +228,12 @@ export function publishedDossierMediaSources(
   declared: DeclaredFileIds,
   declaration: DossierMediaDeclaration = {},
 ): readonly PublicShelfSource[] {
-  return publishedDossierFiles(dossier, files, declared).map(({ file, material, imagePath }) => ({
+  return publishedDossierFiles(dossier, files, declared).map(({ file, material, imagePath, bakeInputs }) => ({
     // 🖼️ ADR-922 — η **εικόνα** του αρχείου: το ίδιο για φωτογραφία, το PNG δημοσίευσης για DXF.
     privateStoragePath: imagePath,
+    // 🍞 ADR-922 §3.8 — η ταυτότητα του PNG: η διαδρομή του είναι σταθερή, άρα μόνο αυτή λέει ότι άλλαξαν τα bytes.
+    //    Απούσα (όχι `[]`) για ό,τι δεν είναι παράγωγο ⇒ οι συνταγές μιας φωτογραφίας μένουν ίδιες.
+    ...(bakeInputs.length > 0 ? { bakeInputs } : {}),
     // ADR-895 — η θέση ταξιδεύει ΜΑΖΙ με το μονοπάτι.
     storagePlacement: file.storagePlacement,
     material,

@@ -120,6 +120,8 @@ export interface DxfSceneLayer {
   color?: string;
   /** Layer visibility */
   visible?: boolean;
+  /** AutoCAD FREEZE (group 70 bit 0) — ο ΔΕΥΤΕΡΟΣ μηχανισμός απόκρυψης· κρίση μέσω `isLayerRenderable` (ADR-922 §3.6). */
+  frozen?: boolean;
 }
 
 /**

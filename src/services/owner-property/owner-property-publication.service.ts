@@ -39,6 +39,7 @@ import type { PublicAgencyIdentity } from '@/types/public-listing';
 import { readDossierMedia } from '@/services/property-dossier/dossier-media.reader';
 import { withDossierPublishRasters } from '@/services/property-dossier/dossier-publish-rasters.server';
 import { declaredFileIds } from '@/lib/listings/declared-file-ids';
+import type { DerivativeRenderBudget } from '@/lib/listings/listing-recipe-backfill';
 import type { DossierMediaRead } from '@/services/property-dossier/dossier-media-publication';
 import {
   isPubliclyListed,
@@ -68,6 +69,7 @@ interface PublicationInputs {
 async function readPublicationInputs(
   adminDb: AdminFirestore,
   property: OwnerProperty,
+  renderBudget?: DerivativeRenderBudget,
 ): Promise<PublicationInputs> {
   const [agency, dossierMedia] = await Promise.all([
     readPublicAgencyIdentity(adminDb, property.authorCompanyId),
@@ -75,7 +77,7 @@ async function readPublicationInputs(
       ? Promise.resolve(null)
       : readDossierMedia(adminDb, property.dossierId, property.authorUserId).then((read) =>
           // 🖼️ ADR-922 — δίχτυ ασφαλείας: δηλωμένο DXF χωρίς εικόνα δημοσίευσης την αποκτά πριν κριθεί η βιτρίνα.
-          withDossierPublishRasters(adminDb, read, declaredFileIds(property.publishedFileIds)),
+          withDossierPublishRasters(adminDb, read, declaredFileIds(property.publishedFileIds), renderBudget),
         ),
   ]);
   return { agency, dossierMedia };
@@ -86,13 +88,17 @@ async function readPublicationInputs(
  * προβολή. Τη ρωτούν ο γραφέας **και** η βραδινή συμφιλίωση μέσων (ADR-920 §14.11 Ζ3c · ADR-845 §7.17 Α5): δεύτερος
  * υπολογισμός των μέσων κάπου αλλού θα διέφερε κάποτε από τον γραφέα, και η αγγελία θα ξαναψηνόταν κάθε βράδυ.
  * ⚠️ **Πετά** σε βλάβη ανάγνωσης — τι σημαίνει αυτό το αποφασίζει ο καλών (ο γραφέας απαντά `failed`).
+ *
+ * @param renderBudget — ADR-922 §3.9: **μόνο** η βραδινή συμφιλίωση το δίνει (όριο αποδόσεων DXF ανά πέρασμα). Ο
+ *   γραφέας δεν το δίνει ποτέ: γράφει ό,τι βλέπει ο κόσμος, άρα αποδίδει ό,τι χρειάζεται.
  */
 export async function currentOwnerListingProjection(
   adminDb: AdminFirestore,
   property: OwnerProperty,
   at: string,
+  renderBudget?: DerivativeRenderBudget,
 ): Promise<ProjectableProperty> {
-  const inputs = await readPublicationInputs(adminDb, property);
+  const inputs = await readPublicationInputs(adminDb, property, renderBudget);
   return projectableFromOwnerProperty(property, at, inputs.agency, inputs.dossierMedia);
 }
 

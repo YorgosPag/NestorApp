@@ -253,6 +253,14 @@ describe('Α41.4 — ADR-922: το DXF φεύγει ΜΟΝΟ ως κάτοψη, 
     expect(source?.sourceFileId).toBe('file_topo_dxf');
   });
 
+  it('🍞 ADR-922 §3.8 — το PNG ταξιδεύει ΜΑΖΙ με την ταυτότητά του (είσοδος ψησίματος) · η φωτογραφία χωρίς καμία', () => {
+    const hash = 'c'.repeat(64);
+    const ready = { ...TOPO_DXF, publishRaster: { ...READY, method: 2, contentHash: hash } };
+    const [dxf, photo] = publishedDossierMediaSources(DOSSIER, [ready, VIEW], ['file_topo_dxf', 'file_view']);
+    expect(dxf?.bakeInputs).toEqual([`dxf-publish-raster:sha256:${hash}`]);
+    expect(photo).not.toHaveProperty('bakeInputs');
+  });
+
   it('⛔ DXF στην καρτέλα φωτογραφιών ΔΕΝ φεύγει ποτέ ως φωτογραφία, ακόμη και με έτοιμη εικόνα', () => {
     const asPhoto = file('file_photo_dxf', { contentType: 'application/dxf', ext: 'dxf', publishRaster: READY });
     expect(dossierMediaMaterial(DOSSIER, asPhoto)).toBeNull();

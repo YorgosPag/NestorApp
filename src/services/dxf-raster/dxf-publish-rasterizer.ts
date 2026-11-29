@@ -22,8 +22,24 @@
  * @module services/dxf-raster/dxf-publish-rasterizer
  */
 
+import { isLayerRenderable, type LayerVisibilityFlags } from '@/subapps/dxf-viewer/config/layer-visibility';
+
 import { rasterizeDxfScene, type RasterizeDxfResult } from './dxf-raster-generator';
+import { publishFramingOf, type PublishFraming } from './publish-ink-bounds';
 import type { DxfSceneBoundsLike, DxfSceneInput, DxfSceneLayerLike } from './svg-from-dxf-scene';
+
+/** Layer όπως το χρειάζεται η δημοσίευση: χρώμα **και οι δύο** μηχανισμοί απόκρυψης του AutoCAD (OFF · FROZEN). */
+export type PublishSceneLayer = DxfSceneLayerLike & LayerVisibilityFlags;
+
+/** Η σκηνή της δημοσίευσης — όπως του σειριοποιητή, με layers που ξέρουν και το πάγωμα. */
+export interface PublishSceneInput extends Omit<DxfSceneInput, 'layers'> {
+  readonly layers?: Record<string, PublishSceneLayer>;
+}
+
+/** PNG + **πώς πλαισιώθηκε** (ADR-922 §3.6) — ο γραφέας καταγράφει τα αδέσποτα που έμειναν έξω. */
+export interface PublishRasterResult extends RasterizeDxfResult {
+  readonly framing: PublishFraming;
+}
 
 /** Η μακριά πλευρά του PNG — πάνω από το μεγαλύτερο παράγωγο του ραφιού (2560px), ώστε να μην μεγεθύνεται ποτέ. */
 export const DXF_PUBLISH_LONG_EDGE_PX = 3000;
@@ -47,21 +63,33 @@ export function publishCanvasOf(bounds: DxfSceneBoundsLike | undefined): { width
     : { width: Math.round(DXF_PUBLISH_LONG_EDGE_PX * aspect), height: DXF_PUBLISH_LONG_EDGE_PX };
 }
 
-/** Τα επίπεδα **χωρίς χρώμα, με την ορατότητά τους** — ο σειριοποιητής πέφτει τότε στο μελάνι (`defaultStroke`). */
+/**
+ * Τα επίπεδα **χωρίς χρώμα, με την ορατότητά τους** — ο σειριοποιητής πέφτει τότε στο μελάνι (`defaultStroke`).
+ *
+ * 🔴 **ΚΑΙ ΤΟ ΠΑΓΩΜΑ** (ADR-922 §3.6): ο σειριοποιητής κρύβει μόνο `visible: false`· ένα layer FROZEN αλλά ON θα
+ * έβγαινε **στον κόσμο**, ενώ ο σχεδιαστής το έκρυψε. Η κρίση «ζωγραφίζεται;» είναι ΜΙΑ (`isLayerRenderable`).
+ */
 function monochromeLayers(
-  layers: Record<string, DxfSceneLayerLike> | undefined,
+  layers: Record<string, PublishSceneLayer> | undefined,
 ): Record<string, DxfSceneLayerLike> | undefined {
   if (layers === undefined) return undefined;
   return Object.fromEntries(
-    Object.entries(layers).map(([name, layer]) => [name, layer.visible === false ? { visible: false } : {}]),
+    Object.entries(layers).map(([name, layer]) => [name, isLayerRenderable(layer) ? {} : { visible: false }]),
   );
 }
 
-/** **Σκηνή DXF → PNG δημοσίευσης.** Καθαρή συνάρτηση: ίδια σκηνή ⇒ ίδια bytes. */
-export function rasterizeDxfForPublication(scene: DxfSceneInput): RasterizeDxfResult {
-  const { width, height } = publishCanvasOf(scene.bounds);
-  return rasterizeDxfScene(
-    { ...scene, layers: monochromeLayers(scene.layers) },
+/**
+ * **Σκηνή DXF → PNG δημοσίευσης.** Καθαρή συνάρτηση: ίδια σκηνή ⇒ ίδια bytes.
+ *
+ * Το πλαίσιο είναι το **μελάνι** (`publishFramingOf`), ποτέ τα όρια του viewer. Όταν τίποτα δεν βάφεται, το
+ * `framing.inkedEntities === 0` το λέει στον γραφέα — που το καταγράφει `empty-drawing` αντί για λευκό PNG.
+ */
+export function rasterizeDxfForPublication(scene: PublishSceneInput): PublishRasterResult {
+  const framing = publishFramingOf(scene.entities, scene.layers);
+  const bounds = framing.bounds ?? scene.bounds;
+  const { width, height } = publishCanvasOf(bounds);
+  const raster = rasterizeDxfScene(
+    { ...scene, bounds, layers: monochromeLayers(scene.layers) },
     {
       width,
       height,
@@ -71,4 +99,5 @@ export function rasterizeDxfForPublication(scene: DxfSceneInput): RasterizeDxfRe
       paddingRatio: PUBLISH_PADDING_RATIO,
     },
   );
+  return { ...raster, framing };
 }

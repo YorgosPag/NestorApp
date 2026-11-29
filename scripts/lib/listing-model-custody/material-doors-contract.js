@@ -156,6 +156,12 @@ const MATERIAL_DOORS = Object.freeze({
       'ADR-920 Β4.3 — το τοπογραφικό της αγγελίας ιδιοκτήτη. Γεννά την ιδιωτική πηγή στον ΦΑΚΕΛΟ και αρχειοθετεί ' +
       'την προηγούμενη· περνά από το `publishOwnerPropertyMaterial`, που ξαναπροβάλλει την αγγελία ιδιοκτήτη στο τέλος.',
   },
+  'src/app/api/files/[fileId]/publish-raster/route.ts': {
+    cover: DOOR_COVER.REFRESH,
+    reason:
+      'ADR-922 §3.7 — η εικόνα δημοσίευσης ενός DXF. Ξαναγράφει το PNG στην ΙΔΙΑ διαδρομή (νεότερη μέθοδος, νέα απόπειρα)· ' +
+      'το ράφι κρατά καθαρισμένο αντίγραφο, άρα ξαναπροβάλλει μέσω `refreshListingsAfterFileChanges` όποτε αποδόθηκε.',
+  },
   'src/app/api/properties/[id]/listing-media/route.ts': {
     cover: DOOR_COVER.REFRESH,
     reason: 'Α5β — «ξαναφτιάξε την αγγελία από το τρέχον υλικό». Δεν γράφει αρχείο· ΕΙΝΑΙ η επαναπροβολή κατά παραγγελία.',
