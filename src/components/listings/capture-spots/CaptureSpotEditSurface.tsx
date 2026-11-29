@@ -9,6 +9,11 @@
  *   **άκρες** του κώνου σύρονται (πεδίο). Η CubiCasa έχει μόνο θέση + στροφή — εδώ ο άνθρωπος βλέπει και διορθώνει **τι
  *   χωρά** στη φωτογραφία.
  * 🎨 Μηδέν inline style (N.3): `<img>` για τις φυσικές διαστάσεις + SVG από πάνω με `viewBox` = η εικόνα (ιδίωμα `FocalPointSurface`).
+ * 🔍 **Ζουμ / μετακίνηση / μέτρηση** (ADR-897 §3.11): το `<figure>` είναι το **περιεχόμενο** του `useZoomPan` (CSS transform,
+ *   imperative) μέσα σε σταθερό πλαίσιο. Η εικόνα παίρνει **ρητές** διαστάσεις «χωρά» (χαρακτηριστικά `width`/`height`, όχι
+ *   style), ώστε το κουτί να μένει ΑΚΡΙΒΩΣ η εικόνα (§6). Ο `getScreenCTM` περιέχει ήδη τον μετασχηματισμό ⇒ οι κινήσεις
+ *   **δεν άλλαξαν**. Η μέτρηση ζωγραφίζει από τον ΙΔΙΟ πίνακα (`viewport.projection`) και ζει **έξω** από το περιεχόμενο,
+ *   όπως και το βέλος βορρά: υπόμνημα οθόνης, δεν μεγεθύνεται.
  */
 
 import { type PointerEvent, useRef } from 'react';
@@ -21,10 +26,13 @@ import { cn } from '@/lib/utils';
 import { SPACE_HANDLE_CLASS } from '@/components/spatial-tour/viewer/tour-plan-overlay-palette';
 import { IMAGE_OVERLAY_FRAME_CLASS } from '@/components/listings/image-overlay-frame';
 
+import { MeasureToolOverlay } from '@/components/shared/files/media/MeasureToolOverlay';
+
 import { CaptureSpotMarkers, type CaptureSpotMarker } from './CaptureSpotLayer';
 import { FloorplanNorthArrow } from './FloorplanNorthArrow';
 import { captureSpotMetrics, type CaptureSpotMetrics } from './capture-spot-metrics';
 import { useCaptureSpotGestures } from './use-capture-spot-gestures';
+import type { CaptureSpotViewport } from './use-capture-spot-viewport';
 
 /** Ο στόχος κάθεται λίγο **πέρα** από την άκρη του κώνου, ώστε να μην πέφτει πάνω στις λαβές του πεδίου. */
 const TARGET_REACH = 1.25;
@@ -57,6 +65,11 @@ export interface CaptureSpotEditSurfaceProps {
   /** 🧭 Ο βορράς της κάτοψης στο πρόχειρο (ADR-897 Φ5.2) — `null` ⇒ δεν δηλώθηκε, κανένα βέλος. */
   readonly northRad: number | null;
   readonly onNorth: (northRad: number) => void;
+  /** 🔍 ADR-897 §3.11 — ζουμ, μετακίνηση, εργαλείο μέτρησης (`useCaptureSpotViewport`). */
+  readonly viewport: CaptureSpotViewport;
+  /** Pixel εικόνας ανά μέτρο (`unitsPerMeterOfFrame`) — `null` ⇒ η μέτρηση είναι σε pixel. */
+  readonly unitsPerMeter: number | null;
+  readonly measureScopeKey: string;
 }
 
 interface HandlesProps {
@@ -96,45 +109,63 @@ function SpotHandles({ spot, image, metrics, labels, onHandle }: HandlesProps) {
   );
 }
 
+/** Ο κέρσορας της επιφάνειας: το χέρι (Space) κερδίζει, μετά το εργαλείο τοποθέτησης. */
+function surfaceClass(viewport: CaptureSpotViewport, hasSelection: boolean): string {
+  const tool = viewport.measureMode !== null || viewport.zp.panArmed || viewport.zp.isPanning;
+  return cn('absolute inset-0 h-full w-full outline-none focus-visible:ring-2 focus-visible:ring-ring',
+    tool ? 'pointer-events-none' : hasSelection && 'cursor-crosshair');
+}
+
 export function CaptureSpotEditSurface(props: CaptureSpotEditSurfaceProps) {
-  const { src, alt, size, onSize, onError, markers, selectedPhotoId, selected, labels } = props;
-  const svgRef = useRef<SVGSVGElement>(null);
+  const { src, alt, size, onSize, onError, markers, selectedPhotoId, selected, labels, viewport } = props;
+  const { zp, svgRef, fitted } = viewport;
   const image = size ?? { width: 1, height: 1 };
   const gestures = useCaptureSpotGestures({
     svgRef, image, floorplanId: props.floorplanId, floorplanFrame: props.floorplanFrame, hasSelection: selectedPhotoId !== null,
     selected, initialFovRad: props.initialFovRad, onChange: props.onChange,
   });
-  const metrics = captureSpotMetrics(image);
+  // 🔍 Λαβές σταθερού μεγέθους ΟΘΟΝΗΣ (Figma): η κλίμακα του περιεχομένου διαιρεί.
+  const metrics = captureSpotMetrics(image, zp.scale);
   const onThisPlan = selected !== null && selected.floorplanFileId === props.floorplanId;
 
+  // ⚠️ Το περιεχόμενο πρέπει να κάθεται ΣΤΟ ΚΕΝΤΡΟ του πλαισίου στο pan 0: εκεί υπολογίζει το `useZoomPan` το ζουμ γύρω
+  //   από τον δείκτη (`pointerFromCenter`). Το πλαίσιο φορά `self-start` (κανένα τέντωμα, §6), άρα το κέντρο ΔΕΝ έρχεται από
+  //   `items-center`: κάθετα το δίνει το `justify-center` μιας στήλης, οριζόντια το `mx-auto` του ίδιου του πλαισίου.
   return (
-    <figure className={cn(IMAGE_OVERLAY_FRAME_CLASS, 'max-w-full select-none')}>
-      <img src={src} alt={alt} draggable={false} onError={onError}
-        onLoad={(event) => onSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
-        className="block max-h-[70vh] max-w-full rounded-md border border-border bg-white" />
+    <section ref={zp.containerRef} {...zp.handlers}
+      className={cn('relative flex min-h-0 flex-1 flex-col justify-center overflow-hidden rounded-md border border-border bg-white',
+        zp.touchClass, zp.cursorClass)}>
+      <figure ref={zp.contentRef} className={cn(IMAGE_OVERLAY_FRAME_CLASS, 'shrink-0 select-none', fitted === null && 'invisible')}>
+        <img src={src} alt={alt} draggable={false} onError={onError} width={fitted?.width} height={fitted?.height}
+          onLoad={(event) => onSize({ width: event.currentTarget.naturalWidth, height: event.currentTarget.naturalHeight })}
+          className="block max-w-none" />
+        {size !== null && (
+          <svg ref={svgRef} viewBox={`0 0 ${size.width} ${size.height}`} role="application" tabIndex={0}
+            aria-label={labels.surface} className={surfaceClass(viewport, selectedPhotoId !== null)}
+            onPointerDown={gestures.onSurfacePointerDown} onPointerMove={gestures.onPointerMove}
+            onPointerUp={gestures.onPointerUp} onPointerCancel={gestures.onPointerCancel} onKeyDown={gestures.onKeyDown}>
+            <CaptureSpotMarkers image={size} markers={markers} currentKey={onThisPlan ? selectedPhotoId : null}
+              onActivate={props.onSelect} metrics={metrics} />
+            {onThisPlan && (
+              <>
+                <circle cx={selected.x * size.width} cy={selected.y * size.height} r={metrics.current * 1.6}
+                  className="cursor-move fill-transparent" onPointerDown={gestures.onHandlePointerDown('position')} aria-hidden />
+                <SpotHandles spot={selected} image={size} metrics={metrics} labels={labels}
+                  onHandle={gestures.onHandlePointerDown} />
+              </>
+            )}
+          </svg>
+        )}
+      </figure>
       {size !== null && (
-        <svg ref={svgRef} viewBox={`0 0 ${size.width} ${size.height}`} role="application" tabIndex={0}
-          aria-label={labels.surface}
-          className={cn('absolute inset-0 h-full w-full touch-none rounded-md outline-none focus-visible:ring-2 focus-visible:ring-ring',
-            selectedPhotoId !== null && 'cursor-crosshair')}
-          onPointerDown={gestures.onSurfacePointerDown} onPointerMove={gestures.onPointerMove}
-          onPointerUp={gestures.onPointerUp} onPointerCancel={gestures.onPointerCancel} onKeyDown={gestures.onKeyDown}>
-          <CaptureSpotMarkers image={size} markers={markers} currentKey={onThisPlan ? selectedPhotoId : null}
-            onActivate={props.onSelect} metrics={metrics} />
-          {onThisPlan && (
-            <>
-              <circle cx={selected.x * size.width} cy={selected.y * size.height} r={metrics.current * 1.6}
-                className="cursor-move fill-transparent" onPointerDown={gestures.onHandlePointerDown('position')} aria-hidden />
-              <SpotHandles spot={selected} image={size} metrics={metrics} labels={labels}
-                onHandle={gestures.onHandlePointerDown} />
-            </>
-          )}
-        </svg>
+        <MeasureToolOverlay mode={viewport.measureMode} sceneBounds={null} rasterSize={size} zoom={zp.zoom}
+          panOffset={zp.panOffset} projection={viewport.projection} unitsPerMeter={props.unitsPerMeter}
+          scopeKey={props.measureScopeKey} className={cn(zp.panArmed && 'pointer-events-none')} />
       )}
       {size !== null && props.northRad !== null && (
         <FloorplanNorthArrow northRad={props.northRad} glyph={labels.northGlyph} label={labels.northArrow}
           onRotate={props.onNorth} className="absolute right-2 top-2" />
       )}
-    </figure>
+    </section>
   );
 }

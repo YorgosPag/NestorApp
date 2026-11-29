@@ -93,6 +93,9 @@ describe('ADR-899 Ε2 — `sizes` για `object-cover`', () => {
     expect(thumbnailSizesOf(40, { width: 2000, height: 1000 })).toBe('80px');
     expect(thumbnailSizesOf({ width: 320, height: 240 }, { width: 1600, height: 739 })).toBe('520px');
     expect(thumbnailSizesOf({ width: 328, height: 248 }, null)).toBe('328px');
+    // ADR-897 §3.8 — `contain`: ολόκληρη η λήψη ⇒ πανοραμική γεμίζει το πλάτος, κάθετη περιορίζεται από το ύψος.
+    expect(thumbnailSizesOf({ width: 320, height: 240 }, { width: 1600, height: 739 }, 'contain')).toBe('320px');
+    expect(thumbnailSizesOf({ width: 320, height: 240 }, { width: 3000, height: 4000 }, 'contain')).toBe('180px');
   });
 });
 

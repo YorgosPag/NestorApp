@@ -30,6 +30,7 @@ import { readDeclaredFocalPoints } from '@/lib/listings/photo-focal-point';
 import type { ListingDrawingKind } from '@/lib/listings/listing-drawing-kind';
 import { dossierDrawingKindOf } from '@/lib/property-dossier/dossier-drawing-kind';
 import { withDeclaredFirst } from '@/lib/ordering/declared-order';
+import { stickyOrder } from '@/lib/ordering/sticky-order';
 import type { OwnerPropertyFormValues } from '@/lib/owner-property/owner-property-form-values';
 import {
   PUBLISHABLE_TABS,
@@ -53,6 +54,10 @@ import { OwnerPropertyDossierItem } from './OwnerPropertyDossierItem';
 import { useDossierFocalPointSlot } from './use-dossier-focal-point-slot';
 import { useDossierCaptionSlot } from './use-dossier-caption-slot';
 import { OwnerPropertyDossierCaptureSpots } from './OwnerPropertyDossierCaptureSpots';
+import { OwnerPropertyDossierSections } from './OwnerPropertyDossierSections';
+import { CaptureSpotStatusChip } from '@/components/listings/capture-spots/CaptureSpotStatusChip';
+import { CaptureSpotFloorplanBadge } from '@/components/listings/capture-spots/CaptureSpotFloorplanBadge';
+import type { FileRecord } from '@/types/file-record';
 
 const NS = 'property-market';
 const K = `${NS}:offer.media`;
@@ -172,27 +177,49 @@ export function OwnerPropertyDossierPanel({
 
   const uploading = upload.state === 'uploading';
 
+  /** Μία γραμμή του φακέλου — η καρτέλα ρωτιέται ΜΙΑ φορά (τη χρειάζονται σήμανση, εστίαση και θέση λήψης). */
+  function rowOf(file: FileRecord, tab: PublishableDossierTab | null): React.ReactElement {
+    const deliverable = dossierMediaMaterial(dossier, file) !== null;
+    const isPublished = publishedIds.has(file.id);
+    return (
+      <OwnerPropertyDossierItem
+        key={file.id}
+        fileId={file.id}
+        name={file.displayName}
+        file={file}
+        focalPoint={focalPoints.get(file.id) ?? null}
+        tab={tab}
+        drawingKind={dossierDrawingKindOf(dossier.type, file)}
+        deliverable={deliverable}
+        rasterProgress={deliverable || tab !== 'floorplan' ? null : publishRasterProgressOf(file)}
+        rasterExcluded={tab === 'floorplan' ? publishRasterExcludedOf(file) : 0}
+        rasterPages={tab === 'floorplan' ? publishRasterSourcePagesOf(file) : 1}
+        published={isPublished}
+        isLead={published[0]?.file.id === file.id}
+        canPublish={canPublish}
+        onTogglePublished={handleTogglePublished}
+        onMakeFirst={handleMakeFirst}
+        focalPointSlot={focalPointSlot(file, tab)}
+        captionSlot={captionSlot(file, tab)}
+        captureSpotSlot={captureSpotSlotOf(file, tab, isPublished)}
+      />
+    );
+  }
+
+  // 📍 ADR-897 §3.10 — σχέδια σε δική τους ενότητα, ΠΡΩΤΑ· μέσα σε κάθε ενότητα κρατιέται η σειρά της δήλωσης.
+  const tabbed = rows.map((file) => ({ file, tab: propertyDossierFileTabOf(dossier, file, PUBLISHABLE_TABS) }));
+  // 📍 §3.10 — το τικ/ξετικ ενός σχεδίου ΔΕΝ το μετακινεί· μόνο το «Να μπει πρώτη» αλλάζει σειρά (`stickyOrder`).
+  const drawingEntries = tabbed.filter(({ tab }) => tab === 'floorplan');
+  const drawingOrder = useStickyOrder(drawingEntries.map(({ file }) => file.id), publishedIds);
+  const drawingById = new Map(drawingEntries.map((entry) => [entry.file.id, entry] as const));
+  const drawingRows = drawingOrder.flatMap((id) => {
+    const entry = drawingById.get(id);
+    return entry === undefined ? [] : [rowOf(entry.file, entry.tab)];
+  });
+  const photoRows = tabbed.filter(({ tab }) => tab !== 'floorplan').map(({ file, tab }) => rowOf(file, tab));
+
   return (
     <>
-      <div className="flex flex-wrap gap-2">
-        <DossierUploadButton
-          label={t(`${K}.dossier.addPhotos`)}
-          accept={acceptOf('photos')}
-          disabled={uploading}
-          onFiles={(chosen) => void uploadFiles(chosen, 'photos')}
-        />
-        {/* ADR-920 §14.13 Φ3 — το κουμπί ΕΙΝΑΙ η δήλωση «τι σχέδιο»: σε βίλα δύο, σε γη μόνο το τοπογραφικό. */}
-        {drawings.map((drawing) => (
-          <DossierUploadButton
-            key={drawing}
-            label={t(DRAWING_BUTTON_KEY[drawing])}
-            accept={acceptOf('floorplan')}
-            disabled={uploading}
-            onFiles={(chosen) => void uploadFiles(chosen, 'floorplan', drawing)}
-          />
-        ))}
-      </div>
-
       {upload.state === 'uploading' && (
         <p aria-live="polite" className="text-sm text-muted-foreground">
           {t(`${K}.dossier.uploading`, { fileName: upload.fileName })}
@@ -204,47 +231,48 @@ export function OwnerPropertyDossierPanel({
         </p>
       )}
 
-      {rows.length === 0 ? (
-        <p className="text-sm text-muted-foreground">{t(`${K}.empty`)}</p>
-      ) : (
-        <>
-          <ul className="m-0 flex list-none flex-col p-0">
-            {rows.map((file) => {
-              // Η καρτέλα ρωτιέται ΜΙΑ φορά ανά γραμμή — τη χρειάζονται και η σήμανση και η εστίαση.
-              const tab = propertyDossierFileTabOf(dossier, file, PUBLISHABLE_TABS);
-              const deliverable = dossierMediaMaterial(dossier, file) !== null;
-              return (
-                <OwnerPropertyDossierItem
-                  key={file.id}
-                  fileId={file.id}
-                  name={file.displayName}
-                  file={file}
-                  focalPoint={focalPoints.get(file.id) ?? null}
-                  tab={tab}
-                  drawingKind={dossierDrawingKindOf(dossier.type, file)}
-                  deliverable={deliverable}
-                  rasterProgress={deliverable || tab !== 'floorplan' ? null : publishRasterProgressOf(file)}
-                  rasterExcluded={tab === 'floorplan' ? publishRasterExcludedOf(file) : 0}
-                  rasterPages={tab === 'floorplan' ? publishRasterSourcePagesOf(file) : 1}
-                  published={publishedIds.has(file.id)}
-                  isLead={published[0]?.file.id === file.id}
-                  canPublish={canPublish}
-                  onTogglePublished={handleTogglePublished}
-                  onMakeFirst={handleMakeFirst}
-                  focalPointSlot={focalPointSlot(file, tab)}
-                  captionSlot={captionSlot(file, tab)}
-                />
-              );
-            })}
-          </ul>
-          {/* 📍 ADR-897 — θέσεις λήψης πάνω στις κατόψεις, μόνο από ό,τι φεύγει (`published`). */}
-          <OwnerPropertyDossierCaptureSpots published={published} />
-          <p aria-live="polite" className="text-xs text-muted-foreground">
-            {/* 🔴 `published`, ΠΟΤΕ `count` — δεσμευμένο όνομα του i18next (δες το σκεπτικό στο `OwnerPropertyMediaField`). */}
-            {t(`${K}.publishedCount`, { published: published.length, max: PUBLISHED_MEDIA_LIMIT })}
-          </p>
-        </>
+      {/* 📍 ADR-897 — ένας χώρος εργασίας για ΚΑΙ τις δύο ενότητες, μόνο από ό,τι φεύγει (`published`). */}
+      <OwnerPropertyDossierCaptureSpots published={published}>
+        <OwnerPropertyDossierSections
+          // ADR-920 §14.13 Φ3 — το κουμπί ΕΙΝΑΙ η δήλωση «τι σχέδιο»: σε βίλα δύο, σε γη μόνο το τοπογραφικό.
+          drawingActions={drawings.map((drawing) => (
+            <DossierUploadButton key={drawing} label={t(DRAWING_BUTTON_KEY[drawing])} accept={acceptOf('floorplan')}
+              disabled={uploading} onFiles={(chosen) => void uploadFiles(chosen, 'floorplan', drawing)} />
+          ))}
+          drawingRows={drawingRows}
+          photoAction={
+            <DossierUploadButton label={t(`${K}.dossier.addPhotos`)} accept={acceptOf('photos')} disabled={uploading}
+              onFiles={(chosen) => void uploadFiles(chosen, 'photos')} />
+          }
+          photoRows={photoRows}
+        />
+      </OwnerPropertyDossierCaptureSpots>
+      {rows.length > 0 && (
+        <p aria-live="polite" className="text-xs text-muted-foreground">
+          {/* 🔴 `published`, ΠΟΤΕ `count` — δεσμευμένο όνομα του i18next (δες το σκεπτικό στο `OwnerPropertyMediaField`). */}
+          {t(`${K}.publishedCount`, { published: published.length, max: PUBLISHED_MEDIA_LIMIT })}
+        </p>
       )}
     </>
   );
+}
+
+/** Η σειρά οθόνης που θυμάται την προηγούμενη απόδοση — η κρίση είναι καθαρή (`stickyOrder`), εδώ μόνο η μνήμη. */
+function useStickyOrder(target: readonly string[], anchored: ReadonlySet<string>): readonly string[] {
+  const previous = React.useRef<readonly string[] | null>(null);
+  const order = stickyOrder(previous.current, target, anchored);
+  React.useEffect(() => {
+    previous.current = order;
+  });
+  return order;
+}
+
+/**
+ * 📍 Η θέση λήψης ανά είδος γραμμής: φωτογραφία ⇒ ετικέτα κατάστασης (§3.9) · σχέδιο ⇒ «τι κάνει το τικ» (§3.10).
+ * Εκτός παρόχου ή για φωτογραφία που δεν φεύγει, και τα δύο δεν αποδίδουν τίποτα.
+ */
+function captureSpotSlotOf(file: FileRecord, tab: PublishableDossierTab | null, published: boolean): React.ReactNode {
+  if (tab === 'photos') return <CaptureSpotStatusChip photoId={file.id} name={file.displayName} />;
+  if (tab === 'floorplan') return <CaptureSpotFloorplanBadge floorplanFileId={file.id} published={published} />;
+  return null;
 }

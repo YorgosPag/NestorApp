@@ -16,6 +16,7 @@ import { render } from '@testing-library/react';
 
 import { IMAGE_OVERLAY_FRAME_CLASS } from '../image-overlay-frame';
 import { CaptureSpotEditSurface } from '../capture-spots/CaptureSpotEditSurface';
+import { useCaptureSpotViewport } from '../capture-spots/use-capture-spot-viewport';
 import { FocalPointSurface } from '../focal-point/FocalPointSurface';
 
 const SIZE = { width: 1200, height: 800 };
@@ -27,6 +28,17 @@ function expectFramed(figure: Element | null) {
   expect(figure?.classList).not.toContain('inline-block');
 }
 
+/** Ο επεξεργαστής ζει μέσα στο viewport του (ADR-897 §3.11) — η άγκυρα τον αποδίδει όπως ο διάλογος, με το ΑΛΗΘΙΝΟ hook. */
+function EditSurfaceHarness() {
+  const viewport = useCaptureSpotViewport({ floorplanId: 'plan', image: SIZE, selected: null, onToggleFocus: noop });
+  return (
+    <CaptureSpotEditSurface src="blob:plan" alt="" size={SIZE} onSize={noop} onError={noop} floorplanId="plan" floorplanFrame={null}
+      markers={[]} selectedPhotoId={null} selected={null} onSelect={noop} onChange={noop}
+      labels={{ surface: 's', target: 't', fovEdge: 'f', northGlyph: 'N', northArrow: 'n' }}
+      northRad={0} onNorth={noop} viewport={viewport} unitsPerMeter={null} measureScopeKey="capture-spots:plan" />
+  );
+}
+
 describe('IMAGE_OVERLAY_FRAME_CLASS', () => {
   it('Π1 — κανένα τέντωμα σε κανέναν άξονα, ανεξάρτητα από τον γονέα', () => {
     const tokens = IMAGE_OVERLAY_FRAME_CLASS.split(' ');
@@ -35,12 +47,7 @@ describe('IMAGE_OVERLAY_FRAME_CLASS', () => {
   });
 
   it('Π2 — ο επεξεργαστής σημείων λήψης φορά το πλαίσιο', () => {
-    const { container } = render(
-      <CaptureSpotEditSurface src="blob:plan" alt="" size={SIZE} onSize={noop} onError={noop} floorplanId="plan" floorplanFrame={null}
-        markers={[]} selectedPhotoId={null} selected={null} onSelect={noop} onChange={noop}
-        labels={{ surface: 's', target: 't', fovEdge: 'f', northGlyph: 'N', northArrow: 'n' }}
-        northRad={0} onNorth={noop} />,
-    );
+    const { container } = render(<EditSurfaceHarness />);
     expectFramed(container.querySelector('figure'));
   });
 

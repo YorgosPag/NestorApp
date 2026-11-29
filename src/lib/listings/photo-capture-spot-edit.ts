@@ -36,8 +36,14 @@ export interface UnitPoint {
 
 const clampUnit = (value: number): number => Math.min(1, Math.max(0, value));
 const clampFov = (value: number): number => Math.min(MAX_PHOTO_FOV_RAD, Math.max(MIN_PHOTO_FOV_RAD, value));
-/** Τρία δεκαδικά στη θέση (~0,1% της κάτοψης) — ίδια ακρίβεια με τον επιλογέα εστίασης· σταθερό, συγκρίσιμο σύρμα. */
-const round3 = (value: number): number => Math.round(value * 1000) / 1000;
+/**
+ * **Έξι δεκαδικά στη θέση** (ADR-897 §3.11) — κάτω από το pixel για κάθε ρεαλιστική κάτοψη (1/1.000.000 της πλευράς), άρα
+ * το ζουμ του επεξεργαστή **δίνει** ακρίβεια αντί να τη χάνει στο στρογγύλεμα (Figma · Revit: συντεταγμένες χωρίς χοντρό
+ * πλέγμα). Ήταν 3 (≈ 5 px βήμα σε τοπογραφικό 5.000 px — ορατό «πήδημα» στο 800%). Στρογγυλεμένο ακόμη, ώστε το σύρμα να
+ * μένει σταθερό και συγκρίσιμο (κανένα `0.30000000000000004` στη δήλωση).
+ */
+const UNIT_PRECISION = 1_000_000;
+const roundUnit = (value: number): number => Math.round(value * UNIT_PRECISION) / UNIT_PRECISION;
 const toPixel = (point: UnitPoint, image: ImageSize) => ({ x: point.x * image.width, y: point.y * image.height });
 
 /**
@@ -54,8 +60,8 @@ export function placeSpot(
 ): PhotoCaptureSpot {
   return {
     floorplanFileId,
-    x: round3(clampUnit(at.x)),
-    y: round3(clampUnit(at.y)),
+    x: roundUnit(clampUnit(at.x)),
+    y: roundUnit(clampUnit(at.y)),
     headingRad: previous?.headingRad ?? 0,
     fovRad: previous?.fovRad ?? clampFov(fovRad),
     // 📍 ADR-897 §3.7 — η θέση σφραγίζεται με το παράθυρο της εικόνας **όπου μπήκε** (ποτέ με το παράθυρο της προηγούμενης).
@@ -85,7 +91,7 @@ export function widenSpot(spot: PhotoCaptureSpot, edge: UnitPoint, image: ImageS
 
 /** Μετακίνηση πληκτρολογίου — κλάσματα της εικόνας, σφηνωμένα στα όρια. */
 export function nudgeSpot(spot: PhotoCaptureSpot, dx: number, dy: number): PhotoCaptureSpot {
-  return { ...spot, x: round3(clampUnit(spot.x + dx)), y: round3(clampUnit(spot.y + dy)) };
+  return { ...spot, x: roundUnit(clampUnit(spot.x + dx)), y: roundUnit(clampUnit(spot.y + dy)) };
 }
 
 /** Περιστροφή πληκτρολογίου — δεξιόστροφα για θετικό `deltaRad`, στο [0, 2π). */
@@ -117,6 +123,26 @@ export interface CaptureSpotGroups {
 
 const NO_DISPLACED: ReadonlySet<string> = new Set();
 
+/**
+ * **Πού στέκεται η θέση λήψης μιας φωτογραφίας** — ανεξάρτητα από ενεργή καρτέλα (ADR-897 §3.9). `placed` = φαίνεται
+ * στο κοινό· οι άλλες τρεις **δεν** φαίνονται, και ο άνθρωπος πρέπει να μάθει γιατί.
+ */
+export type CaptureSpotPlacement = 'unplaced' | 'orphaned' | 'displaced' | 'placed';
+
+/**
+ * 🔑 **Ο ΕΝΑΣ κριτής** — τον ρωτούν η ταινία του επεξεργαστή ({@link groupCaptureSpots}), η ετικέτα κάθε γραμμής και ο
+ * μετρητής του κουμπιού, ώστε τα τρία να μην μπορούν να διαφωνήσουν για το «έχει θέση;».
+ */
+export function captureSpotPlacementOf(
+  spot: PhotoCaptureSpot | undefined,
+  declaredFloorplans: ReadonlySet<string>,
+  isDisplaced: boolean,
+): CaptureSpotPlacement {
+  if (spot === undefined) return 'unplaced';
+  if (!declaredFloorplans.has(spot.floorplanFileId)) return 'orphaned';
+  return isDisplaced ? 'displaced' : 'placed';
+}
+
 /** Η ομαδοποίηση κρατά τη **σειρά των φωτογραφιών** μέσα σε κάθε ομάδα (η σειρά της αγγελίας). */
 export function groupCaptureSpots(
   photoIds: readonly string[],
@@ -129,10 +155,9 @@ export function groupCaptureSpots(
   const groups = { unplaced: [] as string[], here: [] as string[], elsewhere: [] as string[], orphaned: [] as string[], displaced: [] as string[] };
   for (const id of photoIds) {
     const spot = spots.get(id);
-    if (spot === undefined) groups.unplaced.push(id);
-    else if (!declared.has(spot.floorplanFileId)) groups.orphaned.push(id);
-    else if (displaced.has(id)) groups.displaced.push(id);
-    else if (spot.floorplanFileId === activeFloorplanId) groups.here.push(id);
+    const placement = captureSpotPlacementOf(spot, declared, displaced.has(id));
+    if (placement !== 'placed') groups[placement].push(id);
+    else if (spot?.floorplanFileId === activeFloorplanId) groups.here.push(id);
     else groups.elsewhere.push(id);
   }
   return groups;

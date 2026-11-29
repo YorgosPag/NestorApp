@@ -6,6 +6,9 @@
  *   στο `mouseleave`, ενώ τα χειρόγραφα αντίγραφα του πάνελ/modal το έκαναν σωστά.
  * - Το pinch μεγεθύνει γύρω από το **μέσο των δαχτύλων** και ακολουθεί τη μετακίνησή του (Apple/Google Photos) — πριν
  *   γύρω από το κέντρο.
+ * - **Χειρονομία μετακίνησης** (`PanGesture`, ADR-897 §3.11): `primary` = αριστερό σύρσιμο / ένα δάχτυλο (θεατές)·
+ *   `auxiliary` = **μεσαίο πλήκτρο ή Space + αριστερό**, και στην αφή **μόνο** δύο δάχτυλα (Revit · ArchiCAD · AutoCAD ·
+ *   Figma) — σε επεξεργαστή το αριστερό ανήκει στο εργαλείο, αλλιώς η σύρση θα έτρωγε το κλικ τοποθέτησης.
  */
 
 'use client';
@@ -17,6 +20,11 @@ import { clampZoom, midpoint, pointDistance, scaleAbout, type Vec2, type ZoomLim
 
 import { pointerFromCenter } from './use-wheel-zoom';
 import type { ViewCommit, ViewGetter, ZoomPanView } from './zoom-pan-view';
+
+/** Ποιο κανάλι μετακινεί την όψη — βλ. την κεφαλίδα του αρχείου. */
+export type PanGesture = 'primary' | 'auxiliary';
+
+const MIDDLE_BUTTON = 1;
 
 interface Pinch {
   readonly distance: number;
@@ -40,6 +48,15 @@ interface DragPanDeps {
   readonly commit: ViewCommit;
   readonly limits: ZoomLimits;
   readonly setPanning: (panning: boolean) => void;
+  readonly gesture: PanGesture;
+  /** Κρατιέται το Space; (μόνο για `auxiliary`) — ανάγνωση τη στιγμή του γεγονότος, ποτέ στιγμιότυπο. */
+  readonly isSpaceHeld: () => boolean;
+}
+
+/** Ξεκινά αυτό το πάτημα μετακίνηση; — η ΜΙΑ απάντηση για τα δύο κανάλια. */
+function startsPan(button: number, gesture: PanGesture, spaceHeld: boolean): boolean {
+  if (gesture === 'primary') return button === 0;
+  return button === MIDDLE_BUTTON || (button === 0 && spaceHeld);
 }
 
 function clientOf(t: { clientX: number; clientY: number }): Vec2 {
@@ -60,12 +77,12 @@ function pinchedView(pinch: Pinch, a: Vec2, b: Vec2, limits: ZoomLimits): ZoomPa
 }
 
 /** Σύρση με ποντίκι: έναρξη στο κουτί, συνέχεια/τέλος στο `window`. */
-function useMouseDrag({ getView, commit, setPanning }: DragPanDeps): DragPanHandlers['onMouseDown'] {
+function useMouseDrag({ getView, commit, setPanning, gesture, isSpaceHeld }: DragPanDeps): DragPanHandlers['onMouseDown'] {
   const detachRef = useRef<(() => void) | null>(null);
   useEffect(() => () => detachRef.current?.(), []);
 
   return useCallback((e: ReactMouseEvent) => {
-    if (e.button !== 0) return;
+    if (!startsPan(e.button, gesture, isSpaceHeld())) return;
     e.preventDefault();
     const origin = { start: clientOf(e), pan: getView().pan };
     const onMove = (ev: MouseEvent) => commit({ ...getView(), pan: draggedPan(origin, clientOf(ev)) });
@@ -80,12 +97,12 @@ function useMouseDrag({ getView, commit, setPanning }: DragPanDeps): DragPanHand
     window.addEventListener('mouseup', detach);
     detachRef.current = detach;
     setPanning(true);
-  }, [getView, commit, setPanning]);
+  }, [getView, commit, setPanning, gesture, isSpaceHeld]);
 }
 
-/** Αφή: ένα δάχτυλο = σύρση, δύο = pinch. */
+/** Αφή: ένα δάχτυλο = σύρση (μόνο `primary` — αλλιώς το δάχτυλο ανήκει στο εργαλείο), δύο = pinch. */
 function useTouchGestures(deps: DragPanDeps): Omit<DragPanHandlers, 'onMouseDown'> {
-  const { container, getView, commit, limits, setPanning } = deps;
+  const { container, getView, commit, limits, setPanning, gesture } = deps;
   const pinchRef = useRef<Pinch | null>(null);
   const dragRef = useRef<{ start: Vec2; pan: Vec2 } | null>(null);
 
@@ -97,11 +114,11 @@ function useTouchGestures(deps: DragPanDeps): Omit<DragPanHandlers, 'onMouseDown
       pinchRef.current = { distance: pointDistance(a, b), mid, anchor, view: getView() };
       dragRef.current = null;
       setPanning(false);
-    } else if (e.touches.length === 1) {
+    } else if (e.touches.length === 1 && gesture === 'primary') {
       dragRef.current = { start: clientOf(e.touches[0]), pan: getView().pan };
       setPanning(true);
     }
-  }, [container, getView, setPanning]);
+  }, [container, getView, setPanning, gesture]);
 
   const onTouchMove = useCallback((e: ReactTouchEvent) => {
     const pinch = pinchRef.current;

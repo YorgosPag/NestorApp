@@ -95,6 +95,8 @@ interface OwnerPropertyDossierItemProps {
   readonly focalPointSlot?: React.ReactNode;
   /** 🏷️ Το χειριστήριο λεζάντας, όταν η γραμμή είναι φωτογραφία (`lib/listings/photo-caption`). */
   readonly captionSlot?: React.ReactNode;
+  /** 📍 ADR-897 §3.9 — η θέση λήψης της φωτογραφίας (ορίστηκε · δεν ορίστηκε · γιατί δεν φαίνεται). */
+  readonly captureSpotSlot?: React.ReactNode;
 }
 
 export function OwnerPropertyDossierItem({
@@ -115,6 +117,7 @@ export function OwnerPropertyDossierItem({
   onMakeFirst,
   focalPointSlot,
   captionSlot,
+  captureSpotSlot,
 }: OwnerPropertyDossierItemProps): React.ReactElement {
   const { t } = useTranslation([NS]);
   const checkboxId = React.useId();
@@ -201,6 +204,7 @@ export function OwnerPropertyDossierItem({
       */}
       {focalPointSlot}
       {captionSlot}
+      {captureSpotSlot}
 
       {published && !isLead && (
         <button

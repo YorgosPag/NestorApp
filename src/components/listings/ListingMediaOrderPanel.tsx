@@ -43,6 +43,8 @@ import { useListingCaptions, type ListingCaptions } from '@/hooks/listings/useLi
 import { PhotoCaptionControl } from './photo-caption/PhotoCaptionControl';
 import { useListingCaptureSurvey } from '@/hooks/listings/useListingCaptureSpots';
 import { CaptureSpotControl } from './capture-spots/CaptureSpotControl';
+import { CaptureSpotStatusChip } from './capture-spots/CaptureSpotStatusChip';
+import { CaptureSpotWorkspaceProvider } from './capture-spots/CaptureSpotWorkspaceProvider';
 import { captureSpotMaterialOf } from './capture-spots/capture-spot-material';
 import { agencyMediaMaterial } from '@/services/listings/agency-media-publication';
 import { companyReadCustodyOf } from '@/lib/files/file-custody';
@@ -126,6 +128,8 @@ function ListingMediaOrderRow({ file, first, saving, onMakeFirst, focalPoints, c
           disabled={captions.saving || locked}
         />
       )}
+      {/* 📍 ADR-897 §3.9 — η θέση λήψης: μόνο για φωτογραφία που φεύγει (αλλιώς η ετικέτα δεν αποδίδεται). */}
+      {file.category === FILE_CATEGORIES.PHOTOS && <CaptureSpotStatusChip photoId={file.id} name={file.displayName} />}
       {/*
         🔑 **Το σήμα «1η» και το κουμπί είναι ΑΜΟΙΒΑΙΑ ΑΠΟΚΛΕΙΟΜΕΝΑ**, ίδιο με του
         ιδιώτη: *«κάνε πρώτο κάτι που είναι ήδη πρώτο»* δεν σημαίνει τίποτα.
@@ -211,27 +215,30 @@ export function ListingMediaOrderPanel({
       failure={failed || focalPoints.failed || captureSpots.failed || captions.failed ? t(`${K}.saveFailed`) : null}
       isEmpty={items.length === 0}
     >
-      <CaptureSpotControl
+      {/* 📍 ADR-897 §3.9 — ένας χώρος εργασίας για το κουμπί ΚΑΙ για την ετικέτα κάθε γραμμής. */}
+      <CaptureSpotWorkspaceProvider
         photos={captureMaterial.photos}
         floorplans={captureMaterial.floorplans}
         declared={captureSpots.declared}
         onSave={(next) => void captureSpots.commit(next)}
         custody="company"
         disabled={captureSpots.saving || locked}
-      />
-      <ol className="flex flex-col gap-2">
-        {items.map((file, index) => (
-          <ListingMediaOrderRow
-            key={file.id}
-            file={file}
-            first={index === 0}
-            saving={saving}
-            onMakeFirst={makeFirst}
-            focalPoints={focalPoints}
-            captions={captions}
-          />
-        ))}
-      </ol>
+      >
+        <CaptureSpotControl />
+        <ol className="flex flex-col gap-2">
+          {items.map((file, index) => (
+            <ListingMediaOrderRow
+              key={file.id}
+              file={file}
+              first={index === 0}
+              saving={saving}
+              onMakeFirst={makeFirst}
+              focalPoints={focalPoints}
+              captions={captions}
+            />
+          ))}
+        </ol>
+      </CaptureSpotWorkspaceProvider>
     </ListingMaterialPanel>
   );
 }

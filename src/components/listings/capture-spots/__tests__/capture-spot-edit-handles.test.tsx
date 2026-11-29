@@ -15,18 +15,25 @@ import { render } from '@testing-library/react';
 import type { PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
 
 import { CaptureSpotEditSurface } from '../CaptureSpotEditSurface';
+import { useCaptureSpotViewport } from '../use-capture-spot-viewport';
 
 const SIZE = { width: 1200, height: 800 };
 const noop = () => undefined;
 const NEAR_TOP: PhotoCaptureSpot = { floorplanFileId: 'plan', x: 0.5, y: 0.05, headingRad: 0, fovRad: 1.2 };
 
-function handles() {
-  const { container } = render(
+/** Η επιφάνεια μέσα στο ΑΛΗΘΙΝΟ viewport της (ADR-897 §3.11) — ζουμ 100% ⇒ τα μεγέθη των λαβών όπως πριν. */
+function Harness() {
+  const viewport = useCaptureSpotViewport({ floorplanId: 'plan', image: SIZE, selected: NEAR_TOP, onToggleFocus: noop });
+  return (
     <CaptureSpotEditSurface src="blob:plan" alt="" size={SIZE} onSize={noop} onError={noop} floorplanId="plan" floorplanFrame={null}
       markers={[]} selectedPhotoId="photo" selected={NEAR_TOP} onSelect={noop} onChange={noop}
       labels={{ surface: 's', target: 't', fovEdge: 'f', northGlyph: 'N', northArrow: 'n' }}
-      northRad={null} onNorth={noop} />,
+      northRad={null} onNorth={noop} viewport={viewport} unitsPerMeter={null} measureScopeKey="capture-spots:plan" />
   );
+}
+
+function handles() {
+  const { container } = render(<Harness />);
   // Οι λαβές είναι οι κύκλοι με `<title>` (στόχος + δύο άκρες πεδίου).
   return [...container.querySelectorAll('circle')].filter((circle) => circle.querySelector('title') !== null)
     .map((circle) => ({ cx: Number(circle.getAttribute('cx')), cy: Number(circle.getAttribute('cy')),

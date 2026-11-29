@@ -114,9 +114,11 @@ export function useViewState(defaultZoom: number, confine: boolean, contentKey: 
  * κρατιέται η σύρση (άμεση απόκριση), αλλιώς ομαλή — η στροφή και η επαναπροσαρμογή της (`scale = zoom × fit`) κινούνται μαζί.
  * Νέο περιεχόμενο (`contentKey`) εμφανίζεται ουδέτερο **ακαριαία**: η κίνηση θα «ξέστριβε» μπροστά στον άνθρωπο μια
  * φωτογραφία που δεν στράφηκε ποτέ (ADR-899 §9 θέμα 7).
+ * ✏️ `animate: false` (επεξεργαστής, ADR-897 §3.11): **καμία** μετάβαση — ό,τι διαβάζει τον πίνακα οθόνης (`getScreenCTM`,
+ * επικάλυψη μέτρησης) βλέπει **αμέσως** την τελική όψη, ποτέ ένα ενδιάμεσο καρέ της κίνησης (Figma · Revit: ακαριαίο ζουμ).
  */
 export function useApplyViewTransform(
-  content: HTMLElement | null, view: ZoomPanView, scale: number, isPanning: boolean, contentKey: unknown,
+  content: HTMLElement | null, view: ZoomPanView, scale: number, isPanning: boolean, contentKey: unknown, animate = true,
 ): void {
   const appliedKey = useRef(contentKey);
   useLayoutEffect(() => {
@@ -125,6 +127,6 @@ export function useApplyViewTransform(
     appliedKey.current = contentKey;
     content.style.transform = viewTransformOf({ pan: view.pan, scale, rotation: view.rotation });
     content.style.transformOrigin = 'center center';
-    content.style.transition = isPanning || swapped ? 'none' : 'transform 0.15s ease-out';
-  }, [content, view, scale, isPanning, contentKey]);
+    content.style.transition = !animate || isPanning || swapped ? 'none' : 'transform 0.15s ease-out';
+  }, [content, view, scale, isPanning, contentKey, animate]);
 }

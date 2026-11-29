@@ -55,15 +55,11 @@ import {
 // TYPE-ONLY import (erased at compile) — keeps the overlay decoupled from the dxf-viewer
 // subapp while sharing the snap-result contract owned by the bridge (N.18: one type, no clone).
 import type { MeasureSnapPoint } from '@/components/shared/files/media/measure-snap-bridge';
-
 /**
- * Fallback scale for an UNCALIBRATED DXF. The DXF import canonicalizes every scene to
- * MILLIMETERS (canonical-mm SSoT — `reference_dxf_units_and_viewport_ssot`), so 1 m = 1000
- * drawing units. Confirmed by measurement: 25 cm (= 250 mm) read as "0.25 m" with this divisor.
- * Lets measurements read in meters even before the user calibrates; any real calibration
- * (`unitsPerMeter` prop) always overrides this.
+ * Fallback scale for an UNCALIBRATED DXF — the canonical-mm SSoT (`lib/dxf-scene/scene-scale`, ADR-462):
+ * 1 m = 1000 scene units. Any real calibration (`unitsPerMeter` prop) always overrides it.
  */
-const DXF_ASSUMED_UNITS_PER_METER = 1000;
+import { DXF_SCENE_UNITS_PER_METER } from '@/lib/dxf-scene/scene-scale';
 
 export interface MeasureToolOverlayProps {
   /** Active mode; `null` hides the overlay entirely. */
@@ -95,6 +91,13 @@ export interface MeasureToolOverlayProps {
    * OSNAP glyph (□/△). Passing the scale (not bare zoom) is REQUIRED — see the bridge note.
    */
   findSnapPoint?: (worldPt: Point2D, screenScale: number) => MeasureSnapPoint | null;
+  /**
+   * **Ο πίνακας από τον οποίο ζωγραφίζει** (ADR-897 §3.11). Χωρίς αυτόν: `computeFitTransform(zoom, pan)` — ο καμβάς του
+   * θεατή κατόψεων. Με αυτόν: η επιφάνεια όπου **ο browser** ζωγραφίζει το περιεχόμενο (εικόνα + SVG με CSS transform)
+   * δίνει τον ΙΔΙΟ πίνακα που διαβάζουν τα σημεία της (`fitTransformFromScreenMatrix`) — μηδέν δεύτερη αριθμητική.
+   * `null` ⇒ ακόμη δεν ζωγραφίστηκε. Νέα ταυτότητα ⇒ επανασχεδίαση (άλλαξε η όψη ή το μέγεθος).
+   */
+  projection?: ((canvas: HTMLCanvasElement) => FitTransform | null) | null;
   /** Optional className passthrough for absolute layout customization. */
   className?: string;
 }
@@ -108,6 +111,7 @@ export function MeasureToolOverlay({
   unitsPerMeter,
   scopeKey,
   findSnapPoint,
+  projection = null,
   className,
 }: MeasureToolOverlayProps) {
   const { t } = useTranslation(['files-media']);
@@ -133,7 +137,14 @@ export function MeasureToolOverlay({
   // Unit resolution: a calibrated scale (raster background OR CalibrateScaleDialog) always
   // wins. With none (`unitsPerMeter=null`), DXF falls back to cm→m; raster stays in native px.
   const effectiveUnitsPerMeter: number | null =
-    unitsPerMeter ?? (sceneBounds ? DXF_ASSUMED_UNITS_PER_METER : null);
+    unitsPerMeter ?? (sceneBounds ? DXF_SCENE_UNITS_PER_METER : null);
+
+  // ΕΝΑ σημείο απαντά «με ποιον πίνακα;» — ζωγραφική ΚΑΙ ανάλυση δείκτη ρωτούν εδώ (N.18).
+  const fitOf = useCallback(
+    (canvas: HTMLCanvasElement, bounds: SceneBounds): FitTransform | null =>
+      projection ? projection(canvas) : computeFitTransform(canvas.width, canvas.height, bounds, zoom, panOffset),
+    [projection, zoom, panOffset],
+  );
 
   // Commit the in-progress measurement to the accumulating layer, then reset it.
   // Reads via `pointsRef` and performs `commit` + `setPoints` as SEPARATE
@@ -211,7 +222,8 @@ export function MeasureToolOverlay({
     // indicator must still draw while hovering to pick the FIRST point.
     if (!mode || !effectiveBounds) return;
 
-    const fit = computeFitTransform(canvas.width, canvas.height, effectiveBounds, zoom, panOffset);
+    const fit = fitOf(canvas, effectiveBounds);
+    if (!fit) return;
 
     // Accumulated (committed) measurements — the local annotation layer.
     for (const m of measurements) {
@@ -263,7 +275,7 @@ export function MeasureToolOverlay({
         && screenDistance(points[0], cursor.pos, effectiveBounds, fit) <= CLOSE_POLYGON_TOLERANCE_PX;
       drawAreaCloseHandle(ctx, points[0], effectiveBounds, fit, active);
     }
-  }, [points, cursor, mode, measurements, effectiveBounds, effectiveUnitsPerMeter, zoom, panOffset, t]);
+  }, [points, cursor, mode, measurements, effectiveBounds, effectiveUnitsPerMeter, fitOf, t]);
 
   // SSoT for pointer→world resolution (+ snap + fit). Shared by click + move
   // handlers (N.18 — one place computes the rect/fit/world/snap chain).
@@ -274,11 +286,12 @@ export function MeasureToolOverlay({
       const rect = canvas.getBoundingClientRect();
       const sx = (e.clientX - rect.left) * (canvas.width / rect.width);
       const sy = (e.clientY - rect.top) * (canvas.height / rect.height);
-      const fit = computeFitTransform(canvas.width, canvas.height, effectiveBounds, zoom, panOffset);
+      const fit = fitOf(canvas, effectiveBounds);
+      if (!fit) return null;
       const world = screenToWorld(sx, sy, effectiveBounds, fit);
       return { world, snap: findSnapPointRef.current?.(world, fit.scale) ?? null, fit };
     },
-    [effectiveBounds, zoom, panOffset],
+    [effectiveBounds, fitOf],
   );
 
   const handleClick = useCallback(

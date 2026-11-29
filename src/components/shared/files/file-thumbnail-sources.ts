@@ -26,7 +26,7 @@
  */
 
 import { fileDisplayUrlOf, type FileDisplayUrlSubject } from '@/lib/files/file-display-url';
-import { coveredWidth, type ImageDimensions } from '@/lib/images/image-dimensions';
+import { containedWidth, coveredWidth, type ImageDimensions } from '@/lib/images/image-dimensions';
 
 export type ThumbnailSize = 'xs' | 'sm' | 'md' | 'lg';
 
@@ -72,12 +72,20 @@ const nonEmpty = (value: string | null | undefined): value is string =>
 export type ThumbnailBox = number | { readonly width: number; readonly height: number };
 
 /**
- * **Το `sizes` μιας μικρογραφίας `object-cover`.** Με μετρημένες διαστάσεις (ADR-899 §3.7) = ό,τι **ζωγραφίζεται**
- * (`coveredWidth`: πανοραμική σε τετράγωνο ⇒ πλατύτερη από το κουτί)· χωρίς αυτές = το πλάτος του κουτιού.
+ * **Πώς γεμίζει η εικόνα το κουτί** — ίδιο λεξιλόγιο με το CSS `object-fit`. `cover` = μικρογραφίες (κόβει)·
+ * `contain` = προεπισκόπηση όπου πρέπει να φαίνεται **ολόκληρη** η λήψη (ADR-897 §3.8).
  */
-export function thumbnailSizesOf(box: ThumbnailBox, dimensions: ImageDimensions | null): string {
+export type ThumbnailFit = 'cover' | 'contain';
+
+/**
+ * **Το `sizes` μιας μικρογραφίας.** Με μετρημένες διαστάσεις (ADR-899 §3.7) = ό,τι **ζωγραφίζεται**: `cover` ⇒
+ * `coveredWidth` (πανοραμική σε τετράγωνο ⇒ πλατύτερη από το κουτί)· `contain` ⇒ `containedWidth` (κάθετη σε
+ * οριζόντιο κουτί ⇒ στενότερη). Χωρίς διαστάσεις = το πλάτος του κουτιού.
+ */
+export function thumbnailSizesOf(box: ThumbnailBox, dimensions: ImageDimensions | null, fit: ThumbnailFit = 'cover'): string {
   const area = typeof box === 'number' ? { width: box, height: box } : box;
-  const painted = dimensions ? coveredWidth(area, dimensions) : area.width;
+  const paintedOf = fit === 'contain' ? containedWidth : coveredWidth;
+  const painted = dimensions ? paintedOf(area, dimensions) : area.width;
   return `${Math.ceil(painted)}px`;
 }
 
@@ -86,6 +94,7 @@ export function thumbnailCandidatesOf(
   file: FileThumbnailSubject,
   kind: ThumbnailKind,
   box: ThumbnailBox,
+  fit: ThumbnailFit = 'cover',
 ): readonly ThumbnailCandidate[] {
   const resolved = fileDisplayUrlOf(file);
   const candidates: ThumbnailCandidate[] = [];
@@ -95,7 +104,7 @@ export function thumbnailCandidatesOf(
     candidates.push({
       src: preview.src,
       srcSet: preview.srcSet,
-      sizes: thumbnailSizesOf(box, resolved.dimensions),
+      sizes: thumbnailSizesOf(box, resolved.dimensions, fit),
       retryable: true,
     });
   }

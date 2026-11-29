@@ -132,7 +132,11 @@ const nextConfig = {
   // το node-canvas (19fbc2cc) — επαληθεύτηκε ότι ΔΕΝ υπάρχει στο node_modules. Μια εγγραφή εδώ
   // για πακέτο που δεν υπάρχει είναι ακίνδυνη αλλά ψευδής: λέει «αυτό δεν το κάνουμε bundle»
   // για κάτι που δεν υπάρχει να γίνει bundle.
-  serverExternalPackages: ['@resvg/resvg-js', 'rimraf', '@napi-rs/canvas', 'pdfjs-dist'],
+  // exifr (2026-11-29, ADR-897 Φ5.1): στη φόρτωση ζητά δυναμικά `fs` και `zlib` (`require(e)` με μεταβλητή).
+  // Πακεταρισμένο από το webpack, το require αποτυγχάνει και τυπώνει «Couldn't load fs/zlib» σε κάθε ψυχρή
+  // φόρτωση του `/capture-facts`. Ακίνδυνο (δίνουμε bytes, όχι διαδρομή· JPEG χωρίς zlib), αλλά θόρυβος που
+  // κρύβει αληθινά σφάλματα. Εξωτερικό ⇒ το φορτώνει το Node. Μόνο server: ο browser (DXF ImageProvider) δεν αλλάζει.
+  serverExternalPackages: ['@resvg/resvg-js', 'rimraf', '@napi-rs/canvas', 'pdfjs-dist', 'exifr'],
 
   // [OK] NEXT.JS 15: Fix workspace root detection (multiple lockfiles)
   outputFileTracingRoot: __dirname,

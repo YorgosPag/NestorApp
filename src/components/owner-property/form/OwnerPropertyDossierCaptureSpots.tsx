@@ -16,7 +16,7 @@
 import React, { useCallback, useMemo } from 'react';
 import { useFormContext } from 'react-hook-form';
 
-import { CaptureSpotControl } from '@/components/listings/capture-spots/CaptureSpotControl';
+import { CaptureSpotWorkspaceProvider } from '@/components/listings/capture-spots/CaptureSpotWorkspaceProvider';
 import { captureSpotMaterialOf } from '@/components/listings/capture-spots/capture-spot-material';
 import { captureSurveyWire, readCaptureSurvey, type CaptureSurvey } from '@/lib/listings/capture-survey';
 import type { OwnerPropertyFormValues } from '@/lib/owner-property/owner-property-form-values';
@@ -26,8 +26,15 @@ import type { FileRecord } from '@/types/file-record';
 
 export function OwnerPropertyDossierCaptureSpots({
   published,
+  children,
 }: {
   readonly published: readonly PublishedDossierFile<FileRecord>[];
+  /**
+   * 📍 ADR-897 §3.9 · §3.10 — οι δύο ενότητες του φακέλου: οι γραμμές διαβάζουν την ίδια κατάσταση
+   * (`CaptureSpotStatusChip` · `CaptureSpotFloorplanBadge`), και το κουμπί (`CaptureSpotControl`) το τοποθετεί ο
+   * φιλοξενούμενος στην κεφαλή της ενότητας των σχεδίων — ο πάροχος δεν αποδίδει τίποτα δικό του.
+   */
+  readonly children: React.ReactNode;
 }): React.ReactElement {
   const form = useFormContext<OwnerPropertyFormValues>();
   const storedSpots = form.watch('publishedFileCaptureSpots');
@@ -56,7 +63,9 @@ export function OwnerPropertyDossierCaptureSpots({
   );
 
   return (
-    <CaptureSpotControl photos={material.photos} floorplans={material.floorplans} declared={declared} onSave={save}
-      custody="personal" />
+    <CaptureSpotWorkspaceProvider photos={material.photos} floorplans={material.floorplans} declared={declared}
+      onSave={save} custody="personal">
+      {children}
+    </CaptureSpotWorkspaceProvider>
   );
 }

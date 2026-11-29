@@ -17,17 +17,20 @@
  */
 
 import type { ListingMaterialKind } from '@/lib/listings/listing-material';
-import type { SourceFrame } from '@/lib/listings/capture-spot-frame';
+import type { FloorplanFrameOf, SourceFrame } from '@/lib/listings/capture-spot-frame';
 import type { CustodyKind } from '@/lib/workspace/custody-scope';
 
 import type { FocalPointPhoto } from '../focal-point/use-photo-source';
+import { guardedMediaSubject, type ListingMediaSubject } from '../media-thumbnail/listing-media-subject';
 import type { CaptureSpotFloorplan, CaptureSpotPhoto } from './capture-spot-types';
 
-/** Ό,τι χρειάζεται από ένα αρχείο — δομικό, ώστε να το ικανοποιεί κάθε `FileRecord`. */
-export interface CaptureSpotFile {
+/**
+ * Ό,τι χρειάζεται από ένα αρχείο — δομικό, ώστε να το ικανοποιεί κάθε `FileRecord`. Τα πεδία του
+ * `ListingMediaSubject` (διαδρομή · θέση · τύπος · διαστάσεις) τροφοδοτούν τη μεγάλη προεπισκόπηση (ADR-897 §3.8).
+ */
+export interface CaptureSpotFile extends ListingMediaSubject {
   readonly id: string;
   readonly displayName: string;
-  readonly thumbnailUrl?: string | null;
 }
 
 /** Η ιδιωτική διαδρομή της εικόνας που παραλαμβάνει το ράφι, με τη θέση της στο Storage (ADR-895). */
@@ -62,6 +65,15 @@ function floorplanSourceOf(
     : { kind: 'guarded-path', storagePath: image.storagePath, storagePlacement: image.storagePlacement };
 }
 
+/**
+ * 📍 ADR-897 §3.7 — το τρέχον παράθυρο κάθε κάτοψης: εκεί επαναπροβάλλονται τα σημεία που δηλώθηκαν σε παλιότερη απόδοση.
+ * Ένας ορισμός για τον επεξεργαστή **και** για τις ετικέτες των γραμμών (§3.9), ώστε το «η κάτοψη άλλαξε» να είναι ίδιο.
+ */
+export function floorplanFrameOfList(floorplans: readonly CaptureSpotFloorplan[]): FloorplanFrameOf {
+  const frames = new Map(floorplans.map((floorplan) => [floorplan.id, floorplan.frame] as const));
+  return (floorplanFileId: string) => frames.get(floorplanFileId) ?? null;
+}
+
 /** Φωτογραφίες ⇒ ταινία · κατόψεις ⇒ καρτέλες · μοντέλα ⇒ τίποτα (δεν τοποθετούνται σε κάτοψη). */
 export function captureSpotMaterialOf(
   entries: readonly CaptureSpotSourceEntry[],
@@ -71,7 +83,13 @@ export function captureSpotMaterialOf(
   const floorplans: CaptureSpotFloorplan[] = [];
   for (const { file, kind, image } of entries) {
     if (kind === 'photo') {
-      photos.push({ id: file.id, name: file.displayName, thumbnailUrl: file.thumbnailUrl ?? null });
+      photos.push({
+        id: file.id,
+        name: file.displayName,
+        thumbnailUrl: file.thumbnailUrl ?? null,
+        // 🖼️ ADR-897 §3.8 — μόνο ο φρουρούμενος proxy, ποτέ η μόνιμη άδεια του `downloadUrl` (ADR-866 §2.12).
+        subject: guardedMediaSubject(file),
+      });
     } else if (kind === 'floorplan') {
       floorplans.push({
         id: file.id,

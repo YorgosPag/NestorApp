@@ -48,8 +48,17 @@ export interface CaptureSpotDraft {
   readonly displaced: ReadonlySet<string>;
 }
 
-/** Η πρώτη κάτοψη που έχει ήδη σημεία — εκεί είναι η δουλειά του ανθρώπου· αλλιώς η πρώτη δηλωμένη. */
-function initialFloorplan(spots: CaptureSurvey['spots'], floorplanIds: readonly string[]): string | null {
+/**
+ * Η κάτοψη όπου ανοίγει ο επεξεργαστής: της **αρχικά επιλεγμένης** φωτογραφίας, αν στέκεται σε δηλωμένη (§3.9)·
+ * αλλιώς η πρώτη που έχει ήδη σημεία — εκεί είναι η δουλειά του ανθρώπου· αλλιώς η πρώτη δηλωμένη.
+ */
+function initialFloorplan(
+  spots: CaptureSurvey['spots'],
+  floorplanIds: readonly string[],
+  initialPhotoId: string | null,
+): string | null {
+  const at = initialPhotoId === null ? undefined : spots.get(initialPhotoId)?.floorplanFileId;
+  if (at !== undefined && floorplanIds.includes(at)) return at;
   const used = new Set([...spots.values()].map((spot) => spot.floorplanFileId));
   return floorplanIds.find((id) => used.has(id)) ?? floorplanIds[0] ?? null;
 }
@@ -79,12 +88,16 @@ export function useCaptureSpotDraft(
   stored: CaptureSurvey,
   floorplanIds: readonly string[],
   frameOf: FloorplanFrameOf,
+  /** 📍 ADR-897 §3.9 — ο επεξεργαστής ανοίχτηκε από την ετικέτα **μιας** γραμμής: εκείνη είναι ήδη επιλεγμένη. */
+  initialPhotoId: string | null = null,
 ): CaptureSpotDraft {
   // 🔑 Μία φορά ανά άνοιγμα: η βάση σύγκρισης ΚΑΙ το αρχικό πρόχειρο είναι η ΙΔΙΑ επαναπροβεβλημένη δήλωση.
   const [declared] = useState<CaptureSurvey>(() => ({ ...stored, spots: reprojectDeclaredCaptureSpots(stored.spots, frameOf) }));
   const [survey, setSurvey] = useState(declared);
-  const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
-  const [activeFloorplanId, setActiveFloorplanId] = useState(() => initialFloorplan(declared.spots, floorplanIds));
+  const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(initialPhotoId);
+  const [activeFloorplanId, setActiveFloorplanId] = useState(
+    () => initialFloorplan(declared.spots, floorplanIds, initialPhotoId),
+  );
 
   const select = useCallback((photoId: string | null) => {
     setSelectedPhotoId(photoId);

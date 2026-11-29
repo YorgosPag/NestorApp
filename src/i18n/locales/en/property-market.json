@@ -756,6 +756,11 @@
         "low": "Low resolution {width}×{height} — at least {minLong}×{minShort} recommended"
       },
       "dossier": {
+        "drawingsTitle": "Floor plans & survey plans",
+        "drawingsHint": "Tick “Publish” on the plans buyers should see. On those plans you also mark where each photo was taken from.",
+        "drawingsEmpty": "You have not uploaded a floor plan or survey plan yet. With a plan, buyers also see where each photo was taken from.",
+        "photosTitle": "Photos",
+        "photosEmpty": "You have not uploaded any photos yet.",
         "untitled": "Untitled property",
         "addPhotos": "Add photos",
         "addFloorplan": "Add floor plan",
@@ -2765,6 +2770,18 @@
     "imageLoadFailed": "The image did not load."
   },
   "photoCaptureSpots": {
+    "floorplanBadge": {
+      "base": "{placed, plural, =0 {Base for shot positions · no photos yet} one {Base for shot positions · # photo} other {Base for shot positions · # photos}}",
+      "awaiting": "{orphaned, plural, one {# shot position is hidden — tick “Publish”} other {# shot positions are hidden — tick “Publish”}}"
+    },
+    "row": {
+      "trigger": "Shot position",
+      "triggerAria": "Shot position · {state} — “{name}”",
+      "statePlaced": "Set",
+      "stateUnplaced": "Not set",
+      "stateDisplaced": "Floor plan changed",
+      "stateOrphaned": "Floor plan withdrawn"
+    },
     "trigger": "Shot positions",
     "progress": "{placed}/{total}",
     "needsFloorplan": "Tick “Publish” on a floor plan or the plot plan: capture spots are marked on a drawing that is published.",
@@ -2796,6 +2813,15 @@
     "imageLoading": "Loading the floor plan…",
     "imageLoadFailed": "The floor plan did not load. Close and try again.",
     "saveFailed": "The shot positions were not saved. Please try again.",
+    "viewer": {
+      "toolbarAria": "Floor plan tools",
+      "zoomToSelection": "Zoom to the selected spot (Shift+2)",
+      "focusEnter": "Focus on the floor plan (Ctrl+\\)",
+      "focusExit": "Exit focus (Ctrl+\\)",
+      "scaleFromDrawing": "Scale from the drawing",
+      "scaleUnknown": "No scale — measurements are in pixels",
+      "panHint": "Pan: middle button or Space + drag · Zoom: wheel"
+    },
     "north": {
       "title": "Floor plan north",
       "hint": "Declared once per floor plan. Visitors see a north arrow, and each photo's compass becomes a direction suggestion.",

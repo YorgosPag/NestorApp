@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/lib/dxf-scene/scene-fit-transform.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:27b24d896cc2f6ce2048787173be687a4edda7bea83f2e5c48ba8aa0085a4d34
+// sha256:e01193eba0647032f2ef83d7d0233e668cc411d8dab83c494924863256349f3b
 
 /**
  * =============================================================================
@@ -137,4 +137,38 @@ export function screenToWorld(
 /** Build a `SceneBounds` for a raster source whose origin is `(0, 0)`. */
 export function rectBoundsToScene(width: number, height: number): SceneBounds {
   return { min: { x: 0, y: 0 }, max: { x: width, y: height } };
+}
+
+/** Ο πίνακας οθόνης ενός SVG/στοιχείου (`getScreenCTM()`) — μόνο ό,τι χρειάζεται μια ομοιόμορφη κλίμακα χωρίς στροφή. */
+export interface ScreenMatrixLike {
+  readonly a: number;
+  readonly e: number;
+  readonly f: number;
+}
+
+/** Ορθογώνιο οθόνης (css px) — το `getBoundingClientRect()` ενός καμβά. */
+export interface ScreenRectLike {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
+/**
+ * **`FitTransform` από τον πίνακα οθόνης** (ADR-897 §3.11 · ADR-340 §3.6): όταν το περιεχόμενο ζωγραφίζεται από τον
+ * browser (εικόνα + SVG με CSS transform), η επικάλυψη μέτρησης **δεν** ξαναϋπολογίζει δική της προσαρμογή — διαβάζει τον
+ * ΙΔΙΟ πίνακα που διαβάζουν τα σημεία, άρα δεν μπορούν να αποκλίνουν ούτε κατά ένα pixel.
+ *
+ * Ο πίνακας απεικονίζει pixel **εικόνας** (y προς τα κάτω) σε css px οθόνης· με `rectBoundsToScene(w, h)` ο κόσμος είναι
+ * `y = h − y_εικόνας`, οπότε `projectY` δίνει ακριβώς `y_εικόνας · scale + offsetY`. Ο καμβάς μπορεί να έχει άλλο μέγεθος
+ * buffer από το css του (`buffer`) — η αναλογία εφαρμόζεται εδώ, μία φορά.
+ */
+export function fitTransformFromScreenMatrix(
+  matrix: ScreenMatrixLike,
+  rect: ScreenRectLike,
+  buffer: { readonly width: number; readonly height: number },
+): FitTransform {
+  const kx = rect.width > 0 ? buffer.width / rect.width : 1;
+  const ky = rect.height > 0 ? buffer.height / rect.height : 1;
+  return { scale: matrix.a * kx, offsetX: (matrix.e - rect.left) * kx, offsetY: (matrix.f - rect.top) * ky };
 }

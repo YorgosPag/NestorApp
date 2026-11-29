@@ -51,7 +51,13 @@ describe('captureSpotMaterialOf', () => {
       [entry('p1', 'photo', { storagePath: 'x/p1.jpg', frame: null }), entry('m1', 'model')],
       'personal',
     );
-    expect(material.photos).toEqual([{ id: 'p1', name: 'p1.name', thumbnailUrl: null }]);
+    expect(material.photos).toEqual([{
+      id: 'p1',
+      name: 'p1.name',
+      thumbnailUrl: null,
+      // ADR-897 §3.8 — η μεγάλη προεπισκόπηση μόνο από τον φρουρούμενο proxy: κανένα μόνιμο `downloadUrl`.
+      subject: { id: 'p1', displayName: 'p1.name', thumbnailUrl: null, downloadUrl: null },
+    }]);
     expect(material.floorplans).toEqual([]);
   });
 });

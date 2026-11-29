@@ -11,6 +11,7 @@
 import type { SourceFrame } from '@/lib/listings/capture-spot-frame';
 
 import type { FocalPointPhoto } from '../focal-point/use-photo-source';
+import type { ListingMediaSubject } from '../media-thumbnail/listing-media-subject';
 
 /** Μια φωτογραφία της αγγελίας, όπως τη χρειάζεται ο επεξεργαστής. */
 export interface CaptureSpotPhoto {
@@ -18,6 +19,11 @@ export interface CaptureSpotPhoto {
   readonly name: string;
   /** Μικρογραφία, όταν υπάρχει· αλλιώς εικονίδιο. */
   readonly thumbnailUrl: string | null;
+  /**
+   * 🖼️ ADR-897 §3.8 — από πού έρχονται τα bytes της **μεγάλης** προεπισκόπησης: παράγωγο του server στο μέγεθος του
+   * κουτιού (ADR-899), **μόνο** από τον φρουρούμενο proxy (`guardedMediaSubject` — ποτέ το μόνιμο `downloadUrl`).
+   */
+  readonly subject: ListingMediaSubject;
 }
 
 /** Μια **δηλωμένη** κάτοψη της αγγελίας — τα bytes από τον φρουρούμενο δρόμο (`use-photo-source`). */

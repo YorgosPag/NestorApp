@@ -27,6 +27,8 @@
 
 import { z } from 'zod';
 
+import { DXF_SCENE_UNITS_PER_METER } from '@/lib/dxf-scene/scene-scale';
+
 export const SOURCE_FRAME_SPACES = ['dxf-world', 'pdf-page'] as const;
 export type SourceFrameSpace = (typeof SOURCE_FRAME_SPACES)[number];
 
@@ -150,4 +152,18 @@ export function displacedCaptureSpotIds<T extends FramedFloorplanPoint>(
     if (reprojectCaptureSpot(spot, frameOf(spot.floorplanFileId)).kind === 'displaced') displaced.add(photoId);
   }
   return displaced;
+}
+
+/**
+ * **Pixel εικόνας ανά πραγματικό μέτρο** — η κλίμακα της μέτρησης στον επεξεργαστή (ADR-897 §3.11).
+ *
+ * - `dxf-world`: το παράθυρο είναι σε μονάδες σκηνής = canonical mm (ADR-462), και το PNG το καλύπτει **ολόκληρο** με
+ *   ομοιόμορφη κλίμακα ⇒ `px/m = πλάτος_px · 1000 / (maxX − minX)`. Ακριβές, **χωρίς** βαθμονόμηση.
+ * - `pdf-page` (κλάσματα σελίδας) ή καθόλου παράθυρο (φωτογραφία/εικόνα): **άγνωστη** κλίμακα ⇒ `null`. Ποτέ επινοημένα
+ *   μέτρα — η μέτρηση δείχνει τότε pixel, όπως ο θεατής του γραφείου.
+ */
+export function unitsPerMeterOfFrame(frame: SourceFrame | null, imageWidthPx: number): number | null {
+  if (frame === null || frame.space !== 'dxf-world' || !(imageWidthPx > 0)) return null;
+  const span = frame.maxX - frame.minX;
+  return span > 0 ? (imageWidthPx * DXF_SCENE_UNITS_PER_METER) / span : null;
 }

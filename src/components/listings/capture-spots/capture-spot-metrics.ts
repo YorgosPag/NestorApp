@@ -6,6 +6,9 @@
  * 🔑 **Ανάλογα με την εικόνα, όχι σταθερά pixel οθόνης** — όπως τα τετράγωνα της Zillow: μεγαλώνουν μαζί με την κάτοψη,
  * άρα στέκονται σωστά ως προς τους τοίχους σε κάθε μέγεθος πάνελ, χωρίς μέτρηση επιφάνειας (`ResizeObserver`) και
  * χωρίς επανασχεδίαση στο resize. Η βάση είναι η **μεγάλη** πλευρά, ώστε μια στενόμακρη κάτοψη να μη βγάζει σημεία-σκόνη.
+ * 🔍 **Στο ζουμ του επεξεργαστή, σταθερά στην οθόνη** (Figma · ADR-897 §3.11): το `zoom` διαιρεί, ώστε στο 800% οι λαβές να
+ * μη γίνονται τεράστιες ούτε στο 25% σκόνη — και η ακρίβεια τοποθέτησης να **μεγαλώνει** με το ζουμ. `zoom = 1` (ο δημόσιος
+ * θεατής) ⇒ ακριβώς τα ίδια μεγέθη με πριν.
  */
 
 import { radToDeg } from '@/lib/geometry/angle';
@@ -32,8 +35,11 @@ const NOTCH_FRACTION = 0.03;
 const STROKE_FRACTION = 0.0035;
 const HANDLE_FRACTION = 0.012;
 
-export function captureSpotMetrics(image: { readonly width: number; readonly height: number }): CaptureSpotMetrics {
-  const base = Math.max(image.width, image.height, 1);
+export function captureSpotMetrics(
+  image: { readonly width: number; readonly height: number },
+  zoom = 1,
+): CaptureSpotMetrics {
+  const base = Math.max(image.width, image.height, 1) / (zoom > 0 ? zoom : 1);
   return {
     dot: base * DOT_FRACTION,
     current: base * CURRENT_FRACTION,

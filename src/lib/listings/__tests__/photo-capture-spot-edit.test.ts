@@ -12,6 +12,7 @@ import { conePath, headingTowards, pointAlongHeading } from '@/lib/geometry/view
 import { MAX_PHOTO_FOV_RAD, MIN_PHOTO_FOV_RAD, readPhotoCaptureSpot, type PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
 import {
   aimSpot,
+  captureSpotPlacementOf,
   groupCaptureSpots,
   nudgeSpot,
   placeSpot,
@@ -45,9 +46,16 @@ describe('view-cone — 0 = πάνω, δεξιόστροφα', () => {
 
 describe('placeSpot — μετακίνηση δεν είναι επαναπροσανατολισμός', () => {
   it('νέα φωτογραφία ⇒ προς τα πάνω, με το πεδίο που δόθηκε', () => {
-    expect(placeSpot(null, 'plan', { x: 0.12345, y: 1.4 }, 1.3)).toEqual(
-      { floorplanFileId: 'plan', x: 0.123, y: 1, headingRad: 0, fovRad: 1.3 },
+    expect(placeSpot(null, 'plan', { x: 0.1234567, y: 1.4 }, 1.3)).toEqual(
+      { floorplanFileId: 'plan', x: 0.123457, y: 1, headingRad: 0, fovRad: 1.3 },
     );
+  });
+
+  it('ADR-897 §3.11 — υπο-pixel ακρίβεια: σε κάτοψη 5.000 px το βήμα είναι < 1 px (όχι 5 px)', () => {
+    const at = { x: 0.5 + 1 / 5000 / 3, y: 0.5 }; // ένα τρίτο του pixel δεξιά από το κέντρο
+    const placed = placeSpot(null, 'plan', at, 1.3);
+    expect(Math.abs(placed.x * 5000 - at.x * 5000)).toBeLessThan(0.01);
+    expect(placed.x).not.toBe(0.5);
   });
 
   it('υπάρχουσα ⇒ κρατά κατεύθυνση και πεδίο, αλλάζει όροφο/θέση', () => {
@@ -120,5 +128,15 @@ describe('groupCaptureSpots — οι τέσσερις ομάδες, με τη σ
     expect(groupCaptureSpots(['b', 'd'], spots, ['ground'], 'ground', new Set(['b', 'd']))).toEqual({
       unplaced: [], here: [], elsewhere: [], orphaned: ['d'], displaced: ['b'],
     });
+  });
+});
+
+describe('captureSpotPlacementOf — ο ΕΝΑΣ κριτής της ετικέτας, του μετρητή και της ταινίας (ADR-897 §3.9)', () => {
+  const declared = new Set(['plan']);
+  it('χωρίς θέση ⇒ unplaced · σε αποσυρμένη κάτοψη ⇒ orphaned (νικά το displaced) · εκτός εικόνας ⇒ displaced', () => {
+    expect(captureSpotPlacementOf(undefined, declared, false)).toBe('unplaced');
+    expect(captureSpotPlacementOf({ ...SPOT, floorplanFileId: 'gone' }, declared, true)).toBe('orphaned');
+    expect(captureSpotPlacementOf(SPOT, declared, true)).toBe('displaced');
+    expect(captureSpotPlacementOf(SPOT, declared, false)).toBe('placed');
   });
 });

@@ -22,6 +22,7 @@
  * Used by:
  * - FloorplanGallery (inline + fullscreen modal) · DetailSheetDialog · DxfPreview (καμβάς — διαβάζουν `zoom`/`panOffset`)
  * - ImagePreview (πάνελ αρχείων) · PhotoPreviewModal (εικόνα — `contentRef` + `confinePan` + στροφή)
+ * - CaptureSpotEditSurface (επεξεργαστής θέσεων λήψης — `contentRef` + `panGesture: 'auxiliary'` + `animate: false`, ADR-897 §3.11)
  *
  * 🔑 ADR-899 §9 θέμα 3: ήταν το SSoT, αλλά το πάνελ, το modal φωτογραφίας και το DXF preview το **ξανάγραφαν** με το χέρι
  * (τρία όρια, τρεις τροχοί, τρεις σύρσεις). Του έλειπαν: σύρση έξω από το κουτί · περιορισμός pan · στροφή · διπλό κλικ ·
@@ -42,9 +43,10 @@
 import { useCallback, useMemo, useState } from 'react';
 import type { MouseEvent, RefObject } from 'react';
 
-import { scaleAbout, stepZoom, type Extent, type Vec2, type ZoomLimits } from '@/lib/geometry/zoom-pan-math';
+import { centerAbout, clampZoom, scaleAbout, stepZoom, type Extent, type Vec2, type ZoomLimits } from '@/lib/geometry/zoom-pan-math';
 
-import { useDragPan, type DragPanHandlers } from './zoom-pan/use-drag-pan';
+import { useDragPan, type DragPanHandlers, type PanGesture } from './zoom-pan/use-drag-pan';
+import { useSpacePan } from './zoom-pan/use-space-pan';
 import { useApplyViewTransform, useViewState } from './zoom-pan/use-view-state';
 import { pointerFromCenter, useWheelZoom } from './zoom-pan/use-wheel-zoom';
 import { canPanIn, neutralViewOf, ZERO_PAN, type ViewCommit, type ViewGetter } from './zoom-pan/zoom-pan-view';
@@ -101,6 +103,17 @@ export interface ZoomPanConfig {
    * το ίδιο ισχύει για την κάθετη αφή (βλ. `touchClass`). Προεπιλογή `false` (modal, πάνελ — κατέχουν την οθόνη τους).
    */
   yieldScrollAtRest?: boolean;
+  /**
+   * **Ποιο κανάλι μετακινεί** (ADR-897 §3.11): `primary` (προεπιλογή) = αριστερό σύρσιμο / ένα δάχτυλο — θεατές.
+   * `auxiliary` = μεσαίο πλήκτρο ή Space + σύρσιμο, αφή μόνο με δύο δάχτυλα — **επεξεργαστές**, όπου το αριστερό
+   * ανήκει στο εργαλείο (Revit · ArchiCAD · AutoCAD · Figma).
+   */
+  panGesture?: PanGesture;
+  /**
+   * Ομαλή μετάβαση του μετασχηματισμού (προεπιλογή `true`). `false` ⇒ ακαριαία — για επιφάνειες που διαβάζουν τον πίνακα
+   * οθόνης (`getScreenCTM`) ή ζωγραφίζουν από πάνω του, ώστε να μη βλέπουν ποτέ ενδιάμεσο καρέ (ADR-897 §3.11).
+   */
+  animate?: boolean;
 }
 
 /** Οι **ρυθμίσεις** ενός θεατή χωρίς την ταυτότητα του περιεχομένου — ό,τι χωρά σε σταθερά (π.χ. `PHOTO_VIEW_ZOOM`). */
@@ -131,6 +144,13 @@ export interface UseZoomPanReturn {
   rotateBy90: () => void;
   /** Reset zoom, pan and rotation to defaults */
   resetAll: () => void;
+  /**
+   * **Φέρε το σημείο οθόνης `(clientX, clientY)` στο κέντρο**, με ζουμ `zoom` (μέσα στα όρια) — Figma «Zoom to selection»
+   * (ADR-897 §3.11). Ο ΙΔΙΟΣ τύπος με τον τροχό (`centerAbout`), άρα ακριβές σε κάθε βάθος.
+   */
+  centerOn: (clientX: number, clientY: number, zoom: number) => void;
+  /** Το Space κρατιέται και «οπλίζει» το χέρι (μόνο `panGesture: 'auxiliary'`) — για να σβήσει το εργαλείο από κάτω. */
+  panArmed: boolean;
   /** Callback ref — attach to the zoomable container element */
   containerRef: (node: HTMLElement | null) => void;
   /** Το κουτί ως `RefObject`, για μέτρηση (`useElementSize` / `useZoomResolution`) */
@@ -189,6 +209,17 @@ function useButtonActions({ getView, commit, limits, by, defaultZoom }: ActionDe
   return { zoomIn, zoomOut, rotateBy90, resetAll };
 }
 
+/** «Στο κέντρο, σε αυτό το ζουμ» — η πράξη του `centerOn` (βλ. `UseZoomPanReturn`). */
+function useCenterOn({ getView, commit, limits }: ActionDeps, container: HTMLElement | null) {
+  return useCallback((clientX: number, clientY: number, target: number) => {
+    if (!container) return;
+    const view = getView();
+    const zoom = clampZoom(target, limits);
+    const anchor = pointerFromCenter(container, clientX, clientY);
+    commit({ ...view, zoom, pan: centerAbout(view.pan, anchor, zoom / view.zoom) });
+  }, [getView, commit, limits, container]);
+}
+
 /** Διπλό κλικ: μεγεθυσμένο ⇒ πίσω στην προεπιλογή· αλλιώς μεγέθυνση γύρω από τον δείκτη. Η στροφή μένει. */
 function useDoubleClickToggle(deps: ActionDeps, container: HTMLElement | null, target: number | undefined) {
   const { getView, commit, defaultZoom } = deps;
@@ -211,7 +242,8 @@ function useDoubleClickToggle(deps: ActionDeps, container: HTMLElement | null, t
 export function useZoomPan(config: ZoomPanConfig): UseZoomPanReturn {
   const { minZoom = DEFAULTS.minZoom, maxZoom = DEFAULTS.maxZoom, zoomStep = DEFAULTS.zoomStep, zoomFactor,
     defaultZoom = DEFAULTS.defaultZoom, wheelSensitivity = DEFAULTS.wheelSensitivity, confinePan = false, doubleClickZoom,
-    refitOnRotate = false, contentDimensions = null, yieldScrollAtRest = false, contentKey } = config;
+    refitOnRotate = false, contentDimensions = null, yieldScrollAtRest = false, panGesture = 'primary', animate = true,
+    contentKey } = config;
 
   const state = useViewState(defaultZoom, confinePan, contentKey, refitOnRotate ? { dimensions: contentDimensions } : null);
   const [isPanning, setIsPanning] = useState(false);
@@ -220,17 +252,24 @@ export function useZoomPan(config: ZoomPanConfig): UseZoomPanReturn {
   const deps: ActionDeps = { getView: state.getView, commit: state.commit, limits, by, defaultZoom };
 
   useWheelZoom(state.container, state.getView, state.commit, limits, wheelSensitivity, yieldScrollAtRest);
-  useApplyViewTransform(state.content, state.view, state.scale, isPanning, contentKey);
-  const drag = useDragPan({ container: state.container, getView: state.getView, commit: state.commit, limits, setPanning: setIsPanning });
+  useApplyViewTransform(state.content, state.view, state.scale, isPanning, contentKey, animate);
+  const space = useSpacePan(panGesture === 'auxiliary');
+  const drag = useDragPan({
+    container: state.container, getView: state.getView, commit: state.commit, limits, setPanning: setIsPanning,
+    gesture: panGesture, isSpaceHeld: space.isHeld,
+  });
   const actions = useButtonActions(deps);
+  const centerOn = useCenterOn(deps, state.container);
   const onDoubleClick = useDoubleClickToggle(deps, state.container, doubleClickZoom);
 
-  const pannable = canPanIn(state.view, state.frame, confinePan);
+  // Στο `auxiliary` το «χεράκι» φαίνεται μόνο όταν το χέρι είναι οπλισμένο — αλλιώς ο κέρσορας ανήκει στο εργαλείο.
+  const pannable = panGesture === 'auxiliary' ? space.held : canPanIn(state.view, state.frame, confinePan);
   const cursorClass = isPanning ? 'cursor-grabbing' : pannable ? 'cursor-grab' : '';
   const touchClass = yieldScrollAtRest && state.view.zoom <= defaultZoom ? 'touch-pan-y' : 'touch-none';
 
   return {
     zoom: state.view.zoom, scale: state.scale, panOffset: state.view.pan, rotation: state.view.rotation, isPanning, ...actions,
+    centerOn, panArmed: space.held,
     containerRef: state.containerRef, containerBox: state.containerBox, contentRef: state.contentRef,
     handlers: { ...drag, onDoubleClick }, cursorClass, touchClass,
   };

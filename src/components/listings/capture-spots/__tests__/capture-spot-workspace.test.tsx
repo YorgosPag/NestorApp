@@ -19,6 +19,7 @@ import React from 'react';
 import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { DEFAULT_PHOTO_FOV_RAD, type PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
 import type { DeclaredFloorplanNorth } from '@/lib/listings/floorplan-north';
 
@@ -45,8 +46,8 @@ jest.mock('@/services/filesystem/capture-facts.client', () => ({
 
 const PLAN_SIZE = { width: 1000, height: 500 };
 const PHOTOS: CaptureSpotPhoto[] = [
-  { id: 'kitchen', name: 'Κουζίνα', thumbnailUrl: null },
-  { id: 'living', name: 'Σαλόνι', thumbnailUrl: null },
+  { id: 'kitchen', name: 'Κουζίνα', thumbnailUrl: null, subject: {} },
+  { id: 'living', name: 'Σαλόνι', thumbnailUrl: null, subject: {} },
 ];
 const FLOORPLANS: CaptureSpotFloorplan[] = [
   { id: 'ground', name: 'Ισόγειο', source: { kind: 'file', fileId: 'ground', custody: 'company' }, frame: null },
@@ -87,9 +88,12 @@ function openWorkspace(
 ) {
   const onSave = jest.fn();
   const onOpenChange = jest.fn();
+  // 🔍 ADR-897 §3.11 — η γραμμή εργαλείων της κάτοψης έχει tooltips (στην εφαρμογή ο provider ζει στο layout).
   render(
-    <CaptureSpotWorkspaceDialog open onOpenChange={onOpenChange} photos={PHOTOS} floorplans={FLOORPLANS}
-      declared={{ spots: declared, north }} onSave={onSave} custody="company" />,
+    <TooltipProvider>
+      <CaptureSpotWorkspaceDialog open onOpenChange={onOpenChange} photos={PHOTOS} floorplans={FLOORPLANS}
+        declared={{ spots: declared, north }} onSave={onSave} custody="company" />
+    </TooltipProvider>,
   );
   const img = screen.getByRole('img', { name: 'Ισόγειο' });
   Object.defineProperty(img, 'naturalWidth', { value: PLAN_SIZE.width });

@@ -64,6 +64,11 @@ function toUnit(svg: SVGSVGElement | null, event: PointerEvent, image: ImageSize
   return { x: point.x / image.width, y: point.y / image.height };
 }
 
+/** Μέσα στην εικόνα; — τα κλάσματα έξω από το `[0, 1]` είναι το περιθώριο του πλαισίου. */
+function insideImage(at: UnitPoint): boolean {
+  return at.x >= 0 && at.x <= 1 && at.y >= 0 && at.y <= 1;
+}
+
 /** Τι κάνει ένα πλήκτρο στο επιλεγμένο σημείο — `undefined` ⇒ το πλήκτρο δεν είναι δικό μας. */
 function keyEdit(spot: PhotoCaptureSpot, event: KeyboardEvent): PhotoCaptureSpot | null | undefined {
   const fast = event.shiftKey;
@@ -79,8 +84,26 @@ function keyEdit(spot: PhotoCaptureSpot, event: KeyboardEvent): PhotoCaptureSpot
   }
 }
 
+/**
+ * Η κίνηση σε εξέλιξη: ποιο είδος, **ποιος δείκτης** την κατέχει, και η θέση **πριν** ξεκινήσει — για να αναιρεθεί αν
+ * αποδειχθεί pinch (βλ. `begin`).
+ */
+interface ActiveGesture {
+  readonly kind: DragKind;
+  readonly pointerId: number;
+  readonly before: PhotoCaptureSpot | null;
+}
+
 export function useCaptureSpotGestures(input: CaptureSpotGestureInput) {
-  const drag = useRef<DragKind | null>(null);
+  const drag = useRef<ActiveGesture | null>(null);
+
+  /** Ακύρωση της κίνησης σε εξέλιξη: η θέση γυρίζει ακριβώς όπως ήταν, ο δείκτης αφήνεται. */
+  const cancel = (gesture: ActiveGesture) => {
+    drag.current = null;
+    const svg = input.svgRef.current;
+    if (svg?.hasPointerCapture(gesture.pointerId)) svg.releasePointerCapture(gesture.pointerId);
+    input.onChange(gesture.before);
+  };
 
   const apply = (kind: DragKind, at: UnitPoint) => {
     const { selected, floorplanId, floorplanFrame, image, initialFovRad, onChange } = input;
@@ -89,22 +112,34 @@ export function useCaptureSpotGestures(input: CaptureSpotGestureInput) {
   };
 
   const begin = (kind: DragKind) => (event: PointerEvent<SVGElement>) => {
+    // ✌️ ADR-897 §3.11 — **δεύτερο δάχτυλο ⇒ ήταν pinch, όχι τοποθέτηση** (Procreate · Figma): η τοποθέτηση του πρώτου
+    //   αναιρείται και το ζουμ το αναλαμβάνει το `useZoomPan` (γεγονότα αφής — ανεξάρτητα από το `stopPropagation`
+    //   των pointer events). Η απόκριση μένει ΑΜΕΣΗ στο ένα δάχτυλο· τίποτα δεν περιμένει χρονόμετρο.
+    const active = drag.current;
+    if (active !== null && event.pointerType === 'touch' && event.pointerId !== active.pointerId) {
+      cancel(active);
+      return;
+    }
     if (!input.hasSelection || event.button !== 0) return;
-    event.stopPropagation();
-    drag.current = kind;
-    input.svgRef.current?.setPointerCapture(event.pointerId);
     const at = toUnit(input.svgRef.current, event, input.image);
+    // 🔍 ADR-897 §3.11 — με ζουμ η επιφάνεια γεμίζει το πλαίσιο: πάτημα στο περιθώριο γύρω από την εικόνα δεν
+    //   «κολλά» τη θέση στην άκρη της. (Το σύρσιμο που ΞΕΚΙΝΗΣΕ μέσα συνεχίζει να κόβεται στα όρια — `placeSpot`.)
+    if (kind === 'position' && (at === null || !insideImage(at))) return;
+    event.stopPropagation();
+    drag.current = { kind, pointerId: event.pointerId, before: input.selected };
+    input.svgRef.current?.setPointerCapture(event.pointerId);
     if (at !== null && kind === 'position') apply(kind, at);
   };
 
   const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
-    if (drag.current === null) return;
+    const active = drag.current;
+    if (active === null || event.pointerId !== active.pointerId) return;
     const at = toUnit(input.svgRef.current, event, input.image);
-    if (at !== null) apply(drag.current, at);
+    if (at !== null) apply(active.kind, at);
   };
 
   const end = (event: PointerEvent<SVGSVGElement>) => {
-    if (drag.current === null) return;
+    if (drag.current === null || event.pointerId !== drag.current.pointerId) return;
     drag.current = null;
     if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
   };

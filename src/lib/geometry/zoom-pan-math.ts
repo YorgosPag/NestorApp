@@ -44,6 +44,16 @@ export function scaleAbout(value: Vec2, anchor: Vec2, ratio: number): Vec2 {
   return { x: anchor.x + (value.x - anchor.x) * ratio, y: anchor.y + (value.y - anchor.y) * ratio };
 }
 
+/**
+ * **Φέρε ένα σημείο στο κέντρο** με λόγο μεγέθυνσης `ratio` (Figma «Zoom to selection», ADR-897 §3.11): η άγκυρα είναι
+ * το σημείο σε συντεταγμένες «από το κέντρο του κουτιού». Είναι το `scaleAbout` μετατοπισμένο κατά την άγκυρα — ο ΙΔΙΟΣ
+ * τύπος, άρα το σημείο καταλήγει **ακριβώς** στο κέντρο σε κάθε βάθος.
+ */
+export function centerAbout(pan: Vec2, anchor: Vec2, ratio: number): Vec2 {
+  const kept = scaleAbout(pan, anchor, ratio);
+  return { x: kept.x - anchor.x, y: kept.y - anchor.y };
+}
+
 /** Ζουμ από τον τροχό: πολλαπλασιαστικό, ώστε ίσο «γύρισμα» = ίσος λόγος σε κάθε βάθος. */
 export function wheelZoom(zoom: number, deltaY: number, sensitivity: number, limits: ZoomLimits): number {
   return clampZoom(zoom * (1 - deltaY * sensitivity), limits);
