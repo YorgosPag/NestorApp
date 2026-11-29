@@ -1192,6 +1192,7 @@
   "chart": {
     "showDataTable": "Προβολή δεδομένων ως πίνακα",
     "dataTableCaption": "Τα δεδομένα του γραφήματος σε μορφή πίνακα",
+    "categoryRange": "{from} – {to}",
     "saving": "Αποθήκευση…"
   },
   "appUpdate": {

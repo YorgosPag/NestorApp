@@ -154,7 +154,7 @@ describe('Δ2 — 🔴 coaching, όχι κατηγορητήριο', () => {
     // Η μηχανή ταξινομεί κατά βάρος· τα κρίσιμα βάρους 2 έρχονται πρώτα. Η ισοπαλία
     // τους λύνεται από τη σειρά ΠΡΟΤΑΣΗΣ (ADR-842 §7.7): μέσα πρώτα — ως 2026-11-28
     // λυνόταν από τη σειρά της φόρμας, και οι φωτογραφίες δεν εμφανίζονταν ΠΟΤΕ εδώ.
-    expect(items).toEqual(['Φωτογραφίες', 'Κάτοψη', 'Ενεργειακή κλάση']);
+    expect(items).toEqual(['Πρόσθεσε: Φωτογραφίες', 'Πρόσθεσε: Κάτοψη', 'Πρόσθεσε: Ενεργειακή κλάση']);
   });
 
   it('🔴 όταν όλα είναι πλήρη, λέει ΟΤΙ είναι πλήρη — και δεν δείχνει λίστα', () => {
@@ -293,22 +293,22 @@ describe('Δ5 — η γραμμή φωτογραφιών μετρά την απ�
 
   it('🔴 μερικές φωτογραφίες ⇒ «λείπουν N ακόμη», με το κατώφλι του ΕΙΔΟΥΣ (διαμέρισμα = 8)', () => {
     renderMeter({ gallery: photos(3) });
-    expect(items()).toContain('Φωτογραφίες — λείπουν 5 ακόμη');
+    expect(items()).toContain('Πρόσθεσε: Φωτογραφίες — λείπουν 5 ακόμη');
   });
 
   it('🔴 ενικός: μία πριν το κατώφλι ⇒ «λείπει 1 ακόμη», ποτέ «λείπουν 1»', () => {
     renderMeter({ gallery: photos(7) });
-    expect(items()).toContain('Φωτογραφίες — λείπει 1 ακόμη');
+    expect(items()).toContain('Πρόσθεσε: Φωτογραφίες — λείπει 1 ακόμη');
   });
 
   it('άλλο είδος, άλλο κατώφλι: στούντιο (5) με 3 ⇒ λείπουν 2', () => {
     renderMeter({ type: 'studio', gallery: photos(3) });
-    expect(items()).toContain('Φωτογραφίες — λείπουν 2 ακόμη');
+    expect(items()).toContain('Πρόσθεσε: Φωτογραφίες — λείπουν 2 ακόμη');
   });
 
   it('καμία φωτογραφία ⇒ σκέτο «Φωτογραφίες» (δεν υπάρχει «ακόμη» πριν από την πρώτη)', () => {
     renderMeter();
-    expect(items()).toContain('Φωτογραφίες');
+    expect(items()).toContain('Πρόσθεσε: Φωτογραφίες');
   });
 
   it('στο κατώφλι ⇒ η γραμμή φεύγει, και κανένας αριθμός δεν μένει πίσω', () => {
@@ -336,7 +336,7 @@ describe('Δ7 — 🗺️ η θέση είναι κρίσιμη, η περιήγ
     '🔴 θέση άγνωστη (%s) ⇒ «Θέση στον χάρτη» ανάμεσα στις προτάσεις, αμέσως μετά τα μέσα',
     (reason) => {
       renderMeter({ position: { kind: 'unknown', reason } });
-      expect(items()).toEqual(['Φωτογραφίες', 'Κάτοψη', 'Θέση στον χάρτη']);
+      expect(items()).toEqual(['Πρόσθεσε: Φωτογραφίες', 'Πρόσθεσε: Κάτοψη', 'Πρόσθεσε: Θέση στον χάρτη']);
     },
   );
 
@@ -348,12 +348,12 @@ describe('Δ7 — 🗺️ η θέση είναι κρίσιμη, η περιήγ
 
   it('🔴 η θέση κρίνεται ΚΑΙ πριν τη δημοσίευση — η προβολή του browser την ξέρει', () => {
     renderMeter({ position: { kind: 'unknown', reason: 'owner-declined' } }, { state: 'absent' });
-    expect(items()).toEqual(['Θέση στον χάρτη', 'Ενεργειακή κλάση']);
+    expect(items()).toEqual(['Πρόσθεσε: Θέση στον χάρτη', 'Πρόσθεσε: Ενεργειακή κλάση']);
   });
 
   it('χωρίς περιήγηση ⇒ προτείνεται ΤΕΛΕΥΤΑΙΑ, ως «Περιήγηση 360°»', () => {
     renderMeter({ tour: null, energyClass: 'B', gallery: EIGHT_PHOTOS, floorplans: FLOORPLAN });
-    expect(items()).toEqual(['Περιήγηση 360°']);
+    expect(items()).toEqual(['Πρόσθεσε: Περιήγηση 360°']);
     // 14 από 14,5 ⇒ 97%: προαιρετικό, δεν ρίχνει τη βαθμίδα.
     expect(screen.getByText('97%')).toBeInTheDocument();
     expect(screen.getByText('Εξαιρετική πληρότητα')).toBeInTheDocument();
@@ -368,7 +368,7 @@ describe('Δ7 — 🗺️ η θέση είναι κρίσιμη, η περιήγ
 
   it('🔑 χωρίς δημοσιευμένη αγγελία η περιήγηση είναι ΑΓΝΩΣΤΗ — ούτε προτείνεται ούτε χρεώνεται', () => {
     renderMeter({ tour: null, energyClass: 'B' }, { state: 'absent' });
-    expect(screen.queryByText('Περιήγηση 360°')).not.toBeInTheDocument();
+    expect(screen.queryByText('Πρόσθεσε: Περιήγηση 360°')).not.toBeInTheDocument();
     expect(screen.getByText('100%')).toBeInTheDocument();
   });
 
@@ -401,7 +401,7 @@ describe('Δ6 — η πρόταση οδηγεί στο πεδίο της', () =
   it('🔴 ενέργεια ⇒ κουμπί με το ΟΝΟΜΑ του πεδίου, που καλεί τον προορισμό ΤΟΥ πεδίου', () => {
     const opened: FieldKey[] = [];
     renderWith((fieldKey) => ({ kind: 'action', run: () => opened.push(fieldKey) }));
-    fireEvent.click(screen.getByRole('button', { name: 'Κάτοψη' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Πρόσθεσε: Κάτοψη' }));
     expect(opened).toEqual(['floorplan']);
   });
 
@@ -411,7 +411,7 @@ describe('Δ6 — η πρόταση οδηγεί στο πεδίο της', () =
         ? { kind: 'link', href: offerImproveSectionHref('ownp_1', 'energyCertificate') }
         : null,
     );
-    expect(screen.getByRole('link', { name: 'Ενεργειακή κλάση' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'Πρόσθεσε: Ενεργειακή κλάση' })).toHaveAttribute(
       'href',
       expect.stringContaining('/offers/ownp_1/improve?section=energyCertificate'),
     );

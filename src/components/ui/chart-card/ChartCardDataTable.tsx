@@ -29,16 +29,30 @@ import { InfoTableHead } from '@/components/ui/InfoLabel';
 import '@/lib/design-system';
 import { readChartField, readChartNumber, useChartCard } from './chart-card-context';
 import { seriesValueFormatter } from './chart-card-series';
+import { chartTableRows } from './chart-card-table-rows';
 
 /** What a cell shows when the series has no value at that category. */
 const MISSING_VALUE = '—';
 
+/**
+ * The table scrolls inside its own box, header pinned, instead of pushing the page
+ * down by a row per day (Highcharts "View data table", GA tables). The scroll box is
+ * the Table's own wrapper, so the sticky header sticks to the box that scrolls.
+ */
+const SCROLL_BOX = 'mt-2 max-h-80 overflow-y-auto';
+const STICKY_HEAD = 'sticky top-0 z-[1] bg-card';
+
 export interface ChartCardDataTableProps {
   /** Sentence describing what the plot shows. Falls back to the generic caption. */
   readonly caption?: string;
+  /**
+   * Collapse consecutive rows that show the same values into one ranged row.
+   * ⚠️ Only for an ORDERED category axis (days, weeks) — see `chart-card-table-rows.ts`.
+   */
+  readonly collapseRuns?: boolean;
 }
 
-export function ChartCardDataTable({ caption }: ChartCardDataTableProps) {
+export function ChartCardDataTable({ caption, collapseRuns = false }: ChartCardDataTableProps) {
   const { t } = useTranslation('common');
   const {
     series,
@@ -52,14 +66,28 @@ export function ChartCardDataTable({ caption }: ChartCardDataTableProps) {
 
   if (data.length === 0) return null;
 
+  const rows = chartTableRows(
+    data.map((datum) => readChartField(datum, categoryKey)),
+    (index) =>
+      series.map((entry) => {
+        const datum = data[index];
+        // A point the series does not have is not the same as a zero: the plot draws
+        // nothing there, so the table says nothing there.
+        return readChartField(datum, entry.key) == null
+          ? MISSING_VALUE
+          : seriesValueFormatter(entry, formatValue)(readChartNumber(datum, entry.key));
+      }),
+    collapseRuns,
+  );
+
   return (
     <details className="mt-4 text-sm">
       <summary className="cursor-pointer text-muted-foreground hover:text-foreground">
         {t('chart.showDataTable')}
       </summary>
-      <Table className="mt-2">
+      <Table containerClassName={SCROLL_BOX}>
         <TableCaption>{caption ?? t('chart.dataTableCaption')}</TableCaption>
-        <TableHeader>
+        <TableHeader className={STICKY_HEAD}>
           <TableRow>
             {/* The explanation travels with the series description, so the word
                 "forward rate" means the same thing here as anywhere else the card
@@ -77,20 +105,19 @@ export function ChartCardDataTable({ caption }: ChartCardDataTableProps) {
           </TableRow>
         </TableHeader>
         <TableBody>
-          {data.map((datum, index) => (
-            <TableRow key={`${String(readChartField(datum, categoryKey))}-${index}`}>
+          {rows.map((row) => (
+            <TableRow key={row.key}>
               <TableHead scope="row" className="font-normal">
-                {formatCategory(readChartField(datum, categoryKey))}
+                {row.to === null
+                  ? formatCategory(row.from)
+                  : t('chart.categoryRange', {
+                      from: formatCategory(row.from),
+                      to: formatCategory(row.to),
+                    })}
               </TableHead>
-              {series.map((entry) => (
-                <TableCell key={entry.key} className="text-right tabular-nums">
-                  {/* A point the series does not have is not the same as a zero: the
-                      plot draws nothing there, so the table says nothing there. */}
-                  {readChartField(datum, entry.key) == null
-                    ? MISSING_VALUE
-                    : seriesValueFormatter(entry, formatValue)(
-                        readChartNumber(datum, entry.key),
-                      )}
+              {row.cells.map((cell, index) => (
+                <TableCell key={series[index]?.key ?? index} className="text-right tabular-nums">
+                  {cell}
                 </TableCell>
               ))}
             </TableRow>

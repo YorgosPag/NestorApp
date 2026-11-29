@@ -36,6 +36,7 @@ import userEvent from '@testing-library/user-event';
 import { ReportSection } from '../ReportSection';
 import { ReportChart } from '../ReportChart';
 import { ChartCard, type ChartSeries } from '@/components/ui/chart-card';
+import { CARD_SURFACE_MARKER } from '@/components/ui/card';
 import { SurfaceBoundary } from '@/components/ui/surface-context';
 import { TooltipProvider } from '@/components/ui/tooltip';
 
@@ -126,9 +127,14 @@ function renderCartesian(type: 'bar' | 'line' | 'stacked-bar') {
   );
 }
 
-/** Every `<Card>` in this app is the same div; this is how many frames were drawn. */
+/**
+ * How many card frames were drawn — asked of the card's own marker (`CARD_SURFACE_MARKER`,
+ * ADR-912 §12.18), not of its colour: `bg-card` is also the opaque fill of a sticky table
+ * header (ChartCardDataTable), which is a background, not a frame.
+ */
 function cards(container: HTMLElement): NodeListOf<Element> {
-  return container.querySelectorAll('.bg-card');
+  const [attribute] = Object.keys(CARD_SURFACE_MARKER);
+  return container.querySelectorAll(`[${attribute}]`);
 }
 
 /** Captures a render-time throw the way the running app does — through a boundary. */

@@ -115,10 +115,13 @@ function Suggestion({
   destination: CompletionSuggestionDestination | null;
 }): React.ReactElement {
   const { t } = useTranslation([NS]);
-  const label =
+  const field =
     fieldKey === 'photos' && photosRemaining !== null
       ? t(`${K}.suggestion.photosRemaining`, { count: photosRemaining })
       : t(`${NS}:${completionFieldLabelKey(fieldKey, propertyType)}`);
+  // Η πρόταση είναι εργασία, με ρήμα μπροστά, ώστε να μη μοιάζει με το ομώνυμο κουμπί ενέργειας
+  // (π.χ. «Περιήγηση 360°»). ΕΝΑ πρότυπο γύρω από το ΥΠΑΡΧΟΝ όνομα πεδίου, όχι δεύτερο σύνολο ετικετών.
+  const label = t(`${K}.suggestion.add`, { field });
   return (
     <li className="text-sm text-foreground">
       {destination === null ? (

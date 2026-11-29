@@ -1743,6 +1743,7 @@
       "verified": "Επαληθευμένο"
     },
     "chart": {
+      "categoryRange": "{from} – {to}",
       "dataTableCaption": "Τα δεδομένα του γραφήματος σε μορφή πίνακα",
       "saving": "Αποθήκευση…",
       "showDataTable": "Προβολή δεδομένων ως πίνακα"

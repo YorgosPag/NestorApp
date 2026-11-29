@@ -41,6 +41,8 @@ export interface ChartCardFigureProps {
   readonly emptyMessage: string;
   /** Plot height step. */
   readonly size?: ChartCardFigureSize;
+  /** Collapse equal consecutive rows of the data table — ORDERED axes only (`chart-card-table-rows.ts`). */
+  readonly collapseTableRuns?: boolean;
 }
 
 export function ChartCardFigure({
@@ -48,6 +50,7 @@ export function ChartCardFigure({
   caption,
   emptyMessage,
   size = 'md',
+  collapseTableRuns = false,
 }: ChartCardFigureProps) {
   const { cardId, config, data } = useChartCard();
 
@@ -72,7 +75,7 @@ export function ChartCardFigure({
       {caption ? (
         <figcaption className="mt-2 text-sm text-muted-foreground">{caption}</figcaption>
       ) : null}
-      <ChartCardDataTable caption={caption} />
+      <ChartCardDataTable caption={caption} collapseRuns={collapseTableRuns} />
     </figure>
   );
 }

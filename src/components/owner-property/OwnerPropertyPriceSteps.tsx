@@ -55,8 +55,8 @@ export function OwnerPropertyPriceSteps({ events }: { readonly events: readonly 
           </TableHeader>
           <TableBody>
             {/* Νεότερο πρώτο — η τρέχουσα τιμή είναι αυτό που ρωτά πρώτα ο κάτοχος. */}
-            {[...events].reverse().map((event) => (
-              <TableRow key={`${event.day}-${event.kind}`}>
+            {[...events].reverse().map((event, index) => (
+              <TableRow key={`${event.day}-${event.kind}-${index}`}>
                 <TableCell className="tabular-nums">{formatCalendarDay(event.day, true)}</TableCell>
                 <TableCell>{t(`${S}.kind.${event.kind}`)}</TableCell>
                 <TableCell className="text-right tabular-nums">

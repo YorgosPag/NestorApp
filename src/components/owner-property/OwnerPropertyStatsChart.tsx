@@ -102,7 +102,8 @@ function StatsBand({ seriesKey, days, events, syncId, size, caption }: BandProps
       formatCategory={formatDay}
     >
       <ChartCardHeader title={t(`${S}.chart.${seriesKey}Title`)} />
-      <ChartCardFigure size={size} caption={caption} emptyMessage={t(`${S}.chart.empty`)}>
+      {/* Ο άξονας είναι ΗΜΕΡΕΣ (διατεταγμένος) ⇒ οι ίδιες συνεχόμενες τιμές γίνονται ένα διάστημα στον πίνακα. */}
+      <ChartCardFigure size={size} caption={caption} emptyMessage={t(`${S}.chart.empty`)} collapseTableRuns>
         <BarChart data={[...days]} syncId={syncId} margin={CHART_MARGIN}>
           <CartesianGrid vertical={false} strokeDasharray="3 3" />
           <XAxis dataKey="day" tickFormatter={formatDay} tickLine={false} minTickGap={24} />
@@ -118,8 +119,8 @@ function StatsBand({ seriesKey, days, events, syncId, size, caption }: BandProps
               label={{ value: t(`${S}.chart.notCounted`), position: 'insideTop', fill: MUTED, fontSize: 12 }}
             />
           )}
-          {events.map((event) => (
-            <ReferenceLine key={`${event.day}-${event.kind}`} x={event.day} stroke={MUTED} strokeDasharray="4 4" />
+          {events.map((event, index) => (
+            <ReferenceLine key={`${event.day}-${event.kind}-${index}`} x={event.day} stroke={MUTED} strokeDasharray="4 4" />
           ))}
           <Bar dataKey={seriesKey} fill={seriesColorVar(seriesKey)} radius={CHART_BAR_RADIUS} isAnimationActive={false} />
         </BarChart>

@@ -47,15 +47,20 @@ function useTableSize(): TableSize {
 interface TableProps extends React.HTMLAttributes<HTMLTableElement> {
   /** Table density: 'default' (8px padding) | 'compact' (4px padding) */
   size?: TableSize;
+  /**
+   * Classes for the scrolling wrapper. It IS the scroll container, so a bounded height
+   * belongs here (not on an outer box) for a `sticky` header to stick to what scrolls.
+   */
+  containerClassName?: string;
 }
 
 const Table = React.forwardRef<HTMLTableElement, TableProps>(
-  ({ className, size = 'default', ...props }, ref) => {
+  ({ className, containerClassName, size = 'default', ...props }, ref) => {
     const sizeTokens = TABLE_SIZE_TOKENS[size];
 
     return (
       <TableSizeContext.Provider value={size}>
-        <div className="relative w-full overflow-auto">
+        <div className={cn("relative w-full overflow-auto", containerClassName)}>
           <table
             ref={ref}
             className={cn("w-full caption-bottom text-sm", sizeTokens.compact, className)}

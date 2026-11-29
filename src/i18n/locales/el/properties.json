@@ -1088,6 +1088,7 @@
       }
     },
     "suggestion": {
+      "add": "Πρόσθεσε: {field}",
       "photosRemaining": "{count, plural, one {Φωτογραφίες — λείπει # ακόμη} other {Φωτογραφίες — λείπουν # ακόμη}}"
     },
     "improveLink": "Βελτίωσε την αγγελία σου"
