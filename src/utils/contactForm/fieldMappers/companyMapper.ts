@@ -2,7 +2,7 @@ import type { Contact, CompanyContact, SocialMediaInfo } from '@/types/contacts'
 import type { ContactFormData, KadActivity } from '@/types/ContactFormTypes';
 import { initialFormData, toLegacyKadActivityType } from '@/types/ContactFormTypes';
 import { isNonEmptyArray } from '@/lib/type-guards';
-import { canonicalLegalForm } from '@/lib/contact/legal-form-vocabulary';
+import { legalFormFromHumanText } from '@/lib/contact/legal-form-label-bundle';
 import { getSafeFieldValue } from '../contactMapper';
 // ADR-332 D18: η ανάγνωση της λίστας διευθύνσεων ζει σε ΕΝΑ σημείο και για τα
 // τρία είδη επαφής — ήταν ιδιωτική εδώ, ενώ individual/service δεν είχαν καμία.
@@ -98,7 +98,7 @@ export function mapCompanyContactToFormData(contact: Contact): ContactFormData {
     // ADR-948 §8 — ανεκτική ανάγνωση: παλιό `AE`/`ΑΕ` ⇒ `ae`, ώστε το select να δείχνει την επιλογή και η επόμενη
     // αποθήκευση να γράψει τον κωδικό της ρίζας (αυτο-θεραπεία). Άγνωστη τιμή ⇒ ΜΕΝΕΙ ΩΣ ΕΧΕΙ, ποτέ μαντεψιά και ποτέ
     // κενό: κενό εδώ = η επόμενη αποθήκευση τη σβήνει σιωπηλά (μηδενική απώλεια, ίδιο μοτίβο με `company-identity-guard`).
-    legalForm: canonicalLegalForm(scalars.legalForm) ?? scalars.legalForm,
+    legalForm: legalFormFromHumanText(scalars.legalForm) ?? scalars.legalForm,
     activityType: toLegacyKadActivityType(scalars.activityType),
     companyVatNumber: getSafeFieldValue(companyContact, 'vatNumber') ||
       getSafeFieldValue(companyContact, 'companyVatNumber'),

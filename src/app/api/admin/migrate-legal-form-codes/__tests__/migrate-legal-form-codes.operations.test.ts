@@ -23,8 +23,13 @@ describe('planLegalForm — τι γίνεται σε μία επαφή', () => {
     expect(planLegalForm('Ltd')).toEqual({ kind: 'unrecognized', value: 'Ltd' });
   });
 
+  it('Μ5 — αποθηκευμένη ΕΤΙΚΕΤΑ (οποιαδήποτε γλώσσα) ⇒ ξαναγράφεται στον κωδικό (ADR-948 §8, μοτίβο Odoo)', () => {
+    expect(planLegalForm('Συνεταιρισμός')).toEqual({ kind: 'rewrite', from: 'Συνεταιρισμός', to: 'syndicate' });
+    expect(planLegalForm('Cooperative')).toEqual({ kind: 'rewrite', from: 'Cooperative', to: 'syndicate' });
+  });
+
   it('Μ4 — ιδεμπότητα: ό,τι γράφτηκε, ξανακρίνεται ως `none`', () => {
-    for (const legacy of ['AE', 'ΕΠΕ', 'OTHER', ' ike ']) {
+    for (const legacy of ['AE', 'ΕΠΕ', 'OTHER', ' ike ', 'Συνεταιρισμός']) {
       const plan = planLegalForm(legacy);
       expect(plan.kind).toBe('rewrite');
       if (plan.kind === 'rewrite') expect(planLegalForm(plan.to)).toEqual({ kind: 'none' });

@@ -9,7 +9,8 @@
  * εταιρείες με κεφαλαία, 0 πεζά.
  *
  * ΤΙ ΓΡΑΦΕΙ
- * Τον κωδικό του `canonicalLegalForm` (`lib/contact/legal-form-vocabulary.ts`) — **η ίδια** συνάρτηση που διαβάζει
+ * Τον κωδικό του `legalFormFromHumanText` (`lib/contact/legal-form-label-bundle.ts`: κωδικός · ψευδώνυμο · ετικέτα σε
+ * κάθε γλώσσα, ADR-948 §8) — **η ίδια** συνάρτηση που διαβάζει
  * η φόρμα, ώστε μετάπτωση και ανάγνωση να μη διαφωνούν ποτέ. Τιμή που η ρίζα δεν αναγνωρίζει ⇒ **μένει ανέγγιχτη** και
  * αναφέρεται (`unrecognized`): ποτέ μαντεψιά πάνω σε δεδομένα πελάτη.
  *
@@ -30,7 +31,8 @@ import { flushInBatches, type BatchUpdate } from '@/lib/admin-batch-utils';
 import type { ResolvedPerformer } from '@/server/lib/performer-stamp';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { createModuleLogger } from '@/lib/telemetry';
-import { canonicalLegalForm, type LegalForm } from '@/lib/contact/legal-form-vocabulary';
+import type { LegalForm } from '@/lib/contact/legal-form-vocabulary';
+import { legalFormFromHumanText } from '@/lib/contact/legal-form-label-bundle';
 
 const logger = createModuleLogger('MigrateLegalFormCodes');
 
@@ -43,7 +45,7 @@ export type LegalFormPlan =
 /** Κενό/απόν ή ήδη κωδικός ⇒ τίποτα· γνωστή παλαιά μορφή ⇒ ξαναγράφεται· άγνωστη ⇒ αναφέρεται, δεν αγγίζεται. */
 export function planLegalForm(stored: unknown): LegalFormPlan {
   if (typeof stored !== 'string' || stored.trim() === '') return { kind: 'none' };
-  const code = canonicalLegalForm(stored);
+  const code = legalFormFromHumanText(stored);
   if (code === null) return { kind: 'unrecognized', value: stored };
   return code === stored ? { kind: 'none' } : { kind: 'rewrite', from: stored, to: code };
 }

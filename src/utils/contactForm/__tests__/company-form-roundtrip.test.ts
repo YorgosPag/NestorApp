@@ -149,10 +149,15 @@ describe('company scalar fields — form → document → form', () => {
     expect(healed.legalForm).toBe('ae');
   });
 
+  it('νομική μορφή: αποθηκευμένη ΕΤΙΚΕΤΑ ⇒ κωδικός (αυτο-θεραπεία, μοτίβο Odoo)', () => {
+    const { reloaded: healed } = saveAndReload(companyForm({ legalForm: 'Συνεταιρισμός' }));
+    expect(healed.legalForm).toBe('syndicate');
+  });
+
   it('🔴 νομική μορφή: τιμή ΕΚΤΟΣ λεξιλογίου επιβιώνει ΔΥΟ κύκλους — ποτέ κενό που η αποθήκευση θα έσβηνε', () => {
-    const first = saveAndReload(companyForm({ legalForm: 'Συνεταιρισμός' }));
+    const first = saveAndReload(companyForm({ legalForm: 'Ναυτική Εταιρεία' }));
     const second = saveAndReload(first.reloaded);
-    expect([first.reloaded.legalForm, second.stored.legalForm]).toEqual(['Συνεταιρισμός', 'Συνεταιρισμός']);
+    expect([first.reloaded.legalForm, second.stored.legalForm]).toEqual(['Ναυτική Εταιρεία', 'Ναυτική Εταιρεία']);
   });
 });
 

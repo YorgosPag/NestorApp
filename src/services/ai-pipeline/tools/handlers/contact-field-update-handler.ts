@@ -19,7 +19,8 @@ import {
 } from '../executor-shared';
 import { loadAgentContact } from './agent-contact-doc';
 import { aiAgentPerformer } from '../../shared/ai-performer';
-import { canonicalLegalForm, LEGAL_FORMS } from '@/lib/contact/legal-form-vocabulary';
+import { LEGAL_FORMS } from '@/lib/contact/legal-form-vocabulary';
+import { legalFormFromHumanText } from '@/lib/contact/legal-form-label-bundle';
 
 const ESCO_PROTECTED = ['profession', 'escoUri', 'escoLabel', 'iscoCode', 'escoSkills'];
 
@@ -56,8 +57,8 @@ export async function executeUpdateContactField(
     };
   }
 
-  // ADR-948 §8 / CHECK 3.73 — η νομική μορφή γράφεται ΜΟΝΟ ως κωδικός της ρίζας (`ΑΕ` · `AE` ⇒ `ae`)· άγνωστη ⇒ άρνηση.
-  const legalForm = field === 'legalForm' ? canonicalLegalForm(rawValue) : null;
+  // ADR-948 §8 / CHECK 3.73 — η νομική μορφή γράφεται ΜΟΝΟ ως κωδικός της ρίζας (`ΑΕ` · `AE` ⇒ `ae` · ολόκληρη ετικέτα σε κάθε γλώσσα, `Cooperative` ⇒ `syndicate`)· άγνωστη ⇒ άρνηση.
+  const legalForm = field === 'legalForm' ? legalFormFromHumanText(rawValue) : null;
   if (field === 'legalForm' && legalForm === null) {
     return { success: false, error: `legalForm must be one of: ${LEGAL_FORMS.join(', ')}` };
   }

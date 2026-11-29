@@ -507,6 +507,36 @@ describe('ContactHandler', () => {
       }));
     });
 
+    // ADR-948 §8 — το σύνορο εισόδου: ετικέτα σε οποιαδήποτε γλώσσα ⇒ κωδικός της ρίζας· άγνωστη ⇒ άρνηση.
+    test.each([
+      ['Συνεταιρισμός', 'syndicate'],
+      ['Cooperative', 'syndicate'],
+      ['ΑΕ', 'ae'],
+    ])('legalForm %p is written as the root code %p', async (value, code) => {
+      const ctx = createAdminContext();
+      mockDb.seedCollection('contacts', { 'cont_001': { companyId: 'test-company-001' } });
+      mockUpdateContactField.mockResolvedValue(undefined);
+
+      const result = await handler.execute('update_contact_field', { contactId: 'cont_001', field: 'legalForm', value }, ctx);
+
+      expect(result.success).toBe(true);
+      expect(mockUpdateContactField).toHaveBeenCalledWith('cont_001', 'legalForm', code, expect.anything());
+    });
+
+    test('legalForm outside the vocabulary is refused, never guessed', async () => {
+      const ctx = createAdminContext();
+      mockDb.seedCollection('contacts', { 'cont_001': { companyId: 'test-company-001' } });
+
+      const result = await handler.execute('update_contact_field', {
+        contactId: 'cont_001',
+        field: 'legalForm',
+        value: 'Ναυτική Εταιρεία',
+      }, ctx);
+
+      expect(result.success).toBe(false);
+      expect(result.error).toContain('legalForm must be one of');
+    });
+
     test('should reject update when not admin', async () => {
       const ctx = createCustomerContext();
 

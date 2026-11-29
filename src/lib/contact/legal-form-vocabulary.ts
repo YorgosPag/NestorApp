@@ -12,8 +12,9 @@
  * ανάγνωση** παλαιών τιμών μέσω του {@link canonicalLegalForm} — η φόρμα δείχνει σωστά την παλιά τιμή και η επόμενη
  * αποθήκευση γράφει τον κανονικό κωδικό (αυτο-θεραπεία), ενώ η μετάπτωση καθαρίζει τα υπόλοιπα.
  *
- * Καθαρό (χωρίς ετικέτες/React) ⇒ το διαβάζουν πελάτης και server. Οι ετικέτες: `options.legalForms.*`
- * (`config/vocabulary/options/company.ts`, δεμένες εδώ). Ρίζα του CHECK 3.73 (`legal-form`).
+ * Χωρίς React ⇒ το διαβάζουν πελάτης και server. Οι ετικέτες: `options.legalForms.*`
+ * (`config/vocabulary/options/company.ts`, δεμένες εδώ)· η ανάγνωση ετικέτας ⇒ κωδικού ζει στο
+ * `legal-form-label-bundle.ts` (πάνω στα ίδια locale JSON, μόνο στα σύνορα εισόδου). Ρίζα του CHECK 3.73 (`legal-form`).
  *
  * @module lib/contact/legal-form-vocabulary
  */
@@ -49,6 +50,9 @@ const LEGACY_LEGAL_FORM_ALIASES: Readonly<Record<string, LegalForm>> = {
 /**
  * **Η μόνη ανεκτική ανάγνωση**: αποθηκευμένη τιμή οποιασδήποτε εποχής ⇒ κωδικός της ρίζας, ή `null` (κενό/άγνωστο).
  * `AE` ⇒ `ae` · `SOLE_PROPRIETORSHIP` ⇒ `sole_proprietorship` · `ΑΕ` ⇒ `ae` · `OTHER` ⇒ `other`.
+ * ⚠️ **Δεν** διαβάζει ετικέτες (`Συνεταιρισμός`): αυτό γίνεται **μόνο στα σύνορα** όπου μπαίνει κείμενο ανθρώπου,
+ * με το `legalFormFromHumanText` (`legal-form-label-bundle.ts`). Εδώ μένει χωρίς locale JSON, επειδή αυτό το αρχείο
+ * το εισάγει και το κέλυφος (CHECK 3.34, ADR-744).
  */
 export function canonicalLegalForm(raw: unknown): LegalForm | null {
   if (typeof raw !== 'string') return null;
