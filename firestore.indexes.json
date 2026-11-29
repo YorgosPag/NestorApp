@@ -9694,6 +9694,16 @@
       ]
     },
     {
+      "collectionGroup": "brand_logo_versions",
+      "fieldPath": "brandLogo.fileId",
+      "indexes": [
+        { "order": "ASCENDING", "queryScope": "COLLECTION" },
+        { "order": "DESCENDING", "queryScope": "COLLECTION" },
+        { "arrayConfig": "CONTAINS", "queryScope": "COLLECTION" },
+        { "order": "ASCENDING", "queryScope": "COLLECTION_GROUP" }
+      ]
+    },
+    {
       "collectionGroup": "idempotency_records",
       "fieldPath": "expiresAt",
       "ttl": true,

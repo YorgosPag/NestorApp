@@ -18,6 +18,7 @@ import { buildRequestContext } from '@/lib/auth/auth-context';
 import { readProjectMember } from '@/lib/auth/project-member-read';
 import type { GlobalRole } from '@/lib/auth/types';
 import { permanentDelete, restoreFromTrash } from '@/lib/firestore/soft-delete-engine';
+import { checkDeletionDependencies } from '@/lib/firestore/deletion-guard';
 import { seedTenantDocuments } from '@/app/api/buildings/__tests__/tenant-fake-firestore.fixture';
 import * as permanentDeleteRoute from '../[entityType]/[entityId]/permanent-delete/route';
 import * as restoreRoute from '../[entityType]/[entityId]/restore/route';
@@ -114,7 +115,11 @@ beforeEach(() => {
       bld_a: { companyId: 'co_a', name: 'Χωρίς έργο', projectId: null, status: 'deleted' },
       bld_b: { companyId: 'co_b', name: 'Ξένο', projectId: 'prj_b', status: 'deleted' },
     },
-    contacts: { cont_a: { companyId: 'co_a', firstName: 'Α', status: 'deleted' } },
+    contacts: {
+      cont_a: { companyId: 'co_a', firstName: 'Α', status: 'deleted' },
+      cont_b: { companyId: 'co_b', firstName: 'Β', status: 'active' },
+    },
+    companies: { co_a: { name: 'Χώρος Α' }, co_b: { name: 'Χώρος Β' } },
   });
 });
 
@@ -202,6 +207,31 @@ describe('Προεπισκόπηση εξαρτήσεων — ίδια απάν�
     signIn('internal_user');
     expect((await guard('building', 'bld_p')).status).toBe(403);
     expect((await guard('building', 'bld_b')).status).toBe(404);
+  });
+
+  // ADR-951 §4.10 — πριν: ξένη οντότητα ⇒ η κρίση της, ανύπαρκτη ⇒ «επιτρέπεται» (μαντείο ύπαρξης).
+  it('ξένη και ανύπαρκτη επαφή ⇒ ΙΔΙΟ 404, η κρίση δεν καλείται', async () => {
+    signIn('company_admin');
+    (checkDeletionDependencies as jest.Mock).mockClear();
+    const foreign = await guard('contact', 'cont_b');
+    const missing = await guard('contact', 'cont_missing');
+    expect([foreign.status, missing.status]).toEqual([404, 404]);
+    const [foreignBody, missingBody] = [await foreign.json(), await missing.json()];
+    expect([foreignBody.error, foreignBody.errorCode]).toEqual([missingBody.error, missingBody.errorCode]);
+    expect(checkDeletionDependencies).not.toHaveBeenCalled();
+  });
+
+  it('δική επαφή ⇒ περνά · super admin σε ξένη ⇒ περνά', async () => {
+    signIn('company_admin');
+    expect((await guard('contact', 'cont_a')).status).toBeLessThan(300);
+    signIn('super_admin');
+    expect((await guard('contact', 'cont_b')).status).toBeLessThan(300);
+  });
+
+  it('η `company` είναι το έγγραφο του χώρου: μόνο ο ενεργός χώρος', async () => {
+    signIn('company_admin');
+    expect((await guard('company', 'co_a')).status).toBeLessThan(300);
+    expect((await guard('company', 'co_b')).status).toBe(404);
   });
 
   it('ο όροφος δεν ανοίγει με ρόλο έργου: η διαγραφή του είναι οριστική', async () => {

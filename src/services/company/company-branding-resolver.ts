@@ -24,6 +24,9 @@
 
 import type { Firestore } from 'firebase-admin/firestore';
 import { COLLECTIONS } from '@/config/firestore-collections';
+import { brandLogoPublicPath } from '@/lib/company/brand-logo-public-url';
+import { brandLogoOf } from '@/lib/company/brand-logo-ref';
+import { isWorkspaceSelfContact, selfContactOf } from '@/lib/company/self-contact-ref';
 import { resolveCompanyDisplayName } from './company-name-resolver';
 import { isSocialPlatform, type SocialPlatform } from '@/lib/contact/social-media-type-vocabulary';
 import { buildSocialProfileUrl, normaliseSocialHandle } from '@/lib/contact/social-platform-profiles';
@@ -62,12 +65,21 @@ export interface ShowcaseCompanyBranding {
   /** Primary website — preserved for the legacy footer contact line. */
   website?: string;
   /**
-   * Absolute URL of the company logo (ADR-312 Phase 8). When undefined the
-   * showcase surfaces fall back to the bundled `/images/pagonis-energo-logo.png`
-   * asset. Read from `contacts.logoURL` (primary) or `companies.logoURL`
-   * (tenant fallback). Empty strings are normalised to undefined.
+   * The company logo URL (ADR-312 Phase 8). When undefined the showcase surfaces fall back to the bundled
+   * `/images/pagonis-energo-logo.png` asset. Empty strings are normalised to undefined.
+   * - a project contact that is **not** the workspace ⇒ its own `contacts.logoURL` (ADR-951 Β2β (β));
+   * - the **workspace** (its self-contact, or the tenant fallback) ⇒ the same-origin **public, immutable** path of
+   *   `companies/{id}.brandLogo` (`brandLogoPublicPath`, ADR-951 §4.11). The derived `companies.logoURL` is an
+   *   auth-gated proxy path and is never read here.
    */
   logoUrl?: string;
+  /**
+   * The `fileId` of the workspace logo version behind `logoUrl` — set **only** when the brand is the workspace.
+   * The PDF reads the bytes through it (generation + sha256), never by fetching a URL. Public by design: the same id
+   * is already in `logoUrl`, and this object is sent whole to anonymous showcase viewers — so no storage path or
+   * workspace id ever goes here.
+   */
+  logoFileId?: string;
   /** Every non-empty phone on the contact, primary first (ADR-312 Phase 9). */
   phones?: ShowcaseContactPhone[];
   /** Every non-empty email on the contact, primary first (ADR-312 Phase 9). */
@@ -273,6 +285,18 @@ function extractContactBranding(
   };
 }
 
+/**
+ * The workspace logo as the showcase shows it (ADR-951 §4.11): the public, immutable path of
+ * `companies/{id}.brandLogo` + its `fileId`. No `brandLogo` ⇒ both undefined (the bundled default) — never the derived,
+ * auth-gated `companies.logoURL`, never the self-contact's hidden `logoURL` (ADR-951 §4.8).
+ */
+function workspaceLogoOf(tenant: Record<string, unknown>): Pick<ShowcaseCompanyBranding, 'logoUrl' | 'logoFileId'> {
+  const logo = brandLogoOf(tenant);
+  return logo === null
+    ? { logoUrl: undefined, logoFileId: undefined }
+    : { logoUrl: brandLogoPublicPath(logo.fileId), logoFileId: logo.fileId };
+}
+
 function extractTenantBranding(
   tenant: Record<string, unknown>,
   tenantId: string,
@@ -292,7 +316,7 @@ function extractTenantBranding(
     phone: legacyPhone,
     email: legacyEmail,
     website: legacyWebsite,
-    logoUrl: pickNonEmptyString(tenant.logoURL) ?? pickNonEmptyString(tenant.logoUrl),
+    ...workspaceLogoOf(tenant),
     phones:
       pickAllPhones(tenant.phones)
       ?? (legacyPhone ? [{ value: legacyPhone }] : undefined),
@@ -320,6 +344,38 @@ export async function resolveTenantSocialAccounts(
   return snap.exists ? pickAllSocials(snap.data()?.socialMedia) ?? [] : [];
 }
 
+interface LinkedContact {
+  readonly id: string;
+  readonly data: Record<string, unknown>;
+}
+
+/** Property → Project → `linkedCompanyId` → the contact document, or `null` when any link is missing. */
+async function readLinkedContact(adminDb: Firestore, projectId: string): Promise<LinkedContact | null> {
+  const projectSnap = await adminDb.collection(COLLECTIONS.PROJECTS).doc(projectId).get();
+  if (!projectSnap.exists) return null;
+  const linkedContactId = (projectSnap.data() as Record<string, unknown> | undefined)?.linkedCompanyId;
+  if (typeof linkedContactId !== 'string' || linkedContactId === '') return null;
+  const contactSnap = await adminDb.collection(COLLECTIONS.CONTACTS).doc(linkedContactId).get();
+  return contactSnap.exists ? { id: linkedContactId, data: contactSnap.data() ?? {} } : null;
+}
+
+/** The tenant document `companies/{companyId}`, or `null` when absent. Read ONCE per resolution. */
+async function readTenant(adminDb: Firestore, companyId: string): Promise<Record<string, unknown> | null> {
+  const snap = await adminDb.collection(COLLECTIONS.COMPANIES).doc(companyId).get();
+  return snap.exists ? snap.data() ?? {} : null;
+}
+
+/**
+ * The linked contact's branding. When that contact **is** the workspace (ADR-951 self-contact) its details stay, but
+ * the logo is the workspace logo — the contact's own `logoURL` is hidden history (§4.8). Any other contact keeps its
+ * own logo unchanged (Β2β (β)).
+ */
+function linkedContactBranding(contact: LinkedContact, tenant: Record<string, unknown> | null): ShowcaseCompanyBranding {
+  const branding = extractContactBranding(contact.data, contact.id);
+  if (tenant === null || !isWorkspaceSelfContact(contact.id, selfContactOf(tenant))) return branding;
+  return { ...branding, ...workspaceLogoOf(tenant) };
+}
+
 /**
  * Resolve showcase company branding via domain hierarchy with graceful
  * fallback. Never throws — worst case returns an identifier-based label.
@@ -328,34 +384,22 @@ export async function resolveShowcaseCompanyBranding(
   params: ResolveBrandingParams,
 ): Promise<ShowcaseCompanyBranding> {
   const { adminDb, propertyData, companyId, brandingSource = 'auto' } = params;
+  // The tenant answers BOTH "is the linked contact the workspace?" and the fallback — one read, in parallel.
+  const tenantRead = readTenant(adminDb, companyId);
 
   // ── Primary path: Property → Project → Contact ───────────────────────────
   // Skipped when `brandingSource === 'tenant'` — project showcase must always
   // use the tenant/developer brand, not the linked client contact.
   const projectId = propertyData.projectId as string | undefined;
   if (brandingSource === 'auto' && projectId) {
-    const projectSnap = await adminDb.collection(COLLECTIONS.PROJECTS).doc(projectId).get();
-    if (projectSnap.exists) {
-      const project = projectSnap.data() ?? {};
-      const linkedContactId = (project as Record<string, unknown>).linkedCompanyId as
-        | string
-        | undefined;
-      if (linkedContactId) {
-        const contactSnap = await adminDb
-          .collection(COLLECTIONS.CONTACTS)
-          .doc(linkedContactId)
-          .get();
-        if (contactSnap.exists) {
-          return extractContactBranding(contactSnap.data() ?? {}, linkedContactId);
-        }
-      }
-    }
+    const [contact, tenant] = await Promise.all([readLinkedContact(adminDb, projectId), tenantRead]);
+    if (contact !== null) return linkedContactBranding(contact, tenant);
   }
 
   // ── Fallback path: tenant companies/{companyId} ──────────────────────────
-  const tenantSnap = await adminDb.collection(COLLECTIONS.COMPANIES).doc(companyId).get();
-  if (tenantSnap.exists) {
-    return extractTenantBranding(tenantSnap.data() ?? {}, companyId);
+  const tenant = await tenantRead;
+  if (tenant !== null) {
+    return extractTenantBranding(tenant, companyId);
   }
 
   // ── Last-resort fallback ─────────────────────────────────────────────────

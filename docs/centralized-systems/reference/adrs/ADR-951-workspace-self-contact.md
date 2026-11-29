@@ -411,6 +411,60 @@ readonly=False)` (κλάδος 19.0, ίδιο με το 17.0 του §2): **μί
   `await` ⇒ άρνηση του server στη διαγραφή (π.χ. 409) γίνεται unhandled rejection χωρίς μήνυμα. Η εξήγηση του UI
   πριν τον διάλογο το αποφεύγει για την επαφή του χώρου όταν η ταυτότητα έχει φορτώσει.
 
+### 4.10 Ζωντανός έλεγχος Β3 στην παραγωγή · κλείσιμο του μαντείου του `deletion-guard` (2026-11-29)
+
+Παραγωγή (`9f0bac5`, χώρος δοκιμής `comp_74aaf02e…`): `GET deletion-guard` ⇒ `allowed:false` · `DELETE` ⇒ **409
+`DELETION_PROTECTED`** · κουμπί κάδου ⇒ προειδοποίηση, κανένας διάλογος · η επαφή έμεινε `active` · `firestore:verify` ⇒
+κανόνες = δέντρο. Δεν ελέγχθηκε ζωντανά η άρνηση άμεσης εγγραφής από τον browser (μόνο ταύτιση κανόνων, 31/31 στον emulator).
+
+**Εύρημα του ελέγχου**: το `checkDeletionDependencies` διαβάζει την οντότητα με σκέτο id και η διαδρομή
+`api/deletion-guard/[entityType]/[entityId]` δεν έλεγχε ιδιοκτησία ⇒ ξένη επαφή του χώρου ⇒ «προστατευμένο», ανύπαρκτη ⇒
+«επιτρέπεται» (δύο απαντήσεις = μαντείο ύπαρξης· προϋπήρχε για τα πουλημένα parking/αποθήκες του `conditionalBlock`).
+**Διόρθωση**: `assertGuardTargetVisible` στη διαδρομή, πριν από κάθε κρίση — ανύπαρκτο ή ξένο ⇒ **ΙΔΙΟ** 404· η `company`
+είναι το ίδιο το έγγραφο του χώρου (χωρίς `companyId`) ⇒ δική σου μόνο όταν `entityId === ctx.companyId`· super admin
+περνά, όπως στο `softDelete`. Tests: `trash/__tests__/lifecycle-authorization.route.test.ts` (+3).
+
+### 4.11 Β2β — το λογότυπο του χώρου στη βιτρίνα (web · PDF · email) μέσω δημόσιας, αμετάβλητης διεύθυνσης (2026-11-29)
+
+**Το σφάλμα (μετρημένο στον κώδικα)**: το `companies/{id}.logoURL` είναι παράγωγο `buildProxyUrl(storagePath)`, δηλαδή
+**σχετική** διαδρομή του `/api/storage/file`, που θέλει σύνδεση. Ο `company-branding-resolver` την έδινε αυτούσια ⇒
+**βιτρίνα web**: 403 στον ανώνυμο · **PDF**: το `loadBrandLogoAssets` δέχεται μόνο `http(s)` ⇒ πακεταρισμένο
+`pagonis-energo-logo.png` για **κάθε** χώρο · **email**: σχετική διαδρομή λύνεται στο origin του προγράμματος email ⇒
+σπασμένη εικόνα. Και η επαφή του χώρου (ως εταιρεία έργου) έδειχνε το **κρυφό** `logoURL` της (αντίθετο του §4.8).
+
+**Απόφαση (Giorgio: «όπως οι μεγάλοι»)** — `GET /api/public/brand-logo/{fileId}`, **αδιαφανές, αμετάβλητο asset link**:
+Stripe `files.stripe.com/links/<id>` (αδιαφανές id, ανώνυμη πρόσβαση) · Sanity/Next.js/CDN (ένα URL = ένα σύνολο bytes ⇒
+`public, max-age=31536000, immutable`). Το Odoo (`/web/image/res.company/{id}/logo`) βάζει το id εταιρείας στο URL —
+**όχι** εδώ: θα φαινόταν το id του χώρου σε κάθε email. **Πέρα από αυτούς**: σερβίρονται **μόνο** εκδόσεις του
+`brand_logo_versions`, ποτέ διαδρομή Storage· bytes καρφωμένα στη γενιά GCS και ελεγμένα με sha256 **πριν** σταλούν·
+`ETag` = sha256 και 304 **χωρίς** ανάγνωση Storage· κάθε άρνηση = το **ίδιο** 404 με `no-store`· παλιά email δουλεύουν
+για πάντα (οι εκδόσεις δεν σβήνονται).
+
+| Στοιχείο | Αρχείο |
+|---|---|
+| Διεύθυνση (SSoT) | `API_ROUTES.PUBLIC_BRAND_LOGO` · `lib/company/brand-logo-public-url.ts` → `brandLogoPublicPath(fileId)` |
+| Αναγνώστης | `server/company/brand-logo-public-read.server.ts`: `findPublicBrandLogoVersion` (collectionGroup `brandLogo.fileId ==`, `limit(2)` ⇒ **ακριβώς 1**, `doc.id === fileId`, γονέας `companies/{X}`, `brandLogoVersionOf`) · `readPublicBrandLogoImage` = ο ΕΝΑΣ `readPdfBrandImage(ref, X)` (γενιά + sha256 + κάτοχος) |
+| Διαδρομή | `app/api/public/brand-logo/[fileId]/route.ts` — `withAssetRateLimit` (ADR-655), **χωρίς** `withAuth` ρητά · `isEnterpriseIdOfPrefix(fileId, FILE)` πριν από κάθε ανάγνωση · `nosniff` |
+| Δείκτης | `firestore.indexes.json` `fieldOverrides` `brand_logo_versions` / `brandLogo.fileId` `COLLECTION_GROUP ASC` (+ οι προεπιλογές `COLLECTION`) |
+| Resolver | `company-branding-resolver.ts`: `workspaceLogoOf` ⇒ `logoUrl = brandLogoPublicPath` + **`logoFileId`**. Επαφή του έργου = επαφή του χώρου (`selfContactOf` + `isWorkspaceSelfContact`) ⇒ στοιχεία επαφής, λογότυπο χώρου (χωρίς λογότυπο ⇒ κανένα, **ποτέ** το κρυφό)· fallback χώρου ⇒ ίδιο· **άλλη επαφή ⇒ αμετάβλητη** (Β2β (β)). Το παράγωγο `companies.logoURL` **δεν** διαβάζεται πια. **Μία** ανάγνωση `companies/{id}`, παράλληλα με το έργο |
+| PDF | `brand-logo-assets.ts`: `logoFileId` ⇒ bytes από τον ίδιο αναγνώστη· αποτυχία ⇒ πακεταρισμένη προεπιλογή, **ποτέ** fetch |
+| Email | `email-builder-factory.ts` `emailCompanyLogoUrl`: διαδρομή ⇒ απόλυτη με τον ΕΝΑ κανόνα `emailAssetUrl` (μη δημόσιο origin ⇒ προεπιλογή του προτύπου) |
+| Web | `ShowcaseHeader` αμετάβλητο — same-origin διαδρομή |
+
+**Γιατί `logoFileId` και όχι η αναφορά bytes στο branding**: οι δημόσιες διαδρομές βιτρίνας στέλνουν **ολόκληρο** το
+`snapshot.company` στον ανώνυμο (`showcase-core/unified-showcase-payload.ts`). Μια `BrandLogoRef` θα διέρρεε
+`storagePath` + id χώρου. Το `fileId` φαίνεται ήδη στη δημόσια διεύθυνση — καμία νέα πληροφορία.
+
+**Middleware**: οι proxies εικόνων email (Gmail `GoogleImageProxy` · Outlook · Yahoo) δεν ταιριάζουν σε κανένα
+`BLOCKED_BOT_PATTERNS` ⇒ καμία εξαίρεση. Το `curl/` κόβεται (403 από το Edge) — ο ζωντανός έλεγχος γίνεται με browser.
+
+⚠️ **Σειρά ανάπτυξης**: ο δείκτης collectionGroup πρέπει να αναπτυχθεί (έγκριση `firebase-production`) **πριν** το push
+του κώδικα — αλλιώς `FAILED_PRECONDITION` ⇒ 404 ⇒ καμία εικόνα (το PDF πέφτει στην προεπιλογή).
+
+**Προϋπάρχοντα, δεν αγγίχτηκαν**: (1) το `fetchLogoFromUrl` κατεβάζει από τον **server** URL γραμμένο σε έγγραφο επαφής
+(μοτίβο SSRF) — ισχύει πλέον μόνο για επαφή που δεν είναι ο χώρος· (2) χώρος χωρίς λογότυπο ⇒ η προεπιλογή κάθε
+επιφάνειας είναι το λογότυπο Pagonis (`pagonis-energo-logo.png` / `DEFAULT_COMPANY_LOGO`).
+
 ## 5. Πέρα από το Odoo
 
 1. Αμετάβλητο λογότυπο με ιστορικό (το Odoo αντικαθιστά επί τόπου ⇒ τα παλιά έγγραφα αλλάζουν όψη).
@@ -422,15 +476,11 @@ readonly=False)` (κλάδος 19.0, ίδιο με το 17.0 του §2): **μί
 ## 6. Επόμενα
 
 - **Β2**: ✅ γραμμένη + ζωντανά ελεγμένη στον χώρο δοκιμής, localhost, 2026-11-29 (§4.8, §4.8.1). Όχι ακόμη commit/deploy.
-- **Β2β — βιτρίνα**: το `company-branding-resolver` (και `loadBrandLogoAssets` · `ShowcaseHeader` · `email-builder-factory`)
-  δουλεύει **μόνο** με δημόσιο http URL (`branding.logoUrl`) και **δεν** διαβάζει καθόλου `brandLogo` σήμερα. Το
-  `brandLogo` εξυπηρετείται από το `/api/storage/file` με έλεγχο μισθωτή ⇒ όχι από δημόσια σελίδα/email (τα τιμολόγια το
-  λύνουν με bytes, `readPdfBrandImage`). Χρειάζεται **δημόσια, αμετάβλητη διεύθυνση λογοτύπου** (πρότυπο Odoo
-  `/web/image/res.company/{id}/logo`· εδώ με κλειδί `fileId`/sha256 ⇒ cache για πάντα) — νέα δημόσια επιφάνεια, δικές
-  της αποφάσεις ασφαλείας.
+- **Β2β — βιτρίνα**: ✅ γραμμένη 2026-11-29 (§4.11) — `GET /api/public/brand-logo/{fileId}`. Όχι ακόμη commit/deploy·
+  ⚠️ ο δείκτης collectionGroup αναπτύσσεται **πριν** τον κώδικα. Ζωντανός έλεγχος εκκρεμεί.
 - **Β3**: ✅ γραμμένη 2026-11-29 (§4.9) — **όχι** `conditionalBlock` (κρίνει το ίδιο έγγραφο) αλλά νέα έννοια
-  `protections`. Tests ✅ (225 jest · 31 κανόνες · μεταλλάξεις 2/2). Εκκρεμούν: ζωντανός έλεγχος στον χώρο δοκιμής ·
-  deploy των κανόνων (commit ≠ deploy, CHECK 3.86).
+  `protections`. Tests ✅ (225 jest · 31 κανόνες · μεταλλάξεις 2/2). ✅ Deploy (`9f0bac5`) + κανόνες + ζωντανός
+  έλεγχος στην παραγωγή (§4.10).
 
 ## 7. Changelog
 
@@ -448,3 +498,5 @@ readonly=False)` (κλάδος 19.0, ίδιο με το 17.0 του §2): **μί
 | 2026-11-29 | §4.8 **Β2**: `GET /api/companies/identity` + `readWorkspaceIdentity` · `WorkspaceIdentityProvider` (lazy, refresh μετά από πράξεις λογοτύπου/δεσμού) · ο ΕΝΑΣ resolver με ταυτότητα χώρου (επαφή χώρου ⇒ `brandLogo`· χωρίς ⇒ αρχικά· `logoURL` κρυφό ιστορικό, απόφαση Giorgio με έρευνα Odoo/Salesforce/Google) · κεφαλίδα + modal (`openContactAvatarModal` με URL του resolver) + κάρτα · `WorkspaceSelfContactStrip` · φόρμα `ContactCompanyPhotos`/`logoSlot` · `linkSelfContact` εφαρμόζει `use-contact-image` και σε ήδη συνδεδεμένη (κανένα νέο route) · `setContactLogoIfEmpty` παραλείπει την επαφή του χώρου. `getCompanyById` → `useWorkspaceDisplayName`, αιτία `permission-denied` μετρημένη (A≡D)· διαγράφηκαν `getCompanyById` + `useCompanyDisplayName`. Tests 7 σουίτες / 95 πράσινα. Β2β (βιτρίνα) ορίστηκε στο §6 |
 | 2026-11-29 | §4.8.1 ευρήματα ζωντανού ελέγχου: (1) όνομα χώρου από την ταυτότητα (super admin εκτός καταλόγου)· (2) proxy `/api/storage/file` ρωτά `decideMembership` για την εταιρεία της διαδρομής σε `foreign-company` (ΠΡΟΫΠΑΡΧΟΝ 403 σε κάθε εικόνα του ενεργού χώρου· `unknown` ⇒ 503)· (3) `WorkspaceIdentityView` με `'loading'` ⇒ καμία αναλαμπή του κρυφού `logoURL`· (4) σήμα στο `titleAdornment` + ενέργεια στη μπάρα της κεφαλίδας, διαγραφή `WorkspaceSelfContactStrip` (καμία μετατόπιση). Tests 2 σουίτες / 45 πράσινα. Ζωντανά (localhost, χώρος δοκιμής): proxy 200 · όνομα στο δέντρο · «φορτώνει» χωρίς κρυφό λογότυπο · καμία μετατόπιση · modal · αποσύνδεση + ξανασύνδεση ✅ |
 | 2026-11-29 | §4.9 **Β3** φραγμός απόσυρσης της επαφής του χώρου. Το σχέδιο `conditionalBlock` διαψεύστηκε από τον κώδικα (κρίνει το ίδιο έγγραφο· 3 πόρτες, μόνο η οριστική διαγραφή ρωτούσε το μητρώο· η αρχειοθέτηση γράφεται από τον browser) ⇒ νέα έννοια `protections` στο `deletion-registry` · ένας αξιολογητής `deletion-protections` (409 `DELETION_PROTECTED`) · κριτής `self-contact-guard.server` · `softDelete`/`archive`/`checkDeletionDependencies` · κανόνας `contacts` update/delete (και για super admin) · UI: εξήγηση πριν τον διάλογο στο `useContactBulkActions` (`header.workspaceSelf.retireBlocked` el+en). Tests: jest 225 ✅ · κανόνες 31/31 ✅ · μεταλλάξεις 2/2. Προϋπάρχοντα ευρήματα (δεν αγγίχτηκαν): ο `ArchiveContactDialog` δεν αρχειοθετεί· `onSubmit` χωρίς `await` στο `smart-dialog-factory` |
+| 2026-11-29 | §4.10 ζωντανός έλεγχος Β3 στην παραγωγή (deploy `9f0bac5`, κανόνες `firestore:verify` = δέντρο) ✅ · **κενό του `deletion-guard` κλειστό**: η προεπισκόπηση διάβαζε με σκέτο id ⇒ «προστατευμένο» για ξένη, «επιτρέπεται» για ανύπαρκτη (μαντείο ύπαρξης, ADR-742 §7decies.4). Τώρα `assertGuardTargetVisible` στη διαδρομή: ανύπαρκτο/ξένο ⇒ ΙΔΙΟ 404 πριν από κάθε κρίση· `company` = μόνο ο ενεργός χώρος· super admin περνά (όπως `softDelete`). +3 tests (28/28 ✅). Μετάλλαξη δεν έγινε (άρνηση δικαιώματος εργαλείου) |
+| 2026-11-29 | §4.11 **Β2β**: δημόσια, αμετάβλητη διεύθυνση λογοτύπου `GET /api/public/brand-logo/{fileId}` (αδιαφανές id κατά Stripe, όχι id χώρου κατά Odoo· μόνο εκδόσεις, γενιά + sha256, ETag/304 χωρίς Storage, ίδιο 404) · δείκτης collectionGroup `brand_logo_versions.brandLogo.fileId` · resolver: επαφή χώρου + fallback ⇒ `brandLogo` (`logoUrl` + `logoFileId`), άλλη επαφή αμετάβλητη, το παράγωγο `companies.logoURL` δεν διαβάζεται · PDF bytes από τον ΕΝΑ αναγνώστη (όχι fetch) · email απόλυτο μέσω `emailAssetUrl`. Tests: 4 νέες σουίτες |

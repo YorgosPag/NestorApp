@@ -38,6 +38,7 @@ import {
   type ShowcaseEmailMedia,
 } from '@/services/email-templates/showcase-email-shared';
 import { plainTextToHtml } from '@/lib/html/plain-text-html';
+import { emailAssetUrl } from '@/lib/http/public-origin';
 import type { ShowcaseCompanyBranding } from '@/services/company/company-branding-resolver';
 import type { EmailHeaderContactLabels } from '@/services/email-templates/base-email-template';
 
@@ -189,6 +190,17 @@ interface WrapBrandedParams<TLabels> {
   accessors: ShowcaseEmailLabelAccessors<TLabels>;
 }
 
+/**
+ * The company logo as an email may reference it. The workspace logo is a same-origin path
+ * (`/api/public/brand-logo/{fileId}`, ADR-951 §4.11) — inside an email a relative path resolves against the mail
+ * client's origin, so it is made absolute by the ONE email-image origin rule (`emailAssetUrl`). No public origin ⇒
+ * `undefined` ⇒ the template's default. An absolute URL (a non-workspace contact's logo) passes unchanged.
+ */
+function emailCompanyLogoUrl(logoUrl: string | undefined): string | undefined {
+  if (!logoUrl) return undefined;
+  return logoUrl.startsWith('/') ? emailAssetUrl(logoUrl) ?? undefined : logoUrl;
+}
+
 function wrapInBranded<TLabels>(params: WrapBrandedParams<TLabels>): string {
   const { contentHtml, company, labels, accessors } = params;
   return wrapInBrandedTemplate({
@@ -197,7 +209,7 @@ function wrapInBranded<TLabels>(params: WrapBrandedParams<TLabels>): string {
     companyPhone: company.phone,
     companyEmail: company.email,
     companyWebsite: company.website,
-    companyLogoUrl: company.logoUrl,
+    companyLogoUrl: emailCompanyLogoUrl(company.logoUrl),
     headerSubtitle: accessors.headerSubtitle(labels),
     companyPhones: company.phones,
     companyEmails: company.emails,

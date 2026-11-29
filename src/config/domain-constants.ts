@@ -1441,6 +1441,12 @@ export const API_ROUTES = {
   COMPANY_SELF_CONTACT_LOGO_PREVIEW: '/api/companies/self-contact/logo-preview',
   /** Ποια επαφή είναι ο χώρος + το λογότυπο που δείχνει — για κάθε οθόνη επαφών (ADR-951 §4.8). */
   COMPANY_IDENTITY: '/api/companies/identity',
+  /**
+   * **Δημόσια, αμετάβλητη** διεύθυνση μιας έκδοσης λογοτύπου (ADR-951 §4.11) — βιτρίνα web, email, κάθε ανώνυμος.
+   * Αδιαφανές κλειδί `fileId` (πρότυπο Stripe file links): το id του χώρου δεν φαίνεται ποτέ. Συναρμολογείται
+   * **μόνο** από το `lib/company/brand-logo-public-url`.
+   */
+  PUBLIC_BRAND_LOGO: (fileId: string) => `/api/public/brand-logo/${encodeURIComponent(fileId)}` as const,
 
   // ── Επεξεργασία AI ανά εταιρεία (ADR-929 Δ15 #1) ─────────────────────
   AI_PROCESSING_SETTINGS: '/api/settings/ai-processing',

@@ -20,10 +20,12 @@ import { withStandardRateLimit } from '@/lib/middleware/with-rate-limit';
 import { requireAdminFirestore } from '@/lib/api/admin-db';
 import { extractSegmentFromEnd } from '@/lib/api/route-helpers';
 import { projectOfBuilding, scopeOf } from '@/lib/auth/resource-project';
+import { isPayloadOwnedByCompany } from '@/lib/auth/tenant-ownership';
 import { checkDeletionDependencies, isArchiveOffered } from '@/lib/firestore/deletion-guard';
 import {
   isDeletableEntityType,
   DELETION_REGISTRY,
+  getEntityCollection,
   type EntityType,
   type DependencyCheckResult,
 } from '@/config/deletion-registry';
@@ -46,6 +48,31 @@ const ENTITY_PERMISSION_MAP: Record<EntityType, PermissionId> = {
   parking: 'units:units:delete',
   storage: 'units:units:delete',
 };
+
+// ============================================================================
+// VISIBILITY — ανύπαρκτο και ξένο απαντούν το ΙΔΙΟ (ADR-951 §4.10)
+// ============================================================================
+
+/**
+ * Πριν, η προεπισκόπηση διάβαζε το έγγραφο με σκέτο id: «προστατευμένο» για ξένη επαφή του χώρου, «επιτρέπεται» για
+ * ανύπαρκτη ⇒ μαντείο ύπαρξης. Η `company` είναι το ίδιο το έγγραφο του χώρου (δεν φέρει `companyId`): δική σου
+ * μόνο όταν είναι ο ενεργός χώρος. Ο super admin διαβάζει και ξένους χώρους, όπως στο `softDelete`.
+ */
+async function assertGuardTargetVisible(
+  db: FirebaseFirestore.Firestore,
+  entityType: EntityType,
+  entityId: string,
+  companyId: string,
+  isSuperAdmin: boolean,
+): Promise<void> {
+  const snap = await db.collection(getEntityCollection(entityType)).doc(entityId).get();
+  const owned = entityType === 'company'
+    ? entityId === companyId
+    : isPayloadOwnedByCompany(snap.data(), companyId);
+  if (!snap.exists || (!isSuperAdmin && !owned)) {
+    throw new ApiError(404, `${entityType} not found`, 'NOT_FOUND');
+  }
+}
 
 // ============================================================================
 // GET — Preview dependency check
@@ -96,6 +123,9 @@ export const GET = withStandardRateLimit(
 
       // ── Run dependency check ──
       const { companyId } = ctx;
+
+      // ADR-951 §4.10 — ΕΝΑ «δεν βρέθηκε» για ανύπαρκτο και ξένο (ADR-742 §7decies.4), πριν από κάθε κρίση.
+      await assertGuardTargetVisible(db, entityType, entityId, companyId, ctx.globalRole === 'super_admin');
 
       logger.info(`[DeletionGuard] Checking ${entityType}/${entityId}`, {
         entityType,
