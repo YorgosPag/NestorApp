@@ -56,6 +56,8 @@ export interface RasterizeDxfResult {
   width: number;
   height: number;
   svgStats: Pick<SvgRenderResult, 'renderedEntities' | 'skippedEntities'>;
+  /** ADR-897 §3.7 — the world rectangle the whole PNG shows (resvg scales uniformly, so it survives `rasterWidth`). */
+  worldFrame: SvgRenderResult['worldFrame'];
 }
 
 /** Default thumbnail dimensions — matches the browser generator. */
@@ -68,7 +70,7 @@ export function rasterizeDxfScene(
 ): RasterizeDxfResult {
   const width = options.width ?? DXF_THUMBNAIL_WIDTH;
   const height = options.height ?? DXF_THUMBNAIL_HEIGHT;
-  const { svg, renderedEntities, skippedEntities } = serializeDxfSceneToSvg(scene, {
+  const { svg, renderedEntities, skippedEntities, worldFrame } = serializeDxfSceneToSvg(scene, {
     ...options,
     width,
     height,
@@ -89,5 +91,6 @@ export function rasterizeDxfScene(
     width: rendered.width,
     height: rendered.height,
     svgStats: { renderedEntities, skippedEntities },
+    worldFrame,
   };
 }

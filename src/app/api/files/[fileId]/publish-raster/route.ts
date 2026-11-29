@@ -1,8 +1,8 @@
 /**
  * =============================================================================
- * Η ΕΙΚΟΝΑ ΔΗΜΟΣΙΕΥΣΗΣ ΕΝΟΣ DXF — «ΖΗΤΑ ΤΗΝ ΚΑΙ ΦΤΙΑΧΝΕΤΑΙ» (ADR-922)
+ * Η ΕΙΚΟΝΑ ΔΗΜΟΣΙΕΥΣΗΣ ΕΝΟΣ ΣΧΕΔΙΟΥ (DXF · PDF) — «ΖΗΤΑ ΤΗΝ ΚΑΙ ΦΤΙΑΧΝΕΤΑΙ» (ADR-922 · §3.13)
  * =============================================================================
- * `POST /api/files/{fileId}/publish-raster` — εξασφαλίζει το PNG δημοσίευσης ενός DXF και απαντά την καταγεγραμμένη
+ * `POST /api/files/{fileId}/publish-raster` — εξασφαλίζει το PNG δημοσίευσης ενός DXF ή PDF και απαντά την καταγεγραμμένη
  * έκβαση (`ready` | `failed`). Ιδεμπότητο: δεύτερη κλήση επιστρέφει την ίδια έκβαση χωρίς απόδοση.
  *
  * @module api/files/[fileId]/publish-raster
@@ -19,8 +19,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getErrorMessage } from '@/lib/error-utils';
 import { getAdminFirestore } from '@/lib/firebaseAdmin';
 import { withHeavyRateLimit } from '@/lib/middleware/with-rate-limit';
-import { ensureDxfPublishRaster } from '@/services/floorplans/publish-raster.service';
-import { isDxfFile, needsDxfPublishRaster } from '@/services/floorplans/publish-raster';
+import { ensurePublishRaster } from '@/services/floorplans/publish-raster.service';
+import { isPublishRasterSource, needsPublishRaster } from '@/services/floorplans/publish-raster';
 import { refreshListingsAfterFileChanges } from '@/services/listings/listing-media-refresh';
 
 import { authorityUnavailableResponse, fileNotFoundResponse, type FileSegment } from '../../_shared/container-route-responses';
@@ -28,7 +28,7 @@ import { withFileCustodyAuth, type FileCustodyCaller } from '../../_shared/file-
 import { OWNED_FILE_VIEW_ACTION } from '../../_shared/owned-file-insight-route';
 import { loadOwnedFileBytes } from '../../_shared/owned-file-bytes';
 
-// Ανάλυση DXF + απόδοση 3000px: μερικά δευτερόλεπτα για μεγάλο τοπογραφικό — ίδιο περιθώριο με την επεξεργασία κάτοψης.
+// Ανάλυση DXF / σελίδας PDF + απόδοση 3000px: μερικά δευτερόλεπτα για μεγάλο τοπογραφικό — ίδιο περιθώριο με την επεξεργασία κάτοψης.
 export const maxDuration = 60;
 
 async function handlePost(
@@ -48,14 +48,14 @@ async function handlePost(
     });
     if (owned.outcome === 'unavailable') return authorityUnavailableResponse();
     if (owned.outcome === 'refused') return fileNotFoundResponse();
-    if (!isDxfFile(owned.record)) {
-      return NextResponse.json({ error: 'Not a DXF', errorCode: 'NOT_DXF' }, { status: 422 });
+    if (!isPublishRasterSource(owned.record)) {
+      return NextResponse.json({ error: 'Not a publishable drawing', errorCode: 'NOT_PUBLISH_RASTER_SOURCE' }, { status: 422 });
     }
 
     const adminDb = getAdminFirestore();
     // Ο ΙΔΙΟΣ κριτής με τον γραφέα: θα αποδοθεί τώρα ⇒ τα bytes στη διαδρομή του PNG αλλάζουν.
-    const renders = needsDxfPublishRaster(owned.record);
-    const publishRaster = await ensureDxfPublishRaster(
+    const renders = needsPublishRaster(owned.record);
+    const publishRaster = await ensurePublishRaster(
       adminDb,
       { custody: caller.custody, fileId, record: owned.record },
       owned.buffer,

@@ -34,6 +34,7 @@ import { z } from 'zod';
 
 import { degToRad, normalizeAngleRad } from '@/lib/geometry/angle';
 
+import { sameSourceFrame, sourceFrameSchema, type SourceFrame } from './capture-spot-frame';
 import { readDeclaredFileMap, sameDeclaredFileMap, withDeclaredFileEntry } from './declared-file-map';
 import { isPlainRecord } from '@/lib/type-guards';
 
@@ -49,6 +50,12 @@ export interface PhotoCaptureSpot {
   readonly y: number;
   readonly headingRad: number;
   readonly fovRad: number;
+  /**
+   * 📍 ADR-897 §3.7 — το παράθυρο της πηγής της κάτοψης **τη στιγμή της δήλωσης** (μόνο κατόψεις DXF/PDF). Όταν το PNG
+   * ξαναβγεί με άλλο κόψιμο, το σημείο **επαναπροβάλλεται** (`reprojectCaptureSpot`). Απόν ⇒ οι συντεταγμένες ισχύουν ως έχουν.
+   * ⛔ Δεν φεύγει ποτέ στο κοινό ({@link ListingCaptureSpot}).
+   */
+  readonly frame?: SourceFrame;
 }
 
 /**
@@ -91,7 +98,7 @@ const fileId = z.string().trim().min(1).max(128);
 
 /** Το σχήμα της **πόρτας** (PATCH γραφείου, φόρμα κατόχου) — αυστηρό: σκουπίδι απορρίπτεται. */
 export const photoCaptureSpotSchema = z
-  .object({ floorplanFileId: fileId, x: unit, y: unit, headingRad: heading, fovRad: fov })
+  .object({ floorplanFileId: fileId, x: unit, y: unit, headingRad: heading, fovRad: fov, frame: sourceFrameSchema.optional() })
   .strict();
 
 /** Το σχήμα του **χάρτη** `photoFileId → σημείο` στην πόρτα. */
@@ -113,8 +120,8 @@ export function readPhotoCaptureSpot(value: unknown): PhotoCaptureSpot | null {
     : value;
   const parsed = photoCaptureSpotSchema.safeParse(normalised);
   if (!parsed.success) return null;
-  const { floorplanFileId, x, y, headingRad, fovRad } = parsed.data;
-  return { floorplanFileId, x, y, headingRad, fovRad };
+  const { floorplanFileId, x, y, headingRad, fovRad, frame } = parsed.data;
+  return { floorplanFileId, x, y, headingRad, fovRad, ...(frame === undefined ? {} : { frame }) };
 }
 
 /**
@@ -130,7 +137,8 @@ export function sameCaptureSpot(a: PhotoCaptureSpot | null, b: PhotoCaptureSpot 
   if (a === null || b === null) return a === b;
   return a.floorplanFileId === b.floorplanFileId
     && a.x === b.x && a.y === b.y
-    && a.headingRad === b.headingRad && a.fovRad === b.fovRad;
+    && a.headingRad === b.headingRad && a.fovRad === b.fovRad
+    && sameSourceFrame(a.frame, b.frame);
 }
 
 /** Ίδιες δηλώσεις; — ίδιο σύνολο φωτογραφιών, ίδιο σημείο η καθεμιά (η σειρά αδιάφορη). */

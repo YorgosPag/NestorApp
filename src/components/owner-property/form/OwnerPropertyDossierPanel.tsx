@@ -26,6 +26,7 @@ import { useFormContext } from 'react-hook-form';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { propertyDossierMediaTab, propertyDossierFileTabOf } from '@/lib/property-dossier/property-dossier-media';
 import { declaredFileIds } from '@/lib/listings/declared-file-ids';
+import { readDeclaredFocalPoints } from '@/lib/listings/photo-focal-point';
 import type { ListingDrawingKind } from '@/lib/listings/listing-drawing-kind';
 import { dossierDrawingKindOf } from '@/lib/property-dossier/dossier-drawing-kind';
 import { withDeclaredFirst } from '@/lib/ordering/declared-order';
@@ -37,12 +38,16 @@ import {
   type PublishableDossierTab,
 } from '@/services/property-dossier/dossier-media-publication';
 import { PUBLISHED_MEDIA_LIMIT } from '@/services/upload/utils/storage-path-public-shelf';
-import { dxfPublishRasterExcludedOf, dxfPublishRasterProgressOf } from '@/services/floorplans/publish-raster';
+import {
+  publishRasterExcludedOf,
+  publishRasterProgressOf,
+  publishRasterSourcePagesOf,
+} from '@/services/floorplans/publish-raster';
 import {
   useOwnerPropertyDossierFiles,
   type FormDossier,
 } from '@/hooks/owner-property/useOwnerPropertyDossierFiles';
-import { useDxfPublishRasterRequests } from '@/hooks/owner-property/usePublishRasterRequests';
+import { usePublishRasterRequests } from '@/hooks/owner-property/usePublishRasterRequests';
 
 import { OwnerPropertyDossierItem } from './OwnerPropertyDossierItem';
 import { useDossierFocalPointSlot } from './use-dossier-focal-point-slot';
@@ -119,9 +124,11 @@ export function OwnerPropertyDossierPanel({
   const form = useFormContext<OwnerPropertyFormValues>();
   const { files, upload, uploadFiles } = useOwnerPropertyDossierFiles(dossier);
   // 🖼️ ADR-922 — κάθε DXF χωρίς εικόνα δημοσίευσης τη ζητά μόνο του· η έκβαση γυρίζει από τη ζωντανή λίστα.
-  useDxfPublishRasterRequests(files);
+  usePublishRasterRequests(files);
 
   const declared = declaredFileIds(form.watch('publishedFileIds'));
+  // 🎯 Η μικρογραφία κόβεται με τη **δηλωμένη** εστίαση — ζωντανά, μόλις την εφαρμόσει ο άνθρωπος (ADR-866 §2.12).
+  const focalPoints = readDeclaredFocalPoints(form.watch('publishedFileFocalPoints'));
 
   /**
    * 🔑 **Ο ΙΔΙΟΣ επιλογέας με τον γραφέα της βιτρίνας** — άρα ο μετρητής, η σειρά και το «1η στην αγγελία» **δεν
@@ -211,11 +218,14 @@ export function OwnerPropertyDossierPanel({
                   key={file.id}
                   fileId={file.id}
                   name={file.displayName}
+                  file={file}
+                  focalPoint={focalPoints.get(file.id) ?? null}
                   tab={tab}
                   drawingKind={dossierDrawingKindOf(dossier.type, file)}
                   deliverable={deliverable}
-                  rasterProgress={deliverable || tab !== 'floorplan' ? null : dxfPublishRasterProgressOf(file)}
-                  rasterExcluded={tab === 'floorplan' ? dxfPublishRasterExcludedOf(file) : 0}
+                  rasterProgress={deliverable || tab !== 'floorplan' ? null : publishRasterProgressOf(file)}
+                  rasterExcluded={tab === 'floorplan' ? publishRasterExcludedOf(file) : 0}
+                  rasterPages={tab === 'floorplan' ? publishRasterSourcePagesOf(file) : 1}
                   published={publishedIds.has(file.id)}
                   isLead={published[0]?.file.id === file.id}
                   canPublish={canPublish}

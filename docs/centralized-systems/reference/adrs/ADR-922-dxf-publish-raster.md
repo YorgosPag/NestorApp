@@ -5,7 +5,7 @@
 | **Status** | 🟡 **ΥΛΟΠΟΙΗΜΕΝΟ σε κώδικα — uncommitted (2026-10-24)** · jest: δες §8 · **όχι** σε browser · **χρειάζεται deploy κανόνων Firestore** |
 | **Date** | 2026-10-24 |
 | **Category** | Files / Listings / Owner property dossier / DXF |
-| **Canonical Location** | `src/services/floorplans/dxf-publish-raster.ts` (κριτής) · `src/services/floorplans/dxf-publish-raster.service.ts` (γραφέας) · `src/services/dxf-raster/dxf-publish-rasterizer.ts` (απόδοση) |
+| **Canonical Location** | `src/services/floorplans/publish-raster.ts` (κριτής) · `src/services/floorplans/publish-raster.service.ts` (γραφέας) · `src/services/dxf-raster/dxf-publish-rasterizer.ts` (απόδοση DXF) · `src/services/floorplans/pdf-publish-rasterizer.server.ts` (απόδοση PDF, §3.13) |
 | **Author** | Γιώργος Παγώνης + Claude Code (Anthropic AI) |
 | **Σχετικά** | ADR-866 (φάκελος ιδιώτη, Φ1.3 δημοσίευση) · ADR-841 Α17.7.1 («τα DXF δεν μπαίνουν σε `<img>`») · ADR-033 (αγωγός κάτοψης, ο ΕΝΑΣ parser) · ADR-312 Φ3 (μικρογραφία DXF) · ADR-899 §2.2 (μητρώο συνοδευτικών) · ADR-899 §3.7 (μετρημένα πεδία) · ADR-895 Α2 (κάδος από την εγγραφή) · ADR-920 (τοπογραφικό ως έδαφος) |
 
@@ -48,21 +48,21 @@
   ⚠️ Χωριστό από τη `dxfRasterThumbnail`: εκείνη εξυπηρετεί κάρτες/PDF (1200×800)· αυτή το δημόσιο ράφι (ως 2560px).
 - **Κατάσταση** `FileRecord.publishRaster` (manifest του παραγώγου):
   `{ status: 'ready', width, height, renderedAt }` | `{ status: 'failed', failure, failedAt }` · απόν ⇒ «δεν ζητήθηκε».
-- 🔑 **Η διαδρομή του PNG ΔΕΝ αποθηκεύεται** — βγαίνει από το μητρώο (`dxfPublishRasterPathOf`), όπως το εξώφυλλο
+- 🔑 **Η διαδρομή του PNG ΔΕΝ αποθηκεύεται** — βγαίνει από το μητρώο (`publishRasterPathOf`), όπως το εξώφυλλο
   βίντεο (ADR-907 §10.8). Δείκτης στην εγγραφή θα ήταν δεύτερη αλήθεια για το ίδιο όνομα.
 - 🔒 **Μόνο ο διακομιστής γράφει την κατάσταση**: `publishRaster` προστέθηκε στο `measuredKeys()` του `firestore.rules`
   (ίδια λίστα με το `imageDimensions`, ADR-899 §3.7) — για `files` **και** `files_personal`.
 
 ### 3.2 Ένας γραφέας, δύο είσοδοι (Box: «ζήτα ⇒ φτιάχνεται»)
 
-`ensureDxfPublishRaster` (`dxf-publish-raster.service.ts`):
+`ensurePublishRaster` (`publish-raster.service.ts`):
 bytes (αποσυμπίεση gzip από την υπογραφή) → **`parseDxfScene`** (ο ΕΝΑΣ parser — εξήχθη από το `processDxf`, που
 τον καλεί πλέον κι αυτό) → **`rasterizeDxfForPublication`** → PNG δίπλα στο DXF (ίδιος κάδος, ADR-895 Α2, **χωρίς**
 download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLLECTION[custody]]`.
 
 | Είσοδος | Πότε |
 |---|---|
-| `POST /api/files/{fileId}/publish-raster` | ο πελάτης βλέπει DXF χωρίς έκβαση (`useDxfPublishRasterRequests`) — **αμέσως μετά το ανέβασμα**, χωρίς κλικ |
+| `POST /api/files/{fileId}/publish-raster` | ο πελάτης βλέπει DXF χωρίς έκβαση (`usePublishRasterRequests`) — **αμέσως μετά το ανέβασμα**, χωρίς κλικ |
 | `withDossierPublishRasters` (δημοσίευση) | δηλωμένο DXF χωρίς έκβαση — δίχτυ ασφαλείας (N.7.2 #4) |
 
 - Η διαδρομή περνά από την **ίδια** αλυσίδα με τη λήψη (`withHeavyRateLimit(withFileCustodyAuth(…))` →
@@ -129,8 +129,8 @@ download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLL
 4. **🔒 Τα FROZEN layers μένουν κρυφά**: το `monochromeLayers` ρωτούσε μόνο `visible === false` ⇒ layer FROZEN αλλά ON
    θα **έβγαινε στη δημόσια αγγελία**. Τώρα ρωτά τον ΕΝΑ κριτή `isLayerRenderable` (δηλωμένος στο
    `.dxf-viewer-public-api.json`, CHECK 3.62). Ο τύπος `DxfSceneLayer` απέκτησε το `frozen?` που ήδη μετέφερε.
-5. **Έκδοση μεθόδου** (`DXF_PUBLISH_RASTER_METHOD = 2`, πεδίο `publishRaster.method`, απούσα = 1 — Autodesk APS manifest):
-   έκβαση παλιότερης μεθόδου ⇒ `needsDxfPublishRaster` = `true` ⇒ φόρμα και δίχτυ ασφαλείας την ξαναζητούν **μόνα
+5. **Έκδοση μεθόδου** (`PUBLISH_RASTER_METHOD.dxf = 2` — ανά είδος από το §3.13, πεδίο `publishRaster.method`, απούσα = 1 — Autodesk APS manifest):
+   έκβαση παλιότερης μεθόδου ⇒ `needsPublishRaster` = `true` ⇒ φόρμα και δίχτυ ασφαλείας την ξαναζητούν **μόνα
    τους**, χωρίς ξανανέβασμα. Ως τότε η παλιά εικόνα μένει δημοσιεύσιμη· παλιό `failed` δείχνει «ετοιμάζεται». Ο
    γραφέας ρωτά τον **ίδιο** κριτή για την ιδεμποτία.
 6. **«Τίποτα δεν αφήνει μελάνι» ⇒ `failed: empty-drawing`**, ακόμη κι αν ο σειριοποιητής «απέδωσε» αόρατα κείμενα.
@@ -144,7 +144,7 @@ download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLL
 φάκελο· **κάθε ήδη δημοσιευμένη αγγελία θα κρατούσε την παλιά εικόνα για πάντα**.
 
 **Απόφαση (Ο-35, ADR-845 §7.17 — «κάθε πόρτα ξαναπροβάλλει»):** η `POST /api/files/{id}/publish-raster` ρωτά τον **ίδιο**
-κριτή (`needsDxfPublishRaster`) **πριν** καλέσει τον γραφέα. Αν θα αποδώσει, μετά καλεί τον ΕΝΑ βοηθό
+κριτή (`needsPublishRaster`) **πριν** καλέσει τον γραφέα. Αν θα αποδώσει, μετά καλεί τον ΕΝΑ βοηθό
 `refreshListingsAfterFileChanges([record])`, που βρίσκει την αγγελία από τον κάτοχο (ακίνητο εταιρείας · φάκελος
 ιδιοκτήτη). Τρέχει awaited, δεν πετά ποτέ, και δεν κάνει αναδρομή: η επαναπροβολή περνά από το δίχτυ ασφαλείας, ξαναρωτά τον
 κριτή και βρίσκει την έκβαση ήδη τρέχουσα. Δηλώθηκε στο `MATERIAL_DOORS` (CHECK 3.76 Κ5). Το `FileBytesRecord` απέκτησε
@@ -176,7 +176,7 @@ download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLL
 **Απόφαση (εγκρίθηκε από τον Giorgio):**
 1. **Ταυτότητα από το περιεχόμενο** (content-addressed): ο γραφέας γράφει `publishRaster.contentHash` = sha256 των bytes
    του PNG (τα έχει ήδη στη μνήμη). Ίδια pixels ⇒ ίδια ταυτότητα ⇒ **καμία** άσκοπη επαναπροβολή. Ο ΕΝΑΣ βοηθός
-   `dxfPublishRasterRevisionOf` δίνει `dxf-publish-raster:sha256:<hash>`, ή —σε εγγραφές πριν από το §3.8— 
+   `publishRasterRevisionOf` δίνει `dxf-publish-raster:sha256:<hash>`, ή —σε εγγραφές πριν από το §3.8— 
    `dxf-publish-raster:m<method>@<renderedAt>`. Μόνο όταν η εικόνα είναι έτοιμη (ίδιος φρουρός με τη διαδρομή).
 2. **Γενικό κανάλι, όχι εξαίρεση για το DXF:** `PublicShelfSource.bakeInputs?: readonly string[]` — *«είσοδοι
    ψησίματος»*, με συμβόλαιο: πηγαίνουν **μόνο** στο hash των συνταγών (`listingShelfRecipesOf` τα προσθέτει ως χωριστά
@@ -365,6 +365,53 @@ download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLL
 (β) Η μικρογραφία του server δεν έχει ακόμη κείμενα (§5.1). Όταν μια μικρογραφία browser αντικατασταθεί μετά την πρώτη
 επεξεργασία, χάνονται τα κείμενά της μέχρι να λυθεί το §5.1.
 
+### 3.13 Ο κλάδος PDF — ο ΙΔΙΟΣ μηχανισμός, όχι δεύτερος αγωγός (2026-11-29)
+
+**Πρόβλημα.** Ένα PDF κάτοψης/τοπογραφικού στον φάκελο έλεγε «Δεν δημοσιεύεται σε αυτή τη μορφή»: ο κριτής
+(`dossierImageOf`) δεχόταν μόνο εικόνες ή DXF με έτοιμο παράγωγο. Το PDF, όπως το DXF, **δεν** μπαίνει σε `<img>`.
+
+**Έρευνα.** Το Rightmove δέχεται PDF κάτοψης και δημοσιεύει **μόνο την 1η σελίδα**, μετατρεμμένη σε εικόνα. Το Zoopla δέχεται PDF.
+Τα εργαλεία κατόψεων προτρέπουν σε **μία σελίδα ανά όροφο**. Άδειες: το MuPDF είναι AGPL (απαγορεύεται, N.5) και το `pdf2pic` θέλει
+GraphicsMagick. Το έργο **έχει ήδη** απόδοση PDF στον server (`pdf-rasterize.service`: pdfjs-dist Apache-2.0 + @napi-rs/canvas
+MIT, ήδη στο standalone του Netcup) ⇒ **κανένα νέο πακέτο**.
+
+**Απόφαση** (ο Giorgio ανέθεσε την επιλογή στην «πρακτική των μεγάλων, χωρίς εκπτώσεις»):
+
+1. **Ένα manifest, είδη από τον κατάλογο.** Το `publishRaster`, το συνοδευτικό `.publish.png`, η πόρτα, ο hook και το δίχτυ
+   ασφαλείας μένουν **ένα**. Το είδος βγαίνει από το `floorplanProcessKindOf` (`dxf` · `pdf`) και αλλάζει **μόνο** το «πώς βγαίνουν τα
+   pixels» (`renderPublishRaster`). Τα ονόματα έγιναν ουδέτερα ως προς το είδος:
+   - `publish-raster.ts`: `isPublishRasterSource` · `publishRasterKindOf` · `publishRasterPathOf` · `publishRasterRevisionOf` · `publishRasterProgressOf` · `needsPublishRaster` · `publishRasterExcludedOf` · `publishRasterSourcePagesOf`·
+   - `publish-raster.service.ts`: `ensurePublishRaster`·
+   - `usePublishRasterRequests` · `publish-raster.client.ts`·
+   - 422 `NOT_PUBLISH_RASTER_SOURCE`.
+
+   **Καμία μετάπτωση δεδομένων**: το πεδίο και η κατάληξη δεν άλλαξαν.
+2. **Μέθοδος ανά είδος**: `PUBLISH_RASTER_METHOD = { dxf: 2, pdf: 2 }` (pdf 1 → 2 μετά τη ζωντανή επαλήθευση, βλ. changelog) (APS: manifest ανά μορφή). Βελτίωση της απόδοσης PDF
+   **δεν** ξαναποδίδει ούτε ένα DXF.
+3. **Ταυτότητα με πρόθεμα ανά είδος**. Το `dxf-publish-raster:` μένει **αμετάβλητο**, γιατί άλλο string για ίδια pixels θα ξαναέψηνε κάθε
+   δημοσιευμένο ράφι. Το PDF παίρνει `pdf-publish-raster:`.
+4. **Σελίδα 1** (Rightmove) **+ πλήθος σελίδων στο manifest** (`sourcePages`). Η γραμμή φακέλου λέει «η 1η από τις N» όταν
+   N > 1, ώστε τίποτα να μη μένει έξω σιωπηλά. Η επιλογή σελίδας **δεν** υλοποιήθηκε και θα προταθεί χωριστά.
+5. **Πλαίσιο = μελάνι**, όπως το §3.6: τα λευκά περιθώρια της σελίδας κόβονται (`sharp.trim`, κατώφλι χαρτιού 245) και ξαναμπαίνει
+   ουδέτερο περιθώριο 3% της μακριάς πλευράς. **Χρώμα ως έχει**, γιατί υπάρχουν έγχρωμες κατόψεις και σαρώσεις. Μακριά πλευρά
+   `DXF_PUBLISH_LONG_EDGE_PX` (3000): ταβάνι **και** ύψους (`maxHeightPx`, νέα επιλογή του SSoT renderer), αφού μια κατακόρυφη
+   σελίδα ξεπερνούσε το ταβάνι μόνο πλάτους.
+6. **Ονομασμένες αιτίες**:
+   - νέο `protected` (`PasswordException`), που λέει στον κάτοχο να ανεβάσει χωρίς κωδικό·
+   - `unreadable` (`InvalidPDFException` · `MissingPDFException` · `FormatError` · `UnknownErrorException`)·
+   - `empty-drawing` (σελίδα χωρίς μελάνι)·
+   - `render-failed`.
+
+   Το `RasterizeUnavailableError` (λείπει το native binding) **πετά**: είναι υποδομή, όχι ετυμηγορία.
+   Μία εξαίρεση για όλα τα είδη (`publish-raster-error.ts`).
+
+**Δεν άλλαξαν** (με λόγο):
+- Το κλειδί μητρώου `dxfPublishRaster` στο `file-companion-objects.ts` **κρατά** το όνομά του, και τα σχόλια στο
+  `publish-ink-bounds.ts` και στο `firestore.rules` αναφέρουν ακόμη τα παλιά ονόματα. Τα δύο πρώτα προβάλλονται στα Cloud Functions
+  (CHECK 3.93) και το τρίτο είναι κανόνας με απόδειξη ανάπτυξης (3.86), όλα με **ξένη** αδέσμευτη δουλειά. Η μετονομασία τους
+  προτείνεται όταν δεσμευτεί αυτή η δουλειά.
+- Το PDF στην καρτέλα «φωτογραφίες» **δεν** φεύγει (όπως το DXF).
+
 ## 4. Τι ΔΕΝ άλλαξε
 
 - Ο εταιρικός αγωγός (`/api/floorplans/process`) — ανέγγιχτος, **εκτός** από τον φρουρό bytes του §3.10 (ό,τι δεν είναι DXF ⇒ σφάλμα, όχι κενή σκηνή). ⚠️ Το `onDxfProcessedFinalize` και η μικρογραφία 1200×800 **άλλαξαν** στο §3.10.
@@ -404,15 +451,18 @@ download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLL
 
 | Αρχείο | Ρόλος |
 |---|---|
-| `src/services/floorplans/dxf-publish-raster.ts` | τύποι + κριτής (leaf, πελάτης & διακομιστής) |
-| `src/services/floorplans/dxf-publish-raster.service.ts` | ο ΕΝΑΣ γραφέας |
+| `src/services/floorplans/publish-raster.ts` | τύποι + κριτής, DXF · PDF (leaf, πελάτης & διακομιστής) |
+| `src/services/floorplans/publish-raster.service.ts` | ο ΕΝΑΣ γραφέας (dispatch ανά είδος, §3.13) |
+| `src/services/floorplans/publish-raster-error.ts` | η ΜΙΑ εξαίρεση «τα bytes δεν δίνουν σχέδιο» (§3.13) |
+| `src/services/floorplans/pdf-publish-rasterizer.server.ts` | απόδοση PDF: σελίδα 1, κομμένη στο μελάνι (§3.13) |
+| `src/services/pdf/pdf-rasterize.service.ts` | SSoT απόδοσης PDF (+ `maxHeightPx`, §3.13) |
 | `src/services/dxf-raster/dxf-publish-rasterizer.ts` | απόδοση αγγελίας |
 | `src/services/dxf-raster/publish-ink-bounds.ts` | πλαίσιο = μελάνι + αδέσποτα (§3.6) |
 | `src/lib/dxf-scene/scene-bounds.ts` | `computeEntityBounds` + ακριβές τόξο (§3.6) |
 | `.dxf-viewer-public-api.json` | δήλωση `isLayerRenderable` (CHECK 3.62) |
 | `src/app/api/files/[fileId]/publish-raster/route.ts` | «ζήτα ⇒ φτιάχνεται» + επαναπροβολή όταν αποδόθηκε (§3.7) |
 | `scripts/lib/listing-model-custody/material-doors-contract.js` | δήλωση της πόρτας (CHECK 3.76 Κ5, §3.7) |
-| `src/services/filesystem/dxf-publish-raster.client.ts` · `src/hooks/owner-property/useDxfPublishRasterRequests.ts` | πελάτης |
+| `src/services/filesystem/publish-raster.client.ts` · `src/hooks/owner-property/usePublishRasterRequests.ts` | πελάτης |
 | `src/services/property-dossier/dossier-publish-rasters.server.ts` | δίχτυ ασφαλείας δημοσίευσης (+ όριο κριτή, §3.9) |
 | `src/lib/listings/listing-recipe-backfill.ts` · `src/services/owner-property/owner-property-publication.service.ts` · `src/services/listings/listing-media-reconciliation.service.ts` | όριο αποδόσεων ανά πέρασμα (§3.9) |
 | `src/app/api/floorplans/process/floorplan-process.service.ts` | `parseDxfScene` εξήχθη |
@@ -509,3 +559,7 @@ download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLL
 | 2026-11-29 | **§3.10 μελάνι χαρτιού στη μικρογραφία (μέθοδος 4).** Μετρημένο: η μικρογραφία του 1ου Ορόφου (`file_5eb60a3d`, 1200×800) ήταν σχεδόν άδεια — `svg-from-dxf-scene` έβαζε το `#ffffff` του layer `RECOGNIZED_Geometry` αυτούσιο πάνω σε `#f8f9fa`. Λύση: ο **υπάρχων** κανόνας της πολιτικής εκτύπωσης (ADR-909: ACI 7 / σχεδόν λευκό ⇒ μαύρο μελάνι, AutoCAD plot · Revit print) εξήχθη στο φορητό `subapps/dxf-viewer/config/paper-ink-core.ts` (`survivesAsInk` · `inkOnPaper`)· το `print-color-policy` τον ξαναεξάγει και τον ρωτά (συμπεριφορά ταυτόσημη), ο σειριοποιητής τον καλεί. Το `parseHex` μετακόμισε στο `lib/color/hex-parse.ts` (μηδέν εξαρτήσεις· το `color-math` το ξαναεξάγει). Μανιφέστο προβολής +2 modules, γεννήτορας έτρεξε (37 αρχεία). `DXF_THUMBNAIL_METHOD` 3 → **4**. Ζωντανά: `migrate-dxf-thumbnails` (comp_9c7c1a50) 18 αποδόθηκαν / 12 χωρίς `storagePath` / 0 αποτυχίες· η εικόνα του 1ου Ορόφου δείχνει πλέον μαύρο σχέδιο. Κάρτα επιπέδου: βλ. ADR-462 (2026-11-29). ⚠️ **Ανοιχτό (μόνο αναφορά)**: η μικρογραφία ΔΕΝ ξαναγεννιέται σε αποθήκευση — ο trigger ακούει `.dxf.processed.json` ενώ το auto-save γράφει `{fileId}.scene.json`, και το `isThumbnailCurrent` κρίνει μόνο την έκδοση συνταγής, όχι το περιεχόμενο. Χρειάζεται σφραγίδα περιεχομένου (π.χ. revision της σκηνής) + trigger στο σωστό αντικείμενο. |
 | 2026-11-29 | **§3.12** (έγκριση Giorgio, plan mode): η μικρογραφία ακολουθεί το σχέδιο. Νέα σφραγίδα `thumbnailSourceRevision` (μόνο Admin SDK, `measuredKeys()`) · `isThumbnailCurrent` = συνταγή **και** έκδοση · `thumbnailRenderPlanOf` (σωστή σκηνή + σωστός κάδος + εγγραφές χωρίς πρωτότυπο) · ένας πυρήνας `renderDxfThumbnailWith` για Functions και self-heal (σβήστηκαν τα δύο αδελφά αντίγραφα) με επανέλεγχο έκδοσης πριν το ανέβασμα και σφραγίδα CAS · έναυσμα `onDxfSceneRevision` + ουρά Cloud Tasks `dxfThumbnailRefresh` (20s, ντετερμινιστικό id, παράλειψη όταν υπάρχει νεότερο) · `revision` του `POST /api/cad-files` σε transaction. Προβολή: +1 module (γεννήτορας έτρεξε). Tests γράφτηκαν/ενημερώθηκαν (`dxf-thumbnail-recipe` · νέο `dxf-thumbnail-render-core` · `functions/…/dxf-thumbnail-onfinalize` · νέο `functions/…/dxf-thumbnail-refresh` · κανόνες `files`), **δεν έτρεξαν**. tsc **δεν έτρεξε**. **Θέλει deploy** (§6). Uncommitted. |
 | 2026-11-29 | **§3.12 επαλήθευση + πύλες commit** (έγκριση Giorgio): jest 16 suites 185/185 · 3 suites εφαρμογής · Functions/προβολή 54/54 · κανόνες `files` (emulator) **122/122** · dxf-viewer levels/scene/topography 1342/1342. Διορθώσεις από το pre-commit hook: (1) CHECK 3.28 — `countDrawingEntitiesWhere` (ένας μετρητής στο `scene-entity-count`) · `isOnNamedLayer` (ένα κατηγόρημα layer στο `contour-entity-ids`). (2) CHECK 3.34 G — το `loadClientFileLabels` περνά από τη ΜΙΑ κλήση `t` του module (`getFileTranslation`). (3) CHECK 3.7 — κάδος μέσω `fileStorageBucket` · μετονομασία `toRecord`. (4) CHECK 3.78 — `category: 'SENSITIVE'` ρητά στο `repair-file-display-names`. (5) CHECK 3.62 — **καμία** αύξηση της δημόσιας επιφάνειας του dxf-viewer: ο κανόνας μελανιού μετακόμισε στο κοινό `src/lib/color/paper-ink.ts` (πρώην `subapps/dxf-viewer/config/paper-ink-core.ts`· προβολή ενημερώθηκε), και ο τύπος `LevelDrawingSummary` στο domain της κάρτας (`src/domain/cards/level/level-drawing-summary.types.ts`· η εξάρτηση πάει subapp → domain). |
+| 2026-11-29 | **§3.13 ο κλάδος PDF** (έγκριση Giorgio, plan mode). Με τον ΙΔΙΟ μηχανισμό: ονόματα ουδέτερα ως προς το είδος (μετονομασία κριτή, γραφέα, hook, client) · μέθοδος ανά είδος `{ dxf: 2, pdf: 1 }` · πρόθεμα ταυτότητας ανά είδος (το DXF αμετάβλητο) · σελίδα 1 + `sourcePages` με ICU μήνυμα «1η από τις N» · κόψιμο στο μελάνι (sharp) · ταβάνι ύψους `maxHeightPx` στο SSoT `pdf-rasterize.service` · νέα αιτία `protected`, μήνυμα `rasterProtected` · κλειδιά `dxfPreparing`/`dxfFailed` → `rasterPreparing`/`rasterFailed`. Tests γράφτηκαν/ενημερώθηκαν (`publish-raster` · `publish-raster.service` · νέο `pdf-publish-rasterizer.server` · `pdf-rasterize-scale` · `dossier-media-publication` · `dossier-publish-rasters.server`), **δεν έτρεξαν**. tsc **δεν έτρεξε**. Ζωντανή δοκιμή **δεν έγινε**. Uncommitted. |
+| 2026-11-29 | **§3.13 ζωντανή επαλήθευση** (εντολή Giorgio): τα 2 PDF του φακέλου `pdos_f16d8eba…` πήραν `publishRaster: ready` (`sourcePages: 1`, sha256) και `….pdf.publish.png` (proxy 200). Οπτικός έλεγχος: κομμένα στο μελάνι, χρώμα ως έχει. **Εύρημα**: η μακριά πλευρά βγήκε **3129 / 3109 px** (ταβάνι 3000), γιατί το sharp εκτελεί το `resize` πριν από το `extend` μέσα στον ίδιο αγωγό. Διόρθωση: δύο αγωγοί + άγκυρα «ταβάνι» στο `pdf-publish-rasterizer.server.test.ts` · `PUBLISH_RASTER_METHOD.pdf` 1 → **2** (αυτόματη επαναπόδοση). |
+| 2026-11-29 | **Τρίτος καταναλωτής του PNG**: ο επεξεργαστής σημείων λήψης (ADR-897 §3.6) δείχνει την κάτοψη DXF/PDF από το `imagePath` του επιλογέα φακέλου, μέσω του φρουρούμενου proxy (`FocalPointPhoto.kind: 'guarded-path'`). Τα σημεία δηλώνονται έτσι πάνω στα ίδια pixels που βλέπει ο κόσμος. Κανένας νέος κριτής. Uncommitted. |
+| 2026-11-29 | **`sourceFrame` στο manifest** (ADR-897 §3.7): το ορθογώνιο της πηγής που δείχνει ολόκληρο το PNG. DXF: `dxf-world` από το `worldFrame` του σειριοποιητή, ο ΕΝΑΣ υπολογισμός `tx/ty`. PDF: `pdf-page` από το `sharp.trim` + περιθώριο. `needsPublishRaster`: `ready` χωρίς έγκυρο παράθυρο ⇒ ξαναποδίδεται **χωρίς** αλλαγή `PUBLISH_RASTER_METHOD` (ίδια pixels ⇒ ίδια ταυτότητα). Νέο `publishRasterFrameOf`. Ο γραφέας γράφει το πεδίο μόνο όταν υπάρχει. Τα σημεία λήψης επιβιώνουν πλέον κάθε νέα απόδοση. Ζωντανά: 3/3 PNG πήραν παράθυρο. Προβολή Functions ξαναγεννήθηκε (`svg-from-dxf-scene`). Uncommitted. |

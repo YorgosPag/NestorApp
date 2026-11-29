@@ -10,13 +10,21 @@
  *   τοποθετεί 20 φωτογραφίες, στρίβει τον βορρά δύο κατόψεων και πατά «Αποθήκευση» **μία** φορά ⇒ **ένα** PATCH με
  *   **όλα** τα πεδία (`CaptureSurvey`), μία επαναπροβολή, κανένας αγώνας (N.7.2 #2). «Ακύρωση» = τίποτα δεν άλλαξε.
  * ⚠️ Το πρόχειρο **γεννιέται σε κάθε άνοιγμα** (ο διάλογος αποσυνδέει το περιεχόμενό του όταν κλείνει).
+ * 📍 ADR-897 §3.7 — γεννιέται **επαναπροβεβλημένο** στις τρέχουσες εικόνες (`reprojectDeclaredCaptureSpots`). Η βάση του
+ *   `dirty` είναι η επαναπροβεβλημένη δήλωση: σκέτο άνοιγμα **δεν** ζητά αποθήκευση, γιατί το ράφι επαναπροβάλλει μόνο του.
+ *   Όποια αποθήκευση γίνει, γράφει τις νέες συντεταγμένες με το νέο παράθυρο (αυτοθεραπεία).
  */
 
-import { useCallback, useMemo, useState } from 'react';
+import { type Dispatch, type SetStateAction, useCallback, useMemo, useState } from 'react';
 
 import { normalizeAngleRad } from '@/lib/geometry/angle';
 import { sameCaptureSurvey, type CaptureSurvey } from '@/lib/listings/capture-survey';
 import { withDeclaredFileEntry } from '@/lib/listings/declared-file-map';
+import {
+  displacedCaptureSpotIds,
+  reprojectDeclaredCaptureSpots,
+  type FloorplanFrameOf,
+} from '@/lib/listings/capture-spot-frame';
 import { withDeclaredCaptureSpot, type PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
 
 export interface CaptureSpotDraft {
@@ -36,6 +44,8 @@ export interface CaptureSpotDraft {
   /** Ο βορράς της **ενεργής** κάτοψης· `null` ⇒ αφαίρεση. */
   readonly setActiveNorth: (northRad: number | null) => void;
   readonly selectedSpot: PhotoCaptureSpot | null;
+  /** 📍 ADR-897 §3.7 — φωτογραφίες με θέση που **δεν** υπάρχει στην τρέχουσα εικόνα της κάτοψής τους. */
+  readonly displaced: ReadonlySet<string>;
 }
 
 /** Η πρώτη κάτοψη που έχει ήδη σημεία — εκεί είναι η δουλειά του ανθρώπου· αλλιώς η πρώτη δηλωμένη. */
@@ -44,7 +54,34 @@ function initialFloorplan(spots: CaptureSurvey['spots'], floorplanIds: readonly 
   return floorplanIds.find((id) => used.has(id)) ?? floorplanIds[0] ?? null;
 }
 
-export function useCaptureSpotDraft(declared: CaptureSurvey, floorplanIds: readonly string[]): CaptureSpotDraft {
+type SetSurvey = Dispatch<SetStateAction<CaptureSurvey>>;
+
+/** Ο βορράς της **ενεργής** κάτοψης στο πρόχειρο· `null` ⇒ αφαίρεση. */
+function useActiveNorthSetter(activeFloorplanId: string | null, setSurvey: SetSurvey) {
+  return useCallback((northRad: number | null) => {
+    if (activeFloorplanId === null) return;
+    setSurvey((current) => ({
+      ...current,
+      north: withDeclaredFileEntry(current.north, activeFloorplanId, northRad === null ? null : normalizeAngleRad(northRad)),
+    }));
+  }, [activeFloorplanId, setSurvey]);
+}
+
+/** Το σημείο της **επιλεγμένης** φωτογραφίας στο πρόχειρο· `null` ⇒ αφαίρεση θέσης. */
+function useSelectedSpotSetter(selectedPhotoId: string | null, setSurvey: SetSurvey) {
+  return useCallback((next: PhotoCaptureSpot | null) => {
+    if (selectedPhotoId === null) return;
+    setSurvey((current) => ({ ...current, spots: withDeclaredCaptureSpot(current.spots, selectedPhotoId, next) }));
+  }, [selectedPhotoId, setSurvey]);
+}
+
+export function useCaptureSpotDraft(
+  stored: CaptureSurvey,
+  floorplanIds: readonly string[],
+  frameOf: FloorplanFrameOf,
+): CaptureSpotDraft {
+  // 🔑 Μία φορά ανά άνοιγμα: η βάση σύγκρισης ΚΑΙ το αρχικό πρόχειρο είναι η ΙΔΙΑ επαναπροβεβλημένη δήλωση.
+  const [declared] = useState<CaptureSurvey>(() => ({ ...stored, spots: reprojectDeclaredCaptureSpots(stored.spots, frameOf) }));
   const [survey, setSurvey] = useState(declared);
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(null);
   const [activeFloorplanId, setActiveFloorplanId] = useState(() => initialFloorplan(declared.spots, floorplanIds));
@@ -56,20 +93,11 @@ export function useCaptureSpotDraft(declared: CaptureSurvey, floorplanIds: reado
     if (at !== undefined && floorplanIds.includes(at)) setActiveFloorplanId(at);
   }, [survey.spots, floorplanIds]);
 
-  const setSelected = useCallback((next: PhotoCaptureSpot | null) => {
-    if (selectedPhotoId === null) return;
-    setSurvey((current) => ({ ...current, spots: withDeclaredCaptureSpot(current.spots, selectedPhotoId, next) }));
-  }, [selectedPhotoId]);
-
-  const setActiveNorth = useCallback((northRad: number | null) => {
-    if (activeFloorplanId === null) return;
-    setSurvey((current) => ({
-      ...current,
-      north: withDeclaredFileEntry(current.north, activeFloorplanId, northRad === null ? null : normalizeAngleRad(northRad)),
-    }));
-  }, [activeFloorplanId]);
+  const setSelected = useSelectedSpotSetter(selectedPhotoId, setSurvey);
+  const setActiveNorth = useActiveNorthSetter(activeFloorplanId, setSurvey);
 
   const dirty = useMemo(() => !sameCaptureSurvey(survey, declared), [survey, declared]);
+  const displaced = useMemo(() => displacedCaptureSpotIds(survey.spots, frameOf), [survey.spots, frameOf]);
 
   return {
     survey,
@@ -83,5 +111,6 @@ export function useCaptureSpotDraft(declared: CaptureSurvey, floorplanIds: reado
     setSelected,
     setActiveNorth,
     selectedSpot: selectedPhotoId === null ? null : survey.spots.get(selectedPhotoId) ?? null,
+    displaced,
   };
 }

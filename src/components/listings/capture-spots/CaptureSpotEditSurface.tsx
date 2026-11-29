@@ -14,6 +14,7 @@
 import { type PointerEvent, useRef } from 'react';
 
 import { pointAlongHeading, reachInsideBox } from '@/lib/geometry/view-cone';
+import type { SourceFrame } from '@/lib/listings/capture-spot-frame';
 import type { PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
 import type { ImageSize } from '@/lib/listings/photo-capture-spot-edit';
 import { cn } from '@/lib/utils';
@@ -44,6 +45,8 @@ export interface CaptureSpotEditSurfaceProps {
   readonly onSize: (size: ImageSize) => void;
   readonly onError: () => void;
   readonly floorplanId: string;
+  /** 📍 ADR-897 §3.7 — το παράθυρο της πηγής αυτής της εικόνας· κάθε νέα θέση σφραγίζεται με αυτό. */
+  readonly floorplanFrame: SourceFrame | null;
   readonly markers: readonly CaptureSpotMarker[];
   readonly selectedPhotoId: string | null;
   readonly selected: PhotoCaptureSpot | null;
@@ -98,7 +101,7 @@ export function CaptureSpotEditSurface(props: CaptureSpotEditSurfaceProps) {
   const svgRef = useRef<SVGSVGElement>(null);
   const image = size ?? { width: 1, height: 1 };
   const gestures = useCaptureSpotGestures({
-    svgRef, image, floorplanId: props.floorplanId, hasSelection: selectedPhotoId !== null,
+    svgRef, image, floorplanId: props.floorplanId, floorplanFrame: props.floorplanFrame, hasSelection: selectedPhotoId !== null,
     selected, initialFovRad: props.initialFovRad, onChange: props.onChange,
   });
   const metrics = captureSpotMetrics(image);

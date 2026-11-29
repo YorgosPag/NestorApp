@@ -1,21 +1,26 @@
 /**
- * @fileoverview **Η ΕΙΚΟΝΑ ΔΗΜΟΣΙΕΥΣΗΣ ΕΝΟΣ DXF** — η κατάσταση του παραγώγου και ο ΕΝΑΣ κριτής «υπάρχει;» (ADR-922).
- * @module services/floorplans/dxf-publish-raster
- * @see services/floorplans/dxf-publish-raster.service — ο ΕΝΑΣ γραφέας (διακομιστής)
+ * @fileoverview **Η ΕΙΚΟΝΑ ΔΗΜΟΣΙΕΥΣΗΣ ΕΝΟΣ ΣΧΕΔΙΟΥ (DXF · PDF)** — η κατάσταση του παραγώγου και ο ΕΝΑΣ κριτής «υπάρχει;»
+ * (ADR-922 · §3.13 ο κλάδος PDF).
+ * @module services/floorplans/publish-raster
+ * @see services/floorplans/publish-raster.service — ο ΕΝΑΣ γραφέας (διακομιστής)
  * @see services/property-dossier/dossier-media-publication — ο καταναλωτής (ο επιλογέας της βιτρίνας)
  *
  * ────────────────────────────────────────────────────────────────────────────
  * 🔑 ΤΟ ΠΡΟΤΥΠΟ: «DERIVATIVE MANIFEST» (Autodesk APS · Box Representations · Google Drive)
  * ────────────────────────────────────────────────────────────────────────────
  *
- * Ένα DXF **δεν** μπαίνει σε `<img>` (ADR-841 Α17.7.1). Οι μεγάλοι δεν «δημοσιεύουν το DXF» — δημοσιεύουν
+ * Ούτε ένα DXF ούτε ένα PDF μπαίνει σε `<img>` (ADR-841 Α17.7.1). Οι μεγάλοι δεν «δημοσιεύουν το αρχείο» — δημοσιεύουν
  * ένα **παράγωγο** του, φτιαγμένο από τον διακομιστή, με **καταγεγραμμένη κατάσταση** δίπλα στο πρωτότυπο:
  *
  * | κατάσταση | σημαίνει | τι βλέπει ο άνθρωπος |
  * |---|---|---|
  * | *(απόν)* | δεν ζητήθηκε ακόμη | «Ετοιμάζεται εικόνα…» — ο πελάτης το ζητά μόνος του |
- * | `ready` | το PNG κάθεται δίπλα στο DXF | κουτάκι «Δημοσίευση», όπως κάθε εικόνα |
+ * | `ready` | το PNG κάθεται δίπλα στο πρωτότυπο | κουτάκι «Δημοσίευση», όπως κάθε εικόνα |
  * | `failed` | τα bytes **δεν** δίνουν σχέδιο | ονομασμένη αιτία — ποτέ σιωπηλή απουσία |
+ *
+ * 🔑 **ΕΝΑ manifest, ΕΙΔΗ στον κατάλογο** (`floorplanProcessKindOf`): το είδος δεν αποθηκεύεται — βγαίνει από την κατάληξη,
+ * όπως σε κάθε άλλο σημείο του αγωγού κάτοψης. Κάθε είδος έχει **τη δική του** έκδοση μεθόδου (APS: manifest ανά μορφή) ⇒
+ * βελτίωση της απόδοσης PDF **δεν** ξαναποδίδει ούτε ένα DXF.
  *
  * 🔴 **ΤΗΝ ΚΑΤΑΣΤΑΣΗ ΤΗ ΓΡΑΦΕΙ ΜΟΝΟ Ο ΔΙΑΚΟΜΙΣΤΗΣ** (`firestore.rules` → `measuredKeys()`): ένα `ready` γραμμένο από
  * πελάτη θα έστελνε τη βιτρίνα να διαβάσει PNG που δεν έφτιαξε ποτέ κανείς.
@@ -27,82 +32,121 @@
  */
 
 import { fileCompanionPath } from '@/lib/files/file-companion-objects';
+import { readSourceFrame, type SourceFrame } from '@/lib/listings/capture-spot-frame';
 
-import { floorplanProcessKindOf } from './floorplan-processability';
+import { floorplanProcessKindOf, type FloorplanProcessKind } from './floorplan-processability';
+
+/** Τα είδη αρχείου που αποκτούν εικόνα δημοσίευσης — σήμερα **όλος** ο κατάλογος του αγωγού κάτοψης. */
+export type PublishRasterKind = FloorplanProcessKind;
 
 /**
  * Γιατί **δεν** βγήκε εικόνα — μόνο αιτίες που ανήκουν στα **bytes**. ⚠️ Βλάβη δικτύου/αποθήκευσης **δεν** γράφεται
  * ποτέ ως `failed`: θα «καταδίκαζε» για πάντα ένα σωστό σχέδιο για μια παροδική στιγμή.
+ * `protected` (ADR-922 §3.13): PDF με κωδικό — ο κάτοχος μαθαίνει **τι** να κάνει, όχι «δεν διαβάζεται».
  */
-export const DXF_PUBLISH_RASTER_FAILURES = ['unreadable', 'empty-drawing', 'render-failed'] as const;
-export type DxfPublishRasterFailure = (typeof DXF_PUBLISH_RASTER_FAILURES)[number];
+export const PUBLISH_RASTER_FAILURES = ['unreadable', 'protected', 'empty-drawing', 'render-failed'] as const;
+export type PublishRasterFailure = (typeof PUBLISH_RASTER_FAILURES)[number];
 
 /**
- * **Η έκδοση της μεθόδου απόδοσης** (ADR-922 §3.6 — Autodesk APS: το manifest λέει *με ποια* μέθοδο βγήκε το παράγωγο).
+ * **Η έκδοση της μεθόδου απόδοσης ΑΝΑ ΕΙΔΟΣ** (ADR-922 §3.6 · §3.13 — Autodesk APS: το manifest λέει *με ποια* μέθοδο βγήκε).
  *
- * | έκδοση | πλαίσιο |
- * |---|---|
- * | 1 *(απούσα)* | τα όρια του viewer — μετρούσαν σημεία μηδενικού μήκους και κρυμμένα layers ⇒ λευκές εικόνες |
- * | 2 | **το μελάνι** (`publish-ink-bounds`) — και τα FROZEN layers μένουν κρυφά |
+ * | είδος | έκδοση | πλαίσιο |
+ * |---|---|---|
+ * | dxf | 1 *(απούσα)* | τα όρια του viewer — μετρούσαν σημεία μηδενικού μήκους και κρυμμένα layers ⇒ λευκές εικόνες |
+ * | dxf | 2 | **το μελάνι** (`publish-ink-bounds`) — και τα FROZEN layers μένουν κρυφά |
+ * | pdf | 1 | σελίδα 1, χρώμα ως έχει, **κομμένη στο μελάνι** (λευκά περιθώρια έξω) — ⚠️ το περιθώριο έβγαινε ΠΑΝΩ από το ταβάνι (3129px) |
+ * | pdf | 2 | ίδια, με μακριά πλευρά **≤ 3000px μαζί με το περιθώριο** |
  *
- * 🔑 Μια έκβαση **παλιότερης** μεθόδου ξαναζητείται μόνη της (`needsDxfPublishRaster`) — κανένα ξανανέβασμα αρχείου.
+ * 🔑 Μια έκβαση **παλιότερης** μεθόδου ξαναζητείται μόνη της (`needsPublishRaster`) — κανένα ξανανέβασμα αρχείου.
  * Ως τότε η παλιά εικόνα **μένει** δημοσιεύσιμη: η αγγελία δεν αδειάζει ποτέ ενόσω βγαίνει η καλύτερη.
- * ⚠️ Κάθε αλλαγή που αλλάζει **τα pixels** ανεβάζει τον αριθμό· αλλιώς οι υπάρχουσες εικόνες μένουν με τη λάθος μορφή.
+ * ⚠️ Κάθε αλλαγή που αλλάζει **τα pixels** ενός είδους ανεβάζει **τον αριθμό εκείνου του είδους** — και μόνο.
  */
-export const DXF_PUBLISH_RASTER_METHOD = 2;
+export const PUBLISH_RASTER_METHOD: Readonly<Record<PublishRasterKind, number>> = { dxf: 2, pdf: 2 };
 
 /** Η καταγεγραμμένη κατάσταση του παραγώγου — πεδίο `publishRaster` της εγγραφής αρχείου. */
-export type DxfPublishRaster =
+export type PublishRaster =
   | {
       readonly status: 'ready';
       /** Διαστάσεις του PNG σε εικονοστοιχεία — η αναλογία **του σχεδίου**, όχι σταθερό πλαίσιο. */
       readonly width: number;
       readonly height: number;
       readonly renderedAt: string;
-      /** {@link DXF_PUBLISH_RASTER_METHOD} της απόδοσης· απούσα = 1. */
+      /** {@link PUBLISH_RASTER_METHOD} του είδους τη στιγμή της απόδοσης· απούσα = 1. */
       readonly method?: number;
-      /** Ορατές οντότητες που έμειναν έξω από το πλαίσιο ως απομονωμένες (ADR-922 §3.6) — λέγεται στον κάτοχο. */
+      /** Ορατές οντότητες που έμειναν έξω από το πλαίσιο ως απομονωμένες (ADR-922 §3.6, μόνο DXF) — λέγεται στον κάτοχο. */
       readonly excludedOutliers?: number;
+      /**
+       * Πόσες σελίδες έχει το πρωτότυπο (ADR-922 §3.13, μόνο PDF). Δημοσιεύεται η **1η** (πρακτική Rightmove)· όταν είναι
+       * περισσότερες, η οθόνη το **λέει** — τίποτα δεν μένει έξω σιωπηλά.
+       */
+      readonly sourcePages?: number;
       /**
        * sha256 (πεζό δεκαεξαδικό) των bytes του PNG — **η ταυτότητα του παραγώγου** (ADR-922 §3.8, content-addressed
        * όπως το Bazel). Απούσα σε εγγραφές πριν από το §3.8 ⇒ η ταυτότητα πέφτει σε μέθοδο + στιγμή.
        */
       readonly contentHash?: string;
+      /**
+       * 📍 ADR-897 §3.7 — **ποιο ορθογώνιο της πηγής δείχνει ολόκληρο το PNG** (DXF: μονάδες σχεδίου · PDF: κλάσματα
+       * σελίδας). Με αυτό τα σημεία λήψης επιβιώνουν μια νέα απόδοση με άλλο κόψιμο. Απόν σε εγγραφές πριν από το §3.7
+       * ⇒ {@link needsPublishRaster}: ξαναποδίδεται **χωρίς** νέα μέθοδο (ίδια pixels ⇒ ίδιο `contentHash` ⇒ ίδια ταυτότητα).
+       */
+      readonly sourceFrame?: SourceFrame;
     }
   | {
       readonly status: 'failed';
-      readonly failure: DxfPublishRasterFailure;
+      readonly failure: PublishRasterFailure;
       readonly failedAt: string;
-      /** {@link DXF_PUBLISH_RASTER_METHOD} της απόπειρας· απούσα = 1. Νεότερη μέθοδος ⇒ νέα απόπειρα. */
+      /** {@link PUBLISH_RASTER_METHOD} της απόπειρας· απούσα = 1. Νεότερη μέθοδος ⇒ νέα απόπειρα. */
       readonly method?: number;
     };
 
-/** Βγήκε η έκβαση με την **τρέχουσα** μέθοδο; */
-function isCurrentMethod(state: DxfPublishRaster): boolean {
-  return (state.method ?? 1) >= DXF_PUBLISH_RASTER_METHOD;
-}
-
 /** Ό,τι χρειάζεται η κρίση από ένα `FileRecord` — τίποτα παραπάνω. */
-export interface DxfPublishRasterCandidate {
+export interface PublishRasterCandidate {
   readonly ext?: string;
   readonly storagePath?: string;
-  readonly publishRaster?: DxfPublishRaster;
+  readonly publishRaster?: PublishRaster;
 }
 
-/** Είναι DXF; — από τον **ίδιο** κατάλογο ειδών με τον αγωγό κάτοψης (`floorplanProcessKindOf`). */
-export function isDxfFile(file: Pick<DxfPublishRasterCandidate, 'ext'>): boolean {
-  return floorplanProcessKindOf(file.ext) === 'dxf';
+/** Το είδος της πηγής — από τον **ίδιο** κατάλογο ειδών με τον αγωγό κάτοψης· `null` = δεν αποκτά εικόνα δημοσίευσης. */
+export function publishRasterKindOf(file: Pick<PublishRasterCandidate, 'ext'>): PublishRasterKind | null {
+  return floorplanProcessKindOf(file.ext);
+}
+
+/** Αποκτά αυτό το αρχείο εικόνα δημοσίευσης; */
+export function isPublishRasterSource(file: Pick<PublishRasterCandidate, 'ext'>): boolean {
+  return publishRasterKindOf(file) !== null;
+}
+
+/** Βγήκε η έκβαση με την **τρέχουσα** μέθοδο **του είδους της**; */
+function isCurrentMethod(kind: PublishRasterKind, state: PublishRaster): boolean {
+  return (state.method ?? 1) >= PUBLISH_RASTER_METHOD[kind];
+}
+
+/** Η έτοιμη κατάσταση — μόνο για πηγή του καταλόγου· αλλιώς `null`. */
+function readyStateOf(file: PublishRasterCandidate): Extract<PublishRaster, { status: 'ready' }> | null {
+  if (!isPublishRasterSource(file) || file.publishRaster?.status !== 'ready') return null;
+  return file.publishRaster;
 }
 
 /**
  * **Η διαδρομή του PNG δημοσίευσης — ΜΟΝΟ όταν είναι έτοιμο**, αλλιώς `null`.
  * Ο ένας κριτής για τη φόρμα **και** τον γραφέα της βιτρίνας ⇒ ό,τι υπόσχεται η οθόνη είναι ό,τι φεύγει.
+ * 🔑 Η κατάληξη (`.publish.png`) συντίθεται με **όλη** τη διαδρομή ⇒ `….dxf.publish.png` / `….pdf.publish.png`, ποτέ σύγκρουση.
  */
-export function dxfPublishRasterPathOf(file: DxfPublishRasterCandidate): string | null {
-  if (!isDxfFile(file) || file.publishRaster?.status !== 'ready') return null;
+export function publishRasterPathOf(file: PublishRasterCandidate): string | null {
+  if (readyStateOf(file) === null) return null;
   const storagePath = file.storagePath?.trim() ?? '';
   return storagePath === '' ? null : fileCompanionPath(storagePath, 'dxfPublishRaster');
 }
+
+/**
+ * Πρόθεμα της ταυτότητας ανά είδος. ⚠️ Το `dxf-publish-raster:` είναι **αμετάβλητο** (ADR-922 §3.8): είναι είσοδος
+ * ψησίματος σε δημοσιευμένα ράφια· άλλο string για ίδια pixels θα ξαναέψηνε κάθε κάτοψη DXF χωρίς λόγο.
+ */
+const REVISION_PREFIX: Readonly<Record<PublishRasterKind, string>> = {
+  dxf: 'dxf-publish-raster',
+  pdf: 'pdf-publish-raster',
+};
 
 /**
  * **Η ταυτότητα του PNG δημοσίευσης — ΜΟΝΟ όταν είναι έτοιμο**, αλλιώς `null` (ADR-922 §3.8).
@@ -111,37 +155,57 @@ export function dxfPublishRasterPathOf(file: DxfPublishRasterCandidate): string 
  * το περιεχόμενο (`contentHash`) όπου υπάρχει — ίδια pixels ⇒ ίδια ταυτότητα ⇒ καμία άσκοπη επαναπροβολή — αλλιώς
  * μέθοδος + στιγμή απόδοσης. Ταξιδεύει ως **είσοδος ψησίματος** (`PublicShelfSource.bakeInputs`), ποτέ ως πηγή.
  */
-export function dxfPublishRasterRevisionOf(file: DxfPublishRasterCandidate): string | null {
-  if (dxfPublishRasterPathOf(file) === null || file.publishRaster?.status !== 'ready') return null;
-  const state = file.publishRaster;
+export function publishRasterRevisionOf(file: PublishRasterCandidate): string | null {
+  const kind = publishRasterKindOf(file);
+  const state = readyStateOf(file);
+  if (kind === null || state === null || publishRasterPathOf(file) === null) return null;
+  const prefix = REVISION_PREFIX[kind];
   return state.contentHash !== undefined
-    ? `dxf-publish-raster:sha256:${state.contentHash}`
-    : `dxf-publish-raster:m${state.method ?? 1}@${state.renderedAt}`;
+    ? `${prefix}:sha256:${state.contentHash}`
+    : `${prefix}:m${state.method ?? 1}@${state.renderedAt}`;
 }
 
-/** Τι λέει η οθόνη για ένα DXF που **δεν** μπορεί ακόμη να δημοσιευτεί. */
-export type DxfPublishRasterProgress = 'preparing' | 'failed';
+/** Τι λέει η οθόνη για ένα σχέδιο που **δεν** μπορεί ακόμη να δημοσιευτεί. */
+export type PublishRasterProgress =
+  | { readonly state: 'preparing' }
+  | { readonly state: 'failed'; readonly failure: PublishRasterFailure };
 
-/** `null` για ό,τι δεν είναι DXF ή είναι ήδη έτοιμο. */
-export function dxfPublishRasterProgressOf(file: DxfPublishRasterCandidate): DxfPublishRasterProgress | null {
-  if (!isDxfFile(file)) return null;
+/** `null` για ό,τι δεν είναι πηγή του καταλόγου ή είναι ήδη έτοιμο. */
+export function publishRasterProgressOf(file: PublishRasterCandidate): PublishRasterProgress | null {
+  const kind = publishRasterKindOf(file);
+  if (kind === null) return null;
   const state = file.publishRaster;
   if (state?.status === 'ready') return null;
   // Αποτυχία **παλιότερης** μεθόδου ξαναδοκιμάζεται τώρα — «απέτυχε» θα ήταν ετυμηγορία που ίσως δεν ισχύει πια.
-  return state?.status === 'failed' && isCurrentMethod(state) ? 'failed' : 'preparing';
+  return state?.status === 'failed' && isCurrentMethod(kind, state)
+    ? { state: 'failed', failure: state.failure }
+    : { state: 'preparing' };
 }
 
 /**
- * Πρέπει να **ζητηθεί** το παράγωγο; — όταν δεν ζητήθηκε ποτέ **ή** η έκβαση βγήκε με παλιότερη μέθοδο.
+ * Πρέπει να **ζητηθεί** το παράγωγο; — όταν δεν ζητήθηκε ποτέ **ή** η έκβαση βγήκε με παλιότερη μέθοδο του είδους της.
  * Ο ΕΝΑΣ κριτής για τη φόρμα, το δίχτυ ασφαλείας της δημοσίευσης **και** τον ίδιο τον γραφέα (idempotency).
  */
-export function needsDxfPublishRaster(file: DxfPublishRasterCandidate): boolean {
-  if (!isDxfFile(file)) return false;
-  return file.publishRaster === undefined || !isCurrentMethod(file.publishRaster);
+export function needsPublishRaster(file: PublishRasterCandidate): boolean {
+  const kind = publishRasterKindOf(file);
+  if (kind === null) return false;
+  const state = file.publishRaster;
+  if (state === undefined || !isCurrentMethod(kind, state)) return true;
+  // 📍 ADR-897 §3.7 — έτοιμη εικόνα χωρίς παράθυρο πηγής ⇒ ξαναποδίδεται ώστε να το αποκτήσει (ίδια μέθοδος, ίδια pixels).
+  return state.status === 'ready' && readSourceFrame(state.sourceFrame) === null;
+}
+
+/** **Το παράθυρο της πηγής μιας ΕΤΟΙΜΗΣ εικόνας** (ADR-897 §3.7) — `null` όταν δεν είναι έτοιμη ή δεν το κατέγραψε. */
+export function publishRasterFrameOf(file: PublishRasterCandidate): SourceFrame | null {
+  return readSourceFrame(readyStateOf(file)?.sourceFrame);
 }
 
 /** Πόσες ορατές οντότητες έμειναν έξω από την εικόνα ως απομονωμένες — `0` όταν καμία ή όταν δεν είναι έτοιμη. */
-export function dxfPublishRasterExcludedOf(file: DxfPublishRasterCandidate): number {
-  if (!isDxfFile(file) || file.publishRaster?.status !== 'ready') return 0;
-  return file.publishRaster.excludedOutliers ?? 0;
+export function publishRasterExcludedOf(file: PublishRasterCandidate): number {
+  return readyStateOf(file)?.excludedOutliers ?? 0;
+}
+
+/** Πόσες σελίδες έχει το πρωτότυπο μιας **έτοιμης** εικόνας (ADR-922 §3.13) — `1` για DXF, μονοσέλιδο ή μη έτοιμο. */
+export function publishRasterSourcePagesOf(file: PublishRasterCandidate): number {
+  return readyStateOf(file)?.sourcePages ?? 1;
 }

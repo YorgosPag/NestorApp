@@ -90,7 +90,7 @@ export interface ParsedDxfScene {
 
 /**
  * **Bytes DXF → σκηνή** — ο ΕΝΑΣ server-side parser (ADR-033). Τον καλούν η επεξεργασία κάτοψης ({@link processDxf})
- * **και** η εικόνα δημοσίευσης (ADR-922, `dxf-publish-raster.service`): δεύτερος parser θα έδινε δεύτερη ανάγνωση
+ * **και** η εικόνα δημοσίευσης (ADR-922, `publish-raster.service`): δεύτερος parser θα έδινε δεύτερη ανάγνωση
  * του ίδιου σχεδίου.
  */
 export async function parseDxfScene(

@@ -21,6 +21,7 @@ import { captureSpotMaterialOf } from '@/components/listings/capture-spots/captu
 import { captureSurveyWire, readCaptureSurvey, type CaptureSurvey } from '@/lib/listings/capture-survey';
 import type { OwnerPropertyFormValues } from '@/lib/owner-property/owner-property-form-values';
 import type { PublishedDossierFile } from '@/services/property-dossier/dossier-media-publication';
+import { publishRasterFrameOf } from '@/services/floorplans/publish-raster';
 import type { FileRecord } from '@/types/file-record';
 
 export function OwnerPropertyDossierCaptureSpots({
@@ -32,8 +33,15 @@ export function OwnerPropertyDossierCaptureSpots({
   const storedSpots = form.watch('publishedFileCaptureSpots');
   const storedNorth = form.watch('publishedFileFloorplanNorth');
   const declared = useMemo(() => readCaptureSurvey(storedSpots, storedNorth), [storedSpots, storedNorth]);
+  // 🖼️ ADR-897 §Φ3.1 — η κάτοψη στον επεξεργαστή είναι η **ίδια** εικόνα που παραλαμβάνει το ράφι (`imagePath`, με την
+  //    ίδια θέση Storage): για DXF/PDF το PNG δημοσίευσης. Τα σημεία μένουν εκεί που τα βάζει ο άνθρωπος και δημόσια.
   const material = useMemo(
-    () => captureSpotMaterialOf(published.map(({ file, material: kindOf }) => ({ file, kind: kindOf.kind })), 'personal'),
+    () => captureSpotMaterialOf(published.map(({ file, material: kindOf, imagePath }) => ({
+      file,
+      kind: kindOf.kind,
+      // 📍 ADR-897 §3.7 — και το παράθυρο της πηγής του PNG, ώστε τα σημεία να επιβιώνουν μια νέα απόδοση.
+      image: { storagePath: imagePath, storagePlacement: file.storagePlacement, frame: publishRasterFrameOf(file) },
+    })), 'personal'),
     [published],
   );
 

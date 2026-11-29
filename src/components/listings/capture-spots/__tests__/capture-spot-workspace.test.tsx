@@ -49,7 +49,7 @@ const PHOTOS: CaptureSpotPhoto[] = [
   { id: 'living', name: 'Σαλόνι', thumbnailUrl: null },
 ];
 const FLOORPLANS: CaptureSpotFloorplan[] = [
-  { id: 'ground', name: 'Ισόγειο', source: { kind: 'file', fileId: 'ground', custody: 'company' } },
+  { id: 'ground', name: 'Ισόγειο', source: { kind: 'file', fileId: 'ground', custody: 'company' }, frame: null },
 ];
 
 beforeAll(() => {

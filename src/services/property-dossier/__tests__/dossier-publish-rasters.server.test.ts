@@ -14,17 +14,20 @@ jest.mock('server-only', () => ({}));
 
 const mockEnsure = jest.fn();
 jest.mock('@/services/floorplans/publish-raster.service', () => ({
-  ensureDxfPublishRaster: (...args: unknown[]) => mockEnsure(...args),
+  ensurePublishRaster: (...args: unknown[]) => mockEnsure(...args),
 }));
 
 import { createDerivativeRenderBudget } from '@/lib/listings/listing-recipe-backfill';
-import { DXF_PUBLISH_RASTER_METHOD } from '@/services/floorplans/publish-raster';
+import { PUBLISH_RASTER_METHOD } from '@/services/floorplans/publish-raster';
 
 import type { DossierMediaCandidate, DossierMediaRead } from '../dossier-media-publication';
 import { withDossierPublishRasters } from '../dossier-publish-rasters.server';
 
 const DB = {} as never;
-const READY = { status: 'ready', width: 10, height: 10, renderedAt: 'x', method: DXF_PUBLISH_RASTER_METHOD } as const;
+const READY = {
+  status: 'ready', width: 10, height: 10, renderedAt: 'x', method: PUBLISH_RASTER_METHOD.dxf,
+  sourceFrame: { space: 'dxf-world', minX: 0, minY: 0, maxX: 10, maxY: 10 },
+} as const;
 
 const dxf = (id: string): DossierMediaCandidate => ({ id, ext: 'dxf', storagePath: `p/${id}.dxf` }) as DossierMediaCandidate;
 const readOf = (...files: DossierMediaCandidate[]): DossierMediaRead =>

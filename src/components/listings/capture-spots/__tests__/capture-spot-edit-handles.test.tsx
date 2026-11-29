@@ -22,7 +22,7 @@ const NEAR_TOP: PhotoCaptureSpot = { floorplanFileId: 'plan', x: 0.5, y: 0.05, h
 
 function handles() {
   const { container } = render(
-    <CaptureSpotEditSurface src="blob:plan" alt="" size={SIZE} onSize={noop} onError={noop} floorplanId="plan"
+    <CaptureSpotEditSurface src="blob:plan" alt="" size={SIZE} onSize={noop} onError={noop} floorplanId="plan" floorplanFrame={null}
       markers={[]} selectedPhotoId="photo" selected={NEAR_TOP} onSelect={noop} onChange={noop}
       labels={{ surface: 's', target: 't', fovEdge: 'f', northGlyph: 'N', northArrow: 'n' }}
       northRad={null} onNorth={noop} />,

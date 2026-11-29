@@ -9,6 +9,10 @@
  *   μόνιμο `downloadUrl`. Μετρημένο 24/09: δημοσιευμένες φωτογραφίες γραφείου **χωρίς** `downloadUrl` έκρυβαν
  *   το χειριστήριο — ακριβώς εκείνες που ο κόσμος βλέπει.
  * - `storage` — παλιό `media[]` του ιδιώτη, μόνο μονοπάτι Storage (κανένα `FileRecord`).
+ * - `guarded-path` — **γνωστή ιδιωτική διαδρομή εικόνας** που δεν είναι τα bytes του ίδιου του `FileRecord` (ADR-897 §Φ3.1):
+ *   η κάτοψη DXF/PDF του φακέλου δείχνεται από το **PNG δημοσίευσης** της (ADR-922 §3.13), την **ίδια** εικόνα που
+ *   παραλαμβάνει το ράφι. Διαβάζεται από τον **φρουρούμενο proxy** (`fileDisplayUrl` χωρίς `downloadUrl` →
+ *   `/api/storage/file/…`, κριτής `isOwnStorageCustody`) — ποτέ `getDownloadURL` (μόνιμο token URL που παρακάμπτει τον proxy).
  *
  * ⚠️ **Οκνηρά, μία φορά**: η λήψη γίνεται στο πρώτο άνοιγμα του διαλόγου και κρατιέται ως το unmount· μετά από
  * **αποτυχία**, το επόμενο άνοιγμα ξαναδοκιμάζει. Μια λίστα 24 φωτογραφιών δεν κατεβάζει τίποτα για ένα κουμπί.
@@ -23,6 +27,7 @@ import { useEffect, useRef } from 'react';
 
 import { useAsyncData } from '@/hooks/useAsyncData';
 import { ownerPropertyMediaUrl } from '@/hooks/owner-property/useOwnerPropertyMedia';
+import { fileDisplayUrl } from '@/lib/files/file-display-url';
 import { createModuleLogger } from '@/lib/telemetry';
 import type { CustodyKind } from '@/lib/workspace/custody-scope';
 import { downloadFileByIdWithPolicy } from '@/services/filesystem/file-mutation-gateway';
@@ -32,7 +37,8 @@ const logger = createModuleLogger('use-photo-source');
 /** Από πού διαβάζεται η φωτογραφία. */
 export type FocalPointPhoto =
   | { readonly kind: 'file'; readonly fileId: string; readonly custody: CustodyKind }
-  | { readonly kind: 'storage'; readonly storagePath: string };
+  | { readonly kind: 'storage'; readonly storagePath: string }
+  | { readonly kind: 'guarded-path'; readonly storagePath: string; readonly storagePlacement?: unknown };
 
 export type PhotoSource =
   | { readonly kind: 'loading' }
@@ -42,12 +48,27 @@ export type PhotoSource =
 const LOADING: PhotoSource = { kind: 'loading' };
 const FAILED: PhotoSource = { kind: 'failed' };
 
-const keyOf = (photo: FocalPointPhoto): string =>
-  photo.kind === 'file' ? `file:${photo.custody}:${photo.fileId}` : `storage:${photo.storagePath}`;
+function keyOf(photo: FocalPointPhoto): string {
+  switch (photo.kind) {
+    case 'file': return `file:${photo.custody}:${photo.fileId}`;
+    case 'storage': return `storage:${photo.storagePath}`;
+    case 'guarded-path': return `guarded:${photo.storagePath}`;
+  }
+}
+
+/** Η διαδρομή του φρουρούμενου proxy — άγνωστη θέση ή κενή διαδρομή ⇒ αποτυχία, ποτέ ατέρμονο «φορτώνει». */
+function guardedPathUrl(photo: Extract<FocalPointPhoto, { kind: 'guarded-path' }>): string {
+  const url = fileDisplayUrl({ storagePath: photo.storagePath, storagePlacement: photo.storagePlacement, downloadUrl: null });
+  if (url === null) throw new Error('guarded-path: no proxy URL for this storage path/placement');
+  return url;
+}
 
 async function resolvePhoto(photo: FocalPointPhoto): Promise<string> {
-  if (photo.kind === 'storage') return ownerPropertyMediaUrl(photo.storagePath);
-  return URL.createObjectURL(await downloadFileByIdWithPolicy(photo.fileId, photo.custody));
+  switch (photo.kind) {
+    case 'storage': return ownerPropertyMediaUrl(photo.storagePath);
+    case 'guarded-path': return guardedPathUrl(photo);
+    case 'file': return URL.createObjectURL(await downloadFileByIdWithPolicy(photo.fileId, photo.custody));
+  }
 }
 
 /** Το `objectURL` κρατά το blob ζωντανό — ανακαλείται όταν αντικατασταθεί ή φύγει το component. */

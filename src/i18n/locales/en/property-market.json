@@ -748,6 +748,13 @@
       "privateNote": "Your files are private. Only the ones you select are published in the listing, and only after their metadata (location, device, capture time) has been stripped.",
       "signIn": "Sign in",
       "isFloorplan": "This is a floor plan",
+      "thumbnail": {
+        "open": "Enlarge: {name}",
+        "lightboxDescription": "This is the file at full size. The thumbnail in the list shows the listing card's framing."
+      },
+      "resolution": {
+        "low": "Low resolution {width}×{height} — at least {minLong}×{minShort} recommended"
+      },
       "dossier": {
         "untitled": "Untitled property",
         "addPhotos": "Add photos",
@@ -758,8 +765,10 @@
         "kindFloorplan": "Floor plan",
         "kindTopographic": "Survey plan",
         "notDeliverable": "Cannot be published in this format — it stays in your dossier.",
-        "dxfPreparing": "Preparing an image of the drawing for the listing…",
-        "dxfFailed": "No image could be produced from this drawing — it stays in your dossier. To publish it, upload the drawing as an image (PNG or JPG).",
+        "rasterPreparing": "Preparing an image of the drawing for the listing…",
+        "rasterFailed": "No image could be produced from this drawing — it stays in your dossier. To publish it, upload the drawing as an image (PNG or JPG).",
+        "rasterProtected": "This PDF is password-protected, so no image can be produced — it stays in your dossier. To publish it, upload it without a password or as an image (PNG or JPG).",
+        "rasterLeadPage": "{pages, plural, one {The PDF's only page goes into the listing.} other {Page 1 of the PDF's # pages goes into the listing.}}",
         "dxfStrayExcluded": "{excluded, plural, one {# isolated element far from the drawing was left out of the image.} other {# isolated elements far from the drawing were left out of the image.}}",
         "keptNote": "Files are uploaded to your property dossier and stay there even if you withdraw the listing."
       }
@@ -2758,7 +2767,7 @@
   "photoCaptureSpots": {
     "trigger": "Shot positions",
     "progress": "{placed}/{total}",
-    "needsFloorplan": "Declare a floor plan for the listing first.",
+    "needsFloorplan": "Tick “Publish” on a floor plan or the plot plan: capture spots are marked on a drawing that is published.",
     "needsPhotos": "There are no photos to place.",
     "title": "Where was each photo taken?",
     "description": "Pick a photo and tap the floor plan where the camera stood. Drag the target handle to set the direction and the cone edges to set its width.",
@@ -2771,6 +2780,8 @@
     "groupElsewhere": "On another floor plan ({count})",
     "groupOrphaned": "Their floor plan was withdrawn ({count})",
     "orphanedHint": "These positions are not shown on the listing. Place them again or remove them.",
+    "groupDisplaced": "{count, plural, one {Floor plan changed (#)} other {Floor plan changed (#)}}",
+    "displacedHint": "The new floor plan image does not contain these positions, so they are not shown on the listing. Select the photo and place it again.",
     "selectHint": "Pick a photo from the list.",
     "placeHint": "Tap the floor plan to place “{name}”.",
     "coverage": "{placed} of {total} photos have a position",

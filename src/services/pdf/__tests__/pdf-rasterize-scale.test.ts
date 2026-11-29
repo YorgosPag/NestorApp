@@ -50,6 +50,14 @@ describe('rasterizePdfPageImages: η κλίμακα που πράγματι χρ
     expect(page.pageHeightMm).toBeCloseTo((PAGE_UNITS.height * USER_UNIT * 25.4) / 72, 9);
   });
 
+  it('ADR-922 §3.13 — ταβάνι ΥΨΟΥΣ 1000 px σε κατακόρυφη σελίδα ⇒ το ύψος πιάνει το ταβάνι, η αναλογία μένει', async () => {
+    const { rasterizePdfPageImages } = await import('../pdf-rasterize.service');
+    const [page] = await rasterizePdfPageImages(Buffer.from('%PDF-1.6'), { dpi: 200, maxWidthPx: 1000, maxHeightPx: 1000 });
+    expect(page.heightPx).toBe(1000);
+    expect(page.widthPx).toBe(Math.ceil((1000 * PAGE_UNITS.width) / PAGE_UNITS.height));
+    expect(page.dpi * (page.pageHeightMm / 25.4)).toBeCloseTo(page.heightPx, 6);
+  });
+
   it('ταβάνι πλάτους 1000 px ⇒ το DPI μικραίνει μαζί του, και το λέει', async () => {
     const { rasterizePdfPageImages } = await import('../pdf-rasterize.service');
     const [page] = await rasterizePdfPageImages(Buffer.from('%PDF-1.6'), { dpi: 200, maxWidthPx: 1000 });

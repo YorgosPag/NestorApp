@@ -27,6 +27,7 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { normalizeAngleDeg, radToDeg } from '@/lib/geometry/angle';
 import type { CaptureSurvey } from '@/lib/listings/capture-survey';
+import type { FloorplanFrameOf } from '@/lib/listings/capture-spot-frame';
 import { headingFromCompass } from '@/lib/listings/floorplan-north';
 import type { PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
 import type { CustodyKind } from '@/lib/workspace/custody-scope';
@@ -83,10 +84,13 @@ function FloorplanStage({ floorplan, draft, markers, initialFovRad }: FloorplanS
   }
   const selectedName = markers.find((marker) => marker.key === draft.selectedPhotoId)?.label ?? '';
   const northDegrees = Math.round(normalizeAngleDeg(radToDeg(draft.activeNorthRad ?? 0))) % 360;
+  // 📍 ADR-897 §3.7 — θέση που δεν υπάρχει στη νέα εικόνα δεν ζωγραφίζεται: το επόμενο κλικ την ξανατοποθετεί.
+  const selected = draft.selectedPhotoId !== null && draft.displaced.has(draft.selectedPhotoId) ? null : draft.selectedSpot;
   return (
     <CaptureSpotEditSurface
       src={source.src} alt={floorplan.name} size={size} onSize={setSize} onError={() => setFailed(true)}
-      floorplanId={floorplan.id} markers={markers} selectedPhotoId={draft.selectedPhotoId} selected={draft.selectedSpot}
+      floorplanId={floorplan.id} floorplanFrame={floorplan.frame}
+      markers={markers} selectedPhotoId={draft.selectedPhotoId} selected={selected}
       onSelect={draft.select} onChange={draft.setSelected} initialFovRad={initialFovRad}
       northRad={draft.activeNorthRad} onNorth={draft.setActiveNorth}
       labels={{
@@ -100,13 +104,21 @@ function FloorplanStage({ floorplan, draft, markers, initialFovRad }: FloorplanS
   );
 }
 
+/** 📍 ADR-897 §3.7 — το τρέχον παράθυρο κάθε κάτοψης: εκεί επαναπροβάλλονται τα σημεία που δηλώθηκαν σε παλιότερη απόδοση. */
+function useFloorplanFrameOf(floorplans: readonly CaptureSpotFloorplan[]): FloorplanFrameOf {
+  return useMemo(() => {
+    const frames = new Map(floorplans.map((floorplan) => [floorplan.id, floorplan.frame] as const));
+    return (floorplanFileId: string) => frames.get(floorplanFileId) ?? null;
+  }, [floorplans]);
+}
+
 function useMarkersOf(draft: CaptureSpotDraft, photos: readonly CaptureSpotPhoto[]): readonly CaptureSpotMarker[] {
   return useMemo(() => photos.flatMap((photo) => {
     const spot = draft.spots.get(photo.id);
-    return spot !== undefined && spot.floorplanFileId === draft.activeFloorplanId
+    return spot !== undefined && spot.floorplanFileId === draft.activeFloorplanId && !draft.displaced.has(photo.id)
       ? [{ key: photo.id, label: photo.name, spot }]
       : [];
-  }), [draft.spots, draft.activeFloorplanId, photos]);
+  }), [draft.spots, draft.activeFloorplanId, draft.displaced, photos]);
 }
 
 /**
@@ -131,7 +143,9 @@ interface SidebarProps {
 function WorkspaceSidebar({ photos, floorplanIds, draft, facts, custody }: SidebarProps) {
   const { t } = useTranslation(['property-market']);
   const estimate = useNorthEstimate(draft.activeFloorplanId, draft.spots, custody);
-  const groups = groupCaptureSpots(photos.map((photo) => photo.id), draft.spots, floorplanIds, draft.activeFloorplanId);
+  const groups = groupCaptureSpots(
+    photos.map((photo) => photo.id), draft.spots, floorplanIds, draft.activeFloorplanId, draft.displaced,
+  );
   const placed = photos.length - groups.unplaced.length - groups.orphaned.length;
   const selected = photos.find((photo) => photo.id === draft.selectedPhotoId) ?? null;
   return (
@@ -153,7 +167,7 @@ function WorkspaceSidebar({ photos, floorplanIds, draft, facts, custody }: Sideb
 function Workspace({ photos, floorplans, declared, onSave, onOpenChange, custody }: WorkspaceProps) {
   const { t } = useTranslation(['property-market', 'common']);
   const floorplanIds = useMemo(() => floorplans.map((floorplan) => floorplan.id), [floorplans]);
-  const draft = useCaptureSpotDraft(declared, floorplanIds);
+  const draft = useCaptureSpotDraft(declared, floorplanIds, useFloorplanFrameOf(floorplans));
   const markers = useMarkersOf(draft, photos);
   // 📷 ADR-897 Φ5 — πεδίο φακού (νέα τοποθέτηση) + πυξίδα (πρόταση κατεύθυνσης, Φ5.2) της επιλεγμένης· μία κλήση ανά αρχείο.
   const facts = useCaptureFacts(draft.selectedPhotoId, custody, draft.selectedPhotoId !== null);

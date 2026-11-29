@@ -28,6 +28,9 @@ import { useTranslation } from '@/i18n/hooks/useTranslation';
 import type { OwnerPropertyMedia } from '@/types/owner-property';
 import { PhotoFocalPointControl } from '@/components/listings/focal-point/PhotoFocalPointControl';
 import { readPhotoFocalPoint, type PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
+import { ListingMediaThumbnail } from '@/components/listings/media-thumbnail/ListingMediaThumbnail';
+import { TruncatedText } from '@/components/shared/TruncatedText';
+import { legacyMediaSubject } from '@/components/listings/media-thumbnail/listing-media-subject';
 
 const NS = 'property-market';
 const K = `${NS}:offer.media`;
@@ -74,10 +77,19 @@ export function OwnerPropertyMediaItem({
   const isFloorplan = item.kind === 'floorplan';
   const checkboxId = React.useId();
   const floorplanId = React.useId();
+  // 🖼️ ADR-866 §2.12 — χωρίς `FileRecord`: τύπος από το μητρώο, bytes από τον φρουρούμενο proxy του κατόχου.
+  const subject = React.useMemo(() => legacyMediaSubject(item), [item]);
 
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border py-2 text-sm text-foreground last:border-b-0">
-      <span className="min-w-0 flex-1 truncate">{item.fileName}</span>
+      <ListingMediaThumbnail
+        subject={subject}
+        displayName={item.fileName}
+        kind={isFloorplan ? 'drawing' : 'photo'}
+        focalPoint={readPhotoFocalPoint(item.focalPoint)}
+        record={null}
+      />
+      <TruncatedText text={item.fileName} className="flex-1" />
 
       <span className="flex items-center gap-1.5">
         <input

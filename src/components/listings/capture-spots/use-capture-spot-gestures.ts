@@ -16,6 +16,7 @@
 import { type KeyboardEvent, type PointerEvent, type RefObject, useRef } from 'react';
 
 import { degToRad } from '@/lib/geometry/angle';
+import type { SourceFrame } from '@/lib/listings/capture-spot-frame';
 import type { PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
 import {
   aimSpot,
@@ -45,6 +46,8 @@ export interface CaptureSpotGestureInput {
   readonly svgRef: RefObject<SVGSVGElement | null>;
   readonly image: ImageSize;
   readonly floorplanId: string;
+  /** 📍 ADR-897 §3.7 — το παράθυρο της πηγής της εικόνας· η τοποθέτηση το σφραγίζει στη θέση. */
+  readonly floorplanFrame: SourceFrame | null;
   /** `false` ⇒ καμία φωτογραφία επιλεγμένη: κλικ και πλήκτρα δεν κάνουν τίποτα. */
   readonly hasSelection: boolean;
   readonly selected: PhotoCaptureSpot | null;
@@ -80,8 +83,8 @@ export function useCaptureSpotGestures(input: CaptureSpotGestureInput) {
   const drag = useRef<DragKind | null>(null);
 
   const apply = (kind: DragKind, at: UnitPoint) => {
-    const { selected, floorplanId, image, initialFovRad, onChange } = input;
-    if (kind === 'position') onChange(placeSpot(selected, floorplanId, at, initialFovRad));
+    const { selected, floorplanId, floorplanFrame, image, initialFovRad, onChange } = input;
+    if (kind === 'position') onChange(placeSpot(selected, floorplanId, at, initialFovRad, floorplanFrame));
     else if (selected !== null) onChange(kind === 'aim' ? aimSpot(selected, at, image) : widenSpot(selected, at, image));
   };
 

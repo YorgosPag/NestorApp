@@ -29,7 +29,7 @@ interface CaptureSpotPhotoListProps {
 
 type GroupKey = keyof CaptureSpotGroups;
 
-const GROUP_ORDER: readonly GroupKey[] = ['unplaced', 'orphaned', 'here', 'elsewhere'];
+const GROUP_ORDER: readonly GroupKey[] = ['unplaced', 'orphaned', 'displaced', 'here', 'elsewhere'];
 
 /** ⚠️ Κάθε κλειδί **ρητό** (ποτέ `t(πίνακας[κλειδί])`): ο αναλυτής του route slice (CHECK 3.34) πρέπει να το δει. */
 function useGroupTitles(groups: CaptureSpotGroups): Readonly<Record<GroupKey, string>> {
@@ -37,6 +37,7 @@ function useGroupTitles(groups: CaptureSpotGroups): Readonly<Record<GroupKey, st
   return {
     unplaced: t(`${K}.groupUnplaced`, { count: groups.unplaced.length }),
     orphaned: t(`${K}.groupOrphaned`, { count: groups.orphaned.length }),
+    displaced: t(`${K}.groupDisplaced`, { count: groups.displaced.length }),
     here: t(`${K}.groupHere`, { count: groups.here.length }),
     elsewhere: t(`${K}.groupElsewhere`, { count: groups.elsewhere.length }),
   };
@@ -70,6 +71,7 @@ export function CaptureSpotPhotoList({ photos, groups, selectedPhotoId, onSelect
             {titles[key]}
           </h4>
           {key === 'orphaned' && <p className="m-0 text-xs text-destructive">{t(`${K}.orphanedHint`)}</p>}
+          {key === 'displaced' && <p className="m-0 text-xs text-destructive">{t(`${K}.displacedHint`)}</p>}
           <ul className="m-0 flex list-none flex-col gap-1 p-0">
             {groups[key].flatMap((id) => {
               const photo = byId.get(id);

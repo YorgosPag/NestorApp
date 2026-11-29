@@ -37,7 +37,8 @@ import {
   isDeliverableListingImage,
   type ListingFileCandidate,
 } from '@/lib/listings/listing-file-deliverability';
-import { dxfPublishRasterPathOf, dxfPublishRasterRevisionOf } from '@/services/floorplans/publish-raster';
+import { publishRasterFrameOf, publishRasterPathOf, publishRasterRevisionOf } from '@/services/floorplans/publish-raster';
+import { reprojectCaptureSpot, type FloorplanFrameOf } from '@/lib/listings/capture-spot-frame';
 import type { DeclaredFileIds } from '@/lib/listings/declared-file-ids';
 import type { PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
 import type { PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
@@ -76,7 +77,7 @@ export interface DossierMediaDeclaration {
  */
 export type DossierMediaCandidate = ListingFileCandidate &
   Pick<FileRecord, 'entityId' | 'userId' | 'domain' | 'category' | 'purpose' | 'classification' | 'publicationIdentity'> &
-  // 🖼️ ADR-922 — είδος + κατάσταση της εικόνας δημοσίευσης ενός DXF (ο κριτής ρωτά `dxfPublishRasterPathOf`).
+  // 🖼️ ADR-922 — είδος + κατάσταση της εικόνας δημοσίευσης ενός σχεδίου DXF · PDF (ο κριτής ρωτά `publishRasterPathOf`).
   Pick<FileRecord, 'ext' | 'publishRaster'>;
 
 /** Ο φάκελος όσο τον χρειάζεται η απόφαση. */
@@ -112,12 +113,12 @@ const DOSSIER_ENTITY_TYPE = ENTITY_TYPES.PROPERTY_DOSSIER;
 interface DossierMediaPublication {
   readonly material: ListingMaterial;
   /**
-   * Η εικόνα που παραλαμβάνει το ράφι. Για φωτογραφία/εικόνα κάτοψης **το ίδιο** το αρχείο· για DXF **το PNG
-   * δημοσίευσης** δίπλα του (ADR-922) — το DXF **δεν** φτάνει ποτέ στον καθαριστή.
+   * Η εικόνα που παραλαμβάνει το ράφι. Για φωτογραφία/εικόνα κάτοψης **το ίδιο** το αρχείο· για DXF/PDF **το PNG
+   * δημοσίευσης** δίπλα του (ADR-922 · §3.13) — το πρωτότυπο **δεν** φτάνει ποτέ στον καθαριστή.
    */
   readonly imagePath: string;
   /**
-   * 🍞 ADR-922 §3.8 — η ταυτότητα του **παραγώγου** όταν η εικόνα είναι παράγωγο (DXF ⇒ PNG δημοσίευσης), αλλιώς κενό.
+   * 🍞 ADR-922 §3.8 — η ταυτότητα του **παραγώγου** όταν η εικόνα είναι παράγωγο (DXF/PDF ⇒ PNG δημοσίευσης), αλλιώς κενό.
    * Πηγαίνει στις **συνταγές** του αποτυπώματος, ποτέ στις πηγές (`PublicShelfSource.bakeInputs`).
    */
   readonly bakeInputs: readonly string[];
@@ -126,23 +127,23 @@ interface DossierMediaPublication {
 /** Η εικόνα που εκπροσωπεί ένα αρχείο, και —αν είναι παράγωγο— η ταυτότητά του. */
 type DossierImage = Pick<DossierMediaPublication, 'imagePath' | 'bakeInputs'>;
 
-/** Το PNG δημοσίευσης ενός DXF, μαζί με την ταυτότητά του — **και τα δύο** ή τίποτα. */
-function dxfPublishImageOf(file: DossierMediaCandidate): DossierImage | null {
-  const imagePath = dxfPublishRasterPathOf(file);
-  const revision = dxfPublishRasterRevisionOf(file);
+/** Το PNG δημοσίευσης ενός σχεδίου (DXF · PDF), μαζί με την ταυτότητά του — **και τα δύο** ή τίποτα. */
+function publishRasterImageOf(file: DossierMediaCandidate): DossierImage | null {
+  const imagePath = publishRasterPathOf(file);
+  const revision = publishRasterRevisionOf(file);
   return imagePath === null || revision === null ? null : { imagePath, bakeInputs: [revision] };
 }
 
 /**
  * **Ποια εικόνα εκπροσωπεί αυτό το αρχείο στη βιτρίνα** — ή `null`.
  *
- * 🖼️ ADR-922: το DXF φεύγει **μόνο** ως κάτοψη/τοπογραφικό και **μόνο** όταν το παράγωγο είναι έτοιμο. Ίδιοι φρουροί
+ * 🖼️ ADR-922 · §3.13: DXF και PDF φεύγουν **μόνο** ως κάτοψη/τοπογραφικό και **μόνο** όταν το παράγωγο είναι έτοιμο. Ίδιοι φρουροί
  * καταλληλότητας με κάθε αρχείο (κάτοχος · `ready` · ζωντανό) — αλλάζει μόνο η μορφή που κρίνεται αποκωδικοποιήσιμη.
  */
 function dossierImageOf(file: DossierMediaCandidate, tab: PublishableDossierTab): DossierImage | null {
   if (isDeliverableListingImage(file, DOSSIER_ENTITY_TYPE)) return { imagePath: file.storagePath, bakeInputs: [] };
   if (tab !== 'floorplan' || !isDeliverableListingFile(file, DOSSIER_ENTITY_TYPE)) return null;
-  return dxfPublishImageOf(file);
+  return publishRasterImageOf(file);
 }
 
 /** Το υλικό μιας καρτέλας — ή `null` (δεν φεύγει). */
@@ -221,6 +222,19 @@ export function publishedDossierFiles<T extends DossierMediaCandidate>(
   return published.slice(0, PUBLISHED_MEDIA_LIMIT);
 }
 
+/** Το τρέχον παράθυρο πηγής κάθε αρχείου (ADR-897 §3.7) — μόνο έτοιμα PNG δημοσίευσης το έχουν. */
+function floorplanFrameLookup(files: readonly DossierMediaCandidate[]): FloorplanFrameOf {
+  const frames = new Map(files.map((file) => [file.id, publishRasterFrameOf(file)] as const));
+  return (floorplanFileId) => frames.get(floorplanFileId) ?? null;
+}
+
+/** Το σημείο στην τρέχουσα εικόνα της κάτοψής του — `null` όταν η νέα εικόνα δεν το περιέχει (ποτέ σε λάθος δωμάτιο). */
+function currentCaptureSpot(spot: PhotoCaptureSpot | null, frameOf: FloorplanFrameOf): PhotoCaptureSpot | null {
+  if (spot === null) return null;
+  const outcome = reprojectCaptureSpot(spot, frameOf(spot.floorplanFileId));
+  return outcome.kind === 'displaced' ? null : outcome.spot;
+}
+
 /** Το ίδιο, στο σχήμα που παραλαμβάνει το ράφι (`PublicShelfSource`) — μονοπάτι στον **ιδιωτικό** κάδο, ποτέ URL. */
 export function publishedDossierMediaSources(
   dossier: DossierMediaOwner,
@@ -228,6 +242,7 @@ export function publishedDossierMediaSources(
   declared: DeclaredFileIds,
   declaration: DossierMediaDeclaration = {},
 ): readonly PublicShelfSource[] {
+  const frameOf = floorplanFrameLookup(files);
   return publishedDossierFiles(dossier, files, declared).map(({ file, material, imagePath, bakeInputs }) => ({
     // 🖼️ ADR-922 — η **εικόνα** του αρχείου: το ίδιο για φωτογραφία, το PNG δημοσίευσης για DXF.
     privateStoragePath: imagePath,
@@ -241,7 +256,8 @@ export function publishedDossierMediaSources(
     focalPoint: declaration.focalPoints?.get(file.id) ?? null,
     // 📍 ADR-897 — ταυτότητα + σημείο λήψης, δεμένα στο **αρχείο** όπως το σημείο εστίασης.
     sourceFileId: file.id,
-    captureSpot: declaration.captureSpots?.get(file.id) ?? null,
+    // 📍 ADR-897 §3.7 — στην **τρέχουσα** εικόνα της κάτοψης (ο ΙΔΙΟΣ κριτής με τον επεξεργαστή)· εκτός εικόνας ⇒ καμία θέση.
+    captureSpot: currentCaptureSpot(declaration.captureSpots?.get(file.id) ?? null, frameOf),
     // 🏷️ Η λεζάντα, δεμένη στο **αρχείο**· αν το αρχείο δεν είναι φωτογραφία, ο γραφέας απλώς δεν τη ρωτά.
     caption: declaration.captions?.get(file.id) ?? null,
     // 🧭 ADR-897 Φ5.2 — ο βορράς της **κάτοψης**· για φωτογραφία απλώς απών.

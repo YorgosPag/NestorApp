@@ -26,8 +26,15 @@ import React from 'react';
 
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import type { ListingDrawingKind } from '@/lib/listings/listing-drawing-kind';
-import type { DxfPublishRasterProgress } from '@/services/floorplans/publish-raster';
+import type { PublishRasterProgress } from '@/services/floorplans/publish-raster';
 import type { PublishableDossierTab } from '@/services/property-dossier/dossier-media-publication';
+import type { PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
+import { imageDimensionsOf } from '@/lib/images/image-dimensions';
+import type { FileRecord } from '@/types/file-record';
+import { ListingMediaThumbnail } from '@/components/listings/media-thumbnail/ListingMediaThumbnail';
+import { TruncatedText } from '@/components/shared/TruncatedText';
+import { ListingPhotoResolutionBadge } from '@/components/listings/media-thumbnail/ListingPhotoResolutionBadge';
+import { dossierMediaView } from '@/components/listings/media-thumbnail/listing-media-subject';
 
 const NS = 'property-market';
 const K = `${NS}:offer.media`;
@@ -35,6 +42,13 @@ const K = `${NS}:offer.media`;
 interface OwnerPropertyDossierItemProps {
   readonly fileId: string;
   readonly name: string;
+  /**
+   * 🖼️ Η εγγραφή — για τη **μικρογραφία** και τη μεγέθυνση (ADR-866 §2.12). Εννέα φωτογραφίες με το ίδιο όνομα
+   * ξεχωρίζουν μόνο από την εικόνα τους, και εξώφυλλο · εστίαση · λεζάντα είναι **οπτικές** αποφάσεις.
+   */
+  readonly file: FileRecord;
+  /** 🎯 Η **δηλωμένη** εστίαση (ADR-880) — η μικρογραφία κόβεται όπως η κάρτα. `null` ⇒ κέντρο. */
+  readonly focalPoint: PhotoFocalPoint | null;
   /** Σε ποια καρτέλα του φακέλου ζει — κρίση του SSoT (`propertyDossierFileTabOf`), ποτέ της κατηγορίας αρχείου. */
   readonly tab: PublishableDossierTab | null;
   /**
@@ -52,15 +66,20 @@ interface OwnerPropertyDossierItemProps {
    */
   readonly deliverable: boolean;
   /**
-   * 🖼️ ADR-922 — για DXF που **δεν** φεύγει ακόμη: «ετοιμάζεται» ή «απέτυχε», ποτέ το γενικό «δεν δημοσιεύεται».
-   * Το DXF **θα** δημοσιευτεί μόλις υπάρξει η εικόνα του· να το λέγαμε «αδημοσίευτο» θα ήταν ψέμα.
+   * 🖼️ ADR-922 · §3.13 — για σχέδιο (DXF · PDF) που **δεν** φεύγει ακόμη: «ετοιμάζεται» ή «απέτυχε» **με την αιτία**, ποτέ
+   * το γενικό «δεν δημοσιεύεται». Το σχέδιο **θα** δημοσιευτεί μόλις υπάρξει η εικόνα του· «αδημοσίευτο» θα ήταν ψέμα.
    */
-  readonly rasterProgress: DxfPublishRasterProgress | null;
+  readonly rasterProgress: PublishRasterProgress | null;
   /**
    * 🖼️ ADR-922 §3.6 — ορατές οντότητες που η εικόνα **άφησε έξω** ως απομονωμένες, μακριά από το σχέδιο. Λέγεται
    * πάντα (`0` = τίποτα): ό,τι λείπει από τη δημόσια εικόνα το ξέρει ο κάτοχος — ποτέ σιωπηλή περικοπή.
    */
   readonly rasterExcluded: number;
+  /**
+   * 🖼️ ADR-922 §3.13 — πόσες σελίδες έχει το PDF του οποίου η **1η** γίνεται εικόνα. `> 1` ⇒ λέγεται («η 1η από τις N»):
+   * ό,τι δεν φεύγει το ξέρει ο κάτοχος. `1` για DXF και μονοσέλιδα.
+   */
+  readonly rasterPages: number;
   readonly published: boolean;
   /** Είναι **η πρώτη που θα δει ο κόσμος**; Κρίση του SSoT, ποτέ «είναι η γραμμή 0;». */
   readonly isLead: boolean;
@@ -81,11 +100,14 @@ interface OwnerPropertyDossierItemProps {
 export function OwnerPropertyDossierItem({
   fileId,
   name,
+  file,
+  focalPoint,
   tab,
   drawingKind,
   deliverable,
   rasterProgress,
   rasterExcluded,
+  rasterPages,
   published,
   isLead,
   canPublish,
@@ -96,10 +118,20 @@ export function OwnerPropertyDossierItem({
 }: OwnerPropertyDossierItemProps): React.ReactElement {
   const { t } = useTranslation([NS]);
   const checkboxId = React.useId();
+  // 🔒 Τα bytes **μόνο** από τον φρουρούμενο proxy του κατόχου — ποτέ από τη μόνιμη άδεια· το DXF δείχνει την
+  //    εικόνα δημοσίευσης του (`listing-media-subject`).
+  const view = React.useMemo(() => dossierMediaView(file), [file]);
 
   return (
     <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border py-2 text-sm text-foreground last:border-b-0">
-      <span className="min-w-0 flex-1 truncate">{name}</span>
+      <ListingMediaThumbnail
+        subject={view.subject}
+        displayName={name}
+        kind={tab === 'photos' ? 'photo' : 'drawing'}
+        focalPoint={focalPoint}
+        record={view.source === 'record' ? file : null}
+      />
+      <TruncatedText text={name} className="flex-1" />
 
       {/*
         🔴 **Η ΕΠΙΛΟΓΗ ΓΙΝΕΤΑΙ ΠΡΙΝ ΤΟ `t()`, ΩΣ ΤΡΙΑΔΙΚΟ — ΠΟΤΕ ΚΛΗΣΗ ΜΕΣΑ ΤΟΥ** (ADR-744 · κανόνας της σκάλας).
@@ -121,6 +153,8 @@ export function OwnerPropertyDossierItem({
         )}
       </span>
 
+      {tab === 'photos' && <ListingPhotoResolutionBadge dimensions={imageDimensionsOf(file.imageDimensions)} />}
+
       {deliverable ? (
         <span className="flex items-center gap-1.5">
           <input
@@ -139,16 +173,23 @@ export function OwnerPropertyDossierItem({
               {t(`${K}.dossier.dxfStrayExcluded`, { excluded: rasterExcluded })}
             </span>
           )}
+          {rasterPages > 1 && (
+            <span className="text-xs text-muted-foreground">
+              {t(`${K}.dossier.rasterLeadPage`, { pages: rasterPages })}
+            </span>
+          )}
         </span>
       ) : (
         <span aria-live="polite" className="text-xs text-muted-foreground">
           {/* 🔴 Τριαδικό ΠΡΙΝ το `t()` — ποτέ κλήση μέσα του (ADR-744 · κανόνας της σκάλας, δες πιο πάνω). */}
           {t(
-            rasterProgress === 'preparing'
-              ? `${K}.dossier.dxfPreparing`
-              : rasterProgress === 'failed'
-                ? `${K}.dossier.dxfFailed`
-                : `${K}.dossier.notDeliverable`,
+            rasterProgress?.state === 'preparing'
+              ? `${K}.dossier.rasterPreparing`
+              : rasterProgress?.state === 'failed' && rasterProgress.failure === 'protected'
+                ? `${K}.dossier.rasterProtected`
+                : rasterProgress?.state === 'failed'
+                  ? `${K}.dossier.rasterFailed`
+                  : `${K}.dossier.notDeliverable`,
           )}
         </span>
       )}

@@ -11,6 +11,32 @@
 import { serializeDxfSceneToSvg } from '../svg-from-dxf-scene';
 
 describe('serializeDxfSceneToSvg', () => {
+  it('📍 ADR-897 §3.7 — worldFrame is the exact inverse of what was painted (padding + letterbox, y up)', () => {
+    const { svg, worldFrame } = serializeDxfSceneToSvg({
+      entities: [{ type: 'line', layer: '0', start: { x: 0, y: 0 }, end: { x: 10, y: 5 } }],
+      bounds: { min: { x: 0, y: 0 }, max: { x: 10, y: 5 } },
+    }, { width: 300, height: 300, paddingRatio: 0.1 });
+    expect(worldFrame).not.toBeNull();
+    if (worldFrame === null) return;
+    const match = /<line x1="([\d.-]+)" y1="([\d.-]+)" x2="([\d.-]+)" y2="([\d.-]+)"/.exec(svg);
+    expect(match).not.toBeNull();
+    const [x1, y1, x2, y2] = (match ?? []).slice(1).map(Number);
+    const toWorld = (px: number, py: number) => ({
+      x: worldFrame.minX + (px / 300) * (worldFrame.maxX - worldFrame.minX),
+      y: worldFrame.maxY - (py / 300) * (worldFrame.maxY - worldFrame.minY),
+    });
+    const start = toWorld(x1, y1);
+    const end = toWorld(x2, y2);
+    expect(start.x).toBeCloseTo(0, 2);
+    expect(start.y).toBeCloseTo(0, 2);
+    expect(end.x).toBeCloseTo(10, 2);
+    expect(end.y).toBeCloseTo(5, 2);
+  });
+
+  it('worldFrame is null when nothing was framed', () => {
+    expect(serializeDxfSceneToSvg({ entities: [] }).worldFrame).toBeNull();
+  });
+
   it('produces an empty SVG when there are no entities', () => {
     const { svg, renderedEntities, skippedEntities } = serializeDxfSceneToSvg({ entities: [] });
     expect(renderedEntities).toBe(0);

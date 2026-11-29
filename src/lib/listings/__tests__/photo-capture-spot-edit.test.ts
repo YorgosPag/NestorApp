@@ -108,7 +108,17 @@ describe('groupCaptureSpots — οι τέσσερις ομάδες, με τη σ
       ['e', { ...SPOT, floorplanFileId: 'ground' }],
     ]);
     expect(groupCaptureSpots(['a', 'b', 'c', 'd', 'e'], spots, ['ground', 'first'], 'ground')).toEqual({
-      unplaced: ['a'], here: ['b', 'e'], elsewhere: ['c'], orphaned: ['d'],
+      unplaced: ['a'], here: ['b', 'e'], elsewhere: ['c'], orphaned: ['d'], displaced: [],
+    });
+  });
+
+  it('📍 ADR-897 §3.7 — θέση που δεν υπάρχει στη νέα εικόνα ⇒ `displaced`, ποτέ «εδώ» (η αποσυρμένη κάτοψη προηγείται)', () => {
+    const spots = new Map([
+      ['b', { ...SPOT, floorplanFileId: 'ground' }],
+      ['d', { ...SPOT, floorplanFileId: 'withdrawn' }],
+    ]);
+    expect(groupCaptureSpots(['b', 'd'], spots, ['ground'], 'ground', new Set(['b', 'd']))).toEqual({
+      unplaced: [], here: [], elsewhere: [], orphaned: ['d'], displaced: ['b'],
     });
   });
 });

@@ -137,6 +137,51 @@ interface ListingCaptureSpot {    // δημόσιο
 συμφωνήσει **και στα δύο**. Ο ιδιώτης γράφει τα δύο πεδία φόρμας στην ίδια πράξη (`form.setValue` ×2), και τα παίρνει
 η **μία** αποθήκευση της φόρμας.
 
+### 3.6 Η κάτοψη στον επεξεργαστή = η ΙΔΙΑ εικόνα που παραλαμβάνει το ράφι (Φ3.1, 2026-11-29)
+
+Τα σημεία ζουν σε κανονικοποιημένες συντεταγμένες **της εικόνας** της κάτοψης. Ο κόσμος τα βλέπει πάνω στο `imagePath` του
+ραφιού (`publishedDossierFiles`): η ίδια η εικόνα για φωτογραφία/εικόνα κάτοψης, το **PNG δημοσίευσης** για DXF/PDF
+(ADR-922 §3.13, κομμένο στο μελάνι). Άρα ο επεξεργαστής **δείχνει ακριβώς αυτά τα pixels**. Μια δεύτερη απόδοση θα
+μετατόπιζε κάθε σημείο δημόσια. Είναι η πρακτική Zillow/Matterport/Figma: ο επεξεργαστής σχεδιάζει πάνω στο rendition που σερβίρεται.
+
+- **Ρίζα του σφάλματος** (μετρημένο 2026-11-29): το `captureSpotMaterialOf` έδινε για κάθε κάτοψη `{ kind: 'file' }`.
+  Το `usePhotoSource` κατέβαζε τότε τα **ακατέργαστα** DXF/PDF σε `<img>` ⇒ «Η κάτοψη δεν φορτώθηκε».
+- **Λύση**: το `CaptureSpotSourceEntry.image` (προαιρετικό) = τα bytes που δημοσιεύονται. Ο φάκελος το γεμίζει από το
+  `imagePath` + `storagePlacement` του **ίδιου** επιλογέα με τον γραφέα, άρα δεν γράφτηκε δεύτερος κριτής. Νέα προέλευση
+  `FocalPointPhoto.kind: 'guarded-path'`, που διαβάζεται από τον **φρουρούμενο proxy** (`fileDisplayUrl` χωρίς `downloadUrl` →
+  `/api/storage/file/…`, κριτής `isOwnStorageCustody`). Δεν χρησιμοποιείται `getDownloadURL`, που δίνει μόνιμο token URL.
+  Άγνωστη θέση Storage ⇒ `failed`.
+- DXF/PDF χωρίς έτοιμο PNG **δεν δημοσιεύονται**, άρα δεν φτάνουν ποτέ στον επεξεργαστή. Η κατάστασή τους φαίνεται στη γραμμή
+  του φακέλου (`rasterPreparing`/`rasterFailed`).
+- **Γραφείο**: δεν επηρεάζεται. Κάτοψη φεύγει μόνο ως `isDeliverableAgencyImage`, άρα τα bytes του αρχείου (`kind: 'file'`) είναι ήδη εικόνα.
+- Το ανοιχτό «νέα απόδοση ⇒ μετατοπισμένα σημεία» λύθηκε στο §3.7.
+
+### 3.7 Συντεταγμένες στον χώρο της πηγής: τα σημεία επιβιώνουν μια νέα απόδοση (2026-11-29)
+
+Το PNG δημοσίευσης **ξαναβγαίνει**: με νέα μέθοδο, όταν αλλάξει το σχέδιο DXF ή όταν αλλάξει το μελάνι. Κάθε φορά αλλάζει το
+κόψιμο. Οι Zillow/Matterport ζητούν τότε ξανατοποθέτηση. Εδώ ισχύει η αρχή Figma/Revit: **η αλήθεια ζει στον χώρο του
+εγγράφου**.
+
+- **Το manifest** (ADR-922) καταγράφει `publishRaster.sourceFrame`, το ορθογώνιο της πηγής που δείχνει **ολόκληρο** το PNG:
+  - `dxf-world`: μονάδες σχεδίου, y προς τα πάνω. Είναι ο αντίστροφος του **ενός** `tx/ty` του `serializeDxfSceneToSvg` (`worldFrame`).
+  - `pdf-page`: κλάσματα της σελίδας 1, y προς τα κάτω. Βγαίνει από τα `trimOffsetLeft/Top` του `sharp.trim` + το περιθώριο.
+  PNG χωρίς παράθυρο ⇒ `needsPublishRaster` ⇒ ξαναποδίδεται **χωρίς νέα μέθοδο**. Τα pixels είναι ίδια, άρα το
+  `contentHash` και η ταυτότητα δεν αλλάζουν.
+- **Η δήλωση** κρατά `PhotoCaptureSpot.frame?`, το παράθυρο τη στιγμή της τοποθέτησης. Το σφραγίζει το `placeSpot`.
+  **Δεν** φεύγει στο κοινό: το `ListingCaptureSpot` δεν αλλάζει.
+- **Ο ΕΝΑΣ κριτής** `lib/listings/capture-spot-frame.ts` → `reprojectCaptureSpot(spot, current)`:
+  - `same`: ίδιο παράθυρο, ή κάποιο λείπει.
+  - `moved`: μετατόπιση + ομοιόμορφη κλίμακα, ακριβής. Κατεύθυνση, πεδίο και βορράς μένουν ίδια, `frame = current`.
+  - `displaced`: έξω από τη νέα εικόνα ή άλλος χώρος.
+  Τον ρωτούν **και** ο επεξεργαστής **και** ο παραγωγός του ραφιού (`publishedDossierMediaSources`).
+- **Επεξεργαστής**: το πρόχειρο ανοίγει επαναπροβεβλημένο, και η βάση του `dirty` είναι η επαναπροβεβλημένη δήλωση, οπότε
+  σκέτο άνοιγμα δεν ζητά αποθήκευση. Τα `displaced` **μένουν** στο πρόχειρο, ώστε να μη χάνεται δεδομένο, και φαίνονται σε
+  νέα ομάδα «Η κάτοψη άλλαξε». Το σημάδι τους δεν ζωγραφίζεται και το επόμενο κλικ τα ξανατοποθετεί.
+- **Ράφι**: το `displaced` ⇒ `captureSpot: null`. Το σημείο κρύβεται δημόσια και δεν εμφανίζεται ποτέ σε λάθος δωμάτιο.
+- **Γραφείο**: δεν επηρεάζεται, αφού οι κατόψεις του είναι εικόνες χωρίς παράθυρο.
+- **Εκτός**: αντικατάσταση με άλλη έκδοση (`versions/promote` ⇒ νέα διαδρομή). Είναι άλλο σχέδιο, οπότε δεν υπάρχει
+  εγγύηση ίδιων συντεταγμένων.
+
 ## 4. Φάσεις
 
 | Φάση | Περιεχόμενο | Κατάσταση |
@@ -165,6 +210,12 @@ isovist/χάρτης κάλυψης δωματίων (θέλει διανυσμ�
 - `src/components/listings/capture-spots/__tests__/capture-spot-workspace.test.tsx` — +Χ6 βορράς στο πρόχειρο/βέλος/αφαίρεση · Χ7 πυξίδα: χωρίς βορρά εξήγηση, με βορρά πρόταση **μόνο** με «Χρήση» · Χ8 εκτίμηση βορρά από δύο φωτογραφίες.
 - `src/services/listings/__tests__/public-listing-capture-spots.test.ts` — +Σ6 ο βορράς **μόνο** στην κάτοψη που τον δήλωσε (ποτέ σε φωτογραφία, απόν ⇒ κανένα πεδίο) · Σ7 οι δύο παραγωγοί τον δένουν στο αρχείο. **Μεταλλάξεις** (`toListingImage` στον κλάδο κάτοψης · αριθμητικός αντί κυκλικού μέσου) ⇒ 5 κόκκινα, μετρημένο.
 - `src/services/listings/__tests__/public-listing-capture-spots.test.ts` — Σ1 δείκτης χωρίς διαρροή ταυτότητας · Σ2 φωτογραφία πριν την κάτοψη · Σ3 ορφανό πέφτει · Σ4 καμία ψευδής αλλαγή · Σ5 και οι δύο παραγωγοί δένουν στο αρχείο. **Μετάλλαξη** (όλα τα σημεία στον δείκτη 0) ⇒ 2 κόκκινα, μετρημένο.
+
+- `src/components/listings/capture-spots/__tests__/capture-spot-material.test.ts` — κάτοψη με εικόνα ραφιού ⇒ `guarded-path` στο PNG (με θέση Storage) · χωρίς ⇒ `file` · ταυτότητα = id αρχείου · φωτογραφίες/μοντέλα αμετάβλητα (§3.6).
+- `src/components/listings/focal-point/__tests__/use-photo-source.test.ts` — `guarded-path` ⇒ URL proxy, καμία λήψη bytes, κανένα `getDownloadURL` · άγνωστη θέση ⇒ `failed` · κλειστό ⇒ τίποτα (§3.6).
+
+- `src/lib/listings/__tests__/capture-spot-frame.test.ts` — `same` · DXF (y πάνω) / PDF (y κάτω) ακριβώς · κατεύθυνση/πεδίο αμετάβλητα · έξω/άλλος χώρος ⇒ `displaced` · χάρτες (τα `displaced` μένουν, κανένα ψευδές «άλλαξε») · ανάγνωση παραθύρου (§3.7).
+- `svg-from-dxf-scene.test.ts` (`worldFrame` = ο αντίστροφος των ζωγραφισμένων συντεταγμένων) · `pdf-publish-rasterizer.server.test.ts` (παράθυρο σελίδας) · `publish-raster(.service).test.ts` (καταγραφή + `needsPublishRaster`) · `dossier-media-publication.test.ts` (επαναπροβολή / κρυφό) · `photo-capture-spot-edit.test.ts` (ομάδα `displaced`) (§3.7).
 
 ## 6. Changelog
 
@@ -210,3 +261,29 @@ isovist/χάρτης κάλυψης δωματίων (θέλει διανυσμ�
   (`floorplanEntryOf`). Δεύτερος καταναλωτής: η γκαλερί της κεφαλίδας ακινήτου, με κατόψεις από `publishedFloorplans` +
   `publishedPhotoCaptureSpots` + `publishedFloorplanNorth` (`lib/properties/property-floorplan-spots.ts`). `listing-photo-capture-spots.test.tsx`
   πράσινο **χωρίς αλλαγή**.
+- **2026-11-29** — **Φ3.1 (§3.6)** (έγκριση Giorgio, plan mode): οι κατόψεις DXF/PDF του φακέλου φορτώνουν στις «Θέσεις λήψης» μέσω
+  του **PNG δημοσίευσης**, δηλαδή της ίδιας εικόνας που παραλαμβάνει το ράφι. Ρίζα: `kind: 'file'` ⇒ ακατέργαστα bytes σε `<img>`.
+  Αλλαγές: `use-photo-source.ts` (+`guarded-path`, proxy) · `capture-spot-material.ts` (+`image`, `floorplanSourceOf`) ·
+  `OwnerPropertyDossierCaptureSpots.tsx` (περνά `imagePath` + `storagePlacement`). Το γραφείο δεν αλλάζει. Νέα tests:
+  `capture-spot-material.test.ts` · `use-photo-source.test.ts`, **δεν έτρεξαν**. tsc **δεν έτρεξε**. Ζωντανή δοκιμή **δεν έγινε**. Uncommitted.
+- **2026-11-29** — **Φ3.1 επαλήθευση** (έγκριση Giorgio): jest `jest.config.js`, 4 suites (`capture-spot-material` · `use-photo-source` ·
+  `photo-focal-point-control` · `capture-spot-workspace`) ⇒ **31/31 PASS**. Μετάλλαξη (κάθε κάτοψη πάλι `file`) ⇒ 1 κόκκινο, μετρημένο.
+  Ζωντανά (`ownp_c06bc6a2…`, φάκελος `pdos_f16d8eba…`): 2 PDF + 1 DXF φορτώνουν στον χώρο εργασίας. Τα αιτήματα ήταν
+  `/api/storage/file/…{.pdf,.dxf}.publish.png` ⇒ **200** ×3, **καμία** λήψη πρωτοτύπου. Οι κατόψεις τσεκαρίστηκαν «Δημοσίευση»
+  προσωρινά στη φόρμα και η «Απόρριψη» τις επανέφερε· τίποτα δεν αποθηκεύτηκε. tsc **δεν έτρεξε**.
+- **2026-11-29** — **§3.7 συντεταγμένες στον χώρο της πηγής** (έγκριση Giorgio, plan mode).
+  - Νέα: `lib/listings/capture-spot-frame.ts` (ο κριτής + τύπος/σχήμα `SourceFrame`).
+  - Γραφείς: `worldFrame` στο `svg-from-dxf-scene` / `dxf-raster-generator` · παράθυρο σελίδας στο `pdf-publish-rasterizer.server` ·
+    `sourceFrame` στο manifest (`publish-raster.service`, φρουρός για «απόν»: το Admin SDK απορρίπτει `undefined`).
+  - `publish-raster`: `publishRasterFrameOf` + `needsPublishRaster` για PNG χωρίς παράθυρο.
+  - Δήλωση: `PhotoCaptureSpot.frame?` · `placeSpot(…, frame)` · ομάδα `displaced`.
+  - Επεξεργαστής: πρόχειρο επαναπροβεβλημένο, `frame` στην κάτοψη/επιφάνεια/χειρονομίες.
+  - Ράφι: `publishedDossierMediaSources`.
+  - i18n: `groupDisplaced` / `displacedHint` (el + en).
+  - Προβολή Functions: ξαναγεννήθηκε (1 αρχείο, `svg-from-dxf-scene`), χωρίς αλλαγή συμπεριφοράς στα Functions.
+  - Επαλήθευση: jest **22 suites, 252/252 PASS**. Μεταλλάξεις: κριτής πάντα `same` ⇒ 8 κόκκινα · λάθος φορά y στο DXF ⇒ 3 κόκκινα.
+  - Ζωντανά: και τα 3 PNG του φακέλου `pdos_f16d8eba…` πήραν `sourceFrame` αυτόματα (`method: 2` αμετάβλητο): DXF σε μονάδες
+    σχεδίου, PDF σε κλάσματα σελίδας.
+  - Δύο προϋπάρχοντα σφάλματα test της ομάδας Α βρέθηκαν και διορθώθηκαν: TDZ στο mock του `pdf-publish-rasterizer` και
+    `extract().stats()` του sharp 0.35, που μετρά όλη την εικόνα. Τα pixels της παραγωγής ήταν σωστά.
+  - tsc **δεν έτρεξε**. Uncommitted.

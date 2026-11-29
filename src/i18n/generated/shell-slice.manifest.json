@@ -55,7 +55,7 @@
     "src/i18n/generated/routes/o__workspace__dashboard.el.json": "263a3349d6e3f1e2badbab37f08d81836a102b89054c44e5ffac29cfacafffd0",
     "src/i18n/generated/routes/o__workspace__document-expiry.el.json": "768cc68db26da5c90050a76b3ada7e1001bf1db279b6c0efdee0e451901b7bcf",
     "src/i18n/generated/routes/o__workspace__listings__mandates.el.json": "f2b0212cf0909081143453962ba0bfec2a47dc8753dc81a009ee34c12579b137",
-    "src/i18n/generated/routes/o__workspace__listings__mandates__new.el.json": "610e0cd3134c3d0443fd61a15f7b043ea7ff8953ca84b39494d35761ef6096c7",
+    "src/i18n/generated/routes/o__workspace__listings__mandates__new.el.json": "85e2226379b29ed08e6802f182e164b82a618a2f5b875f21b4271c89badec5f3",
     "src/i18n/generated/routes/o__workspace__listings__mandates__ownerPropertyId.el.json": "e1c5896ab910b7f5515ef0a3991a4daae3ba7fc776c6291815cfeaddb51e2398",
     "src/i18n/generated/routes/o__workspace__listings__mandates__requests.el.json": "3b685808152db56cfc0ce4d50912bcd6166e986921ebb92e601cbef9936c0a0b",
     "src/i18n/generated/routes/o__workspace__procurement.el.json": "d5d58fa34feb73a2fdfc6e96648fbdedcaa3359341aa24c30ebbed729f489ef3",
@@ -91,8 +91,8 @@
     "src/i18n/generated/routes/o__workspace__settings__brokerage.el.json": "debcbb4f81b54b13b2fd4218a808c207f838bf54216be5fd94a25a0133328d2b",
     "src/i18n/generated/routes/offers.el.json": "9bb55581ec319b22e1ed3f0c129711b788413d1e8ba9a2e0173802e2d5a4e817",
     "src/i18n/generated/routes/offers__mandate__new.el.json": "dc84dd07a782be53464ec354d3118008b440496ef37cecbc4240aff92b68046e",
-    "src/i18n/generated/routes/offers__new.el.json": "066f800a7b8360f43ad6c87984fc0aedb470ca4e7b9d30a7038f68abfd1c6fd2",
-    "src/i18n/generated/routes/offers__offerId.el.json": "23ee09c84607222407bd4d930e9a9039b0f33c4e488fe05c51ca9dfc624c577b",
+    "src/i18n/generated/routes/offers__new.el.json": "79ac0bdbb0f2cb37582df233ec493ba6a4b4868d574744e2ca7a771409776be8",
+    "src/i18n/generated/routes/offers__offerId.el.json": "dd2dd9812d3a7e06299ffa7105ac2d352b4c036a7227b77b1ce73e5a648101ef",
     "src/i18n/generated/routes/offers__offerId__calendar.el.json": "9a3202cadc030b777130a2bbada041272f02fbf2d4d38dc66a2ba28ebb793c40",
     "src/i18n/generated/routes/offers__offerId__improve.el.json": "b76b2573be1d8434a6223c3f134c0a8ebc4ae57c34a6531b7354df3e8011d7bd",
     "src/i18n/generated/routes/offers__offerId__tour.el.json": "84643b1347f58873468eede91adc022cdbf69f7863d5185d5533355c3e6944d8",
@@ -211,7 +211,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "b7a22bcff27cf4df30ec36ce8664e443177812852a8a9fb979c140265170341b",
+  "inputsSha256": "e5a7f216545c7244bc3e7f574f648c73e74394afbacfc2b333c2ee03e25e10fb",
   "languages": [
     "el"
   ],
@@ -14250,6 +14250,7 @@
         "common": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash",
@@ -14302,6 +14303,7 @@
         "common-account": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -14312,6 +14314,7 @@
         "common-actions": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -14322,6 +14325,7 @@
         "common-empty-states": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -14332,6 +14336,7 @@
         "common-navigation": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -14342,6 +14347,7 @@
         "common-photos": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -14352,6 +14358,7 @@
         "common-sales": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -14362,6 +14369,7 @@
         "common-shared": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -14372,6 +14380,7 @@
         "common-status": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash",
@@ -14383,6 +14392,7 @@
         "common-validation": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -14566,14 +14576,16 @@
             "offer.media.dossier.addFloorplan",
             "offer.media.dossier.addPhotos",
             "offer.media.dossier.addTopographic",
-            "offer.media.dossier.dxfFailed",
-            "offer.media.dossier.dxfPreparing",
             "offer.media.dossier.dxfStrayExcluded",
             "offer.media.dossier.keptNote",
             "offer.media.dossier.kindFloorplan",
             "offer.media.dossier.kindPhoto",
             "offer.media.dossier.kindTopographic",
             "offer.media.dossier.notDeliverable",
+            "offer.media.dossier.rasterFailed",
+            "offer.media.dossier.rasterLeadPage",
+            "offer.media.dossier.rasterPreparing",
+            "offer.media.dossier.rasterProtected",
             "offer.media.dossier.untitled",
             "offer.media.dossier.uploading",
             "offer.media.empty",
@@ -14590,7 +14602,10 @@
             "offer.media.publishedCount",
             "offer.media.rejected",
             "offer.media.remove",
+            "offer.media.resolution.low",
             "offer.media.signIn",
+            "offer.media.thumbnail.lightboxDescription",
+            "offer.media.thumbnail.open",
             "offer.media.uploading",
             "offer.offerKind.help",
             "offer.offerKind.label",
@@ -36526,6 +36541,7 @@
         "common": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash",
@@ -36575,6 +36591,7 @@
         "common-account": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -36585,6 +36602,7 @@
         "common-actions": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -36595,6 +36613,7 @@
         "common-empty-states": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -36605,6 +36624,7 @@
         "common-navigation": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -36615,6 +36635,7 @@
         "common-photos": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -36625,6 +36646,7 @@
         "common-sales": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -36635,6 +36657,7 @@
         "common-shared": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -36645,6 +36668,7 @@
         "common-status": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -36655,6 +36679,7 @@
         "common-validation": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -36820,14 +36845,16 @@
             "offer.media.dossier.addFloorplan",
             "offer.media.dossier.addPhotos",
             "offer.media.dossier.addTopographic",
-            "offer.media.dossier.dxfFailed",
-            "offer.media.dossier.dxfPreparing",
             "offer.media.dossier.dxfStrayExcluded",
             "offer.media.dossier.keptNote",
             "offer.media.dossier.kindFloorplan",
             "offer.media.dossier.kindPhoto",
             "offer.media.dossier.kindTopographic",
             "offer.media.dossier.notDeliverable",
+            "offer.media.dossier.rasterFailed",
+            "offer.media.dossier.rasterLeadPage",
+            "offer.media.dossier.rasterPreparing",
+            "offer.media.dossier.rasterProtected",
             "offer.media.dossier.untitled",
             "offer.media.dossier.uploading",
             "offer.media.empty",
@@ -36844,7 +36871,10 @@
             "offer.media.publishedCount",
             "offer.media.rejected",
             "offer.media.remove",
+            "offer.media.resolution.low",
             "offer.media.signIn",
+            "offer.media.thumbnail.lightboxDescription",
+            "offer.media.thumbnail.open",
             "offer.media.uploading",
             "offer.offerKind.help",
             "offer.offerKind.label",
@@ -36940,6 +36970,7 @@
         "common": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash",
@@ -36988,6 +37019,7 @@
         "common-account": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -36998,6 +37030,7 @@
         "common-actions": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -37008,6 +37041,7 @@
         "common-empty-states": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -37018,6 +37052,7 @@
         "common-navigation": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -37028,6 +37063,7 @@
         "common-photos": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -37038,6 +37074,7 @@
         "common-sales": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -37048,6 +37085,7 @@
         "common-shared": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -37058,6 +37096,7 @@
         "common-status": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -37068,6 +37107,7 @@
         "common-validation": {
           "keys": [
             "buttons.cancel",
+            "buttons.close",
             "buttons.confirm",
             "buttons.delete",
             "buttons.moveToTrash"
@@ -37356,14 +37396,16 @@
             "offer.media.dossier.addFloorplan",
             "offer.media.dossier.addPhotos",
             "offer.media.dossier.addTopographic",
-            "offer.media.dossier.dxfFailed",
-            "offer.media.dossier.dxfPreparing",
             "offer.media.dossier.dxfStrayExcluded",
             "offer.media.dossier.keptNote",
             "offer.media.dossier.kindFloorplan",
             "offer.media.dossier.kindPhoto",
             "offer.media.dossier.kindTopographic",
             "offer.media.dossier.notDeliverable",
+            "offer.media.dossier.rasterFailed",
+            "offer.media.dossier.rasterLeadPage",
+            "offer.media.dossier.rasterPreparing",
+            "offer.media.dossier.rasterProtected",
             "offer.media.dossier.untitled",
             "offer.media.dossier.uploading",
             "offer.media.empty",
@@ -37380,7 +37422,10 @@
             "offer.media.publishedCount",
             "offer.media.rejected",
             "offer.media.remove",
+            "offer.media.resolution.low",
             "offer.media.signIn",
+            "offer.media.thumbnail.lightboxDescription",
+            "offer.media.thumbnail.open",
             "offer.media.uploading",
             "offer.offerKind.exchange",
             "offer.offerKind.help",
@@ -41540,7 +41585,7 @@
   ],
   "stats": {
     "matchedKeys": 281,
-    "sliceBytes": 1385985
+    "sliceBytes": 1389423
   },
   "unresolvableKeys": [
     "a11y.addFavorite",

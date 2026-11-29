@@ -19,7 +19,7 @@
 import type { FileStoragePlacement } from '@/lib/files/file-storage-placement';
 import type { ImageColour } from '@/lib/images/image-colour';
 import type { ImageDimensions } from '@/lib/images/image-dimensions';
-import type { DxfPublishRaster } from '@/services/floorplans/publish-raster';
+import type { PublishRaster } from '@/services/floorplans/publish-raster';
 import type { CatalogRenditions } from '@/subapps/catalog/renditions/catalog-renditions';
 import type { DocumentFacts } from '@/lib/document-validity/document-facts';
 import type { ConfirmedPlotOutline } from '@/lib/terrain/plot-outline/plot-outline-confirmation';
@@ -481,12 +481,12 @@ export interface FileRecord {
   catalogRenditions?: CatalogRenditions;
 
   /**
-   * 🖼️ **Η εικόνα δημοσίευσης ενός DXF** (ADR-922) — η κατάσταση του παραγώγου (`ready` με διαστάσεις · `failed` με
-   * αιτία). Μόνο DXF. Ο ΕΝΑΣ γραφέας: `services/floorplans/dxf-publish-raster.service` (Admin SDK)· ο client **δεν** το
-   * γράφει (`firestore.rules` → `measuredKeys()`). Απόν ⇒ «δεν ζητήθηκε ακόμη». Διαβάζεται **μόνο** μέσω
-   * `dxfPublishRasterPathOf` — η διαδρομή του PNG βγαίνει από το μητρώο συνοδευτικών, ποτέ από εδώ.
+   * 🖼️ **Η εικόνα δημοσίευσης ενός σχεδίου** (ADR-922 · §3.13) — η κατάσταση του παραγώγου (`ready` με διαστάσεις · `failed`
+   * με αιτία). Μόνο DXF και PDF. Ο ΕΝΑΣ γραφέας: `services/floorplans/publish-raster.service` (Admin SDK)· ο client **δεν**
+   * το γράφει (`firestore.rules` → `measuredKeys()`). Απόν ⇒ «δεν ζητήθηκε ακόμη». Διαβάζεται **μόνο** μέσω
+   * `publishRasterPathOf` — η διαδρομή του PNG βγαίνει από το μητρώο συνοδευτικών, ποτέ από εδώ.
    */
-  publishRaster?: DxfPublishRaster;
+  publishRaster?: PublishRaster;
 
   /**
    * 🗺️ **Το επιβεβαιωμένο περίγραμμα οικοπέδου** (ADR-920 §14.11 Ζ3) — μόνο στο σχέδιο του τοπογράφου στον φάκελο

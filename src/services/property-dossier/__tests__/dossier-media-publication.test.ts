@@ -274,6 +274,34 @@ describe('Α41.4 — ADR-922: το DXF φεύγει ΜΟΝΟ ως κάτοψη, 
   });
 });
 
+describe('ADR-922 §3.13 — το PDF φεύγει με τον ΙΔΙΟ μηχανισμό: μόνο ως κάτοψη, μόνο με έτοιμη εικόνα της σελίδας 1', () => {
+  const PDF_PATH = 'people/user-1/entities/property_dossier/pdos_a/domains/admin/categories/documents/files/file_topo_pdf.pdf';
+  const TOPO_PDF = file('file_topo_pdf', {
+    domain: 'admin',
+    category: 'documents',
+    purpose: 'study-topographic',
+    contentType: 'application/pdf',
+    ext: 'pdf',
+    storagePath: PDF_PATH,
+  });
+  const READY = { status: 'ready', width: 2120, height: 3000, renderedAt: AT, method: 1, sourcePages: 3, contentHash: 'a'.repeat(64) } as const;
+
+  it('χωρίς έκβαση ⇒ ΔΕΝ φεύγει· έτοιμη ⇒ ΚΑΤΟΨΗ, με το PNG δίπλα στο PDF και τη ΔΙΚΗ του ταυτότητα — ποτέ το PDF', () => {
+    expect(dossierMediaMaterial(DOSSIER, TOPO_PDF)).toBeNull();
+    const ready = { ...TOPO_PDF, publishRaster: READY };
+    expect(dossierMediaMaterial(DOSSIER, ready))
+      .toEqual({ kind: 'floorplan', at: AT, provenance: 'declared', drawing: 'plot-plan' });
+    const [source] = publishedDossierMediaSources(DOSSIER, [ready], ['file_topo_pdf']);
+    expect(source?.privateStoragePath).toBe(`${PDF_PATH}.publish.png`);
+    expect(source?.bakeInputs).toEqual([`pdf-publish-raster:sha256:${'a'.repeat(64)}`]);
+  });
+
+  it('⛔ PDF στην καρτέλα φωτογραφιών ΔΕΝ φεύγει ποτέ ως φωτογραφία, ακόμη και με έτοιμη εικόνα', () => {
+    const asPhoto = file('file_photo_pdf', { contentType: 'application/pdf', ext: 'pdf', publishRaster: READY });
+    expect(dossierMediaMaterial(DOSSIER, asPhoto)).toBeNull();
+  });
+});
+
 describe('Α41.5 — ADR-920 §14.13 Φ3: σε βίλα η καρτέλα σχεδίων κρατά ΚΑΙ κατόψεις ΚΑΙ τοπογραφικό — τι είναι το λέει ο κριτής', () => {
   const VILLA: DossierMediaOwner = { ...DOSSIER, type: 'villa' };
   const drawingOf = (candidate: DossierMediaCandidate): unknown => {
@@ -298,5 +326,42 @@ describe('Α41.5 — ADR-920 §14.13 Φ3: σε βίλα η καρτέλα σχε
 
   it('το σχέδιο που γέννησε ο server (ταυτότητα `terrain/plot-drawing`) ⇒ `plot-plan`, όποιος κι αν είναι ο σκοπός', () => {
     expect(drawingOf({ ...PLAN, publicationIdentity: TOPOGRAPHIC_DRAWING_IDENTITY })).toBe('plot-plan');
+  });
+});
+
+describe('📍 ADR-897 §3.7 — το σημείο λήψης φτάνει στο ράφι στην ΤΡΕΧΟΥΣΑ εικόνα της κάτοψης', () => {
+  const PLAN_PATH = 'people/user-1/entities/property_dossier/pdos_a/domains/construction/categories/floorplans/files/file_plan.dxf';
+  const NEW_FRAME = { space: 'dxf-world', minX: -100, minY: 0, maxX: 100, maxY: 100 } as const;
+  const OLD_FRAME = { space: 'dxf-world', minX: 0, minY: 0, maxX: 100, maxY: 50 } as const;
+  const PLAN = file('file_plan', {
+    domain: 'construction',
+    category: 'floorplans',
+    purpose: 'floor-plan',
+    contentType: 'application/dxf',
+    ext: 'dxf',
+    storagePath: PLAN_PATH,
+    publishRaster: { status: 'ready', width: 3000, height: 1500, renderedAt: AT, method: 2, sourceFrame: NEW_FRAME },
+  });
+  const spotOf = (x: number, y: number) => ({ floorplanFileId: 'file_plan', x, y, headingRad: 1, fovRad: 1.2, frame: OLD_FRAME });
+  const captureSpotOf = (x: number, y: number) => {
+    const sources = publishedDossierMediaSources(DOSSIER, [VIEW, PLAN], ['file_view', 'file_plan'], {
+      captureSpots: new Map([['file_view', spotOf(x, y)]]),
+    });
+    return sources.find((source) => source.sourceFileId === 'file_view')?.captureSpot ?? null;
+  };
+
+  it('παλιό παράθυρο ⇒ ΕΠΑΝΑΠΡΟΒΟΛΗ στο ίδιο σημείο του σχεδίου (κόσμος (50, 25) ⇒ (0.75, 0.75))', () => {
+    const spot = captureSpotOf(0.5, 0.5);
+    expect(spot?.x).toBeCloseTo(0.75, 12);
+    expect(spot?.y).toBeCloseTo(0.75, 12);
+    expect(spot?.headingRad).toBe(1);
+  });
+
+  it('η νέα εικόνα δεν περιέχει το σημείο ⇒ ΚΑΜΙΑ θέση στο ράφι (ποτέ σε λάθος δωμάτιο)', () => {
+    const tighter = { ...PLAN, publishRaster: { ...PLAN.publishRaster, sourceFrame: { space: 'dxf-world', minX: 50, minY: 0, maxX: 100, maxY: 50 } } } as DossierMediaCandidate;
+    const sources = publishedDossierMediaSources(DOSSIER, [VIEW, tighter], ['file_view', 'file_plan'], {
+      captureSpots: new Map([['file_view', spotOf(0.1, 0.5)]]),
+    });
+    expect(sources.find((source) => source.sourceFileId === 'file_view')?.captureSpot).toBeNull();
   });
 });

@@ -14,6 +14,8 @@
 import { normalizeAngleDiff, normalizeAngleRad } from '@/lib/geometry/angle';
 import { headingTowards } from '@/lib/geometry/view-cone';
 
+import type { SourceFrame } from './capture-spot-frame';
+
 import {
   DEFAULT_PHOTO_FOV_RAD,
   MAX_PHOTO_FOV_RAD,
@@ -48,6 +50,7 @@ export function placeSpot(
   floorplanFileId: string,
   at: UnitPoint,
   fovRad: number = DEFAULT_PHOTO_FOV_RAD,
+  frame: SourceFrame | null = null,
 ): PhotoCaptureSpot {
   return {
     floorplanFileId,
@@ -55,6 +58,8 @@ export function placeSpot(
     y: round3(clampUnit(at.y)),
     headingRad: previous?.headingRad ?? 0,
     fovRad: previous?.fovRad ?? clampFov(fovRad),
+    // 📍 ADR-897 §3.7 — η θέση σφραγίζεται με το παράθυρο της εικόνας **όπου μπήκε** (ποτέ με το παράθυρο της προηγούμενης).
+    ...(frame === null ? {} : { frame }),
   };
 }
 
@@ -103,7 +108,14 @@ export interface CaptureSpotGroups {
   readonly elsewhere: readonly string[];
   /** Θέση σε κάτοψη που **δεν** είναι πια δηλωμένη — δεν φαίνεται στο κοινό, ο άνθρωπος πρέπει να το μάθει. */
   readonly orphaned: readonly string[];
+  /**
+   * 📍 ADR-897 §3.7 — η κάτοψη **ξαναβγήκε** και η θέση **δεν υπάρχει** στη νέα εικόνα. Δεν φαίνεται στο κοινό· ο άνθρωπος
+   * την ξανατοποθετεί. (Όσες απλώς μετακινήθηκαν τις επαναπροβάλλει ο `reprojectCaptureSpot` χωρίς να ρωτήσει κανέναν.)
+   */
+  readonly displaced: readonly string[];
 }
+
+const NO_DISPLACED: ReadonlySet<string> = new Set();
 
 /** Η ομαδοποίηση κρατά τη **σειρά των φωτογραφιών** μέσα σε κάθε ομάδα (η σειρά της αγγελίας). */
 export function groupCaptureSpots(
@@ -111,13 +123,15 @@ export function groupCaptureSpots(
   spots: ReadonlyMap<string, PhotoCaptureSpot>,
   floorplanIds: readonly string[],
   activeFloorplanId: string | null,
+  displaced: ReadonlySet<string> = NO_DISPLACED,
 ): CaptureSpotGroups {
   const declared = new Set(floorplanIds);
-  const groups = { unplaced: [] as string[], here: [] as string[], elsewhere: [] as string[], orphaned: [] as string[] };
+  const groups = { unplaced: [] as string[], here: [] as string[], elsewhere: [] as string[], orphaned: [] as string[], displaced: [] as string[] };
   for (const id of photoIds) {
     const spot = spots.get(id);
     if (spot === undefined) groups.unplaced.push(id);
     else if (!declared.has(spot.floorplanFileId)) groups.orphaned.push(id);
+    else if (displaced.has(id)) groups.displaced.push(id);
     else if (spot.floorplanFileId === activeFloorplanId) groups.here.push(id);
     else groups.elsewhere.push(id);
   }

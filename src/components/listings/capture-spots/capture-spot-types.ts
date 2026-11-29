@@ -8,6 +8,8 @@
  *   καρέ — μετρημένο: `/o/[workspace]/listings/mandates/new` 21.801 > 19.860 και `/offers/[offerId]` 32.711 > 31.056.
  */
 
+import type { SourceFrame } from '@/lib/listings/capture-spot-frame';
+
 import type { FocalPointPhoto } from '../focal-point/use-photo-source';
 
 /** Μια φωτογραφία της αγγελίας, όπως τη χρειάζεται ο επεξεργαστής. */
@@ -23,4 +25,9 @@ export interface CaptureSpotFloorplan {
   readonly id: string;
   readonly name: string;
   readonly source: FocalPointPhoto;
+  /**
+   * 📍 ADR-897 §3.7 — το **τρέχον** παράθυρο της πηγής της εικόνας (κάτοψη DXF/PDF)· `null` για εικόνα. Με αυτό τα σημεία
+   * που δηλώθηκαν σε παλιότερη απόδοση επαναπροβάλλονται, και οι νέες θέσεις σφραγίζονται.
+   */
+  readonly frame: SourceFrame | null;
 }

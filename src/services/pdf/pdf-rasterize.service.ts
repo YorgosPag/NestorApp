@@ -26,6 +26,8 @@ export interface RasterizeOptions {
   dpi?: number;
   maxPages?: number;
   maxWidthPx?: number;
+  /** Ταβάνι ύψους — μαζί με το πλάτος δίνει ταβάνι «μακριάς πλευράς» (ADR-922 §3.13, κατακόρυφη σελίδα). Απόν = κανένα. */
+  maxHeightPx?: number;
 }
 
 export class RasterizeUnavailableError extends Error {
@@ -213,24 +215,22 @@ function affineOf([a, b, c, d, e, f]: readonly number[]): Affine2x3 {
   return { a, b, c, d, e, f };
 }
 
-/** Ζωγραφίζει ΜΙΑ σελίδα σε PNG, με λευκό υπόβαθρο και ταβάνι πλάτους, και λέει σε ποια κλίμακα. */
+/** Ζωγραφίζει ΜΙΑ σελίδα σε PNG, με λευκό υπόβαθρο και ταβάνι πλάτους (και ύψους), και λέει σε ποια κλίμακα. */
 async function renderPage(
   page: PdfjsPage,
   createCanvas: (w: number, h: number) => CanvasLike,
-  limits: { dpi: number; maxWidthPx: number },
+  limits: { dpi: number; maxWidthPx: number; maxHeightPx?: number },
 ): Promise<RasterizedPdfPage> {
   const baseScale = limits.dpi / 72;
   const baseViewport = page.getViewport({ scale: baseScale });
-  const widthCap = baseViewport.width > limits.maxWidthPx
-    ? limits.maxWidthPx / baseViewport.width
-    : 1;
-  const scale = baseScale * widthCap;
+  const maxHeightPx = limits.maxHeightPx ?? Number.POSITIVE_INFINITY;
+  const scale = baseScale * Math.min(1, limits.maxWidthPx / baseViewport.width, maxHeightPx / baseViewport.height);
   const viewport = page.getViewport({ scale });
 
   // Το ταβάνι είναι ΑΚΕΡΑΙΟ όριο: `maxWidthPx / width · width` δίνει `1000.0000000001`, και ένα σκέτο `ceil`
   // το έκανε 1001 — ταβάνι που ξεπερνιέται, και DPI που δεν ταιριάζει πια με τα pixels.
   const widthPx = Math.min(limits.maxWidthPx, ceilPx(viewport.width));
-  const canvas = createCanvas(widthPx, ceilPx(viewport.height));
+  const canvas = createCanvas(widthPx, Math.min(maxHeightPx, ceilPx(viewport.height)));
   const ctx = canvas.getContext('2d');
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
@@ -286,7 +286,7 @@ export async function rasterizePdfPageImages(
     for (let pageNum = 1; pageNum <= pageCount; pageNum += 1) {
       const page = await doc.getPage(pageNum);
       try {
-        pages.push(await renderPage(page, createCanvas, { dpi, maxWidthPx }));
+        pages.push(await renderPage(page, createCanvas, { dpi, maxWidthPx, maxHeightPx: options.maxHeightPx }));
       } finally {
         page.cleanup();
       }

@@ -36,7 +36,7 @@ describe('IMAGE_OVERLAY_FRAME_CLASS', () => {
 
   it('Π2 — ο επεξεργαστής σημείων λήψης φορά το πλαίσιο', () => {
     const { container } = render(
-      <CaptureSpotEditSurface src="blob:plan" alt="" size={SIZE} onSize={noop} onError={noop} floorplanId="plan"
+      <CaptureSpotEditSurface src="blob:plan" alt="" size={SIZE} onSize={noop} onError={noop} floorplanId="plan" floorplanFrame={null}
         markers={[]} selectedPhotoId={null} selected={null} onSelect={noop} onChange={noop}
         labels={{ surface: 's', target: 't', fovEdge: 'f', northGlyph: 'N', northArrow: 'n' }}
         northRad={0} onNorth={noop} />,

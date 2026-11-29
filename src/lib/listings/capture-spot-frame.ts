@@ -1,0 +1,153 @@
+/**
+ * @fileoverview **ΤΟ ΠΑΡΑΘΥΡΟ ΤΗΣ ΠΗΓΗΣ — και πώς ένα σημείο λήψης επιβιώνει μια νέα απόδοση της κάτοψης** (ADR-897 §3.7).
+ * @related services/floorplans/publish-raster (το manifest που το καταγράφει) · lib/listings/photo-capture-spot (η δήλωση)
+ * @module lib/listings/capture-spot-frame
+ *
+ * ────────────────────────────────────────────────────────────────────────────
+ * 🔑 Η ΑΛΗΘΕΙΑ ΖΕΙ ΣΤΟΝ ΧΩΡΟ ΤΟΥ ΕΓΓΡΑΦΟΥ, ΟΧΙ ΣΤΑ PIXELS (Figma · Revit)
+ * ────────────────────────────────────────────────────────────────────────────
+ *
+ * Το σημείο δηλώνεται σε κλάσματα **της εικόνας** (`x, y ∈ [0,1]`), γιατί αυτό βλέπουν άνθρωπος και κοινό. Η εικόνα
+ * μιας κάτοψης DXF/PDF όμως είναι **παράγωγο** (ADR-922): ξαναβγαίνει με νέα μέθοδο, νέο μελάνι ή νέο σχέδιο, και
+ * το κόψιμο στο μελάνι αλλάζει. Χωρίς άλλη πληροφορία, το «σαλόνι» θα μετατοπιζόταν **σιωπηλά** στη δημόσια σελίδα.
+ *
+ * Κάθε PNG καταγράφει λοιπόν **ποιο ορθογώνιο της πηγής δείχνει ολόκληρο** (`SourceFrame`), και κάθε σημείο θυμάται
+ * **σε ποιο** δηλώθηκε. Η αλλαγή ανάμεσα σε δύο αποδόσεις είναι **μετατόπιση + ομοιόμορφη κλίμακα** (οι αποδότες
+ * κρατούν την αναλογία), άρα η επαναπροβολή είναι **ακριβής**, και η κατεύθυνση, το πεδίο και ο βορράς **δεν αλλάζουν**.
+ * Οι Zillow/Matterport ζητούν ξανατοποθέτηση· εδώ ο άνθρωπος ρωτιέται **μόνο** όταν το σημείο βγήκε έξω από τη νέα εικόνα.
+ *
+ * | χώρος | μονάδες | φορά y |
+ * |---|---|---|
+ * | `dxf-world` | μονάδες σχεδίου | **πάνω** (CAD) |
+ * | `pdf-page` | κλάσματα της σελίδας 1 (ανεξάρτητα από DPI) | **κάτω** (σελίδα) |
+ *
+ * ⚠️ **Καθαρό module** — κανένα React, καμία ανάγνωση. Τον ρωτούν **και** ο επεξεργαστής **και** ο παραγωγός του ραφιού,
+ * ώστε να μη διαφωνούν ποτέ για το πού είναι ένα σημείο.
+ */
+
+import { z } from 'zod';
+
+export const SOURCE_FRAME_SPACES = ['dxf-world', 'pdf-page'] as const;
+export type SourceFrameSpace = (typeof SOURCE_FRAME_SPACES)[number];
+
+/** Το ορθογώνιο της πηγής που καλύπτει **ολόκληρη** την εικόνα — μαζί με τα περιθώρια. */
+export interface SourceFrame {
+  readonly space: SourceFrameSpace;
+  readonly minX: number;
+  readonly minY: number;
+  readonly maxX: number;
+  readonly maxY: number;
+}
+
+/** Το σχήμα — αυστηρό, με θετικό εμβαδόν (μηδενικό πλάτος θα έδινε διαίρεση με το μηδέν στην επαναπροβολή). */
+export const sourceFrameSchema = z
+  .object({
+    space: z.enum(SOURCE_FRAME_SPACES),
+    minX: z.number().finite(),
+    minY: z.number().finite(),
+    maxX: z.number().finite(),
+    maxY: z.number().finite(),
+  })
+  .strict()
+  .refine((frame) => frame.maxX > frame.minX && frame.maxY > frame.minY, { message: 'empty source frame' });
+
+/** **Η μία ανάγνωση** — ποτέ δεν πετά. Άκυρο ⇒ `null` («κανείς δεν το κατέγραψε»). */
+export function readSourceFrame(value: unknown): SourceFrame | null {
+  const parsed = sourceFrameSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
+}
+
+/** Ίδιο παράθυρο; — ακριβής ισότητα: τα παράθυρα γράφονται από τον ίδιο αποδότη, ποτέ από ανθρώπινο χέρι. */
+export function sameSourceFrame(a: SourceFrame | null | undefined, b: SourceFrame | null | undefined): boolean {
+  if (a == null || b == null) return a == null && b == null;
+  return a.space === b.space && a.minX === b.minX && a.minY === b.minY && a.maxX === b.maxX && a.maxY === b.maxY;
+}
+
+/** Σημείο της πηγής ⇄ κλάσματα της εικόνας (`v` πάντα προς τα κάτω, όπως στην οθόνη). */
+interface ImagePoint {
+  readonly x: number;
+  readonly y: number;
+}
+
+const yUp = (frame: SourceFrame): boolean => frame.space === 'dxf-world';
+
+function toSource(frame: SourceFrame, at: ImagePoint): ImagePoint {
+  const width = frame.maxX - frame.minX;
+  const height = frame.maxY - frame.minY;
+  return {
+    x: frame.minX + at.x * width,
+    y: yUp(frame) ? frame.maxY - at.y * height : frame.minY + at.y * height,
+  };
+}
+
+function toImage(frame: SourceFrame, source: ImagePoint): ImagePoint {
+  const width = frame.maxX - frame.minX;
+  const height = frame.maxY - frame.minY;
+  return {
+    x: (source.x - frame.minX) / width,
+    y: yUp(frame) ? (frame.maxY - source.y) / height : (source.y - frame.minY) / height,
+  };
+}
+
+/** Ό,τι χρειάζεται ο κριτής από ένα σημείο — δομικό, ώστε να το ικανοποιεί το `PhotoCaptureSpot`. */
+export interface FramedPoint extends ImagePoint {
+  readonly frame?: SourceFrame;
+}
+
+/**
+ * Η απάντηση της επαναπροβολής.
+ * - `same` — ίδιο παράθυρο, ή κάποιο λείπει (εικόνα, παλιό σημείο): το σημείο μένει **ακριβώς** όπως είναι.
+ * - `moved` — νέες συντεταγμένες στο τρέχον παράθυρο, και `frame = current` (η δήλωση ξανασφραγίζεται).
+ * - `displaced` — το σημείο **δεν** υπάρχει στη νέα εικόνα (έξω από τα όρια, ή άλλος χώρος): ρωτάμε τον άνθρωπο.
+ */
+export type Reprojection<T extends FramedPoint> =
+  | { readonly kind: 'same'; readonly spot: T }
+  | { readonly kind: 'moved'; readonly spot: T }
+  | { readonly kind: 'displaced' };
+
+const insideUnit = (value: number): boolean => Number.isFinite(value) && value >= 0 && value <= 1;
+
+/** **Το σημείο στην τρέχουσα εικόνα** — ο ΕΝΑΣ κριτής για επεξεργαστή και ράφι. */
+export function reprojectCaptureSpot<T extends FramedPoint>(spot: T, current: SourceFrame | null): Reprojection<T> {
+  const declared = spot.frame;
+  if (declared === undefined || current === null || sameSourceFrame(declared, current)) return { kind: 'same', spot };
+  if (declared.space !== current.space) return { kind: 'displaced' };
+  const next = toImage(current, toSource(declared, spot));
+  if (!insideUnit(next.x) || !insideUnit(next.y)) return { kind: 'displaced' };
+  return { kind: 'moved', spot: { ...spot, x: next.x, y: next.y, frame: current } };
+}
+
+/** Ό,τι χρειάζεται η επαναπροβολή ενός **χάρτη** δηλώσεων — η κάτοψη του κάθε σημείου. */
+export interface FramedFloorplanPoint extends FramedPoint {
+  readonly floorplanFileId: string;
+}
+
+/** Το **τρέχον** παράθυρο μιας κάτοψης — `null` για εικόνα ή για PNG που δεν το κατέγραψε. */
+export type FloorplanFrameOf = (floorplanFileId: string) => SourceFrame | null;
+
+/** Ο χάρτης `photoFileId → σημείο` στις τρέχουσες εικόνες. Τα `displaced` **μένουν** ως έχουν: κανένα δεδομένο δεν χάνεται. */
+export function reprojectDeclaredCaptureSpots<T extends FramedFloorplanPoint>(
+  spots: ReadonlyMap<string, T>,
+  frameOf: FloorplanFrameOf,
+): ReadonlyMap<string, T> {
+  let changed = false;
+  const next = new Map<string, T>();
+  for (const [photoId, spot] of spots) {
+    const outcome = reprojectCaptureSpot(spot, frameOf(spot.floorplanFileId));
+    changed ||= outcome.kind === 'moved';
+    next.set(photoId, outcome.kind === 'moved' ? outcome.spot : spot);
+  }
+  return changed ? next : spots;
+}
+
+/** Ποιες φωτογραφίες έχουν θέση που **δεν** υπάρχει στην τρέχουσα εικόνα της κάτοψής τους — ο άνθρωπος πρέπει να το μάθει. */
+export function displacedCaptureSpotIds<T extends FramedFloorplanPoint>(
+  spots: ReadonlyMap<string, T>,
+  frameOf: FloorplanFrameOf,
+): ReadonlySet<string> {
+  const displaced = new Set<string>();
+  for (const [photoId, spot] of spots) {
+    if (reprojectCaptureSpot(spot, frameOf(spot.floorplanFileId)).kind === 'displaced') displaced.add(photoId);
+  }
+  return displaced;
+}

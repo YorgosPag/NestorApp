@@ -1,61 +1,69 @@
 /**
- * @fileoverview 🖼️ **ADR-922 — ο κριτής «υπάρχει εικόνα δημοσίευσης;»** (κοινός για φόρμα και βιτρίνα).
+ * @fileoverview 🖼️ **ADR-922 · §3.13 — ο κριτής «υπάρχει εικόνα δημοσίευσης;»** (κοινός για φόρμα και βιτρίνα, DXF · PDF).
  *
  * | Μετάλλαξη | Κοκκινίζει |
  * |---|---|
  * | διαδρομή χωρίς `ready` (π.χ. και σε `failed`) | «μόνο ready» |
- * | μη-DXF με `publishRaster` δίνει διαδρομή | «μόνο DXF» |
+ * | είδος εκτός καταλόγου με `publishRaster` δίνει διαδρομή | «κατάλογος» |
+ * | νέα μέθοδος PDF ξαναζητά τα DXF (μέθοδος ΚΟΙΝΗ αντί ανά είδος) | «ανά είδος» |
+ * | η ταυτότητα DXF αλλάζει πρόθεμα (ξαναψήνει κάθε ράφι) | «ταυτότητα» |
  * | αποτυχία ξαναζητιέται (βρόχος CPU) | «needs» |
  * | `failed` λέγεται «ετοιμάζεται» | «progress» |
  */
 
 import {
-  dxfPublishRasterPathOf,
-  dxfPublishRasterProgressOf,
-  dxfPublishRasterRevisionOf,
-  isDxfFile,
-  needsDxfPublishRaster,
-  dxfPublishRasterExcludedOf,
-  DXF_PUBLISH_RASTER_METHOD,
-  type DxfPublishRaster,
+  publishRasterPathOf,
+  publishRasterProgressOf,
+  publishRasterRevisionOf,
+  publishRasterSourcePagesOf,
+  isPublishRasterSource,
+  needsPublishRaster,
+  publishRasterFrameOf,
+  publishRasterExcludedOf,
+  PUBLISH_RASTER_METHOD,
+  type PublishRaster,
 } from '../publish-raster';
 
+const DXF_PUBLISH_RASTER_METHOD = PUBLISH_RASTER_METHOD.dxf;
+const PREPARING = { state: 'preparing' };
+
 const AT = '2026-10-24T18:00:00.000Z';
-const READY: DxfPublishRaster = {
+const READY: PublishRaster = {
   status: 'ready', width: 3000, height: 2000, renderedAt: AT, method: DXF_PUBLISH_RASTER_METHOD,
+  sourceFrame: { space: 'dxf-world', minX: 0, minY: 0, maxX: 30, maxY: 20 },
 };
-const FAILED: DxfPublishRaster = {
+const FAILED: PublishRaster = {
   status: 'failed', failure: 'empty-drawing', failedAt: AT, method: DXF_PUBLISH_RASTER_METHOD,
 };
 /** Εκβάσεις της μεθόδου 1 (πριν το ADR-922 §3.6) — χωρίς `method`. */
-const LEGACY_READY: DxfPublishRaster = { status: 'ready', width: 3000, height: 664, renderedAt: AT };
-const LEGACY_FAILED: DxfPublishRaster = { status: 'failed', failure: 'empty-drawing', failedAt: AT };
+const LEGACY_READY: PublishRaster = { status: 'ready', width: 3000, height: 664, renderedAt: AT };
+const LEGACY_FAILED: PublishRaster = { status: 'failed', failure: 'empty-drawing', failedAt: AT };
 const PATH = 'people/u/entities/property_dossier/p/domains/admin/categories/documents/files/file_a.dxf';
 
-describe('isDxfFile — ο κατάλογος ειδών του αγωγού κάτοψης', () => {
-  it.each([['dxf'], ['DXF'], ['.dxf']])('«%s» ⇒ DXF', (ext) => expect(isDxfFile({ ext })).toBe(true));
-  it.each([['pdf'], ['png'], [undefined], ['']])('«%s» ⇒ όχι', (ext) => expect(isDxfFile({ ext })).toBe(false));
+describe('isPublishRasterSource — ο κατάλογος ειδών του αγωγού κάτοψης', () => {
+  it.each([['dxf'], ['DXF'], ['.dxf'], ['pdf'], ['.PDF']])('«%s» ⇒ ναι', (ext) => expect(isPublishRasterSource({ ext })).toBe(true));
+  it.each([['png'], ['jpg'], [undefined], ['']])('«%s» ⇒ όχι', (ext) => expect(isPublishRasterSource({ ext })).toBe(false));
 });
 
-describe('dxfPublishRasterPathOf — η διαδρομή του PNG, ΜΟΝΟ όταν είναι έτοιμο', () => {
+describe('publishRasterPathOf — η διαδρομή του PNG, ΜΟΝΟ όταν είναι έτοιμο', () => {
   it('μόνο ready: η διαδρομή βγαίνει από το μητρώο συνοδευτικών, δίπλα στο πρωτότυπο', () => {
-    expect(dxfPublishRasterPathOf({ ext: 'dxf', storagePath: PATH, publishRaster: READY })).toBe(`${PATH}.publish.png`);
-    expect(dxfPublishRasterPathOf({ ext: 'dxf', storagePath: PATH, publishRaster: FAILED })).toBeNull();
-    expect(dxfPublishRasterPathOf({ ext: 'dxf', storagePath: PATH })).toBeNull();
+    expect(publishRasterPathOf({ ext: 'dxf', storagePath: PATH, publishRaster: READY })).toBe(`${PATH}.publish.png`);
+    expect(publishRasterPathOf({ ext: 'dxf', storagePath: PATH, publishRaster: FAILED })).toBeNull();
+    expect(publishRasterPathOf({ ext: 'dxf', storagePath: PATH })).toBeNull();
   });
 
   it('μόνο DXF · μόνο με μονοπάτι', () => {
-    expect(dxfPublishRasterPathOf({ ext: 'png', storagePath: PATH, publishRaster: READY })).toBeNull();
-    expect(dxfPublishRasterPathOf({ ext: 'dxf', storagePath: '  ', publishRaster: READY })).toBeNull();
+    expect(publishRasterPathOf({ ext: 'png', storagePath: PATH, publishRaster: READY })).toBeNull();
+    expect(publishRasterPathOf({ ext: 'dxf', storagePath: '  ', publishRaster: READY })).toBeNull();
   });
 });
 
-describe('dxfPublishRasterRevisionOf (ADR-922 §3.8) — η ταυτότητα του PNG, ΜΟΝΟ όταν είναι έτοιμο', () => {
+describe('publishRasterRevisionOf (ADR-922 §3.8) — η ταυτότητα του PNG, ΜΟΝΟ όταν είναι έτοιμο', () => {
   const HASH = 'a'.repeat(64);
 
   it('από το περιεχόμενο όπου υπάρχει — ίδια pixels ⇒ ίδια ταυτότητα, όποια κι αν είναι η στιγμή', () => {
-    const one = dxfPublishRasterRevisionOf({ ext: 'dxf', storagePath: PATH, publishRaster: { ...READY, contentHash: HASH } });
-    const two = dxfPublishRasterRevisionOf({
+    const one = publishRasterRevisionOf({ ext: 'dxf', storagePath: PATH, publishRaster: { ...READY, contentHash: HASH } });
+    const two = publishRasterRevisionOf({
       ext: 'dxf', storagePath: PATH, publishRaster: { ...READY, renderedAt: '2026-11-29T00:00:00.000Z', contentHash: HASH },
     });
     expect(one).toBe(`dxf-publish-raster:sha256:${HASH}`);
@@ -63,49 +71,98 @@ describe('dxfPublishRasterRevisionOf (ADR-922 §3.8) — η ταυτότητα �
   });
 
   it('χωρίς hash (πριν το §3.8) ⇒ μέθοδος + στιγμή · απούσα μέθοδος = 1', () => {
-    expect(dxfPublishRasterRevisionOf({ ext: 'dxf', storagePath: PATH, publishRaster: READY }))
+    expect(publishRasterRevisionOf({ ext: 'dxf', storagePath: PATH, publishRaster: READY }))
       .toBe(`dxf-publish-raster:m${DXF_PUBLISH_RASTER_METHOD}@${AT}`);
-    expect(dxfPublishRasterRevisionOf({ ext: 'dxf', storagePath: PATH, publishRaster: LEGACY_READY }))
+    expect(publishRasterRevisionOf({ ext: 'dxf', storagePath: PATH, publishRaster: LEGACY_READY }))
       .toBe(`dxf-publish-raster:m1@${AT}`);
   });
 
   it('καμία ταυτότητα όπου δεν υπάρχει εικόνα — ίδιος φρουρός με τη διαδρομή', () => {
-    expect(dxfPublishRasterRevisionOf({ ext: 'dxf', storagePath: PATH, publishRaster: FAILED })).toBeNull();
-    expect(dxfPublishRasterRevisionOf({ ext: 'dxf', storagePath: PATH })).toBeNull();
-    expect(dxfPublishRasterRevisionOf({ ext: 'png', storagePath: PATH, publishRaster: READY })).toBeNull();
-    expect(dxfPublishRasterRevisionOf({ ext: 'dxf', storagePath: ' ', publishRaster: READY })).toBeNull();
+    expect(publishRasterRevisionOf({ ext: 'dxf', storagePath: PATH, publishRaster: FAILED })).toBeNull();
+    expect(publishRasterRevisionOf({ ext: 'dxf', storagePath: PATH })).toBeNull();
+    expect(publishRasterRevisionOf({ ext: 'png', storagePath: PATH, publishRaster: READY })).toBeNull();
+    expect(publishRasterRevisionOf({ ext: 'dxf', storagePath: ' ', publishRaster: READY })).toBeNull();
   });
 });
 
 describe('needs / progress — τι ζητά ο πελάτης και τι λέει η οθόνη', () => {
   it('needs: DXF χωρίς έκβαση της ΤΡΕΧΟΥΣΑΣ μεθόδου — η αποτυχία της ίδιας μεθόδου δεν ξαναζητιέται', () => {
-    expect(needsDxfPublishRaster({ ext: 'dxf' })).toBe(true);
-    expect(needsDxfPublishRaster({ ext: 'dxf', publishRaster: FAILED })).toBe(false);
-    expect(needsDxfPublishRaster({ ext: 'dxf', publishRaster: READY })).toBe(false);
-    expect(needsDxfPublishRaster({ ext: 'png' })).toBe(false);
+    expect(needsPublishRaster({ ext: 'dxf' })).toBe(true);
+    expect(needsPublishRaster({ ext: 'dxf', publishRaster: FAILED })).toBe(false);
+    expect(needsPublishRaster({ ext: 'dxf', publishRaster: READY })).toBe(false);
+    expect(needsPublishRaster({ ext: 'png' })).toBe(false);
+  });
+
+  it('📍 needs (ADR-897 §3.7): έτοιμη ΧΩΡΙΣ παράθυρο πηγής ξαναζητιέται — ίδια μέθοδος· με άκυρο παράθυρο επίσης', () => {
+    const withoutFrame = { status: 'ready', width: 3000, height: 2000, renderedAt: AT, method: DXF_PUBLISH_RASTER_METHOD } as const;
+    expect(needsPublishRaster({ ext: 'dxf', publishRaster: withoutFrame })).toBe(true);
+    expect(needsPublishRaster({ ext: 'dxf', publishRaster: { ...withoutFrame, sourceFrame: { space: 'dxf-world', minX: 1, minY: 0, maxX: 1, maxY: 1 } } })).toBe(true);
+  });
+
+  it('📍 publishRasterFrameOf: μόνο έτοιμη εικόνα, μόνο έγκυρο παράθυρο', () => {
+    expect(publishRasterFrameOf({ ext: 'dxf', publishRaster: READY })).toEqual({ space: 'dxf-world', minX: 0, minY: 0, maxX: 30, maxY: 20 });
+    expect(publishRasterFrameOf({ ext: 'dxf', publishRaster: FAILED })).toBeNull();
+    expect(publishRasterFrameOf({ ext: 'png', publishRaster: READY })).toBeNull();
   });
 
   it('needs (ADR-922 §3.6): έκβαση ΠΑΛΙΟΤΕΡΗΣ μεθόδου ξαναζητιέται — έτοιμη ή αποτυχημένη', () => {
-    expect(needsDxfPublishRaster({ ext: 'dxf', publishRaster: LEGACY_READY })).toBe(true);
-    expect(needsDxfPublishRaster({ ext: 'dxf', publishRaster: LEGACY_FAILED })).toBe(true);
+    expect(needsPublishRaster({ ext: 'dxf', publishRaster: LEGACY_READY })).toBe(true);
+    expect(needsPublishRaster({ ext: 'dxf', publishRaster: LEGACY_FAILED })).toBe(true);
   });
 
   it('progress (ADR-922 §3.6): παλιά αποτυχία = «ετοιμάζεται» · παλιά έτοιμη μένει δημοσιεύσιμη', () => {
-    expect(dxfPublishRasterProgressOf({ ext: 'dxf', publishRaster: LEGACY_FAILED })).toBe('preparing');
-    expect(dxfPublishRasterProgressOf({ ext: 'dxf', publishRaster: LEGACY_READY })).toBeNull();
+    expect(publishRasterProgressOf({ ext: 'dxf', publishRaster: LEGACY_FAILED })).toEqual(PREPARING);
+    expect(publishRasterProgressOf({ ext: 'dxf', publishRaster: LEGACY_READY })).toBeNull();
   });
 
   it('excluded: μόνο από έτοιμη έκβαση, 0 όταν απουσιάζει', () => {
-    expect(dxfPublishRasterExcludedOf({ ext: 'dxf', publishRaster: { ...READY, excludedOutliers: 13 } })).toBe(13);
-    expect(dxfPublishRasterExcludedOf({ ext: 'dxf', publishRaster: READY })).toBe(0);
-    expect(dxfPublishRasterExcludedOf({ ext: 'dxf', publishRaster: FAILED })).toBe(0);
-    expect(dxfPublishRasterExcludedOf({ ext: 'png' })).toBe(0);
+    expect(publishRasterExcludedOf({ ext: 'dxf', publishRaster: { ...READY, excludedOutliers: 13 } })).toBe(13);
+    expect(publishRasterExcludedOf({ ext: 'dxf', publishRaster: READY })).toBe(0);
+    expect(publishRasterExcludedOf({ ext: 'dxf', publishRaster: FAILED })).toBe(0);
+    expect(publishRasterExcludedOf({ ext: 'png' })).toBe(0);
   });
 
   it('progress: preparing · failed · null (έτοιμο ή μη-DXF)', () => {
-    expect(dxfPublishRasterProgressOf({ ext: 'dxf' })).toBe('preparing');
-    expect(dxfPublishRasterProgressOf({ ext: 'dxf', publishRaster: FAILED })).toBe('failed');
-    expect(dxfPublishRasterProgressOf({ ext: 'dxf', publishRaster: READY })).toBeNull();
-    expect(dxfPublishRasterProgressOf({ ext: 'jpg' })).toBeNull();
+    expect(publishRasterProgressOf({ ext: 'dxf' })).toEqual(PREPARING);
+    expect(publishRasterProgressOf({ ext: 'dxf', publishRaster: FAILED })).toEqual({ state: 'failed', failure: 'empty-drawing' });
+    expect(publishRasterProgressOf({ ext: 'dxf', publishRaster: READY })).toBeNull();
+    expect(publishRasterProgressOf({ ext: 'jpg' })).toBeNull();
+  });
+});
+
+describe('ADR-922 §3.13 — ο κλάδος PDF', () => {
+  const PDF = PATH.replace(/\.dxf$/, '.pdf');
+  const PDF_READY: PublishRaster = {
+    status: 'ready', width: 2120, height: 3000, renderedAt: AT, method: PUBLISH_RASTER_METHOD.pdf, sourcePages: 4, contentHash: 'e'.repeat(64),
+    sourceFrame: { space: 'pdf-page', minX: 0.1, minY: 0.1, maxX: 0.9, maxY: 0.9 },
+  };
+
+  it('διαδρομή `….pdf.publish.png` και ταυτότητα με ΔΙΚΟ ΤΗΣ πρόθεμα — ποτέ σύγκρουση με DXF ίδιου ονόματος', () => {
+    expect(publishRasterPathOf({ ext: 'pdf', storagePath: PDF, publishRaster: PDF_READY })).toBe(`${PDF}.publish.png`);
+    expect(publishRasterRevisionOf({ ext: 'pdf', storagePath: PDF, publishRaster: PDF_READY }))
+      .toBe(`pdf-publish-raster:sha256:${'e'.repeat(64)}`);
+  });
+
+  it('ταυτότητα — το πρόθεμα DXF μένει `dxf-publish-raster:` (κανένα ξαναψήσιμο υπαρχόντων ραφιών)', () => {
+    expect(publishRasterRevisionOf({ ext: 'dxf', storagePath: PATH, publishRaster: { ...READY, contentHash: 'f' } }))
+      .toBe('dxf-publish-raster:sha256:f');
+  });
+
+  it('ανά είδος — η μέθοδος του PDF κρίνει μόνο PDF (DXF της τρέχουσας μεθόδου DXF ΔΕΝ ξαναζητείται)', () => {
+    expect(needsPublishRaster({ ext: 'pdf' })).toBe(true);
+    expect(needsPublishRaster({ ext: 'pdf', publishRaster: PDF_READY })).toBe(false);
+    expect(needsPublishRaster({ ext: 'dxf', publishRaster: READY })).toBe(false);
+  });
+
+  it('πλήθος σελίδων — λέγεται μόνο για έτοιμη εικόνα· `1` για DXF, μη έτοιμο ή εκτός καταλόγου', () => {
+    expect(publishRasterSourcePagesOf({ ext: 'pdf', storagePath: PDF, publishRaster: PDF_READY })).toBe(4);
+    expect(publishRasterSourcePagesOf({ ext: 'pdf', storagePath: PDF })).toBe(1);
+    expect(publishRasterSourcePagesOf({ ext: 'dxf', storagePath: PATH, publishRaster: READY })).toBe(1);
+    expect(publishRasterSourcePagesOf({ ext: 'png', publishRaster: PDF_READY })).toBe(1);
+  });
+
+  it('`protected` — η αιτία ταξιδεύει ως έχει στην οθόνη', () => {
+    const protectedPdf: PublishRaster = { status: 'failed', failure: 'protected', failedAt: AT, method: PUBLISH_RASTER_METHOD.pdf };
+    expect(publishRasterProgressOf({ ext: 'pdf', publishRaster: protectedPdf })).toEqual({ state: 'failed', failure: 'protected' });
   });
 });

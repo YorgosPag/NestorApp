@@ -84,12 +84,28 @@ export interface SvgRenderOptions {
   paddingRatio?: number;
 }
 
+/**
+ * The world rectangle (drawing units, **y up**) that the WHOLE canvas shows — padding included (ADR-897 §3.7).
+ *
+ * It is the inverse of the one `tx`/`ty` this serializer paints with, so a normalised canvas point `(u, v)` (v down)
+ * maps to world `(minX + u·(maxX − minX), maxY − v·(maxY − minY))`. Consumers that pin facts to the picture (capture
+ * spots) store this frame, and re-project when a later render frames the drawing differently.
+ */
+export interface SvgWorldFrame {
+  readonly minX: number;
+  readonly minY: number;
+  readonly maxX: number;
+  readonly maxY: number;
+}
+
 export interface SvgRenderResult {
   svg: string;
   width: number;
   height: number;
   skippedEntities: number;
   renderedEntities: number;
+  /** `null` when nothing was framed (empty scene / degenerate bounds). */
+  worldFrame: SvgWorldFrame | null;
 }
 
 const DEFAULTS: Required<SvgRenderOptions> = {
@@ -304,7 +320,21 @@ export function serializeDxfSceneToSvg(
     `</svg>`,
   ].join('');
 
-  return { svg, width: opts.width, height: opts.height, skippedEntities: skipped, renderedEntities: rendered };
+  const worldFrame = canvasWorldFrame(bounds, scale, offsetX, offsetY, opts);
+  return { svg, width: opts.width, height: opts.height, skippedEntities: skipped, renderedEntities: rendered, worldFrame };
+}
+
+/** The inverse of `tx`/`ty` over the whole canvas — the ONE place that answers «what part of the drawing is this picture?». */
+function canvasWorldFrame(
+  bounds: DxfSceneBoundsLike,
+  scale: number,
+  offsetX: number,
+  offsetY: number,
+  opts: Required<SvgRenderOptions>,
+): SvgWorldFrame {
+  const minX = bounds.min.x - offsetX / scale;
+  const maxY = bounds.max.y + offsetY / scale;
+  return { minX, minY: maxY - opts.height / scale, maxX: minX + opts.width / scale, maxY };
 }
 
 function emptySvg(opts: Required<SvgRenderOptions>): SvgRenderResult {
@@ -314,5 +344,5 @@ function emptySvg(opts: Required<SvgRenderOptions>): SvgRenderResult {
     `<rect width="100%" height="100%" fill="${opts.background}"/>`,
     `</svg>`,
   ].join('');
-  return { svg, width: opts.width, height: opts.height, skippedEntities: 0, renderedEntities: 0 };
+  return { svg, width: opts.width, height: opts.height, skippedEntities: 0, renderedEntities: 0, worldFrame: null };
 }
