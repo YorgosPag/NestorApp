@@ -44,6 +44,7 @@ import { FloorplanProvider } from '@/contexts/FloorplanContext';
 import { SharedPropertiesProvider } from '@/contexts/SharedPropertiesProvider';
 import { WebSocketProvider } from '@/contexts/WebSocketContext';
 import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
+import { WorkspaceIdentityProvider } from '@/contexts/WorkspaceIdentityContext';
 import { useLayoutClasses } from '@/hooks/useLayoutClasses';
 import { NotificationProvider } from '@/providers/NotificationProvider';
 import { PhotoPreviewProvider } from '@/providers/PhotoPreviewProvider';
@@ -131,6 +132,8 @@ export default function AppGroupLayout({ children }: Readonly<{ children: React.
   return (
     <TooltipProvider delayDuration={300}>
       <WorkspaceProvider>
+        {/* ADR-951 §4.8 — ποια επαφή είναι ο χώρος + το λογότυπο που δείχνει (lazy). */}
+        <WorkspaceIdentityProvider>
         <FloorplanProvider>
           <NotificationProvider>
             <CacheProvider>
@@ -158,6 +161,7 @@ export default function AppGroupLayout({ children }: Readonly<{ children: React.
             </CacheProvider>
           </NotificationProvider>
         </FloorplanProvider>
+        </WorkspaceIdentityProvider>
       </WorkspaceProvider>
     </TooltipProvider>
   );

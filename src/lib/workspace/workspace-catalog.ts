@@ -74,9 +74,10 @@ export function buildPersonalWorkspace(uid: string): Workspace {
  * `ensureCompanyDocument(companyId, { name: displayName, contactId: companyId })` —
  * δηλαδή η αυθεντία είναι το πεδίο **`name`**. Μετρημένο 2026-09-12, το ίδιο ερώτημα
  * απαντιόταν σε **τρία** σημεία: εδώ, στο `bootstrap-queries.ts:177` *(και τα δύο `name`,
- * σύμφωνα)* — και στο πελατικό `useCompanyDisplayName`, που το απαντά από **άλλη
+ * σύμφωνα)* — και στο πελατικό `useCompanyDisplayName`, που το απαντούσε από **άλλη
  * συλλογή** (`contacts`, μέσω `getCompanyById`) με **άλλα πεδία**
- * (`companyName || tradeName`).
+ * (`companyName || tradeName`). ✅ **Διαγράφηκαν 2026-11-29 (ADR-951 §4.8)**: ο πελάτης παίρνει
+ * πλέον το όνομα από τον κατάλογο χώρων (`useWorkspaceDisplayName` → `buildOrgWorkspaces`).
  *
  * ⚠️ Η **Φ5** (email πρόσκλησης) και το **preview** της πρόσκλησης χρειάζονται το ίδιο
  * όνομα. Χωρίς εξαγωγή θα γινόταν **τέταρτη** απάντηση — και το ADR-853 §7 απαιτεί ρητά
@@ -86,7 +87,7 @@ export function buildPersonalWorkspace(uid: string): Workspace {
  * ⚠️ **Κενό σημαίνει «λείπει το όνομα», ΠΟΤΕ «λείπει ο χώρος»** — δες το
  * {@link buildOrgWorkspaces}: η συμμετοχή υπάρχει, άρα ο χώρος υπάρχει.
  *
- * ⛔ **ΜΗΝ επιστρέψεις το `companyId` ως fallback** *(όπως κάνει ο πελατικός hook)*: το
+ * ⛔ **ΜΗΝ επιστρέψεις το `companyId` ως fallback** *(όπως έκανε ο παλιός πελατικός hook)*: το
  *    `comp_a1b2c3` δεν είναι όνομα γραφείου, και σε **οθόνη αποδοχής πρόσκλησης** θα
  *    ζητούσε από άνθρωπο να μπει σε οργανισμό που δεν ξέρει να ονομάσει. Η επιλογή τι
  *    δείχνει όταν το όνομα λείπει είναι **της οθόνης** (locale, N.11), όχι του διακομιστή.

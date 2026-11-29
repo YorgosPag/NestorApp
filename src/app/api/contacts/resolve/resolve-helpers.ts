@@ -22,6 +22,8 @@ import { getErrorMessage } from '@/lib/error-utils';
 import { isAbsentText } from '@/lib/ai-structured-output';
 import type { AuditPerformer } from '@/lib/audit/audit-performer';
 import { performerStamp, resolvePerformer, type ResolvedPerformer } from '@/server/lib/performer-stamp';
+import { isWorkspaceSelfContact } from '@/lib/company/self-contact-ref';
+import { readWorkspaceIdentity } from '@/server/company/workspace-identity-read.server';
 
 const logger = createModuleLogger('ContactResolveRoute');
 
@@ -183,6 +185,11 @@ export async function storeContactEmail(
 
 // ── Logo storage ─────────────────────────────────────────────────────────────
 
+/**
+ * ⛔ **Ποτέ στην επαφή του χώρου** (ADR-951 §4.8): εκείνη ΔΕΙΧΝΕΙ το λογότυπο του χώρου και το δικό της `logoURL` είναι
+ * κρυφό ιστορικό που ξαναφαίνεται στην αποσύνδεση — ένα λογότυπο από email/AI δεν το γράφει σιωπηλά. Το λογότυπο του
+ * χώρου αλλάζει μόνο από τον ΕΝΑ γραφέα του (Ρυθμίσεις).
+ */
 export async function setContactLogoIfEmpty(
   contactId: string,
   companyId: string,
@@ -192,6 +199,8 @@ export async function setContactLogoIfEmpty(
   const owned = await openOwnedContact(contactId, companyId);
   if (owned === null) return;
   if (owned.data.logoURL) return;
+  const { selfContact } = await readWorkspaceIdentity(companyId);
+  if (isWorkspaceSelfContact(contactId, selfContact)) return;
   await owned.ref.update({ logoURL: logoUrl, updatedAt: FieldValue.serverTimestamp(), ...performerStamp(performer) });
 }
 

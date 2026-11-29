@@ -1,13 +1,12 @@
 /* eslint-disable design-system/prefer-design-system-imports */
 'use client';
 
-import { useMemo, useState, useEffect } from 'react';
+import { useMemo } from 'react';
 import type { ContactFormData } from '@/types/ContactFormTypes';
 import type { ContactType } from '@/types/contacts';
 import { useAuth } from '@/auth/contexts/AuthContext';
 import { useCompanyId } from '@/hooks/useCompanyId';
-import { useWorkspace } from '@/contexts/WorkspaceContext';
-import { getCompanyById } from '@/services/companies.service';
+import { useWorkspaceDisplayName } from '@/hooks/useWorkspaceDisplayName';
 import { getContactFormConfig, getContactFormSections, getContactFormRenderer } from './utils/ContactFormConfigProvider';
 import { createUnifiedPhotosChangeHandler, buildRendererPropsForContactType, type CanonicalUploadContext } from './utils/PhotoUploadConfiguration';
 import { getIndividualSortedSections } from '@/config/individual-config';
@@ -60,29 +59,10 @@ export function UnifiedContactTabbedSection({
   const { t } = useTranslation('contacts');
   const { user } = useAuth();
   const resolvedCompanyId = useCompanyId()?.companyId;
-  // Workspace context used for company name display (ADR-032)
-  useWorkspace();
-
   // ── Company Display Name ─────────────────────────────────────
-  const [companyDisplayName, setCompanyDisplayName] = useState<string | undefined>(undefined);
-
-  useEffect(() => {
-    const fetchCompanyName = async () => {
-      const companyId = resolvedCompanyId;
-      if (!companyId) { setCompanyDisplayName(undefined); return; }
-      try {
-        const company = await getCompanyById(companyId);
-        if (company && company.type === 'company') {
-          setCompanyDisplayName(company.companyName || company.tradeName || companyId);
-        } else {
-          setCompanyDisplayName(companyId);
-        }
-      } catch {
-        setCompanyDisplayName(companyId);
-      }
-    };
-    fetchCompanyName();
-  }, [user?.companyId]);
+  // ADR-951 §4.8 — το όνομα του χώρου από τον κατάλογο χώρων (`companies.name`). Ήταν `getCompanyById` σε **επαφές**
+  // με id χώρου ⇒ `permission-denied` και ωμό `comp_…` στην οθόνη.
+  const companyDisplayName = useWorkspaceDisplayName(resolvedCompanyId);
 
   // ── Configuration ────────────────────────────────────────────
   // Config loaded for side effects (field registration)

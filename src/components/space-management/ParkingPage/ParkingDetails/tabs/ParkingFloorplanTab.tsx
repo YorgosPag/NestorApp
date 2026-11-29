@@ -4,7 +4,7 @@
  * Thin binding over the shared {@link EntityMediaFilesTab} shell (ADR-588).
  * Bidirectional with the expandable inline floorplan in the building's
  * ParkingTabContent (same Firestore path). Company display name is resolved
- * inside the shell via `useCompanyDisplayName`.
+ * inside the shell via `useWorkspaceDisplayName`.
  *
  * @module components/space-management/ParkingPage/ParkingDetails/tabs/ParkingFloorplanTab
  * @see ADR-588 — Space Media Tab Shell

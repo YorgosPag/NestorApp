@@ -698,7 +698,7 @@ describe('Ο — η όψη πριν την απόφαση', () => {
       identityAssurance: 'declared',
     });
     // 🔑 Το όνομα ζητήθηκε από τον **ΕΝΑ** αναγνώστη, με τον χώρο **της πρόσκλησης** —
-    //    ποτέ από τον πελατικό `useCompanyDisplayName`, που ρωτά άλλη συλλογή.
+    //    ποτέ από τον παλιό πελατικό `useCompanyDisplayName` (διαγράφηκε, ADR-951 §4.8), που ρωτούσε άλλη συλλογή.
     expect(readWorkspaceNameMock).toHaveBeenCalledWith(COMPANY);
   });
 

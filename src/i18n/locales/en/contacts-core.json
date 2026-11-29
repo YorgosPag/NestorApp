@@ -43,6 +43,17 @@
       "openPhoto": "View photo: {name}",
       "openLogo": "View logo: {name}"
     },
+    "workspaceSelf": {
+      "badge": "Your workspace",
+      "badgeHint": "This contact is your workspace itself and shows the workspace logo.",
+      "markAsWorkspace": "This contact is my workspace",
+      "linking": "Linking…",
+      "useAsWorkspaceLogo": "Use the contact image as the workspace logo",
+      "applyingLogo": "Setting logo…",
+      "saveFailed": "The change was not saved. Please try again.",
+      "logoManagedInSettings": "This contact's logo is your workspace logo and is changed in the company Settings.",
+      "openSettings": "Company settings"
+    },
     "professionalLink": {
       "region": "Professional account",
       "linked": "Linked account",

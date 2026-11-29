@@ -262,6 +262,40 @@ describe('Ε — «η εικόνα της επαφής γίνεται λογότ
     expect(normalize).not.toHaveBeenCalled();
     expect(brandLogoField()).toEqual(OLD_LOGO);
   });
+
+  describe('Ε9-Ε11 — ήδη συνδεδεμένη επαφή: η επιλογή εικόνας ΙΣΧΥΕΙ, ο δεσμός μένει (ADR-951 §4.8)', () => {
+    const LINK = { contactId: 'cont_a', linkedAt: '2026-11-01T00:00:00.000Z', linkedBy: 'u_first' };
+
+    beforeEach(() => {
+      fake.seed(COLLECTIONS.COMPANIES, COMPANY, { name: 'A', selfContact: LINK });
+    });
+
+    it('Ε9 χώρος χωρίς λογότυπο + «χρήση της εικόνας» ⇒ νέο λογότυπο, ο δεσμός ΑΝΕΠΑΦΟΣ, μία γραμμή Ιστορικού (λογότυπο)', async () => {
+      normalizesTo(shaOf('b'));
+      const outcome = await linkSelfContact(COMPANY, 'cont_a', 'use-contact-image', ADMIN);
+      expect(outcome).toEqual({ kind: 'linked', selfContact: LINK });
+      expect(brandLogoField()).toMatchObject({ fileId: 'file_1', sha256: shaOf('b') });
+      expect(selfContactField()).toEqual(LINK);
+      expect(auditedFields()).toEqual([expect.objectContaining({ field: 'brandLogo', oldValue: null, newValue: 'file_1' })]);
+    });
+
+    it('Ε10 ίδια bytes με το τρέχον ⇒ καμία εγγραφή (ιδεμποτία)', async () => {
+      fake.seed(COLLECTIONS.COMPANIES, COMPANY, { name: 'A', selfContact: LINK, brandLogo: OLD_LOGO });
+      normalizesTo(OLD_LOGO.sha256);
+      const writesBefore = fake.writes;
+      const outcome = await linkSelfContact(COMPANY, 'cont_a', 'use-contact-image', ADMIN);
+      expect(outcome).toEqual({ kind: 'linked', selfContact: LINK });
+      expect(fake.writes).toBe(writesBefore);
+      expect(recordChange).not.toHaveBeenCalled();
+    });
+
+    it('Ε11 «μένει το τρέχον» στην ήδη συνδεδεμένη ⇒ καμία εγγραφή, ούτε ανάγνωση εικόνας', async () => {
+      const writesBefore = fake.writes;
+      await linkSelfContact(COMPANY, 'cont_a', 'keep-workspace-logo', ADMIN);
+      expect(fake.writes).toBe(writesBefore);
+      expect(readImageBytes).not.toHaveBeenCalled();
+    });
+  });
 });
 
 describe('Δ — δημιουργία επαφής από τα στοιχεία του χώρου', () => {

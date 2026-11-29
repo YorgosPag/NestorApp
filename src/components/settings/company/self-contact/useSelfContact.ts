@@ -14,6 +14,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 import { API_ROUTES } from '@/config/domain-constants';
 import { isContactType } from '@/constants/contact-types';
+import { useWorkspaceIdentityRefresh } from '@/contexts/WorkspaceIdentityContext';
 import { apiClient } from '@/lib/api/enterprise-api-client';
 import { ApiClientError } from '@/lib/api/api-client-types';
 import type {
@@ -63,6 +64,8 @@ function problemOf(error: unknown): SelfContactProblem {
 
 export function useSelfContact(onBrandLogoChanged: () => void) {
   const [state, setState] = useState<SelfContactState>(INITIAL);
+  // ADR-951 §4.8 — ποια επαφή είναι ο χώρος αλλάζει εδώ: οι οθόνες επαφών το ξαναδιαβάζουν.
+  const refreshIdentity = useWorkspaceIdentityRefresh();
 
   useEffect(() => {
     let alive = true;
@@ -79,12 +82,13 @@ export function useSelfContact(onBrandLogoChanged: () => void) {
     try {
       const view = await send();
       setState((s) => ({ ...s, pending: null, view }));
+      refreshIdentity();
       return true;
     } catch (error) {
       setState((s) => ({ ...s, pending: null, problem: problemOf(error) }));
       return false;
     }
-  }, [state.pending]);
+  }, [state.pending, refreshIdentity]);
 
   const link = useCallback(async (contactId: string, logoChoice: SelfContactLogoChoice) => {
     const done = await run('link', () =>

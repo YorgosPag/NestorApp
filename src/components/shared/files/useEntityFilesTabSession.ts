@@ -7,7 +7,8 @@
  * δηλαδή γρήγορη εναλλαγή οντότητας μπορούσε να γράψει το όνομα της **προηγούμενης**.
  * Το CHECK 3.28 μέτρησε 27 δίδυμα όταν τα αρχεία στάλθηκαν μαζί (ADR-866 Φ0 βήμα 2β).
  *
- * Το όνομα λύνεται από το ΕΝΑ hook `useCompanyDisplayName` (με φρουρό ακύρωσης).
+ * Το όνομα λύνεται από το ΕΝΑ hook `useWorkspaceDisplayName` — τον κατάλογο χώρων του χρήστη (`companies.name`),
+ * χωρίς δικό του αίτημα (ADR-951 §4.8).
  *
  * @module components/shared/files/useEntityFilesTabSession
  * @see ADR-031 — Canonical File Storage System
@@ -17,7 +18,7 @@
 
 import { useAuth } from '@/auth/contexts/AuthContext';
 import { useCompanyId } from '@/hooks/useCompanyId';
-import { useCompanyDisplayName } from '@/hooks/useCompanyDisplayName';
+import { useWorkspaceDisplayName } from '@/hooks/useWorkspaceDisplayName';
 
 export interface EntityFilesTabSessionOptions {
   /**
@@ -42,7 +43,7 @@ export function useEntityFilesTabSession(
   const { user } = useAuth();
   const sessionCompanyId = useCompanyId()?.companyId;
   const companyId = 'companyId' in options ? options.companyId : sessionCompanyId;
-  const companyName = useCompanyDisplayName(options.withCompanyName ? companyId : undefined);
+  const companyName = useWorkspaceDisplayName(options.withCompanyName ? companyId : undefined);
 
   return { companyId, currentUserId: user?.uid, companyName };
 }

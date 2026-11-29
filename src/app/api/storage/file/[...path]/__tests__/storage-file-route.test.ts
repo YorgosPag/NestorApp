@@ -17,9 +17,13 @@ jest.mock('@/lib/telemetry', () => ({
   createModuleLogger: () => ({ warn: jest.fn(), info: jest.fn(), error: jest.fn(), debug: jest.fn() }),
 }));
 type TestActor =
-  | { scope: 'organization'; ctx: { uid: string; companyId: string } }
+  | { scope: 'organization'; ctx: { uid: string; companyId: string; globalRole: string } }
   | { scope: 'personal'; ctx: { uid: string } };
-const MEMBER: TestActor = { scope: 'organization', ctx: { uid: 'u1', companyId: 'c1' } };
+const MEMBER: TestActor = { scope: 'organization', ctx: { uid: 'u1', companyId: 'c1', globalRole: 'company_admin' } };
+const membershipMock = jest.fn();
+jest.mock('@/lib/auth/workspace-membership', () => ({
+  decideMembership: (...args: unknown[]) => membershipMock(...args),
+}));
 const CITIZEN: TestActor = { scope: 'personal', ctx: { uid: 'u9' } };
 let mockActor: TestActor = MEMBER;
 jest.mock('@/lib/auth/personal-scope-middleware', () => ({
@@ -49,6 +53,8 @@ function get(segments: string[], query = '', headers: Record<string, string> = {
 beforeEach(() => {
   openMock.mockReset();
   previewMock.mockReset();
+  membershipMock.mockReset();
+  membershipMock.mockResolvedValue({ verdict: 'not-a-member' });
   mockActor = MEMBER;
 });
 
@@ -134,5 +140,44 @@ describe('🔴 Δ5 προσωπικά αρχεία — ο κάτοχος ΚΑΙ 
     expect(response.status).toBe(403);
     expect(openMock).not.toHaveBeenCalled();
     expect(previewMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('🔴 Δ6 εταιρεία της ΔΙΑΔΡΟΜΗΣ ≠ χώρος του token — ρωτά τον ΕΝΑ κριτή μέλους (ADR-951 §4.8)', () => {
+  const FOREIGN = ['companies', 'c2', 'files', 'logo.png'];
+
+  it.each(['member', 'platform-bypass'])('ετυμηγορία %s ⇒ 200, ο κριτής ρωτήθηκε για την εταιρεία της διαδρομής', async (verdict) => {
+    membershipMock.mockResolvedValue({ verdict });
+    foundOriginal();
+    expect((await get(FOREIGN)).status).toBe(200);
+    expect(membershipMock).toHaveBeenCalledWith({
+      uid: 'u1', claimCompanyId: 'c1', globalRole: 'company_admin', requested: { kind: 'org', companyId: 'c2' },
+    });
+  });
+
+  it.each(['not-a-member', 'suspended'])('ετυμηγορία %s ⇒ 403 ΠΡΙΝ αγγιχτεί cache ή κάδος', async (verdict) => {
+    membershipMock.mockResolvedValue({ verdict });
+    expect((await get(FOREIGN, '?w=640')).status).toBe(403);
+    expect(openMock).not.toHaveBeenCalled();
+    expect(previewMock).not.toHaveBeenCalled();
+  });
+
+  it('ετυμηγορία unknown ⇒ 503, ΟΧΙ 403 — «δεν μπόρεσα να ρωτήσω» δεν είναι «όχι»', async () => {
+    membershipMock.mockResolvedValue({ verdict: 'unknown' });
+    const response = await get(FOREIGN);
+    expect(response.status).toBe(503);
+    expect(openMock).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, TestActor, string[]]>([
+    ['δικός του χώρος', MEMBER, OWN],
+    ['ξένος uid', MEMBER, ['people', 'u2', 'entities', 'pdos_1', 'a.pdf']],
+    ['ρίζα server-only', MEMBER, ['mandate-evidence', 'c2', 'e.pdf']],
+    ['πολίτης σε εταιρική ρίζα', CITIZEN, FOREIGN],
+  ])('%s ⇒ ο κριτής μέλους ΔΕΝ ρωτιέται', async (_label, actor, segments) => {
+    mockActor = actor;
+    foundOriginal();
+    await get(segments);
+    expect(membershipMock).not.toHaveBeenCalled();
   });
 });

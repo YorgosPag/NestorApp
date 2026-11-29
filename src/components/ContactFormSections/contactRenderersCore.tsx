@@ -5,7 +5,7 @@ import type { ContactFormData } from '@/types/ContactFormTypes';
 import type { ContactType } from '@/types/contacts';
 import type { PhotoSlot } from '@/components/ui/MultiplePhotosUpload';
 import type { FileUploadResult } from '@/hooks/useEnterpriseFileUpload';
-import { UnifiedPhotoManager } from '@/components/ui/UnifiedPhotoManager';
+import { ContactCompanyPhotos } from '@/components/contacts/details/workspace-self/ContactCompanyPhotos';
 import { ContactRelationshipManager } from '@/components/contacts/relationships/ContactRelationshipManager';
 import { RelationshipsSummary } from '@/components/contacts/relationships/RelationshipsSummary';
 import { RelationshipProvider } from '@/components/contacts/relationships/context/RelationshipProvider';
@@ -319,9 +319,9 @@ export function buildCompanyRenderers(ctx: RendererContext): Record<string, Rend
   const { formData, setFormData, disabled } = ctx;
 
   return {
+    // ADR-951 §4.8 — η επαφή του χώρου δείχνει εδώ το λογότυπο του χώρου αντί για ανέβασμα (δεύτερο `logoURL`).
     companyPhotos: () => (
-      <UnifiedPhotoManager
-        contactType="company"
+      <ContactCompanyPhotos
         formData={formData}
         handlers={{ handleLogoChange: ctx.handleLogoChange, handleFileChange: ctx.handleFileChange, handleUploadedLogoURL: ctx.handleUploadedLogoURL, handleUploadedPhotoURL: ctx.handleUploadedPhotoURL }}
         uploadHandlers={getPhotoUploadHandlers(formData, ctx.canonicalUploadContext)}

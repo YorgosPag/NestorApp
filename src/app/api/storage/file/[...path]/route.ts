@@ -23,7 +23,9 @@ import 'server-only';
 import type { Bucket } from '@google-cloud/storage';
 import { NextRequest, NextResponse } from 'next/server';
 import { actorWorkspace, withPersonalOrOrgAuth, type ApiActor } from '@/lib/auth/personal-scope-middleware';
-import { isOwnStorageCustody, judgeStorageCustody } from '@/lib/storage/storage-path-custody';
+import { isOwnStorageCustody, judgeStorageCustody, storagePathCustody } from '@/lib/storage/storage-path-custody';
+import { decideMembership } from '@/lib/auth/workspace-membership';
+import { isAllowed, orgWorkspace } from '@/types/workspace-membership';
 import { withStandardRateLimit } from '@/lib/middleware/with-rate-limit';
 import { openStorageObject } from '@/lib/storage/storage-object-stream';
 import {
@@ -90,6 +92,46 @@ async function servePreview(request: NextRequest, storagePath: string, bucket: B
   return NextResponse.json({ error: outcome.kind }, { status, headers: status === 503 ? { 'Retry-After': '1' } : undefined });
 }
 
+/** Η απάντηση στο «δικαιούται τα bytes αυτής της διαδρομής;». `unavailable` ⇒ δεν μπορέσαμε να ρωτήσουμε (ποτέ «όχι»). */
+type PathAccess = 'allowed' | 'forbidden' | 'unavailable';
+
+/**
+ * **Ο κάτοχος ΠΡΩΤΑ, μετά η ιδιότητα μέλους της εταιρείας ΤΗΣ ΔΙΑΔΡΟΜΗΣ** (ADR-951 §4.8).
+ *
+ * 🔴 Γιατί: ένα `<img>` **δεν στέλνει** δήλωση χώρου ⇒ ο χώρος του αιτήματος είναι ο χώρος του token ⇒ κάθε εικόνα
+ *    του χώρου όπου **βρίσκεσαι** (π.χ. `/o/<άλλος>/…`) έβγαινε `foreign-company` ⇒ 403. Η διαδρομή ονομάζει ήδη τον
+ *    μισθωτή (ο ΕΝΑΣ κριτής διαδρομής, `storagePathCustody`)· ρωτάμε τον ΕΝΑ κριτή μέλους (`decideMembership`) γι' αυτόν.
+ *    ⛔ Κανένας δεύτερος κριτής: η ετυμηγορία είναι αυτούσια του `decideMembership` (`isAllowed`).
+ *
+ * ⚠️ `claimCompanyId = ctx.companyId`: χωρίς δήλωση είναι ο χώρος του token· με δήλωση είναι χώρος **ήδη κριμένος**
+ *    για αυτό το αίτημα. Σε `foreign-company` η εταιρεία της διαδρομής **διαφέρει** από αυτόν, άρα το βήμα «home» του
+ *    κριτή δεν πυροδοτεί ποτέ εδώ — η απόφαση πέφτει πάντα σε bypass ρόλου ή ανάγνωση μέλους.
+ * ⚠️ Ο πολίτης χωρίς οργανισμό μένει στο 403 σε εταιρική ρίζα (δεν έχει χώρο token για τον κριτή).
+ */
+async function decidePathAccess(storagePath: string, actor: ApiActor): Promise<PathAccess> {
+  const verdict = judgeStorageCustody(storagePath, { uid: actor.ctx.uid, companyId: actorWorkspace(actor) });
+  if (isOwnStorageCustody(verdict)) return 'allowed';
+
+  const custody = storagePathCustody(storagePath);
+  if (verdict !== 'foreign-company' || custody.kind !== 'company' || actor.scope !== 'organization') {
+    logger.warn('Storage proxy refused: caller does not own the path', { verdict, uid: actor.ctx.uid });
+    return 'forbidden';
+  }
+
+  const decision = await decideMembership({
+    uid: actor.ctx.uid,
+    claimCompanyId: actor.ctx.companyId,
+    globalRole: actor.ctx.globalRole,
+    requested: orgWorkspace(custody.companyId),
+  });
+  if (isAllowed(decision.verdict)) return 'allowed';
+
+  logger.warn('Storage proxy refused: not a member of the path company', {
+    uid: actor.ctx.uid, pathCompanyId: custody.companyId, membership: decision.verdict,
+  });
+  return decision.verdict === 'unknown' ? 'unavailable' : 'forbidden';
+}
+
 /** **Το πρωτότυπο**, ως ροή — ο αρχικός κλάδος του proxy, αμετάβλητος. */
 async function streamOriginal(storagePath: string, bucket: Bucket): Promise<NextResponse> {
   const opened = await openStorageObject(storagePath, null, { bucket });
@@ -117,10 +159,12 @@ async function handleGet(
 
   const handler = withPersonalOrOrgAuth(
     async (_req: NextRequest, actor: ApiActor): Promise<NextResponse> => {
-      // 🔒 Ο κάτοχος ΠΡΩΤΑ — πριν από θέση, πλάτος ή οποιαδήποτε cache (ADR-899 §3.5), από τον ΕΝΑ κριτή διαδρομής.
-      const verdict = judgeStorageCustody(storagePath, { uid: actor.ctx.uid, companyId: actorWorkspace(actor) });
-      if (!isOwnStorageCustody(verdict)) {
-        logger.warn('Storage proxy refused: caller does not own the path', { verdict, uid: actor.ctx.uid });
+      // 🔒 Ο κάτοχος ΠΡΩΤΑ — πριν από θέση, πλάτος ή οποιαδήποτε cache (ADR-899 §3.5): κριτής διαδρομής + κριτής μέλους.
+      const access = await decidePathAccess(storagePath, actor);
+      if (access === 'unavailable') {
+        return NextResponse.json({ error: 'Unavailable' }, { status: 503, headers: { 'Retry-After': '1' } });
+      }
+      if (access === 'forbidden') {
         return NextResponse.json({ error: 'Forbidden' }, { status: 403 });
       }
 

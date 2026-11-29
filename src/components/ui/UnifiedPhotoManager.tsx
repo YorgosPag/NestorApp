@@ -69,6 +69,11 @@ interface UnifiedPhotoManagerProps {
   disabled?: boolean;
   /** Custom CSS classes */
   className?: string;
+  /**
+   * Company: περιεχόμενο **στη θέση** του ανεβάσματος λογοτύπου. Η επαφή του χώρου δείχνει το λογότυπο του χώρου και
+   * δεν ανεβάζει δεύτερο `logoURL` (ADR-951 §4.8) — το κουτί δεν ξέρει γιατί, απλώς δείχνει ό,τι του δόθηκε.
+   */
+  logoSlot?: React.ReactNode;
 }
 
 // ============================================================================
@@ -168,13 +173,15 @@ function CompanyPhotoManager({
   handlers,
   uploadHandlers,
   disabled,
-  iconSizes
+  iconSizes,
+  logoSlot,
 }: {
   formData: ContactFormData;
   handlers: UnifiedPhotoManagerProps['handlers'];
   uploadHandlers: UnifiedPhotoManagerProps['uploadHandlers'];
   disabled?: boolean;
   iconSizes: ReturnType<typeof useIconSizes>;
+  logoSlot?: React.ReactNode;
 }) {
   const { t } = useTranslation(COMMON_NAMESPACES);
   const handleLogoChange = handlers.handleLogoChange ?? (() => {});
@@ -211,6 +218,7 @@ function CompanyPhotoManager({
             </CardTitle>
           </CardHeader>
           <CardContent>
+            {logoSlot ?? (
             <EnterprisePhotoUpload
               purpose="logo"
               maxSize={FILE_TYPE_CONFIG.image.maxSize}
@@ -232,6 +240,7 @@ function CompanyPhotoManager({
               createdBy={canonicalCreatedBy}
               contactName={undefined} /* SSoT: resolved by usePhotoUploadLogic via resolveContactName() */
             />
+            )}
           </CardContent>
         </Card>
 
@@ -387,7 +396,8 @@ export function UnifiedPhotoManager({
   handlers,
   uploadHandlers,
   disabled = false,
-  className
+  className,
+  logoSlot,
 }: UnifiedPhotoManagerProps) {
   // 🎯 ΚΕΝΤΡΙΚΟΠΟΙΗΜΕΝΑ ICON SIZES - ΣΩΣΤΗ ΧΡΗΣΗ
   const iconSizes = useIconSizes();
@@ -414,6 +424,7 @@ export function UnifiedPhotoManager({
           uploadHandlers={uploadHandlers}
           disabled={disabled}
           iconSizes={iconSizes}
+          logoSlot={logoSlot}
         />
       )}
 

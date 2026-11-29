@@ -134,41 +134,6 @@ export class CompaniesService {
   }
 
   /**
-   * Βρίσκει εταιρία με βάση το ID.
-   * 🔒 SPEC-259B: Tenant-scoped — companyId filter + Firestore rules (defense-in-depth).
-   */
-  async getCompanyById(targetId: string): Promise<CompanyContact | null> {
-    try {
-      // ADR-356: honor super-admin switcher — read effective tenant, not JWT claim.
-      const ctx = await requireAuthContext();
-      const companyId = resolveEffectiveCompanyId(ctx);
-
-      const constraints = [
-        where('type', '==', 'company'),
-        where('__name__', '==', targetId),
-      ];
-      if (companyId) {
-        constraints.push(where('companyId', '==', companyId));
-      }
-
-      const companiesQuery = query(
-        collection(db, CONTACTS_COLLECTION).withConverter(contactConverter),
-        ...constraints,
-      );
-
-      const snapshot = await getDocs(companiesQuery);
-      const doc = snapshot.docs[0];
-      if (!doc) return null;
-
-      const contact = doc.data();
-      return contact.type === 'company' ? contact : null;
-    } catch (error) {
-      logger.error('getCompanyById failed:', error);
-      return null;
-    }
-  }
-
-  /**
    * Βρίσκει εταιρία με βάση το όνομα.
    * Χρήση: admin routes (seed, populate).
    * @note Απαιτεί composite index: type + companyName
@@ -233,5 +198,4 @@ export const companiesService = new CompaniesService();
 // Helper functions για εύκολη χρήση
 export const getAllActiveCompanies = () => companiesService.getAllActiveCompanies();
 export const getAllCompaniesForSelect = () => companiesService.getAllCompaniesForSelect();
-export const getCompanyById = (companyId: string) => companiesService.getCompanyById(companyId);
 export const getCompanyByName = (companyName: string) => companiesService.getCompanyByName(companyName);

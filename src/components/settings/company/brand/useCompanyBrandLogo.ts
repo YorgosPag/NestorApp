@@ -18,6 +18,7 @@ import { apiClient } from '@/lib/api/enterprise-api-client';
 import { ApiClientError } from '@/lib/api/api-client-types';
 import { BRAND_LOGO_FORM_FIELD, isBrandLogoRefusal, judgeBrandLogoInput, type BrandLogoRefusal } from '@/lib/company/brand-logo-policy';
 import { CONTENT_SIGNATURE_HEAD_BYTES } from '@/lib/files/content-signature';
+import { useWorkspaceIdentityRefresh } from '@/contexts/WorkspaceIdentityContext';
 import type { CompanyBrandLogo, CompanyBrandLogoResponse } from '@/types/company-brand';
 
 export type BrandLogoProblem = { readonly kind: 'refused'; readonly refusal: BrandLogoRefusal } | { readonly kind: 'load-failed' | 'save-failed' };
@@ -53,6 +54,8 @@ function problemOf(error: unknown): BrandLogoProblem {
 export function useCompanyBrandLogo() {
   const [state, setState] = useState<CompanyBrandLogoState>(INITIAL);
   const previewRef = useRef<string | null>(null);
+  // ADR-951 §4.8 — η επαφή του χώρου ΔΕΙΧΝΕΙ αυτό το λογότυπο: κάθε αλλαγή ξαναδιαβάζεται και εκεί.
+  const refreshIdentity = useWorkspaceIdentityRefresh();
 
   const releasePreview = useCallback(() => {
     if (previewRef.current !== null) URL.revokeObjectURL(previewRef.current);
@@ -84,12 +87,13 @@ export function useCompanyBrandLogo() {
     try {
       const data = await apiClient.put<CompanyBrandLogoResponse>(API_ROUTES.COMPANY_BRAND_LOGO, form);
       setState((s) => ({ ...s, pending: null, optimisticPreview: null, brandLogo: data.brandLogo, revision: s.revision + 1 }));
+      refreshIdentity();
     } catch (error) {
       setState((s) => ({ ...s, pending: null, optimisticPreview: null, problem: problemOf(error) }));
     } finally {
       releasePreview();
     }
-  }, [state.pending, releasePreview]);
+  }, [state.pending, releasePreview, refreshIdentity]);
 
   const remove = useCallback(async () => {
     if (state.pending !== null || state.brandLogo === null) return;
@@ -98,15 +102,17 @@ export function useCompanyBrandLogo() {
     try {
       await apiClient.delete<CompanyBrandLogoResponse>(API_ROUTES.COMPANY_BRAND_LOGO);
       setState((s) => ({ ...s, pending: null, revision: s.revision + 1 }));
+      refreshIdentity();
     } catch {
       setState((s) => ({ ...s, pending: null, brandLogo: previous, problem: { kind: 'save-failed' } }));
     }
-  }, [state.pending, state.brandLogo]);
+  }, [state.pending, state.brandLogo, refreshIdentity]);
 
   /** Το τρέχον όπως το είπε ο server από άλλη πράξη (επαναφορά έκδοσης) — καμία ανάγνωση, καμία σύνθεση. */
   const adopt = useCallback((brandLogo: CompanyBrandLogo | null) => {
     setState((s) => ({ ...s, brandLogo, problem: null }));
-  }, []);
+    refreshIdentity();
+  }, [refreshIdentity]);
 
   return { state, upload, remove, adopt };
 }

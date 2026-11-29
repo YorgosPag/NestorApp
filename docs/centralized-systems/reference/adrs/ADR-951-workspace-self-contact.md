@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | 🟡 **Β1 ΟΛΟΚΛΗΡΗ** (2026-11-24) — τύπος · γραφέας · ανάγνωση/πρόταση · API · κάρτα Ρυθμίσεων · tests (62) · πύλη CHECK 3.118. Ζωντανός έλεγχος 2026-11-24 ⇒ **δύο σφάλματα διορθώθηκαν** (§4.1)· **επαληθεύτηκαν ζωντανά στην παραγωγή 2026-11-25** (§4.2). **2026-11-28**: σύγκριση όψης (§4.3) + τέσσερα κενά του `use-contact-image` κλειστά (§4.4) · **ζωντανός έλεγχος 2026-11-28** (§4.5): σύνδεση με «Ναι» ✅, ίδια bytes ⇒ καμία έκδοση· Β4/Β5 ανοιχτά· **§4.6** ταυτότητα bytes έναντι του ιστορικού (ίδια bytes = ίδιο asset) γραμμένη + tests — ζωντανός έλεγχος Β4/Β5 μετά το deploy. **2026-11-29 (§4.7)**: Β4/Β5 ✅ ζωντανά σε χώρο δοκιμής — ίδιο `fileId` και στις δύο πόρτες (ανέβασμα · εικόνα επαφής), κανένα διπλότυπο. Β2/Β3 εκκρεμούν (§6) |
+| **Status** | 🟡 **Β1 ΟΛΟΚΛΗΡΗ** (2026-11-24) — τύπος · γραφέας · ανάγνωση/πρόταση · API · κάρτα Ρυθμίσεων · tests (62) · πύλη CHECK 3.118. Ζωντανός έλεγχος 2026-11-24 ⇒ **δύο σφάλματα διορθώθηκαν** (§4.1)· **επαληθεύτηκαν ζωντανά στην παραγωγή 2026-11-25** (§4.2). **2026-11-28**: σύγκριση όψης (§4.3) + τέσσερα κενά του `use-contact-image` κλειστά (§4.4) · **ζωντανός έλεγχος 2026-11-28** (§4.5): σύνδεση με «Ναι» ✅, ίδια bytes ⇒ καμία έκδοση· Β4/Β5 ανοιχτά· **§4.6** ταυτότητα bytes έναντι του ιστορικού (ίδια bytes = ίδιο asset) γραμμένη + tests — ζωντανός έλεγχος Β4/Β5 μετά το deploy. **2026-11-29 (§4.7)**: Β4/Β5 ✅ ζωντανά σε χώρο δοκιμής — ίδιο `fileId` και στις δύο πόρτες (ανέβασμα · εικόνα επαφής), κανένα διπλότυπο. **2026-11-29 (§4.8)**: **Β2 γραμμένη** — η επαφή του χώρου ΔΕΙΧΝΕΙ το λογότυπο του χώρου (λίστα · κεφαλίδα · modal · φόρμα), το παλιό `logoURL` κρυφό ιστορικό, σήμα «Ο χώρος σας» + ενέργειες· `getCompanyById` αντικαταστάθηκε (αιτία μετρημένη στον emulator). Εκκρεμούν: ζωντανός έλεγχος Β2 · Β2β (βιτρίνα) · Β3 (§6) |
 | **Ημερομηνία** | 2026-11-24 |
 | **Τομείς** | Company (χώρος) · Contacts · Showcase branding · Accounting (εκδότης) |
 | **Σχετικά** | ADR-ACC-018 §17 (λογότυπο χώρου) · ADR-439 (νομική ταυτότητα) · ADR-232 (νομικές οντότητες) · ADR-923 §5.13 (`platformCompanyId`) · ADR-312 (branding βιτρίνας) · ADR-195 (Ιστορικό) · ADR-872 (ιδεμποτία) |
@@ -264,6 +264,112 @@ getCompanyById failed: Missing or insufficient permissions` — το `UnifiedCon
 Σωστό για τη Β1 (η επαφή δείχνει ακόμη το δικό της `logoURL`)· η λύση **δεν** είναι αμφίδρομος συγχρονισμός (§1) αλλά
 η Β2 (§3.4, §6): η επαφή του χώρου **δείχνει** το brandLogo — μία αποθήκη, όπως το `related` του Odoo.
 
+### 4.8 Β2 — η επαφή του χώρου ΔΕΙΧΝΕΙ το λογότυπο του χώρου · αντικατάσταση `getCompanyById` (2026-11-29)
+
+**Απόφαση Giorgio για το παλιό `logoURL` της επαφής** («όπως οι μεγάλοι»): **κρυφό ιστορικό**. Όσο υπάρχει δεσμός, η
+επαφή δείχνει το `brandLogo`· το δικό της `logoURL` μένει ανέγγιχτο και ξαναφαίνεται μετά από «Αποσύνδεση». Δεν
+σβήνεται, δεν συγχρονίζεται. Έρευνα: Odoo — `res.company.logo = Binary(related='partner_id.image_1920',
+readonly=False)` (κλάδος 19.0, ίδιο με το 17.0 του §2): **μία** αποθήκη, άρα ούτε «παλιό» ούτε αποσύνδεση· Salesforce —
+λογότυπο οργανισμού (Company Information) και λογότυπο Account **χωριστά**, χωρίς συγχρονισμό· Google Workspace — ένα
+λογότυπο οργανισμού, χωρίς δημοσιευμένο ιστορικό. Το «κρυφό ιστορικό» κρατά τη μία πηγή του Odoo **και** την
+αναστρεψιμότητα που εκείνο δεν έχει. **Πέρα από τους μεγάλους**: όταν ο χώρος δεν έχει λογότυπο και η επαφή έχει
+εικόνα ⇒ ρητή ενέργεια «Χρήση της εικόνας της επαφής ως λογότυπο του χώρου» (ένα πάτημα, ποτέ αυτόματα, μέσω του ΕΝΑ
+γραφέα).
+
+| Στοιχείο | Αρχείο |
+|---|---|
+| Ταυτότητα χώρου (server) | `src/server/company/workspace-identity-read.server.ts` → `readWorkspaceIdentity`: **μία** ανάγνωση `companies/{id}`, οι υπάρχοντες αναγνώστες `selfContactOf` + `brandLogoOf` |
+| API | `GET /api/companies/identity` (`API_ROUTES.COMPANY_IDENTITY`) — κάθε μέλος· `{ selfContact, brandLogo, canEdit }` (τύπος `WorkspaceIdentityResponse`). Route και όχι ανάγνωση από τον browser: ο κανόνας `companies` κρίνει με το claim `token.companyId`, ο server με τον **ενεργό** χώρο |
+| Ταυτότητα χώρου (browser) | `src/contexts/WorkspaceIdentityContext.tsx` — `WorkspaceIdentityProvider` μέσα στο `WorkspaceProvider` (`app/(app)/layout.tsx`), **lazy** (ένα αίτημα ανά ενεργό χώρο, μόνο όταν το ζητήσει οθόνη)· ταυτότητα άλλου χώρου δεν φτάνει ποτέ στην οθόνη. `useWorkspaceIdentityRefresh()` καλείται μετά από κάθε πράξη λογοτύπου (`useCompanyBrandLogo`: ανέβασμα · αφαίρεση · επαναφορά) και δεσμού (`useSelfContact`) |
+| Ο ΕΝΑΣ resolver | `src/lib/contacts/contact-identity-image.ts`: `resolveContactIdentityImage(contact, workspace?)` · `contactImageSourceUrl(contact, workspace?)` · `isContactWorkspaceSelf` / `isWorkspaceSelfContactId` (πάνω στο `isWorkspaceSelfContact`) · `workspaceBrandLogoUrl` (`fileDisplayUrl`, ίδιο με τις Ρυθμίσεις). Επαφή του χώρου με λογότυπο ⇒ το λογότυπο· χωρίς ⇒ **αρχικά**· κάθε άλλη ⇒ αμετάβλητη |
+| Καταναλωτές | `ContactDetailsHeader` (κεφαλίδα · το modal δείχνει μόνο το λογότυπο του χώρου — το `openContactAvatarModal` δέχεται πλέον το URL του resolver, αλλιώς το δεύτερο switch του θα έδειχνε το κρυφό `logoURL`) · `useContactCardModel` (λίστα/πλέγμα) |
+| Σήμα + ενέργειες | `components/contacts/details/workspace-self/` — `useWorkspaceSelfContactHeader` (σήμα «Ο χώρος σας» στο `titleAdornment` της κεφαλίδας, εξήγηση σε tooltip · «Αυτή η επαφή είναι ο χώρος μου» / «Χρήση της εικόνας…» ως ενέργεια της μπάρας της κεφαλίδας), `useWorkspaceSelfContactActions`. Ορατότητα από το `canEdit` του server. Αρνήσεις με το ΙΔΙΟ `SELF_CONTACT_REFUSAL_KEY` των Ρυθμίσεων, ως `role="alert"` κάτω από την κεφαλίδα μόνο μετά από κλικ |
+| Φόρμα | `ContactCompanyPhotos` (στη θέση του `UnifiedPhotoManager` στο `buildCompanyRenderers`): η επαφή του χώρου δείχνει το λογότυπο στο ίδιο `BrandLogoPaper` + σύνδεσμο στις Ρυθμίσεις — **κανένα** ανέβασμα δεύτερου `logoURL`. Νέα γενική υποδοχή `logoSlot` στο `UnifiedPhotoManager` |
+| Γραφέας | `linkSelfContact` με την **ήδη** συνδεδεμένη επαφή + `use-contact-image` ⇒ μόνο το λογότυπο αλλάζει, στην ίδια συναλλαγή, ο δεσμός **δεν** ξαναγράφεται (πριν: η επιλογή αγνοούνταν σιωπηλά). Ίδια bytes ⇒ καμία εγγραφή. **Κανένα νέο route**: η ενέργεια της σελίδας επαφής είναι το ίδιο `PUT /api/companies/self-contact` |
+| Server | `setContactLogoIfEmpty` (`api/contacts/resolve/resolve-helpers.ts`) **δεν** γράφει στην επαφή του χώρου — το κρυφό ιστορικό δεν γεμίζει σιωπηλά από email/AI |
+| i18n | `contacts-core` → `header.workspaceSelf.*` (el+en) · `src/types/i18n.ts` ξαναπαράχθηκε |
+
+**Γιατί η σελίδα επαφής δεν αντικαθιστά υπάρχον λογότυπο**: η σελίδα επαφής δεν δέχεται αντικατάσταση **υπάρχοντος**
+λογοτύπου — αυτό γίνεται από τις Ρυθμίσεις, με την προεπισκόπηση «τρέχον ↔ της επαφής» (§4.4). Από την επαφή
+προσφέρονται μόνο ενέργειες που **δεν** χάνουν τίποτα ορατό: σύνδεση με «μένει το λογότυπο του χώρου», και
+«χρήση της εικόνας» μόνο όταν ο χώρος **δεν** έχει λογότυπο.
+
+**`getCompanyById` — αιτία ΜΕΤΡΗΜΕΝΗ στον emulator** (αισθητήρας 5 περιπτώσεων, `same_tenant_admin`, σβήστηκε μετά):
+
+| | Ερώτημα | Αποτέλεσμα |
+|---|---|---|
+| A | `type=='company'` + `__name__==<id που λείπει>` + `companyId` (το παραγωγικό) | **DENY** `permission-denied` |
+| B | το ίδιο με id που υπάρχει | ALLOW (1) |
+| C | `type` + `companyId`, χωρίς `__name__` | ALLOW (1) |
+| D | `doc(<λείπει>).get()` | **DENY** `permission-denied` |
+| E | `doc(<υπάρχει>).get()` | ALLOW |
+
+⇒ Με `__name__ ==` οι κανόνες κρίνουν το ερώτημα σαν ανάγνωση **ενός** εγγράφου (A ≡ D): ανύπαρκτο ⇒ `resource == null`
+⇒ ο κανόνας `contacts` read δεν αποδεικνύεται ⇒ άρνηση, όχι κενό αποτέλεσμα. Και η ρίζα: το id χώρου **δεν** είναι id
+επαφής (απομεινάρι «χώρος = επαφή»), άρα ακόμη και χωρίς άρνηση θα έδινε `null` ⇒ ωμό `comp_…`. **Διόρθωση**:
+`useWorkspaceDisplayName(companyId)` (`src/hooks/`) — το όνομα από τον κατάλογο χώρων (`availableWorkspaces`
+← `buildOrgWorkspaces`, `companies.name`, ADR-853). Καλούντες: `UnifiedContactTabbedSection` (φεύγει και το effect με
+τη λάθος εξάρτηση `user?.companyId` και το αγνοημένο `useWorkspace()`) · `useEntityFilesTabSession`. **Διαγράφηκαν**
+`getCompanyById` (μέθοδος + εξαγωγή) και `useCompanyDisplayName`. ⚠️ Το `npm run test:firestore-rules:emulator --
+<αρχείο>` περνά το αρχείο στο `firebase`, όχι στο jest (τρέχει **όλες** τις σουίτες) — η μέτρηση έγινε με ρητή εντολή.
+
+**Γνωστά όρια**: ~~χώρος εκτός του καταλόγου του χρήστη ⇒ όνομα `undefined`~~ — **λύθηκε** στον ζωντανό έλεγχο (§4.8.1 #1).
+Η βιτρίνα **δεν** αλλάζει (⏭️ Β2β, §6).
+
+#### 4.8.1 Ευρήματα του ζωντανού ελέγχου (2026-11-29, localhost, χώρος δοκιμής `comp_74aaf02e…`) και διορθώσεις
+
+✅ `GET /api/companies/identity` 200 με σωστή επαφή + λογότυπο `file_f5cb444f…` · σήμα «Ο χώρος σας» · φόρμα «Λογότυπο &
+Φωτογραφίες» (χαρτί + κείμενο + σύνδεσμος, κανένα ανέβασμα) · κανένα `getCompanyById` / `permission-denied`.
+
+1. **Όνομα χώρου `comp_…` στο δέντρο αρχείων** (super admin: ο χώρος δοκιμής **δεν** είναι στον κατάλογό του, μπαίνει με
+   `platform-bypass`). ⇒ `WorkspaceIdentityResponse` φέρει `companyId` + `displayName` (`companyPublicNameOf`)·
+   `useWorkspaceDisplayName` πέφτει στην ταυτότητα του **ενεργού** χώρου όταν λείπει από τον κατάλογο.
+2. **Ο proxy εικόνων αρνιόταν κάθε εικόνα του χώρου όπου βρίσκεσαι** (ΠΡΟΫΠΑΡΧΟΝ, χαλούσε και τις Ρυθμίσεις). Ένα
+   `<img>` δεν στέλνει `Nestor-Workspace` ⇒ `workspace-undeclared` ⇒ ο χώρος του token ⇒ `foreign-company` ⇒ **403**
+   (server log). ⇒ `api/storage/file/[...path]/route.ts` `decidePathAccess`: ο κάτοχος πρώτα (`judgeStorageCustody`,
+   αμετάβλητο)· **μόνο** σε `foreign-company` ρωτά τον ΕΝΑ κριτή μέλους `decideMembership` για την εταιρεία **της
+   διαδρομής** (`storagePathCustody`) ⇒ `isAllowed` (`home`/`platform-bypass`/`member`) σερβίρει· `not-a-member` /
+   `suspended` ⇒ 403· `unknown` ⇒ **503** («δεν μπόρεσα να ρωτήσω» ≠ «όχι», N.12). **Κανένας δεύτερος κριτής**: ούτε
+   bypass ρόλου στον proxy ούτε δική του λίστα. `claimCompanyId = ctx.companyId`: σε `foreign-company` η εταιρεία της
+   διαδρομής διαφέρει από αυτόν, άρα το βήμα «home» του κριτή δεν πυροδοτεί ποτέ εδώ. Ρίζες `user` / `server-only` /
+   αδήλωτες και ο πολίτης χωρίς οργανισμό: **αμετάβλητα** 403. ⚠️ Δεν είναι νέο **κανάλι** του CHECK 3.58: η διαδρομή
+   ονομάζει τον **κάτοχο του πόρου**, δεν δηλώνει ενεργό χώρο· το αίτημα δεν αλλάζει χώρο, κρίνεται ανά αρχείο.
+3. **Αναλαμπή του κρυφού λογοτύπου** (ΔΙΚΟ ΜΑΣ ελάττωμα): πριν φτάσει η ταυτότητα, η επαφή του χώρου έδειχνε το παλιό
+   `logoURL` («A»). ⇒ `WorkspaceIdentityView = WorkspaceIdentityResponse | 'loading' | null` (`types/company-self-contact`)·
+   ο provider εκθέτει `'loading'` ώσπου να έρθει η **πρώτη** απάντηση του χώρου (μια ανανέωση κρατά την τρέχουσα —
+   καμία αναλαμπή)· βλάβη ⇒ `null` (σημερινή συμπεριφορά). Resolver: `isWorkspaceSelfUndecided` ⇒ επαφή-**εταιρεία**
+   (μόνο εταιρεία δένεται, `self-contact-store`) όσο `'loading'` ⇒ `imageUrl: undefined` (αρχικά). Πρόσωπα/υπηρεσίες
+   αμετάβλητα. `useWorkspaceIdentityView()` για όσους δείχνουν εικόνα (κεφαλίδα · κάρτα)· `useWorkspaceIdentity()` μένει
+   για τους υπόλοιπους (`readyWorkspaceIdentity`).
+4. **Η λωρίδα «Ο χώρος σας» έσπρωχνε τις καρτέλες** όταν έφτανε η ταυτότητα (layout shift). Δεν ξέρουμε από πριν ποια
+   εταιρεία είναι ο χώρος ⇒ μια κρατημένη θέση θα κατέρρεε στις υπόλοιπες. ⇒ Πρακτική Google web.dev (CLS) · Google
+   Contacts («Εγώ» ως chip στο όνομα) · Linear/Gmail: ό,τι φτάνει αργά μπαίνει σε **υπάρχουσα** γραμμή. Σήμα →
+   `titleAdornment`· ενέργεια → μπάρα ενεργειών της κεφαλίδας (όχι σε επεξεργασία)· μήνυμα αποτυχίας μόνο μετά από
+   κλικ. Το `WorkspaceSelfContactStrip` **διαγράφηκε**.
+
+**Tests (εγκεκριμένα, μία εκτέλεση)**: proxy + resolver 2 σουίτες / **45** πράσινα (+Δ6: `member`/`platform-bypass` ⇒ 200
+με ερώτηση για την εταιρεία της διαδρομής · `not-a-member`/`suspended` ⇒ 403 πριν από cache/κάδο · `unknown` ⇒ 503 · ο
+κριτής δεν ρωτιέται για δικό χώρο, ξένο uid, `server-only`, πολίτη· resolver +2 για `'loading'`). Η αλλαγή της κεφαλίδας
+(#4) **δεν** έχει test.
+
+**Ζωντανή επαλήθευση μετά τις διορθώσεις (2026-11-29, localhost, χώρος δοκιμής, super admin)**: #2 ✅ κάθε
+`/api/storage/file/companies/comp_74aaf02e…` → **200** (λίστα · κεφαλίδα · μικρογραφία αρχείου · Ρυθμίσεις: λογότυπο +
+ιστορικό εκδόσεων) · #1 ✅ δέντρο αρχείων (τεχνική προβολή) ρίζα «Δοκιμαστικό Γραφείο Μηχανικού ΠΕΑ», όχι `comp_…` ·
+#3 ✅ σε πλοήγηση προς την επαφή φάνηκαν πρώτα τα αρχικά «ΔΓ», μετά το λογότυπο + σήμα — όχι το κρυφό `logoURL` ·
+#4 ✅ σήμα δίπλα στον τίτλο, οι καρτέλες δεν μετακινούνται · modal ✅ δείχνει το `file_f5cb444f…` · **αποσύνδεση**
+(Ρυθμίσεις, `DELETE` 200) ⇒ η επαφή χωρίς σήμα, κουμπί «Αυτή η επαφή είναι ο χώρος μου» στη μπάρα ⇒ πάτημα ⇒ `PUT` 200
++ ξαναδιάβασμα ταυτότητας ⇒ σήμα πίσω, κουμπί φεύγει. ⚠️ **Όριο της απόδειξης**: στον χώρο δοκιμής το λογότυπο του χώρου
+και το `logoURL` της επαφής είναι **ίδια εικόνα** (§4.7, `use-contact-image`) ⇒ οπτικά δεν ξεχωρίζουν· η εναλλαγή
+πηγής μετά την αποσύνδεση δεν ελέγχθηκε με το URL. Η φόρμα «Λογότυπο & Φωτογραφίες» δεν ξαναελέγχθηκε μετά τις
+διορθώσεις (ελέγχθηκε πριν, ✅). Τα `GET /api/companies/identity` μετρήθηκαν: **ένα** ανά φόρτωση σελίδας που ζητά
+ταυτότητα (οι Ρυθμίσεις δεν ζητούν) + **ένα** μετά από κάθε εγγραφή (`refresh`) — κανένα διπλό. (Ένα «δεύτερο» που
+φάνηκε αρχικά ήταν χειροκίνητο `fetch` του ελέγχου, όχι της εφαρμογής.)
+
+**Tests (εγκεκριμένα, μία εκτέλεση)**: 7 σουίτες / **95** πράσινα — resolver (+4: επαφή χώρου με/χωρίς λογότυπο,
+άλλη επαφή/χωρίς δεσμό/χωρίς ταυτότητα αμετάβλητη, κρίση με id) · γραφέας (+3 Ε9-Ε11: ήδη συνδεδεμένη) · route
+`identity` (3) · `useWorkspaceDisplayName` (4) · `setContactLogoIfEmpty` (3) · `useEntityFilesTabSession` · route
+`self-contact`. Καμία μετάλλαξη δεν εκτελέστηκε.
+
 ## 5. Πέρα από το Odoo
 
 1. Αμετάβλητο λογότυπο με ιστορικό (το Odoo αντικαθιστά επί τόπου ⇒ τα παλιά έγγραφα αλλάζουν όψη).
@@ -274,10 +380,13 @@ getCompanyById failed: Missing or insufficient permissions` — το `UnifiedCon
 
 ## 6. Επόμενα
 
-- **Β2**: `resolveContactIdentityImage` με ταυτότητα χώρου (`WorkspaceIdentityProvider`)· `ContactDetailsHeader` /
-  `usePhotoPreviewModal` μέσω resolver· σήμα «Ο χώρος σας» + ενέργεια «Αυτή η επαφή είναι ο χώρος μου» στη σελίδα
-  επαφής· φόρμα: η επαφή του χώρου δεν ανεβάζει δεύτερο `logoURL`· `company-branding-resolver` και
-  `setContactLogoIfEmpty` σέβονται τον δεσμό.
+- **Β2**: ✅ γραμμένη + ζωντανά ελεγμένη στον χώρο δοκιμής, localhost, 2026-11-29 (§4.8, §4.8.1). Όχι ακόμη commit/deploy.
+- **Β2β — βιτρίνα**: το `company-branding-resolver` (και `loadBrandLogoAssets` · `ShowcaseHeader` · `email-builder-factory`)
+  δουλεύει **μόνο** με δημόσιο http URL (`branding.logoUrl`) και **δεν** διαβάζει καθόλου `brandLogo` σήμερα. Το
+  `brandLogo` εξυπηρετείται από το `/api/storage/file` με έλεγχο μισθωτή ⇒ όχι από δημόσια σελίδα/email (τα τιμολόγια το
+  λύνουν με bytes, `readPdfBrandImage`). Χρειάζεται **δημόσια, αμετάβλητη διεύθυνση λογοτύπου** (πρότυπο Odoo
+  `/web/image/res.company/{id}/logo`· εδώ με κλειδί `fileId`/sha256 ⇒ cache για πάντα) — νέα δημόσια επιφάνεια, δικές
+  της αποφάσεις ασφαλείας.
 - **Β3**: `conditionalBlock` στο `deletion-registry` (contact) + κανόνας Firestore ως δεύτερη άμυνα (+ σουίτα, CHECK 3.16).
 
 ## 7. Changelog
@@ -293,3 +402,5 @@ getCompanyById failed: Missing or insufficient permissions` — το `UnifiedCon
 | 2026-11-28 | §4.5 ζωντανός έλεγχος `use-contact-image` (deploy `081a6baa`): Α1-Α2 ✅ · Β1 `DELETE` 200 + πρόταση ✅ · Β2 `logo-preview` 200 + «Ίδια όψη» ✅ · Β3 `PUT` 200, δεσμός ✅, λογότυπο αμετάβλητο (ίδιο sha256 μετά την κανονικοποίηση ⇒ `unchanged`· διόρθωση της πρόβλεψης §4.3) · Β4/Β5 μη εφαρμόσιμα (κενό ιστορικό) · Β6 ✅. Εύρημα: ταυτότητα bytes μόνο έναντι του τρέχοντος ⇒ διπλότυπο στο ιστορικό· ⏭️ §4.6 |
 | 2026-11-28 | §4.6 ταυτότητα bytes έναντι του ιστορικού (μοντέλο Git/Dropbox): `stageBrandLogo` → `known` όταν το sha256 είναι έκδοση με bytes παρόντα ⇒ `restore` του ίδιου asset, ποτέ διπλότυπο· ΜΙΑ μετάφραση `brandLogoChangeOf` για ανέβασμα + εικόνα επαφής· `brandLogoBytesPresent` ΕΝΑΣ έλεγχος (μετακόμισε από `brand-logo-versions.server`). Tests Κ1-Κ4 + Ε2β (108 πράσινα· μετάλλαξη ⇒ 2 κόκκινα) |
 | 2026-11-29 | §4.7 ζωντανός έλεγχος Β4/Β5 (deploy `ce3ed7f3`) σε **χώρο δοκιμής** `comp_74aaf02e…`, όχι στον πραγματικό: ξανανέβασμα ίδιου αρχείου **και** εικόνα επαφής ⇒ τρέχον το ίδιο `file_f5cb444f…`, ίδια γενιά, εκδόσεις 2, Storage 2 ✅ · «Επαναφορά» ✅ · το ερώτημα sha256 δουλεύει στο πραγματικό Firestore. Εύρημα εκτός εμβέλειας: `getCompanyById` permission-denied στην επεξεργασία επαφής. Παρατήρηση Giorgio (λογότυπο εταιρείας όχι στην επαφή) ⇒ Β2 |
+| 2026-11-29 | §4.8 **Β2**: `GET /api/companies/identity` + `readWorkspaceIdentity` · `WorkspaceIdentityProvider` (lazy, refresh μετά από πράξεις λογοτύπου/δεσμού) · ο ΕΝΑΣ resolver με ταυτότητα χώρου (επαφή χώρου ⇒ `brandLogo`· χωρίς ⇒ αρχικά· `logoURL` κρυφό ιστορικό, απόφαση Giorgio με έρευνα Odoo/Salesforce/Google) · κεφαλίδα + modal (`openContactAvatarModal` με URL του resolver) + κάρτα · `WorkspaceSelfContactStrip` · φόρμα `ContactCompanyPhotos`/`logoSlot` · `linkSelfContact` εφαρμόζει `use-contact-image` και σε ήδη συνδεδεμένη (κανένα νέο route) · `setContactLogoIfEmpty` παραλείπει την επαφή του χώρου. `getCompanyById` → `useWorkspaceDisplayName`, αιτία `permission-denied` μετρημένη (A≡D)· διαγράφηκαν `getCompanyById` + `useCompanyDisplayName`. Tests 7 σουίτες / 95 πράσινα. Β2β (βιτρίνα) ορίστηκε στο §6 |
+| 2026-11-29 | §4.8.1 ευρήματα ζωντανού ελέγχου: (1) όνομα χώρου από την ταυτότητα (super admin εκτός καταλόγου)· (2) proxy `/api/storage/file` ρωτά `decideMembership` για την εταιρεία της διαδρομής σε `foreign-company` (ΠΡΟΫΠΑΡΧΟΝ 403 σε κάθε εικόνα του ενεργού χώρου· `unknown` ⇒ 503)· (3) `WorkspaceIdentityView` με `'loading'` ⇒ καμία αναλαμπή του κρυφού `logoURL`· (4) σήμα στο `titleAdornment` + ενέργεια στη μπάρα της κεφαλίδας, διαγραφή `WorkspaceSelfContactStrip` (καμία μετατόπιση). Tests 2 σουίτες / 45 πράσινα. Ζωντανά (localhost, χώρος δοκιμής): proxy 200 · όνομα στο δέντρο · «φορτώνει» χωρίς κρυφό λογότυπο · καμία μετατόπιση · modal · αποσύνδεση + ξανασύνδεση ✅ |

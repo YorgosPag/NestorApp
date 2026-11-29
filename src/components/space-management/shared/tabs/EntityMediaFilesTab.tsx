@@ -99,7 +99,7 @@ function SessionCompanyMediaFiles(props: EntityMediaFilesTabProps) {
 /**
  * Προσωπικός κλάδος (ADR-866 Φ1.2) — ο κάτοχος **δηλώνεται** από τη σύνδεση.
  *
- * ⛔ **Καμία** κλήση `useCompanyId`/`useCompanyDisplayName`: ο προσωπικός χώρος δεν ρωτά ποτέ εταιρεία — ούτε για
+ * ⛔ **Καμία** κλήση `useCompanyId`/`useWorkspaceDisplayName`: ο προσωπικός χώρος δεν ρωτά ποτέ εταιρεία — ούτε για
  * ετικέτα. Ο υπάλληλος που ανοίγει τον φάκελο του **δικού του** σπιτιού δεν βλέπει το όνομα του γραφείου του.
  */
 function PersonalMediaFiles(props: EntityMediaFilesTabProps & { custody: Extract<FileCustody, { userId: string }> }) {

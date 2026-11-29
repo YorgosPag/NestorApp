@@ -219,12 +219,21 @@ export function usePhotoPreviewModal(): UsePhotoPreviewModalReturn {
 
 /**
  * Helper function για άνοιγμα modal με contact avatar
+ *
+ * `resolvedPhotoUrl`: η εικόνα όπως την έλυσε ο ΕΝΑΣ επιλυτής (`contactImageSourceUrl`, ADR-190 §Display). Όταν
+ * δίνεται, ο modal δείχνει **αυτή** — αλλιώς η επαφή του χώρου θα έδειχνε εδώ το κρυφό της `logoURL` αντί για το
+ * λογότυπο του χώρου (ADR-951 §4.8).
  */
 export function openContactAvatarModal(
   modal: UsePhotoPreviewModalReturn,
   contact: Contact,
-  photoType: PhotoPreviewModalProps['photoType'] = 'avatar'
+  photoType: PhotoPreviewModalProps['photoType'] = 'avatar',
+  resolvedPhotoUrl?: string,
 ) {
+  if (resolvedPhotoUrl !== undefined) {
+    modal.openModal({ photoUrl: resolvedPhotoUrl, contact, photoType });
+    return;
+  }
   // Προσδιορίζουμε το URL της φωτογραφίας βάσει τύπου επαφής
   let photoUrl: string | null = null;
 

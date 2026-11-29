@@ -19,6 +19,7 @@ import { NAVIGATION_ENTITIES } from '@/components/navigation/config';
 import type { StatItem } from '@/design-system';
 import type { GridCardBadgeVariant } from '@/design-system/components/GridCard/GridCard.types';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
+import { useWorkspaceIdentityView } from '@/contexts/WorkspaceIdentityContext';
 import { resolveContactIdentityImage } from '@/lib/contacts/contact-identity-image';
 import type { Contact } from '@/types/contacts';
 import {
@@ -137,8 +138,12 @@ export function useContactCardModel(contact: Contact): CardViewModel {
     }
   }, [contact.type]);
 
-  /** Photo / logo / monogram — the same resolver the detail header asks (ADR-190 §Display) */
-  const avatar = useMemo(() => resolveContactIdentityImage(contact), [contact]);
+  /**
+   * Photo / logo / monogram — the same resolver the detail header asks (ADR-190 §Display). Η επαφή του χώρου δείχνει
+   * το λογότυπο του χώρου (ADR-951 §4.8) — η ταυτότητα έρχεται από ΕΝΑ αίτημα ανά χώρο, όχι ανά κάρτα.
+   */
+  const workspaceIdentity = useWorkspaceIdentityView();
+  const avatar = useMemo(() => resolveContactIdentityImage(contact, workspaceIdentity), [contact, workspaceIdentity]);
 
   return {
     customIcon: contactIconConfig.icon,

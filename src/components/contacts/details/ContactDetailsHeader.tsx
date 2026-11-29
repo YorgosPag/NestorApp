@@ -14,7 +14,9 @@ import type {
   ContactType
 } from '@/types/contacts';
 import { isNonEmptyString } from '@/lib/type-guards';
-import { contactImageSourceUrl, resolveContactIdentityImage } from '@/lib/contacts/contact-identity-image';
+import { contactImageSourceUrl, isContactWorkspaceSelf, resolveContactIdentityImage } from '@/lib/contacts/contact-identity-image';
+import { useWorkspaceIdentityView } from '@/contexts/WorkspaceIdentityContext';
+import { useWorkspaceSelfContactHeader } from './workspace-self/useWorkspaceSelfContactHeader';
 import { isIndividualContact } from '@/types/contacts';
 import { getContactIcon } from '@/constants/contacts';
 import type { PersonaType } from '@/types/contacts/personas';
@@ -67,6 +69,11 @@ export function ContactDetailsHeader({
   const type = contact.type as ContactType;
   // ADR-915 §40 — ο λογαριασμός πίσω από την επαφή· `undefined` = «δεν ξέρω» ⇒ τίποτα.
   const professionalLink = useContactProfessionalLink(contact.id ?? '');
+  // ADR-951 §4.8 — η επαφή του χώρου ΔΕΙΧΝΕΙ το λογότυπο του χώρου (όψη, όχι αντίγραφο).
+  const workspaceIdentity = useWorkspaceIdentityView();
+  const isWorkspaceSelf = isContactWorkspaceSelf(contact, workspaceIdentity);
+  // «Ο χώρος σας» σε ΥΠΑΡΧΟΥΣΕΣ γραμμές (τίτλος · μπάρα ενεργειών) — ποτέ νέα γραμμή που σπρώχνει τις καρτέλες.
+  const workspaceSelf = useWorkspaceSelfContactHeader(contact);
 
   // 🔥 FORCE RE-RENDER: Key-based avatar invalidation
   const [avatarKey, setAvatarKey] = useState(0);
@@ -89,12 +96,13 @@ export function ContactDetailsHeader({
   const Icon = getContactIcon(type);
 
   // 🖼️ ADR-190 §Display — η εικόνα ταυτότητας από τον ΕΝΑ επιλυτή (ίδιος με πλέγμα και λίστα).
-  const avatar = resolveContactIdentityImage(contact);
+  const avatar = resolveContactIdentityImage(contact, workspaceIdentity);
   const displayName = avatar.name;
   // Το ωμό URL (χωρίς παράμετρο έκδοσης) — αυτό συγκρίνεται με τα στοιχεία της συλλογής.
-  const sourceUrl = contactImageSourceUrl(contact);
+  const sourceUrl = contactImageSourceUrl(contact, workspaceIdentity);
   const photoURL = isIndividualContact(contact) ? contact.photoURL : undefined;
-  const logoURL = isIndividualContact(contact) ? undefined : contact.logoURL;
+  // Η επαφή του χώρου: το δικό της `logoURL` είναι κρυφό ιστορικό ⇒ δεν μπαίνει στη συλλογή του modal.
+  const logoURL = isIndividualContact(contact) || isWorkspaceSelf ? undefined : contact.logoURL;
   const multiplePhotoURLs = isIndividualContact(contact) ? contact.multiplePhotoURLs : undefined;
 
   // Handler για άνοιγμα photo modal με smart gallery logic για όλους τους τύπους
@@ -115,7 +123,7 @@ export function ContactDetailsHeader({
         const galleryContact = { ...contact, multiplePhotoURLs: validPhotos } as Contact;
         openGalleryPhotoModal(photoModal, galleryContact, currentPhotoIndex >= 0 ? currentPhotoIndex : 0);
       } else {
-        openContactAvatarModal(photoModal, contact, sourceUrl === logoURL ? 'logo' : 'avatar');
+        openContactAvatarModal(photoModal, contact, sourceUrl === logoURL || isWorkspaceSelf ? 'logo' : 'avatar', sourceUrl);
       }
 
     } else {
@@ -133,6 +141,7 @@ export function ContactDetailsHeader({
           key={`contact-header-${contact.id}-${avatarKey}`}
           icon={Icon}
           title={displayName}
+          titleAdornment={workspaceSelf.badge}
           avatar={avatar}
           onAvatarClick={sourceUrl ? handleAvatarClick : undefined}
           avatarActivateLabel={t(
@@ -173,6 +182,8 @@ export function ContactDetailsHeader({
                     })
                   ] : []),
                   // Delete — always visible
+                  // ADR-951 §4.8 — «επαφή ↔ χώρος», μόνο εκτός επεξεργασίας (δεν ανακατεύεται με Αποθήκευση/Ακύρωση).
+                  ...(workspaceSelf.action !== null && !isEditing ? [workspaceSelf.action] : []),
                   ...(onDeleteContact ? [
                     createEntityAction('delete', t('header.actions.delete'), () => onDeleteContact?.())
                   ] : [])
@@ -180,6 +191,11 @@ export function ContactDetailsHeader({
           }
           variant="detailed"
         />
+
+        {/* ADR-951 §4.8 — μόνο μετά από κλικ σε «επαφή ↔ χώρος» που απέτυχε (μετατόπιση από ενέργεια του χρήστη). */}
+        {workspaceSelf.problem !== null ? (
+          <p role="alert" className="px-6 pb-3 text-sm text-destructive">{t(workspaceSelf.problem.key)}</p>
+        ) : null}
 
         {/* 🎭 ADR-121: Role persona chips — SAP Business Partner pattern */}
         {isIndividualContact(contact) && onPersonaToggle && (

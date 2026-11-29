@@ -1439,6 +1439,8 @@ export const API_ROUTES = {
   COMPANY_SELF_CONTACT: '/api/companies/self-contact',
   /** Προεπισκόπηση «τρέχον λογότυπο ↔ εικόνα της επαφής» πριν τη σύνδεση (ADR-951 §4.4). */
   COMPANY_SELF_CONTACT_LOGO_PREVIEW: '/api/companies/self-contact/logo-preview',
+  /** Ποια επαφή είναι ο χώρος + το λογότυπο που δείχνει — για κάθε οθόνη επαφών (ADR-951 §4.8). */
+  COMPANY_IDENTITY: '/api/companies/identity',
 
   // ── Επεξεργασία AI ανά εταιρεία (ADR-929 Δ15 #1) ─────────────────────
   AI_PROCESSING_SETTINGS: '/api/settings/ai-processing',

@@ -15,8 +15,8 @@ jest.mock('@/hooks/useCompanyId', () => ({
   useCompanyId: () => ({ companyId: 'session-company' }),
 }));
 const mockDisplayName = jest.fn((companyId?: string) => (companyId ? `name:${companyId}` : undefined));
-jest.mock('@/hooks/useCompanyDisplayName', () => ({
-  useCompanyDisplayName: (companyId?: string) => mockDisplayName(companyId),
+jest.mock('@/hooks/useWorkspaceDisplayName', () => ({
+  useWorkspaceDisplayName: (companyId?: string) => mockDisplayName(companyId),
 }));
 
 import { useEntityFilesTabSession } from '../useEntityFilesTabSession';

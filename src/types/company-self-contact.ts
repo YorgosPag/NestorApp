@@ -121,6 +121,34 @@ export interface SelfContactLogoPreview {
   readonly sameAppearance: boolean;
 }
 
+/**
+ * Η απάντηση του `GET /api/companies/identity` (ADR-951 §4.8): ό,τι χρειάζεται **κάθε** οθόνη επαφών για να ξέρει
+ * ποια επαφή είναι ο χώρος και τι εικόνα δείχνει — ελαφριά (μία ανάγνωση εγγράφου, καμία πρόταση ΑΦΜ).
+ */
+export interface WorkspaceIdentityResponse {
+  /** Ο χώρος στον οποίο αναφέρεται η απάντηση (ο ενεργός του αιτούντα). */
+  readonly companyId: string;
+  /**
+   * `companies/{id}.name`, ή `null` όταν λείπει — για χώρο που **δεν** είναι στον κατάλογο του χρήστη (π.χ. super admin
+   * σε ξένο χώρο), όπου το `availableWorkspaces` δεν έχει όνομα να δώσει. Μετρημένο ζωντανά 2026-11-29 (ADR-951 §4.8).
+   */
+  readonly displayName: string | null;
+  /** Ο δεσμός (`companies/{id}.selfContact`), ή `null` — κρίνεται ΜΟΝΟ με το `isWorkspaceSelfContact`. */
+  readonly selfContact: WorkspaceSelfContact | null;
+  /** Το λογότυπο του χώρου — η εικόνα που ΔΕΙΧΝΕΙ η επαφή του χώρου. */
+  readonly brandLogo: CompanyBrandLogo | null;
+  /** Το ίδιο ταβάνι ρόλων με τις εγγραφές του δεσμού — ο browser δεν κρίνει ρόλους. */
+  readonly canEdit: boolean;
+}
+
+/**
+ * **Η ταυτότητα του χώρου όπως τη γνωρίζει η οθόνη** (ADR-951 §4.8):
+ * - `WorkspaceIdentityResponse` ⇒ ήρθε η απάντηση·
+ * - `'loading'` ⇒ ζητήθηκε και δεν ήρθε ακόμη — **καμία** εικόνα που ίσως είναι λάθος (ποτέ το κρυφό παλιό `logoURL`);
+ * - `null` ⇒ χωρίς χώρο, εκτός provider ή βλάβη — η επαφή δείχνεται όπως είναι.
+ */
+export type WorkspaceIdentityView = WorkspaceIdentityResponse | 'loading' | null;
+
 /** Το σώμα του `POST /api/companies/self-contact`. */
 export interface CreateSelfContactRequest {
   /** Ο άνθρωπος είδε τους κατόχους του ίδιου ΑΦΜ και ζητά ρητά νέα επαφή. */

@@ -163,19 +163,31 @@ async function writeLink(
     if (!company.exists) return unchangedLink({ kind: 'absent' });
     const refusal = contactRefusalOf(companyId, contact.exists, contact.data()) ?? linkRefusalOf(company.data(), contactId);
     if (refusal !== null) return unchangedLink({ kind: 'refused', refusal });
+    // Ήδη συνδεδεμένη (η ΙΔΙΑ — την άλλη την αρνήθηκε το `linkRefusalOf`): ο δεσμός μένει ως έχει, αλλά η επιλογή
+    // εικόνας **ισχύει** (ADR-951 §4.8 — «Χρήση ως λογότυπο του χώρου» από τη σελίδα της επαφής). Χωρίς αλλαγή
+    // λογοτύπου ⇒ τίποτα να γραφτεί (ιδεμποτία).
     const current = selfContactOf(company.data());
-    if (current !== null) return unchangedLink({ kind: 'linked', selfContact: current }, current.contactId);
+    if (current !== null && logoChange === null) return unchangedLink({ kind: 'linked', selfContact: current }, current.contactId);
     const swap = logoChange === null ? null : await prepareBrandLogoSwap(tx, companyId, company.data());
     const logoFields = swap === null || logoChange === null ? {} : writeBrandLogoSwap(tx, swap, logoChange, actor);
-    const selfContact: WorkspaceSelfContact = { contactId, linkedAt: nowISO(), linkedBy: actor.id };
+    const selfContact: WorkspaceSelfContact = current ?? { contactId, linkedAt: nowISO(), linkedBy: actor.id };
+    const linkFields = current === null ? { [SELF_CONTACT_FIELD]: selfContact } : {};
     tx.update(companyRef(companyId), {
-      ...logoFields, [SELF_CONTACT_FIELD]: selfContact, updatedAt: FieldValue.serverTimestamp(), ...performerStamp(actor),
+      ...logoFields, ...linkFields, updatedAt: FieldValue.serverTimestamp(), ...performerStamp(actor),
     });
-    return { outcome: { kind: 'linked', selfContact }, previous: null, changed: true, logo: swap && { previous: swap.previous } };
+    return {
+      outcome: { kind: 'linked', selfContact },
+      previous: current?.contactId ?? null,
+      changed: current === null,
+      logo: swap && { previous: swap.previous },
+    };
   });
 }
 
-/** **Σύνδεση υπάρχουσας επαφής** ως «ο χώρος». */
+/**
+ * **Σύνδεση υπάρχουσας επαφής** ως «ο χώρος». Με την ΗΔΗ συνδεδεμένη επαφή και `use-contact-image` ⇒ μόνο η εικόνα
+ * της γίνεται λογότυπο του χώρου (ο δεσμός δεν ξαναγράφεται)· ίδια bytes ⇒ τίποτα (ADR-951 §4.6).
+ */
 export async function linkSelfContact(
   companyId: string, contactId: string, logoChoice: SelfContactLogoChoice, performer: AuditPerformer,
 ): Promise<SelfContactWriteOutcome> {
