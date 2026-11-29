@@ -27,6 +27,7 @@ import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { propertyDossierMediaTab, propertyDossierFileTabOf } from '@/lib/property-dossier/property-dossier-media';
 import { declaredFileIds } from '@/lib/listings/declared-file-ids';
 import type { ListingDrawingKind } from '@/lib/listings/listing-drawing-kind';
+import { dossierDrawingKindOf } from '@/lib/property-dossier/dossier-drawing-kind';
 import { withDeclaredFirst } from '@/lib/ordering/declared-order';
 import type { OwnerPropertyFormValues } from '@/lib/owner-property/owner-property-form-values';
 import {
@@ -108,11 +109,9 @@ function DossierUploadButton({
 
 export function OwnerPropertyDossierPanel({
   dossier,
-  isLand,
   drawings,
 }: {
   readonly dossier: FormDossier;
-  readonly isLand: boolean;
   /** Ένα κουμπί ανά σχέδιο που ανεβάζει αυτή η κλάση (`uploadableDrawingsOf`, ADR-920 §14.13 Φ3). */
   readonly drawings: readonly ListingDrawingKind[];
 }): React.ReactElement {
@@ -213,7 +212,7 @@ export function OwnerPropertyDossierPanel({
                   fileId={file.id}
                   name={file.displayName}
                   tab={tab}
-                  isLand={isLand}
+                  drawingKind={dossierDrawingKindOf(dossier.type, file)}
                   deliverable={deliverable}
                   rasterProgress={deliverable || tab !== 'floorplan' ? null : dxfPublishRasterProgressOf(file)}
                   rasterExcluded={tab === 'floorplan' ? dxfPublishRasterExcludedOf(file) : 0}

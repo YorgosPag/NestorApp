@@ -25,6 +25,7 @@
 import React from 'react';
 
 import { useTranslation } from '@/i18n/hooks/useTranslation';
+import type { ListingDrawingKind } from '@/lib/listings/listing-drawing-kind';
 import type { DxfPublishRasterProgress } from '@/services/floorplans/dxf-publish-raster';
 import type { PublishableDossierTab } from '@/services/property-dossier/dossier-media-publication';
 
@@ -36,7 +37,12 @@ interface OwnerPropertyDossierItemProps {
   readonly name: string;
   /** Σε ποια καρτέλα του φακέλου ζει — κρίση του SSoT (`propertyDossierFileTabOf`), ποτέ της κατηγορίας αρχείου. */
   readonly tab: PublishableDossierTab | null;
-  readonly isLand: boolean;
+  /**
+   * **Τι σχέδιο είναι** — κρίση του ΕΝΟΣ κριτή (`dossierDrawingKindOf`), του **ίδιου** που ρωτά ο γραφέας της βιτρίνας
+   * (ADR-920 §14.13 Φ3). Πριν ρωτούσε μόνο «είναι γη;» ⇒ τοπογραφικό μονοκατοικίας έγραφε «Κάτοψη» ενώ φεύγει ως
+   * τοπογραφικό.
+   */
+  readonly drawingKind: ListingDrawingKind;
   /**
    * **Μπορεί αυτό το αρχείο να φύγει;** — κρίση του **κοινού** κριτή (`dossierMediaMaterial`).
    *
@@ -76,7 +82,7 @@ export function OwnerPropertyDossierItem({
   fileId,
   name,
   tab,
-  isLand,
+  drawingKind,
   deliverable,
   rasterProgress,
   rasterExcluded,
@@ -102,14 +108,14 @@ export function OwnerPropertyDossierItem({
         **δεν έγραψε τίποτα**, μπλοκάροντας και άλλη συνεδρία. Η θεραπεία του ADR-834 §6.5.δ είναι «άσε την
         επιλογή **δεδομένο**» — ποτέ εξαίρεση στο `dynamicKeyPolicy`.
 
-        🔑 Η **ίδια** διάκριση με τη σελίδα του φακέλου: σε γη η πρώτη καρτέλα λέγεται «Τοπογραφικό», σε κτίριο
-        «Κάτοψη» (`floorplanTabKind`). Δύο ονόματα για **μία** καρτέλα — ποτέ δύο καρτέλες.
+        🔑 Η ετικέτα λέει **ό,τι θα πει η βιτρίνα**: το είδος σχεδίου το κρίνει ο ΕΝΑΣ κριτής (`dossierDrawingKindOf`) —
+        σε γη πάντα τοπογραφικό, σε μονοκατοικία/βίλα όποιο σχέδιο ανέβηκε από το κουμπί «Τοπογραφικό».
       */}
       <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
         {t(
           tab === 'photos'
             ? `${K}.dossier.kindPhoto`
-            : isLand
+            : drawingKind === 'plot-plan'
               ? `${K}.dossier.kindTopographic`
               : `${K}.dossier.kindFloorplan`,
         )}

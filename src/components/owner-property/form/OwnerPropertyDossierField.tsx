@@ -105,7 +105,7 @@ export function OwnerPropertyDossierField({
             </Link>
           </p>
         ) : (
-          <OwnerPropertyDossierPanel dossier={dossier} isLand={isLand} drawings={uploadableDrawingsOf(rawType)} />
+          <OwnerPropertyDossierPanel dossier={dossier} drawings={uploadableDrawingsOf(rawType)} />
         )}
 
         <p className="text-sm text-muted-foreground">{t(`${K}.privateNote`)}</p>

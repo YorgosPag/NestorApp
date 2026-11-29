@@ -3534,6 +3534,12 @@ Google Earth web · θόλωμα ντυμένων στρωμάτων σε z19–
 στο `main`): τρία fixtures κάτοψης χωρίς `drawing` — τρέχουν, αλλά ο έλεγχος τύπων θα τα ζητήσει.
 
 ## Changelog
+- **2026-11-29** — **§14.13 Φ3 εύρημα ζωντανής δοκιμής #2 — ετικέτα γραμμής φακέλου** (έγκριση Giorgio): η γραμμή του
+  φακέλου στη φόρμα (`OwnerPropertyDossierItem`) ρωτούσε μόνο `isLand` ⇒ τοπογραφικό **μονοκατοικίας** έγραφε «Κάτοψη»,
+  ενώ ο γραφέας της βιτρίνας το στέλνει ως τοπογραφικό. Τώρα ο `OwnerPropertyDossierPanel` ρωτά τον **ΕΝΑ** κριτή
+  `dossierDrawingKindOf(dossier.type, file)` (τον ίδιο με το `dossierMediaMaterial`) και περνά `drawingKind`· το `isLand`
+  έφυγε από panel και γραμμή (μένει στο `OwnerPropertyDossierField` για το legend). Tests/tsc **δεν έτρεξαν**· ζωντανή δοκιμή
+  **δεν έγινε**.
 - **2026-11-29** — **§14.13 Φ3 — το τοπογραφικό ως ξεχωριστό έγγραφο** (RESO `Floor Plan` / `Plat Map`): λεξιλόγιο
   `listing-drawing-kind` · κριτής `dossierDrawingKindOf` · υποχρεωτικό `drawing` στο υλικό κάτοψης · **κρίκος σχήματος 31** ·
   καρτέλα «Τοπογραφικό» (`ListingPlotPlans`) · «Κάτοψη N» μόνο κατόψεις · πληρότητα ανά κλάση · δεύτερο κουμπί φόρμας με
