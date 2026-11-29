@@ -13,12 +13,12 @@
 jest.mock('server-only', () => ({}));
 
 const mockEnsure = jest.fn();
-jest.mock('@/services/floorplans/dxf-publish-raster.service', () => ({
+jest.mock('@/services/floorplans/publish-raster.service', () => ({
   ensureDxfPublishRaster: (...args: unknown[]) => mockEnsure(...args),
 }));
 
 import { createDerivativeRenderBudget } from '@/lib/listings/listing-recipe-backfill';
-import { DXF_PUBLISH_RASTER_METHOD } from '@/services/floorplans/dxf-publish-raster';
+import { DXF_PUBLISH_RASTER_METHOD } from '@/services/floorplans/publish-raster';
 
 import type { DossierMediaCandidate, DossierMediaRead } from '../dossier-media-publication';
 import { withDossierPublishRasters } from '../dossier-publish-rasters.server';

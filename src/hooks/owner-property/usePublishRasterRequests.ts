@@ -14,8 +14,8 @@
 
 import React from 'react';
 
-import { needsDxfPublishRaster } from '@/services/floorplans/dxf-publish-raster';
-import { requestDxfPublishRaster } from '@/services/filesystem/dxf-publish-raster.client';
+import { needsDxfPublishRaster } from '@/services/floorplans/publish-raster';
+import { requestDxfPublishRaster } from '@/services/filesystem/publish-raster.client';
 import { FILE_STATUS } from '@/config/domain-constants';
 import type { FileRecord } from '@/types/file-record';
 

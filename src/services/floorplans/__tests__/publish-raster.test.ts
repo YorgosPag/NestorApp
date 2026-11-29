@@ -18,7 +18,7 @@ import {
   dxfPublishRasterExcludedOf,
   DXF_PUBLISH_RASTER_METHOD,
   type DxfPublishRaster,
-} from '../dxf-publish-raster';
+} from '../publish-raster';
 
 const AT = '2026-10-24T18:00:00.000Z';
 const READY: DxfPublishRaster = {

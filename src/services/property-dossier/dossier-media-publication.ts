@@ -37,7 +37,7 @@ import {
   isDeliverableListingImage,
   type ListingFileCandidate,
 } from '@/lib/listings/listing-file-deliverability';
-import { dxfPublishRasterPathOf, dxfPublishRasterRevisionOf } from '@/services/floorplans/dxf-publish-raster';
+import { dxfPublishRasterPathOf, dxfPublishRasterRevisionOf } from '@/services/floorplans/publish-raster';
 import type { DeclaredFileIds } from '@/lib/listings/declared-file-ids';
 import type { PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
 import type { PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';

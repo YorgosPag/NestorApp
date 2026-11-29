@@ -20,8 +20,8 @@ import type { Firestore as AdminFirestore } from 'firebase-admin/firestore';
 import type { DeclaredFileIds } from '@/lib/listings/declared-file-ids';
 import type { DerivativeRenderBudget } from '@/lib/listings/listing-recipe-backfill';
 import { createModuleLogger } from '@/lib/telemetry';
-import { needsDxfPublishRaster } from '@/services/floorplans/dxf-publish-raster';
-import { ensureDxfPublishRaster } from '@/services/floorplans/dxf-publish-raster.service';
+import { needsDxfPublishRaster } from '@/services/floorplans/publish-raster';
+import { ensureDxfPublishRaster } from '@/services/floorplans/publish-raster.service';
 
 import type { DossierMediaCandidate, DossierMediaRead } from './dossier-media-publication';
 

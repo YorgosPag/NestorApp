@@ -19,8 +19,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getErrorMessage } from '@/lib/error-utils';
 import { getAdminFirestore } from '@/lib/firebaseAdmin';
 import { withHeavyRateLimit } from '@/lib/middleware/with-rate-limit';
-import { ensureDxfPublishRaster } from '@/services/floorplans/dxf-publish-raster.service';
-import { isDxfFile, needsDxfPublishRaster } from '@/services/floorplans/dxf-publish-raster';
+import { ensureDxfPublishRaster } from '@/services/floorplans/publish-raster.service';
+import { isDxfFile, needsDxfPublishRaster } from '@/services/floorplans/publish-raster';
 import { refreshListingsAfterFileChanges } from '@/services/listings/listing-media-refresh';
 
 import { authorityUnavailableResponse, fileNotFoundResponse, type FileSegment } from '../../_shared/container-route-responses';

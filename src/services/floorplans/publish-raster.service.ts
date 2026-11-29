@@ -46,7 +46,7 @@ import {
   needsDxfPublishRaster,
   type DxfPublishRaster,
   type DxfPublishRasterFailure,
-} from './dxf-publish-raster';
+} from './publish-raster';
 
 const logger = createModuleLogger('DxfPublishRaster');
 

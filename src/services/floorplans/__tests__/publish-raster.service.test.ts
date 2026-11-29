@@ -29,8 +29,8 @@ jest.mock('@/server/files/file-record-bucket', () => ({
   fileRecordBucket: () => ({ file: (path: string) => mockFile(path) }),
 }));
 
-import { ensureDxfPublishRaster } from '../dxf-publish-raster.service';
-import { DXF_PUBLISH_RASTER_METHOD } from '../dxf-publish-raster';
+import { ensureDxfPublishRaster } from '../publish-raster.service';
+import { DXF_PUBLISH_RASTER_METHOD } from '../publish-raster';
 
 const PATH = 'people/user-1/entities/property_dossier/pdos_a/domains/admin/categories/documents/files/file_a.dxf';
 const DXF_BYTES = Buffer.from('0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n');

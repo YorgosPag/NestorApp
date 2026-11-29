@@ -26,7 +26,7 @@ import React from 'react';
 
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import type { ListingDrawingKind } from '@/lib/listings/listing-drawing-kind';
-import type { DxfPublishRasterProgress } from '@/services/floorplans/dxf-publish-raster';
+import type { DxfPublishRasterProgress } from '@/services/floorplans/publish-raster';
 import type { PublishableDossierTab } from '@/services/property-dossier/dossier-media-publication';
 
 const NS = 'property-market';

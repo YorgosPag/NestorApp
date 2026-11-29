@@ -37,12 +37,12 @@ import {
   type PublishableDossierTab,
 } from '@/services/property-dossier/dossier-media-publication';
 import { PUBLISHED_MEDIA_LIMIT } from '@/services/upload/utils/storage-path-public-shelf';
-import { dxfPublishRasterExcludedOf, dxfPublishRasterProgressOf } from '@/services/floorplans/dxf-publish-raster';
+import { dxfPublishRasterExcludedOf, dxfPublishRasterProgressOf } from '@/services/floorplans/publish-raster';
 import {
   useOwnerPropertyDossierFiles,
   type FormDossier,
 } from '@/hooks/owner-property/useOwnerPropertyDossierFiles';
-import { useDxfPublishRasterRequests } from '@/hooks/owner-property/useDxfPublishRasterRequests';
+import { useDxfPublishRasterRequests } from '@/hooks/owner-property/usePublishRasterRequests';
 
 import { OwnerPropertyDossierItem } from './OwnerPropertyDossierItem';
 import { useDossierFocalPointSlot } from './use-dossier-focal-point-slot';

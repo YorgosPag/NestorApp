@@ -19,7 +19,7 @@
 import type { FileStoragePlacement } from '@/lib/files/file-storage-placement';
 import type { ImageColour } from '@/lib/images/image-colour';
 import type { ImageDimensions } from '@/lib/images/image-dimensions';
-import type { DxfPublishRaster } from '@/services/floorplans/dxf-publish-raster';
+import type { DxfPublishRaster } from '@/services/floorplans/publish-raster';
 import type { CatalogRenditions } from '@/subapps/catalog/renditions/catalog-renditions';
 import type { DocumentFacts } from '@/lib/document-validity/document-facts';
 import type { ConfirmedPlotOutline } from '@/lib/terrain/plot-outline/plot-outline-confirmation';
