@@ -217,11 +217,56 @@ download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLL
 δηλωμένα DXF αποτυγχάνουν **μόνιμα για λόγο υποδομής** (όχι bytes: αυτά γράφονται `failed` και δεν ξαναζητούνται), θα
 κρατούν τις θέσεις κάθε βράδυ. Οι αγγελίες τους μένουν σωστές στο υλικό, με την προηγούμενη εικόνα.
 
+### 3.10 Η μικρογραφία 1200×800 με τον ΙΔΙΟ κριτή — και η Function τρέχει το ΙΔΙΟ αρχείο (2026-11-29, πρώην §5.4)
+
+**Το κενό:** η μικρογραφία (κάρτες · PDF · showcase) ρωτούσε τα όρια του viewer και ζωγράφιζε τα FROZEN layers ⇒ ίδιο
+ελάττωμα με τη δημοσίευση πριν το §3.6. Την παράγουν **τρεις**: Cloud Function `onDxfProcessedFinalize` (+ gen2
+περιφερειακά) · Next self-heal `rasterizeDxfThumbnail` (showcase + `migrate-dxf-thumbnails`) · browser
+`generateDxfThumbnail` (`floorplan-save-orchestrator`, 300×200). Η Function δεν βλέπει το `src/` ⇒ ζούσε με **χειρόγραφο
+αντίγραφο** του σειριοποιητή (`functions/src/shared/svg-from-dxf-scene.ts`) και δικό της `extractScene`.
+
+**Απόφαση (ΕΝΑΣ κριτής, ΕΝΑ αρχείο, έκδοση συνταγής — Bazel action key):**
+- **Ορατότητα στον σειριοποιητή**: `svg-from-dxf-scene` κρίνει με `isLayerRenderable` (ON **και** όχι FROZEN) ⇒ κάθε
+  raster του server (μικρογραφία **και** δημοσίευση) κρύβει τα ίδια. Το `monochromeLayers` της δημοσίευσης αφαιρεί πλέον
+  **μόνο** το χρώμα — ίδια έξοδος, `DXF_PUBLISH_RASTER_METHOD` μένει 2.
+- **Συνταγή** `src/services/dxf-raster/dxf-thumbnail-recipe.ts`: `thumbnailSceneOf` (πλαίσιο = μελάνι, `publishFramingOf`)·
+  χρώματα layers και 1200×800 **μένουν** (ταυτότητα της μικρογραφίας). `DXF_THUMBNAIL_METHOD = 3` στην εγγραφή ως
+  `thumbnailMethod` (απούσα = 1· το 2 έζησε μόνο σε ζωντανή επαλήθευση dev, βλ. παρακάτω).
+- **`isThumbnailCurrent`**: ο server ξαναποδίδει **μόνο ό,τι έφτιαξε ο ίδιος** (έχει `thumbnailStoragePath`, που το γράφουν
+  ΜΟΝΟ Function + self-heal) με παλιότερη συνταγή. Η μικρογραφία του **browser** (με κείμενα, χωρίς `thumbnailStoragePath`)
+  **δεν** αντικαθίσταται: η του server δεν έχει ακόμη κείμενα (§5.1) και η αντικατάσταση θα άνοιγε κούρσα με το
+  `finalizeFileRecord` του πελάτη.
+- **Ένας αναγνώστης** `src/lib/dxf/processed-scene.ts` (`processedSceneFromJson`) — κλείνει το διπλότυπο `extractScene`.
+  🔴 **Βρέθηκε στη ζωντανή επαλήθευση** (localhost, `file_227cec18…`): το σημερινό `scene.json` (ADR-358) έχει `layersById`
+  (κλειδί id) και οντότητες με `layerId` **χωρίς** `layer` — ο παλιός `extractScene` (και η πρώτη μου εκδοχή) διάβαζαν
+  μόνο `layers` ⇒ **κανένα** layer ⇒ άχρωμη μικρογραφία **και καμία απόκρυψη OFF/FROZEN** (προϋπήρχε για κάθε
+  επαναπόδοση· οι παλιές μικρογραφίες είχαν βγει πριν αλλάξει η μορφή). Ο αναγνώστης μεταφράζει πλέον στο σύνορο:
+  `layersById` ⇒ layers με κλειδί το όνομα, `layerId` ⇒ `entity.layer` **id-first** (το `layerId` κερδίζει το παλιό
+  `layer` — ADR-358· η πρώτη εκδοχή έκανε το ανάποδο και τη μπλόκαρε το CHECK 3.7 `entity-layer-id-canonical`).
+- **Προβολή αντί αντιγράφου** (ADR-874): `angle` · `scene-fit-transform` · `scene-bounds` · `layer-visibility` ·
+  `processed-scene` · `svg-from-dxf-scene` · `publish-ink-bounds` · `dxf-thumbnail-recipe` στο `.functions-projection.json`
+  (μόνο σχετικές εισαγωγές). Το χειρόγραφο `functions/src/shared/svg-from-dxf-scene.ts` **διαγράφηκε**· το CHECK 3.93
+  αποδεικνύει ότι η Function τρέχει **αυτό** το αρχείο. Ο `dxf-raster-generator` μένει κάτοπτρο (θέλει το πακέτο
+  `@resvg/resvg-js`, μη προβάλλιμο) και διαφέρει σε **μία** γραμμή κώδικα: την εισαγωγή του σειριοποιητή.
+- **Browser**: ίδιος κριτής ορατότητας· **κρατά** το πλαίσιό του, γιατί ζωγραφίζει και κείμενα, που για τον κριτή δεν
+  είναι ακόμη μελάνι (§5.5) — πλαίσιο μόνο από γραμμές θα έκοβε τις ετικέτες.
+- **Φρουρός**: `thumbnailMethod` στα `measuredKeys()` (+ γραμμή στο `MEASURED_FIELD_CASES` της σουίτας `files`).
+
+**Επαναπόδοση των υπαρχουσών:** (α) τεμπέλικα, στο self-heal του showcase· (β) μαζικά, `POST /api/admin/migrate-dxf-thumbnails`
+(παραλείπει μόνο τις τρέχουσες).
+
+⚠️ **Όρια που μένουν:** (α) το `migrate-dxf-thumbnails` διαβάζει `limit × 3` έγγραφα ανά κλήση χωρίς σελιδοποίηση — με
+πολλά DXF, οι τρέχουσες μπορεί να γεμίζουν το παράθυρο και οι μπαγιάτικες πέρα από αυτό να μη φτάνονται (το Firestore δεν
+ρωτά «πεδίο που λείπει»)· για τα σημερινά δεδομένα δεν είναι πρόβλημα, **δεν** μετρήθηκε στην παραγωγή. (β) Η κούρσα
+πελάτη/server στο `thumbnailUrl` κατά τη δημιουργία προϋπήρχε — **δεν** διορθώθηκε, απλώς **δεν** χειροτέρεψε.
+(γ) Ο εσωτερικός `computeBounds` του σειριοποιητή (όταν λείπουν όρια) είναι ακόμη δεύτερο αντίγραφο του `scene-bounds` —
+**δεν** αλλάχτηκε (πρόταση).
+
 ## 4. Τι ΔΕΝ άλλαξε
 
-- Ο εταιρικός αγωγός (`/api/floorplans/process`, `onDxfProcessedFinalize`, μικρογραφία 1200×800) — ανέγγιχτος.
+- Ο εταιρικός αγωγός (`/api/floorplans/process`) — ανέγγιχτος. ⚠️ Το `onDxfProcessedFinalize` και η μικρογραφία 1200×800 **άλλαξαν** στο §3.10.
 - Το `isDeliverableListingImage` — το DXF δεν έγινε «εικόνα»· έγινε αρχείο **με** εικόνα.
-- Τα αντίγραφα `functions/src/shared/*` του rasterizer — καμία αλλαγή, άρα κανένα deploy Functions.
+- ~~Τα αντίγραφα `functions/src/shared/*` του rasterizer — καμία αλλαγή~~ ⇒ **ισχύει μέχρι το §3.6**· το §3.10 διέγραψε τον χειρόγραφο σειριοποιητή και θέλει deploy Functions.
 
 ## 5. Ανοιχτά
 
@@ -234,17 +279,18 @@ download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLL
    (`version-promotion.ts` → `buildPendingFileRecordData` + `copyPublicFile`) χωρίς `publishRaster` ⇒ αποδίδεται από την
    αρχή. Μένει μόνο ότι το `storage.rules` (`people/…/files/{fileName}`) επιτρέπει `write` στον κάτοχο, άρα και
    **αντικατάσταση** από πελάτη· καμία ροή της εφαρμογής που να το κάνει **δεν βρέθηκε** (δεν ελέγχθηκε εξαντλητικά).
-4. **Μικρογραφία (ADR-312)**: το ίδιο κενό FROZEN και το ίδιο πλαίσιο «όλων των οντοτήτων» ισχύουν και για τη
-   μικρογραφία 1200×800 (ιδιωτική εικόνα). Εκτός εμβέλειας της §3.6 (κατοπτρικό ζεύγος Functions ⇒ deploy) — **απόφαση Giorgio**.
+4. ✔️ **Μικρογραφία (ADR-312)** — **έκλεισε στο §3.10** (2026-11-29).
 5. **Τα `text` στο πλαίσιο**: όταν λυθεί το §5.1, μπαίνουν στα `INKED_TYPES` και ανεβαίνει η `DXF_PUBLISH_RASTER_METHOD`.
-6. **Διπλότυπο** `extractScene` σε `functions/src/storage/dxf-thumbnail-onfinalize.ts` και
-   `src/services/floorplans/dxf-thumbnail-selfheal.ts` → `.claude-rules/pending-ratchet-work.md`.
+6. ✔️ **Διπλότυπο** `extractScene` — **έκλεισε στο §3.10** (`src/lib/dxf/processed-scene.ts`, προβεβλημένο).
 
 ## 6. Deploy
 
 - **Κανόνες Firestore** (`firestore.rules` — `measuredKeys()`): χωρίς deploy ο πελάτης **μπορεί** να γράψει
   `publishRaster` (η εφαρμογή δουλεύει, απλώς λείπει ο φρουρός).
-- Next server (νέα διαδρομή + αλλαγές κριτή). **Κανένα** deploy Cloud Functions.
+- Next server (νέα διαδρομή + αλλαγές κριτή).
+- **§3.10 (σειρά):** (1) `firestore.rules` (`thumbnailMethod` στα `measuredKeys()`) **πριν** τον κώδικα · (2) **Cloud Functions**:
+  `onDxfProcessedFinalize` + τα gen2 περιφερειακά bindings της μικρογραφίας (`regional-storage-triggers.ts`) · (3) Next ·
+  (4) `POST /api/admin/migrate-dxf-thumbnails` για τις υπάρχουσες.
 
 ## 7. Αρχεία
 
@@ -267,12 +313,36 @@ download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLL
 | `src/services/upload/utils/storage-path-public-shelf.ts` · `src/services/listings/listing-shelf-routing.ts` · `src/lib/listings/listing-media-fingerprint.ts` | κανάλι `bakeInputs`: στις συνταγές, ποτέ στις πηγές (§3.8) |
 | `src/components/owner-property/form/OwnerPropertyDossier{Panel,Item}.tsx` · `property-market.json` (el/en) | οθόνη |
 | `src/lib/files/file-companion-objects.ts` (+ προβολή Functions) · `src/types/file-record.ts` · `firestore.rules` | μητρώο · τύπος · φρουρός |
+| `src/services/dxf-raster/dxf-thumbnail-recipe.ts` | συνταγή μικρογραφίας + `isThumbnailCurrent` (§3.10) |
+| `src/lib/dxf/processed-scene.ts` | ο ΕΝΑΣ αναγνώστης processed JSON (§3.10) |
+| `src/services/dxf-raster/svg-from-dxf-scene.ts` | ορατότητα με `isLayerRenderable` · προβεβλημένο (§3.10) |
+| `.functions-projection.json` · `functions/src/generated/**` · `functions/src/shared/dxf-raster-generator.ts` | προβολή στα Functions (§3.10) |
+| `functions/src/storage/dxf-thumbnail-onfinalize.ts` · `src/services/floorplans/dxf-thumbnail-selfheal.ts` · `src/app/api/admin/migrate-dxf-thumbnails/helpers.ts` | οι παραγωγοί του server (§3.10) |
+| `src/services/thumbnail-generator.ts` | browser: κριτής ορατότητας (§3.10) |
+| `tests/firestore-rules/suites/files.rules.test.ts` | `thumbnailMethod` στο `MEASURED_FIELD_CASES` (§3.10) |
 
 ## 8. Επαλήθευση
 
 - jest: `dxf-publish-raster.test.ts` · `dxf-publish-raster.service.test.ts` · `dxf-publish-rasterizer.test.ts` ·
   `dossier-media-publication.test.ts` (Α41.4). Αποτελέσματα: δες changelog.
 - Κανόνες: `tests/firestore-rules/suites/files-personal.rules.test.ts` (χρειάζεται emulator — **δεν** έτρεξε τοπικά).
+- §3.10: `processed-scene.test.ts` · `dxf-thumbnail-recipe.test.ts` · `svg-from-dxf-scene.test.ts` (FROZEN) + όλος ο
+  `src/services/dxf-raster/__tests__` + `scene-bounds.test.ts` ⇒ **7 suites, 55/55 PASS**. Μετάλλαξη 2/2 κοκκίνισε
+  (σειριοποιητής «μόνο `visible === false`» · ο server αντικαθιστά τη μικρογραφία του browser). Σουίτα κανόνων `files`
+  (emulator) **δεν** έτρεξε. Μετά τη διόρθωση `layersById`: 6 suites, **45/45 PASS** (+4 άγκυρες σημερινού σχήματος).
+  Κανένα test για το `ensureDxfThumbnail` (Admin SDK) — η απόφασή του είναι το
+  `isThumbnailCurrent`, που καλύπτεται.
+- §3.10 **οπτικά** (πραγματικός parser + resvg, τα DXF της δοκιμής ADR-920 §14.13 Φ3, 1200×800): τοπογραφικό — πριν
+  ένα σημάδι 20 px σε λευκό καμβά (όρια σκηνής 171.784 × 44.547 μονάδες από το (0,0)), μετά πλήρες φύλλο (όρια μελανιού 2.600 × 1.836 μονάδες,
+  2.947 οντότητες μελάνι, 0 αδέσποτα)· κάτοψη — πριν στριμωγμένη δεξιά, μετά κεντραρισμένη (8.400 μελάνι, 0 αδέσποτα).
+- §3.10 **ζωντανά** (dev server localhost:3000, Firestore/Storage `pagonis-87766`, `POST /api/admin/migrate-dxf-thumbnails`
+  `limit: 1`, μόνο `file_227cec18…`): `dryRun` διάλεξε αρχείο **με** μικρογραφία (πριν: παράλειψη) · 1η απόδοση `method 2`
+  **άχρωμη** ⇒ εύρημα `layersById` · μετά τη διόρθωση `method 3`: `rasterized 1`, 1.154 αποδόθηκαν / 32 παραλείφθηκαν,
+  χρώματα όπως στην αρχική, `thumbnailMethod: 3` + νέο token στην εγγραφή. Τα υπόλοιπα DXF **δεν** αγγίχτηκαν.
+- §3.10 **στην οθόνη** (σελίδα ακινήτου `prop_48a7caf6…`, καρτέλα «Κάτοψη»): η εικόνα που φορτώνει η σελίδα είναι
+  1200×800 με **το ίδιο token** με το `thumbnailUrl` της εγγραφής (όχι παλιό αντίγραφο cache)· έγχρωμη, ολόκληρη,
+  κεντραρισμένη. Κονσόλα browser: 0 σφάλματα μετά από επαναφόρτωση. Η ένδειξη «Issue» του dev overlay **δεν**
+  διαβάστηκε (μηδενικό μέγεθος στην καρτέλα του πράκτορα) — ανοιχτό.
 
 ## Changelog
 
@@ -285,3 +355,4 @@ download token) → `publishRaster` στη συλλογή `COLLECTIONS[FILE_COLL
 | 2026-11-29 | **§3.9** όριο αποδόσεων DXF στη βραδινή κρίση (`LISTING_DERIVATIVE_RENDERS_PER_RUN` = 10, αρχική τιμή μη μετρημένη · `createDerivativeRenderBudget`), περασμένο ως τον `withDossierPublishRasters`· ο γραφέας χωρίς όριο. **§5.3 διορθώθηκε**: το `versions/promote` γεννά νέα διαδρομή — η προτεινόμενη καταγραφή `sourceGeneration` **δεν** υλοποιήθηκε (δεν υπάρχει γνωστή ροή που την απαιτεί). Νέο test `dossier-publish-rasters.server.test.ts` · `listing-recipe-backfill.test.ts`. Uncommitted. |
 | 2026-11-29 | **Επαλήθευση §3.8 + §3.9** (έγκριση Giorgio): jest `jest.config.js`, 10 suites (`dxf-publish-raster` · `dxf-publish-raster.service` · `listing-media-fingerprint-shape` · `listing-media-fingerprint` · `listing-media-fingerprint-stamp` · `listing-shelf-routing` · `dossier-media-publication` · `dossier-publish-rasters.server` · `listing-recipe-backfill` · `listing-media-reconciliation`) ⇒ **131/131 PASS**. Μέτρηση Firestore στο §3.9 (κύμα deploy ≤ 2 αποδόσεις). Πύλες/tsc **δεν έτρεξαν**· καμία μετάλλαξη των νέων αγκυρών. |
 | 2026-11-29 | **Ευρήματα pre-commit hook** (commit `24c1a85c17`): (1) CHECK 3.7 `normalize-angle-deg` — το `scene-bounds` χρησιμοποιεί το SSoT `normalizeAngleDeg` (`src/lib/geometry/angle.ts`) αντί για τοπικό αντίγραφο. (2) CHECK 3.7 `entity-layer-id-canonical` — το `resolveEntityLayerName` **δεν** ταιριάζει στον server (διαβάζει το `LayerStore` του browser, άδειο στον server ⇒ τα FROZEN θα ξανάμπαιναν στο πλαίσιο)· νέος **ΕΝΑΣ** κριτής `sceneLayerOf` στο `svg-from-dxf-scene.ts` (σύνδεση με **όνομα** layer της αποθηκευμένης σκηνής), κοινός για σειριοποιητή και `publish-ink-bounds` ⇒ ό,τι βάφεται και ό,τι μετρά στο πλαίσιο δεν μπορούν να διαφωνήσουν· κάτοπτρο `functions/src/shared/` συγχρονισμένο (ίδια συμπεριφορά, χωρίς deploy Functions). (3) CHECK 3.62 — `LayerVisibilityFlags` + `isLayerRenderable` δηλωμένα με λόγο στο `.dxf-viewer-public-api.json` + `public-surface:baseline` (437 σύμβολα), με έγκριση Giorgio. Hook: όλες οι πύλες PASS. |
+| 2026-11-29 | **§3.10** (πρώην §5.4 + §5.6, έγκριση Giorgio): μικρογραφία 1200×800 με τον ΙΔΙΟ κριτή πλαισίου (μελάνι) και ορατότητας (`isLayerRenderable`, τώρα μέσα στον σειριοποιητή) · `DXF_THUMBNAIL_METHOD = 3` / `thumbnailMethod` + `isThumbnailCurrent` (ο server ξαναποδίδει μόνο τις δικές του) · `processedSceneFromJson` αντί για τα δύο `extractScene` (+ το σημερινό `layersById`, εύρημα ζωντανής επαλήθευσης) · 8 modules στην προβολή ADR-874, διαγραφή του χειρόγραφου `functions/src/shared/svg-from-dxf-scene.ts` · `thumbnailMethod` στα `measuredKeys()`. jest 55/55 + 45/45 · μετάλλαξη 2/2 · ζωντανά σε 1 αρχείο. **Θέλει deploy κανόνων + Cloud Functions.** |

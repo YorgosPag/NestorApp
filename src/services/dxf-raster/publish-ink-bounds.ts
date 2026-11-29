@@ -29,9 +29,9 @@
  * @module services/dxf-raster/publish-ink-bounds
  */
 
-import { computeEntityBounds, type BoundsEntityLike } from '@/lib/dxf-scene/scene-bounds';
-import type { SceneBounds } from '@/lib/dxf-scene/scene-fit-transform';
-import { isLayerRenderable, type LayerVisibilityFlags } from '@/subapps/dxf-viewer/config/layer-visibility';
+import { computeEntityBounds, type BoundsEntityLike } from '../../lib/dxf-scene/scene-bounds';
+import type { SceneBounds } from '../../lib/dxf-scene/scene-fit-transform';
+import { isLayerRenderable, type LayerVisibilityFlags } from '../../subapps/dxf-viewer/config/layer-visibility';
 import { sceneLayerOf } from './svg-from-dxf-scene';
 
 /**

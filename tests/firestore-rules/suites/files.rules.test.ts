@@ -89,6 +89,8 @@ const MEASURED_FIELD_CASES = [
     stored: { version: 1, ring: [{ x: 0, y: 0 }, { x: 10_000, y: 0 }, { x: 0, y: 10_000 }], showInListing: false },
     forged: { version: 1, ring: [{ x: 5e9, y: 0 }, { x: 5e9, y: 1e6 }, { x: 0, y: 1e6 }], showInListing: true },
   },
+  // ADR-922 §3.10 — η σφραγίδα συνταγής της μικρογραφίας: ο πελάτης δεν δηλώνει «τρέχουσα» μια μπαγιάτικη μικρογραφία.
+  { key: 'thumbnailMethod', stored: 1, forged: 99 },
 ] as const;
 
 const UPDATE_LEGS = [

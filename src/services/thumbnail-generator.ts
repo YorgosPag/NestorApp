@@ -18,6 +18,7 @@
  */
 
 import { computeSceneBounds } from '@/lib/dxf-scene/scene-bounds';
+import { isLayerRenderable } from '@/subapps/dxf-viewer/config/layer-visibility';
 import { paintSceneEntityGeometry } from '@/lib/dxf-scene/canvas-scene-painter';
 import { readSceneTextContent } from '@/lib/dxf-scene/scene-text-content';
 import {
@@ -35,7 +36,7 @@ import {
 /** Minimal scene input — accepts both DxfSceneData (file-record.ts) and SceneModel (dxf-viewer) */
 interface ThumbnailSceneInput {
   entities: ReadonlyArray<{ type: string; layer?: string }>;
-  layers?: Record<string, { color?: string; visible?: boolean }>;
+  layers?: Record<string, { color?: string; visible?: boolean; frozen?: boolean }>;
   bounds?: SceneBounds;
 }
 
@@ -105,7 +106,8 @@ export async function generateDxfThumbnail(
   // at thumbnail scale — the gallery deliberately has NO floor, see ADR-370).
   for (const entity of scene.entities) {
     const layerName = entity.layer || '0';
-    if (scene.layers?.[layerName]?.visible === false) continue;
+    // ADR-922 §3.10 — ο ΕΝΑΣ κριτής (ON **και** όχι FROZEN), ίδιος με τη μικρογραφία και τη δημοσίευση του server.
+    if (!isLayerRenderable(scene.layers?.[layerName])) continue;
 
     const layerColor = getLayerColor(layerName);
     ctx.strokeStyle = layerColor;

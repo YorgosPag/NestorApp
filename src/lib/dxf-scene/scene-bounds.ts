@@ -22,7 +22,7 @@
  * @enterprise ADR-033 (Floorplan Processing), ADR-370 (Read-only render)
  */
 
-import { normalizeAngleDeg } from '@/lib/geometry/angle';
+import { normalizeAngleDeg } from '../geometry/angle';
 import type { SceneBounds, Vec2 } from './scene-fit-transform';
 
 /** Minimal entity contract — structural, satisfied by DxfSceneEntity and SceneModel entities. */

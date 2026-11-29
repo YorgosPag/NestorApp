@@ -19,7 +19,8 @@
  *     (drift risk + 300+ KB binary bloat for the same logic).
  *
  * IDEMPOTENCY:
- *   - Exits early if the Firestore record already carries `thumbnailUrl`.
+ *   - Exits early if the record carries a **current** thumbnail (`isThumbnailCurrent`: `thumbnailUrl` +
+ *     `thumbnailMethod >= DXF_THUMBNAIL_METHOD`, ADR-922 §3.10) — an older recipe is re-rendered.
  *   - The thumbnail path is deterministic, so a retried upload overwrites.
  *   - The migration endpoint `POST /api/admin/migrate-dxf-thumbnails`
  *     calls `regenerateDxfThumbnail()` directly for legacy DXFs that
@@ -40,6 +41,12 @@ import {
   DXF_THUMBNAIL_HEIGHT,
 } from '../shared/dxf-raster-generator';
 import { decodeProcessedJsonBytes } from '../generated/lib/dxf/decode-processed-json';
+import { processedSceneFromJson } from '../generated/lib/dxf/processed-scene';
+import {
+  DXF_THUMBNAIL_METHOD,
+  isThumbnailCurrent,
+  thumbnailSceneOf,
+} from '../generated/services/dxf-raster/dxf-thumbnail-recipe';
 import { FILE_COMPANION_KINDS, fileCompanionPath } from '../generated/lib/files/file-companion-objects';
 import { fileStorageBucketNames } from './file-record-bucket';
 import { finalizedObjectOf, type FinalizedObject } from './finalized-object';
@@ -83,10 +90,12 @@ export async function regenerateDxfThumbnail(
     const msg = err instanceof Error ? err.message : String(err);
     throw new Error(`Processed DXF JSON is not valid JSON at ${processedPath}: ${msg}`);
   }
-  const scene = extractScene(sceneJson);
-  if (!scene) {
+  const parsed = processedSceneFromJson(sceneJson);
+  if (!parsed) {
     throw new Error(`Processed DXF JSON at ${processedPath} has no entities`);
   }
+  // ADR-922 §3.10 — η ΜΙΑ συνταγή: πλαίσιο = μελάνι, ορατότητα = `isLayerRenderable` (μέσα στον σειριοποιητή).
+  const { scene, framing } = thumbnailSceneOf(parsed);
 
   const raster = rasterizeDxfScene(scene, {
     width: DXF_THUMBNAIL_WIDTH,
@@ -113,6 +122,7 @@ export async function regenerateDxfThumbnail(
   await fileRef.update({
     thumbnailUrl,
     thumbnailStoragePath: thumbnailPath,
+    thumbnailMethod: DXF_THUMBNAIL_METHOD,
     thumbnailUpdatedAt: admin.firestore.FieldValue.serverTimestamp(),
   });
 
@@ -123,6 +133,8 @@ export async function regenerateDxfThumbnail(
     pngBytes: raster.png.byteLength,
     rendered: raster.svgStats.renderedEntities,
     skipped: raster.svgStats.skippedEntities,
+    excludedOutliers: framing.excludedOutliers,
+    method: DXF_THUMBNAIL_METHOD,
   });
 
   return {
@@ -160,8 +172,8 @@ export async function generateDxfThumbnailOnFinalize(object: FinalizedObject): P
     return;
   }
   const data = snap.data() as Record<string, unknown>;
-  if (typeof data.thumbnailUrl === 'string' && data.thumbnailUrl.length > 0) {
-    functions.logger.info('DXF thumbnail skipped — already present', { fileId });
+  if (isThumbnailCurrent(data)) {
+    functions.logger.info('DXF thumbnail skipped — current recipe already present', { fileId });
     return;
   }
 
@@ -189,34 +201,6 @@ export const onDxfProcessedFinalize = functions
     const object = finalizedObjectOf(raw, fileStorageBucketNames());
     if (object) await generateDxfThumbnailOnFinalize(object);
   });
-
-function extractScene(raw: unknown):
-  | {
-      entities: Array<{ type: string; layer?: string; [k: string]: unknown }>;
-      layers?: Record<string, { color?: string; visible?: boolean }>;
-      bounds?: { min: { x: number; y: number }; max: { x: number; y: number } };
-    }
-  | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const obj = raw as Record<string, unknown>;
-  const nested = obj.scene as Record<string, unknown> | undefined;
-  const entitiesRaw = (obj.entities ?? nested?.entities) as unknown;
-  if (!Array.isArray(entitiesRaw) || entitiesRaw.length === 0) return null;
-  const entities: Array<{ type: string; layer?: string; [k: string]: unknown }> = [];
-  for (const e of entitiesRaw) {
-    if (e && typeof e === 'object' && typeof (e as { type?: unknown }).type === 'string') {
-      entities.push(e as { type: string; layer?: string; [k: string]: unknown });
-    }
-  }
-  if (entities.length === 0) return null;
-  const layers = (obj.layers ?? nested?.layers) as
-    | Record<string, { color?: string; visible?: boolean }>
-    | undefined;
-  const bounds = (obj.bounds ?? nested?.bounds) as
-    | { min: { x: number; y: number }; max: { x: number; y: number } }
-    | undefined;
-  return { entities, layers, bounds };
-}
 
 function buildFirebaseDownloadUrl(bucketName: string, path: string, token: string): string {
   const encodedPath = encodeURIComponent(path);

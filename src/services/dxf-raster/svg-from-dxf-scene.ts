@@ -21,17 +21,19 @@
  *   svgX = (x - bounds.min.x) * scale + offsetX
  *   svgY = (bounds.max.y - y) * scale + offsetY
  *
- * This file is deliberately dependency-free — it ships inside Cloud Functions
- * and must not import anything that pulls Admin SDK / DOM / Next.
+ * This file ships inside Cloud Functions and must not import anything that
+ * pulls Admin SDK / DOM / Next: **relative imports of projected modules only**.
  *
- * **SSoT mirror**: kept byte-for-byte in sync with
- * `functions/src/shared/svg-from-dxf-scene.ts` so the Cloud Function bundle
- * stays self-contained (Firebase deploys `functions/lib/**`, not the Next.js
- * tree). Change one → change both → commit together.
+ * **Projected, not mirrored** (ADR-874 · ADR-922 §3.10): `npm run generate:functions-projection`
+ * copies it verbatim to `functions/src/generated/services/dxf-raster/`. The hand-kept
+ * mirror `functions/src/shared/svg-from-dxf-scene.ts` was deleted — CHECK 3.93 now
+ * proves the Function runs exactly this file.
  *
  * @module services/dxf-raster/svg-from-dxf-scene
  * @enterprise ADR-033 (Floorplan Processing), ADR-312 (Property Showcase Phase 3)
  */
+
+import { isLayerRenderable } from '../../subapps/dxf-viewer/config/layer-visibility';
 
 export interface DxfSceneEntityLike {
   type: string;
@@ -39,9 +41,11 @@ export interface DxfSceneEntityLike {
   [key: string]: unknown;
 }
 
+/** A scene layer: colour + **both** AutoCAD hiding switches (OFF · FROZEN), judged by `isLayerRenderable`. */
 export interface DxfSceneLayerLike {
   color?: string;
   visible?: boolean;
+  frozen?: boolean;
 }
 
 export interface DxfSceneBoundsLike {
@@ -203,7 +207,8 @@ export function serializeDxfSceneToSvg(
 
   for (const entity of scene.entities) {
     const layer = sceneLayerOf(scene.layers, entity);
-    if (layer?.visible === false) { skipped += 1; continue; }
+    // ADR-922 §3.10 — ONE judge (ON **and** not FROZEN): a frozen layer the designer hid never reaches a raster.
+    if (!isLayerRenderable(layer)) { skipped += 1; continue; }
     const stroke = layer?.color || opts.defaultStroke;
     const ex = entity as Record<string, unknown>;
 

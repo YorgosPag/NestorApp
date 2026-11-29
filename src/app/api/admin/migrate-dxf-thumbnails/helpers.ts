@@ -16,6 +16,7 @@ import {
   ensureProcessedDataForDxf,
   rasterizeDxfThumbnail,
 } from '@/services/floorplans/dxf-thumbnail-selfheal';
+import { isThumbnailCurrent } from '@/services/dxf-raster/dxf-thumbnail-recipe';
 
 const logger = createModuleLogger('MigrateDxfThumbnails');
 
@@ -63,7 +64,8 @@ export async function runDxfThumbnailMigration(
   for (const d of snap.docs) {
     const data = d.data() as Record<string, unknown>;
     if (data.isDeleted === true) continue;
-    if (data.thumbnailUrl && typeof data.thumbnailUrl === 'string') continue;
+    // ADR-922 §3.10 — μόνο οι ΤΡΕΧΟΥΣΕΣ παραλείπονται· μικρογραφία παλιότερης συνταγής ξαναποδίδεται.
+    if (isThumbnailCurrent(data)) continue;
     candidates.push({ id: d.id, data });
     if (candidates.length >= opts.limit) break;
   }

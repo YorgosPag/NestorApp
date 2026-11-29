@@ -16,14 +16,16 @@
  *
  * This module exposes a self-contained `ensureDxfThumbnail(fileId)` that
  * inspects the current Firestore state and invokes exactly the step that's
- * still missing — never duplicates work, never re-rasterises a DXF that
- * already has a thumbnail. Used by:
+ * still missing — never duplicates work, never re-rasterises a DXF whose
+ * thumbnail is **current** (`isThumbnailCurrent`, ADR-922 §3.10: an older recipe
+ * IS missing work and is re-rendered). Used by:
  *
  *   - `api/showcase/[token]/route.ts` — fire-and-forget self-heal when a
  *     linked parking/storage DXF is discovered without `thumbnailUrl`.
  *   - `api/admin/migrate-dxf-thumbnails/helpers.ts` — batch back-fill.
  *
- * The rasterizer (`rasterizeDxfScene`), the processed-JSON decoder
+ * The rasterizer (`rasterizeDxfScene`), the thumbnail recipe (`thumbnailSceneOf`),
+ * the processed-JSON reader (`processedSceneFromJson`) and decoder
  * (`decodeProcessedJsonBytes`) and the DXF parser (`processDxf`) are all
  * pre-existing SSoT modules; this file is pure orchestration — zero
  * duplicated logic.
@@ -38,7 +40,12 @@ import { getAdminFirestore } from '@/lib/firebaseAdmin';
 import { fileRecordBucket } from '@/server/files/file-record-bucket';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { rasterizeDxfScene } from '@/services/dxf-raster/dxf-raster-generator';
-import type { DxfSceneInput } from '@/services/dxf-raster/svg-from-dxf-scene';
+import {
+  DXF_THUMBNAIL_METHOD,
+  isThumbnailCurrent,
+  thumbnailSceneOf,
+} from '@/services/dxf-raster/dxf-thumbnail-recipe';
+import { processedSceneFromJson } from '@/lib/dxf/processed-scene';
 import { generateOpaqueToken } from '@/services/enterprise-id.service';
 import { createModuleLogger } from '@/lib/telemetry/Logger';
 import {
@@ -81,7 +88,8 @@ export async function ensureDxfThumbnail(fileId: string): Promise<EnsureThumbnai
   const ext = (data.ext as string | undefined)?.toLowerCase();
   if (ext !== 'dxf') return 'skipped';
 
-  if (typeof data.thumbnailUrl === 'string' && data.thumbnailUrl.length > 0) {
+  // ADR-922 §3.10 — «υπάρχει» δεν αρκεί: μικρογραφία παλιότερης συνταγής ξαναποδίδεται εδώ (τεμπέλικα, στην ανάγνωση).
+  if (isThumbnailCurrent(data)) {
     return 'already-present';
   }
 
@@ -183,9 +191,11 @@ export async function rasterizeDxfThumbnail(args: {
 
   const [processedBuffer] = await bucket.file(args.processedPath).download();
   const raw = JSON.parse(decodeProcessedJsonBytes(processedBuffer)) as unknown;
-  const scene = extractScene(raw);
-  if (!scene) throw new Error('processed JSON has no entities');
+  const parsed = processedSceneFromJson(raw);
+  if (!parsed) throw new Error('processed JSON has no entities');
 
+  // ADR-922 §3.10 — η ΜΙΑ συνταγή, ίδια με το Cloud Function: πλαίσιο = μελάνι, ορατότητα = `isLayerRenderable`.
+  const { scene, framing } = thumbnailSceneOf(parsed);
   const raster = rasterizeDxfScene(scene);
   const pngBuffer = Buffer.from(raster.png);
   const thumbnailPath = fileCompanionPath(args.dxfStoragePath, 'dxfRasterThumbnail');
@@ -204,8 +214,15 @@ export async function rasterizeDxfThumbnail(args: {
   await adminDb.collection(COLLECTIONS.FILES).doc(args.fileId).update({
     thumbnailUrl,
     thumbnailStoragePath: thumbnailPath,
+    thumbnailMethod: DXF_THUMBNAIL_METHOD,
     thumbnailUpdatedAt: new Date(),
   });
+  if (framing.excludedOutliers > 0) {
+    logger.info('DXF thumbnail framed without isolated ink', {
+      fileId: args.fileId,
+      excludedOutliers: framing.excludedOutliers,
+    });
+  }
 
   return {
     thumbnailUrl,
@@ -234,28 +251,6 @@ async function persistThumbnail(args: {
       },
     },
   });
-}
-
-function extractScene(raw: unknown): DxfSceneInput | null {
-  if (!raw || typeof raw !== 'object') return null;
-  const obj = raw as Record<string, unknown>;
-  const nested = obj.scene as Record<string, unknown> | undefined;
-  const entitiesRaw = (obj.entities ?? nested?.entities) as unknown;
-  if (!Array.isArray(entitiesRaw) || entitiesRaw.length === 0) return null;
-  const entities: Array<{ type: string; layer?: string; [k: string]: unknown }> = [];
-  for (const e of entitiesRaw) {
-    if (e && typeof e === 'object' && typeof (e as { type?: unknown }).type === 'string') {
-      entities.push(e as { type: string; layer?: string; [k: string]: unknown });
-    }
-  }
-  if (entities.length === 0) return null;
-  const layers = (obj.layers ?? nested?.layers) as
-    | Record<string, { color?: string; visible?: boolean }>
-    | undefined;
-  const bounds = (obj.bounds ?? nested?.bounds) as
-    | { min: { x: number; y: number }; max: { x: number; y: number } }
-    | undefined;
-  return { entities, layers, bounds };
 }
 
 function buildFirebaseDownloadUrl(bucketName: string, path: string, token: string): string {

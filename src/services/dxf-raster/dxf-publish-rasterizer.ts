@@ -22,14 +22,12 @@
  * @module services/dxf-raster/dxf-publish-rasterizer
  */
 
-import { isLayerRenderable, type LayerVisibilityFlags } from '@/subapps/dxf-viewer/config/layer-visibility';
-
 import { rasterizeDxfScene, type RasterizeDxfResult } from './dxf-raster-generator';
 import { publishFramingOf, type PublishFraming } from './publish-ink-bounds';
 import type { DxfSceneBoundsLike, DxfSceneInput, DxfSceneLayerLike } from './svg-from-dxf-scene';
 
 /** Layer όπως το χρειάζεται η δημοσίευση: χρώμα **και οι δύο** μηχανισμοί απόκρυψης του AutoCAD (OFF · FROZEN). */
-export type PublishSceneLayer = DxfSceneLayerLike & LayerVisibilityFlags;
+export type PublishSceneLayer = DxfSceneLayerLike;
 
 /** Η σκηνή της δημοσίευσης — όπως του σειριοποιητή, με layers που ξέρουν και το πάγωμα. */
 export interface PublishSceneInput extends Omit<DxfSceneInput, 'layers'> {
@@ -66,15 +64,15 @@ export function publishCanvasOf(bounds: DxfSceneBoundsLike | undefined): { width
 /**
  * Τα επίπεδα **χωρίς χρώμα, με την ορατότητά τους** — ο σειριοποιητής πέφτει τότε στο μελάνι (`defaultStroke`).
  *
- * 🔴 **ΚΑΙ ΤΟ ΠΑΓΩΜΑ** (ADR-922 §3.6): ο σειριοποιητής κρύβει μόνο `visible: false`· ένα layer FROZEN αλλά ON θα
- * έβγαινε **στον κόσμο**, ενώ ο σχεδιαστής το έκρυψε. Η κρίση «ζωγραφίζεται;» είναι ΜΙΑ (`isLayerRenderable`).
+ * 🔑 Αφαιρεί **μόνο** το χρώμα: τους διακόπτες OFF · FROZEN τους κρίνει ο σειριοποιητής με τον ΕΝΑ κριτή
+ * (`isLayerRenderable`, ADR-922 §3.10) — ίδιος για δημοσίευση και μικρογραφία.
  */
 function monochromeLayers(
   layers: Record<string, PublishSceneLayer> | undefined,
 ): Record<string, DxfSceneLayerLike> | undefined {
   if (layers === undefined) return undefined;
   return Object.fromEntries(
-    Object.entries(layers).map(([name, layer]) => [name, isLayerRenderable(layer) ? {} : { visible: false }]),
+    Object.entries(layers).map(([name, layer]) => [name, { visible: layer.visible, frozen: layer.frozen }]),
   );
 }
 

@@ -13,6 +13,12 @@
  * Every caller that wants a DXF thumbnail goes through this module.
  * No inline `new Resvg(...)` anywhere else — the registry ratchet enforces it.
  *
+ * **SSoT mirror**: kept in sync with `src/services/dxf-raster/dxf-raster-generator.ts`
+ * (not projectable: it requires the `@resvg/resvg-js` package). The two differ in
+ * **exactly one code line** — the serializer import: the app imports the source,
+ * the Function its ADR-874 projection (`functions/src/generated/services/dxf-raster/`).
+ * Change one → change both.
+ *
  * @module functions/shared/dxf-raster-generator
  * @enterprise ADR-033 (Floorplan Processing), ADR-312 Phase 3 (Property Showcase)
  */
@@ -31,7 +37,7 @@ import {
   type DxfSceneInput,
   type SvgRenderOptions,
   type SvgRenderResult,
-} from './svg-from-dxf-scene';
+} from '../generated/services/dxf-raster/svg-from-dxf-scene';
 
 type ResvgCtor = new (svg: string, options?: ResvgRenderOptions) => ResvgType;
 

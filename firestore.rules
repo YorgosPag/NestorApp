@@ -6783,8 +6783,11 @@ service cloud.firestore {
     // 🗺️ ADR-920 §14.11 Ζ3 — `plotOutline`: το περίγραμμα οικοπέδου που ο server ΒΡΗΚΕ στα bytes του τοπογραφικού σχεδίου.
     //    Η δημοσίευση ισοϋψών το βάζει στο ανάγλυφο χωρίς να ξαναρωτήσει· ένα περίγραμμα γραμμένο από πελάτη θα περνούσε
     //    χωρίς επαλήθευση προέλευσης και χωρίς τον έλεγχο Π6 ⇒ ΜΟΝΟ η πόρτα εδάφους του ιδιοκτήτη (Admin SDK).
+    // 🖼️ ADR-922 §3.10 — `thumbnailMethod`: η έκδοση της συνταγής της μικρογραφίας DXF που έφτιαξε ο server. Ένα «τρέχουσα»
+    //    γραμμένο από πελάτη θα πάγωνε για πάντα μια μπαγιάτικη μικρογραφία ⇒ ΜΟΝΟ `dxf-thumbnail-onfinalize` και
+    //    `dxf-thumbnail-selfheal` (Admin SDK).
     function measuredKeys() {
-      return ['imageDimensions', 'publishRaster', 'imageColour', 'catalogRenditions', 'plotOutline'];
+      return ['imageDimensions', 'publishRaster', 'imageColour', 'catalogRenditions', 'plotOutline', 'thumbnailMethod'];
     }
 
     function measuredUnchanged() {

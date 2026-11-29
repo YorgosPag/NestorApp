@@ -4,8 +4,8 @@
  * These tests pin the exact SVG output for representative geometry so any
  * future edit that breaks the contract (e.g. drops Y-flip, forgets layer
  * colour resolution, loses closed-polyline → <polygon>) is caught before it
- * ships. Since this serializer is mirrored into `functions/src/shared/`, a
- * test failure here is also an early warning that the two copies diverged.
+ * ships. The Cloud Function runs this exact file via the ADR-874 projection
+ * (`functions/src/generated/`), so these pins cover both runtimes.
  */
 
 import { serializeDxfSceneToSvg } from '../svg-from-dxf-scene';
@@ -67,6 +67,21 @@ describe('serializeDxfSceneToSvg', () => {
     });
     expect(renderedEntities).toBe(0);
     expect(skippedEntities).toBe(1);
+  });
+
+  // ADR-922 §3.10 — ΕΝΑΣ κριτής (`isLayerRenderable`): ON **και** όχι FROZEN. Μετάλλαξη «μόνο `visible === false`» ⇒ κόκκινο.
+  it('skips entities on FROZEN layers even when they are ON', () => {
+    const { svg, renderedEntities, skippedEntities } = serializeDxfSceneToSvg({
+      entities: [
+        { type: 'line', layer: 'ISO', start: { x: 0, y: 0 }, end: { x: 1, y: 1 } },
+        { type: 'line', layer: 'WALLS', start: { x: 0, y: 0 }, end: { x: 1, y: 1 } },
+      ],
+      layers: { ISO: { color: '#00ff00', visible: true, frozen: true }, WALLS: { color: '#ff0000' } },
+      bounds: { min: { x: 0, y: 0 }, max: { x: 1, y: 1 } },
+    });
+    expect(renderedEntities).toBe(1);
+    expect(skippedEntities).toBe(1);
+    expect(svg).not.toContain('#00ff00');
   });
 
   it('XML-escapes text content', () => {
