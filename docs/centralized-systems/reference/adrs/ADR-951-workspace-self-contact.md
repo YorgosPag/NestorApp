@@ -465,6 +465,36 @@ Stripe `files.stripe.com/links/<id>` (αδιαφανές id, ανώνυμη πρ
 (μοτίβο SSRF) — ισχύει πλέον μόνο για επαφή που δεν είναι ο χώρος· (2) χώρος χωρίς λογότυπο ⇒ η προεπιλογή κάθε
 επιφάνειας είναι το λογότυπο Pagonis (`pagonis-energo-logo.png` / `DEFAULT_COMPANY_LOGO`).
 
+#### 4.11.1 Ζωντανός έλεγχος στην παραγωγή · το PDF βιτρίνας ζητιόταν χωρίς δήλωση χώρου (2026-11-29)
+
+✅ Deploy `86f5e02869` · δείκτης `firestore:verify` ✅ · `GET /api/public/brand-logo/file_f5cb444f…` ανώνυμα ⇒ 200 ·
+`public, max-age=31536000, immutable` · ETag = sha256 · 304 · ψεύτικο id ⇒ 404.
+
+🔴 **Εύρημα (ΠΡΟΫΠΑΡΧΟΝ, όχι της Β2β)**: «Κοινοποίηση Έργου» στον χώρο δοκιμής ⇒ `POST /api/projects/{id}/showcase/pdf`
+⇒ **500 `Tenant isolation violation for project`**, κανένας σύνδεσμος. Αιτία: το `createShowcasePdfPreSubmit` καλούσε
+**ωμό `fetch`** ⇒ καμία κεφαλίδα χώρου ⇒ `workspace-undeclared` ⇒ `ctx.companyId` = εταιρεία του **λογαριασμού** ⇒ ο
+`snapshot-builder-factory` είδε έργο «ξένης» εταιρείας. Ίδιο σχήμα με ADR-841 Α23.14. Ίδιο σφάλμα στο **κτίριο** (ίδιος
+παραγωγός) και στο **ακίνητο** (`usePropertyShowcase`, δικό του αντίγραφο με ωμό `fetch`). Δημιουργία συνδέσμου και
+email περνούσαν ήδη από τον `apiClient`.
+
+⇒ **Διόρθωση**: `createShowcasePdfPreSubmit(endpoint, body?)` μέσω `apiClient.post(…, { retry: false })` (δήλωση χώρου ·
+ανανέωση token· **χωρίς** αυτόματη επανάληψη: κάθε εκτέλεση παράγει νέο PDF + αξίωση αρχείου) · το ακίνητο χρησιμοποιεί
+τον ΕΝΑ παραγωγό (αντίγραφο διαγράφηκε). Φρουρός `components/sharing/__tests__/showcase-pdf-pre-submit.test.ts`:
+(α) συμπεριφορά (endpoint + σώμα + `retry: false`, κενή διαδρομή ⇒ σφάλμα)· (β) οι τρεις κλήτες περνούν από τον παραγωγό
+και κανένας δεν καλεί ωμό `fetch` προς `…/showcase/pdf` (η έκφραση ελέγχθηκε: πιάνει τον παλιό κώδικα, περνά τον νέο).
+
+**Ζωντανά μετά τη διόρθωση (localhost, χώρος δοκιμής, 2026-11-29)**: «Επίδειξη Έργου» → «Δημιουργία & αντιγραφή συνδέσμου»
+⇒ `POST …/showcase/pdf` **200** · `POST /api/shares` **201** · σύνδεσμος δημιουργήθηκε. Δημόσια σελίδα `/shared/{token}`:
+όνομα χώρου + λογότυπο από `/api/public/brand-logo/file_f5cb444f…` (800px) — όχι Pagonis, όχι το κρυφό `logoURL`. PDF
+`/api/project-showcase/{token}/pdf` **χωρίς cookies** (`credentials: 'omit'`) ⇒ 200 `application/pdf` · η ροή JPEG
+(`DCTDecode`, 800×800) είναι **ταυτόσημη byte προς byte** με το brand logo (16.655 bytes). Η μόνη άλλη εικόνα είναι μία
+1024×1024 με τη μάσκα διαφάνειάς της (RGB + `SMask`)· ⚠️ από τις διαστάσεις **δεν** ξεχωρίζει Nestor από Pagonis (και τα
+δύο 1024²) — συμπέρασμα από τον κώδικα: είναι το `nestorAppLogo` του υποσέλιδου. **Email: δεν ελέγχθηκε** (αποστολή =
+ενέργεια για λογαριασμό του Giorgio). ⚠️ Η **πρώτη** απόπειρα έριξε τον dev server (`ERR_CONNECTION_RESET` στη μέση του
+PDF)· αιτία **άγνωστη**, η δεύτερη μετά την επανεκκίνηση πέρασε.
+
+**Προϋπάρχον, δεν αγγίχτηκε**: `ShowcaseTenantMismatchError` ⇒ **500** αντί για ίδιο 404 (μαντείο ύπαρξης).
+
 ## 5. Πέρα από το Odoo
 
 1. Αμετάβλητο λογότυπο με ιστορικό (το Odoo αντικαθιστά επί τόπου ⇒ τα παλιά έγγραφα αλλάζουν όψη).
@@ -500,3 +530,4 @@ Stripe `files.stripe.com/links/<id>` (αδιαφανές id, ανώνυμη πρ
 | 2026-11-29 | §4.9 **Β3** φραγμός απόσυρσης της επαφής του χώρου. Το σχέδιο `conditionalBlock` διαψεύστηκε από τον κώδικα (κρίνει το ίδιο έγγραφο· 3 πόρτες, μόνο η οριστική διαγραφή ρωτούσε το μητρώο· η αρχειοθέτηση γράφεται από τον browser) ⇒ νέα έννοια `protections` στο `deletion-registry` · ένας αξιολογητής `deletion-protections` (409 `DELETION_PROTECTED`) · κριτής `self-contact-guard.server` · `softDelete`/`archive`/`checkDeletionDependencies` · κανόνας `contacts` update/delete (και για super admin) · UI: εξήγηση πριν τον διάλογο στο `useContactBulkActions` (`header.workspaceSelf.retireBlocked` el+en). Tests: jest 225 ✅ · κανόνες 31/31 ✅ · μεταλλάξεις 2/2. Προϋπάρχοντα ευρήματα (δεν αγγίχτηκαν): ο `ArchiveContactDialog` δεν αρχειοθετεί· `onSubmit` χωρίς `await` στο `smart-dialog-factory` |
 | 2026-11-29 | §4.10 ζωντανός έλεγχος Β3 στην παραγωγή (deploy `9f0bac5`, κανόνες `firestore:verify` = δέντρο) ✅ · **κενό του `deletion-guard` κλειστό**: η προεπισκόπηση διάβαζε με σκέτο id ⇒ «προστατευμένο» για ξένη, «επιτρέπεται» για ανύπαρκτη (μαντείο ύπαρξης, ADR-742 §7decies.4). Τώρα `assertGuardTargetVisible` στη διαδρομή: ανύπαρκτο/ξένο ⇒ ΙΔΙΟ 404 πριν από κάθε κρίση· `company` = μόνο ο ενεργός χώρος· super admin περνά (όπως `softDelete`). +3 tests (28/28 ✅). Μετάλλαξη δεν έγινε (άρνηση δικαιώματος εργαλείου) |
 | 2026-11-29 | §4.11 **Β2β**: δημόσια, αμετάβλητη διεύθυνση λογοτύπου `GET /api/public/brand-logo/{fileId}` (αδιαφανές id κατά Stripe, όχι id χώρου κατά Odoo· μόνο εκδόσεις, γενιά + sha256, ETag/304 χωρίς Storage, ίδιο 404) · δείκτης collectionGroup `brand_logo_versions.brandLogo.fileId` · resolver: επαφή χώρου + fallback ⇒ `brandLogo` (`logoUrl` + `logoFileId`), άλλη επαφή αμετάβλητη, το παράγωγο `companies.logoURL` δεν διαβάζεται · PDF bytes από τον ΕΝΑ αναγνώστη (όχι fetch) · email απόλυτο μέσω `emailAssetUrl`. Tests: 4 νέες σουίτες |
+| 2026-11-29 | §4.11.1 ζωντανός έλεγχος Β2β (deploy `86f5e02869`): δημόσια διεύθυνση λογοτύπου ✅. Εύρημα: 500 `Tenant isolation violation` στο PDF βιτρίνας έργου ⇒ ωμό `fetch` χωρίς δήλωση χώρου (ίδιο σε κτίριο + ακίνητο). `createShowcasePdfPreSubmit` μέσω `apiClient.post` (`retry: false`), το ακίνητο στον ΕΝΑ παραγωγό, φρουρός `showcase-pdf-pre-submit.test.ts` (7/7 ✅). Ζωντανά localhost: PDF 200 · σύνδεσμος 201 · βιτρίνα + PDF (ανώνυμα) με το brand logo, JPEG ταυτόσημο byte προς byte. Email δεν ελέγχθηκε |

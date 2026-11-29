@@ -20,20 +20,17 @@
 import { useCallback, useEffect, useState } from 'react';
 
 import type { Property } from '@/types/property-viewer';
-
-/** Το φορτίο που η βιτρίνα ετοιμάζει πριν σταλεί. */
-interface ShowcasePreSubmitResult {
-  readonly showcaseMeta: {
-    readonly pdfStoragePath: string;
-    readonly pdfRegeneratedAt: string;
-  };
-}
+// ADR-951 §4.11.1 — ο ΕΝΑΣ παραγωγός του PDF πριν τον σύνδεσμο (δηλώνει χώρο μέσω `apiClient`).
+import {
+  createShowcasePdfPreSubmit,
+  type ShowcasePdfPreSubmit,
+} from '@/components/sharing/showcase-pdf-pre-submit';
 
 export interface PropertyShowcase {
   readonly isOpen: boolean;
   readonly setOpen: (open: boolean) => void;
   readonly photos: readonly string[];
-  readonly preSubmit: () => Promise<ShowcasePreSubmitResult>;
+  readonly preSubmit: ShowcasePdfPreSubmit;
 }
 
 /**
@@ -82,30 +79,14 @@ export function usePropertyShowcase(property: Property | null): PropertyShowcase
     };
   }, [isOpen, property]);
 
-  const preSubmit = useCallback(async (): Promise<ShowcasePreSubmitResult> => {
-    if (!property) throw new Error('No property selected');
-
-    const res = await fetch(
-      `/api/properties/${encodeURIComponent(property.id)}/showcase/pdf`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ locale: 'el' }),
-      },
-    );
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({ error: 'Unknown error' }));
-      throw new Error(body?.error || `HTTP ${res.status}`);
-    }
-    const payload = await res.json();
-    const data = payload?.data ?? payload;
-    return {
-      showcaseMeta: {
-        pdfStoragePath: data.pdfStoragePath as string,
-        pdfRegeneratedAt: data.pdfRegeneratedAt as string,
-      },
-    };
-  }, [property]);
+  const selectedPropertyId = property?.id;
+  const preSubmit = useCallback<ShowcasePdfPreSubmit>(async () => {
+    if (!selectedPropertyId) throw new Error('No property selected');
+    return createShowcasePdfPreSubmit(
+      `/api/properties/${encodeURIComponent(selectedPropertyId)}/showcase/pdf`,
+      { locale: 'el' },
+    )();
+  }, [selectedPropertyId]);
 
   return { isOpen, setOpen, photos, preSubmit };
 }
