@@ -268,6 +268,12 @@ ADR-749 §5.
 
 ## Changelog
 
+* **2026-11-30 — Ο ΚΑΤΑΛΟΓΟΣ ΟΨΕΩΝ ΣΕ ΦΥΛΛΟ (ADR-922 §5.1).** Το `CAD_SUBSTITUTE_FONTS` μετακόμισε από το
+  `cad-font-preload.ts` στο `text-engine/fonts/cad-substitute-font-manifest.ts` (καμία εισαγωγή), γιατί τον διαβάζει
+  πλέον και ο rasterizer του server (Next + Cloud Functions) — ίδιες όψεις με την οθόνη. Ο preloader τον επανεξάγει· η
+  **CHECK 3.67** διαβάζει πλέον `PRELOAD = …/cad-substitute-font-manifest.ts` (ίδιος κειμενικός κανόνας `cacheName:`/`url:`).
+  Η άγκυρα Π2 (ιστορικό `ef31ea94`) μένει ως είχε. jest `cad-font-preload` πράσινο.
+
 * **2026-08-25 — ΦΑΣΗ 2: Η ΥΠΟΣΧΕΣΗ ΤΗΡΗΘΗΚΕ. Baseline 4 → 0.** Μπήκε το **Liberation 2.1.5**
   (**SIL OFL 1.1**, εγκεκριμένο ρητά από τον Giorgio — δες §6.1 γιατί **δεν υπήρχε** εναλλακτική
   σε MIT/Apache/BSD). Το πρώτο σχέδιο (Roboto) **ανατράπηκε από μέτρηση**: έκλεινε τον δείκτη

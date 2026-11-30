@@ -10,11 +10,11 @@
  * @see bim/text/text-box.ts — ο ιστορικός τόπος· επανεξάγει από εδώ
  */
 
-import type { DxfText } from '../../canvas-v2/dxf-canvas/dxf-types';
+import type { DxfTextShape } from '../../canvas-v2/dxf-canvas/dxf-text-shape';
 import type { TextAdvanceStyle } from '../../text-engine/fonts/text-advance';
 
 /** Font/X-scale inputs for the metrics-accurate advance, read off the flat `DxfText`. */
-export function advanceStyleOf(text: DxfText): TextAdvanceStyle {
+export function advanceStyleOf(text: DxfTextShape): TextAdvanceStyle {
   const style = text.textStyle;
   return {
     fontFamily: style?.fontFamily,

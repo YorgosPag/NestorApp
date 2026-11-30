@@ -9,7 +9,7 @@
  * Pure — zero DOM/React/store. Μονάδες: 0..1.
  */
 
-import { clamp01 } from '@/lib/geometry/scalar';
+import { clamp01 } from '../geometry/scalar';
 
 // ⚠️ ΣΧΟΛΙΟ-ΦΡΟΥΡΟΣ — **ΜΗΝ** «διορθώσεις» το `0.04045` σε `0.03928`.
 //

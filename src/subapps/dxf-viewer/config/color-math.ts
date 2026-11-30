@@ -22,10 +22,10 @@
  * @see ../io/mesh3d-roundtrip/glb-embedded-materials.ts — glTF `baseColorFactor` (linear) → hex (OETF)
  */
 
-import { srgbToLinearUnit } from '@/lib/color/srgb-transfer';
+import { srgbToLinearUnit } from '../../../lib/color/srgb-transfer';
 import { clamp01, clamp255 } from '../utils/scalar-math';
 
-import { parseHex, type Rgb } from '@/lib/color/hex-parse';
+import { parseHex, type Rgb } from '../../../lib/color/hex-parse';
 
 // Ο ΕΝΑΣ αναλυτής hex ζει χωρίς εξαρτήσεις ώστε να προβάλλεται στα Functions (ADR-874 · `lib/color/paper-ink`).
 export { parseHex, type Rgb };
@@ -88,7 +88,7 @@ export function saturation(rgb: Rgb): number {
 // Μετακόμισαν **αυτούσιες** στο `@/lib/color/srgb-transfer` (ADR-920 Β6.1): η υψομετρική κλίμακα του
 // εδάφους τις χρειάζεται έξω από το subapp (ADR-920 Α1 · CHECK 3.62). Εκεί ζει και ο σχολιο-φρουρός
 // του `0.04045`. Επανεξάγονται εδώ, άρα κανένας εισαγωγέας δεν άλλαξε.
-export { srgbToLinearUnit, linearToSrgbUnit } from '@/lib/color/srgb-transfer';
+export { srgbToLinearUnit, linearToSrgbUnit } from '../../../lib/color/srgb-transfer';
 
 /**
  * WCAG relative luminance, 0..1 (η σωστή για contrast ratio). Κανάλια 0..255 → μονάδα, μετά

@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/services/dxf-raster/dxf-thumbnail-recipe.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:90752e529f4b24afdc6c666c948d253243eee54aa8455fc1e43c34dfdb9e954a
+// sha256:ec8bb45adac854831d6a68cd66251006255eb8a98f530c7b2920da5ac2c2e547
 
 /**
  * =============================================================================
@@ -41,10 +41,11 @@ import type { DxfSceneInput } from './svg-from-dxf-scene';
  * Η τρέχουσα μέθοδος της μικρογραφίας. Απούσα στην εγγραφή = 1 (πλαίσιο «όλων των οντοτήτων», FROZEN ορατά).
  * 2 = μελάνι + FROZEN κρυφά, αλλά ο αναγνώστης δεν έβλεπε το σημερινό `layersById` (άχρωμη, χωρίς απόκρυψη — μόνο σε
  * ζωντανή επαλήθευση dev, 2026-11-29)· 3 = + `layersById` στο σύνορο (`processedSceneFromJson`)· **4** = μελάνι χαρτιού
- * (`lib/color/paper-ink`: ACI 7 / λευκό ⇒ μαύρο — η μικρογραφία λευκών layers ήταν σχεδόν άδεια).
+ * (`lib/color/paper-ink`: ACI 7 / λευκό ⇒ μαύρο — η μικρογραφία λευκών layers ήταν σχεδόν άδεια)· **5** = κείμενα ως
+ * αληθινά περιγράμματα γλύφων με τις όψεις του καμβά (ADR-922 §5.1 — ως τότε `<text>` χωρίς γραμματοσειρά ⇒ κανένα κείμενο).
  * Ανέβασέ τη σε **κάθε** αλλαγή που αλλάζει τα pixels — αλλιώς οι παλιές μικρογραφίες δεν ξαναβγαίνουν ποτέ.
  */
-export const DXF_THUMBNAIL_METHOD = 4;
+export const DXF_THUMBNAIL_METHOD = 5;
 
 /**
  * Πόσα δευτερόλεπτα ησυχίας μετά από αποθήκευση σκηνής πριν ξαναποδοθεί η μικρογραφία (ADR-922 §3.12). Το auto-save

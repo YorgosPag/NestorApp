@@ -2,11 +2,11 @@
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
   "metadata": {
-    "timestamp": "2026-11-24T10:21:17.686Z",
+    "timestamp": "2026-11-30T08:46:52.091Z",
     "properties": [
       {
         "name": "nestor:inputsFingerprint",
-        "value": "sha256:4dc16de9a613e2c25b1d162a74be8442b01e4a9d7c9b09779066b4b15b7859e9"
+        "value": "sha256:a48fa7b896485aff05eb3e5c2626d2b49ee49e300ce438f049b744cee4fab684"
       }
     ]
   },

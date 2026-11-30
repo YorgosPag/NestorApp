@@ -43,6 +43,37 @@
       "why": "ADR-803 — ο στόχος του txt.shx (μονοδιάστημο stroke). Metric-compatible με Courier New: 600/1000 σε ΟΛΟΥΣ τους χαρακτήρες που μετρήθηκαν."
     },
 
+    "functions/public/fonts/LiberationSans-Regular.ttf": {
+      "spdx": "OFL-1.1",
+      "family": "Liberation Sans",
+      "attribution": "functions/public/fonts/LiberationFonts-OFL-LICENSE.txt",
+      "why": "ADR-922 §5.1 — ΑΝΤΙΓΡΑΦΟ του public/fonts/LiberationSans-Regular.ttf για τον rasterizer των Cloud Functions (μικρογραφία DXF): ίδια bytes με τον καμβά ⇒ ίδια περιγράμματα γλύφων. Παράγεται από την προβολή (.functions-projection.json → assets)· το byte-identical το επιβάλλει η CHECK 3.93. Δεν φτάνει ποτέ στον browser — στο PNG φτάνουν μόνο σχήματα γραμμάτων."
+    },
+    "functions/public/fonts/LiberationSans-Bold.ttf": {
+      "spdx": "OFL-1.1",
+      "family": "Liberation Sans",
+      "attribution": "functions/public/fonts/LiberationFonts-OFL-LICENSE.txt",
+      "why": "ADR-922 §5.1 — ΑΝΤΙΓΡΑΦΟ του public/fonts/LiberationSans-Bold.ttf για τον rasterizer των Cloud Functions (μικρογραφία DXF): ίδια bytes με τον καμβά ⇒ ίδια περιγράμματα γλύφων. Παράγεται από την προβολή (.functions-projection.json → assets)· το byte-identical το επιβάλλει η CHECK 3.93. Δεν φτάνει ποτέ στον browser — στο PNG φτάνουν μόνο σχήματα γραμμάτων."
+    },
+    "functions/public/fonts/LiberationSans-Italic.ttf": {
+      "spdx": "OFL-1.1",
+      "family": "Liberation Sans",
+      "attribution": "functions/public/fonts/LiberationFonts-OFL-LICENSE.txt",
+      "why": "ADR-922 §5.1 — ΑΝΤΙΓΡΑΦΟ του public/fonts/LiberationSans-Italic.ttf για τον rasterizer των Cloud Functions (μικρογραφία DXF): ίδια bytes με τον καμβά ⇒ ίδια περιγράμματα γλύφων. Παράγεται από την προβολή (.functions-projection.json → assets)· το byte-identical το επιβάλλει η CHECK 3.93. Δεν φτάνει ποτέ στον browser — στο PNG φτάνουν μόνο σχήματα γραμμάτων."
+    },
+    "functions/public/fonts/LiberationSans-BoldItalic.ttf": {
+      "spdx": "OFL-1.1",
+      "family": "Liberation Sans",
+      "attribution": "functions/public/fonts/LiberationFonts-OFL-LICENSE.txt",
+      "why": "ADR-922 §5.1 — ΑΝΤΙΓΡΑΦΟ του public/fonts/LiberationSans-BoldItalic.ttf για τον rasterizer των Cloud Functions (μικρογραφία DXF): ίδια bytes με τον καμβά ⇒ ίδια περιγράμματα γλύφων. Παράγεται από την προβολή (.functions-projection.json → assets)· το byte-identical το επιβάλλει η CHECK 3.93. Δεν φτάνει ποτέ στον browser — στο PNG φτάνουν μόνο σχήματα γραμμάτων."
+    },
+    "functions/public/fonts/LiberationMono-Regular.ttf": {
+      "spdx": "OFL-1.1",
+      "family": "Liberation Mono",
+      "attribution": "functions/public/fonts/LiberationFonts-OFL-LICENSE.txt",
+      "why": "ADR-922 §5.1 — ΑΝΤΙΓΡΑΦΟ του public/fonts/LiberationMono-Regular.ttf για τον rasterizer των Cloud Functions (μικρογραφία DXF): ίδια bytes με τον καμβά ⇒ ίδια περιγράμματα γλύφων. Παράγεται από την προβολή (.functions-projection.json → assets)· το byte-identical το επιβάλλει η CHECK 3.93. Δεν φτάνει ποτέ στον browser — στο PNG φτάνουν μόνο σχήματα γραμμάτων."
+    },
+
     "src/services/gantt-export/roboto-font-data.ts": {
       "spdx": "Apache-2.0",
       "family": "Roboto",

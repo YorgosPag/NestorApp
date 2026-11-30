@@ -1,10 +1,10 @@
 {
-  "generated": "2026-11-03",
+  "generated": "2026-11-29",
   "adr": "ADR-792 (CHECK 3.59)",
   "note": "Κοινά ονόματα λεξιλογίου. Τα zero-tolerance ΔΕΝ μπαίνουν ΠΟΤΕ εδώ.",
   "violations": [
     "Point2D@src/core/canvas/primitives/coordinates.ts",
-    "Point2D@src/subapps/dxf-viewer/rendering/types/Types.ts",
+    "Point2D@src/subapps/dxf-viewer/rendering/types/point2d.ts",
     "Point2D@src/types/floorplan-overlays.ts",
     "SceneBounds@src/components/shared/files/media/overlay-renderer/types.ts",
     "SceneBounds@src/lib/dxf-scene/scene-fit-transform.ts",
@@ -26,8 +26,8 @@
     "src/subapps/dxf-viewer/bim/types/stair-types.ts#Polygon3D",
     "src/subapps/dxf-viewer/bim/types/stair-types.ts#Polyline3D",
     "src/subapps/dxf-viewer/bim/types/stair-types.ts#Segment3D",
-    "src/subapps/dxf-viewer/rendering/types/Types.ts#Point2D",
     "src/subapps/dxf-viewer/rendering/types/Types.ts#Point3D",
+    "src/subapps/dxf-viewer/rendering/types/point2d.ts#Point2D",
     "src/subapps/dxf-viewer/types/coordinate-space.ts#Bbox",
     "src/subapps/dxf-viewer/types/coordinate-space.ts#CoordinateSpace",
     "src/subapps/dxf-viewer/types/coordinate-space.ts#InSpace",

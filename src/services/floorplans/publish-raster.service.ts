@@ -41,6 +41,8 @@ import type { CustodyKind } from '@/lib/workspace/custody-scope';
 import { fileRecordBucket } from '@/server/files/file-record-bucket';
 import { parseDxfScene } from '@/app/api/floorplans/process/floorplan-process.service';
 import { rasterizeDxfForPublication } from '@/services/dxf-raster/dxf-publish-rasterizer';
+import { ensureCadFontsRegistered, sceneNeedsCadFonts } from '@/services/dxf-raster/cad-fonts/cad-font-files';
+import { nextCadFontBytesOf } from '@/services/dxf-raster/cad-fonts/next-cad-font-files';
 import type { SceneUnits } from '@/subapps/dxf-viewer/utils/scene-units';
 
 import { rasterizePdfForPublication } from './pdf-publish-rasterizer.server';
@@ -102,6 +104,8 @@ async function renderDxfPublishRaster(bytes: Buffer, units: SceneUnits | undefin
 
   let raster: ReturnType<typeof rasterizeDxfForPublication>;
   try {
+    // ADR-922 §5.1 — οι όψεις του καμβά ΠΡΙΝ το πλαίσιο και τα pixels: τα κείμενα είναι μελάνι (αληθινά περιγράμματα).
+    if (sceneNeedsCadFonts(parsed.scene.entities)) await ensureCadFontsRegistered(nextCadFontBytesOf);
     raster = rasterizeDxfForPublication(parsed.scene);
   } catch (cause) {
     throw new PublishRasterContentError('render-failed', cause instanceof Error ? cause.message : String(cause));

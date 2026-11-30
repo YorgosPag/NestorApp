@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/services/dxf-raster/dxf-thumbnail-render-core.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:d235ffaf4e7e3b0baa3cf4f37e057255c3e1d49c063a56514f24f974241a4b97
+// sha256:9679522c167f1c46dfa041441692c0d3d4713d7a8bafce5406c76a543dd3645d
 
 /**
  * =============================================================================
@@ -36,6 +36,7 @@ import {
   type ThumbnailStampLike,
 } from './dxf-thumbnail-recipe';
 import type { DxfSceneInput } from './svg-from-dxf-scene';
+import { ensureCadFontsRegistered, sceneNeedsCadFonts, type CadFontBytesOf } from './cad-fonts/cad-font-files';
 
 /** Ό,τι γράφεται στην εγγραφή — η σφραγίδα ολόκληρη, σε ΕΝΑ σημείο. */
 export interface DxfThumbnailStamp {
@@ -61,6 +62,8 @@ export interface DxfThumbnailRenderPorts {
   readonly upload: (ref: ThumbnailObjectRef, png: Buffer) => Promise<string>;
   /** Γράφει τη σφραγίδα σε transaction **μόνο αν** `mayStampThumbnail` — `false` ⇒ αρνήθηκε. */
   readonly stamp: (stamp: DxfThumbnailStamp) => Promise<boolean>;
+  /** ADR-922 §5.1 — τα bytes των όψεων του καταλόγου (τα ίδια `.ttf` με τον καμβά· η ρίζα είναι του runtime). */
+  readonly fontBytesOf: CadFontBytesOf;
 }
 
 export type DxfThumbnailRenderOutcome =
@@ -108,7 +111,11 @@ export async function renderDxfThumbnailWith(
   const plan = thumbnailRenderPlanOf(record);
   if (!plan) throw new NoDxfSceneToRenderError(fileId);
 
-  const { scene, framing } = thumbnailSceneOf(sceneFromBytes(await ports.download(plan.source), plan.source.path));
+  const stored = sceneFromBytes(await ports.download(plan.source), plan.source.path);
+  // ADR-922 §5.1 — οι όψεις του καμβά ΠΡΙΝ το πλαίσιο και τα pixels (Next self-heal ΚΑΙ Cloud Functions: ο ίδιος πυρήνας).
+  // Αποτυχία ⇒ πετά ⇒ ξαναδοκιμή: ποτέ μικρογραφία χωρίς κείμενα με τη σφραγίδα της νέας μεθόδου.
+  if (sceneNeedsCadFonts(stored.entities)) await ensureCadFontsRegistered(ports.fontBytesOf);
+  const { scene, framing } = thumbnailSceneOf(stored);
   const raster = ports.rasterize(scene);
 
   if ((await ports.currentRevision()) !== plan.sourceRevision) return { status: 'superseded' };

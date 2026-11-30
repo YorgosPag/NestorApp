@@ -45,51 +45,12 @@ import { fontCache } from './font-cache';
 import { whenCssFontFacesReady } from './css-font-registry';
 import { bumpFontReady } from './font-ready-store';
 import { createModuleLogger } from '@/lib/telemetry';
+// ADR-922 §5.1 — ο κατάλογος όψεων ζει στο φύλλο `cad-substitute-font-manifest.ts`: τον διαβάζουν
+// ο browser (εδώ), ο rasterizer του server και η CHECK 3.67. Επανεξάγεται για τους υπάρχοντες καλούντες.
+import { CAD_SUBSTITUTE_FONTS, type CadSubstituteFont } from './cad-substitute-font-manifest';
+export { CAD_SUBSTITUTE_FONTS, type CadSubstituteFont };
 
 const logger = createModuleLogger('CadFontPreload');
-
-export interface CadSubstituteFont {
-  /** Logical substitute family (matches FONT_SUBSTITUTION_TABLE targets). */
-  readonly cacheName: string;
-  /** Physical font file served from public/fonts/. */
-  readonly url: string;
-}
-
-/**
- * Οι όψεις που ζωγραφίζει ο κύριος καμβάς.
- *
- * 🔑 **ΔΥΟ ΑΞΟΝΕΣ, ΚΑΙ Ο ΔΕΥΤΕΡΟΣ ΔΕΝ ΦΑΙΝΕΤΑΙ ΣΤΟΝ ΠΙΝΑΚΑ.** Ο `FONT_SUBSTITUTION_TABLE`
- * ονομάζει **οικογένειες** (`romand.shx → «Liberation Sans Bold»`)· ο `resolveEntityFont`
- * όμως συνθέτει και **όψεις από στυλ** (`faceNameFor`: `«<οικογένεια> Italic»` /
- * `«… Bold Italic»`) όταν η οντότητα DXF ζητά πλάγιο ή έντονο. Οι όψεις στυλ **δεν** είναι
- * υποσχέσεις του πίνακα — άρα η CHECK 3.67 δεν τις βλέπει — αλλά η απουσία τους παράγει
- * **ακριβώς την ίδια σιωπηλή υποβάθμιση**. Γι' αυτό είναι εδώ.
- *
- * ⚠️ **ΚΟΣΤΟΣ, ΜΕΤΡΗΜΕΝΟ**: 1.969.488 bytes έναντι 515.100 πριν (3,8×). Είναι αποδεκτό γιατί
- * η φόρτωση είναι **μη μπλοκάρουσα** (ο καλών κάνει `void preloadCadSubstituteFonts()` και το
- * κείμενο ζωγραφίζεται με CSS ώσπου να έρθουν τα glyphs), γίνεται **μία φορά ανά συνεδρία**,
- * και το `public/` σερβίρεται με μακρά κρυφή μνήμη. Το `LiberationSans-Regular` είναι μάλιστα
- * **104 KB ΜΙΚΡΟΤΕΡΟ** από το Roboto που αντικατέστησε.
- *
- * 🔶 **ΔΗΛΩΜΕΝΟ ΕΠΟΜΕΝΟ ΒΗΜΑ, ΟΧΙ ΠΑΡΑΛΕΙΨΗ**: η φόρτωση θα μπορούσε να οδηγείται από το
- * **σχέδιο** (ο `font-loader` ήδη ξέρει ποια SHX αναφέρθηκαν) και να κατεβάζει μόνο τις όψεις
- * που χρειάζονται. **ΔΕΝ έγινε εδώ επίτηδες**: το ADR-786 §4 αποδεικνύει ότι μια μέτρηση με
- * όνομα γραμματοσειράς **πριν** αυτή υπάρξει στο `document.fonts` **κλειδώνει** τη λάθος
- * απάντηση για όλη τη συνεδρία (`BAND_CACHE`). Η κατ' απαίτηση φόρτωση **επαναφέρει ακριβώς
- * αυτόν τον αγώνα**, και είναι άλλο ερώτημα από «λέει ο πίνακας την αλήθεια;».
- */
-export const CAD_SUBSTITUTE_FONTS: readonly CadSubstituteFont[] = [
-  // Ο catch-all στόχος του πίνακα ('*' → «Liberation Sans»): ό,τι δεν αναγνωρίζεται καταλήγει
-  // εδώ, οπότε είναι η όψη με τη μεγαλύτερη κάλυψη. Metric-compatible με Arial (6/6).
-  { cacheName: 'Liberation Sans', url: '/fonts/LiberationSans-Regular.ttf' },
-  // romans.shx/simplex.shx + bold ⇒ «Liberation Sans Bold»· ΚΑΙ ο ρητός στόχος του romand.shx.
-  { cacheName: 'Liberation Sans Bold', url: '/fonts/LiberationSans-Bold.ttf' },
-  // Άξονας στυλ (δες παραπάνω) — δεν τις υπόσχεται ο πίνακας, τις ζητά ο resolver.
-  { cacheName: 'Liberation Sans Italic', url: '/fonts/LiberationSans-Italic.ttf' },
-  { cacheName: 'Liberation Sans Bold Italic', url: '/fonts/LiberationSans-BoldItalic.ttf' },
-  // txt.shx (μονοδιάστημο) ⇒ «Liberation Mono». Metric-compatible με Courier New (600/1000).
-  { cacheName: 'Liberation Mono', url: '/fonts/LiberationMono-Regular.ttf' },
-];
 
 let started = false;
 

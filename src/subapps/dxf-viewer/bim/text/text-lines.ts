@@ -22,7 +22,7 @@
  * @module bim/text/text-lines
  */
 
-import type { DxfText } from '../../canvas-v2/dxf-canvas/dxf-types';
+import type { DxfTextShape } from '../../canvas-v2/dxf-canvas/dxf-text-shape';
 import { CHARACTER_METRICS } from '../../config/text-rendering-config';
 
 /** The attachment ROW (vertical anchor of `position` on the text block). */
@@ -66,7 +66,7 @@ export function textLineCount(text: string | undefined | null): number {
  * falling back to the nested `textNode.lineSpacing.factor` for callers that pass a raw
  * scene entity. Either shape → same factor, so render ≡ box ≡ 3D.
  */
-function lineSpacingFactorOf(text: DxfText): number {
+function lineSpacingFactorOf(text: DxfTextShape): number {
   const flat = (text as { lineSpacing?: { factor?: number } }).lineSpacing?.factor;
   const nested = (text as { textNode?: { lineSpacing?: { factor?: number } } })
     .textNode?.lineSpacing?.factor;
@@ -79,7 +79,7 @@ function lineSpacingFactorOf(text: DxfText): number {
  * `LINE_HEIGHT_RATIO` (1.2) × the node's line-spacing factor. Multiply by the text height
  * (world) or the screen height (px) to get the per-line step.
  */
-export function resolveLineSpacingRatio(text: DxfText): number {
+export function resolveLineSpacingRatio(text: DxfTextShape): number {
   return CHARACTER_METRICS.LINE_HEIGHT_RATIO * lineSpacingFactorOf(text);
 }
 

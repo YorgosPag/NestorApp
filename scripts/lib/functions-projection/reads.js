@@ -46,6 +46,9 @@ function checkClosure(manifest, rel, sf) {
   const errors = [];
   for (const spec of moduleSpecifiers(sf)) {
     if (isBuiltin(spec)) continue;
+    // ADR-922 §5.1 — ένα πακέτο περνά ΜΟΝΟ αν το δηλώνει η προβολή (`packages`)· η ισοτιμία έκδοσης
+    // με το functions/package.json κρίνεται ΜΙΑ φορά, στο `checkPackages`.
+    if ((manifest.packages || []).includes(spec)) continue;
     if (!spec.startsWith('.')) {
       errors.push(`${rel}: imports '${spec}' — a portable module may import only node builtins and other projected modules (no '@/' alias, no packages)`);
       continue;
@@ -121,4 +124,26 @@ function collectKeyReads(manifest, sources, consumers, exportName) {
   return { keys, errors };
 }
 
-module.exports = { checkClosure, collectKeyReads, readConsumers, checkConsumerBoundary };
+/**
+ * ADR-922 §5.1 — «τρέχει η Function την ΙΔΙΑ βιβλιοθήκη με την εφαρμογή;» Κάθε δηλωμένο πακέτο πρέπει να είναι
+ * εξάρτηση του `functions/package.json` με **το ίδιο εύρος** με τη ρίζα — αλλιώς ο ίδιος κώδικας θα έτρεχε σε δύο
+ * εκδόσεις (π.χ. άλλη ανάλυση γραμματοσειράς ⇒ άλλα περιγράμματα). Χωρίς δήλωση ⇒ καμία διαφορά από πριν.
+ */
+function checkPackages(manifest, input) {
+  const packages = manifest.packages || [];
+  if (packages.length === 0) return [];
+  const rootPkg = input.readJson('package.json');
+  const fnPkg = input.readJson('functions/package.json');
+  const rangeOf = (pkg, name) => (pkg.dependencies || {})[name] ?? null;
+  const errors = [];
+  for (const name of packages) {
+    const app = rangeOf(rootPkg, name);
+    const fn = rangeOf(fnPkg, name);
+    if (app === null) errors.push(`${'.functions-projection.json'}: package '${name}' is not a dependency of package.json — nothing to project`);
+    else if (fn === null) errors.push(`functions/package.json: missing dependency '${name}' (${app}) — a projected module imports it`);
+    else if (fn !== app) errors.push(`functions/package.json: '${name}' is ${fn}, package.json has ${app} — ONE version (CHECK 3.65)`);
+  }
+  return errors;
+}
+
+module.exports = { checkPackages, checkClosure, collectKeyReads, readConsumers, checkConsumerBoundary };

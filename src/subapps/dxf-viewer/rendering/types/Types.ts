@@ -11,18 +11,10 @@ import type { GripShape } from '../grips/types';
 import type { GripSettingsFull } from '../../types/grip-settings-schema';
 
 // ===== BASIC GEOMETRY TYPES =====
-/**
- * Βασικό 2D point interface
- *
- * @see docs/CENTRALIZED_SYSTEMS.md - Coordinate Systems
- * @example
- * // Χρησιμοποίησε CoordinateTransforms για μετατροπές
- * const screenPoint = CoordinateTransforms.worldToScreen(worldPoint, transform, viewport);
- */
-export interface Point2D {
-  x: number;
-  y: number;
-}
+// ADR-922 §5.1 — το `Point2D` ζει σε φύλλο χωρίς εισαγωγές (φορητό στα Cloud Functions)·
+// εδώ επανεξάγεται, ώστε κάθε υπάρχων καταναλωτής να μένει ανέγγιχτος.
+import type { Point2D } from './point2d';
+export type { Point2D };
 
 // ===== DRAWING PHASE TYPE =====
 /**

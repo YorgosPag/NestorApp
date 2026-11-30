@@ -10,7 +10,7 @@
  * The viewport infrastructure (Phase 11) reads these fields at render time.
  */
 
-import type { TextJustification } from '@/types/dxf-text-justification';
+import type { TextJustification } from '../../../../types/dxf-text-justification';
 import type { DxfColor } from './text-toolbar.types';
 
 // ── Justification & spacing ───────────────────────────────────────────────────

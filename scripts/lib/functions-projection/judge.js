@@ -8,7 +8,7 @@
 
 const { STATES, judgeOutputs, listGenerated } = require('../generated-artifacts');
 
-const { buildPlan } = require('./plan');
+const { buildPlan, outputRootsOf } = require('./plan');
 const { openGateInput } = require('../gate-input');
 
 /**
@@ -21,7 +21,7 @@ function judge(root, input = openGateInput({ root })) {
     const results = plan.errors.map((detail) => ({ path: '.functions-projection.json', state: STATES.INVALID, detail }));
     return { ok: false, results, plan };
   }
-  const { ok, results } = judgeOutputs(root, plan.outputs, plan.manifest.outputRoot, input);
+  const { ok, results } = judgeOutputs(root, plan.outputs, outputRootsOf(plan.manifest), input);
   return { ok, results, plan };
 }
 

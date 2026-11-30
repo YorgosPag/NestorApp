@@ -124,15 +124,19 @@ describe('serializeDxfSceneToSvg', () => {
     expect(svg).not.toContain('#00ff00');
   });
 
-  it('XML-escapes text content', () => {
-    const { svg } = serializeDxfSceneToSvg({
+  // ADR-922 §5.1 — το κείμενο ΔΕΝ γράφεται ποτέ ως `<text>` (το resvg δεν έχει γραμματοσειρές): χωρίς φορτωμένες
+  // όψεις ο πυρήνας απαντά τίμια «δεν γίνεται» ⇒ παραλείπεται και ΜΕΤΡΙΕΤΑΙ. Με όψεις: `svg-text-ink.test.ts`.
+  it('text without registered faces: skipped and counted, never a font-less <text>', () => {
+    const { svg, renderedEntities, skippedEntities } = serializeDxfSceneToSvg({
       entities: [
         { type: 'text', layer: '0', position: { x: 0, y: 0 }, text: 'A & B <C>', height: 1 },
       ],
       bounds: { min: { x: 0, y: 0 }, max: { x: 1, y: 1 } },
     });
-    expect(svg).toContain('A &amp; B &lt;C&gt;');
-    expect(svg).not.toContain('A & B <C>');
+    expect(svg).not.toContain('<text');
+    expect(svg).not.toContain('A & B');
+    expect(renderedEntities).toBe(0);
+    expect(skippedEntities).toBe(1);
   });
 
   it('computes bounds when the scene omits them', () => {

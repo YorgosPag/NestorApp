@@ -32,7 +32,7 @@
  * @module bim/text/text-vertical-align
  */
 
-import type { TextVerticalAnchor } from '../../text-engine/types';
+import type { TextVerticalAnchor } from '../../text-engine/types/text-ast.types';
 
 /** MTEXT `\A#;` — `0` = bottom, `1` = center, `2` = top (ίδια αρίθμηση με το AutoCAD/ezdxf). */
 export type TextVerticalAlign = 0 | 1 | 2;

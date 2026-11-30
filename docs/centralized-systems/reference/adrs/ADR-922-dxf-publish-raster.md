@@ -420,9 +420,9 @@ MIT, ήδη στο standalone του Netcup) ⇒ **κανένα νέο πακέ�
 
 ## 5. Ανοιχτά
 
-1. **Κείμενα DXF**: ο rasterizer τρέχει χωρίς γραμματοσειρές (`loadSystemFonts: false`) ⇒ τα `TEXT` δεν αποδίδονται
-   (ίδιο όριο με τη μικρογραφία). Λύση: ενσωματωμένη γραμματοσειρά με ελληνικά. ⚠️ Οι ελεύθερες γραμματοσειρές
-   (Noto, DejaVu) είναι συνήθως **OFL**, που **δεν** είναι στη λίστα N.5 (MIT/Apache/BSD) ⇒ **απόφαση Giorgio**.
+1. ✔️ **Κείμενα DXF** — **έκλεισε στο §5.1** (2026-11-30): αληθινά περιγράμματα γλύφων με τις όψεις του καμβά, σε
+   μικρογραφία **και** PNG δημοσίευσης, Next **και** Cloud Functions. Η «απόφαση Giorgio» για την OFL είχε ήδη ληφθεί
+   (`.license-policy.json` → `liberation-fonts-ofl`, 2026-08-25)· επεκτάθηκε μόνο στα αντίγραφα `functions/public/fonts/*.ttf`.
 2. **2η φάση — SVG**: εκτός από PNG, καθαρισμένο SVG για απεριόριστο zoom στη σελίδα κάτοψης της αγγελίας.
 3. **Αλλαγή bytes στην ΙΔΙΑ διαδρομή**: η έκβαση δεν ξέρει από ποιο generation του DXF βγήκε. ✔️ Επαληθεύτηκε
    2026-11-29: το `versions/promote` **δεν** είναι τέτοια περίπτωση — γεννά **νέο** αρχείο με **νέα** διαδρομή
@@ -430,7 +430,12 @@ MIT, ήδη στο standalone του Netcup) ⇒ **κανένα νέο πακέ�
    αρχή. Μένει μόνο ότι το `storage.rules` (`people/…/files/{fileName}`) επιτρέπει `write` στον κάτοχο, άρα και
    **αντικατάσταση** από πελάτη· καμία ροή της εφαρμογής που να το κάνει **δεν βρέθηκε** (δεν ελέγχθηκε εξαντλητικά).
 4. ✔️ **Μικρογραφία (ADR-312)** — **έκλεισε στο §3.10** (2026-11-29).
-5. **Τα `text` στο πλαίσιο**: όταν λυθεί το §5.1, μπαίνουν στα `INKED_TYPES` και ανεβαίνει η `DXF_PUBLISH_RASTER_METHOD`.
+5. ✔️ **Τα `text` στο πλαίσιο** — έκλεισε στο §5.1: `TEXT_INKED_TYPES` με όρια από τα ΙΔΙΑ περιγράμματα· `PUBLISH_RASTER_METHOD.dxf` 2 → **3**.
+7. **Επίπεδο `alignment` χωρίς `textNode`** (εύρημα, ΜΟΝΟ αναφορά — απόφαση Giorgio): ο καμβάς αγνοεί το επίπεδο
+   `alignment` ενός κειμένου χωρίς AST (π.χ. «100.00» του «2ος Όροφος»: `center` στα δεδομένα, αριστερά στην οθόνη)·
+   PDF export + clip το τιμούν. Ο server ακολουθεί την **οθόνη** (SSoT) — αν διορθωθεί ο καμβάς, διορθώνεται και η εικόνα.
+8. **Το `toDxfText` του explode** διαβάζει επίπεδο `.text`/`height` αντί για `textNode` ⇒ σε επεξεργασμένο εισαγόμενο
+   κείμενο το explode μπορεί να βγάλει το ΠΑΛΙΟ κείμενο (ο server χρησιμοποιεί το σωστό `projectSceneTextToDxfAt`). Μόνο αναφορά.
 6. ✔️ **Διπλότυπο** `extractScene` — **έκλεισε στο §3.10** (`src/lib/dxf/processed-scene.ts`, προβεβλημένο).
 
 ## 6. Deploy
@@ -446,6 +451,10 @@ MIT, ήδη στο standalone του Netcup) ⇒ **κανένα νέο πακέ�
   `onDxfProcessedFinalize` + `onDxfProcessedFinalizeFilesEu` · (4) Next (self-heal, migrate, `cad-files` transaction) ·
   (5) `POST /api/admin/migrate-dxf-thumbnails`: όποια μικρογραφία έχει πλέον μπαγιάτικη έκδοση ξαναποδίδεται μία φορά,
   μαζί με εκείνες χωρίς πρωτότυπο.
+
+- **§5.1 (σειρά):** το push τα αναπτύσσει όλα (Next/Netcup + Cloud Functions που διαβάζουν τη νέα προβολή — το
+  `functions/package.json` απέκτησε `opentype.js` ^2.0.0, ίδιο εύρος με τη ρίζα). Μετά: `POST /api/admin/migrate-dxf-thumbnails`
+  ⇒ κάθε μικρογραφία με `thumbnailMethod < 5` ξαναποδίδεται μία φορά· τα PNG δημοσίευσης (`method < 3`) ξαναζητούνται μόνα τους.
 
 ## 7. Αρχεία
 
@@ -563,3 +572,4 @@ MIT, ήδη στο standalone του Netcup) ⇒ **κανένα νέο πακέ�
 | 2026-11-29 | **§3.13 ζωντανή επαλήθευση** (εντολή Giorgio): τα 2 PDF του φακέλου `pdos_f16d8eba…` πήραν `publishRaster: ready` (`sourcePages: 1`, sha256) και `….pdf.publish.png` (proxy 200). Οπτικός έλεγχος: κομμένα στο μελάνι, χρώμα ως έχει. **Εύρημα**: η μακριά πλευρά βγήκε **3129 / 3109 px** (ταβάνι 3000), γιατί το sharp εκτελεί το `resize` πριν από το `extend` μέσα στον ίδιο αγωγό. Διόρθωση: δύο αγωγοί + άγκυρα «ταβάνι» στο `pdf-publish-rasterizer.server.test.ts` · `PUBLISH_RASTER_METHOD.pdf` 1 → **2** (αυτόματη επαναπόδοση). |
 | 2026-11-29 | **Τρίτος καταναλωτής του PNG**: ο επεξεργαστής σημείων λήψης (ADR-897 §3.6) δείχνει την κάτοψη DXF/PDF από το `imagePath` του επιλογέα φακέλου, μέσω του φρουρούμενου proxy (`FocalPointPhoto.kind: 'guarded-path'`). Τα σημεία δηλώνονται έτσι πάνω στα ίδια pixels που βλέπει ο κόσμος. Κανένας νέος κριτής. Uncommitted. |
 | 2026-11-29 | **`sourceFrame` στο manifest** (ADR-897 §3.7): το ορθογώνιο της πηγής που δείχνει ολόκληρο το PNG. DXF: `dxf-world` από το `worldFrame` του σειριοποιητή, ο ΕΝΑΣ υπολογισμός `tx/ty`. PDF: `pdf-page` από το `sharp.trim` + περιθώριο. `needsPublishRaster`: `ready` χωρίς έγκυρο παράθυρο ⇒ ξαναποδίδεται **χωρίς** αλλαγή `PUBLISH_RASTER_METHOD` (ίδια pixels ⇒ ίδια ταυτότητα). Νέο `publishRasterFrameOf`. Ο γραφέας γράφει το πεδίο μόνο όταν υπάρχει. Τα σημεία λήψης επιβιώνουν πλέον κάθε νέα απόδοση. Ζωντανά: 3/3 PNG πήραν παράθυρο. Προβολή Functions ξαναγεννήθηκε (`svg-from-dxf-scene`). Uncommitted. |
+| 2026-11-30 | **§5.1 Βήματα 3–5 — κείμενα στο raster του server** (εντολή Giorgio: «όπως οι μεγάλοι, χωρίς εκπτώσεις»). (1) **Όψεις**: κατάλογος σε φύλλο `cad-substitute-font-manifest.ts` (browser · server · CHECK 3.67)· οι όψεις ταξιδεύουν ως **δυαδικά `.ttf`, ποτέ base64 μέσα στον κώδικα** (πρακτική Google/Figma/APS· ένα πρώτο σχέδιο με 5 base64 modules απορρίφθηκε: ψευδώς θετικό στον σαρωτή μυστικών CHECK 10 — η σωστή απάντηση ήταν άλλος σχεδιασμός, όχι εξαίρεση). `registerCadSubstituteFonts` (viewer, έγχυση bytes) + `cad-font-files.ts` (`fontFilesUnder(root)` · `ensureCadFontsRegistered(bytesOf)`, ιδεμποτέντ, αποτυχία ⇒ αποτυχία απόδοσης, μόνο `/fonts/<όνομα>.ttf`). Η ρίζα είναι **θύρα του runtime** (`DxfThumbnailRenderPorts.fontBytesOf`): Next `<cwd>/public` (Dockerfile: `WORKDIR /app` + `COPY public`) · Functions `functions/public` λυμένο από `__dirname` (`functions/src/shared/cad-font-root.ts` — το `cwd` της πλατφόρμας δεν εγγυάται). Τα 5 `.ttf` + το κείμενο OFL προβάλλονται byte-for-byte στο `functions/public/fonts/` (CHECK 3.93 νέο πεδίο `assets`)· CHECK 3.69: 5 νέες δηλώσεις με άδεια από το ίδιο το αρχείο· η εξαίρεση `liberation-fonts-ofl` επεκτάθηκε στη διαδρομή των αντιγράφων. Σαρωτής μυστικών: καθαρό, **καμία** εξαίρεση. (2) **Rasterizer**: `text`/`mtext` ⇒ `<path>` από `sceneTextInkOf` (viewer: `projectSceneTextToDxfAt` + `textOutlinesOf` + affine σε σημεία ελέγχου), γέμισμα = το μελάνι χαρτιού των γραμμών· `missingGlyphs` μετριέται· `publish-ink-bounds` κείμενα = μελάνι· `DXF_THUMBNAIL_METHOD` 4 → **5**, `PUBLISH_RASTER_METHOD.dxf` 2 → **3**. (3) **Φορητότητα** (μετρημένο κλείσιμο τύπων **815 → 43** αρχεία): φύλλα `point2d.ts` · `dxf-text-shape.ts` (`DxfText extends DxfEntity, DxfTextShape`) · `drawing-scale-defaults.ts`, barrels → φύλλα, 8 `@/` → σχετικά. CHECK 3.93: πεδίο `packages` (μόνο αν το `functions/package.json` έχει το ΙΔΙΟ εύρος)· προβολή 37 → 92 αρχεία. CHECK 3.62: 2 αρχεία / 5 σύμβολα με λόγο. jest: 120 suites **1465/1465** (rasterizer · πυρήνες κειμένου · explode · dxf-canvas) + νέα `svg-text-ink.test.ts` 13/13 με τα ΠΡΑΓΜΑΤΙΚΑ `.ttf` (μαζί: κάθε `url` του καταλόγου υπάρχει byte-identical στο `functions/public/` · ο αναγνώστης αρνείται `..`/υποφακέλους). tsc **δεν έτρεξε** (N.17). |

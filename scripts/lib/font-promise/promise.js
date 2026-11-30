@@ -38,7 +38,9 @@ const path = require('node:path');
 const { closedTally, idsOf } = require('../gate-ledger');
 
 const TABLE = 'src/subapps/dxf-viewer/text-engine/fonts/font-substitution-table.ts';
-const PRELOAD = 'src/subapps/dxf-viewer/text-engine/fonts/cad-font-preload.ts';
+// ADR-922 §5.1 — ο κατάλογος όψεων μετακόμισε σε φύλλο (τον διαβάζουν browser, server και αυτή η πύλη).
+// Το `cad-font-preload.ts` τον εισάγει· η αυθεντία του «τι φορτώνεται» είναι ΑΥΤΟ το αρχείο.
+const PRELOAD = 'src/subapps/dxf-viewer/text-engine/fonts/cad-substitute-font-manifest.ts';
 const DECLARATIONS_FILE = '.font-promise.json';
 const PUBLIC_DIR = 'public';
 

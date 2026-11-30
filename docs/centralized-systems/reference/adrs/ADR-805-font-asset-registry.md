@@ -444,6 +444,14 @@ Google με το `cmap` του ίδιου του αρχείου· η άγκυρ�
 
 ## Changelog
 
+* **2026-11-30 — ΑΝΤΙΓΡΑΦΑ ΓΙΑ ΤΑ CLOUD FUNCTIONS ΩΣ ΔΥΑΔΙΚΑ (ADR-922 §5.1).** Πέντε `functions/public/fonts/Liberation*.ttf`
+  (+ `LiberationFonts-OFL-LICENSE.txt` δίπλα τους) για τον rasterizer των Functions — **byte-for-byte** αντίγραφα των
+  `public/fonts/`, παραγόμενα από την προβολή (`.functions-projection.json` → `assets`, CHECK 3.93 κρίνει ισότητα bytes).
+  Η CHECK 3.69 τα βλέπει ως κανονικά δυαδικά (καμία νέα κατάσταση, κανένα νέο κριτήριο ανακάλυψης): 5 νέες εγγραφές στο
+  `.font-assets.json`, η άδεια διαβάζεται από το **ίδιο το αρχείο**, attribution = το αντίγραφο του κειμένου OFL. Η
+  εξαίρεση `liberation-fonts-ofl` επεκτάθηκε στη διαδρομή. ⚠️ Ένα πρώτο σχέδιο με base64 `*.font-data.ts` + κατάσταση
+  `embedded-copy-drift` **απορρίφθηκε πριν το commit**: έπεφτε στον σαρωτή μυστικών, και η γραμματοσειρά είναι asset.
+
 * **2026-11-24 — ΠΡΑΓΜΑΤΙΚΟ ΕΝΤΟΝΟ ΣΤΑ PDF (ADR-947 §11).** Νέο `src/services/gantt-export/roboto-bold-font-data.ts`
   (228 KB base64 · Roboto Bold **v2.137**, `google/fonts` commit `724bf98e9f`, `apache/roboto/Roboto-Bold.ttf`, git blob
   `d3f01ad2…` = ό,τι δηλώνει το GitHub) — **Apache-2.0** από το name table, άρα ίδια απόδοση με το Regular

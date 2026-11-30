@@ -37,9 +37,9 @@
  */
 
 import type { Font, Path as OtPath } from 'opentype.js';
-import type { Point2D } from '../../rendering/types/Types';
-import type { DxfText } from '../../canvas-v2/dxf-canvas/dxf-types';
-import { degToRad } from '@/lib/geometry/angle';
+import type { Point2D } from '../../rendering/types/point2d';
+import type { DxfTextShape } from '../../canvas-v2/dxf-canvas/dxf-text-shape';
+import { degToRad } from '../../../../lib/geometry/angle';
 import {
   layoutTextBlock, totalExtraLineRatio, hasAnyDecoration, type TextLayoutSpan,
 } from '../../bim/text/text-layout';
@@ -117,7 +117,7 @@ export function decorationCorners(d: TextDecorationOutline): Point2D[] {
   ];
 }
 
-function frameOf(text: DxfText): TextOutlineFrame {
+function frameOf(text: DxfTextShape): TextOutlineFrame {
   const rad = degToRad(text.rotation ?? 0);
   const wf = typeof text.widthFactor === 'number' && text.widthFactor > 0 ? text.widthFactor : 1;
   return {
@@ -240,7 +240,7 @@ function emitSpan(
  * Τα περιγράμματα ενός κειμένου, ή `null` όταν δεν γίνεται (μη θετικό ύψος, span χωρίς
  * φορτωμένη opentype όψη). Κενό κείμενο ⇒ κενά `pieces` (κανένα μελάνι), όχι `null`.
  */
-export function textOutlinesOf(text: DxfText): TextOutlines | null {
+export function textOutlinesOf(text: DxfTextShape): TextOutlines | null {
   const height = text.height;
   if (!(Number.isFinite(height) && height > 0)) return null;
   const layout = layoutTextBlock(text, height, advanceStyleOf(text));

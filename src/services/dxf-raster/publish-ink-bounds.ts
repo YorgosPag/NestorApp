@@ -21,8 +21,9 @@
  * **και** απόσταση > {@link STRAY_MIN_DISTANCE_DIAGONALS} διαγώνιοι του πυρήνα. Πινακίδα ή βέλος βορρά δίπλα στο σχέδιο
  * μένουν· ένας μεγάλος δεύτερος όγκος (π.χ. δεύτερο φύλλο στο ίδιο αρχείο) μένει, γιατί δεν είναι «ελάχιστος».
  *
- * ⚠️ **Τα κείμενα ΔΕΝ είναι μελάνι ακόμη**: ο rasterizer τρέχει χωρίς γραμματοσειρές (ADR-922 §5). Όταν αποκτήσει,
- * το `text` μπαίνει στο {@link INKED_TYPES} και ανεβαίνει το `DXF_PUBLISH_RASTER_METHOD` (`floorplans/dxf-publish-raster`).
+ * ✅ **Τα κείμενα είναι μελάνι** (ADR-922 §5.1): το πλαίσιό τους βγαίνει από τις **ίδιες** καμπύλες που ζωγραφίζει ο
+ * σειριοποιητής (`sceneEntityTextInk` — σημεία ελέγχου μαζί, το κυρτό περίβλημα περιέχει την καμπύλη), όχι από ένα
+ * σημείο θέσης. Αν οι όψεις δεν είναι φορτωμένες, το κείμενο δεν βάφεται — άρα ούτε ορίζει πλαίσιο (ίδια απάντηση).
  *
  * Καθαρή συνάρτηση — ίδια σκηνή ⇒ ίδιο πλαίσιο.
  *
@@ -33,12 +34,15 @@ import { computeEntityBounds, type BoundsEntityLike } from '../../lib/dxf-scene/
 import type { SceneBounds } from '../../lib/dxf-scene/scene-fit-transform';
 import { isLayerRenderable, type LayerVisibilityFlags } from '../../subapps/dxf-viewer/config/layer-visibility';
 import { sceneLayerOf } from './svg-from-dxf-scene';
+import { forEachInkPoint, sceneEntityTextInk } from './svg-text-ink';
 
 /**
  * Τα είδη που ο σειριοποιητής **βάφει** με γραμμή (`svg-from-dxf-scene` → `<line>` · `<polyline>` · `<circle>` · `<path>`).
  * Κάθε άλλο είδος μετριέται «παραλειπόμενο» από τον σειριοποιητή — άρα ούτε εδώ ορίζει πλαίσιο.
  */
 const INKED_TYPES: ReadonlySet<string> = new Set(['line', 'polyline', 'circle', 'arc']);
+/** Τα είδη που βάφει ως **γέμισμα γλύφων** (ADR-922 §5.1) — το πλαίσιο από τα ίδια περιγράμματα. */
+const TEXT_INKED_TYPES: ReadonlySet<string> = new Set(['text', 'mtext']);
 
 /** Μέγιστο μερίδιο του μελανιού που επιτρέπεται να μείνει έξω ως «αδέσποτο». */
 export const STRAY_MAX_SHARE = 0.01;
@@ -49,6 +53,19 @@ const CORE_QUANTILE = 0.02;
 
 export interface InkEntityLike extends BoundsEntityLike {
   readonly layer?: string;
+  readonly [key: string]: unknown;
+}
+
+/** Το πλαίσιο του μελανιού ενός κειμένου, ή `null` όταν δεν βάφεται (ίδια κρίση με τον σειριοποιητή). */
+function textInkBoxOf(entity: InkEntityLike, index: number): SceneBounds | null {
+  const ink = sceneEntityTextInk(entity, index);
+  if (!ink) return null;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  forEachInkPoint(ink, (p) => {
+    minX = Math.min(minX, p.x); minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y);
+  });
+  return Number.isFinite(minX) ? { min: { x: minX, y: minY }, max: { x: maxX, y: maxY } } : null;
 }
 
 export interface PublishFraming {
@@ -66,10 +83,11 @@ function inkBoxesOf(
   layers: Readonly<Record<string, LayerVisibilityFlags>> | undefined,
 ): SceneBounds[] {
   const boxes: SceneBounds[] = [];
-  for (const entity of entities) {
-    if (!INKED_TYPES.has(entity.type)) continue;
+  for (const [index, entity] of entities.entries()) {
+    const isText = TEXT_INKED_TYPES.has(entity.type);
+    if (!isText && !INKED_TYPES.has(entity.type)) continue;
     if (!isLayerRenderable(sceneLayerOf(layers, entity))) continue;
-    const box = computeEntityBounds(entity);
+    const box = isText ? textInkBoxOf(entity, index) : computeEntityBounds(entity);
     if (box === null) continue;
     // Μηδενικό μέγεθος ΚΑΙ στους δύο άξονες = σημείο: δεν αφήνει γραμμή στο χαρτί. Κάθετη/οριζόντια γραμμή μένει.
     if (box.max.x - box.min.x === 0 && box.max.y - box.min.y === 0) continue;

@@ -35,20 +35,29 @@ function listGenerated(root, outputRoot, input = openGateInput({ root })) {
 }
 
 function stateOf(output, input) {
+  // ADR-922 §5.1 — δυαδικό σχεδιασμένο αρχείο (`bytes`, π.χ. γραμματοσειρά): ισότητα BYTES, καμία κανονικοποίηση γραμμών.
+  if (output.bytes) {
+    const bytes = input.readBytes(output.path);
+    if (bytes === null) return STATES.MISSING;
+    return bytes.equals(output.bytes) ? STATES.FRESH : STATES.STALE;
+  }
   const text = input.read(output.path);
   if (text === null) return STATES.MISSING;
   return toLf(text) === output.content ? STATES.FRESH : STATES.STALE;
 }
 
 /**
- * **Ο δίσκος απέναντι στα σχεδιασμένα αρχεία** `[{ path, content }]` κάτω από το `outputRoot`.
+ * **Ο δίσκος απέναντι στα σχεδιασμένα αρχεία** `[{ path, content } | { path, bytes }]` κάτω από το `outputRoot`
+ * (ή κάτω από ΚΑΘΕ ρίζα, αν δοθεί πίνακας — τα ορφανά ψάχνονται σε όλες).
  * @returns {{ ok: boolean, results: Array<{ path: string, state: string }> }}
  */
 function judgeOutputs(root, outputs, outputRoot, input = openGateInput({ root })) {
   const planned = new Set(outputs.map((o) => o.path));
   const results = outputs.map((o) => ({ path: o.path, state: stateOf(o, input) }));
-  for (const file of listGenerated(root, outputRoot, input)) {
-    if (!planned.has(file)) results.push({ path: file, state: STATES.ORPHAN });
+  for (const outRoot of [].concat(outputRoot)) {
+    for (const file of listGenerated(root, outRoot, input)) {
+      if (!planned.has(file)) results.push({ path: file, state: STATES.ORPHAN });
+    }
   }
   return { ok: results.every((r) => r.state === STATES.FRESH), results };
 }
@@ -56,7 +65,8 @@ function judgeOutputs(root, outputs, outputRoot, input = openGateInput({ root })
 function writeOutput(root, output) {
   const abs = path.join(root, output.path);
   fs.mkdirSync(path.dirname(abs), { recursive: true });
-  fs.writeFileSync(abs, output.content, 'utf8');
+  if (output.bytes) fs.writeFileSync(abs, output.bytes);
+  else fs.writeFileSync(abs, output.content, 'utf8');
 }
 
 function removeOrphan(root, rel) {

@@ -46,7 +46,9 @@ describe('publishFramingOf — τι είναι μελάνι', () => {
     expect(framing.bounds).toEqual({ min: { x: 10, y: 10 }, max: { x: 20, y: 20 } });
   });
 
-  it('κείμενα: δεν είναι μελάνι όσο ο rasterizer δεν έχει γραμματοσειρές', () => {
+  // ADR-922 §5.1 — ΙΔΙΑ κρίση με τον σειριοποιητή: χωρίς φορτωμένες όψεις το κείμενο δεν βάφεται, άρα ούτε πλαισιώνει.
+  // Με όψεις πλαισιώνει από τα ΙΔΙΑ περιγράμματα — `svg-text-ink.test.ts`.
+  it('κείμενα χωρίς φορτωμένες όψεις: δεν βάφονται ⇒ δεν ορίζουν πλαίσιο', () => {
     const text = { type: 'text', layer: 'A', position: { x: -1000, y: -1000 } };
     const framing = publishFramingOf([line(0, 0, 10, 10), text], undefined);
     expect(framing.bounds).toEqual({ min: { x: 0, y: 0 }, max: { x: 10, y: 10 } });

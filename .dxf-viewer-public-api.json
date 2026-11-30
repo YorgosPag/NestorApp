@@ -1621,6 +1621,23 @@
         "*"
       ],
       "reason": "Δοκιμαστικό harness (`src/utils/lazyHarnessRoutes.tsx`, `defineLazySurfaces`): ο loader επιστρέφει ΟΛΟΚΛΗΡΟ το module, άρα η αξίωση είναι η ευρύτερη (`*`), όπως το `import * as X`. Ορατό στην πύλη από 2026-11-28 (ADR-954 §2)."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/text-engine/fonts/cad-font-registration.ts",
+      "symbols": [
+        "registerCadSubstituteFonts"
+      ],
+      "reason": "ADR-922 §5.1: ο server γεμίζει το ΙΔΙΟ fontCache με τις ΙΔΙΕΣ όψεις του καταλόγου (cad-substitute-font-manifest) από τα ίδια .ttf (θύρα του runtime) — δίνει μόνο το «πού βρίσκω τα bytes»· τα ονόματα των όψεων και η κρυφή μνήμη μένουν μέσα στο subapp. Καθαρό, φορητό. 🔑 ΕΝΑΣ καταναλωτής, ονομαστικά: `src/services/dxf-raster/cad-fonts/cad-font-files.ts` — αν πάψει να το ζητά, ΣΒΗΣΕ τη γραμμή."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/text-engine/outline/scene-text-ink.ts",
+      "symbols": [
+        "SceneTextInk",
+        "WorldPathCommand",
+        "isSceneTextShape",
+        "sceneTextInkOf"
+      ],
+      "reason": "ADR-922 §5.1: το raster του server (μικρογραφία · PNG δημοσίευσης, Next ΚΑΙ Cloud Functions) ζωγραφίζει το κείμενο με τον ΕΝΑ πυρήνα του καμβά — ίδια προβολή σκηνής → DxfText, ίδια διάταξη/στοίχιση, ίδιες όψεις, αληθινές καμπύλες σε κόσμο. Δεύτερη υλοποίηση έξω από το subapp θα ήταν ακριβώς το σχήμα του Autodesk Vault (server με άλλη απόδοση από την οθόνη ⇒ λάθος προεπισκοπήσεις). Καθαρό φύλλο, φορητό (CHECK 3.93). 🔑 ΕΝΑΣ καταναλωτής, ονομαστικά: `src/services/dxf-raster/svg-text-ink.ts` — αν πάψει να το ζητά, ΣΒΗΣΕ τη γραμμή."
     }
   ]
 }

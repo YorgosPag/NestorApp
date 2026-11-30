@@ -54,6 +54,7 @@ export type PublishRasterFailure = (typeof PUBLISH_RASTER_FAILURES)[number];
  * |---|---|---|
  * | dxf | 1 *(απούσα)* | τα όρια του viewer — μετρούσαν σημεία μηδενικού μήκους και κρυμμένα layers ⇒ λευκές εικόνες |
  * | dxf | 2 | **το μελάνι** (`publish-ink-bounds`) — και τα FROZEN layers μένουν κρυφά |
+ * | dxf | 3 | **+ κείμενα**: αληθινά περιγράμματα γλύφων με τις όψεις του καμβά (ADR-922 §5.1) — μέχρι τότε κανένα κείμενο |
  * | pdf | 1 | σελίδα 1, χρώμα ως έχει, **κομμένη στο μελάνι** (λευκά περιθώρια έξω) — ⚠️ το περιθώριο έβγαινε ΠΑΝΩ από το ταβάνι (3129px) |
  * | pdf | 2 | ίδια, με μακριά πλευρά **≤ 3000px μαζί με το περιθώριο** |
  *
@@ -61,7 +62,7 @@ export type PublishRasterFailure = (typeof PUBLISH_RASTER_FAILURES)[number];
  * Ως τότε η παλιά εικόνα **μένει** δημοσιεύσιμη: η αγγελία δεν αδειάζει ποτέ ενόσω βγαίνει η καλύτερη.
  * ⚠️ Κάθε αλλαγή που αλλάζει **τα pixels** ενός είδους ανεβάζει **τον αριθμό εκείνου του είδους** — και μόνο.
  */
-export const PUBLISH_RASTER_METHOD: Readonly<Record<PublishRasterKind, number>> = { dxf: 2, pdf: 2 };
+export const PUBLISH_RASTER_METHOD: Readonly<Record<PublishRasterKind, number>> = { dxf: 3, pdf: 2 };
 
 /** Η καταγεγραμμένη κατάσταση του παραγώγου — πεδίο `publishRaster` της εγγραφής αρχείου. */
 export type PublishRaster =

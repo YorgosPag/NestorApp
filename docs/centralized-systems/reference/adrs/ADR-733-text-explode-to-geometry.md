@@ -204,3 +204,8 @@ world = position + R(θ) · Shear(+tanφ) · Scale(wf, 1) · diag(1, −1) · p
   ⚠️ **Εύρημα, όχι διορθωμένο**: το `toDxfText` του explode διαβάζει το **επίπεδο** `.text`/`height`,
   ενώ ο καμβάς (`projectSceneTextToDxf`) διαβάζει κείμενο και ύψος από το `textNode`. Άρα σε
   εισαγόμενο κείμενο που επεξεργάστηκε, το explode μπορεί να παράγει το **παλιό** κείμενο.
+- **2026-11-30** — ADR-922 §5.1 Βήματα 3–5: ο πυρήνας `textOutlinesOf` αποκτά δεύτερο καταναλωτή, τον rasterizer του
+  server, μέσω του νέου φύλλου `text-engine/outline/scene-text-ink.ts` (σκηνή → `projectSceneTextToDxfAt` → περιγράμματα →
+  εντολές M/L/Q/C/Z σε κόσμο, affine ακριβές σε σημεία ελέγχου). Οι τύποι του πυρήνα δείχνουν σε φύλλα (`DxfTextShape`,
+  `point2d`, `text-ast.types`, `text-advance`) ⇒ κλείσιμο τύπων 815 → 43, προβάλλεται στα Cloud Functions (ADR-874).
+  Το explode ανέγγιχτο (`explode-text.test.ts` πράσινο).

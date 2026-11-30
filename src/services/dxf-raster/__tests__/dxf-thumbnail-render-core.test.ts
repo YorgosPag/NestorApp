@@ -53,6 +53,8 @@ function harness(opts: { revisionNow?: number | null; stampAllowed?: boolean } =
       stamps.push(stamp);
       return opts.stampAllowed ?? true;
     },
+    // Η σκηνή δεν έχει κείμενο ⇒ ο πυρήνας ΔΕΝ ζητά όψεις· αν τις ζητούσε, η απόδοση θα αποτύγχανε εδώ.
+    fontBytesOf: async (url) => { throw new Error(`unexpected font read: ${url}`); },
   };
   return { ports, downloads, uploads, stamps };
 }

@@ -40,6 +40,7 @@ import { fileRecordBucket, fileStorageBucket } from '@/server/files/file-record-
 import { FILE_STORAGE_PLACEMENT_LEGACY } from '@/lib/files/file-storage-placement';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { rasterizeDxfScene } from '@/services/dxf-raster/dxf-raster-generator';
+import { nextCadFontBytesOf } from '@/services/dxf-raster/cad-fonts/next-cad-font-files';
 import {
   isThumbnailCurrent,
   mayStampThumbnail,
@@ -172,6 +173,7 @@ function selfHealPorts(fileId: string, record: Record<string, unknown>): DxfThum
   return {
     download: async (source) => (await bucketOf(source, record).file(source.path).download())[0],
     rasterize: (scene) => rasterizeDxfScene(scene),
+    fontBytesOf: nextCadFontBytesOf,
     currentRevision: async () => {
       const snap = await ref.get();
       return snap.exists ? sceneRevisionOf(snap.data() as Record<string, unknown>) : undefined;

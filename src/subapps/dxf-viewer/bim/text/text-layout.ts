@@ -32,11 +32,11 @@
  * @module bim/text/text-layout
  */
 
-import type { DxfText } from '../../canvas-v2/dxf-canvas/dxf-types';
+import type { DxfTextShape } from '../../canvas-v2/dxf-canvas/dxf-text-shape';
 // ADR-922 §5.1 — από το ΦΥΛΛΟ, όχι από το barrel `text-engine/fonts`: το barrel σέρνει font-loader →
 // firebase client, και η διάταξη τρέχει πλέον και στον server (μικρογραφία/PNG δημοσίευσης).
 import { measureTextAdvanceWorld, type TextAdvanceStyle } from '../../text-engine/fonts/text-advance';
-import type { TextVerticalAnchor } from '../../text-engine/types';
+import type { TextVerticalAnchor } from '../../text-engine/types/text-ast.types';
 import { fittingPrefixLengthByWord } from './text-fit';
 import { sourceLinesOf } from './text-layout-source';
 import { applyParagraphJustification } from './text-layout-justify';
@@ -255,7 +255,7 @@ function layoutSourceLine(
  * result is byte-equivalent to the old `splitTextLines` path.
  */
 export function layoutTextBlock(
-  text: DxfText, height: number, style: TextAdvanceStyle,
+  text: DxfTextShape, height: number, style: TextAdvanceStyle,
 ): readonly TextLayoutLine[] {
   const frame = text.width != null && text.width > 0 ? text.width : Number.POSITIVE_INFINITY;
   const sources = sourceLinesOf(text, style, height);
@@ -292,7 +292,7 @@ export function totalExtraLineRatio(lines: readonly TextLayoutLine[]): number {
 
 /** The plain string of each visual line — for consumers that only need the text, not spans. */
 export function layoutLineStrings(
-  text: DxfText, height: number, style: TextAdvanceStyle,
+  text: DxfTextShape, height: number, style: TextAdvanceStyle,
 ): string[] {
   return layoutTextBlock(text, height, style).map(l => l.spans.map(s => s.text).join(''));
 }

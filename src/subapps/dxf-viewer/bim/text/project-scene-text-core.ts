@@ -13,9 +13,9 @@
  * @see bim/text/project-scene-text.ts — ο ζωντανός δρόμος του καμβά + επανεξαγωγές
  */
 
-import type { Point2D } from '../../rendering/types/Types';
-import type { DxfText } from '../../canvas-v2/dxf-canvas/dxf-types';
-import type { DxfTextNode } from '../../text-engine/types';
+import type { Point2D } from '../../rendering/types/point2d';
+import type { DxfTextShape } from '../../canvas-v2/dxf-canvas/dxf-text-shape';
+import type { DxfTextNode } from '../../text-engine/types/text-ast.types';
 import { extractFirstRunStyle } from '../../hooks/canvas/dxf-text-style-core';
 import type { ScaleIndependentSize } from '../../utils/entity-size';
 import { resolveEntityText } from '../../utils/text-node-utils';
@@ -45,7 +45,7 @@ export interface TextSceneShape {
  * ο server `resolveTextHeightIn(e, ctx)` με το πλαίσιο της αποθηκευμένης σκηνής. Όλα τα άλλα
  * πεδία βγαίνουν από τα ΙΔΙΑ βήματα — η μικρογραφία δεν διαφωνεί με την οθόνη.
  */
-export function projectSceneTextToDxfAt(e: TextSceneShape, id: string, height: number): DxfText {
+export function projectSceneTextToDxfAt(e: TextSceneShape, id: string, height: number): DxfTextShape {
   // ⚠️ ADR-344 Φ-3D fix (Giorgio 2026-07-28: «γράφω στο πεδίο, ο καμβάς κρατάει το αρχικό
   // κείμενο»). Εδώ έγραφε `e.text ?? extractFlatText(e.textNode)` — δηλαδή **ο καθρέφτης
   // νικούσε το canonical**. Το `textNode` είναι η αλήθεια (ADR-344): κάθε text command

@@ -2,6 +2,11 @@
   "$doc": "CHECK 3.69 / ADR-805 — ΡΑΤΣΕΤΑ ΚΑΤΑ ΤΑΥΤΟΤΗΤΑ («κατάσταση :: αρχείο»). Ο αριθμός ΔΕΝ είναι δείκτης υγείας: είναι το μέτρο εκστρατειών που τελειώνουν στο ΜΗΔΕΝ — κάθε διανεμόμενη γραμματοσειρά με εγκεκριμένη άδεια και το κείμενό της να ταξιδεύει μαζί.",
   "violations": [],
   "declarations": [
+    "functions/public/fonts/LiberationMono-Regular.ttf",
+    "functions/public/fonts/LiberationSans-Bold.ttf",
+    "functions/public/fonts/LiberationSans-BoldItalic.ttf",
+    "functions/public/fonts/LiberationSans-Italic.ttf",
+    "functions/public/fonts/LiberationSans-Regular.ttf",
     "public/fonts/LiberationMono-Regular.ttf",
     "public/fonts/LiberationSans-Bold.ttf",
     "public/fonts/LiberationSans-BoldItalic.ttf",

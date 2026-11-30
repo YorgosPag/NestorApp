@@ -5,10 +5,16 @@
     {
       "file": "src/subapps/dxf-viewer/rendering/types/Types.ts",
       "names": [
-        "Point2D",
         "Point3D"
       ],
       "reason": "Κανονικό λεξιλόγιο του DXF Viewer. `Point2D` = αποθηκευμένο σημείο κάτοψης (1.538 καταναλωτές). `Point3D` = ΓΝΗΣΙΑ ΧΩΡΙΚΟ, `z` ΥΠΟΧΡΕΩΤΙΚΟ — σκάλες (41/49 αρχεία), έλικες, σπείρες, mline. Το όνομα εγγυάται τη διάσταση (Rhino Point3d · Revit XYZ · ArchiCAD API_Coord3D · three.js Vector3)."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/rendering/types/point2d.ts",
+      "names": [
+        "Point2D"
+      ],
+      "reason": "ADR-922 §5.1 (2026-11-30) — Η ΙΔΙΑ ρίζα του `Point2D` του DXF Viewer, ΜΕΤΑΚΟΜΙΣΜΕΝΗ (όχι δεύτερη): ζούσε στο `rendering/types/Types.ts`, που εισάγει ως τύπους λαβές και σχήματα ρυθμίσεων (814 αρχεία κλείσιμο τύπων για ένα `{x,y}`)· ο πυρήνας κειμένου που προβάλλεται στα Cloud Functions δεν μπορεί να τα κουβαλήσει. Το `Types.ts` το ΕΠΑΝΕΞΑΓΕΙ — οι καταναλωτές μένουν ανέγγιχτοι. Το σκεπτικό του λεξιλογίου (το όνομα εγγυάται τη διάσταση) ισχύει αμετάβλητο από την εγγραφή του `Types.ts`."
     },
     {
       "file": "src/lib/geometry/planar-polygon.ts",

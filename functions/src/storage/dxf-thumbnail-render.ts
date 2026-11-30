@@ -37,6 +37,7 @@ import {
 } from '../generated/services/dxf-raster/dxf-thumbnail-render-core';
 import { fileStorageBucketNameOf } from '../generated/lib/files/file-storage-placement';
 import { fileStorageBucketNames } from './file-record-bucket';
+import { functionsCadFontBytesOf } from '../shared/cad-font-root';
 
 type FileRecordData = Record<string, unknown>;
 
@@ -62,6 +63,7 @@ function portsOf(args: RenderDxfThumbnailArgs): DxfThumbnailRenderPorts {
   return {
     download: async (source) => (await bucketOf(source, args).file(source.path).download())[0],
     rasterize: (scene) => rasterizeDxfScene(scene, { width: DXF_THUMBNAIL_WIDTH, height: DXF_THUMBNAIL_HEIGHT }),
+    fontBytesOf: functionsCadFontBytesOf,
     currentRevision: async () => {
       const snap = await ref.get();
       return snap.exists ? sceneRevisionOf(snap.data() as FileRecordData) : undefined;

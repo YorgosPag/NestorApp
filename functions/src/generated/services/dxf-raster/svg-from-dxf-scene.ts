@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/services/dxf-raster/svg-from-dxf-scene.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:32cbb7f75b8b7f8cc6969c3eedb8089213a5a4866b075b0cb42cc74f084d377c
+// sha256:527fb481517f174b244899a2f7d1e85d0ea9cf1e5779aea922fc630460db86dc
 
 /**
  * =============================================================================
@@ -39,6 +39,7 @@
 
 import { isLayerRenderable } from '../../subapps/dxf-viewer/config/layer-visibility';
 import { inkOnPaper } from '../../lib/color/paper-ink';
+import { sceneEntityTextInk, svgPathDataOf } from './svg-text-ink';
 
 export interface DxfSceneEntityLike {
   type: string;
@@ -108,6 +109,11 @@ export interface SvgRenderResult {
   height: number;
   skippedEntities: number;
   renderedEntities: number;
+  /**
+   * ADR-922 §5.1 — characters drawn as `.notdef` because their face has no glyph — the «Missing SHX» of AutoCAD,
+   * counted, never silently lost.
+   */
+  missingGlyphs: number;
   /** `null` when nothing was framed (empty scene / degenerate bounds). */
   worldFrame: SvgWorldFrame | null;
 }
@@ -120,16 +126,6 @@ const DEFAULTS: Required<SvgRenderOptions> = {
   strokeWidth: 1,
   paddingRatio: 0.05,
 };
-
-/** XML-escape a string for safe embedding in SVG attribute / text content. */
-function escapeXml(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&apos;');
-}
 
 function computeBounds(entities: ReadonlyArray<DxfSceneEntityLike>): DxfSceneBoundsLike {
   let minX = Infinity;
@@ -190,7 +186,8 @@ function computeBounds(entities: ReadonlyArray<DxfSceneEntityLike>): DxfSceneBou
  *   - `polyline`  → `<polyline>` or `<polygon>` when `closed`
  *   - `circle`    → `<circle>`
  *   - `arc`       → `<path d="M ... A ...">` with Y-flipped sweep
- *   - `text`      → `<text>`
+ *   - `text`/`mtext` → `<path>` — the REAL glyph outlines (ADR-922 §5.1, `svg-text-ink.ts`): same faces,
+ *                      layout and alignment as the canvas; resvg needs no font. Faces must be registered first.
  *
  * Any other entity type is counted in `skippedEntities` — keeps parity with
  * the browser renderer rather than raising. Downstream rasterization consumes
@@ -225,8 +222,10 @@ export function serializeDxfSceneToSvg(
   const defaults = `stroke="${opts.defaultStroke}" stroke-width="${opts.strokeWidth}" fill="none"`;
   let rendered = 0;
   let skipped = 0;
+  let missingGlyphs = 0;
+  const at = (p: { readonly x: number; readonly y: number }) => `${fmt(tx(p.x))} ${fmt(ty(p.y))}`;
 
-  for (const entity of scene.entities) {
+  for (const [index, entity] of scene.entities.entries()) {
     const layer = sceneLayerOf(scene.layers, entity);
     // ADR-922 §3.10 — ONE judge (ON **and** not FROZEN): a frozen layer the designer hid never reaches a raster.
     if (!isLayerRenderable(layer)) { skipped += 1; continue; }
@@ -298,15 +297,14 @@ export function serializeDxfSceneToSvg(
         rendered += 1;
         break;
       }
-      case 'text': {
-        const p = ex.position as { x: number; y: number } | undefined;
-        const text = ex.text as string | undefined;
-        const h = ex.height as number | undefined;
-        if (!p || !text) { skipped += 1; break; }
-        const fontPx = Math.max(6, (h ?? 10) * scale);
-        body.push(
-          `<text x="${fmt(tx(p.x))}" y="${fmt(ty(p.y))}" font-family="Arial,Helvetica,sans-serif" font-size="${fmt(fontPx)}" fill="${stroke}">${escapeXml(text)}</text>`
-        );
+      case 'text':
+      case 'mtext': {
+        // ADR-922 §5.1 — fill with the SAME paper ink as the lines (CHECK 3.103): glyphs are ink, not a second palette.
+        const ink = sceneEntityTextInk(entity, index);
+        if (!ink) { skipped += 1; break; }
+        missingGlyphs += ink.missingGlyphs;
+        const d = svgPathDataOf(ink.commands, at);
+        if (d) body.push(`<path d="${d}" fill="${stroke}" stroke="none"/>`);
         rendered += 1;
         break;
       }
@@ -325,7 +323,10 @@ export function serializeDxfSceneToSvg(
   ].join('');
 
   const worldFrame = canvasWorldFrame(bounds, scale, offsetX, offsetY, opts);
-  return { svg, width: opts.width, height: opts.height, skippedEntities: skipped, renderedEntities: rendered, worldFrame };
+  return {
+    svg, width: opts.width, height: opts.height,
+    skippedEntities: skipped, renderedEntities: rendered, missingGlyphs, worldFrame,
+  };
 }
 
 /** The inverse of `tx`/`ty` over the whole canvas — the ONE place that answers «what part of the drawing is this picture?». */
@@ -348,5 +349,7 @@ function emptySvg(opts: Required<SvgRenderOptions>): SvgRenderResult {
     `<rect width="100%" height="100%" fill="${opts.background}"/>`,
     `</svg>`,
   ].join('');
-  return { svg, width: opts.width, height: opts.height, skippedEntities: 0, renderedEntities: 0, worldFrame: null };
+  return {
+    svg, width: opts.width, height: opts.height, skippedEntities: 0, renderedEntities: 0, missingGlyphs: 0, worldFrame: null,
+  };
 }

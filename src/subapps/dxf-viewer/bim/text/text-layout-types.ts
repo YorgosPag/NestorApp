@@ -23,8 +23,8 @@
  * @module bim/text/text-layout-types
  */
 
-import type { TextAdvanceStyle } from '../../text-engine/fonts';
-import type { LineSpacingMode } from '../../text-engine/types';
+import type { TextAdvanceStyle } from '../../text-engine/fonts/text-advance';
+import type { LineSpacingMode } from '../../text-engine/types/text-ast.types';
 import type { TextVerticalAlign } from './text-vertical-align';
 
 /** Οι γραμμικές διακοσμήσεις ενός run — AutoCAD `\L`/`\l`, `\O`/`\o`, `\K`/`\k`. */

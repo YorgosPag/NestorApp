@@ -13,6 +13,9 @@
  *               COMPUTED from the code (every `NAME.KEY` in the projected modules
  *               and in `functions/src`), never listed: a hand list is one more
  *               mirror that drifts (3.92: «boundaries are computed, not enumerated»).
+ *   assets    → binary files (ADR-922 §5.1: the CAD font faces) copied BYTE-FOR-BYTE
+ *               from `assets.sourceRoot` to `assets.outputRoot`, keeping the same
+ *               relative path. A font is an asset, never base64 inside source code.
  */
 
 const path = require('node:path');
@@ -20,7 +23,7 @@ const crypto = require('node:crypto');
 
 const { parse } = require('./ast');
 const { extractConstants, renderConstants } = require('./constants');
-const { checkClosure, collectKeyReads, readConsumers, checkConsumerBoundary } = require('./reads');
+const { checkClosure, checkPackages, collectKeyReads, readConsumers, checkConsumerBoundary } = require('./reads');
 
 const MANIFEST_FILE = '.functions-projection.json';
 const GENERATOR_VERSION = 'functions-projection/1';
@@ -72,6 +75,28 @@ function planModules(manifest, sources, errors) {
     const sourceRel = `${manifest.sourceRoot}/${rel}`;
     return { path: `${manifest.outputRoot}/${rel}`, content: header('Verbatim projection', sourceRel, text, []) + text };
   });
+}
+
+/** ADR-922 §5.1 — δυαδικά αρχεία, byte-for-byte (κανένα header: ένα `.ttf` με σχόλιο δεν είναι πια το ίδιο `.ttf`). */
+function planAssets(manifest, input, errors) {
+  const assets = manifest.assets;
+  if (!assets) return [];
+  for (const f of ['sourceRoot', 'outputRoot', 'files']) {
+    if (assets[f] === undefined) { errors.push(`${MANIFEST_FILE}: assets: missing "${f}"`); return []; }
+  }
+  const outputs = [];
+  for (const rel of assets.files) {
+    if (rel.split('/').includes('..')) { errors.push(`${MANIFEST_FILE}: assets: "${rel}" leaves its root`); continue; }
+    const bytes = input.readBytes(`${assets.sourceRoot}/${rel}`);
+    if (bytes === null) errors.push(`${MANIFEST_FILE}: asset not found: ${assets.sourceRoot}/${rel}`);
+    else outputs.push({ path: `${assets.outputRoot}/${rel}`, bytes });
+  }
+  return outputs;
+}
+
+/** Οι ρίζες όπου ψάχνονται ορφανά: του κώδικα και (αν υπάρχει) των assets. */
+function outputRootsOf(manifest) {
+  return manifest.assets ? [manifest.outputRoot, manifest.assets.outputRoot] : [manifest.outputRoot];
 }
 
 function resolveRows(entry, reads, sources, errors) {
@@ -128,11 +153,13 @@ function buildPlan(root, input = openGateInput({ root })) {
   }
   const consumers = readConsumers(root, manifest, input);
   errors.push(...checkConsumerBoundary(root, manifest, consumers));
+  errors.push(...checkPackages(manifest, input));
   const outputs = [
     ...planModules(manifest, sources, errors),
     ...planConstants(manifest, sources, consumers, errors),
+    ...planAssets(manifest, input, errors),
   ].sort((a, b) => a.path.localeCompare(b.path));
   return { manifest, outputs, errors };
 }
 
-module.exports = { buildPlan, REGENERATE };
+module.exports = { buildPlan, outputRootsOf, REGENERATE };

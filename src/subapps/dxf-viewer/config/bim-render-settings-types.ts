@@ -33,9 +33,9 @@ import {
 } from './bim-visual-style';
 
 // ── Drawing scale constants (re-exported by drawing-scale-store for compat) ──
-export const DEFAULT_DRAWING_SCALE = 100;
-export const DRAWING_SCALE_MIN = 1;
-export const DRAWING_SCALE_MAX = 10000;
+// ADR-922 §5.1 — δηλώνονται στο φύλλο `drawing-scale-defaults.ts` (φορητό στον server)· εδώ επανεξάγονται.
+import { DEFAULT_DRAWING_SCALE, DRAWING_SCALE_MIN, DRAWING_SCALE_MAX } from './drawing-scale-defaults';
+export { DEFAULT_DRAWING_SCALE, DRAWING_SCALE_MIN, DRAWING_SCALE_MAX };
 
 /**
  * ADR-445 — schema version of the persisted `bimRenderSettings`. Bump when a code

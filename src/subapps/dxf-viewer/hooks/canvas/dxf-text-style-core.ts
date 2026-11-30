@@ -14,8 +14,9 @@
  * @see hooks/canvas/dxf-text-style-extractor.ts — ο ζωντανός αναγνώστης + επανεξαγωγές
  */
 
-import type { DxfTextStyle } from '../../canvas-v2/dxf-canvas/dxf-types';
-import type { DxfColor, DxfTextNode, TextRun, TextVerticalAnchor } from '../../text-engine/types';
+import type { DxfTextStyle } from '../../canvas-v2/dxf-canvas/dxf-text-shape';
+import type { DxfTextNode, TextRun, TextVerticalAnchor } from '../../text-engine/types/text-ast.types';
+import type { DxfColor } from '../../text-engine/types/text-toolbar.types';
 import { TEXT_SIZE_LIMITS } from '../../config/text-rendering-config';
 // ADR-635 Φ C.20 — SSoT για το χρώμα ενός run (TrueColor + ACI + κληρονομιά).
 import { resolveRunColorHex } from '../../text-engine/render/run-color';

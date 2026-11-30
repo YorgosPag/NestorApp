@@ -267,7 +267,10 @@
   "assetExceptions": [
     {
       "id": "liberation-fonts-ofl",
-      "paths": ["public/fonts/Liberation*.ttf"],
+      "paths": [
+        "public/fonts/Liberation*.ttf",
+        "functions/public/fonts/Liberation*.ttf"
+      ],
       "license": "OFL-1.1",
       "category": "byExceptionOnly",
       "reason": "ADR-803 — οι metric-compatible στόχοι του FONT_SUBSTITUTION_TABLE (Arial/Courier New). Εγκρίθηκαν Giorgio 2026-08-25 (CHECK 3.69 / ADR-805)· η OFL-1.1 είναι BY_EXCEPTION_ONLY στην Google, άρα η έγκριση γίνεται ρητή.",
@@ -275,6 +278,7 @@
       "conditions": [
         "το κείμενο της άδειας ταξιδεύει μαζί: public/fonts/LiberationFonts-OFL-LICENSE.txt (το ελέγχει η κατάσταση unattributed του CHECK 3.69)",
         "αναλλοίωτα αρχεία — τροποποιημένη όψη δεν επιτρέπεται να φέρει το Reserved Font Name «Liberation»",
+        "ADR-922 §5.1 (2026-11-30): τα functions/public/fonts/Liberation*.ttf είναι ΑΝΤΙΓΡΑΦΑ των ίδιων αρχείων για τον rasterizer των Cloud Functions — το byte-identical το επιβάλλει η CHECK 3.93 (προβολή assets), δηλαδή ο όρος «αναλλοίωτα» ελέγχεται μηχανικά, όχι με δήλωση",
         "δεν πωλούνται αυτοτελώς"
       ],
       "approvedOn": "2026-08-25",

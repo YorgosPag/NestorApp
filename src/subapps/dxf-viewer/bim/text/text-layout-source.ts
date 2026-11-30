@@ -13,11 +13,11 @@
  * @module bim/text/text-layout-source
  */
 
-import type { DxfText, DxfTextStyle } from '../../canvas-v2/dxf-canvas/dxf-types';
+import type { DxfTextShape, DxfTextStyle } from '../../canvas-v2/dxf-canvas/dxf-text-shape';
 import type {
   DxfTextNode, LineSpacingMode, TextRun, TextRunStyle, TextStack,
-} from '../../text-engine/types';
-import type { TextAdvanceStyle } from '../../text-engine/fonts';
+} from '../../text-engine/types/text-ast.types';
+import type { TextAdvanceStyle } from '../../text-engine/fonts/text-advance';
 import { resolveRunColorHex } from '../../text-engine/render/run-color';
 // ADR-737 — ο διαχωριστής στοίβας είναι SSoT (`^` tolerance / `/` diagonal / `#` horizontal).
 // Ήταν καρφωμένο `/` εδώ για ΚΑΘΕ τύπο, ενώ η `extractFlatText` (η flat διαδρομή που το σχόλιο
@@ -186,7 +186,7 @@ export function sourceLinesFromFlat(
 
 /** Οι πηγαίες γραμμές ενός `DxfText`: AST όταν υπάρχει, αλλιώς το flat string. */
 export function sourceLinesOf(
-  text: DxfText, block: TextAdvanceStyle, height: number,
+  text: DxfTextShape, block: TextAdvanceStyle, height: number,
 ): SourceLine[] {
   const node = (text as { textNode?: DxfTextNode }).textNode;
   const decoration = blockDecorationOf(text.textStyle);

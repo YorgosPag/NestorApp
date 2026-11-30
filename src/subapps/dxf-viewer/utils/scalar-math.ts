@@ -6,4 +6,4 @@
  * μένουν αμετάβλητοι· η δήλωση είναι **μία**. Ίδιο πρότυπο με το `lib/geometry/angle.ts`.
  */
 
-export { clamp, clamp01, clamp255 } from '@/lib/geometry/scalar';
+export { clamp, clamp01, clamp255 } from '../../../lib/geometry/scalar';

@@ -3,7 +3,7 @@
  * SSoT for the paragraph→run→text reduction used by bounds, hit-testing, and scene conversion.
  */
 
-import type { DxfTextNode, TextRun, TextStack } from '../text-engine/types';
+import type { DxfTextNode, TextRun, TextStack } from '../text-engine/types/text-ast.types';
 // Deep import (όχι από το barrel): ο διαχωριστής στοίβας είναι η ΜΟΝΗ τιμή που χρειάζεται εδώ,
 // και το `text-ast.types` δεν έχει εξαρτήσεις χρόνου εκτέλεσης — η `extractFlatText` καλείται
 // από hit-test/bounds/render και δεν πρέπει να σέρνει μαζί της τον parser/serializer.
