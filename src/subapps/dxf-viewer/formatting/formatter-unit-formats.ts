@@ -9,7 +9,7 @@
 
 // ADR-954 §4: καθαρός ιδιοκτήτης, όχι το barrel `geometry-utils` (φέρνει τη γεωμετρία απόδοσης).
 import { degToRad, normalizeAngleDeg } from '../../../lib/geometry/angle';
-import type { Precision, FormatTemplate, SupportedLocale } from '../config/number-format-config';
+import type { Precision, FormatTemplate } from '../config/number-format-config';
 
 // ── Types ────────────────────────────────────────────────────────────
 

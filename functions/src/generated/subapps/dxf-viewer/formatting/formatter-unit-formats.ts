@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/subapps/dxf-viewer/formatting/formatter-unit-formats.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:a1a2dfab2f36528baaf0f69f83b014cbb67f945c90e47c39beed92154ec081c5
+// sha256:e40c16fe8759c02998cd85528c75717a57a2c2d8608348ec62f87347d0d40938
 
 /**
  * FORMATTER UNIT-SPECIFIC FORMATS
@@ -13,7 +13,7 @@
 
 // ADR-954 §4: καθαρός ιδιοκτήτης, όχι το barrel `geometry-utils` (φέρνει τη γεωμετρία απόδοσης).
 import { degToRad, normalizeAngleDeg } from '../../../lib/geometry/angle';
-import type { Precision, FormatTemplate, SupportedLocale } from '../config/number-format-config';
+import type { Precision, FormatTemplate } from '../config/number-format-config';
 
 // ── Types ────────────────────────────────────────────────────────────
 
