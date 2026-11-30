@@ -14,6 +14,8 @@ import type { ReactNode } from 'react';
 import type { OPS, PDFDataRangeTransport, PageViewport, TextLayer } from 'pdfjs-dist';
 import type { RefProxy, TextContent } from 'pdfjs-dist/types/src/display/api';
 
+import type { PdfOptionalContentSource } from '@/lib/drawing-layers/pdf-optional-content-layers';
+
 import type { PreviewUrlDelivery } from './pdf-fetch-target';
 import type { IssuePdfLicense } from './pdf-range-transport';
 
@@ -148,6 +150,12 @@ export interface PdfDocProxy {
   getPageLabels(): Promise<readonly string[] | null>;
   /** Τι ζητά το ίδιο το έγγραφο να δείχνει ο αναγνώστης στο άνοιγμα (`UseOutlines` · `UseThumbs` · …). */
   getPageMode(): Promise<string>;
+  /**
+   * Τα επίπεδα (OCG) του εγγράφου και η ορατότητά τους. ⚠️ ΝΕΟ αντικείμενο σε κάθε κλήση (μετρημένο, pdf.js 4.5.136) —
+   * ο κάτοχος κρατά ΕΝΑ και το δίνει σε κάθε `render` (`optionalContentConfigPromise`), αλλιώς η απόδοση φτιάχνει δικό της
+   * με την προεπιλογή του εγγράφου και αγνοεί την επιλογή του χρήστη.
+   */
+  getOptionalContentConfig(): Promise<PdfOptionalContentSource>;
 }
 
 /** Ένας σελιδοδείκτης όπως τον δίνει το `getOutline()` του pdf.js — μόνο ό,τι διαβάζει ο θεατής. */
@@ -180,6 +188,8 @@ export interface PdfPageProxy {
     viewport: PageViewport;
     /** Επιπλέον πίνακας `[a, b, c, d, e, f]` πριν από τον viewport — μετατόπιση για απόδοση **μόνο** μιας περιοχής. */
     transform?: readonly number[];
+    /** Η ορατότητα επιπέδων για ΑΥΤΗ την απόδοση — το ΙΔΙΟ config του εγγράφου (`getOptionalContentConfig`). */
+    optionalContentConfigPromise?: Promise<PdfOptionalContentSource>;
   }): { promise: Promise<void>; cancel(): void };
   streamTextContent(params?: { includeMarkedContent?: boolean }): ReadableStream<TextContent>;
   /** Όλο το κείμενο της σελίδας μαζί — για ανάγνωση εγγράφου στη συσκευή (ADR-949 Α-2), όχι για απόδοση. */

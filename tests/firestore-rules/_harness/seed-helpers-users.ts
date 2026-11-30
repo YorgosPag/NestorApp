@@ -132,6 +132,31 @@ export async function seedUserPlaceSearches(
 }
 
 /**
+ * Seed a `drawing_layer_views` document (ADR-340).
+ *
+ * Rule: docId == 'dlview_' + auth.uid + '_' + fileId, and the final doc must pass
+ * `isValidDrawingLayerViews` (hasOnly · userId == uid · bounded current/views).
+ */
+export async function seedDrawingLayerViews(
+  env: RulesTestEnvironment,
+  docId: string,
+  userId: string,
+  fileId: string,
+  opts?: SeedOptions,
+): Promise<void> {
+  await withSeedContext(env, async (ctx) => {
+    await ctx.firestore().collection('drawing_layer_views').doc(docId).set({
+      userId,
+      fileId,
+      schemaVersion: 1,
+      current: { hidden: [{ layerId: '19R', layerName: 'Pinakas-Syntetagmenon' }], updatedAt: 1 },
+      views: {},
+      ...opts?.overrides,
+    });
+  });
+}
+
+/**
  * Seed a `user_notification_settings` document.
  *
  * Rule: `allow read, write: if isOwner(userId)` = `request.auth.uid == userId`.

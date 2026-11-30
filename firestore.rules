@@ -5941,6 +5941,48 @@ service cloud.firestore {
     }
 
     // =========================================================================
+    // 🗂️ DRAWING_LAYER_VIEWS — ADR-340 (επίπεδα σχεδίου στο gallery)
+    // =========================================================================
+    // ΕΝΑ έγγραφο ανά (άνθρωπο, αρχείο): `dlview_{uid}_{fileId}` — ίδιο κλειδί με το
+    // `drawingLayerViewsKey()` (αλλάζουν ΜΑΖΙ ή καθόλου). Κρατά την τελευταία ορατότητα
+    // (`current`) και τις ονομασμένες όψεις (`views.<dlv_*>`) — μόνο τα ΚΡΥΦΑ επίπεδα (id + όνομα).
+    // Κανένας άξονας εταιρείας: το αρχείο μπορεί να είναι προσωπικό, και η όψη ανήκει στον άνθρωπο.
+    // Ο πελάτης γράφει με `merge` ανά φύλλο ⇒ create ΚΑΙ update κρίνουν το ίδιο ΤΕΛΙΚΟ σχήμα.
+    // Όρια: 25 όψεις (χάρτης) · 2000 κρυφά επίπεδα στην τρέχουσα (λίστα) — μέσα στο 1 MiB με
+    // περιθώριο· το περιεχόμενο των όψεων το φιλτράρει ο αμυντικός parser (οι κανόνες δεν διατρέχουν χάρτη).
+    // ⚠️ Η ανάγνωση ελέγχει ΚΑΙ το `userId` του εγγράφου: το πρόθεμα `dlview_<uid>_` μόνο του δεν αρκεί
+    //    αν ένα uid είναι πρόθεμα άλλου.
+    function isValidDrawingLayerViews(data) {
+      return data.keys().hasOnly(['userId', 'fileId', 'schemaVersion', 'current', 'views',
+                                  'updatedAt', 'createdAt'])
+          && data.userId == request.auth.uid
+          && data.fileId is string
+          && data.fileId.size() > 0
+          && data.schemaVersion is int
+          && (!('current' in data) || (data.current is map
+                && data.current.keys().hasOnly(['hidden', 'updatedAt'])
+                && data.current.hidden is list
+                && data.current.hidden.size() <= 2000))
+          && (!('views' in data) || (data.views is map && data.views.size() <= 25));
+    }
+
+    match /drawing_layer_views/{docId} {
+      allow get: if isAuthenticated()
+                 && docId.matches('dlview_' + request.auth.uid + '_.+')
+                 && (resource == null || resource.data.userId == request.auth.uid);
+      allow list: if false;
+
+      allow create, update: if isAuthenticated()
+                            && isValidDrawingLayerViews(request.resource.data)
+                            && docId == ('dlview_' + request.auth.uid + '_' + request.resource.data.fileId)
+                            && (resource == null || resource.data.userId == request.auth.uid);
+
+      allow delete: if isAuthenticated()
+                    && resource != null
+                    && resource.data.userId == request.auth.uid;
+    }
+
+    // =========================================================================
     // 📏 BIM_DIMENSIONS_3D COLLECTION - ADR-366 Phase 9 / C.3
     // =========================================================================
     // Manual 3D dimensions per project. Company-scoped via companyId.

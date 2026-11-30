@@ -14,6 +14,7 @@ const OPS: PdfSnapGeometryOps = {
   save: 1, restore: 2, transform: 3, constructPath: 4, moveTo: 5, lineTo: 6, curveTo: 7, curveTo2: 8, curveTo3: 9,
   closePath: 10, rectangle: 11, stroke: 12, closeStroke: 13, fill: 14, eoFill: 15, fillStroke: 16, eoFillStroke: 17,
   closeFillStroke: 18, closeEOFillStroke: 19, endPath: 20, paintFormXObjectBegin: 21, paintFormXObjectEnd: 22,
+  beginMarkedContent: 90, beginMarkedContentProps: 91, endMarkedContent: 92,
   beginGroup: 23, endGroup: 24, paintImageXObject: 25, paintInlineImageXObject: 26, paintImageMaskXObject: 27,
 };
 
@@ -85,6 +86,7 @@ describe('readPdfSnapGeometry — ίδιος κόσμος με την επικά
       [OPS.transform, OPS.paintImageXObject],
       [[PAGE_W_PT, 0, 0, PAGE_H_PT, 0, 0], ['img_1', 3000, 2000]],
     );
-    await expect(readPdfSnapGeometry(scanned, { OPS }, SCALE)).resolves.toEqual({ medium: 'raster' });
+    // ADR-955: και η σάρωση μετρά σημάδια ανά επίπεδο (εδώ κανένα OCG ⇒ κενός χάρτης).
+    await expect(readPdfSnapGeometry(scanned, { OPS }, SCALE)).resolves.toEqual({ medium: 'raster', layerMarks: new Map() });
   });
 });

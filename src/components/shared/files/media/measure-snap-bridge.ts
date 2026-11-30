@@ -38,6 +38,34 @@ export interface MeasureSnapPoint {
   type: string;
 }
 
+const MEASURE_SNAP_TYPES = [
+  ExtendedSnapType.ENDPOINT, ExtendedSnapType.MIDPOINT, ExtendedSnapType.INTERSECTION, ExtendedSnapType.NEAREST,
+] as const;
+
+/**
+ * A dedicated engine over `entities` with only `types` on. Tolerance: the ONE engine default
+ * (`DEFAULT_PRO_SNAP_SETTINGS.perModePxTolerance`, AutoCAD APERTURE) — valid ONLY because every caller hands the REAL
+ * world→screen scale (`setEngineScale`), never the bare zoom.
+ */
+function createGalleryEngine(
+  entities: readonly unknown[], types: readonly ExtendedSnapType[], logLabel: string,
+): ProSnapEngineV2 {
+  const engine = new ProSnapEngineV2({ enabled: true, enabledTypes: new Set(types) });
+  const started = performance.now();
+  engine.initialize(entities as Entity[]);
+  logger.info(logLabel, { entities: entities.length, ms: Math.round(performance.now() - started) });
+  return engine;
+}
+
+/** Real world→screen scale so the px aperture maps to true on-screen pixels. */
+function setEngineScale(engine: ProSnapEngineV2, screenScale: number): void {
+  engine.setViewport({
+    scale: screenScale,
+    worldPerPixelAt: () => 1 / screenScale,
+    worldToScreen: (p: Pt) => ({ x: p.x * screenScale, y: p.y * screenScale }),
+  });
+}
+
 /**
  * Returns a stable snap-finder function `(worldPt, screenScale) => MeasureSnapPoint | null`.
  * Initializes (or tears down) a local engine whenever `entities` changes.
@@ -60,21 +88,10 @@ export function useMeasureSnapFinder(
       engineRef.current = null;
       return;
     }
-    const engine = new ProSnapEngineV2({
-      enabled: true,
-      // Acrobat «Snap to Endpoints / Midpoints / Intersections / Paths» ≡ AutoCAD Άκρο · Μέσο · Τομή · Πλησιέστερο.
-      // Ανοχή: η ΜΙΑ προεπιλογή της μηχανής (`DEFAULT_PRO_SNAP_SETTINGS.perModePxTolerance`, AutoCAD APERTURE) — δουλεύει
-      // ΜΟΝΟ επειδή ο finder δίνει την ΠΡΑΓΜΑΤΙΚΗ κλίμακα κόσμος→οθόνη (baseScale × zoom), όχι σκέτο zoom.
-      // ⚠️ ΟΧΙ PERPENDICULAR: η μηχανή του δίνει πόδι καθέτου από τον ΚΕΡΣΟΡΑ (όχι από το προηγούμενο σημείο) και σαρώνει
-      // όλη τη σκηνή σε κάθε κίνηση (ADR-728 §Φ2.3) — σε PDF 5.530 διαδρομών.
-      enabledTypes: new Set([
-        ExtendedSnapType.ENDPOINT, ExtendedSnapType.MIDPOINT, ExtendedSnapType.INTERSECTION, ExtendedSnapType.NEAREST,
-      ]),
-    });
-    const started = performance.now();
-    engine.initialize(entities as Entity[]);
-    logger.info('Snap engine initialized', { entities: entities.length, ms: Math.round(performance.now() - started) });
-    engineRef.current = engine;
+    // Acrobat «Snap to Endpoints / Midpoints / Intersections / Paths» ≡ AutoCAD Άκρο · Μέσο · Τομή · Πλησιέστερο.
+    // ⚠️ ΟΧΙ PERPENDICULAR: η μηχανή του δίνει πόδι καθέτου από τον ΚΕΡΣΟΡΑ (όχι από το προηγούμενο σημείο) και σαρώνει
+    // όλη τη σκηνή σε κάθε κίνηση (ADR-728 §Φ2.3) — σε PDF 5.530 διαδρομών.
+    engineRef.current = createGalleryEngine(entities, MEASURE_SNAP_TYPES, 'Snap engine initialized');
     failureLoggedRef.current = false;
     return () => { engineRef.current = null; };
   }, [entities]);
@@ -84,12 +101,7 @@ export function useMeasureSnapFinder(
     const engine = engineRef.current;
     if (!engine || !(screenScale > 0)) return null;
     try {
-      // Real world→screen scale so the px aperture maps to true on-screen pixels.
-      engine.setViewport({
-        scale: screenScale,
-        worldPerPixelAt: () => 1 / screenScale,
-        worldToScreen: (p: Pt) => ({ x: p.x * screenScale, y: p.y * screenScale }),
-      });
+      setEngineScale(engine, screenScale);
       const result = engine.findSnapPoint(worldPt);
       if (!result.found) return null;
       return { point: result.snappedPoint, type: result.activeMode ?? ExtendedSnapType.ENDPOINT };
@@ -100,6 +112,40 @@ export function useMeasureSnapFinder(
         failureLoggedRef.current = true;
         logger.warn('Snap finder failed — snapping disabled for this point', { error: String(error), worldPt });
       }
+      return null;
+    }
+  }, []);
+}
+
+/**
+ * ADR-340 — «ποιο επίπεδο είναι αυτό;» (AutoCAD LAYISO pick): το id της οντότητας κάτω από τον δείκτη, μέσα στο ΙΔΙΟ
+ * διάφραγμα pixel με τις έλξεις. Ρωτά τη μηχανή «Πλησιέστερο» ΜΟΝΗ της — ο finder των έλξεων σταματά νωρίς σε άκρο/μέσο,
+ * που δεν λένε πάντα σε ποια οντότητα ανήκουν. Η μηχανή στήνεται **μόνο όταν** ενεργοποιηθεί η επιλογή (`enabled`), άρα
+ * κανείς δεν πληρώνει δεύτερη αρχικοποίηση χωρίς να τη ζητήσει. Τα `entities` είναι τα ΟΡΑΤΑ: επιλέγεις ό,τι βλέπεις.
+ */
+export function useNearestEntityPicker(
+  entities: readonly unknown[] | null | undefined, enabled: boolean,
+): (worldPt: Pt, screenScale: number) => string | null {
+  const engineRef = useRef<ProSnapEngineV2 | null>(null);
+
+  useEffect(() => {
+    if (!enabled || !entities?.length) {
+      engineRef.current = null;
+      return;
+    }
+    engineRef.current = createGalleryEngine(entities, [ExtendedSnapType.NEAREST], 'Layer pick engine initialized');
+    return () => { engineRef.current = null; };
+  }, [entities, enabled]);
+
+  return useCallback((worldPt: Pt, screenScale: number): string | null => {
+    const engine = engineRef.current;
+    if (!engine || !(screenScale > 0)) return null;
+    try {
+      setEngineScale(engine, screenScale);
+      const result = engine.findSnapPoint(worldPt);
+      return result.found ? result.snapPoint?.entityId ?? null : null;
+    } catch (error) {
+      logger.warn('Layer pick failed', { error: String(error) });
       return null;
     }
   }, []);

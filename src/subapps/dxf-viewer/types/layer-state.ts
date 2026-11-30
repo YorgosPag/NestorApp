@@ -18,6 +18,7 @@
 import { generateLayerStateId } from '@/services/enterprise-id-convenience';
 import { nowISO } from '@/lib/date-local';
 import type { LineweightMm } from './entities';
+import type { LayerVisibilityEntry } from '@/lib/drawing-layers/layer-visibility-state';
 
 /**
  * Provenance of a saved state. Phase 12 emits only `user-created`. Phase 13
@@ -30,12 +31,11 @@ export type LayerStateSource = 'user-created' | 'las-import' | 'template-shared'
  * Frozen per-layer snapshot. Color carries both ACI and TrueColor for a
  * lossless round-trip — restore prefers TrueColor when defined.
  */
-export interface LayerStateEntry {
-  /** Stable layer id at snapshot time. Primary match key on restore. */
-  readonly layerId: string;
-  /** Snapshotted name. Secondary match (case-insensitive) for cross-project `.las` restore. */
-  readonly layerName: string;
-  readonly visible: boolean;
+/**
+ * `layerId` (primary match key) · `layerName` (secondary, case-insensitive — cross-project `.las`) · `visible` come from
+ * the SHARED visibility core (`LayerVisibilityEntry`, also used by the gallery's named views); the rest is editor-only.
+ */
+export interface LayerStateEntry extends LayerVisibilityEntry {
   readonly frozen: boolean;
   readonly locked: boolean;
   readonly color: string;

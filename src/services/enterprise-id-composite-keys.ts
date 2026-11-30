@@ -154,6 +154,17 @@ export function userPlaceSearchesKey(userId: string): string {
 }
 
 /**
+ * ADR-340: deterministic 1:1 key for `drawing_layer_views/{id}` — ONE document per (person, drawing file) holding the
+ * last layer visibility + the named views, so they follow the person to every device (no query, no index).
+ * ⚠️ The rules rebuild the same string (`'dlview_' + request.auth.uid + '_' + fileId`) — change both or neither.
+ */
+export function drawingLayerViewsKey(userId: string, fileId: string): string {
+  if (!userId) throw new Error('drawingLayerViewsKey: userId is required');
+  if (!fileId) throw new Error('drawingLayerViewsKey: fileId is required');
+  return `${P.DRAWING_LAYER_VIEWS}_${userId}_${fileId}`;
+}
+
+/**
  * ADR-327 §6: Deterministic vendor-logo file key — one logo claim per quote.
  * Replaces the legacy literal `'vendor-logo'` shared-claim id which produced
  * a single mutable Firestore doc serving N quotes (race-prone).

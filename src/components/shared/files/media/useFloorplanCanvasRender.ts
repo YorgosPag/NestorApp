@@ -28,7 +28,9 @@ import { renderDxfToCanvas } from '@/components/shared/files/media/floorplan-dxf
 // ADR-370 Phase 10 — big-players SSoT: drive the read-only DXF scene through the
 // editor's OWN engine (DxfRenderer + convertSceneToDxf) so image / hatch / block /
 // column / stair render verbatim. `renderDxfToCanvas` stays as the no-bounds fallback.
-import { renderFloorplanScene } from '@/components/shared/files/media/floorplan-scene-render';
+import { renderFloorplanLayerHighlight, renderFloorplanScene } from '@/components/shared/files/media/floorplan-scene-render';
+import { drawLayerOutline, type FloorplanLayerHighlight } from '@/components/shared/files/media/floorplan-layer-highlight';
+import { rectBoundsToScene } from '@/components/shared/files/media/overlay-polygon-renderer';
 import { drawOverlayPolygons } from '@/components/shared/files/media/floorplan-overlay-system';
 import {
   renderPdfWithOverlays, type RasterDetailLayer, type RasterSource,
@@ -42,6 +44,7 @@ import type { OverlayLabel } from '@/components/shared/files/media/overlay-polyg
 // ⚠️ ΜΗΝ το γυρίσεις σε `@/subapps/dxf-viewer/...`: θα πρόσθετε ακμή στο ratchet
 // `not-to-dxf-internals` του `.dependency-cruiser.cjs` (baseline 335, DOWN-only) ⇒ ΜΠΛΟΚ.
 import type { SceneBounds } from '@/components/shared/files/media/overlay-renderer';
+import type { HiddenLayerKeys } from '@/lib/drawing-layers/drawing-layer-model';
 
 export interface FloorplanCanvasRenderParams {
   canvasRef: RefObject<HTMLCanvasElement>;
@@ -70,13 +73,35 @@ export interface FloorplanCanvasRenderParams {
   firstRenderDelay?: number;
   /** ADR-370 — read-only BIM entities for the current floorplan; rendered above DXF, below overlays. */
   bimEntities?: FloorplanBimSnapshot | null;
+  /** DXF layers the person hid in the gallery panel — `null` = the drawing's own layer state (PDF: applied by the page). */
+  hiddenLayers?: HiddenLayerKeys | null;
+  /** ADR-340 — the layer hovered in the gallery's «Επίπεδα» panel, highlighted on top of the drawing (`null` = none). */
+  layerHighlight?: FloorplanLayerHighlight | null;
+}
+
+/** The hovered layer on top of what was just painted — in the SAME world (and fit) as the drawing. */
+function paintLayerHighlight(
+  canvas: HTMLCanvasElement, highlight: FloorplanLayerHighlight,
+  p: Pick<FloorplanCanvasRenderParams,
+    'isDxf' | 'isRaster' | 'loadedScene' | 'currentBounds' | 'rasterBounds' | 'zoom' | 'panOffset'>,
+): void {
+  if (highlight.kind === 'scene') {
+    if (p.isDxf && p.loadedScene && p.currentBounds) {
+      renderFloorplanLayerHighlight(canvas, p.loadedScene, p.currentBounds, p.zoom, p.panOffset, highlight.keys);
+    }
+    return;
+  }
+  if (p.isRaster && p.rasterBounds) {
+    const bounds = rectBoundsToScene(p.rasterBounds.width, p.rasterBounds.height);
+    drawLayerOutline(canvas, bounds, p.zoom, p.panOffset, highlight.paths);
+  }
 }
 
 export function useFloorplanCanvasRender(params: FloorplanCanvasRenderParams): void {
   const {
     canvasRef, enabled, isDxf, isRaster, loadedScene, rasterImage, rasterBounds,
     currentBounds, zoom, panOffset, drawingMode, inkColor = null, overlays, highlightedUnitId,
-    getOverlayLabel, firstRenderDelay, bimEntities, rasterDetail = null,
+    getOverlayLabel, firstRenderDelay, bimEntities, rasterDetail = null, hiddenLayers = null, layerHighlight = null,
   } = params;
 
   // ADR-370 v2 — bumps whenever a hatch material image finishes decoding, so the
@@ -112,7 +137,7 @@ export function useFloorplanCanvasRender(params: FloorplanCanvasRenderParams): v
         if (currentBounds) {
           // Same `currentBounds` (computeActualBounds) the overlay pass uses → the
           // engine's world→pixel transform stays aligned with the unit polygons.
-          renderFloorplanScene(canvas, loadedScene, currentBounds, zoom, panOffset, drawingMode, inkColor);
+          renderFloorplanScene(canvas, loadedScene, currentBounds, zoom, panOffset, drawingMode, inkColor, hiddenLayers);
         } else {
           // Empty scene / no derived bounds — primitive fallback.
           renderDxfToCanvas(canvas, loadedScene, zoom, panOffset, drawingMode);
@@ -133,6 +158,11 @@ export function useFloorplanCanvasRender(params: FloorplanCanvasRenderParams): v
           getOverlayLabel, rasterDetail,
         );
       }
+      if (layerHighlight) {
+        paintLayerHighlight(canvas, layerHighlight, {
+          isDxf, isRaster, loadedScene, currentBounds, rasterBounds, zoom, panOffset,
+        });
+      }
       readyRef.current = true;
     };
 
@@ -144,6 +174,7 @@ export function useFloorplanCanvasRender(params: FloorplanCanvasRenderParams): v
   }, [
     canvasRef, enabled, isDxf, loadedScene, isRaster, rasterImage, rasterBounds,
     currentBounds, zoom, panOffset, drawingMode, inkColor, overlays, highlightedUnitId,
-    getOverlayLabel, firstRenderDelay, bimEntities, imageAssetVersion, viewportSize, rasterDetail,
+    getOverlayLabel, firstRenderDelay, bimEntities, imageAssetVersion, viewportSize, rasterDetail, hiddenLayers,
+    layerHighlight,
   ]);
 }

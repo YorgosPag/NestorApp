@@ -107,6 +107,46 @@
         "backgroundMismatch": "This drawing's floor background has different proportions — the scale was not saved.",
         "tooManyOverlays": "The floor background has too many shapes to move safely with the new scale — the scale was not saved."
       }
+    },
+    "layers": {
+      "toolLabel": "Layers",
+      "panelAria": "Drawing layers",
+      "close": "Close layers",
+      "kindPdf": "PDF layers",
+      "kindDxf": "DXF layers",
+      "searchLabel": "Search layers",
+      "searchPlaceholder": "Search…",
+      "noResults": "No layer matches “{query}”",
+      "summary": "{visible} of {total, plural, one {# layer} other {# layers}} visible",
+      "showAll": "Show all",
+      "hideAll": "Hide all",
+      "showLayer": "Show “{name}”",
+      "hideLayer": "Hide “{name}”",
+      "isolateLayer": "Only “{name}” (Alt+click the eye)",
+      "items": "{count, plural, one {# item} other {# items}}",
+      "empty": "empty",
+      "emptyHint": "This layer has no content on this page",
+      "pick": "Pick from drawing",
+      "pickActive": "Click a line in the drawing — Esc to cancel",
+      "pickNone": "No layer found at that point",
+      "pickFound": "Found: “{name}”",
+      "resetHint": "Reset to the visibility the file itself defines",
+      "unmatched": "{count, plural, one {# layer of the saved selection no longer exists in the file} other {# layers of the saved selection no longer exist in the file}}: {names}",
+      "sessionOnly": "Your choices are kept for this view only — sign in to have them follow you on every device.",
+      "views": {
+        "label": "Layer view",
+        "document": "Document state",
+        "custom": "Custom",
+        "save": "Save as view",
+        "nameLabel": "View name",
+        "namePlaceholder": "e.g. Building only",
+        "confirmSave": "Save",
+        "cancel": "Cancel",
+        "rename": "Rename view “{name}”",
+        "confirmRename": "Rename",
+        "delete": "Delete view “{name}”",
+        "limit": "Up to {max, plural, one {# view} other {# views}} per drawing"
+      }
     }
   },
   "floorplanImport": {

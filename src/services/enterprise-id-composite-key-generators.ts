@@ -47,6 +47,7 @@ import {
   aiUsageDocKey,
   companyAiUsageDocKey,
   chatHistoryDocKey,
+  drawingLayerViewsKey,
   ownershipRevisionKey,
   ownershipTableKey,
   queryStrategyDocKey,
@@ -93,6 +94,10 @@ export abstract class CompositeKeyIdGenerators extends ProjectCostIdGenerators {
 
   generateUserPlaceSearchesId(userId: string): string {
     return userPlaceSearchesKey(userId);
+  }
+
+  generateDrawingLayerViewsId(userId: string, fileId: string): string {
+    return drawingLayerViewsKey(userId, fileId);
   }
 
   generateOwnershipRevisionId(version: number): string {

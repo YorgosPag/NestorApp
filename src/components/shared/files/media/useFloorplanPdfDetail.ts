@@ -7,8 +7,11 @@
  * 🔑 **Πρακτική pdf.js viewer (PR #19128, «detail view»)**: η βάση καλύπτει ολόκληρη τη σελίδα σε φραγμένη ανάλυση· όταν η
  *   οθόνη ζητά περισσότερα pixel, **αφού ηρεμήσει** το ζουμ/pan, αποδίδεται μόνο το ορατό (+περιθώριο). Στη διάρκεια της
  *   κίνησης τεντώνεται ό,τι υπάρχει — καμία απόδοση ανά frame.
- * 🔑 **Ένας καμβάς ανά viewport**, αποδεσμεύεται όταν αντικατασταθεί, όταν η βάση αρκεί ξανά, σε αλλαγή σελίδας και στο unmount.
+ * 🔑 **Ένας καμβάς ανά viewport**, αποδεσμεύεται **αφού** δεσμευτεί στην οθόνη αυτό που τον αντικαθιστά (νέα λεπτομέρεια · η βάση
+ *   όταν αρκεί ξανά · άλλη σελίδα) και στο unmount — ποτέ πριν, αλλιώς ένα καρέ μένει χωρίς λεπτομέρεια.
  * 🔑 **Ακύρωση**: νέο ζουμ ακυρώνει την απόδοση που τρέχει (`RenderTask.cancel`) — ποτέ δύο ταυτόχρονα ανά καμβά.
+ * 🔑 **Ορατότητα επιπέδων**: λεπτομέρεια ζωγραφισμένη με ΑΛΛΗ ορατότητα (`tile.revision`) δεν «εξυπηρετεί» ποτέ — ξαναζωγραφίζεται
+ *   μόλις ηρεμήσει η αλλαγή, ενώ μέχρι τότε μένει η παλιά στην οθόνη (ίδιος κανόνας με τη βάση: ποτέ κενό καρέ).
  */
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
@@ -29,6 +32,8 @@ export interface FloorplanPdfDetailParams {
   readonly enabled: boolean;
   readonly page: FloorplanPdfPage | null;
   readonly baseResolution: number;
+  /** Η ορατότητα επιπέδων που ισχύει τώρα (`FloorplanPdfLoaderResult.pdfVisibilityRevision`). */
+  readonly visibilityRevision: string;
   readonly zoom: number;
   readonly panOffset: PanOffset;
 }
@@ -58,9 +63,9 @@ function contains(outer: WorldRect, inner: WorldRect): boolean {
     && outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height;
 }
 
-/** Η λεπτομέρεια που κρατάμε ήδη καλύπτει το ορατό σε (σχεδόν) την ίδια ανάλυση ⇒ καμία νέα απόδοση. */
-function stillServes(held: HeldTile | null, page: FloorplanPdfPage, visible: DetailRegion): boolean {
-  if (!held || held.page !== page) return false;
+/** Η λεπτομέρεια που κρατάμε ήδη καλύπτει το ορατό σε (σχεδόν) την ίδια ανάλυση, με την ΙΔΙΑ ορατότητα ⇒ καμία νέα απόδοση. */
+function stillServes(held: HeldTile | null, page: FloorplanPdfPage, visible: DetailRegion, revision: string): boolean {
+  if (!held || held.page !== page || held.tile.revision !== revision) return false;
   const ratio = held.tile.resolution / visible.resolution;
   return ratio >= 0.95 && ratio <= 1.5 && contains(held.tile.rect, visible.rect);
 }
@@ -73,6 +78,7 @@ interface RefreshContext {
   readonly canvas: HTMLCanvasElement;
   readonly page: FloorplanPdfPage;
   readonly baseResolution: number;
+  readonly revision: string;
   readonly zoom: number;
   readonly panOffset: PanOffset;
   readonly heldRef: { current: HeldTile | null };
@@ -87,7 +93,7 @@ function refreshDetail(c: RefreshContext): void {
     if (c.heldRef.current) c.replace(null);
     return;
   }
-  if (stillServes(c.heldRef.current, c.page, regions.visible)) return;
+  if (stillServes(c.heldRef.current, c.page, regions.visible, c.revision)) return;
   c.page.renderRegion(regions.wanted.rect, regions.wanted.resolution, c.signal)
     .then((tile) => {
       // Τελείωσε τη στιγμή της ακύρωσης (νέο ζουμ · άλλη σελίδα · unmount) ⇒ δεν κρατιέται.
@@ -100,28 +106,32 @@ function refreshDetail(c: RefreshContext): void {
 }
 
 export function useFloorplanPdfDetail(params: FloorplanPdfDetailParams): RasterDetailLayer | null {
-  const { canvasRef, enabled, page, baseResolution, zoom, panOffset } = params;
+  const { canvasRef, enabled, page, baseResolution, visibilityRevision, zoom, panOffset } = params;
   const [held, setHeld] = useState<HeldTile | null>(null);
   const heldRef = useRef<HeldTile | null>(null);
 
+  // Μόνο αντικατάσταση· ο παλιός καμβάς ΔΕΝ αποδεσμεύεται εδώ — ζει ως το commit του νέου καρέ (παρακάτω).
   const replace = (next: HeldTile | null) => {
-    releaseTile(heldRef.current?.tile ?? null);
     heldRef.current = next;
     setHeld(next);
   };
 
-  // Αλλαγή σελίδας / unmount ⇒ η λεπτομέρεια της παλιάς σελίδας αποδεσμεύεται.
-  useEffect(() => () => {
-    releaseTile(heldRef.current?.tile ?? null);
-    heldRef.current = null;
-  }, [page]);
+  // Η λεπτομέρεια που αντικαταστάθηκε αποδεσμεύεται ΜΕΤΑ το commit αυτής που την αντικαθιστά — ποτέ καρέ χωρίς λεπτομέρεια
+  // ανάμεσα (ίδιος κανόνας με τη βάση του `useFloorplanPdfLoader`). Και στο unmount.
+  useEffect(() => () => releaseTile(held?.tile ?? null), [held]);
+
+  // Αλλαγή σελίδας ⇒ η λεπτομέρεια της παλιάς σελίδας φεύγει (και αποδεσμεύεται από το effect του `held`).
+  useEffect(() => () => replace(null), [page]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!enabled || !page || !(baseResolution > 0)) return;
     const controller = new AbortController();
     const timer = setTimeout(() => {
       const canvas = canvasRef.current;
-      if (canvas) refreshDetail({ canvas, page, baseResolution, zoom, panOffset, heldRef, replace, signal: controller.signal });
+      if (!canvas) return;
+      refreshDetail({
+        canvas, page, baseResolution, revision: visibilityRevision, zoom, panOffset, heldRef, replace, signal: controller.signal,
+      });
     }, PDF_RENDER_SETTLE_MS);
     return () => {
       clearTimeout(timer);
@@ -129,7 +139,7 @@ export function useFloorplanPdfDetail(params: FloorplanPdfDetailParams): RasterD
     };
     // `replace` γράφει μόνο σε ref + setter (σταθερά) — δεν είναι εξάρτηση.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [canvasRef, enabled, page, baseResolution, zoom, panOffset]);
+  }, [canvasRef, enabled, page, baseResolution, visibilityRevision, zoom, panOffset]);
 
   return held && held.page === page ? held.tile : null;
 }

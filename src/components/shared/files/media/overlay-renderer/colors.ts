@@ -25,6 +25,12 @@ export const OVERLAY_FALLBACK = {
   fill: withOpacity(UI_COLORS.DARK_GRAY, OVERLAY_OPACITY.MUTED),
 } as const;
 
+/**
+ * ADR-340 — ο τονισμός ενός ΕΠΙΠΕΔΟΥ σχεδίου στον καμβά του gallery (hover γραμμής του πίνακα «Επίπεδα»). Το ΙΔΙΟ
+ * πορτοκαλί με τον τονισμό του `DxfRenderer` του editor — διαβάζεται και σε λευκό χαρτί PDF και σε σκούρο DXF.
+ */
+export const OVERLAY_LAYER_HIGHLIGHT = UI_COLORS.DRAWING_HIGHLIGHT;
+
 export interface ResolvedColors {
   stroke: string;
   fill: string;

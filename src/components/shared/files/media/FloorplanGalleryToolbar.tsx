@@ -17,7 +17,7 @@
  */
 
 import { useRef } from 'react';
-import { Box, Download, DraftingCompass, Eraser, Maximize2, Moon, PencilRuler, Sun, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
+import { Box, Download, DraftingCompass, Eraser, Layers, Maximize2, Moon, PencilRuler, Sun, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -58,6 +58,12 @@ export interface FloorplanToolbarDxf {
   readonly bim3D: { readonly active: boolean; readonly onToggle: () => void } | null;
 }
 
+/** ADR-340 — ο πίνακας «Επίπεδα» (PDF και DXF)· `null` = το σχέδιο δεν έχει κανένα επίπεδο ⇒ κανένα κουμπί. */
+export interface FloorplanToolbarLayers {
+  readonly open: boolean;
+  readonly onToggle: () => void;
+}
+
 export interface FloorplanGalleryToolbarProps {
   readonly sequence: FileSequence | null;
   readonly fileName: string | null;
@@ -71,6 +77,7 @@ export interface FloorplanGalleryToolbarProps {
   readonly onOpenFullscreen: () => void;
   /** `null` = η τρέχουσα κάτοψη δεν είναι DXF. */
   readonly dxf: FloorplanToolbarDxf | null;
+  readonly layers?: FloorplanToolbarLayers | null;
   readonly measureMode: MeasureMode | null;
   readonly onMeasureModeChange: (mode: MeasureMode | null) => void;
   readonly measureScopeKey: string | null;
@@ -114,6 +121,7 @@ function CompactToolbar(props: FloorplanGalleryToolbarProps) {
       {props.sequence ? <FileSequenceNav sequence={props.sequence} /> : <span aria-hidden="true" />}
       <nav className="flex min-w-0 items-center gap-0.5" aria-label={t('files-media:floorplan.actions')}>
         <ActiveMeasureToggle mode={props.measureMode} onModeChange={props.onMeasureModeChange} />
+        {props.layers?.open && <FloorplanLayersToggle layers={props.layers} />}
         {props.dxf && <FloorplanInkPicker inkColor={props.dxf.inkColor} onChange={props.dxf.onInkChange} />}
         <IconAction label={t('files-media:floorplan.fullscreen')} onClick={props.onOpenFullscreen}>
           <Maximize2 className={iconSizes.sm} aria-hidden="true" />
@@ -124,6 +132,23 @@ function CompactToolbar(props: FloorplanGalleryToolbarProps) {
         <ActionOverflowMenu actions={actions} destructive={destructive} />
       </nav>
     </>
+  );
+}
+
+/** Το κουμπί του πίνακα «Επίπεδα» — στη φαρδιά πάντα, στη στενή μόνο όσο είναι ανοιχτός (ό,τι είναι «αναμμένο» φαίνεται). */
+export function FloorplanLayersToggle({ layers }: { readonly layers: FloorplanToolbarLayers }) {
+  const { t } = useTranslation(['files-media']);
+  const iconSizes = useIconSizes();
+  const label = t('files-media:floorplan.layers.toolLabel');
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <ToggleButton pressed={layers.open} variant="ghost" size="sm" aria-label={label} onClick={layers.onToggle} className="h-9 w-9 p-0">
+          <Layers className={iconSizes.sm} aria-hidden="true" />
+        </ToggleButton>
+      </TooltipTrigger>
+      <TooltipContent>{label}</TooltipContent>
+    </Tooltip>
   );
 }
 
@@ -170,6 +195,9 @@ function useOverflowActions(props: FloorplanGalleryToolbarProps) {
     { label: t('files-media:floorplan.zoomIn'), icon: ZoomIn, onClick: zp.zoomIn },
     { label: t('files-media:floorplan.zoomOut'), icon: ZoomOut, onClick: zp.zoomOut },
     { label: t('files-media:floorplan.resetZoom'), icon: Maximize2, onClick: zp.resetAll },
+    ...(props.layers ? [{
+      label: t('files-media:floorplan.layers.toolLabel'), icon: Layers, onClick: props.layers.onToggle, pressed: props.layers.open,
+    }] : []),
     ...(dxf ? [{
       label: dxf.drawingMode === 'dark' ? t('files-media:floorplan.lightMode') : t('files-media:floorplan.darkMode'),
       icon: dxf.drawingMode === 'dark' ? Sun : Moon,
@@ -224,6 +252,7 @@ function WideToolbar(props: FloorplanGalleryToolbarProps) {
       </nav>
       {/* ADR-907 §11.14 — αναδιπλώνει: στα 320 / 390 μετρήθηκαν 9 ενέργειες κομμένες εκτός κάδρου, άφταστες. */}
       <nav className="flex flex-wrap items-center gap-1" aria-label={t('files-media:floorplan.actions')}>
+        {props.layers && <FloorplanLayersToggle layers={props.layers} />}
         {dxf && <WideDxfControls dxf={dxf} />}
         <MeasureToolbar mode={props.measureMode} onModeChange={props.onMeasureModeChange} scopeKey={props.measureScopeKey} />
         {props.scaleTool && <ScaleCalibrationButton tool={props.scaleTool} onActivate={() => props.onMeasureModeChange(null)} />}

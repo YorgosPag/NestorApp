@@ -24,6 +24,7 @@ import { dimOpacityToTransparency } from '../services/layer-isolate-resolver';
 import { DXF_DEFAULT_LAYER } from '../config/layer-config';
 import { isLayerRenderable } from '../config/layer-visibility';
 import { createExternalStore } from './createExternalStore';
+import { matchLayerEntry, type LayerVisibilityEntry } from '@/lib/drawing-layers/layer-visibility-state';
 
 type Listener = () => void;
 
@@ -389,10 +390,8 @@ export function setRecentLayerIds(ids: ReadonlyArray<string>): void {
  * snapshot entries with no live match are reported back as `unmatched` so the
  * caller can surface a toast.
  */
-export interface LayerSnapshotEntryInput {
-  readonly layerId: string;
-  readonly layerName: string;
-  readonly visible: boolean;
+/** Μία εγγραφή Layer State — ο κοινός πυρήνας ορατότητας (`LayerVisibilityEntry`) + οι ιδιότητες εμφάνισης του editor. */
+export interface LayerSnapshotEntryInput extends LayerVisibilityEntry {
   readonly frozen: boolean;
   readonly locked: boolean;
   readonly color: string;
@@ -443,14 +442,9 @@ export function applyLayerSnapshotEntries(
   return { applied, unmatched };
 }
 
+/** id πρώτα, όνομα (χωρίς πεζά/κεφαλαία) μετά — ο ΕΝΑΣ κανόνας ταύτισης, κοινός με το gallery (`matchLayerEntry`). */
 function matchLayerForSnapshotEntry(entry: LayerSnapshotEntryInput): SceneLayer | null {
-  const byId = layersById.get(entry.layerId);
-  if (byId) return byId;
-  const needle = entry.layerName.toLowerCase();
-  for (const layer of layersById.values()) {
-    if (layer.name.toLowerCase() === needle) return layer;
-  }
-  return null;
+  return matchLayerEntry(entry, (id) => layersById.get(id), layersById.values());
 }
 
 

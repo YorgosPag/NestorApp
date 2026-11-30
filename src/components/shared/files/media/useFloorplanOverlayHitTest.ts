@@ -46,8 +46,8 @@ interface UseFloorplanOverlayHitTestResult {
 }
 
 /** Canvas-relative pointer position in backing-store pixels (DPR-aware). SSoT for
- *  the hover + click overlay hit handlers (N.0.2 — no copy-pasted rect math). */
-function canvasEventToScreen(
+ *  the hover + click overlay hit handlers and the layer pick (N.0.2 — no copy-pasted rect math). */
+export function canvasEventToScreen(
   canvas: HTMLCanvasElement,
   e: React.MouseEvent<HTMLCanvasElement>,
 ): { screenX: number; screenY: number } {

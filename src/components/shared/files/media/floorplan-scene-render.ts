@@ -55,6 +55,9 @@ import { EMPTY_BOUNDS } from '@/subapps/dxf-viewer/config/geometry-constants';
 import { rehydrateBimGeometry } from '@/components/shared/files/media/floorplan-scene-bim';
 // ADR-340 «Χρώμα σχεδίου» — SSoT single-ink recolor of the rendered entities (any hex, engine untouched).
 import { applyMonochromeInk } from '@/components/shared/files/media/floorplan-monochrome';
+import { NO_HIDDEN_LAYERS, hiddenLayersSignature, type HiddenLayerKeys } from '@/lib/drawing-layers/drawing-layer-model';
+import { dxfLayerKeyOf, withDxfHiddenLayers } from '@/lib/drawing-layers/dxf-scene-layers';
+import { OVERLAY_LAYER_HIGHLIGHT } from '@/components/shared/files/media/overlay-renderer';
 
 /** Read-only render options — no grids, no grips, no interactive affordances. */
 const DXF_READONLY_OPTIONS = {
@@ -133,6 +136,26 @@ export function getFloorplanDxfScene(data: DxfSceneData): DxfScene {
   return scene;
 }
 
+/** The visible-layers variant of each converted scene — ONE per scene (the last visibility asked), GC'd with the scene. */
+const visibleSceneCache = new WeakMap<DxfScene, { readonly signature: string; readonly scene: DxfScene }>();
+
+/**
+ * The scene as the person chose to see it: the SAME converted scene with the hidden set laid over `layersById`
+ * (`withDxfHiddenLayers`). The renderer's ONE judge (`isEntityLayerSkipped`, `layerSource: 'scene'`) then hides those
+ * entities — no second visibility rule, no copy of the entities. `null` = the document's own state.
+ */
+export function getFloorplanVisibleDxfScene(data: DxfSceneData, hidden: HiddenLayerKeys | null): DxfScene {
+  const scene = getFloorplanDxfScene(data);
+  if (hidden === null || !scene.layersById) return scene;
+  const signature = hiddenLayersSignature(hidden);
+  const cached = visibleSceneCache.get(scene);
+  if (cached?.signature === signature) return cached.scene;
+  const layersById = withDxfHiddenLayers(scene.layersById, hidden);
+  const visible = layersById === scene.layersById ? scene : { ...scene, layersById: { ...layersById } };
+  visibleSceneCache.set(scene, { signature, scene: visible });
+  return visible;
+}
+
 /**
  * Persist ONE renderer per canvas. Its composite owns async asset caches (hatch /
  * image decodes); recreating it every paint would discard the decoded image between
@@ -163,6 +186,7 @@ export function renderFloorplanScene(
   panOffset: PanOffset,
   drawingMode: DxfDrawingMode,
   inkColor: string | null = null,
+  hiddenLayers: HiddenLayerKeys | null = null,
 ): void {
   if (!sceneData.entities?.length) return;
 
@@ -175,7 +199,7 @@ export function renderFloorplanScene(
     canvas.height = rect.height;
   }
 
-  const dxfScene = getFloorplanDxfScene(sceneData);
+  const dxfScene = getFloorplanVisibleDxfScene(sceneData, hiddenLayers);
   const { transform, viewport } = buildBimViewTransform(
     bounds,
     canvas.width,
@@ -201,4 +225,63 @@ export function renderFloorplanScene(
   ctx.fillStyle = drawingMode === 'light' ? SCENE_BACKGROUND.light : SCENE_BACKGROUND.dark;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.restore();
+}
+
+/** The isolated scene of the last highlighted layer set — ONE per scene, GC'd with it (hover moves row by row). */
+const highlightSceneCache = new WeakMap<DxfScene, { readonly signature: string; readonly scene: DxfScene }>();
+
+/**
+ * Only the entities of `keys`, every one of those layers drawn (a hidden layer highlights too: «what is on it?»). Entities
+ * without a layer of the scene are left out — they belong to no row of the panel.
+ */
+function isolatedLayerScene(data: DxfSceneData, keys: ReadonlySet<string>): DxfScene | null {
+  const scene = getFloorplanDxfScene(data);
+  const layersById = scene.layersById;
+  if (!layersById) return null;
+  const signature = hiddenLayersSignature(keys);
+  const cached = highlightSceneCache.get(scene);
+  if (cached?.signature === signature) return cached.scene;
+  const entities = scene.entities.filter((entity) => {
+    const key = dxfLayerKeyOf(entity, layersById);
+    return key !== null && keys.has(key);
+  });
+  const isolated = { ...scene, entities, layersById: { ...withDxfHiddenLayers(layersById, NO_HIDDEN_LAYERS) } };
+  highlightSceneCache.set(scene, { signature, scene: isolated });
+  return isolated;
+}
+
+/** One scratch canvas per visible canvas — the highlight pass is rendered there, recoloured, then laid on top. */
+const highlightCanvasByCanvas = new WeakMap<HTMLCanvasElement, HTMLCanvasElement>();
+
+function scratchCanvasFor(canvas: HTMLCanvasElement): HTMLCanvasElement {
+  let scratch = highlightCanvasByCanvas.get(canvas);
+  if (!scratch) {
+    scratch = document.createElement('canvas');
+    highlightCanvasByCanvas.set(canvas, scratch);
+  }
+  scratch.width = canvas.width;
+  scratch.height = canvas.height;
+  return scratch;
+}
+
+/**
+ * ADR-340 — the hovered layer(s) of the gallery panel, highlighted ON TOP of an already rendered scene: the SAME engine
+ * renders only those entities on a scratch canvas, `applyMonochromeInk` turns them to the highlight ink, and the result is
+ * composited over. Every entity type (hatch · text · block · BIM) highlights exactly as it is drawn — no second renderer.
+ * `bounds` MUST be the ones the scene was rendered with.
+ */
+export function renderFloorplanLayerHighlight(
+  canvas: HTMLCanvasElement, sceneData: DxfSceneData, bounds: SceneBounds, zoom: number, panOffset: PanOffset,
+  keys: ReadonlySet<string>,
+): void {
+  const isolated = keys.size > 0 ? isolatedLayerScene(sceneData, keys) : null;
+  const ctx = canvas.getContext('2d');
+  if (!isolated || isolated.entities.length === 0 || !ctx) return;
+  const scratch = scratchCanvasFor(canvas);
+  const scratchCtx = scratch.getContext('2d');
+  if (!scratchCtx) return;
+  const { transform, viewport } = buildBimViewTransform(bounds, scratch.width, scratch.height, zoom, panOffset);
+  getRenderer(scratch).render(isolated, transform, viewport, DXF_READONLY_OPTIONS);
+  applyMonochromeInk(scratchCtx, scratch.width, scratch.height, OVERLAY_LAYER_HIGHLIGHT);
+  ctx.drawImage(scratch, 0, 0);
 }

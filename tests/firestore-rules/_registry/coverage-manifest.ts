@@ -1863,6 +1863,16 @@ export const FIRESTORE_RULES_COVERAGE: readonly CollectionCoverage[] = [
     ...ownerOnlyMatrix(),
   },
   {
+    collection: 'drawing_layer_views',
+    pattern: 'ownership',
+    testFile: 'tests/firestore-rules/suites/drawing-layer-views.rules.test.ts',
+    // ADR-340: docId == 'dlview_' + auth.uid + '_' + fileId (prefixed ownership) + resource.userId == uid
+    // + shape validation (hasOnly · bounded current.hidden / views). Seed docId = dlview_<same_tenant_user.uid>_<file>.
+    // List + create: deny for all (list: false; harness fresh-docId constraint).
+    // Own-uid create (merge write) + shape refusals exercised in the suite's regression block.
+    ...ownerOnlyMatrix(),
+  },
+  {
     collection: 'user_notification_settings',
     pattern: 'ownership',
     testFile: 'tests/firestore-rules/suites/user-notification-settings.rules.test.ts',

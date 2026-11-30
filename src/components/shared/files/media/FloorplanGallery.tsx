@@ -38,11 +38,16 @@ import type { Entity } from '@/subapps/dxf-viewer/types/entities';
 import { useFileDownload } from '@/components/shared/files/hooks/useFileDownload';
 import { FloorplanGalleryZoomControls } from '@/components/shared/files/media/FloorplanGalleryZoomControls';
 import type { MeasureMode } from '@/components/shared/files/media/MeasureToolbar';
-import { FloorplanGalleryToolbar, type FloorplanToolbarDxf } from '@/components/shared/files/media/FloorplanGalleryToolbar';
+import {
+  FloorplanGalleryToolbar, FloorplanLayersToggle, type FloorplanToolbarDxf, type FloorplanToolbarLayers,
+} from '@/components/shared/files/media/FloorplanGalleryToolbar';
 import { floorplanSequenceOf } from '@/components/shared/files/media/floorplan-sequence';
 import { MeasureToolOverlay } from '@/components/shared/files/media/MeasureToolOverlay';
 import { useMeasureSnapFinder } from '@/components/shared/files/media/measure-snap-bridge';
-import { useFloorplanSnapSource } from '@/components/shared/files/media/useFloorplanSnapSource';
+import { useFloorplanLayers } from '@/components/shared/files/media/useFloorplanLayers';
+import { FloorplanLayersDock } from '@/components/shared/files/media/FloorplanLayersPanel';
+import { rectBoundsToScene } from '@/components/shared/files/media/overlay-polygon-renderer';
+import { useDrawingLayerViews } from '@/hooks/drawing-layers/useDrawingLayerViews';
 import { Bim3DReadOnlyOverlay } from '@/components/shared/files/media/Bim3DReadOnlyOverlay';
 import { fileDisplayUrl } from '@/lib/files/file-display-url';
 import { fileCustodyKindOf } from '@/lib/files/file-custody';
@@ -90,10 +95,14 @@ export function FloorplanGallery({
   const isDxf = fileExt === 'dxf' || fileExt === 'json';
   const isPdf = fileExt === 'pdf';
   const isImage = currentFile && !isDxf && !isPdf;
+  // ADR-340 — τα κρυφά επίπεδα του ανθρώπου για αυτό το αρχείο (μνήμη ανά χρήστη+αρχείο, κάθε συσκευή).
+  const layerViews = useDrawingLayerViews(currentFile?.id ?? null);
   // DXF scene loading (extracted hook)
   const { loadedScene, isLoading, sceneError, isEmpty } = useFloorplanSceneLoader(currentFile, isDxf, fileExt);
   // PDF loading — for SPEC-237D overlay support on PDF backgrounds
-  const { pdfImage, pdfDimensions, pdfPage, pdfBaseResolution, isPdfLoading, pdfError } = useFloorplanPdfLoader(currentFile, isPdf);
+  const {
+    pdfImage, pdfDimensions, pdfPage, pdfBaseResolution, pdfVisibilityRevision, isPdfLoading, pdfError,
+  } = useFloorplanPdfLoader(currentFile, isPdf, layerViews.current, layerViews.ready);
   // Raw image loading (PNG/JPEG/WEBP/TIFF) — same canvas+overlay path as PDF.
   const { imageElement, imageDimensions, isImageLoading, imageError } = useFloorplanImageLoader(currentFile, !!isImage);
   // Unified raster source — PDF page-1 image OR raw image. Renderer is format-agnostic.
@@ -129,8 +138,19 @@ export function FloorplanGallery({
   );
   // ADR-340 Phase 9 STEP H: transient measure tool mode (distance/area/angle/off)
   const [measureMode, setMeasureMode] = useState<MeasureMode | null>(null);
-  const snapSource = useFloorplanSnapSource(isDxf ? loadedScene?.entities : null, isPdf ? pdfPage : null);
-  const snapFinder = useMeasureSnapFinder(snapSource.entities);
+  // ADR-340 — ΕΝΑΣ κάτοχος της ορατότητας επιπέδων: καμβάς · έλξεις · τονισμός · πίνακας λένε το ίδιο.
+  const sceneBounds = useMemo(
+    () => (isDxf ? currentBounds : rasterBounds ? rectBoundsToScene(rasterBounds.width, rasterBounds.height) : null),
+    [isDxf, currentBounds, rasterBounds],
+  );
+  const layers = useFloorplanLayers({
+    kind: isPdf ? 'pdf' : isDxf ? 'dxf' : null, views: layerViews, loadedScene, pdfPage, pdfVisibilityRevision, sceneBounds,
+  });
+  const [layersOpen, setLayersOpen] = useState(false);
+  const layerPick = layers.panel?.pick ?? null;
+  const toolbarLayers: FloorplanToolbarLayers | null = layers.panel
+    ? { open: layersOpen, onToggle: () => setLayersOpen((open) => !open) } : null;
+  const snapFinder = useMeasureSnapFinder(layers.snap.entities);
   // ADR-371: local 3D toggle (independent from global ViewMode3DStore — Q1 decision)
   const [show3D, setShow3D] = useState(false);
   // ADR-899 §4.1 — το URL του αρχείου από τον ΕΝΑ αναγνώστη· ⚠️ πρωτότυπο, ποτέ preview (βαθμονόμηση = pixel πρωτοτύπου).
@@ -151,10 +171,15 @@ export function FloorplanGallery({
   // Άλλο αρχείο ⇒ η βαθμονόμηση του προηγούμενου κλείνει (τα σημεία της ανήκαν σε άλλη εικόνα).
   useEffect(() => { stopScaleTool(); }, [viewedFileId, stopScaleTool]);
   // Ένα εργαλείο τη φορά: η μέτρηση κλείνει τη βαθμονόμηση (το αντίστροφο το κάνει το κουμπί της).
+  const cancelLayerPick = layers.panel?.pick.cancel;
   const changeMeasureMode = useCallback((mode: MeasureMode | null) => {
-    if (mode !== null) stopScaleTool();
+    if (mode !== null) { stopScaleTool(); cancelLayerPick?.(); }
     setMeasureMode(mode);
-  }, [stopScaleTool]);
+  }, [stopScaleTool, cancelLayerPick]);
+  // …και η «Επιλογή από το σχέδιο» κλείνει μέτρηση και βαθμονόμηση (το κλικ της ανήκει σε ΕΝΑ εργαλείο).
+  const layerPickActive = layers.panel?.pick.active === true;
+  useEffect(() => { if (layerPickActive) { setMeasureMode(null); stopScaleTool(); } }, [layerPickActive, stopScaleTool]);
+  useEffect(() => { if (scaleTool.active) cancelLayerPick?.(); }, [scaleTool.active, cancelLayerPick]);
   // SPEC-237C: Canvas hover/click hit-testing (extracted hook — SRP + file-size SSoT)
   const {
     hoveredOverlayUnitId,
@@ -230,23 +255,24 @@ export function FloorplanGallery({
   // ADR-340 — στρώση λεπτομέρειας PDF ανά viewport (βαθύ ζουμ: μόνο το ορατό, αφού ηρεμήσει η κίνηση).
   const inlineDetail = useFloorplanPdfDetail({
     canvasRef: inlineCanvasRef, enabled: true, page: pdfPage, baseResolution: pdfBaseResolution,
-    zoom: inlineZP.zoom, panOffset: inlineZP.panOffset,
+    visibilityRevision: pdfVisibilityRevision, zoom: inlineZP.zoom, panOffset: inlineZP.panOffset,
   });
   const modalDetail = useFloorplanPdfDetail({
     canvasRef: modalCanvasRef, enabled: fullscreen.isFullscreen, page: pdfPage, baseResolution: pdfBaseResolution,
-    zoom: modalZP.zoom, panOffset: modalZP.panOffset,
+    visibilityRevision: pdfVisibilityRevision, zoom: modalZP.zoom, panOffset: modalZP.panOffset,
   });
   useFloorplanCanvasRender({
     canvasRef: inlineCanvasRef, enabled: true, isDxf, isRaster, loadedScene, rasterImage, rasterBounds,
     currentBounds, zoom: inlineZP.zoom, panOffset: inlineZP.panOffset, drawingMode, inkColor,
     overlays, highlightedUnitId: effectiveHighlightId, getOverlayLabel,
-    bimEntities, rasterDetail: inlineDetail,
+    bimEntities, rasterDetail: inlineDetail, hiddenLayers: layers.dxfHidden, layerHighlight: layers.highlight,
   });
   useFloorplanCanvasRender({
     canvasRef: modalCanvasRef, enabled: fullscreen.isFullscreen, isDxf, isRaster, loadedScene,
     rasterImage, rasterBounds, currentBounds, zoom: modalZP.zoom, panOffset: modalZP.panOffset,
     drawingMode, inkColor, overlays, highlightedUnitId: effectiveHighlightId, getOverlayLabel,
-    firstRenderDelay: 280, bimEntities, rasterDetail: modalDetail,
+    firstRenderDelay: 280, bimEntities, rasterDetail: modalDetail, hiddenLayers: layers.dxfHidden,
+    layerHighlight: layers.highlight,
   });
   // ACTIONS
   const { handleDownload: enterpriseDownload } = useFileDownload();
@@ -289,6 +315,9 @@ export function FloorplanGallery({
   const anyLoading = isLoading || isPdfLoading || isImageLoading;
   const anyError = sceneError || pdfError || imageError;
   const showCanvas = (isDxf && loadedScene && !isEmpty) || (isRaster && rasterImage && rasterBounds);
+  const picking = layerPickActive;
+  const layersPanel = layersOpen ? layers.panel : null;
+  const closeLayers = () => setLayersOpen(false);
 
   function renderViewerContent(
     zp: ReturnType<typeof useZoomPan>,
@@ -318,12 +347,13 @@ export function FloorplanGallery({
         {showCanvas && !anyLoading && !anyError && (
           <canvas
             ref={canvasRef}
-            className={cn('w-full h-full', enableHitTesting && effectiveHighlightId ? 'cursor-pointer' : '')}
+            className={cn('w-full h-full', picking ? 'cursor-crosshair' : enableHitTesting && effectiveHighlightId ? 'cursor-pointer' : '')}
             style={canvasUtilities.geoInteractive.canvasFullDisplay()}
             aria-label={t('floorplan.canvasAlt', { fileName: currentFile?.displayName })}
-            onMouseMove={enableHitTesting && !measureMode ? handleCanvasMouseMove : undefined}
-            onClick={enableHitTesting && !measureMode ? handleCanvasClick : undefined}
-            onMouseLeave={enableHitTesting && !measureMode ? handleCanvasMouseLeave : undefined}
+            onMouseMove={enableHitTesting && !measureMode && !picking ? handleCanvasMouseMove : undefined}
+            onClick={picking ? (event) => layerPick?.pickAtCanvas(event, zp.zoom, zp.panOffset)
+              : enableHitTesting && !measureMode ? handleCanvasClick : undefined}
+            onMouseLeave={enableHitTesting && !measureMode && !picking ? handleCanvasMouseLeave : undefined}
           />
         )}
         {showCanvas && !anyLoading && !anyError && (measureMode || (enableHitTesting && scaleTool.active)) && (
@@ -376,6 +406,7 @@ export function FloorplanGallery({
           zp={inlineZP}
           onOpenFullscreen={handleOpenFullscreen}
           dxf={toolbarDxf}
+          layers={toolbarLayers}
           measureMode={measureMode}
           onMeasureModeChange={changeMeasureMode}
           measureScopeKey={floorplanId ?? currentFile?.id ?? null}
@@ -385,16 +416,18 @@ export function FloorplanGallery({
           downloadDisabled={!currentFileUrl}
           onDelete={onDelete ? handleDelete : undefined}
         />
-        {renderViewerContent(inlineZP, inlineCanvasRef, layout === 'fill' ? 'min-h-0' : 'min-h-[500px]', true,
-          show3D && isDxf ? (
-            <Bim3DReadOnlyOverlay
-              bimSnapshot={sceneBim}
-              dxfScene={dxf3DScene}
-              projectId={projectId}
-              onClose={() => setShow3D(false)}
-            />
-          ) : undefined,
-        )}
+        <FloorplanLayersDock model={fullscreen.isFullscreen ? null : layersPanel} onClose={closeLayers}>
+          {renderViewerContent(inlineZP, inlineCanvasRef, layout === 'fill' ? 'min-h-0' : 'min-h-[500px]', true,
+            show3D && isDxf ? (
+              <Bim3DReadOnlyOverlay
+                bimSnapshot={sceneBim}
+                dxfScene={dxf3DScene}
+                projectId={projectId}
+                onClose={() => setShow3D(false)}
+              />
+            ) : undefined,
+          )}
+        </FloorplanLayersDock>
       </article>
 
       {/* FULLSCREEN MODAL (ADR-241 — direct Dialog composition) */}
@@ -412,11 +445,14 @@ export function FloorplanGallery({
               </Tooltip>
             </span>
             <nav className="flex items-center gap-1 ml-auto" aria-label={t('floorplan.actions')}>
+              {toolbarLayers && <FloorplanLayersToggle layers={toolbarLayers} />}
               <FloorplanGalleryZoomControls zp={modalZP} showClose onCloseFullscreen={handleCloseFullscreen} />
             </nav>
           </header>
           <section className="flex-1 min-h-0 flex flex-col overflow-auto">
-            {renderViewerContent(modalZP, modalCanvasRef)}
+            <FloorplanLayersDock model={layersPanel} onClose={closeLayers}>
+              {renderViewerContent(modalZP, modalCanvasRef)}
+            </FloorplanLayersDock>
           </section>
         </DialogContent>
       </Dialog>

@@ -780,7 +780,9 @@ export interface DxfScene {
   /** @deprecated ADR-358 §G7 Phase 5 — use `layersById` for full SceneLayer access. Kept lossy for legacy callers (bounds calc, FitToView, etc.). */
   layers: string[];
   /**
-   * ADR-358 §G7 Phase 5 — full `SceneLayer` map keyed by layer name.
+   * ADR-358 §G7 Phase 5 — full `SceneLayer` map keyed by the layer **id** (`SceneModel.layersById`, forwarded
+   * verbatim by `convertSceneToDxf`; entities point at it through `layerId`). Only the legacy PATH-D client-parse
+   * fallback (`floorplan-scene-render` `toSceneModel`) rebuilds it keyed by name — there the id IS the name.
    * Bridges `SceneModel.layers` into the renderer so `resolveEntityStyle()` can
    * cascade ByLayer/ByBlock/DEFAULT sentinels. Absent → renderer falls back to
    * per-entity literal values (legacy path, Phase 1-4 baseline).

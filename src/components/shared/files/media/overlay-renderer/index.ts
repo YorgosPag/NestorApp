@@ -18,7 +18,7 @@ export {
   screenToWorld,
 } from './transform';
 
-export { OVERLAY_FALLBACK, resolvePolygonColors, resolveAnnotationStroke } from './colors';
+export { OVERLAY_FALLBACK, OVERLAY_LAYER_HIGHLIGHT, resolvePolygonColors, resolveAnnotationStroke } from './colors';
 
 export { drawPolygon } from './polygon';
 export { drawLine } from './line';

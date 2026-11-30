@@ -14,13 +14,21 @@
  * @module subapps/dxf-viewer/pdf-background/services/pdf-vector-content
  */
 
-import { walkPaintedPaths, type PdfPathOperators, type PdfPoint, type PdfSubpath } from '@/services/pdf/pdf-path-walker';
+import {
+  MarkedContentStack, markedContentEvents, walkPaintedPaths,
+  type PdfMarkedContentEvent, type PdfOptionalContentTag, type PdfPathOperators, type PdfPoint, type PdfSubpath,
+} from '@/services/pdf/pdf-path-walker';
 
 export type PxPoint = readonly [number, number];
 
 export interface PdfVectorPolyline {
   readonly points: readonly PxPoint[];
   readonly closed: boolean;
+  /**
+   * ADR-941 Φ1.1 — τα `/OC` που την περικλείουν (έξω → μέσα)· κενό **ή απόν** = πάντα ορατή (δόγμα ADR-721: ό,τι δεν
+   * δήλωσε επίπεδο είναι ορατό). Ο αναγνώστης το συμπληρώνει ΠΑΝΤΑ· απόν μόνο σε χειροποίητα δεδομένα. Βλ. `PdfPaintedPath.oc`.
+   */
+  readonly oc?: readonly PdfOptionalContentTag[];
 }
 
 export interface PdfVectorText {
@@ -36,6 +44,12 @@ export interface PdfVectorText {
    * από το pdf.js ⇒ ίσο με το `origin` (μηδενικό μήκος, ποτέ μαντεψιά).
    */
   readonly end: PxPoint;
+  /**
+   * ADR-941 Φ1.1 — τα `/OC` που περικλείουν το κείμενο (έξω → μέσα)· κενό ή απόν = πάντα ορατό (όπως στο `PdfVectorPolyline`).
+   * **`null` = άγνωστο**: η ακολουθία marked content του κειμένου δεν ταυτίστηκε με του operator list, άρα το επίπεδο δεν
+   * αποδίδεται (ποτέ σιωπηλή ανάθεση) — ο καταναλωτής το δείχνει ως «χωρίς επίπεδο», δεν το κρύβει.
+   */
+  readonly oc?: readonly PdfOptionalContentTag[] | null;
 }
 
 export interface PdfVectorContent {
@@ -50,7 +64,7 @@ export interface PdfVectorContent {
 /** Ό,τι χρειάζεται από μια σελίδα του pdf.js. */
 export interface VectorSourcePage {
   getOperatorList(): Promise<{ readonly fnArray: readonly number[]; readonly argsArray: readonly (readonly unknown[] | null)[] }>;
-  getTextContent(): Promise<{ readonly items: readonly unknown[] }>;
+  getTextContent(params?: { readonly includeMarkedContent?: boolean }): Promise<{ readonly items: readonly unknown[] }>;
   getViewport(options: { scale: number }): { convertToViewportPoint(x: number, y: number): number[] };
 }
 
@@ -102,8 +116,10 @@ export function strokedPolylines(
     for (const subpath of path.subpaths) {
       const { points, closed } = subpathPoints(subpath);
       if (!path.stroke) {
-        if (points.length >= 3) fills.push({ points: points.map(toPx), closed: true });
-      } else if (points.length >= 2) polylines.push({ points: points.map(toPx), closed: closed || path.closedByPaint });
+        if (points.length >= 3) fills.push({ points: points.map(toPx), closed: true, oc: path.oc });
+      } else if (points.length >= 2) {
+        polylines.push({ points: points.map(toPx), closed: closed || path.closedByPaint, oc: path.oc });
+      }
     }
   }
   return { polylines, skippedFills, fills };
@@ -128,16 +144,51 @@ const isTextItem = (item: unknown): item is PdfjsTextItem =>
   typeof item === 'object' && item !== null && typeof (item as { str?: unknown }).str === 'string'
   && Array.isArray((item as { transform?: unknown }).transform) && (item as { transform: unknown[] }).transform.length === 6;
 
-/** Τα κείμενα της σελίδας (κενά/λευκά έξω), με τα σημεία τους σε px. */
-export function pageTexts(items: readonly unknown[], toPx: (p: PdfPoint) => PxPoint): PdfVectorText[] {
-  return items.filter(isTextItem).flatMap((item) => {
-    const text = item.str.trim();
-    if (text.length === 0) return [];
-    const [a, b, c, d, e, f] = item.transform;
-    return [{
-      text, origin: toPx([e, f]), along: toPx([e + a, f + b]), up: toPx([e + c, f + d]), end: toPx(baselineEnd(item)),
-    }];
-  });
+type MarkedItemKind = 'begin' | 'end';
+
+/** Ένα στοιχείο marked content του `getTextContent({ includeMarkedContent: true })` — ή `null` για στοιχείο κειμένου. */
+function markedKindOf(item: unknown): MarkedItemKind | null {
+  const type = typeof item === 'object' && item !== null ? (item as { type?: unknown }).type : undefined;
+  if (type === 'beginMarkedContentProps' || type === 'beginMarkedContent') return 'begin';
+  return type === 'endMarkedContent' ? 'end' : null;
+}
+
+/**
+ * Ταυτίζεται η ακολουθία ανοιγμάτων/κλεισιμάτων του κειμένου με του operator list; Τότε το ν-οστό άνοιγμα του κειμένου
+ * **είναι** το ν-οστό του operator list (ίδιο content stream) και παίρνει το `/OC` του. Αλλιώς ⇒ κανένα κείμενο δεν αποδίδεται.
+ */
+function alignedMarkedTags(
+  items: readonly unknown[], events: readonly PdfMarkedContentEvent[],
+): readonly (PdfOptionalContentTag | null)[] | null {
+  const kinds = items.flatMap((item) => markedKindOf(item) ?? []);
+  if (kinds.length !== events.length || kinds.some((kind, i) => kind !== events[i].kind)) return null;
+  return events.flatMap((event) => (event.kind === 'begin' ? [event.tag] : []));
+}
+
+/**
+ * Τα κείμενα της σελίδας (κενά/λευκά έξω), με τα σημεία τους σε px και το επίπεδό τους (`oc`). Το `items` είναι το
+ * `getTextContent({ includeMarkedContent: true })` και το `events` τα γεγονότα marked content του ΙΔΙΟΥ operator list.
+ */
+export function pageTexts(
+  items: readonly unknown[], toPx: (p: PdfPoint) => PxPoint, events: readonly PdfMarkedContentEvent[],
+): PdfVectorText[] {
+  const tags = alignedMarkedTags(items, events);
+  const marked = new MarkedContentStack();
+  let opened = 0;
+  const texts: PdfVectorText[] = [];
+  for (const item of items) {
+    const kind = markedKindOf(item);
+    if (kind === 'begin') marked.push(tags?.[opened++] ?? null);
+    else if (kind === 'end') marked.pop();
+    else if (isTextItem(item) && item.str.trim().length > 0) {
+      const [a, b, c, d, e, f] = item.transform;
+      texts.push({
+        text: item.str.trim(), origin: toPx([e, f]), along: toPx([e + a, f + b]), up: toPx([e + c, f + d]),
+        end: toPx(baselineEnd(item)), oc: tags ? marked.current() : null,
+      });
+    }
+  }
+  return texts;
 }
 
 /** Το περιεχόμενο μιας ανοιγμένης σελίδας, σε px της απόδοσης `scale` (η κλίμακα του provider). */
@@ -149,6 +200,6 @@ export async function readVectorContent(page: VectorSourcePage, ops: PdfPathOper
   };
   const { fnArray, argsArray } = await page.getOperatorList();
   const { polylines, skippedFills, fills } = strokedPolylines(ops, fnArray, argsArray, toPx);
-  const { items } = await page.getTextContent();
-  return { polylines, texts: pageTexts(items, toPx), skippedFills, fills };
+  const { items } = await page.getTextContent({ includeMarkedContent: true });
+  return { polylines, texts: pageTexts(items, toPx, markedContentEvents(ops, fnArray, argsArray)), skippedFills, fills };
 }

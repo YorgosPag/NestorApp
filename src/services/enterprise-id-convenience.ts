@@ -326,6 +326,10 @@ export const generateUserPreferencesId = (userId: string, companyId: string) =>
 export const generateUserPlaceSearchesId = (userId: string) =>
   enterpriseIdService.generateUserPlaceSearchesId(userId);
 
+// ADR-340 — οι όψεις επιπέδων ενός σχεδίου για έναν άνθρωπο (ένα έγγραφο ανά άνθρωπο × αρχείο)
+export const generateDrawingLayerViewsId = (userId: string, fileId: string) =>
+  enterpriseIdService.generateDrawingLayerViewsId(userId, fileId);
+
 // Procurement (ADR-267)
 export const generatePurchaseOrderId = () => enterpriseIdService.generatePurchaseOrderId();
 export const generatePOItemId = () => enterpriseIdService.generatePOItemId();
@@ -379,6 +383,7 @@ export const generateLayerFilterPropertyId = () => enterpriseIdService.generateL
 
 // DXF Layer States Manager (ADR-358 §5.9 Q12 — Phase 12)
 export const generateLayerStateId = () => enterpriseIdService.generateLayerStateId();
+export const generateDrawingLayerViewId = () => enterpriseIdService.generateDrawingLayerViewId();
 
 // DXF Layer State Templates (ADR-358 §5.9 Q12 — Phase 13B)
 export const generateLayerStateTemplateId = () => enterpriseIdService.generateLayerStateTemplateId();

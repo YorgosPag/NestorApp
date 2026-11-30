@@ -471,6 +471,15 @@ export const COLLECTIONS = {
    */
   USER_PLACE_SEARCHES: process.env.NEXT_PUBLIC_USER_PLACE_SEARCHES_COLLECTION || 'user_place_searches',
   /**
+   * ADR-340 — **ΟΙ ΟΨΕΙΣ ΕΠΙΠΕΔΩΝ ΕΝΟΣ ΣΧΕΔΙΟΥ** (`dlview_{uid}_{fileId}`): ΕΝΑ έγγραφο ανά (άνθρωπο, αρχείο) με την
+   * τελευταία ορατότητα (`current`) και τις ονομασμένες όψεις (`views.<dlv_*>`), ώστε να τον ακολουθούν σε κάθε συσκευή.
+   *
+   * 🔑 Γράφεται με `merge` **ανά φύλλο** (`current` · `views.<id>`) ⇒ δύο συσκευές δεν σβήνουν η μία τη δουλειά της άλλης.
+   * 🔑 Κρατά **μόνο τα κρυφά** επίπεδα (id + όνομα, κοινός πυρήνας `layer-visibility-state`): ό,τι λείπει είναι ορατό.
+   * ✅ Γράφει/διαβάζει **μόνο ο ιδιοκτήτης** — καμία ερώτηση πέρα από «είσαι εσύ;» (όπως το `USER_PLACE_SEARCHES`).
+   */
+  DRAWING_LAYER_VIEWS: process.env.NEXT_PUBLIC_DRAWING_LAYER_VIEWS_COLLECTION || 'drawing_layer_views',
+  /**
    * ADR-867 §4.3 — **Η ΟΜΑΔΑ ΤΗΣ ΠΡΑΞΗΣ** (`nteam_*`): ποιος του γραφείου απαντά σε μια πράξη
    * που **δεν έχει έργο** (π.χ. εντολή ιδιοκτήτη ↔ μεσιτικού) — ADR-834 §5 Β (ε) ①.
    *

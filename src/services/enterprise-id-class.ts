@@ -425,6 +425,9 @@ export class EnterpriseIdService extends SubcontractIdGenerators {
   // DXF Layer States Manager (ADR-358 §5.9 Q12 — Phase 12)
   generateLayerStateId(): string { return this.generateId(P.LAYER_STATE).id; }
 
+  // ADR-340 — μία ονομασμένη όψη επιπέδων του gallery (κλειδί μέσα στο `drawing_layer_views/{dlview_…}.views`)
+  generateDrawingLayerViewId(): string { return this.generateId(P.DRAWING_LAYER_VIEW).id; }
+
   // DXF Layer State Templates (ADR-358 §5.9 Q12 — Phase 13B)
   generateLayerStateTemplateId(): string { return this.generateId(P.LAYER_STATE_TEMPLATE).id; }
   generateDxfTemplateCategoryId(): string { return this.generateId(P.DXF_TEMPLATE_CATEGORY).id; }

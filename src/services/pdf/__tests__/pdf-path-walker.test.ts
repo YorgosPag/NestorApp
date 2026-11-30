@@ -10,6 +10,7 @@ const OPS: PdfjsOperators = {
   save: 1, restore: 2, transform: 3, constructPath: 4, moveTo: 5, lineTo: 6, curveTo: 7, curveTo2: 8, curveTo3: 9,
   closePath: 10, rectangle: 11, stroke: 12, closeStroke: 13, fill: 14, eoFill: 15, fillStroke: 16, eoFillStroke: 17,
   closeFillStroke: 18, closeEOFillStroke: 19, endPath: 20, paintFormXObjectBegin: 21, paintFormXObjectEnd: 22,
+  beginMarkedContent: 90, beginMarkedContentProps: 91, endMarkedContent: 92,
   showText: 23, showSpacedText: 24, nextLineShowText: 25, nextLineSetSpacingShowText: 26,
 };
 const PATH_OPS: PdfPathOperators = OPS;
