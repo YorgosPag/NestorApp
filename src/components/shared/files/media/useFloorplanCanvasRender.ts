@@ -30,7 +30,9 @@ import { renderDxfToCanvas } from '@/components/shared/files/media/floorplan-dxf
 // column / stair render verbatim. `renderDxfToCanvas` stays as the no-bounds fallback.
 import { renderFloorplanScene } from '@/components/shared/files/media/floorplan-scene-render';
 import { drawOverlayPolygons } from '@/components/shared/files/media/floorplan-overlay-system';
-import { renderPdfWithOverlays } from '@/components/shared/files/media/floorplan-pdf-overlay-renderer';
+import {
+  renderPdfWithOverlays, type RasterDetailLayer, type RasterSource,
+} from '@/components/shared/files/media/floorplan-pdf-overlay-renderer';
 import { renderBimEntitiesToCanvas } from '@/components/shared/files/media/bim-readonly-render';
 import type { FloorplanBimSnapshot } from '@/components/shared/files/media/useFloorplanBimEntities';
 import type { OverlayLabel } from '@/components/shared/files/media/overlay-polygon-renderer';
@@ -48,8 +50,10 @@ export interface FloorplanCanvasRenderParams {
   /** True for any raster background (PDF page-1 image OR raster image: PNG/JPEG/WEBP/TIFF). */
   isRaster: boolean;
   loadedScene: DxfSceneData | null;
-  /** HTMLImageElement of the raster background (PDF page-1 OR raw image). */
-  rasterImage: HTMLImageElement | null;
+  /** The raster background — raw image, or the PDF page-1 BASE layer canvas (budgeted, ADR-340). */
+  rasterImage: RasterSource | null;
+  /** ADR-340 — PDF detail layer for this canvas (visible region only, deep zoom). */
+  rasterDetail?: RasterDetailLayer | null;
   /** Bounds of the raster background — width × height in image-pixel space (Y-UP overlay convention). */
   rasterBounds: { width: number; height: number } | null;
   currentBounds: SceneBounds | null;
@@ -72,7 +76,7 @@ export function useFloorplanCanvasRender(params: FloorplanCanvasRenderParams): v
   const {
     canvasRef, enabled, isDxf, isRaster, loadedScene, rasterImage, rasterBounds,
     currentBounds, zoom, panOffset, drawingMode, inkColor = null, overlays, highlightedUnitId,
-    getOverlayLabel, firstRenderDelay, bimEntities,
+    getOverlayLabel, firstRenderDelay, bimEntities, rasterDetail = null,
   } = params;
 
   // ADR-370 v2 — bumps whenever a hatch material image finishes decoding, so the
@@ -126,7 +130,7 @@ export function useFloorplanCanvasRender(params: FloorplanCanvasRenderParams): v
         // Zoom/pan applied via calcFit (mirrors DXF renderer pattern).
         renderPdfWithOverlays(
           canvas, rasterImage, rasterBounds, overlays ?? [], highlightedUnitId, zoom, panOffset,
-          getOverlayLabel,
+          getOverlayLabel, rasterDetail,
         );
       }
       readyRef.current = true;
@@ -140,6 +144,6 @@ export function useFloorplanCanvasRender(params: FloorplanCanvasRenderParams): v
   }, [
     canvasRef, enabled, isDxf, loadedScene, isRaster, rasterImage, rasterBounds,
     currentBounds, zoom, panOffset, drawingMode, inkColor, overlays, highlightedUnitId,
-    getOverlayLabel, firstRenderDelay, bimEntities, imageAssetVersion, viewportSize,
+    getOverlayLabel, firstRenderDelay, bimEntities, imageAssetVersion, viewportSize, rasterDetail,
   ]);
 }

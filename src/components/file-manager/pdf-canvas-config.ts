@@ -178,6 +178,8 @@ export interface PdfPageProxy {
   render(params: {
     canvasContext: CanvasRenderingContext2D;
     viewport: PageViewport;
+    /** Επιπλέον πίνακας `[a, b, c, d, e, f]` πριν από τον viewport — μετατόπιση για απόδοση **μόνο** μιας περιοχής. */
+    transform?: readonly number[];
   }): { promise: Promise<void>; cancel(): void };
   streamTextContent(params?: { includeMarkedContent?: boolean }): ReadableStream<TextContent>;
   /** Όλο το κείμενο της σελίδας μαζί — για ανάγνωση εγγράφου στη συσκευή (ADR-949 Α-2), όχι για απόδοση. */

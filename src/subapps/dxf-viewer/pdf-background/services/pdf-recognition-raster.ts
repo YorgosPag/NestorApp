@@ -19,6 +19,8 @@
 
 import { createModuleLogger } from '@/lib/telemetry';
 import type { PlanRaster } from '@/lib/geometry/raster/plan-raster';
+// Ο ΕΝΑΣ προϋπολογισμός pixel σελίδας PDF — τον μοιράζεται με τη βάση/λεπτομέρεια της κάτοψης του gallery.
+import { scaleWithinPixels } from '@/lib/pdf/pdf-pixel-budget';
 import { nativeImageScale } from './pdf-native-resolution';
 import { PdfRenderer } from './PdfRenderer';
 
@@ -35,12 +37,6 @@ export interface PdfRecognitionRender {
   readonly raster: PlanRaster;
   /** Η κλίμακα της απόδοσης (px ανά pt, όπως το `scale` του `getViewport`). */
   readonly scale: number;
-}
-
-/** Η μεγαλύτερη κλίμακα ≤ `scale` με απόδοση εντός `maxPixels` (σελίδα `w × h` pt σε κλίμακα 1). */
-function scaleWithinPixels(scale: number, pageWidthPt: number, pageHeightPt: number, maxPixels: number): number {
-  const area = pageWidthPt * pageHeightPt;
-  return area > 0 ? Math.min(scale, Math.sqrt(maxPixels / area)) : scale;
 }
 
 type PageViewport = { readonly width: number; readonly height: number };

@@ -53,6 +53,20 @@ export const ZOOM_CONFIG = {
   defaultZoom: 1,
 } as const satisfies ZoomPanSettings;
 
+/**
+ * Ο προϋπολογισμός pixel της κάτοψης PDF (πρακτική pdf.js viewer: `maxCanvasPixels` + «detail view», PR #19128).
+ *
+ * - `BASE_MAX_PIXELS`: ολόκληρη η σελίδα, μία φορά. Μετρημένο 2026-11-30: χωρίς όριο, τοπογραφικό σε ×2 = 31,6 MP και
+ *   `toDataURL` 3,1–3,8 s στο main thread (πάγωμα). Με 8 MP η βάση μένει καθαρή ως ~2× ζουμ σε οθόνη πλήρους πλάτους.
+ * - `DETAIL_MAX_PIXELS` / `DETAIL_MARGIN`: πέρα από τη βάση αποδίδεται μόνο το ορατό (+25% ανά πλευρά), ποτέ πάνω από
+ *   το όριο — η μνήμη μένει φραγμένη σε κάθε ζουμ έως το `maxZoom`.
+ */
+export const FLOORPLAN_PDF_RASTER_BUDGET = {
+  BASE_MAX_PIXELS: 8_000_000,
+  DETAIL_MAX_PIXELS: 8_000_000,
+  DETAIL_MARGIN: 0.25,
+} as const;
+
 // ============================================================================
 // UTILITIES
 // ============================================================================

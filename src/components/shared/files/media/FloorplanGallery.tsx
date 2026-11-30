@@ -27,6 +27,7 @@ import { computeOverlayAABBs } from '@/components/shared/files/media/floorplan-o
 import { useFloorplanOverlayHitTest } from '@/components/shared/files/media/useFloorplanOverlayHitTest';
 import { useFloorplanSceneLoader } from '@/components/shared/files/media/useFloorplanSceneLoader';
 import { useFloorplanPdfLoader } from '@/components/shared/files/media/useFloorplanPdfLoader';
+import { useFloorplanPdfDetail } from '@/components/shared/files/media/useFloorplanPdfDetail';
 import { useFloorplanImageLoader } from '@/components/shared/files/media/useFloorplanImageLoader';
 import { useFloorplanCanvasRender } from '@/components/shared/files/media/useFloorplanCanvasRender';
 import { useFloorplanBimEntities } from '@/components/shared/files/media/useFloorplanBimEntities';
@@ -91,7 +92,7 @@ export function FloorplanGallery({
   // DXF scene loading (extracted hook)
   const { loadedScene, isLoading, sceneError, isEmpty } = useFloorplanSceneLoader(currentFile, isDxf, fileExt);
   // PDF loading — for SPEC-237D overlay support on PDF backgrounds
-  const { pdfImage, pdfDimensions, isPdfLoading, pdfError } = useFloorplanPdfLoader(currentFile, isPdf);
+  const { pdfImage, pdfDimensions, pdfPage, pdfBaseResolution, isPdfLoading, pdfError } = useFloorplanPdfLoader(currentFile, isPdf);
   // Raw image loading (PNG/JPEG/WEBP/TIFF) — same canvas+overlay path as PDF.
   const { imageElement, imageDimensions, isImageLoading, imageError } = useFloorplanImageLoader(currentFile, !!isImage);
   // Unified raster source — PDF page-1 image OR raw image. Renderer is format-agnostic.
@@ -224,17 +225,26 @@ export function FloorplanGallery({
     onInkChange: setInkColor,
     bim3D: sceneBim.hasAny ? { active: show3D, onToggle: () => setShow3D((v) => !v) } : null,
   } : null), [isDxf, drawingMode, inkColor, sceneBim.hasAny, show3D]);
+  // ADR-340 — στρώση λεπτομέρειας PDF ανά viewport (βαθύ ζουμ: μόνο το ορατό, αφού ηρεμήσει η κίνηση).
+  const inlineDetail = useFloorplanPdfDetail({
+    canvasRef: inlineCanvasRef, enabled: true, page: pdfPage, baseResolution: pdfBaseResolution,
+    zoom: inlineZP.zoom, panOffset: inlineZP.panOffset,
+  });
+  const modalDetail = useFloorplanPdfDetail({
+    canvasRef: modalCanvasRef, enabled: fullscreen.isFullscreen, page: pdfPage, baseResolution: pdfBaseResolution,
+    zoom: modalZP.zoom, panOffset: modalZP.panOffset,
+  });
   useFloorplanCanvasRender({
     canvasRef: inlineCanvasRef, enabled: true, isDxf, isRaster, loadedScene, rasterImage, rasterBounds,
     currentBounds, zoom: inlineZP.zoom, panOffset: inlineZP.panOffset, drawingMode, inkColor,
     overlays, highlightedUnitId: effectiveHighlightId, getOverlayLabel,
-    bimEntities,
+    bimEntities, rasterDetail: inlineDetail,
   });
   useFloorplanCanvasRender({
     canvasRef: modalCanvasRef, enabled: fullscreen.isFullscreen, isDxf, isRaster, loadedScene,
     rasterImage, rasterBounds, currentBounds, zoom: modalZP.zoom, panOffset: modalZP.panOffset,
     drawingMode, inkColor, overlays, highlightedUnitId: effectiveHighlightId, getOverlayLabel,
-    firstRenderDelay: 280, bimEntities,
+    firstRenderDelay: 280, bimEntities, rasterDetail: modalDetail,
   });
   // ACTIONS
   const { handleDownload: enterpriseDownload } = useFileDownload();

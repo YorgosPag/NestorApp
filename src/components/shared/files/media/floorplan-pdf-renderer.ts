@@ -17,50 +17,21 @@
 
 import type { PanOffset } from '@/hooks/useZoomPan';
 import { computeFitTransform, rectBoundsToScene } from '@/lib/dxf-scene/scene-fit-transform';
-import { PdfRenderer } from '@/subapps/dxf-viewer/pdf-background/services/PdfRenderer';
 import { sameOriginFetchUrlOf } from '@/lib/storage/storage-object-url';
-
-/** Render scale for sharpness — image is rendered at this multiple of PDF points. */
-const PDF_RENDER_SCALE = 2;
-
-export interface PdfPageInfo {
-  imageUrl: string;
-  /** Image pixel width (PDF points × PDF_RENDER_SCALE) — matches editor's world bounds. */
-  imageWidth: number;
-  /** Image pixel height (PDF points × PDF_RENDER_SCALE) — matches editor's world bounds. */
-  imageHeight: number;
-}
+import { openPdfPage1, type FloorplanPdfPage } from '@/components/shared/files/media/floorplan-pdf-page-source';
 
 /**
- * Fetch a PDF from a URL, render its first page to a data URL.
- * Returns image pixel dimensions (rendered at PDF_RENDER_SCALE) — these match
- * the bounds the DXF Viewer editor uses for fit-to-view, so polygon world
- * coords saved by the editor render at the same PDF position here.
+ * Fetch a PDF from a URL and open its first page for rendering — `null` when the bytes cannot be read or opened.
+ *
+ * `page.worldSize` = page points × `PDF_WORLD_SCALE` — the bounds the DXF Viewer editor uses for fit-to-view, so
+ * polygon world coords saved by the editor render at the same PDF position here. The pixels actually painted
+ * (base + detail, `floorplan-pdf-page-source`) are a separate, budgeted resolution: no PNG data URL any more
+ * (it cost 3.1–3.8 s of main thread on a 31.6 MP topographic sheet, measured 2026-11-30).
  */
-export async function loadPdfPage1(url: string): Promise<PdfPageInfo | null> {
+export async function openFloorplanPdfPage(url: string): Promise<FloorplanPdfPage | null> {
   const response = await fetch(sameOriginFetchUrlOf(url));
   if (!response.ok) return null;
-  const blob = await response.blob();
-  const file = new File([blob], 'floorplan.pdf', { type: 'application/pdf' });
-
-  const loadResult = await PdfRenderer.loadDocument(file);
-  if (!loadResult.success) return null;
-
-  const renderResult = await PdfRenderer.renderPage(1, { scale: PDF_RENDER_SCALE });
-  if (!renderResult.success || !renderResult.imageUrl || !renderResult.dimensions) {
-    return null;
-  }
-
-  // Return FULL rendered pixel dimensions — these ARE the world-space bounds.
-  // The DXF Viewer editor places the PDF at world (0,0)→(img.width, img.height).
-  // Overlay vertices are saved in this same space, so bounds must equal image dims.
-  // ctx.drawImage(image, ..., bounds.width*scale, bounds.height*scale) then maps
-  // image pixel px → canvas_x = offsetX + px*scale, matching the overlay formula.
-  return {
-    imageUrl: renderResult.imageUrl,
-    imageWidth: renderResult.dimensions.width,
-    imageHeight: renderResult.dimensions.height,
-  };
+  return openPdfPage1(await response.arrayBuffer());
 }
 
 /**

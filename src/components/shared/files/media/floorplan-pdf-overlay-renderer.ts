@@ -65,15 +65,45 @@ export function hitTestPdfOverlays(
  * match its container. Polygon rendering delegates to the SSoT in
  * `overlay-polygon-renderer.ts` — same math/colors/highlight as the DXF path.
  */
+/** Πηγή raster: εικόνα, ή ο καμβάς που ζωγράφισε το pdf.js (βάση PDF) — σχεδιάζεται στα `bounds` κόσμου, όποιο κι αν είναι το μέγεθός της. */
+export type RasterSource = HTMLImageElement | HTMLCanvasElement;
+
+/** ADR-340 — στρώση λεπτομέρειας PDF: καμβάς που καλύπτει **μόνο** το `rect` (px κόσμου, Y προς τα κάτω όπως η εικόνα). */
+export interface RasterDetailLayer {
+  readonly canvas: HTMLCanvasElement;
+  readonly rect: { readonly x: number; readonly y: number; readonly width: number; readonly height: number };
+}
+
+/** Καμβάς που αποδεσμεύτηκε (`width = 0`) πετά `InvalidStateError` στο `drawImage` — παραλείπεται. */
+function isDrawable(source: RasterSource): boolean {
+  return source instanceof HTMLImageElement ? source.naturalWidth > 0 : source.width > 0 && source.height > 0;
+}
+
+/** Βάση (ολόκληρη η σελίδα, στα `bounds`) → λεπτομέρεια (στη θέση κόσμου της, έγκυρη και για άλλο transform από αυτό που την παρήγαγε). */
+function drawRasterLayers(
+  ctx: CanvasRenderingContext2D, image: RasterSource, bounds: PdfBounds,
+  fit: { readonly scale: number; readonly offsetX: number; readonly offsetY: number }, detail: RasterDetailLayer | null,
+): void {
+  if (isDrawable(image)) {
+    ctx.drawImage(image, fit.offsetX, fit.offsetY, bounds.width * fit.scale, bounds.height * fit.scale);
+  }
+  if (detail && isDrawable(detail.canvas)) {
+    const { rect } = detail;
+    ctx.drawImage(detail.canvas, fit.offsetX + rect.x * fit.scale, fit.offsetY + rect.y * fit.scale,
+      rect.width * fit.scale, rect.height * fit.scale);
+  }
+}
+
 export function renderPdfWithOverlays(
   canvas: HTMLCanvasElement,
-  image: HTMLImageElement,
+  image: RasterSource,
   bounds: PdfBounds,
   overlays: ReadonlyArray<FloorOverlayItem>,
   highlightedUnitId?: string | null,
   zoom: number = 1,
   panOffset: PanOffset = ZERO_PAN,
   getLabel?: (overlay: FloorOverlayItem) => OverlayLabel | null | undefined,
+  detail: RasterDetailLayer | null = null,
 ): void {
   const ctx = canvas.getContext('2d');
   if (!ctx) return;
@@ -96,7 +126,7 @@ export function renderPdfWithOverlays(
   const fit = computeFitTransform(canvas.width, canvas.height, scene, zoom, panOffset);
 
   // Draw raster image (Y-DOWN raster: top-left at world (0,0), bottom-right at (W,H))
-  ctx.drawImage(image, fit.offsetX, fit.offsetY, bounds.width * fit.scale, bounds.height * fit.scale);
+  drawRasterLayers(ctx, image, bounds, fit, detail);
 
   renderOverlayPolygons(ctx, overlays, scene, fit, { highlightedUnitId, getLabel });
 }
