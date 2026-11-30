@@ -157,7 +157,9 @@ export function CaptureSpotEditSurface(props: CaptureSpotEditSurfaceProps) {
           </svg>
         )}
       </figure>
-      {size !== null && (
+      {/* ⚠️ Mount ΜΟΝΟ με ενεργό εργαλείο (όπως ο θεατής του γραφείου): η επικάλυψη μετρά τον γονέα της στο mount —
+          αποδοσμένη πάντα με `mode = null` δεν είχε ακόμη καμβά και έμενε 300×150 (μετρημένο ζωντανά 2026-11-30). */}
+      {size !== null && viewport.measureMode !== null && (
         <MeasureToolOverlay mode={viewport.measureMode} sceneBounds={null} rasterSize={size} zoom={zp.zoom}
           panOffset={zp.panOffset} projection={viewport.projection} unitsPerMeter={props.unitsPerMeter}
           scopeKey={props.measureScopeKey} className={cn(zp.panArmed && 'pointer-events-none')} />
