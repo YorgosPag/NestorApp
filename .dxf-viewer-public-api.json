@@ -1491,9 +1491,10 @@
       "file": "src/subapps/dxf-viewer/utils/scene-units.ts",
       "symbols": [
         "SceneUnits",
-        "areaMm2ToM2"
+        "areaMm2ToM2",
+        "mmToSceneUnits"
       ],
-      "reason": "`areaMm2ToM2` — ADR-931 §6 Β1: ο server γράφει το `drawnArea` ενός κοινόχρηστου χώρου από τα περιγράμματα κάτοψης, που αποθηκεύονται σε canonical mm της σκηνής (ADR-462). Η μετατροπή mm² → m² βγαίνει από τον ΕΝΑ πίνακα `mmToSceneUnits` (Revit `UnitUtils`)· δεύτερο `/ 1e6` έξω από το subapp θα ήταν ακριβώς ο διπλασιασμός που απαγορεύει ο N.18. Το αρχείο δεν εισάγει τίποτα (καθαρές συναρτήσεις), άρα ασφαλές και για server. 🔑 ΕΝΑΣ καταναλωτής, ονομαστικά: `src/lib/common-spaces/common-space-area.ts` — αν πάψει να το ζητά, ΣΒΗΣΕ το σύμβολο. · `SceneUnits` — ΣΠΟΡΑ ADR-796 — υπάρχουσα δημόσια επιφάνεια, καταγεγραμμένη ΑΠΟ ΜΕΤΡΗΣΗ στις 2026-08-24. ⚠️ ΔΕΝ σημαίνει «σχεδιασμένο API»: το 76% των συμβόλων έχει ΕΝΑΝ καταναλωτή, άρα μεγάλο μέρος είναι τυχαία διαρροή. Ο λόγος οφείλει να αντικατασταθεί από πραγματικό «γιατί» όταν κάποιος αγγίξει τη γραμμή."
+      "reason": "`areaMm2ToM2` — ADR-931 §6 Β1: ο server γράφει το `drawnArea` ενός κοινόχρηστου χώρου από τα περιγράμματα κάτοψης, που αποθηκεύονται σε canonical mm της σκηνής (ADR-462). Η μετατροπή mm² → m² βγαίνει από τον ΕΝΑ πίνακα `mmToSceneUnits` (Revit `UnitUtils`)· δεύτερο `/ 1e6` έξω από το subapp θα ήταν ακριβώς ο διπλασιασμός που απαγορεύει ο N.18. Το αρχείο δεν εισάγει τίποτα (καθαρές συναρτήσεις), άρα ασφαλές και για server. 🔑 ΕΝΑΣ καταναλωτής, ονομαστικά: `src/lib/common-spaces/common-space-area.ts` — αν πάψει να το ζητά, ΣΒΗΣΕ το σύμβολο. · `SceneUnits` — ΣΠΟΡΑ ADR-796 — υπάρχουσα δημόσια επιφάνεια, καταγεγραμμένη ΑΠΟ ΜΕΤΡΗΣΗ στις 2026-08-24. ⚠️ ΔΕΝ σημαίνει «σχεδιασμένο API»: το 76% των συμβόλων έχει ΕΝΑΝ καταναλωτή, άρα μεγάλο μέρος είναι τυχαία διαρροή. Ο λόγος οφείλει να αντικατασταθεί από πραγματικό «γιατί» όταν κάποιος αγγίξει τη γραμμή. · `mmToSceneUnits` — ADR-922 §3.15 B0: το πάχος πένας του server (mm χαρτιού × κλίμακα → μονάδες σκηνής) με τη ΜΙΑ μετατροπή μονάδων του viewer (`services/dxf-raster/server-paper-pen.ts`)."
     },
     {
       "file": "src/subapps/dxf-viewer/systems/levels/level-building-scope.ts",
@@ -1731,6 +1732,41 @@
         "RenderableEntityType"
       ],
       "reason": "ADR-922 §3.14: το raster του server (μικρογραφία · PNG δημοσίευσης, Next ΚΑΙ Cloud Functions) ζωγραφίζει ό,τι ο καμβάς από τον ΙΔΙΟ πυρήνα — ο ενιαίος κριτής μελανιού `sceneEntityInkOf` ρωτά το σχέδιο κόσμου του καμβά αντί να έχει δική του γεωμετρία (πρότυπο Autodesk Vault/APS: η προεπισκόπηση βγαίνει από τη μηχανή της οθόνης). Φορητό φύλλο (CHECK 3.93). Το μητρώο κάλυψης του server (`server-raster-coverage`) έχει ΜΙΑ γραμμή ανά τύπο του καμβά — «ζωγραφίζεται» ή «εξαιρείται με λόγο» — και ο compiler αρνείται τύπο που λείπει. Η λίστα (`RENDERABLE_ENTITY_TYPES`) τη ζητά η άγκυρα που δένει το μητρώο με τον καμβά. 🔑 Καταναλωτές απ' έξω, ονομαστικά: `src/services/dxf-raster/server-raster-coverage.ts` · `src/services/dxf-raster/__tests__/server-raster-all-types.test.ts` — αν πάψουν να το ζητούν, ΣΒΗΣΕ τη γραμμή."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/config/bim-render-settings-types.ts",
+      "symbols": [
+        "BimRenderSettings",
+        "ResolvedBimSettings",
+        "migrateBimRenderSettings",
+        "resolveBimSettings"
+      ],
+      "reason": "ADR-922 §3.15 B0: ο server ζωγραφίζει την κάτοψη ΜΕ ΤΗΝ ΟΨΗ ΤΟΥ ΕΠΙΠΕΔΟΥ (Revit: η όψη τυπώνεται με τις δικές της V/G · View Range · κλίμακα). Το `services/dxf-raster/plan-view.ts` επιλύει τις αποθηκευμένες `bimRenderSettings` με τον ΙΔΙΟ μετανάστη/επιλυτή που τρέχει ο viewer — ένας δεύτερος επιλυτής στη μεριά του server θα ήταν ακριβώς ο διπλασιασμός που απαγορεύει ο N.18, και θα απέκλινε σιωπηλά σε κάθε νέα ρύθμιση. Το αρχείο είναι καθαρό (κανένα store/firebase) και προβάλλεται στα Cloud Functions (CHECK 3.93). Καταναλωτές: `services/dxf-raster/plan-view.ts` (+ test)."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/config/bim-pen-table-types.ts",
+      "symbols": [
+        "EffectivePenTable",
+        "buildEffectivePenTable",
+        "penTableOverridesFromUnknown"
+      ],
+      "reason": "ADR-922 §3.15 B0: οι πένες της ΕΤΑΙΡΕΙΑΣ (ArchiCAD Pen Set · AutoCAD CTB) ισχύουν και στον server. Το `services/dxf-raster/plan-view.ts` διαβάζει το `dxf_viewer_pen_tables/{companyId}` και το περνά από τον ΙΔΙΟ καθαρισμό (`penTableOverridesFromUnknown`) και την ΙΔΙΑ συγχώνευση (`buildEffectivePenTable`) με τον viewer — μία παλέτα, όχι δύο. Καθαρό αρχείο, προβαλλόμενο στα Functions. Καταναλωτές: `plan-view.ts` (+ test)."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/config/bim-pen-table.ts",
+      "symbols": [
+        "PEN_TABLE_MM"
+      ],
+      "reason": "ADR-922 §3.15 B0: ο προεπιλεγμένος πίνακας πενών 16×6 ως ΑΓΚΥΡΑ ελέγχου — το `services/dxf-raster/__tests__/plan-view.test.ts` αποδεικνύει ότι μια πένα εταιρείας αλλάζει το αποτύπωμα όψης με τιμή ΔΙΑΦΟΡΕΤΙΚΗ από την προεπιλογή (όχι μαγικό αριθμό που θα σάπιζε με το πρώτο νέο preset). Καταναλωτής: μόνο αυτό το test."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/config/print-color-policy.ts",
+      "symbols": [
+        "PlotColorRole",
+        "PrintColorPolicy",
+        "applyPlotColor"
+      ],
+      "reason": "ADR-922 §3.15 B0: η «συσκευή χαρτιού» του server (`services/dxf-raster/server-paper-pen.ts`) εφαρμόζει την ΙΔΙΑ πολιτική χρώματος εκτύπωσης με το print pass του καμβά (ADR-909) — αλλιώς η μικρογραφία και το PNG δημοσίευσης θα έβγαιναν με άλλο μελάνι από το χαρτί. `PlotColorRole` είναι ο ρόλος κάθε κομματιού μελανιού (`scene-entity-ink` · `svg-ink-elements`). Καταναλωτές: `server-paper-pen.ts` · `scene-entity-ink.ts` · `svg-ink-elements.ts`."
     }
   ]
 }

@@ -42,18 +42,19 @@ import { COLLECTIONS } from '@/config/firestore-collections';
 import { rasterizeDxfScene } from '@/services/dxf-raster/dxf-raster-generator';
 import { nextCadFontBytesOf } from '@/services/dxf-raster/cad-fonts/next-cad-font-files';
 import {
-  isThumbnailCurrent,
   mayStampThumbnail,
   sceneRevisionOf,
   type ThumbnailObjectRef,
 } from '@/services/dxf-raster/dxf-thumbnail-recipe';
 import {
   firebaseDownloadUrl,
+  isThumbnailCurrentNow,
   renderDxfThumbnailWith,
   thumbnailStampFields,
   type DxfThumbnailRenderOutcome,
   type DxfThumbnailRenderPorts,
 } from '@/services/dxf-raster/dxf-thumbnail-render-core';
+import { readPlanViewSourcesOfFile } from '@/services/dxf-raster/plan-view-sources';
 import { generateOpaqueToken } from '@/services/enterprise-id.service';
 import { createModuleLogger } from '@/lib/telemetry/Logger';
 import {
@@ -87,9 +88,9 @@ export async function ensureDxfThumbnail(fileId: string): Promise<EnsureThumbnai
   const ext = (data.ext as string | undefined)?.toLowerCase();
   if (ext !== 'dxf') return 'skipped';
 
-  // ADR-922 §3.10 · §3.12 — «υπάρχει» δεν αρκεί: μικρογραφία παλιότερης συνταγής Ή παλιότερης έκδοσης σκηνής
-  // ξαναποδίδεται εδώ (τεμπέλικα, στην ανάγνωση — το δίχτυ πίσω από την ουρά `dxfThumbnailRefresh`).
-  if (isThumbnailCurrent(data)) {
+  // ADR-922 §3.10 · §3.12 · §3.15 — «υπάρχει» δεν αρκεί: μικρογραφία παλιότερης συνταγής, παλιότερης έκδοσης σκηνής
+  // Ή άλλης όψης (ρυθμίσεις επιπέδου · πένες) ξαναποδίδεται εδώ (τεμπέλικα, στην ανάγνωση — το δίχτυ πίσω από την ουρά).
+  if (await isThumbnailCurrentNow(data, () => readPlanViewSourcesOfFile(adminDb, fileId, data))) {
     return 'already-present';
   }
 
@@ -174,6 +175,7 @@ function selfHealPorts(fileId: string, record: Record<string, unknown>): DxfThum
     download: async (source) => (await bucketOf(source, record).file(source.path).download())[0],
     rasterize: (scene) => rasterizeDxfScene(scene),
     fontBytesOf: nextCadFontBytesOf,
+    viewSources: () => readPlanViewSourcesOfFile(adminDb, fileId, record),
     currentRevision: async () => {
       const snap = await ref.get();
       return snap.exists ? sceneRevisionOf(snap.data() as Record<string, unknown>) : undefined;

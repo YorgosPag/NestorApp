@@ -24,12 +24,17 @@
  * κάθε παράγωγο ανήκει σε έκδοση): το παράγωγο σφραγίζεται και με το `revision` της σκηνής που απέδωσε
  * (`thumbnailSourceRevision`)· τρέχουσα = **ακριβώς** αυτή η έκδοση ή νεότερη, ποτέ «πρόσφατη ημερομηνία».
  *
+ * 🔑 **Αποτύπωμα όψης** (§3.15 · Revit: η όψη τυπώνεται με ΤΙΣ ΔΙΚΕΣ ΤΗΣ ρυθμίσεις · ArchiCAD Pen Set): ρυθμίσεις
+ * επιπέδου + πένες εταιρείας **δεν** έχουν `revision` στο `files/{id}` ⇒ σφραγίζονται ως αποτύπωμα
+ * (`thumbnailViewDigest`, `plan-view.ts`)· {@link isThumbnailCurrentFor} κρίνει και τις τρεις εισόδους μαζί.
+ *
  * ⚠️ Φορητό: προβάλλεται αυτούσιο στα Functions (ADR-874) ⇒ **μόνο** σχετικές εισαγωγές προβεβλημένων modules.
  *
  * @module services/dxf-raster/dxf-thumbnail-recipe
  */
 
 import { FILE_COMPANION_KINDS, fileCompanionPath, type FileCompanionHome } from '../../lib/files/file-companion-objects';
+import { DEFAULT_PLAN_VIEW_DIGEST } from './plan-view';
 import { publishFramingOf, type PublishFraming } from './publish-ink-bounds';
 import type { DxfSceneInput } from './svg-from-dxf-scene';
 
@@ -61,6 +66,8 @@ export interface ThumbnailStampLike {
   readonly thumbnailMethod?: unknown;
   /** Το `revision` της σκηνής από την οποία βγήκε η μικρογραφία (ADR-922 §3.12) — μόνο ο server το γράφει. */
   readonly thumbnailSourceRevision?: unknown;
+  /** Το αποτύπωμα της όψης (ρυθμίσεις επιπέδου + πένες) με την οποία αποδόθηκε (ADR-922 §3.15) — μόνο ο server. */
+  readonly thumbnailViewDigest?: unknown;
   /** Η έκδοση της σκηνής — `newVersion = existing + 1`, γράφεται ΜΟΝΟ από το `POST /api/cad-files`. */
   readonly revision?: unknown;
   readonly storagePath?: unknown;
@@ -105,6 +112,33 @@ export function isThumbnailCurrent(record: ThumbnailStampLike): boolean {
   if (revision === null) return true;
   const source = thumbnailSourceRevisionOf(record);
   return source !== null && source >= revision;
+}
+
+/**
+ * Με ποια όψη αποδόθηκε η μικρογραφία του server. Απούσα σφραγίδα ⇒ **ουδέτερη** όψη: κάθε απόδοση πριν το §3.15
+ * αγνοούσε επίπεδο και πένες, δηλαδή ζωγράφιζε ακριβώς την όψη των προεπιλογών — δήλωση αλήθειας, όχι μαντεψιά.
+ */
+export function thumbnailViewDigestOf(record: ThumbnailStampLike): string {
+  return isNonEmptyString(record.thumbnailViewDigest) ? record.thumbnailViewDigest : DEFAULT_PLAN_VIEW_DIGEST;
+}
+
+/**
+ * **Τρέχουσα για ΑΥΤΗ την όψη;** (ADR-922 §3.15 — πρότυπο Bazel action key: το κλειδί είναι **όλες** οι είσοδοι).
+ * {@link isThumbnailCurrent} (συνταγή + περιεχόμενο) **και**, για μικρογραφία του server, ίδιο αποτύπωμα όψης.
+ * Η μικρογραφία του browser (χωρίς `thumbnailStoragePath`) βγήκε με τις ζωντανές ρυθμίσεις του viewer — δεν έχει
+ * όψη του server να συγκριθεί, όπως δεν έχει και συνταγή.
+ *
+ * Το record-only {@link isThumbnailCurrent} μένει για όποιον κρίνει **μόνο** αλλαγή περιεχομένου (trigger `revision`).
+ */
+export function isThumbnailCurrentFor(record: ThumbnailStampLike, viewDigest: string): boolean {
+  if (!isThumbnailCurrent(record)) return false;
+  if (!isServerThumbnail(record)) return true;
+  return thumbnailViewDigestOf(record) === viewDigest;
+}
+
+/** Μικρογραφία του server (έχει δικό του αντικείμενο στον κάδο) — μόνο αυτή έχει συνταγή και όψη του server. */
+export function isServerThumbnail(record: ThumbnailStampLike): boolean {
+  return isNonEmptyString(record.thumbnailStoragePath);
 }
 
 /**

@@ -29,7 +29,8 @@
 
 import { parseHex, luminance601 as luminance, channelToHex as toHex, type Rgb } from './color-math';
 import { adaptColorForSurface } from './contrast-adaptation';
-import { PAPER_BLACK_INK, survivesAsInk } from '@/lib/color/paper-ink';
+// ADR-922 §3.15 B0 — relative (not `@/`): this policy is projected into Cloud Functions with the server raster (ADR-874).
+import { PAPER_BLACK_INK, survivesAsInk } from '../../../lib/color/paper-ink';
 
 /** AutoCAD CTB / Revit plot-style families — the ONE enumeration; the type derives from it. */
 export const PRINT_PLOT_STYLES = ['colour', 'monochrome', 'grayscale', 'by-pen'] as const;

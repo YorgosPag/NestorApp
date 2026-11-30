@@ -93,6 +93,8 @@ const MEASURED_FIELD_CASES = [
   { key: 'thumbnailMethod', stored: 1, forged: 99 },
   // ADR-922 §3.12 — η σφραγίδα έκδοσης περιεχομένου: ο πελάτης δεν δηλώνει «αποδόθηκε από την τελευταία σκηνή».
   { key: 'thumbnailSourceRevision', stored: 3, forged: 9_999 },
+  // ADR-922 §3.15 — το αποτύπωμα όψης: ο πελάτης δεν δηλώνει «αποδόθηκε με τις σημερινές ρυθμίσεις/πένες».
+  { key: 'thumbnailViewDigest', stored: '0123456789abcdef', forged: 'fedcba9876543210' },
 ] as const;
 
 const UPDATE_LEGS = [

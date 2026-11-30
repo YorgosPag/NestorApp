@@ -462,6 +462,55 @@ MIT, ήδη στο standalone του Netcup) ⇒ **κανένα νέο πακέ�
 προβεβλημένο όπως το ζωγραφίζει ο server· `services/dxf-raster/__tests__/server-raster-all-types.test.ts` — κάλυψη ανά τύπο +
 οι δύο ΠΡΑΓΜΑΤΙΚΕΣ σκηνές του «2ος Όροφος» (μόνο γεωμετρία, `__tests__/fixtures/floor2-*.json`).
 
+### 3.15 Η όψη του server — ρυθμίσεις επιπέδου + πένες εταιρείας στη σφραγίδα (B0, 2026-11-30)
+
+**Γιατί πριν τη B1:** για να ζωγραφίσει ο server τα BIM (B1), πρέπει να ξέρει **με ποια όψη**. Revit: η όψη τυπώνεται με
+ΤΙΣ ΔΙΚΕΣ ΤΗΣ V/G · View Range · κλίμακα· ArchiCAD Pen Set / AutoCAD CTB: οι πένες είναι του γραφείου. Καμία από τις δύο
+εισόδους δεν ζει στο `files/{id}` ⇒ κανένα `revision` δεν αλλάζει όταν αλλάζουν ⇒ χρειάζεται δική τους σφραγίδα.
+
+**Είσοδοι (`services/dxf-raster/plan-view.ts` · `plan-view-sources.ts`):**
+
+| είσοδος | πηγή | απουσία |
+|---|---|---|
+| ρυθμίσεις όψης | `dxf_viewer_levels` (`companyId ==` + `sceneFileId ==`, μικρότερο `order`) `.bimRenderSettings` → `migrate` + `resolve` | `resolveBimSettings(null)` |
+| πένες | `dxf_viewer_pen_tables/{companyId}.overrides` → `penTableOverridesFromUnknown` (καθαρισμός) → `buildEffectivePenTable` | `PEN_TABLE_MM` |
+
+- **Αποτύπωμα** = `fnv1a64Hex(sortKeysDeep({schema, plan, penTable}))` (υπάρχοντα SSoT `lib/hash/fnv1a` · `lib/sort-keys-deep`)
+  πάνω στις **επιλυμένες** τιμές ⇒ «πεδίο απόν» ≡ «πεδίο = προεπιλογή».
+- **Κλειστός πίνακας** `PLAN_VIEW_SETTING_ROLE: Record<keyof ResolvedBimSettings, 'plan' | 'viewport'>`: νέα ρύθμιση χωρίς
+  ταξινόμηση **δεν μεταγλωττίζεται**. Μόνο τα `plan` μπαίνουν στο αποτύπωμα ⇒ φόντο / γυαλί / visual style δεν ξαναβγάζουν εικόνες.
+- **Μισθωτής πρώτα**: το επίπεδο ζητείται πάντα με `companyId`, και ο μισθωτής βγαίνει **από την εγγραφή**
+  (`readPlanViewSourcesOfFile`), ποτέ από τον καλούντα. Χωρίς `companyId` ⇒ ουδέτερη όψη, καμία ανάγνωση.
+- **Αποτυχία ≠ απουσία**: αποτυχία ανάγνωσης πετά (ξαναδοκιμή)· ποτέ «προεπιλογές για σιγουριά» σφραγισμένες ως τρέχουσες.
+
+**Μικρογραφία — ακύρωση με γεγονός + ουρά** (Google Drive · Autodesk APS):
+- Σφραγίδα `thumbnailViewDigest` (στα `measuredKeys()` — μόνο ο server). Απούσα ⇒ **ουδέτερη** όψη: κάθε απόδοση πριν το
+  §3.15 αγνοούσε επίπεδο και πένες, άρα ζωγράφιζε ακριβώς την όψη των προεπιλογών.
+- Κρίση `isThumbnailCurrentFor(record, digest)` = `isThumbnailCurrent` **και**, για μικρογραφία του server, ίδιο αποτύπωμα
+  (του browser: χωρίς όψη του server, όπως και χωρίς συνταγή). Ασύγχρονος κριτής `isThumbnailCurrentNow` — **ένας** για
+  self-heal · εισαγωγή · μεταφορά· διαβάζει την όψη **μόνο** όταν οι δύο πρώτες είσοδοι είναι ήδη τρέχουσες.
+- Πυρήνας: θύρα `viewSources`· σκηνή και όψη διαβάζονται παράλληλα· **επανέλεγχος έκδοσης ΚΑΙ όψης ακριβώς πριν το
+  ανέβασμα** ⇒ `superseded`· `rasterize(scene, view)`.
+- Έναυσμα (`functions/src/storage/dxf-thumbnail-view-triggers.ts`):
+  - `onDxfLevelViewChange` — αλλαγή ρύθμισης κάτοψης · αρχείου (πριν **και** μετά) · εταιρείας · `order` · γέννηση/διαγραφή.
+  - `onPenTableChange` — αλλαγή της **επιλυμένης** παλέτας ⇒ **κάθε** DXF της εταιρείας (με επίπεδο ή χωρίς: οι πένες
+    ισχύουν παντού). Ερώτημα `companyId ==` + `ext ==` (το ίδιο με τη μεταφορά), φραγμένος παραλληλισμός 10.
+  - Το έναυσμα **προτείνει**: εργασία μόνο για ό,τι δεν είναι τρέχον· αρχείο άλλης εταιρείας ⇒ τίποτα.
+- Ουρά `dxfThumbnailRefresh` (η ΙΔΙΑ): εργασία `{fileId, revision | null, viewDigest?}` · id `dxfthumb-{fileId}-r{rev}-v{digest}`
+  (το id της εργασίας έκδοσης **δεν** άλλαξε) · ένας δρόμος `enqueueThumbnailRefresh` · εργάτης: νεότερη έκδοση **ή** νεότερη
+  όψη από της εργασίας ⇒ παράλειψη· φορτίο από το δίκτυο → `refreshTaskOf` (κακοσχηματισμένο ⇒ πετιέται).
+
+**Δημοσιευμένη εικόνα αγγελίας — ΔΕΝ αλλάζει μόνη της** (Revit «issued sheet» · Zillow/Idealista: το κοινό δεν βλέπει
+αλλαγή που δεν ενέκρινε κανείς). `publishRaster.viewDigest` (μόνο DXF) **μόνο για ιχνηλασιμότητα** — το `needsPublishRaster`
+δεν το κοιτά ποτέ· αλλάζει μόνο με νέα έκδοση / νέα δημοσίευση.
+
+⚠️ **Τα pixels δεν άλλαξαν ακόμη**: οι ραστεροποιητές δεν καταναλώνουν την όψη πριν τη B1 ⇒ η σφραγίδα είναι αληθής (κάθε
+όψη δίνει τα ίδια pixels)· `DXF_THUMBNAIL_METHOD` / `PUBLISH_RASTER_METHOD` **δεν** ανέβηκαν. Η B1 ανεβάζει τη μέθοδο.
+
+⚠️ **Ανοιχτό**: ο `onPenTableChange` κρίνει όλα τα DXF της εταιρείας σε **μία** εκτέλεση· σε πολύ μεγάλη εταιρεία μπορεί να
+αγγίξει το όριο χρόνου (`failurePolicy` + ντετερμινιστικά id ⇒ συγκλίνει με επαναλήψεις). Αν μετρηθεί πρόβλημα ⇒ σελιδοποίηση
+σε εργασίες ουράς.
+
 ## 4. Τι ΔΕΝ άλλαξε
 
 - Ο εταιρικός αγωγός (`/api/floorplans/process`) — ανέγγιχτος, **εκτός** από τον φρουρό bytes του §3.10 (ό,τι δεν είναι DXF ⇒ σφάλμα, όχι κενή σκηνή). ⚠️ Το `onDxfProcessedFinalize` και η μικρογραφία 1200×800 **άλλαξαν** στο §3.10.
@@ -508,6 +557,11 @@ MIT, ήδη στο standalone του Netcup) ⇒ **κανένα νέο πακέ�
 - **§5.1 (σειρά):** το push τα αναπτύσσει όλα (Next/Netcup + Cloud Functions που διαβάζουν τη νέα προβολή — το
   `functions/package.json` απέκτησε `opentype.js` ^2.0.0, ίδιο εύρος με τη ρίζα). Μετά: `POST /api/admin/migrate-dxf-thumbnails`
   ⇒ κάθε μικρογραφία με `thumbnailMethod < 5` ξαναποδίδεται μία φορά· τα PNG δημοσίευσης (`method < 3`) ξαναζητούνται μόνα τους.
+
+- **§3.15 (σειρά, όλα από τον Giorgio):** (1) `firestore.rules` (`thumbnailViewDigest` στα `measuredKeys()`) · (2) Cloud
+  Functions: **νέα** `onDxfLevelViewChange` + `onPenTableChange` · αλλαγμένα `dxfThumbnailRefresh` · `onDxfSceneRevision` ·
+  `onDxfProcessedFinalize`(+ περιφερειακά) · (3) Next (self-heal · migrate · `publish-raster`). Καμία μέθοδος δεν ανέβηκε ⇒
+  **κανένα** migrate δεν χρειάζεται· μικρογραφίες επιπέδων με μη προεπιλεγμένες ρυθμίσεις/πένες ξαναβγαίνουν τεμπέλικα, μία φορά.
 
 ## 7. Αρχεία
 
@@ -648,3 +702,4 @@ MIT, ήδη στο standalone του Netcup) ⇒ **κανένα νέο πακέ�
 | 2026-11-30 | **§3.13 — γεγονότα μέτρησης σελίδας στο manifest PDF** (ADR-340 §3.13 ανοιχτό (β), απόφαση Giorgio, Opus 5.5 — συνεδρία `persistent-file-scale-calibration`). Ο `pdf-publish-rasterizer.server` διαβάζει **παράλληλα** με την απόδοση το μέγεθος σελίδας + τις ενσωματωμένες κλίμακες (`/VP`→`/Measure`) με τον ΙΔΙΟ `readPdfMeasureFacts` (`pdf-lib`). Αποτυχία ανάγνωσης ⇒ η εικόνα βγαίνει κανονικά, χωρίς τα πεδία, **ποτέ** `failed`. `PublishRaster` (ready) += `pageSizePt` · `embeddedScales` (σχήμα: `lib/files/pdf-page-measure-facts.ts`). `PUBLISH_RASTER_METHOD.pdf` **2 → 3**, `dxf` αμετάβλητο: οι υπάρχουσες εγγραφές τα αποκτούν με αυτόματη επαναπόδοση· ίδια pixels ⇒ ίδιο `contentHash` ⇒ καμία επαναπροβολή αγγελίας. Γιατί ανέβασμα και όχι «λείπει το πεδίο ⇒ ξαναπόδωσε» (όπως το `sourceFrame`): PDF που το pdf-lib δεν διαβάζει θα ξαναποδιδόταν σε κάθε κλήση. jest/tsc/πύλες **δεν έτρεξαν**. Uncommitted. |
 | 2026-11-30 | **§3.14 — ο server ζωγραφίζει ό,τι ο καμβάς, από τον ΙΔΙΟ πυρήνα** (εντολή Giorgio: «όπως οι μεγάλοι, χωρίς εκπτώσεις»). Σχέδια κόσμου κοινά με τον καμβά: `scene-stroke-geometry` (lwpolyline/polyline με πλάτος·bulge·εξομάλυνση, έλλειψη, spline, ορθογώνιο, περίγραμμα εδάφους — καταναλωτές `PolylineRenderer` · `SplineRenderer`) · `dim-render-resolve` + `dimension-plot` + `dim-text-plot` + `dim-text-format-core` + `dim-manual-breaks` (καταναλωτές `DimensionRenderer` · `dim-text-renderer`). Server: ένας κριτής μελανιού `scene-entity-ink` για ζωγραφική **και** κάδρο (`INKED_TYPES` διαγράφηκε) · `svg-ink-elements` · μητρώο `server-raster-coverage` (13 painted, οι υπόλοιποι με λόγο, §5.9) · `skippedByType`. Διορθώθηκε το `sweep-flag` των τόξων (1 → 0). `DXF_THUMBNAIL_METHOD` 5 → **6** · `PUBLISH_RASTER_METHOD.dxf` 3 → **4**. Προβολή Functions +55 (φύλλα `view-geometry` · `lineweight` · `discipline-type` με επανεξαγωγή). CHECK 3.62: 11 νέες δηλώσεις + 1 σύμβολο. Άγκυρες: ισοτιμία καμβά↔server (καμβάς με πίνακα μετασχηματισμού) + οι 2 πραγματικές σκηνές του «2ος Όροφος». |
 | 2026-11-30 | **§3.14 deploy + ζωντανή επαλήθευση** (εντολή Giorgio, §8): Functions 28/28 · κανόνες · Netcup ⇒ success (`a86d7e6`) · migrate στην παραγωγή (dryRun 30/0 failed· οι αριθμοί της πραγματικής κλήσης δεν διαβάστηκαν) · μικρογραφίες μέθοδος 6 στα 2 αρχεία «2ος Όροφος» σωστές — ισοϋψείς + περίγραμμα εδάφους · διαστάσεις με αριθμό· τα «επιπλέον» τμήματα στα βέλη = γραμμές της εισαγωγής PDF, όχι του server. PNG δημοσίευσης dxf 4 **ανεπαλήθευτο** (0 αρχεία με `publishRaster` στην παραγωγή). |
+| 2026-11-30 | **§3.15 B0 — η όψη του server στη σφραγίδα** (εντολή Giorgio «όπως οι μεγάλοι»): `plan-view.ts` (κλειστός πίνακας `plan`/`viewport`, αποτύπωμα `fnv1a64`) · `plan-view-sources.ts` (επίπεδο με φράχτη μισθωτή, πένες εταιρείας) · σφραγίδα `thumbnailViewDigest` (+`measuredKeys()`, + σουίτα κανόνων) · `isThumbnailCurrentFor` / `isThumbnailCurrentNow` (ένας κριτής για self-heal · εισαγωγή · ουρά · μεταφορά) · πυρήνας: θύρα `viewSources` + επανέλεγχος όψης πριν το ανέβασμα · νέα triggers `onDxfLevelViewChange` + `onPenTableChange` στην ΙΔΙΑ ουρά (`enqueueThumbnailRefresh`, id με αποτύπωμα) · `publishRaster.viewDigest` μόνο ιχνηλασιμότητα. Pixels αμετάβλητα (μέθοδοι ίδιες). **Εύρημα στο predeploy των Functions:** το `import type { Discipline }` του `bim-render-settings-types` από το `bim-discipline` έφερνε στην προβολή ένα **παλιό** σφάλμα τύπου της εφαρμογής (`DISCIPLINE_BY_CATEGORY` έχει κλειδί `imported-mesh` που το `BimCategory` δεν έχει — από `8bbc8d2afa`, αόρατο επειδή το root tsconfig εξαιρεί το dxf-viewer) ⇒ εισαγωγή από το φύλλο `discipline-type`, `bim-discipline` εκτός προβολής (162 αρχεία). ⏳ Το ίδιο το σφάλμα της εφαρμογής μένει ανοιχτό (θέλει απόφαση: `imported-mesh` στο `BimCategory` αγγίζει 26 `Record<BimCategory,…>`). Επαλήθευση: jest dxf-raster + publish-raster 10/158 · Functions 2/26 · 3.93 29/29 · 3.91 `--all` exit 0. ⏳ Σουίτα κανόνων `files.rules` δεν έτρεξε (λείπει Firebase CLI/emulator τοπικά). |

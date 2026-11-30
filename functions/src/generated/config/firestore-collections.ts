@@ -1,8 +1,8 @@
 // ⚠️ GENERATED — DO NOT EDIT. Key projection of src/config/firestore-collections.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// Keys: 27 — computed from every `COLLECTIONS.KEY` read under functions/src.
-// 25 keys have an app-side env override that a Cloud Function cannot see — marked inline.
-// sha256:a863a4d37ae58da36ac60ae45e53df93618a2183a609a7634137abcf9da1f218
+// Keys: 29 — computed from every `COLLECTIONS.KEY` read under functions/src.
+// 27 keys have an app-side env override that a Cloud Function cannot see — marked inline.
+// sha256:91780ca6a8d11a2631de67825b891717d178b74edff4505dcab44cb6490150c0
 
 export const COLLECTIONS = {
   CONTACTS: 'contacts', // app override: process.env.NEXT_PUBLIC_CONTACTS_COLLECTION
@@ -16,6 +16,8 @@ export const COLLECTIONS = {
   USERS: 'users', // app override: process.env.NEXT_PUBLIC_USERS_COLLECTION
   FILES: 'files', // app override: process.env.NEXT_PUBLIC_FILES_COLLECTION
   FILES_PERSONAL: 'files_personal', // app override: process.env.NEXT_PUBLIC_FILES_PERSONAL_COLLECTION
+  DXF_VIEWER_LEVELS: 'dxf_viewer_levels', // app override: process.env.NEXT_PUBLIC_DXF_VIEWER_LEVELS_COLLECTION
+  DXF_VIEWER_PEN_TABLES: 'dxf_viewer_pen_tables', // app override: process.env.NEXT_PUBLIC_DXF_VIEWER_PEN_TABLES_COLLECTION
   FLOORPLAN_BACKGROUNDS: 'floorplan_backgrounds', // app override: process.env.NEXT_PUBLIC_FLOORPLAN_BACKGROUNDS_COLLECTION
   PARKING_SPACES: 'parking_spots', // app override: process.env.NEXT_PUBLIC_PARKING_SPACES_COLLECTION
   STORAGE: 'storage_units', // app override: process.env.NEXT_PUBLIC_STORAGE_COLLECTION

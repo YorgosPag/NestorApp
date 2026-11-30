@@ -58,6 +58,9 @@ export { onDxfProcessedFinalize } from './storage/dxf-thumbnail-onfinalize';
 //  - onDxfSceneRevision + dxfThumbnailRefresh → ADR-922 §3.12: κάθε αποθήκευση σκηνής (νέο `revision`) ⇒ εργασία Cloud
 //    Tasks με καθυστέρηση ⇒ η μικρογραφία ακολουθεί το σχέδιο (μία απόδοση ανά ριπή, σφραγίδα έκδοσης + CAS)
 export { onDxfSceneRevision, dxfThumbnailRefresh } from './storage/dxf-thumbnail-refresh';
+//  - onDxfLevelViewChange + onPenTableChange → ADR-922 §3.15: αλλαγή ρυθμίσεων όψης επιπέδου ή πενών εταιρείας ⇒
+//    εργασία στην ΙΔΙΑ ουρά με αποτύπωμα όψης (μόνο για ό,τι δεν είναι πια τρέχον)
+export { onDxfLevelViewChange, onPenTableChange } from './storage/dxf-thumbnail-view-triggers';
 export { orphanSpikeAlert } from './storage/orphan-spike-alert';
 //  - onImageDimensionsFinalize → ADR-899 §3.7: διαστάσεις εικόνας (μετά EXIF) στην εγγραφή + metadata αντικειμένου
 export { onImageDimensionsFinalize } from './storage/image-dimensions-onfinalize';

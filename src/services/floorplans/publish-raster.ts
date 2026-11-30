@@ -106,6 +106,12 @@ export type PublishRaster =
       readonly pageSizePt?: PdfPageSizePt;
       /** Κλίμακες δηλωμένες μέσα στη σελίδα (ISO 32000 `/VP`→`/Measure`), η μεγαλύτερη περιοχή πρώτη· απόν ⇒ καμία. */
       readonly embeddedScales?: readonly EmbeddedPdfScale[];
+      /**
+       * 🖼️ ADR-922 §3.15 (μόνο DXF) — το αποτύπωμα της όψης (ρυθμίσεις επιπέδου + πένες εταιρείας) με την οποία βγήκε η
+       * εικόνα. **Μόνο ιχνηλασιμότητα** (Revit «issued sheet»): η δημοσιευμένη εικόνα ΔΕΝ ξαναβγαίνει μόνη της όταν
+       * αλλάζει η όψη — {@link needsPublishRaster} δεν το κοιτά ποτέ· αλλάζει μόνο με νέα έκδοση / νέα δημοσίευση.
+       */
+      readonly viewDigest?: string;
     }
   | {
       readonly status: 'failed';

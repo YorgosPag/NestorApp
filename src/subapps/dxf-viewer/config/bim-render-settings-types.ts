@@ -15,7 +15,7 @@ import { DEFAULT_VIEW_RANGE, type ViewRange } from './bim-view-range';
 import {
   DEFAULT_OBJECT_STYLES, type BimCategory, type ObjectStyle, type SubcategoryStyle,
 } from './bim-object-styles';
-import type { Discipline } from '../bim/discipline/bim-discipline';
+import type { Discipline } from '../bim/discipline/discipline-type';
 import {
   DEFAULT_VISUAL_STYLE,
   DEFAULT_BACKGROUND_MODE,

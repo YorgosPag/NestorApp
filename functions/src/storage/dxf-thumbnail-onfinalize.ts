@@ -21,8 +21,8 @@
  * ONE body, `renderDxfThumbnail` (`dxf-thumbnail-render.ts`).
  *
  * IDEMPOTENCY:
- *   - Exits early if the record's thumbnail is **current** (`isThumbnailCurrent`: recipe
- *     AND content revision, ADR-922 §3.10 · §3.12).
+ *   - Exits early if the record's thumbnail is **current** (`isThumbnailCurrentNow`: recipe
+ *     AND content revision AND plan view, ADR-922 §3.10 · §3.12 · §3.15).
  *   - The thumbnail path is deterministic, so a retried upload overwrites; the stamp is CAS.
  *
  * @module functions/storage/dxf-thumbnail-onfinalize
@@ -33,7 +33,8 @@ import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
 
 import { COLLECTIONS } from '../config/firestore-collections';
-import { isThumbnailCurrent } from '../generated/services/dxf-raster/dxf-thumbnail-recipe';
+import { isThumbnailCurrentNow } from '../generated/services/dxf-raster/dxf-thumbnail-render-core';
+import { readPlanViewSourcesOfFile } from '../generated/services/dxf-raster/plan-view-sources';
 import { FILE_COMPANION_KINDS } from '../generated/lib/files/file-companion-objects';
 import { fileStorageBucketNames } from './file-record-bucket';
 import { finalizedObjectOf, type FinalizedObject } from './finalized-object';
@@ -66,7 +67,7 @@ export async function generateDxfThumbnailOnFinalize(object: FinalizedObject): P
     return;
   }
   const record = snap.data() as Record<string, unknown>;
-  if (isThumbnailCurrent(record)) {
+  if (await isThumbnailCurrentNow(record, () => readPlanViewSourcesOfFile(admin.firestore(), fileId, record))) {
     functions.logger.info('DXF thumbnail skipped — current thumbnail already present', { fileId });
     return;
   }

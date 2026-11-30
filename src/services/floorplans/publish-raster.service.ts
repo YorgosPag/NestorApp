@@ -44,6 +44,8 @@ import { parseDxfScene } from '@/app/api/floorplans/process/floorplan-process.se
 import { rasterizeDxfForPublication } from '@/services/dxf-raster/dxf-publish-rasterizer';
 import { ensureCadFontsRegistered, sceneNeedsCadFonts } from '@/services/dxf-raster/cad-fonts/cad-font-files';
 import { nextCadFontBytesOf } from '@/services/dxf-raster/cad-fonts/next-cad-font-files';
+import { planViewOf } from '@/services/dxf-raster/plan-view';
+import { readPlanViewSourcesOfFile } from '@/services/dxf-raster/plan-view-sources';
 import type { SceneUnits } from '@/subapps/dxf-viewer/utils/scene-units';
 
 import { rasterizePdfForPublication } from './pdf-publish-rasterizer.server';
@@ -63,6 +65,8 @@ export interface PublishRasterRecord {
   readonly ext?: string;
   readonly storagePath?: string;
   readonly storagePlacement?: unknown;
+  /** Ο μισθωτής — από αυτόν διαβάζεται η όψη (επίπεδο + πένες, ADR-922 §3.15). */
+  readonly companyId?: unknown;
   readonly userDrawingUnits?: SceneUnits;
   readonly publishRaster?: PublishRaster;
 }
@@ -163,7 +167,9 @@ export async function ensurePublishRaster(
   const bucket = fileRecordBucket(record);
   const bytes = sourceBytes ?? (await bucket.file(storagePath).download())[0];
 
-  const state = await renderAndStore(bucket, { kind, storagePath, fileId, bytes, units: record.userDrawingUnits });
+  // ADR-922 §3.15 — η όψη του DXF τη στιγμή της δημοσίευσης, καταγεγραμμένη για ιχνηλασιμότητα (όχι κριτήριο ανανέωσης).
+  const viewDigest = kind === 'dxf' ? planViewOf(await readPlanViewSourcesOfFile(adminDb, fileId, record)).digest : undefined;
+  const state = await renderAndStore(bucket, { kind, storagePath, fileId, bytes, units: record.userDrawingUnits, viewDigest });
   await recordOutcome(adminDb, target, state);
   logger.info('Publish raster recorded', { fileId, kind, status: state.status });
   return state;
@@ -175,6 +181,8 @@ interface RenderJob {
   readonly fileId: string;
   readonly bytes: Buffer;
   readonly units: SceneUnits | undefined;
+  /** Μόνο DXF — το αποτύπωμα της όψης της απόδοσης (ιχνηλασιμότητα). */
+  readonly viewDigest?: string;
 }
 
 /** Απόδοση → PNG δίπλα στο πρωτότυπο → έκβαση. `failed` ΜΟΝΟ για τα bytes· κάθε άλλη βλάβη πετά. */
@@ -202,6 +210,7 @@ async function renderAndStore(bucket: ReturnType<typeof fileRecordBucket>, job: 
       ...(sourceFrame ? { sourceFrame } : {}),
       // 📐 ADR-340 §3.13 — μέγεθος σελίδας + ενσωματωμένες κλίμακες: ο πελάτης βαθμονομεί χωρίς δεύτερη ανάλυση του PDF.
       ...(pdfFacts ? pdfFacts : {}),
+      ...(job.viewDigest !== undefined ? { viewDigest: job.viewDigest } : {}),
     };
   } catch (cause) {
     if (!(cause instanceof PublishRasterContentError)) throw cause;

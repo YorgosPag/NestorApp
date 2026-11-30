@@ -9,6 +9,8 @@
  * | η εργασία αποδίδει παρότι ήρθε νεότερο `revision` | «νεότερο revision ⇒ καμία απόδοση» |
  * | χωρίς καθυστέρηση / χωρίς ντετερμινιστικό id | «enqueue με καθυστέρηση και id» |
  * | το «ήδη στην ουρά» ρίχνει το έναυσμα | «ήδη στην ουρά» |
+ * | (§3.15) ο εργάτης αγνοεί την όψη όταν το περιεχόμενο είναι τρέχον | «το επίπεδο έχει άλλη όψη ⇒ απόδοση» |
+ * | (§3.15) εργασία παλιάς όψης αποδίδει παρότι η όψη άλλαξε ξανά | «η όψη άλλαξε ξανά ⇒ καμία απόδοση» |
  */
 
 jest.mock('firebase-functions/v1', () => ({
@@ -23,9 +25,21 @@ jest.mock('firebase-admin/functions', () => ({
 }));
 
 const getSpy = jest.fn();
-jest.mock('firebase-admin', () => ({
-  firestore: () => ({ collection: () => ({ doc: () => ({ get: () => getSpy() }) }) }),
-}));
+/** §3.15 — οι είσοδοι όψης: επίπεδα (ερώτημα) + πένες (έγγραφο), χωριστά από την εγγραφή `files`. */
+const levelDocs: Array<{ id: string; data: () => Record<string, unknown> }> = [];
+let penDoc: Record<string, unknown> | null = null;
+jest.mock('firebase-admin', () => {
+  const query = { where: () => query, get: async () => ({ docs: levelDocs }) };
+  const penGet = async () => ({ id: 'c1', exists: penDoc !== null, data: () => penDoc ?? undefined });
+  return {
+    firestore: () => ({
+      collection: (name: string) => ({
+        ...query,
+        doc: () => ({ get: () => (name === 'dxf_viewer_pen_tables' ? penGet() : getSpy()) }),
+      }),
+    }),
+  };
+});
 
 const renderSpy = jest.fn();
 jest.mock('../dxf-thumbnail-render', () => ({
@@ -34,11 +48,15 @@ jest.mock('../dxf-thumbnail-render', () => ({
 
 import {
   onDxfSceneRevision,
+  refreshTaskOf,
   runDxfThumbnailRefresh,
   thumbnailRefreshDue,
   thumbnailRefreshTaskId,
 } from '../dxf-thumbnail-refresh';
 import { DXF_THUMBNAIL_METHOD, DXF_THUMBNAIL_SETTLE_SECONDS } from '../../generated/services/dxf-raster/dxf-thumbnail-recipe';
+import { DEFAULT_PLAN_VIEW_DIGEST, planViewOf } from '../../generated/services/dxf-raster/plan-view';
+
+const VIEW_200 = { levelSettings: { drawingScale: 200 }, penOverrides: null };
 
 const STALE = { ext: 'dxf', revision: 13, thumbnailUrl: 'u', thumbnailStoragePath: 'p', thumbnailMethod: DXF_THUMBNAIL_METHOD };
 
@@ -98,10 +116,28 @@ describe('onDxfSceneRevision', () => {
   });
 });
 
+describe('refreshTaskOf · thumbnailRefreshTaskId (§3.15)', () => {
+  it('δέχεται εργασία έκδοσης και εργασία όψης· απορρίπτει κακοσχηματισμένο φορτίο', () => {
+    expect(refreshTaskOf({ fileId: 'f', revision: 3 })).toEqual({ fileId: 'f', revision: 3 });
+    expect(refreshTaskOf({ fileId: 'f', revision: null, viewDigest: 'abc' })).toEqual({ fileId: 'f', revision: null, viewDigest: 'abc' });
+    expect(refreshTaskOf({ fileId: '', revision: 3 })).toBeNull();
+    expect(refreshTaskOf({ fileId: 'f', revision: '3' })).toBeNull();
+    expect(refreshTaskOf({ fileId: 'f', revision: 3, viewDigest: '' })).toBeNull();
+    expect(refreshTaskOf(null)).toBeNull();
+  });
+
+  it('το id της εργασίας έκδοσης ΔΕΝ άλλαξε· η εργασία όψης παίρνει το αποτύπωμα', () => {
+    expect(thumbnailRefreshTaskId({ fileId: 'f', revision: 3 })).toBe('dxfthumb-f-r3');
+    expect(thumbnailRefreshTaskId({ fileId: 'f', revision: null, viewDigest: 'abc' })).toBe('dxfthumb-f-r0-vabc');
+  });
+});
+
 describe('runDxfThumbnailRefresh', () => {
   beforeEach(() => {
     jest.clearAllMocks();
     renderSpy.mockResolvedValue({ status: 'rendered' });
+    levelDocs.splice(0, levelDocs.length);
+    penDoc = null;
   });
 
   it('ίδιο revision, μπαγιάτικη ⇒ απόδοση με την εγγραφή', async () => {
@@ -121,6 +157,21 @@ describe('runDxfThumbnailRefresh', () => {
     await runDxfThumbnailRefresh({ fileId: 'file_1', revision: 13 });
     getSpy.mockResolvedValue({ exists: false, data: () => undefined });
     await runDxfThumbnailRefresh({ fileId: 'file_1', revision: 13 });
+    expect(renderSpy).not.toHaveBeenCalled();
+  });
+
+  it('§3.15 — περιεχόμενο τρέχον, αλλά το επίπεδο έχει άλλη όψη από τη σφραγίδα ⇒ απόδοση', async () => {
+    const record = { ...STALE, companyId: 'c1', thumbnailSourceRevision: 13 };
+    getSpy.mockResolvedValue({ exists: true, data: () => record });
+    levelDocs.splice(0, levelDocs.length, { id: 'lvl_1', data: () => ({ order: 0, bimRenderSettings: { drawingScale: 200 } }) });
+    await runDxfThumbnailRefresh({ fileId: 'file_1', revision: 13, viewDigest: planViewOf(VIEW_200).digest });
+    expect(renderSpy).toHaveBeenCalledWith({ fileId: 'file_1', record });
+  });
+
+  it('🔴 §3.15 — η όψη άλλαξε ξανά από την εργασία ⇒ καμία απόδοση (την αναλαμβάνει η νεότερη)', async () => {
+    getSpy.mockResolvedValue({ exists: true, data: () => ({ ...STALE, companyId: 'c1', thumbnailSourceRevision: 13 }) });
+    levelDocs.splice(0, levelDocs.length, { id: 'lvl_1', data: () => ({ order: 0, bimRenderSettings: { drawingScale: 200 } }) });
+    await runDxfThumbnailRefresh({ fileId: 'file_1', revision: 13, viewDigest: DEFAULT_PLAN_VIEW_DIGEST });
     expect(renderSpy).not.toHaveBeenCalled();
   });
 

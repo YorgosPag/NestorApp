@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/services/dxf-raster/scene-entity-ink.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:b4d2cd2fe5d1e87ca037db3fc499d8b424b4a4a0612c3732f81e2fccad6fea9e
+// sha256:77caa0e9e8101c637f2226e25b4661a5cfcb356ba272d47ab91cfcf139656d2b
 
 /**
  * =============================================================================
@@ -51,13 +51,29 @@ import type { SceneUnits } from '../../subapps/dxf-viewer/utils/scene-units';
 import { computeSceneBounds } from '../../lib/dxf-scene/scene-bounds';
 import { forEachInkPoint, sceneEntityTextInk } from './svg-text-ink';
 import { isServerPaintedType } from './server-raster-coverage';
+import type { PlotColorRole } from '../../subapps/dxf-viewer/config/print-color-policy';
+
+/**
+ * ADR-922 §3.15 B0 — the DEVICE-INDEPENDENT pen of one piece (the BIM plan plots carry it: a wall's cut
+ * edge is a heavy pen, its poché a thin one, its body a tint). Absent ⇒ the entity's layer ink at the
+ * raster's hairline — the §3.14 behaviour of every DXF primitive, unchanged. The SVG device turns it into
+ * ink (`applyPlotColor` on paper) and px (paper mm at the drawing scale), exactly as the print pass does.
+ */
+export interface InkPen {
+  /** Paper line weight, ISO mm (strokes only). */
+  readonly widthMm?: number;
+  /** RAW colour, pre plot policy; `null` = the neutral ink (black on paper). Absent ⇒ the layer ink. */
+  readonly color?: string | null;
+  /** How the paper policy treats the colour — ink (default) · solid fill · translucent body tint. */
+  readonly role?: PlotColorRole;
+}
 
 /** One piece of ink in world coordinates (y up). */
 export type InkPiece =
-  | { readonly kind: 'stroke'; readonly prim: StrokePrimitive }
+  | { readonly kind: 'stroke'; readonly prim: StrokePrimitive; readonly pen?: InkPen }
   /** Glyph outlines (non-zero fill). */
   | { readonly kind: 'glyphs'; readonly commands: readonly WorldPathCommand[] }
-  | { readonly kind: 'fill-polygon'; readonly points: readonly Point2D[] }
+  | { readonly kind: 'fill-polygon'; readonly points: readonly Point2D[]; readonly pen?: InkPen }
   | { readonly kind: 'fill-circle'; readonly center: Point2D; readonly radius: number }
   /** DIMTFILL — the label mask, painted in the PAPER colour (it hides what lies under the text). */
   | { readonly kind: 'mask'; readonly points: readonly Point2D[] };

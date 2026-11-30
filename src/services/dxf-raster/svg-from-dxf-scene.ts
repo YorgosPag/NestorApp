@@ -34,6 +34,7 @@ import { inkOnPaper } from '../../lib/color/paper-ink';
 import { lodToleranceForScale } from '../../subapps/dxf-viewer/rendering/entities/shared/geometry-smooth-display';
 import { sceneEntityInkOf, sceneInkBoundsOf, sceneInkEnvironmentOf, unionOfInkBoxes } from './scene-entity-ink';
 import { svgElementOf, type SvgPen } from './svg-ink-elements';
+import { paperPenOf } from './server-paper-pen';
 
 export interface DxfSceneEntityLike {
   type: string;
@@ -189,10 +190,12 @@ export function serializeDxfSceneToSvg(
   let missingGlyphs = 0;
   const skippedByType: Record<string, number> = {};
   const skip = (type: string) => { skipped += 1; skippedByType[type] = (skippedByType[type] ?? 0) + 1; };
-  const pen: SvgPen = { tx, ty, fmt, scale, strokeWidth: opts.strokeWidth, background: opts.background };
   // ADR-922 §3.14 — ONE ink judge (painting AND framing ask it). Smoothed contours decimate with the
   // canvas's own LOD rule at THIS raster's scale (px per world unit), exactly as on screen at that zoom.
   const env = sceneInkEnvironmentOf(scene.entities, lodToleranceForScale(scale));
+  // ADR-922 §3.15 B0 — pieces that carry their own pen (BIM plan plots) are inked by the paper device.
+  const paper = paperPenOf(scale, env.sceneUnits, env.drawingScale, opts.strokeWidth);
+  const pen: SvgPen = { tx, ty, fmt, scale, strokeWidth: opts.strokeWidth, background: opts.background, ...paper };
 
   for (const [index, entity] of scene.entities.entries()) {
     const layer = sceneLayerOf(scene.layers, entity);

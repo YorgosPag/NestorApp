@@ -6788,12 +6788,14 @@ service cloud.firestore {
     // 🖼️ ADR-922 §3.12 — `thumbnailSourceRevision`: η έκδοση σκηνής από την οποία βγήκε η μικρογραφία. Ένας πελάτης που
     //    το γράφει ίσο με το `revision` θα δήλωνε «τρέχουσα» μια μπαγιάτικη εικόνα για πάντα ⇒ ΜΟΝΟ ο πυρήνας απόδοσης
     //    (`dxf-thumbnail-render-core`, μέσω Functions και self-heal, Admin SDK).
+    // 🖼️ ADR-922 §3.15 — `thumbnailViewDigest`: το αποτύπωμα της όψης (ρυθμίσεις επιπέδου + πένες) της μικρογραφίας.
+    //    Ένας πελάτης που το έγραφε ίσο με την τρέχουσα όψη θα «πάγωνε» εικόνα άλλων ρυθμίσεων ⇒ ΜΟΝΟ ο ίδιος πυρήνας.
     // 📏 ADR-340 §3.13 — `measurementScale`: η κλίμακα μέτρησης μιας κάτοψης PDF/εικόνας. Δήλωση ανθρώπου, αλλά με
     //    σφραγίδες (ποιος · πότε), CAS στο `revision` και έλεγχο χώρου που κάνει ΜΟΝΟ ο γραφέας
     //    (`server/files/file-measurement-scale.server`, Admin SDK). Ένας πελάτης που το έγραφε θα πλαστογραφούσε τον
     //    βαθμονομητή και θα έκανε κάθε μέτρηση του γραφείου λάθος χωρίς ίχνος ⇒ ίδιος φράχτης με τα μετρημένα.
     function measuredKeys() {
-      return ['imageDimensions', 'publishRaster', 'imageColour', 'catalogRenditions', 'plotOutline', 'thumbnailMethod', 'thumbnailSourceRevision', 'measurementScale'];
+      return ['imageDimensions', 'publishRaster', 'imageColour', 'catalogRenditions', 'plotOutline', 'thumbnailMethod', 'thumbnailSourceRevision', 'thumbnailViewDigest', 'measurementScale'];
     }
 
     function measuredUnchanged() {

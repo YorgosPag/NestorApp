@@ -16,7 +16,8 @@
  * + `as LineweightMm` casts outside this file + tests + entities.ts.
  */
 
-import type { LineweightMm } from '../types/entities';
+// ADR-922 §3.15 B0 — leaf type (portable to Cloud Functions, ADR-874); `types/entities` re-exports the same declaration.
+import type { LineweightMm } from '../types/lineweight';
 
 /**
  * 24 ISO 128-20 baseline lineweight values in millimetres.

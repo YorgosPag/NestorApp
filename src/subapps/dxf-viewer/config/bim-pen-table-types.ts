@@ -21,6 +21,34 @@ export function isValidPenMm(mm: number): mm is ConcreteLineweightMm {
   return LINEWEIGHT_ISO_VALUES.some((v) => Math.abs(v - mm) < 0.005);
 }
 
+/**
+ * ADR-922 §3.15 B0 — the stored `overrides` map as **untrusted input** (read by the server straight from
+ * `dxf_viewer_pen_tables/{companyId}`). Keeps only well-formed cells: pen 1…16, scale column within the
+ * table, value on the ISO 128-20 catalogue. A malformed cell falls back to its `PEN_TABLE_MM` default
+ * instead of reaching the plot as `NaN` or a 40 mm stroke. `null` ⇒ nothing usable (= defaults).
+ */
+export function penTableOverridesFromUnknown(raw: unknown): PenTableOverrides | null {
+  if (typeof raw !== 'object' || raw === null) return null;
+  const out: Partial<Record<PenIndex, Partial<Record<number, ConcreteLineweightMm>>>> = {};
+  let kept = 0;
+  for (const [penKey, cells] of Object.entries(raw as Record<string, unknown>)) {
+    const pen = Number(penKey);
+    if (!Number.isInteger(pen) || pen < 1 || pen > PEN_TABLE_MM.length) continue;
+    if (typeof cells !== 'object' || cells === null) continue;
+    const row: Partial<Record<number, ConcreteLineweightMm>> = {};
+    for (const [colKey, mm] of Object.entries(cells as Record<string, unknown>)) {
+      const col = Number(colKey);
+      const width = PEN_TABLE_MM[pen - 1].length;
+      if (!Number.isInteger(col) || col < 0 || col >= width) continue;
+      if (typeof mm !== 'number' || !isValidPenMm(mm)) continue;
+      row[col] = mm;
+      kept += 1;
+    }
+    if (Object.keys(row).length > 0) out[pen as PenIndex] = row;
+  }
+  return kept > 0 ? out : null;
+}
+
 /** Merge sparse overrides onto PEN_TABLE_MM defaults → full 16×6 table. */
 export function buildEffectivePenTable(overrides?: PenTableOverrides | null): EffectivePenTable {
   if (!overrides) return PEN_TABLE_MM;

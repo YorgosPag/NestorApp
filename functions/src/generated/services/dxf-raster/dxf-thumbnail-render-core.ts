@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/services/dxf-raster/dxf-thumbnail-render-core.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:73ab8031a1f5d0ebd5a34f788a084e40aa7ef4d3aae7b70f3e20a311c5b061b4
+// sha256:80c7a7f66f04e7b681c62dfb0254833e8d967d156732948c51e13a5336343ef7
 
 /**
  * =============================================================================
@@ -15,11 +15,12 @@
  * Σειρά — και γιατί:
  * 1. σχέδιο (`thumbnailRenderPlanOf`): ποια σκηνή δείχνει **σήμερα** η εγγραφή, πού πάει η εικόνα, ποια έκδοση·
  * 2. απόδοση στη μνήμη (η ΜΙΑ συνταγή `thumbnailSceneOf`)·
- * 3. **επανέλεγχος έκδοσης ακριβώς πριν το ανέβασμα** — νεότερη αποθήκευση ⇒ `superseded` (την αναλαμβάνει η δική
- *    της εργασία, που τρέχει `DXF_THUMBNAIL_SETTLE_SECONDS` αργότερα ⇒ **μετά** από το δικό μας ανέβασμα· το PNG δεν
- *    γυρίζει ποτέ σε παλιότερη εικόνα)·
+ * 2. όψη (§3.15): ρυθμίσεις του επιπέδου + πένες της εταιρείας (`planViewOf`), διαβασμένες **μαζί** με τη σκηνή·
+ * 3. **επανέλεγχος έκδοσης ΚΑΙ όψης ακριβώς πριν το ανέβασμα** — νεότερη αποθήκευση ή αλλαγμένη όψη ⇒ `superseded`
+ *    (την αναλαμβάνει η δική της εργασία, που τρέχει `DXF_THUMBNAIL_SETTLE_SECONDS` αργότερα ⇒ **μετά** από το δικό μας
+ *    ανέβασμα· το PNG δεν γυρίζει ποτέ σε παλιότερη εικόνα)·
  * 4. ανέβασμα στο ντετερμινιστικό όνομα·
- * 5. σφραγίδα με CAS (`mayStampThumbnail` μέσα στο transaction του προσαρμογέα).
+ * 5. σφραγίδα με CAS (`mayStampThumbnail` μέσα στο transaction του προσαρμογέα) — έκδοση **και** αποτύπωμα όψης.
  *
  * ⚠️ Φορητό: προβάλλεται αυτούσιο στα Functions (ADR-874) ⇒ **μόνο** σχετικές εισαγωγές προβεβλημένων modules.
  *
@@ -30,12 +31,16 @@ import { decodeProcessedJsonBytes } from '../../lib/dxf/decode-processed-json';
 import { processedSceneFromJson } from '../../lib/dxf/processed-scene';
 import {
   DXF_THUMBNAIL_METHOD,
+  isServerThumbnail,
+  isThumbnailCurrent,
+  isThumbnailCurrentFor,
   thumbnailRenderPlanOf,
   thumbnailSceneOf,
   type ThumbnailObjectRef,
   type ThumbnailStampLike,
 } from './dxf-thumbnail-recipe';
 import type { DxfSceneInput } from './svg-from-dxf-scene';
+import { planViewOf, type PlanView, type PlanViewSources } from './plan-view';
 import { ensureCadFontsRegistered, sceneNeedsCadFonts, type CadFontBytesOf } from './cad-fonts/cad-font-files';
 
 /** Ό,τι γράφεται στην εγγραφή — η σφραγίδα ολόκληρη, σε ΕΝΑ σημείο. */
@@ -45,6 +50,8 @@ export interface DxfThumbnailStamp {
   readonly thumbnailMethod: number;
   /** `null` ⇒ απόδοση χωρίς έκδοση σκηνής (εισαγωγή) — το πεδίο δεν γράφεται. */
   readonly thumbnailSourceRevision: number | null;
+  /** Το αποτύπωμα της όψης της απόδοσης (ADR-922 §3.15) — γράφεται πάντα. */
+  readonly thumbnailViewDigest: string;
 }
 
 export interface DxfRasterOutput {
@@ -60,9 +67,15 @@ export interface DxfRasterOutput {
 /** Οι θύρες I/O — ό,τι διαφέρει ανάμεσα σε Functions και Next. */
 export interface DxfThumbnailRenderPorts {
   readonly download: (ref: ThumbnailObjectRef) => Promise<Buffer>;
-  readonly rasterize: (scene: DxfSceneInput) => DxfRasterOutput;
+  /**
+   * Σκηνή + όψη → PNG. ⚠️ Ως τη B1 του §3.15 οι ραστεροποιητές **δεν** καταναλώνουν ακόμη την όψη (τα BIM δεν
+   * ζωγραφίζονται στον server) ⇒ τα pixels είναι ίδια για κάθε όψη, άρα η σφραγίδα αποτυπώματος είναι αληθής.
+   */
+  readonly rasterize: (scene: DxfSceneInput, view: PlanView) => DxfRasterOutput;
   /** Το `revision` της εγγραφής **τώρα** (`undefined` ⇒ η εγγραφή χάθηκε). */
   readonly currentRevision: () => Promise<number | null | undefined>;
+  /** Οι ωμές είσοδοι όψης **τώρα** (`readPlanViewSources`) — αποτυχία ⇒ πετά, ποτέ «προεπιλογές για σιγουριά». */
+  readonly viewSources: () => Promise<PlanViewSources>;
   /** Ανεβάζει το PNG και επιστρέφει το URL λήψης (νέο token ανά απόδοση). */
   readonly upload: (ref: ThumbnailObjectRef, png: Buffer) => Promise<string>;
   /** Γράφει τη σφραγίδα σε transaction **μόνο αν** `mayStampThumbnail` — `false` ⇒ αρνήθηκε. */
@@ -81,8 +94,9 @@ export type DxfThumbnailRenderOutcome =
       readonly skippedByType: Readonly<Record<string, number>>;
       readonly excludedOutliers: number;
       readonly sourceRevision: number | null;
+      readonly viewDigest: string;
     }
-  /** Νεότερη αποθήκευση πρόλαβε (ή η εγγραφή χάθηκε) — καμία εγγραφή. */
+  /** Νεότερη αποθήκευση ή νεότερη όψη πρόλαβε (ή η εγγραφή χάθηκε) — καμία εγγραφή. */
   | { readonly status: 'superseded' }
   /** Νεότερη σφραγίδα γράφτηκε ενώ αποδίδαμε — η δική μας δεν γράφεται. */
   | { readonly status: 'stamp-refused' };
@@ -108,6 +122,12 @@ function sceneFromBytes(bytes: Buffer, path: string): DxfSceneInput {
   return scene;
 }
 
+/** Ο επανέλεγχος ακριβώς πριν το ανέβασμα: ίδια έκδοση σκηνής **και** ίδια όψη με αυτές που αποδόθηκαν; */
+async function inputsUnchanged(ports: DxfThumbnailRenderPorts, revision: number | null, viewDigest: string): Promise<boolean> {
+  const [revisionNow, sourcesNow] = await Promise.all([ports.currentRevision(), ports.viewSources()]);
+  return revisionNow === revision && planViewOf(sourcesNow).digest === viewDigest;
+}
+
 /** **Ο πυρήνας.** Πετά σε αποτυχία ανάγνωσης/απόδοσης — ο καλών αποφασίζει αν ξαναδοκιμάζει. */
 export async function renderDxfThumbnailWith(
   fileId: string,
@@ -117,14 +137,15 @@ export async function renderDxfThumbnailWith(
   const plan = thumbnailRenderPlanOf(record);
   if (!plan) throw new NoDxfSceneToRenderError(fileId);
 
-  const stored = sceneFromBytes(await ports.download(plan.source), plan.source.path);
-  // ADR-922 §5.1 — οι όψεις του καμβά ΠΡΙΝ το πλαίσιο και τα pixels (Next self-heal ΚΑΙ Cloud Functions: ο ίδιος πυρήνας).
-  // Αποτυχία ⇒ πετά ⇒ ξαναδοκιμή: ποτέ μικρογραφία χωρίς κείμενα με τη σφραγίδα της νέας μεθόδου.
+  const [bytes, sources] = await Promise.all([ports.download(plan.source), ports.viewSources()]);
+  const stored = sceneFromBytes(bytes, plan.source.path);
+  const view = planViewOf(sources);
+  // ADR-922 §5.1 — οι όψεις του καμβά ΠΡΙΝ τα pixels· αποτυχία ⇒ πετά ⇒ ξαναδοκιμή (ποτέ μικρογραφία χωρίς κείμενα).
   if (sceneNeedsCadFonts(stored.entities)) await ensureCadFontsRegistered(ports.fontBytesOf);
   const { scene, framing } = thumbnailSceneOf(stored);
-  const raster = ports.rasterize(scene);
+  const raster = ports.rasterize(scene, view);
 
-  if ((await ports.currentRevision()) !== plan.sourceRevision) return { status: 'superseded' };
+  if (!(await inputsUnchanged(ports, plan.sourceRevision, view.digest))) return { status: 'superseded' };
 
   const thumbnailUrl = await ports.upload(plan.target, raster.png);
   const stamped = await ports.stamp({
@@ -132,6 +153,7 @@ export async function renderDxfThumbnailWith(
     thumbnailStoragePath: plan.target.path,
     thumbnailMethod: DXF_THUMBNAIL_METHOD,
     thumbnailSourceRevision: plan.sourceRevision,
+    thumbnailViewDigest: view.digest,
   });
   if (!stamped) return { status: 'stamp-refused' };
 
@@ -144,7 +166,22 @@ export async function renderDxfThumbnailWith(
     skippedByType: raster.svgStats.skippedByType,
     excludedOutliers: framing.excludedOutliers,
     sourceRevision: plan.sourceRevision,
+    viewDigest: view.digest,
   };
+}
+
+/**
+ * **Τρέχουσα τώρα;** — η κρίση των τριών εισόδων (συνταγή · περιεχόμενο · όψη) με όσο λιγότερο I/O γίνεται: η όψη
+ * διαβάζεται **μόνο** όταν έχει νόημα (μικρογραφία του server που περνά ήδη τις δύο πρώτες). Για εργάτη ουράς,
+ * εισαγωγή, self-heal και μεταφορά — ο ΕΝΑΣ κριτής, όχι τέσσερα αντίγραφα.
+ */
+export async function isThumbnailCurrentNow(
+  record: ThumbnailStampLike,
+  viewSources: () => Promise<PlanViewSources>,
+): Promise<boolean> {
+  if (!isThumbnailCurrent(record)) return false;
+  if (!isServerThumbnail(record)) return true;
+  return isThumbnailCurrentFor(record, planViewOf(await viewSources()).digest);
 }
 
 /** Τα πεδία της σφραγίδας όπως γράφονται στην εγγραφή (το `null` της έκδοσης **παραλείπεται**, δεν σβήνει τίποτα). */
@@ -154,6 +191,7 @@ export function thumbnailStampFields(stamp: DxfThumbnailStamp): Record<string, s
     thumbnailStoragePath: stamp.thumbnailStoragePath,
     thumbnailMethod: stamp.thumbnailMethod,
     ...(stamp.thumbnailSourceRevision === null ? {} : { thumbnailSourceRevision: stamp.thumbnailSourceRevision }),
+    thumbnailViewDigest: stamp.thumbnailViewDigest,
   };
 }
 

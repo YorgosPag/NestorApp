@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/services/dxf-raster/svg-from-dxf-scene.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:a9c8700f05eb2468a84159aa2bd0f00896b34b42eb9a2f3b80af2e5fd6d67c79
+// sha256:36991cc37af29c0a63c2aca5e8121d6265756493769ce4e28863ef1b5de49486
 
 /**
  * =============================================================================
@@ -38,6 +38,7 @@ import { inkOnPaper } from '../../lib/color/paper-ink';
 import { lodToleranceForScale } from '../../subapps/dxf-viewer/rendering/entities/shared/geometry-smooth-display';
 import { sceneEntityInkOf, sceneInkBoundsOf, sceneInkEnvironmentOf, unionOfInkBoxes } from './scene-entity-ink';
 import { svgElementOf, type SvgPen } from './svg-ink-elements';
+import { paperPenOf } from './server-paper-pen';
 
 export interface DxfSceneEntityLike {
   type: string;
@@ -193,10 +194,12 @@ export function serializeDxfSceneToSvg(
   let missingGlyphs = 0;
   const skippedByType: Record<string, number> = {};
   const skip = (type: string) => { skipped += 1; skippedByType[type] = (skippedByType[type] ?? 0) + 1; };
-  const pen: SvgPen = { tx, ty, fmt, scale, strokeWidth: opts.strokeWidth, background: opts.background };
   // ADR-922 §3.14 — ONE ink judge (painting AND framing ask it). Smoothed contours decimate with the
   // canvas's own LOD rule at THIS raster's scale (px per world unit), exactly as on screen at that zoom.
   const env = sceneInkEnvironmentOf(scene.entities, lodToleranceForScale(scale));
+  // ADR-922 §3.15 B0 — pieces that carry their own pen (BIM plan plots) are inked by the paper device.
+  const paper = paperPenOf(scale, env.sceneUnits, env.drawingScale, opts.strokeWidth);
+  const pen: SvgPen = { tx, ty, fmt, scale, strokeWidth: opts.strokeWidth, background: opts.background, ...paper };
 
   for (const [index, entity] of scene.entities.entries()) {
     const layer = sceneLayerOf(scene.layers, entity);

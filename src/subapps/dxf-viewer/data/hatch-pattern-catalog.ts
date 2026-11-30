@@ -32,7 +32,7 @@
  * @see bim/geometry/shared/hatch-pattern-geometry.ts (buildPredefinedHatchLines — consumer)
  */
 
-import type { Point2D } from '../rendering/types/Types';
+import type { Point2D } from '../rendering/types/point2d';
 import { degToRad } from '../rendering/entities/shared/geometry-angle-utils';
 
 /** Μία γραμμή ορισμού μοτίβου (PAT pattern definition line). Όλα σε mm / μοίρες. */

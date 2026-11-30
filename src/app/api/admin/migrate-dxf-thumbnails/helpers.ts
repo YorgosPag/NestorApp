@@ -16,7 +16,8 @@ import {
   ensureProcessedDataForDxf,
   rasterizeDxfThumbnail,
 } from '@/services/floorplans/dxf-thumbnail-selfheal';
-import { isThumbnailCurrent } from '@/services/dxf-raster/dxf-thumbnail-recipe';
+import { isThumbnailCurrentNow } from '@/services/dxf-raster/dxf-thumbnail-render-core';
+import { readPlanViewSourcesOfFile } from '@/services/dxf-raster/plan-view-sources';
 import { NotDxfPayloadError } from '@/app/api/floorplans/process/floorplan-process.service';
 
 const logger = createModuleLogger('MigrateDxfThumbnails');
@@ -65,8 +66,8 @@ export async function runDxfThumbnailMigration(
   for (const d of snap.docs) {
     const data = d.data() as Record<string, unknown>;
     if (data.isDeleted === true) continue;
-    // ADR-922 §3.10 — μόνο οι ΤΡΕΧΟΥΣΕΣ παραλείπονται· μικρογραφία παλιότερης συνταγής ξαναποδίδεται.
-    if (isThumbnailCurrent(data)) continue;
+    // ADR-922 §3.10 · §3.15 — μόνο οι ΤΡΕΧΟΥΣΕΣ παραλείπονται· παλιότερη συνταγή ή άλλη όψη ξαναποδίδεται.
+    if (await isThumbnailCurrentNow(data, () => readPlanViewSourcesOfFile(adminDb, d.id, data))) continue;
     candidates.push({ id: d.id, data });
     if (candidates.length >= opts.limit) break;
   }

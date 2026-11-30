@@ -249,6 +249,14 @@
     "src/subapps/dxf-viewer/canvas-v2/preview-canvas/PreviewCanvas.tsx#PreviewCanvasHandle",
     "src/subapps/dxf-viewer/components/icons/index.ts#CraneIcon",
     "src/subapps/dxf-viewer/config/ai-assistant-config.ts#DXF_AI_LIMITS",
+    "src/subapps/dxf-viewer/config/bim-pen-table-types.ts#EffectivePenTable",
+    "src/subapps/dxf-viewer/config/bim-pen-table-types.ts#buildEffectivePenTable",
+    "src/subapps/dxf-viewer/config/bim-pen-table-types.ts#penTableOverridesFromUnknown",
+    "src/subapps/dxf-viewer/config/bim-pen-table.ts#PEN_TABLE_MM",
+    "src/subapps/dxf-viewer/config/bim-render-settings-types.ts#BimRenderSettings",
+    "src/subapps/dxf-viewer/config/bim-render-settings-types.ts#ResolvedBimSettings",
+    "src/subapps/dxf-viewer/config/bim-render-settings-types.ts#migrateBimRenderSettings",
+    "src/subapps/dxf-viewer/config/bim-render-settings-types.ts#resolveBimSettings",
     "src/subapps/dxf-viewer/config/color-config.ts#OVERLAY_OPACITY",
     "src/subapps/dxf-viewer/config/color-config.ts#UI_COLORS",
     "src/subapps/dxf-viewer/config/color-config.ts#readRootCssVar",
@@ -262,6 +270,9 @@
     "src/subapps/dxf-viewer/config/layer-visibility.ts#LayerVisibilityFlags",
     "src/subapps/dxf-viewer/config/layer-visibility.ts#isLayerRenderable",
     "src/subapps/dxf-viewer/config/modal-select/core/options/encoding.ts#getBooleanOptions",
+    "src/subapps/dxf-viewer/config/print-color-policy.ts#PlotColorRole",
+    "src/subapps/dxf-viewer/config/print-color-policy.ts#PrintColorPolicy",
+    "src/subapps/dxf-viewer/config/print-color-policy.ts#applyPlotColor",
     "src/subapps/dxf-viewer/config/units.ts#DEFAULT_DISPLAY_UNIT",
     "src/subapps/dxf-viewer/config/units.ts#DisplayUnit",
     "src/subapps/dxf-viewer/data/furniture-plan-catalog.ts#listFurniturePlanDefs",
@@ -472,6 +483,7 @@
     "src/subapps/dxf-viewer/utils/import-unit-decision.ts#UnitConfidence",
     "src/subapps/dxf-viewer/utils/import-unit-decision.ts#UnitDecision",
     "src/subapps/dxf-viewer/utils/scene-units.ts#SceneUnits",
-    "src/subapps/dxf-viewer/utils/scene-units.ts#areaMm2ToM2"
+    "src/subapps/dxf-viewer/utils/scene-units.ts#areaMm2ToM2",
+    "src/subapps/dxf-viewer/utils/scene-units.ts#mmToSceneUnits"
   ]
 }
