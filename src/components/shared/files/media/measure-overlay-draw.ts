@@ -22,6 +22,7 @@ import {
   formatAngle,
 } from '@/components/shared/files/media/overlay-renderer';
 import type { Point2D, SceneBounds, FitTransform } from '@/components/shared/files/media/overlay-renderer';
+import { resolveSnapColor } from '@/subapps/dxf-viewer/rendering/ui/snap/snap-visual-config';
 import type { MeasureMode } from '@/components/shared/files/media/MeasureToolbar';
 import type { LocalMeasurement } from '@/components/shared/files/media/local-measurements-store';
 
@@ -82,9 +83,42 @@ export function dedupeConsecutivePoints(points: ReadonlyArray<Point2D>, eps = 1e
   return out;
 }
 
+/** Το σχήμα του σημαδιού ανά είδος έλξης — το ΙΔΙΟ λεξιλόγιο με το `SnapIndicatorGlyph` του DXF viewer (ADR-542). */
+type SnapGlyph = 'square' | 'triangle' | 'cross' | 'plus';
+
+function snapGlyphOf(snapType?: string): SnapGlyph {
+  if (isMidpointSnap(snapType)) return 'triangle';
+  if (snapType === 'intersection' || snapType === 'complex_intersection') return 'cross';
+  if (snapType === 'nearest' || snapType === 'near') return 'plus';
+  return 'square';
+}
+
+const GLYPH_HALF_PX = 5;
+
+function traceGlyph(ctx: CanvasRenderingContext2D, glyph: SnapGlyph, x: number, y: number): void {
+  const h = GLYPH_HALF_PX;
+  ctx.beginPath();
+  if (glyph === 'triangle') {
+    const r = h + 1;
+    ctx.moveTo(x, y - r);
+    ctx.lineTo(x - r * 0.87, y + r * 0.5);
+    ctx.lineTo(x + r * 0.87, y + r * 0.5);
+    ctx.closePath();
+  } else if (glyph === 'cross') {
+    ctx.moveTo(x - h, y - h); ctx.lineTo(x + h, y + h);
+    ctx.moveTo(x + h, y - h); ctx.lineTo(x - h, y + h);
+  } else if (glyph === 'plus') {
+    ctx.moveTo(x - h, y); ctx.lineTo(x + h, y);
+    ctx.moveTo(x, y - h); ctx.lineTo(x, y + h);
+  } else {
+    ctx.rect(x - h, y - h, h * 2, h * 2);
+  }
+  ctx.stroke();
+}
+
 /**
- * AutoCAD OSNAP marker glyphs: ENDPOINT → square (□), MIDPOINT → triangle (△).
- * Any other snap kind falls back to the square. Drawn in the standard OSNAP amber.
+ * AutoCAD OSNAP σημάδια: Άκρο □ · Μέσο △ · Τομή ✕ · Πλησιέστερο +. Χρώμα ανά είδος από τον ΕΝΑ resolver του DXF viewer
+ * (`resolveSnapColor`, ADR-515) — ίδιο σημάδι, ίδιο χρώμα, σε DXF και σε PDF.
  */
 export function drawSnapIndicator(
   ctx: CanvasRenderingContext2D,
@@ -95,23 +129,10 @@ export function drawSnapIndicator(
 ): void {
   const s = worldToScreen(worldPt.x, worldPt.y, bounds, fit);
   ctx.save();
-  ctx.strokeStyle = '#FFCC00';
+  ctx.strokeStyle = resolveSnapColor(snapType);
   ctx.lineWidth = 2;
   ctx.lineJoin = 'round';
-  if (isMidpointSnap(snapType)) {
-    // Equilateral triangle centered on the snap point (AutoCAD «Μέσο»).
-    const r = 6;
-    ctx.beginPath();
-    ctx.moveTo(s.x, s.y - r);
-    ctx.lineTo(s.x - r * 0.87, s.y + r * 0.5);
-    ctx.lineTo(s.x + r * 0.87, s.y + r * 0.5);
-    ctx.closePath();
-    ctx.stroke();
-  } else {
-    // Square (AutoCAD «Άκρο» / endpoint + fallback).
-    const half = 5;
-    ctx.strokeRect(s.x - half, s.y - half, half * 2, half * 2);
-  }
+  traceGlyph(ctx, snapGlyphOf(snapType), s.x, s.y);
   ctx.restore();
 }
 

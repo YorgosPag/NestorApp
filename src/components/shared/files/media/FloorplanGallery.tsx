@@ -42,6 +42,7 @@ import { FloorplanGalleryToolbar, type FloorplanToolbarDxf } from '@/components/
 import { floorplanSequenceOf } from '@/components/shared/files/media/floorplan-sequence';
 import { MeasureToolOverlay } from '@/components/shared/files/media/MeasureToolOverlay';
 import { useMeasureSnapFinder } from '@/components/shared/files/media/measure-snap-bridge';
+import { useFloorplanSnapSource } from '@/components/shared/files/media/useFloorplanSnapSource';
 import { Bim3DReadOnlyOverlay } from '@/components/shared/files/media/Bim3DReadOnlyOverlay';
 import { fileDisplayUrl } from '@/lib/files/file-display-url';
 import { fileCustodyKindOf } from '@/lib/files/file-custody';
@@ -128,7 +129,8 @@ export function FloorplanGallery({
   );
   // ADR-340 Phase 9 STEP H: transient measure tool mode (distance/area/angle/off)
   const [measureMode, setMeasureMode] = useState<MeasureMode | null>(null);
-  const snapFinder = useMeasureSnapFinder(loadedScene?.entities, isDxf);
+  const snapSource = useFloorplanSnapSource(isDxf ? loadedScene?.entities : null, isPdf ? pdfPage : null);
+  const snapFinder = useMeasureSnapFinder(snapSource.entities);
   // ADR-371: local 3D toggle (independent from global ViewMode3DStore — Q1 decision)
   const [show3D, setShow3D] = useState(false);
   // ADR-899 §4.1 — το URL του αρχείου από τον ΕΝΑ αναγνώστη· ⚠️ πρωτότυπο, ποτέ preview (βαθμονόμηση = pixel πρωτοτύπου).

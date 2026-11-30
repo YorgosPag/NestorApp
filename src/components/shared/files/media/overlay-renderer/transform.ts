@@ -18,6 +18,7 @@
 export {
   computeFitTransform,
   rectBoundsToScene,
+  rasterSceneToImagePixel,
   worldToScreen,
   screenToWorld,
   projectX,

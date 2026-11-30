@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/lib/dxf-scene/scene-fit-transform.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:e01193eba0647032f2ef83d7d0233e668cc411d8dab83c494924863256349f3b
+// sha256:88772c933df62ab75ffb5425e25c9f86dac91882a1e854a048d58dd70ec9da01
 
 /**
  * =============================================================================
@@ -138,6 +138,21 @@ export function screenToWorld(
 export function rectBoundsToScene(width: number, height: number): SceneBounds {
   return { min: { x: 0, y: 0 }, max: { x: width, y: height } };
 }
+
+/**
+ * Pixel **εικόνας** (αρχή πάνω-αριστερά, y κάτω) → κόσμος της {@link rectBoundsToScene}`(w, height)` (y πάνω): `y = height − y`.
+ * **Αυτο-αντίστροφο** — η ίδια πράξη γυρίζει τον κόσμο σε pixel εικόνας ({@link rasterSceneToImagePixel}).
+ *
+ * ⚠️ ADR-340 (2026-11-30): ό,τι διαβάζεται σε pixel εικόνας (διανύσματα PDF, σημεία πάνω στην εικόνα) και μπαίνει στον κόσμο
+ * μιας raster επιφάνειας περνά από ΕΔΩ. Η παράλειψή του δεν σκάει — δίνει γεωμετρία **καθρεφτισμένη** κάθετα, αόρατη έως ότου
+ * κάποιος τη συγκρίνει με την εικόνα (έλξεις κάτοψης PDF: κανένα σημάδι πάνω στις γραμμές).
+ */
+export function imagePixelToRasterScene(point: Vec2, height: number): { x: number; y: number } {
+  return { x: point.x, y: height - point.y };
+}
+
+/** Κόσμος {@link rectBoundsToScene} → pixel εικόνας: ο αντίστροφος του {@link imagePixelToRasterScene} (που είναι ο εαυτός του). */
+export const rasterSceneToImagePixel = imagePixelToRasterScene;
 
 /** Ο πίνακας οθόνης ενός SVG/στοιχείου (`getScreenCTM()`) — μόνο ό,τι χρειάζεται μια ομοιόμορφη κλίμακα χωρίς στροφή. */
 export interface ScreenMatrixLike {

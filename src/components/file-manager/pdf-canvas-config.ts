@@ -11,7 +11,7 @@
  */
 
 import type { ReactNode } from 'react';
-import type { PDFDataRangeTransport, PageViewport, TextLayer } from 'pdfjs-dist';
+import type { OPS, PDFDataRangeTransport, PageViewport, TextLayer } from 'pdfjs-dist';
 import type { RefProxy, TextContent } from 'pdfjs-dist/types/src/display/api';
 
 import type { PreviewUrlDelivery } from './pdf-fetch-target';
@@ -184,6 +184,8 @@ export interface PdfPageProxy {
   streamTextContent(params?: { includeMarkedContent?: boolean }): ReadableStream<TextContent>;
   /** Όλο το κείμενο της σελίδας μαζί — για ανάγνωση εγγράφου στη συσκευή (ADR-949 Α-2), όχι για απόδοση. */
   getTextContent(): Promise<TextContent>;
+  /** Οι εντολές σχεδίασης της σελίδας — για ανάγνωση γεωμετρίας (έλξεις gallery, ADR-941 `readVectorContent`), όχι απόδοση. */
+  getOperatorList(): Promise<{ readonly fnArray: readonly number[]; readonly argsArray: readonly (readonly unknown[] | null)[] }>;
   /** Απελευθέρωση πόρων της σελίδας μετά την ανάγνωση. */
   cleanup(): boolean;
   getAnnotations(params?: { intent?: 'display' }): Promise<PdfAnnotationData[]>;
@@ -229,6 +231,8 @@ export type PdfjsLib = {
   PDFDataRangeTransport: typeof PDFDataRangeTransport;
   /** Η στρώση κειμένου της **ίδιας** βιβλιοθήκης (ADR-923 §5.15.2 Θ.2α-2). */
   TextLayer: typeof TextLayer;
+  /** Οι κωδικοί εντολών της **ίδιας** βιβλιοθήκης — για το operator list (έλξεις gallery, ADR-941). */
+  OPS: typeof OPS;
 };
 
 let pdfjsLib: PdfjsLib | null = null;

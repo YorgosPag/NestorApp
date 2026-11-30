@@ -31,6 +31,7 @@ import {
   worldToScreen,
   drawMeasurement,
   rectBoundsToScene,
+  rasterSceneToImagePixel,
 } from '@/components/shared/files/media/overlay-renderer';
 import type { Point2D, SceneBounds, FitTransform } from '@/components/shared/files/media/overlay-renderer';
 import type { MeasureMode } from '@/components/shared/files/media/MeasureToolbar';
@@ -164,8 +165,8 @@ export function MeasureToolOverlay({
     const pts = dedupeConsecutivePoints(pointsRef.current);
     if (pts.length < minPointsForMode(mode)) return;
     if (onCapture && mode === 'distance' && effectiveBounds && !sceneBounds) {
-      // World (y προς τα πάνω) → pixel εικόνας (y προς τα κάτω): ο αντίστροφος του `rectBoundsToScene`.
-      const toImage = (pt: Point2D): Point2D => ({ x: pt.x, y: effectiveBounds.max.y - pt.y });
+      // World (y προς τα πάνω) → pixel εικόνας (y προς τα κάτω): ο ΕΝΑΣ αντίστροφος του `rectBoundsToScene`.
+      const toImage = (pt: Point2D): Point2D => rasterSceneToImagePixel(pt, effectiveBounds.max.y);
       onCapture(toImage(pts[0]), toImage(pts[1]));
       setPoints([]);
       return;

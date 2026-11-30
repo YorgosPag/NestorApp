@@ -14,11 +14,16 @@
 
 import type { PageViewport } from 'pdfjs-dist';
 
-import { loadPdfJs, type PdfDocProxy, type PdfPageProxy } from '@/components/file-manager/pdf-canvas-config';
+import {
+  loadPdfJs, type PdfDocProxy, type PdfjsLib, type PdfPageProxy,
+} from '@/components/file-manager/pdf-canvas-config';
 import { scaleWithinPixels, type WorldRect } from '@/lib/pdf/pdf-pixel-budget';
+import { PDF_PLAN_PX_PER_PT } from '@/lib/pdf/pdf-world-scale';
+
+import { readPdfSnapGeometry, type PdfSnapGeometry } from './floorplan-pdf-snap-geometry';
 
 /** Px κόσμου ανά pt PDF — η σύμβαση συντεταγμένων κάτοψης PDF (editor ≡ gallery), ποτέ η ανάλυση απόδοσης. */
-export const PDF_WORLD_SCALE = 2;
+export const PDF_WORLD_SCALE = PDF_PLAN_PX_PER_PT;
 
 /** Ένα ζωγραφισμένο κομμάτι της σελίδας: ο καμβάς του και το ορθογώνιο κόσμου που καλύπτει. */
 export interface PdfRasterTile {
@@ -34,6 +39,8 @@ export interface FloorplanPdfPage {
   renderBase(maxPixels: number): Promise<PdfRasterTile>;
   /** Μόνο η `rect` σε `resolution` px/px κόσμου· απόρριψη με `AbortError` όταν ακυρωθεί. */
   renderRegion(rect: WorldRect, resolution: number, signal: AbortSignal): Promise<PdfRasterTile>;
+  /** Η γεωμετρία έλξεων της σελίδας σε px κόσμου — μία ανάγνωση ανά σελίδα (ADR-340 · ADR-941); `null` όταν δεν διαβάστηκε. */
+  readSnapGeometry(): Promise<PdfSnapGeometry | null>;
   destroy(): Promise<void>;
 }
 
@@ -74,7 +81,16 @@ async function paint(
   return { canvas, rect, resolution };
 }
 
-function pageOf(doc: PdfDocProxy, page: PdfPageProxy): FloorplanPdfPage {
+/** Μία ανάγνωση γεωμετρίας ανά σελίδα· αποτυχία ⇒ `null` (χωρίς έλξεις), ποτέ σφάλμα οθόνης. */
+function snapGeometryOnce(page: PdfPageProxy, pdfjs: PdfjsLib): () => Promise<PdfSnapGeometry | null> {
+  let pending: Promise<PdfSnapGeometry | null> | null = null;
+  return () => {
+    pending ??= readPdfSnapGeometry(page, pdfjs, PDF_WORLD_SCALE).catch(() => null);
+    return pending;
+  };
+}
+
+function pageOf(doc: PdfDocProxy, page: PdfPageProxy, pdfjs: PdfjsLib): FloorplanPdfPage {
   const unit = page.getViewport({ scale: 1 });
   const worldSize = { width: unit.width * PDF_WORLD_SCALE, height: unit.height * PDF_WORLD_SCALE };
   const whole: WorldRect = { x: 0, y: 0, ...worldSize };
@@ -85,6 +101,7 @@ function pageOf(doc: PdfDocProxy, page: PdfPageProxy): FloorplanPdfPage {
       return paint(page, whole, ptScale / PDF_WORLD_SCALE, null);
     },
     renderRegion: (rect, resolution, signal) => paint(page, rect, resolution, signal),
+    readSnapGeometry: snapGeometryOnce(page, pdfjs),
     destroy: () => doc.destroy(),
   };
 }
@@ -99,7 +116,7 @@ export async function openPdfPage1(bytes: ArrayBuffer): Promise<FloorplanPdfPage
     return null;
   }
   try {
-    return pageOf(doc, await doc.getPage(1));
+    return pageOf(doc, await doc.getPage(1), pdfjs);
   } catch {
     await doc.destroy();
     return null;

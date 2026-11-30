@@ -1768,6 +1768,29 @@
         "plotPaint"
       ],
       "reason": "ADR-922 §3.15 B0 · §3.15.1: η «συσκευή χαρτιού» του server (`services/dxf-raster/server-paper-pen.ts`) εφαρμόζει την ΙΔΙΑ πολιτική χρώματος εκτύπωσης με το print pass του καμβά (ADR-909) — αλλιώς η μικρογραφία και το PNG δημοσίευσης θα έβγαιναν με άλλο μελάνι από το χαρτί. `plotPaint` ⇒ `PlottedPaint` (`#hex` + διαφάνεια) είναι ο ΕΝΑΣ κανόνας χαρτιού για κάθε CSS χρώμα (και `rgba()`), κοινός με το `liveStrokeInk`/`plotFillTint` του καμβά — το `applyPlotColor` διαβάζει μόνο `#hex` και έβγαζε τον ημιδιαφανή τόνο σώματος αδιαφανές μαύρο. `PlotColorRole` είναι ο ρόλος κάθε κομματιού μελανιού (`scene-entity-ink` · `svg-ink-elements`). Καταναλωτές: `server-paper-pen.ts` (`plotPaint` · `PlottedPaint` · `PrintColorPolicy` · `PlotColorRole`) · `scene-entity-ink.ts` · `svg-ink-elements.ts` (`PlottedPaint` · `PlotColorRole`)."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/pdf-background/services/pdf-vector-content.ts",
+      "symbols": [
+        "readVectorContent",
+        "PdfVectorPolyline",
+        "PdfVectorText"
+      ],
+      "reason": "ADR-340 · ADR-941 (2026-11-30) — οι έλξεις του gallery σε κάτοψη PDF διαβάζουν τα διανύσματα της σελίδας από τον ΕΝΑ αναγνώστη του editor (components/shared/files/media/floorplan-pdf-snap-geometry), αντί για δεύτερο αναγνώστη εντολών pdf.js."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/pdf-background/services/pdf-native-resolution.ts",
+      "symbols": [
+        "nativeImageScale"
+      ],
+      "reason": "ADR-340 · ADR-929 Δ7 Γ (2026-11-30) — το gallery κρίνει «σάρωση ή CAD» με τον ΙΔΙΟ κανόνα με το pdfPageMedium του editor, πάνω στη σελίδα που έχει ήδη ανοιχτή (floorplan-pdf-snap-geometry)."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/rendering/ui/snap/snap-visual-config.ts",
+      "symbols": [
+        "resolveSnapColor"
+      ],
+      "reason": "ADR-340 · ADR-515 (2026-11-30) — το σημάδι έλξης του εργαλείου μέτρου του gallery (measure-overlay-draw) παίρνει το χρώμα ανά είδος από τον ΕΝΑ resolver του DXF viewer: ίδιο σημάδι, ίδιο χρώμα σε DXF και PDF."
     }
   ]
 }

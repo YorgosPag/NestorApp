@@ -18,6 +18,7 @@ import type { ViewTransform, Point2D } from '../../rendering/types/Types';
 import { clamp, clamp01, normalizeAngleDeg } from '../../rendering/entities/shared/geometry-utils';
 // 🏢 CENTRALIZED: PDF scale clamping from transform-config
 import { clampPdfScale } from '../../config/transform-config';
+import { PDF_PLAN_PX_PER_PT } from '@/lib/pdf/pdf-world-scale';
 
 // ============================================================================
 // PDF DOCUMENT TYPES
@@ -96,9 +97,10 @@ export const PDF_RENDER_CONFIG = {
   /**
    * ADR-929 §6.21.5 — η κλίμακα της εικόνας μιας σελίδας-υποβάθρου (px ανά pt): η εικόνα της οθόνης **και** η εικόνα της
    * αναγνώρισης κάτοψης για διανυσματική σελίδα (`PdfPageProvider`). Τη διαβάζει και ο χρυσός runner, ώστε η μέτρηση να
-   * γίνεται στο ίδιο πλέγμα με την παραγωγή — ποτέ δεύτερη σταθερά.
+   * γίνεται στο ίδιο πλέγμα με την παραγωγή — ποτέ δεύτερη σταθερά. Η τιμή ζει στο `lib/pdf/pdf-world-scale` (ίδια με τον
+   * κόσμο του gallery, ADR-340).
    */
-  PLAN_RENDER_SCALE: 2,
+  PLAN_RENDER_SCALE: PDF_PLAN_PX_PER_PT,
   /** Padding factor for fit-to-view calculation (0.9 = 10% padding) */
   FIT_TO_VIEW_PADDING: 0.9,
   /**

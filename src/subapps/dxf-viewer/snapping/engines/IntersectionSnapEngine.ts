@@ -1,11 +1,11 @@
-/** Intersection Snap Engine — pre-computed intersections with spatial grid (ADR-065). */
+/** Intersection Snap Engine — query-time intersections among the pieces inside the cursor aperture (ADR-065 · ADR-728). */
 
 import type { Point2D, EntityModel } from '../../rendering/types/Types';
 import { ExtendedSnapType, type SnapCandidate, type Entity } from '../extended-types';
 import type { SnapEngineContext, SnapEngineResult } from '../shared/BaseSnapEngine';
 import { BaseSnapEngine } from '../shared/BaseSnapEngine';
-// 🏢 ADR-378: SSoT snap-visibility predicate (imported DXF entities omit `visible`)
-import { isEntityVisibleForSnap } from '../shared/snap-visibility';
+// 🏢 ADR-378 visibility + locality to the cursor aperture (2026-11-30)
+import { intersectionPiecesNear } from '../shared/intersection-locality';
 import type { IntersectionResult } from '../shared/GeometricCalculations';
 import { calculateDistance } from '../../rendering/entities/shared/geometry-rendering-utils';
 // 🏢 ENTERPRISE: Intersection calculators (extracted per ADR-065)
@@ -40,179 +40,59 @@ import type { XLineEntity, LineEntity, CircleEntity, ArcEntity, EllipseEntity, R
 // 🏢 ADR-149: Centralized Snap Engine Priorities
 import { SNAP_ENGINE_PRIORITIES } from '../../config/tolerance-config';
 
-// 🚀 PERFORMANCE: Spatial grid cell size for intersection lookup
-const GRID_CELL_SIZE = 100; // World units - tune based on typical DXF scale
+/**
+ * Πάνω από τόσα κομμάτια μέσα στο άνοιγμα, η τομή παραλείπεται σε αυτήν την κίνηση: συμβαίνει μόνο όταν το broad phase
+ * αποτύχει ανοιχτά (fail-open ⇒ ΟΛΗ η σκηνή), ή σε εξαιρετικά πυκνή περιοχή. 256 κομμάτια = 32.640 ζεύγη — όριο ασφαλείας
+ * ενάντια στο O(n²) της σκηνής, ΟΧΙ μετρημένος προϋπολογισμός καρέ.
+ */
+const MAX_LOCAL_PIECES = 256;
 
-// 🚀 PERFORMANCE: Pre-computed intersection with entity references
-interface CachedIntersection {
-  point: Point2D;
-  type: string;
-  entity1Id: string;
-  entity2Id: string;
-}
-
-// 🚀 PERFORMANCE: Spatial grid cell
-interface GridCell {
-  intersections: CachedIntersection[];
-}
-
+/**
+ * 🏢 2026-11-30 (ADR-728 · ADR-340) — **τομές τη στιγμή του κέρσορα**, ανάμεσα ΜΟΝΟ στα κομμάτια που περνούν από το άνοιγμα.
+ *
+ * Μέχρι σήμερα το `initialize` υπολόγιζε ΟΛΑ τα ζεύγη της σκηνής (O(n²)): σε κάτοψη PDF με 5.530 διαδρομές = ~15 εκ. ζεύγη
+ * πολυγραμμών — πάγωμα. Τώρα κάθε κίνηση βλέπει τις οντότητες του broad phase (`context.entities`, ADR-728) κομμένες στο
+ * άνοιγμα (`intersectionPiecesNear`): δεκάδες ζεύγη, όπως το AutoCAD. Ίδιοι υπολογιστές τομών, ίδια απάντηση μέσα στην ακτίνα.
+ */
 export class IntersectionSnapEngine extends BaseSnapEngine {
-  // 🚀 PERFORMANCE: Pre-computed intersection cache
-  private intersectionCache: CachedIntersection[] = [];
-
-  // 🚀 PERFORMANCE: Spatial grid for O(1) lookup
-  private spatialGrid: Map<string, GridCell> = new Map();
-
-  // 🚀 PERFORMANCE: Track if cache is valid
-  private cacheValid = false;
-  private entityVersion = 0;
-
   constructor() {
     super(ExtendedSnapType.INTERSECTION);
   }
 
-  initialize(entities: EntityModel[]): void {
-    // 🚀 PERFORMANCE: Pre-compute ALL intersections during initialization
-    // This moves O(n²) work from every mouse move to scene load time
-    this.preComputeIntersections(entities);
-    this.cacheValid = true;
-    this.entityVersion++;
-  }
-
-  /**
-   * 🚀 PERFORMANCE: Pre-compute all intersections and build spatial grid
-   * Called once during initialize() instead of on every mouse move
-   */
-  private preComputeIntersections(entities: EntityModel[]): void {
-    this.intersectionCache = [];
-    this.spatialGrid.clear();
-
-    if (!entities || entities.length === 0) return;
-
-    // Filter visible entities only
-    const visibleEntities = entities.filter(isEntityVisibleForSnap);
-
-    // 🚀 PERFORMANCE: Calculate all pairwise intersections (O(n²) but only once!)
-    for (let i = 0; i < visibleEntities.length; i++) {
-      for (let j = i + 1; j < visibleEntities.length; j++) {
-        const entity1 = visibleEntities[i] as Entity;
-        const entity2 = visibleEntities[j] as Entity;
-
-        const intersections = this.calculateIntersections(entity1, entity2);
-
-        for (const intersection of intersections) {
-          const cached: CachedIntersection = {
-            point: intersection.point,
-            type: intersection.type,
-            entity1Id: entity1.id,
-            entity2Id: entity2.id
-          };
-
-          this.intersectionCache.push(cached);
-
-          // 🚀 PERFORMANCE: Add to spatial grid for O(1) lookup
-          const cellKey = this.getCellKey(intersection.point);
-          let cell = this.spatialGrid.get(cellKey);
-          if (!cell) {
-            cell = { intersections: [] };
-            this.spatialGrid.set(cellKey, cell);
-          }
-          cell.intersections.push(cached);
-        }
-      }
-    }
-  }
-
-  /**
-   * 🚀 PERFORMANCE: Get grid cell key for a point
-   */
-  private getCellKey(point: Point2D): string {
-    const cellX = Math.floor(point.x / GRID_CELL_SIZE);
-    const cellY = Math.floor(point.y / GRID_CELL_SIZE);
-    return `${cellX},${cellY}`;
-  }
-
-  /**
-   * 🚀 PERFORMANCE: Get neighboring cell keys (3x3 grid around point)
-   */
-  private getNearbyCellKeys(point: Point2D): string[] {
-    const cellX = Math.floor(point.x / GRID_CELL_SIZE);
-    const cellY = Math.floor(point.y / GRID_CELL_SIZE);
-
-    const keys: string[] = [];
-    for (let dx = -1; dx <= 1; dx++) {
-      for (let dy = -1; dy <= 1; dy++) {
-        keys.push(`${cellX + dx},${cellY + dy}`);
-      }
-    }
-    return keys;
+  /** Καμία προετοιμασία: η τοπικότητα έρχεται από το broad phase του orchestrator, σε κάθε κίνηση. */
+  initialize(_entities: EntityModel[]): void {
+    // intentionally empty — query-time engine
   }
 
   findSnapCandidates(cursorPoint: Point2D, context: SnapEngineContext): SnapEngineResult {
     const candidates: SnapCandidate[] = [];
+    const radius = context.worldRadiusForType(cursorPoint, ExtendedSnapType.INTERSECTION);
+    if (!(radius > 0)) return { candidates };
+
+    const pieces = intersectionPiecesNear(context.entities as Entity[], cursorPoint, radius, context.excludeEntityId);
+    if (pieces.length < 2 || pieces.length > MAX_LOCAL_PIECES) return { candidates };
+
     // 🏢 ADR-149: Use centralized snap engine priorities
     const priority = SNAP_ENGINE_PRIORITIES.INTERSECTION;
-
-    // 🚀 PERFORMANCE: Use pre-computed cache with spatial grid lookup
-    // This is O(1) instead of O(n²) on every mouse move!
-
-    if (!this.cacheValid || this.intersectionCache.length === 0) {
-      return { candidates };
-    }
-
-    const radius = context.worldRadiusForType(cursorPoint, ExtendedSnapType.INTERSECTION);
-
-    // 🚀 PERFORMANCE: Only check intersections in nearby grid cells (O(1) lookup)
-    const nearbyCellKeys = this.getNearbyCellKeys(cursorPoint);
-    const checkedPoints = new Set<string>(); // Avoid duplicates
-
-    for (const cellKey of nearbyCellKeys) {
-      const cell = this.spatialGrid.get(cellKey);
-      if (!cell) continue;
-
-      for (const cached of cell.intersections) {
-        // Skip if entity is excluded
-        if (context.excludeEntityId &&
-            (cached.entity1Id === context.excludeEntityId || cached.entity2Id === context.excludeEntityId)) {
-          continue;
-        }
-
-        // Skip duplicates
-        const pointKey = `${cached.point.x.toFixed(4)},${cached.point.y.toFixed(4)}`;
-        if (checkedPoints.has(pointKey)) continue;
-        checkedPoints.add(pointKey);
-
-        const distance = calculateDistance(cursorPoint, cached.point);
-
-        if (distance <= radius) {
-          const candidate = this.createCandidate(
-            cached.point,
-            `Intersection (${cached.type})`,
-            distance,
-            priority,
-            cached.entity1Id
-          );
-
-          candidates.push(candidate);
-
-          if (candidates.length >= context.maxCandidates) {
-            return { candidates };
-          }
+    const seen = new Set<string>();
+    for (let i = 0; i < pieces.length; i++) {
+      for (let j = i + 1; j < pieces.length; j++) {
+        // Κομμάτια της ΙΔΙΑΣ οντότητας δεν τέμνονται μεταξύ τους (όπως και πριν: καμία αυτοτομή).
+        if (pieces[i].id === pieces[j].id) continue;
+        for (const intersection of this.calculateIntersections(pieces[i], pieces[j])) {
+          const distance = calculateDistance(cursorPoint, intersection.point);
+          if (distance > radius) continue;
+          const pointKey = `${intersection.point.x.toFixed(4)},${intersection.point.y.toFixed(4)}`;
+          if (seen.has(pointKey)) continue;
+          seen.add(pointKey);
+          candidates.push(this.createCandidate(
+            intersection.point, `Intersection (${intersection.type})`, distance, priority, pieces[i].id,
+          ));
+          if (candidates.length >= context.maxCandidates) return { candidates };
         }
       }
     }
-
     return { candidates };
-  }
-
-  /**
-   * 🚀 PERFORMANCE: Invalidate cache when entities change
-   * Should be called when scene is modified
-   */
-  invalidateCache(): void {
-    this.cacheValid = false;
-    this.intersectionCache = [];
-    this.spatialGrid.clear();
   }
 
   private calculateIntersections(entity1: Entity, entity2: Entity): IntersectionResult[] {
@@ -306,19 +186,10 @@ export class IntersectionSnapEngine extends BaseSnapEngine {
   }
 
   dispose(): void {
-    // 🚀 PERFORMANCE: Clean up cache
-    this.invalidateCache();
+    // nothing held between queries
   }
 
-  getStats(): {
-    intersectionCalculations: number;
-    cachedIntersections: number;
-    gridCells: number;
-  } {
-    return {
-      intersectionCalculations: 0,
-      cachedIntersections: this.intersectionCache.length,
-      gridCells: this.spatialGrid.size
-    };
+  getStats(): { mode: 'query-time' } {
+    return { mode: 'query-time' };
   }
 }

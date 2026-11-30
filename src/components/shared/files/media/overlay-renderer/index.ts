@@ -13,6 +13,7 @@
 export {
   computeFitTransform,
   rectBoundsToScene,
+  rasterSceneToImagePixel,
   worldToScreen,
   screenToWorld,
 } from './transform';
