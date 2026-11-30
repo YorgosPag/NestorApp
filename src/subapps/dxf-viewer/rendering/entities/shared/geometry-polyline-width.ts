@@ -21,7 +21,7 @@
  * @see geometry-bulge-utils.ts — the arc-segment geometry SSoT this builds on
  */
 
-import type { Point2D } from '../../types/Types';
+import type { Point2D } from '../../types/point2d';
 import { bulgeToPolyline } from './geometry-bulge-utils';
 // 🏢 Reuse vector/scalar SSoT — no inline perpendicular / offset / distance / lerp.
 // ADR-090 (point ops), ADR-072/070 (vector), centralized lerp.

@@ -19,7 +19,7 @@
  * without a new variant. `extLine1/2 = null` for ordinates (no ext lines).
  */
 
-import type { Point2D } from '../../../rendering/types/Types';
+import type { Point2D } from '../../../rendering/types/point2d';
 import type {
   DimStyle,
   OrdinateDimensionEntity,

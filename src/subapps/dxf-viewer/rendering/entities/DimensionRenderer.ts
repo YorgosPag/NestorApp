@@ -32,36 +32,23 @@ import { type LineweightMm } from '../../types/entities';
 // ADR-562 Φ2 — per-part lineweight + linetype → canvas stroke via the shared SSoT
 // (reuses lineweightToPx + ADR-510 Unified Linetype dash catalog).
 import { resolveDimStroke } from './dimension/dim-stroke-resolver';
-import {
-  type DimensionLookup,
-  type DimLineSegment,
-  type AngularDimGeometry,
-  type RadialDimGeometry,
-} from '../../systems/dimensions/dim-geometry-builder';
-import { paperHeightToModel } from '../../utils/annotation-scale';
+import type { DimensionLookup, DimLineSegment } from '../../systems/dimensions/dim-geometry-builder';
 import {
   getDimStyleRegistry,
   type DimStyleRegistry,
 } from '../../systems/dimensions/dim-style-registry';
-import { resolveArrowBlockNames } from '../../systems/dimensions/dim-arrowhead-blocks';
-import { renderDimArrowheadPair } from './dimension/dim-arrowhead-renderer';
+import { getArrowheadBlock } from '../../systems/dimensions/dim-arrowhead-blocks';
+import { renderArrowhead } from './dimension/dim-arrowhead-renderer';
 import { renderDimensionText } from './dimension/dim-text-renderer';
+// ADR-922 §3.14 — the ONE world-space plan of a dimension (shared with the server raster).
 import {
-  hasLeaderArrows,
-  resolveDimLineInsets,
-  insetDimLineSegments,
-  resolveLeaderArrowDir,
-} from './dimension/dim-leader-arrow';
-import { addPoints, scalePoint } from './shared/geometry-vector-utils';
+  dimensionPlotOf,
+  type DimensionPlot,
+  type DimPlotArc,
+  type DimPlotPart,
+} from '../../systems/dimensions/dimension-plot';
 import { resolveDimColorTC } from './dimension/dim-color-resolver';
 import { CoordinateTransforms } from '../core/CoordinateTransforms';
-import {
-  computeManualBreaks,
-  type DimBreakResult,
-} from '../../systems/dimensions/dim-break-engine';
-import {
-  computeCenterMarkGeometry,
-} from '../../systems/dimensions/center-mark-builder';
 import { renderCenterMark } from '../../systems/dimensions/center-mark-renderer';
 // SRP split (ADR-362) — pure `this`-free logic (resolution, grips, hit-test,
 // geometry-offset scaling, text-fit) lives in the support module so this file
@@ -71,9 +58,7 @@ import {
   dimensionEntityHitTest,
   resolveDimensionRender,
   computeDimFitForRender,
-  readExtLine,
   type ResolvedDimensionRender,
-  type DimFitRender,
 } from './dimension/dimension-renderer-support';
 import { HOVER_HIGHLIGHT } from '../../config/color-config';
 
@@ -147,16 +132,13 @@ export class DimensionRenderer extends BaseEntityRenderer {
     );
     if (!resolved) return;
 
-    // ADR-362 Phase K — DIMBREAK reads the entity's persisted `manualBreaks`
-    // (computed ONCE by the DIMBREAK command from crossing entities, not per
-    // frame). The renderer just applies the `breakGap` around each stored point.
-    const breaks = resolved.entity.manualBreaks
-      ? computeManualBreaks(resolved.geometry, resolved.entity.manualBreaks, resolved.geoStyle)
-      : undefined;
-
     // ADR-362 Phase M — decide text-fit ONCE (needs the render-time measured text
     // width) so the glow pass, arrows, dim line/arc, text + leader all agree.
     const lf = computeDimFitForRender(this.ctx, this.transform, this.sceneUnits, this.layerColour, resolved);
+    // ADR-922 §3.14 — WHAT is drawn (ext lines after suppress · DIMBREAK gaps · leader-arrow insets ·
+    // DIMATFIT stubs · arrow stamps · fit leader · text anchor) is the ONE world-space plan, shared
+    // with the server raster. This renderer only projects it and applies the per-part stroke.
+    const plot = dimensionPlotOf(resolved, this.sceneUnits, lf);
 
     // Glow pre-pass — SSoT: same HOVER_HIGHLIGHT.ENTITY config as BaseEntityRenderer
     if (this._isHovered) {
@@ -166,20 +148,18 @@ export class DimensionRenderer extends BaseEntityRenderer {
       this.ctx.globalAlpha = HOVER_HIGHLIGHT.ENTITY.glowOpacity;
       this.ctx.shadowBlur = 0;
       this.ctx.shadowColor = 'transparent';
-      this.drawExtensionLines(resolved, breaks);
-      this.drawDimLineOrArc(resolved, breaks, lf);
-      this.drawArrowheads(resolved, lf);
+      this.drawPlotLines(resolved, plot);
+      this.drawArrowheads(resolved, plot);
       this.ctx.restore();
       this._inGlowPass = false;
     }
 
     this.ctx.save();
-    this.drawExtensionLines(resolved, breaks);
-    this.drawDimLineOrArc(resolved, breaks, lf);
-    this.drawArrowheads(resolved, lf);
-    this.drawCenterMark(resolved);
-    this.drawFitLeader(resolved, lf);
-    this.drawPrimaryText(resolved, options, lf);
+    this.drawPlotLines(resolved, plot);
+    this.drawArrowheads(resolved, plot);
+    this.drawCenterMark(resolved, plot);
+    this.drawFitLeader(resolved, plot);
+    this.drawPrimaryText(resolved, plot);
     this.ctx.restore();
 
     if (options.grips) {
@@ -195,94 +175,30 @@ export class DimensionRenderer extends BaseEntityRenderer {
     return dimensionEntityHitTest(entity, point, tolerance);
   }
 
-  // ── Geometry pieces ──────────────────────────────────────────────────────
+  // ── Plan painters (ADR-922 §3.14 — geometry from `dimensionPlotOf`) ──────────
 
-  private drawExtensionLines(r: ResolvedDimensionRender, breaks?: DimBreakResult): void {
-    const ext1 = readExtLine(r.geometry, 1);
-    const ext2 = readExtLine(r.geometry, 2);
-    if (!ext1 && !ext2) return;
-    // Extension lines share one stroke setup (unified per-part granularity):
-    // dimlwe + dimltex1 (dimltex1===dimltex2 while the UI sets both together).
-    this.applyLineStyle(r.style.dimclre, r.style.dimlwe, r.style.dimltex1, r.style.dimclreTrueColor, r.style.dimltexscale);
-    if (ext1 && !r.style.suppressExtLine1) {
-      const segs = breaks?.extLine1Segments ?? [ext1];
-      for (const s of segs) this.strokeSegment(s);
+  /** Extension lines, dim line / leader / stubs, then the angular arc — each with its part's stroke. */
+  private drawPlotLines(r: ResolvedDimensionRender, plot: DimensionPlot): void {
+    let part: DimPlotPart | null = null;
+    for (const seg of plot.lines) {
+      if (seg.part !== part) { part = seg.part; this.applyPartStyle(r, part); }
+      this.strokeSegment(seg);
     }
-    if (ext2 && !r.style.suppressExtLine2) {
-      const segs = breaks?.extLine2Segments ?? [ext2];
-      for (const s of segs) this.strokeSegment(s);
-    }
+    if (plot.arcs.length === 0) return;
+    if (part !== 'dim') this.applyPartStyle(r, 'dim');
+    for (const arc of plot.arcs) this.strokeArc(arc);
   }
 
-  private drawDimLineOrArc(
-    r: ResolvedDimensionRender,
-    breaks?: DimBreakResult,
-    lf?: DimFitRender | null,
-  ): void {
+  /** ADR-562 Φ2 — ext lines: dimlwe + dimltex1 (one stroke for both); dim line / leader: dimlwd + dimltype. */
+  private applyPartStyle(r: ResolvedDimensionRender, part: DimPlotPart): void {
+    if (part === 'ext') {
+      this.applyLineStyle(r.style.dimclre, r.style.dimlwe, r.style.dimltex1, r.style.dimclreTrueColor, r.style.dimltexscale);
+      return;
+    }
     this.applyLineStyle(r.style.dimclrd, r.style.dimlwd, r.style.dimltype, r.style.dimclrdTrueColor, r.style.dimltscale);
-    switch (r.geometry.kind) {
-      case 'linear':
-        if (!r.style.suppressDimLine1 && !r.style.suppressDimLine2) {
-          // ADR-608 — leader-carrying arrows (Tekton «Βέλος 2») pull the dim line back so it
-          // starts/ends where their leaders end; standard arrowheads inset 0 (unchanged).
-          const { inset1, inset2 } = resolveDimLineInsets(r.style, this.sceneUnits);
-          const hasLeader = inset1 > 0 || inset2 > 0;
-          // ADR-362 Phase M — suppress the inside dim line only when BOTH text and arrows go
-          // outside and DIMTOFL is off. ADR-608 — leader arrows ALWAYS draw the inset line.
-          if (hasLeader || !lf || lf.fit.drawDimLineInside) {
-            const segs = breaks?.dimLineSegments ?? [r.geometry.dimLine];
-            const insetSegs = insetDimLineSegments(
-              segs, r.geometry.dimLine.start, r.geometry.dimLine.end, inset1, inset2,
-            );
-            for (const s of insetSegs) this.strokeSegment(s);
-          }
-          // Outside stubs give the flipped arrowheads a line to rest on — but NEVER for leader
-          // arrows (their leaders already bridge to the tips; a stub would exceed them).
-          if (lf?.fit.arrowsOutside && !hasLeader) {
-            const g = r.geometry;
-            this.drawOutsideStubs(
-              g.dimLine.start, g.arrowDirection1,
-              g.dimLine.end, g.arrowDirection2,
-              lf.arrowSize,
-            );
-          }
-        }
-        return;
-      case 'angular':
-        // Angular arc is always drawn (it IS the dimension); when arrows flip
-        // outside, add tangent stubs at the arc ends for them to rest on.
-        this.strokeArc(r.geometry);
-        if (lf?.fit.arrowsOutside) {
-          const g = r.geometry;
-          this.drawOutsideStubs(
-            g.arrowAnchor1, g.arrowDirection1,
-            g.arrowAnchor2, g.arrowDirection2,
-            lf.arrowSize,
-          );
-        }
-        return;
-      case 'radial': {
-        const leaderSegs = breaks?.leaderSegments;
-        if (leaderSegs) {
-          for (const s of leaderSegs) this.strokeSegment(s);
-        } else {
-          this.strokeLeader(r.geometry);
-        }
-        return;
-      }
-      default: {
-        const _exhaustive: never = r.geometry;
-        throw new Error(`[DimensionRenderer] Unknown geometry kind: ${JSON.stringify(_exhaustive)}`);
-      }
-    }
   }
 
-  private drawArrowheads(r: ResolvedDimensionRender, lf?: DimFitRender | null): void {
-    const { block1, block2 } = resolveArrowBlockNames(r.style);
-    // Arrowhead unit length: paper dimasz → model (× dimscale × mmToSceneUnits via
-    // the annotation-scale SSoT) → screen px (× view scale).
-    const unitPx =
-      paperHeightToModel(r.style.dimasz, r.style.dimscale, this.sceneUnits) * this.transform.scale;
+  private drawArrowheads(r: ResolvedDimensionRender, plot: DimensionPlot): void {
     // ADR-562 Φ2 — arrows use the separate arrowColor channel when set, else
     // inherit the dim-line color (`arrowColor ?? dimclrd`, exceeds AutoCAD).
     // ADR-562 Φ7 — mirror the ACI inheritance for true-color: the separate arrow
@@ -292,78 +208,37 @@ export class DimensionRenderer extends BaseEntityRenderer {
     const colour = resolveDimColorTC(
       arrowTc, r.style.arrowColor ?? r.style.dimclrd, this.layerColour,
     );
-    // ADR-362 Phase M — when DIMATFIT moves arrows outside, the placement flips the
-    // outward directions so the heads sit outside the ext lines pointing inward.
-    // ADR-608 — leader arrows (Tekton «Βέλος 2») use a DETERMINISTIC inward direction (the negated
-    // geometric outward), immune to the fit flip (else a text-size change silently flips a head).
-    const hasLeader = hasLeaderArrows(r.style);
-    // ADR-362 §7 — the block-pair resolution, per-side suppress gate, and stamping
-    // loop live in the shared `renderDimArrowheadPair` SSoT (main ≡ preview).
-    renderDimArrowheadPair(this.ctx, {
-      block1Name: block1,
-      block2Name: block2,
-      anchor1Screen: this.toScreen(r.geometry.arrowAnchor1),
-      anchor2Screen: this.toScreen(r.geometry.arrowAnchor2),
-      dir1: resolveLeaderArrowDir(
-        hasLeader, r.geometry.arrowDirection1, lf?.placement.arrowDirection1 ?? r.geometry.arrowDirection1,
-      ),
-      dir2: resolveLeaderArrowDir(
-        hasLeader, r.geometry.arrowDirection2, lf?.placement.arrowDirection2 ?? r.geometry.arrowDirection2,
-      ),
-      unitPx,
-      color: colour,
-      suppress1: r.style.suppressArrow1,
-      suppress2: r.style.suppressArrow2,
-    });
-  }
-
-  /**
-   * ADR-362 Phase M — short stubs extending OUTWARD from each arrow anchor when
-   * the arrows are flipped outside, so each flipped arrowhead has a line to rest
-   * on (AutoCAD-faithful). Length = 2× arrow size along the geometry's outward
-   * direction (linear: along the dim line past each foot; angular: tangent past
-   * each arc end).
-   */
-  private drawOutsideStubs(
-    anchor1: Point2D,
-    dir1: Point2D,
-    anchor2: Point2D,
-    dir2: Point2D,
-    arrowSize: number,
-  ): void {
-    const len = 2 * arrowSize;
-    this.strokeSegment({ start: anchor1, end: addPoints(anchor1, scalePoint(dir1, len)) });
-    this.strokeSegment({ start: anchor2, end: addPoints(anchor2, scalePoint(dir2, len)) });
+    // Block pair, per-side suppress gate, leader-arrow inward direction and the DIMATFIT flip are
+    // all decided in the plan; here only world → screen (one block unit = unitWorld × view scale).
+    for (const stamp of plot.arrows) {
+      renderArrowhead(this.ctx, getArrowheadBlock(stamp.blockName), {
+        screenAnchor: this.toScreen(stamp.anchor),
+        direction: stamp.direction,
+        side: stamp.side,
+        unitPx: stamp.unitWorld * this.transform.scale,
+        strokeColor: colour,
+        fillColor: colour,
+      });
+    }
   }
 
   /**
    * ADR-362 Phase M — leader connecting the moved-out text back to the dim line
-   * (DIMTMOVE=1). Uses the same dim-line stroke SSoT (`applyLineStyle`); the path
-   * is a dogleg to the text near edge + a shelf under the text.
+   * (DIMTMOVE=1), drawn with the same dim-line stroke SSoT.
    */
-  private drawFitLeader(r: ResolvedDimensionRender, lf?: DimFitRender | null): void {
-    const path = lf?.placement.leaderPath;
-    if (!path || path.length < 2) return;
-    this.applyLineStyle(r.style.dimclrd, r.style.dimlwd, r.style.dimltype, r.style.dimclrdTrueColor, r.style.dimltscale);
+  private drawFitLeader(r: ResolvedDimensionRender, plot: DimensionPlot): void {
+    const path = plot.fitLeader;
+    if (!path) return;
+    this.applyPartStyle(r, 'dim');
     for (let i = 1; i < path.length; i++) {
       this.strokeSegment({ start: path[i - 1], end: path[i] });
     }
   }
 
-  private drawPrimaryText(
-    r: ResolvedDimensionRender,
-    _options: RenderOptions,
-    lf?: DimFitRender | null,
-  ): void {
+  private drawPrimaryText(r: ResolvedDimensionRender, plot: DimensionPlot): void {
     // ADR-362 hotfix Round 4 (2026-05-19) — use CSS viewport (getBoundingClientRect)
-    // not backing-store. See `toScreen` for the full reasoning. Without this fix,
-    // dim text lands at the wrong screen Y under non-100% browser zoom / HiDPI
-    // (visible as "dim text jumps to top of canvas").
+    // not backing-store. See `toScreen` for the full reasoning.
     const rect = this.ctx.canvas.getBoundingClientRect();
-    // ADR-362 Phase M — when DIMATFIT moves the text outside, draw it at the
-    // placement anchor (beyond the second foot) instead of the span midpoint.
-    const textAnchorOverride =
-      lf && lf.fit.textOutside ? lf.placement.textAnchor : undefined;
     renderDimensionText(this.ctx, {
       entity: r.entity,
       geometry: r.geometry,
@@ -377,7 +252,8 @@ export class DimensionRenderer extends BaseEntityRenderer {
       canvasBackground: this.canvasBackground,
       sceneUnits: this.sceneUnits,
       hovered: this._isHovered,
-      textAnchorOverride,
+      // ADR-362 Phase M — DIMATFIT may have moved the text outside (the plan's anchor).
+      textAnchorOverride: plot.textAnchor,
     });
   }
 
@@ -416,44 +292,19 @@ export class DimensionRenderer extends BaseEntityRenderer {
     this.ctx.stroke();
   }
 
-  private strokeArc(geom: AngularDimGeometry): void {
-    const centre = this.toScreen(geom.arcCenter);
-    const radiusPx = geom.arcRadius * this.transform.scale;
-    // Canvas Y is flipped vs world — negate angles so arc sweeps the right way.
-    const start = -geom.arcStartAngle;
-    const end = -geom.arcEndAngle;
-    const sweepCcw = geom.arcEndAngle - geom.arcStartAngle;
-    // Canvas `arc(..., counterclockwise)` interprets CCW in screen space — flip
-    // the boolean because Y-down inverts orientation.
-    const counterclockwise = sweepCcw > 0;
+  private strokeArc(arc: DimPlotArc): void {
+    const centre = this.toScreen(arc.center);
+    const radiusPx = arc.radius * this.transform.scale;
+    // Canvas Y is flipped vs world — negate angles so arc sweeps the right way;
+    // `arc(..., counterclockwise)` is screen-space, so the world CCW sweep maps to `true`.
     this.ctx.beginPath();
-    this.ctx.arc(centre.x, centre.y, radiusPx, start, end, counterclockwise);
+    this.ctx.arc(centre.x, centre.y, radiusPx, -arc.startRad, -arc.endRad, arc.endRad - arc.startRad > 0);
     this.ctx.stroke();
   }
 
-  private drawCenterMark(r: ResolvedDimensionRender): void {
-    if (r.geometry.kind !== 'radial') return;
-    const { centerMarkExtent, centerPoint, measurementValue } = r.geometry;
-    if (!centerMarkExtent || !centerPoint || centerMarkExtent === 0) return;
-    const geom = computeCenterMarkGeometry(
-      centerPoint,
-      measurementValue,
-      centerMarkExtent,
-      r.style.dimscale,
-    );
-    renderCenterMark(this.ctx, geom, r.style.dimclrd, this.transform, this.layerColour);
-  }
-
-  private strokeLeader(geom: RadialDimGeometry): void {
-    if (geom.leaderPath.length < 2) return;
-    this.ctx.beginPath();
-    const first = this.toScreen(geom.leaderPath[0]);
-    this.ctx.moveTo(first.x, first.y);
-    for (let i = 1; i < geom.leaderPath.length; i++) {
-      const p = this.toScreen(geom.leaderPath[i]);
-      this.ctx.lineTo(p.x, p.y);
-    }
-    this.ctx.stroke();
+  private drawCenterMark(r: ResolvedDimensionRender, plot: DimensionPlot): void {
+    if (plot.centerMark.length === 0) return;
+    renderCenterMark(this.ctx, { crossLines: plot.centerMark, extLines: [] }, r.style.dimclrd, this.transform, this.layerColour);
   }
 
   private toScreen(p: Point2D): Point2D {

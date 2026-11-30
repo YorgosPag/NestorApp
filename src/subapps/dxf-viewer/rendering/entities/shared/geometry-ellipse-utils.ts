@@ -14,7 +14,7 @@
  * guarantees the drawn arc matches exactly what snapping / arrays compute.
  */
 
-import type { Point2D } from '../../types/Types';
+import type { Point2D } from '../../types/point2d';
 import { degToRad } from './geometry-angle-utils';
 
 const TWO_PI = Math.PI * 2;

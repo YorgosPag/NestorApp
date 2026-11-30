@@ -14,29 +14,20 @@ import type { Entity } from '../../../types/entities';
 import {
   isDimensionEntity,
   type DimensionEntity,
-  type DimStyle,
 } from '../../../types/entities';
 import type { DxfDimension } from '../../../canvas-v2/dxf-canvas/dxf-types';
 import { getDimensionGrips } from '../../../hooks/dimensions/useDimensionGrips';
-import {
-  buildDimensionGeometry,
-  type DimensionLookup,
-  type DimGeometry,
-} from '../../../systems/dimensions/dim-geometry-builder';
-import { resolveDimStyle } from '../../../systems/dimensions/dim-style-resolver';
+import type { DimensionLookup, DimGeometry } from '../../../systems/dimensions/dim-geometry-builder';
 import type { DimStyleRegistry } from '../../../systems/dimensions/dim-style-registry';
 import {
-  paperHeightToModel,
-  resolveEffectiveDimscale,
-  clampDimscaleForReadability,
-} from '../../../utils/annotation-scale';
+  resolveDimensionRenderIn,
+  type ResolvedDimensionRender,
+} from '../../../systems/dimensions/dim-render-resolve';
 import { useDrawingScaleStore } from '../../../state/drawing-scale-store';
 import type { SceneUnits } from '../../../utils/scene-units';
 import { measureDimPrimaryText } from './dim-text-renderer';
-import {
-  assembleDimFit,
-  type AssembledDimFit,
-} from '../../../systems/dimensions/builders/dim-fit-assemble';
+import type { AssembledDimFit } from '../../../systems/dimensions/builders/dim-fit-assemble';
+import { dimensionFitOf } from '../../../systems/dimensions/dimension-plot';
 import {
   computeDimHitGeometry,
   buildVariantHitGeometry,
@@ -47,15 +38,9 @@ import { calculateDistance } from '../shared/geometry-rendering-utils';
 // ADR-746 — ο ΕΝΑΣ αναγνώστης των defPoints (ποτέ δεν πετάει).
 import { dimDefPoints } from '../../../systems/dimensions/dimension-def-points';
 
-export interface ResolvedDimensionRender {
-  readonly entity: DimensionEntity;
-  readonly style: DimStyle;
-  /** Style with paper-mm geometry offsets pre-scaled to world units (used by
-   *  break engine + geometry builder). Rendering fields (dimasz, dimtxt) are
-   *  NOT scaled here — those renderers apply dimscale×unitFactor themselves. */
-  readonly geoStyle: DimStyle;
-  readonly geometry: DimGeometry;
-}
+// ADR-922 §3.14 — the type + the pure resolution core live in `systems/dimensions/dim-render-resolve`
+// (shared with the server raster); this module keeps the canvas binding (live drawing-scale store).
+export type { ResolvedDimensionRender };
 
 /** Resolved text-fit for a linear/aligned OR angular dim (alias of the SSoT). */
 export type DimFitRender = AssembledDimFit;
@@ -106,26 +91,14 @@ export function dimensionEntityHitTest(entity: EntityModel, point: Point2D, tole
   return false;
 }
 
-/** Scale paper-mm geometry offset fields to world units for the geometry builder
- *  and break engine, via the annotation-scale SSoT (paper × dimscale ×
- *  mmToSceneUnits). `style.dimscale` is already the effective value. */
-function scaleGeometryOffsets(style: DimStyle, sceneUnits: SceneUnits): DimStyle {
-  const toModel = (paperMm: number) => paperHeightToModel(paperMm, style.dimscale, sceneUnits);
-  return {
-    ...style,
-    dimexo: toModel(style.dimexo),
-    dimexe: toModel(style.dimexe),
-    dimdli: toModel(style.dimdli),
-    dimcen: toModel(style.dimcen),
-    breakGap: toModel(style.breakGap),
-  };
-}
-
 /**
  * Resolve entity → { style, geoStyle, geometry } with the effective annotation
  * scale healed ONCE (imported DIMSCALE>1 wins, else the `drawingScale` SSoT).
  * Returns `null` for non-dimension entities or malformed geometry (swallowed so
  * one broken dim can't crash the whole scene render).
+ *
+ * ADR-922 §3.14 — canvas binding of `resolveDimensionRenderIn` (the pure chain, shared with the
+ * server raster): the ONLY thing this wrapper adds is the live `drawingScale` store read.
  */
 export function resolveDimensionRender(
   entity: EntityModel,
@@ -136,26 +109,14 @@ export function resolveDimensionRender(
 ): ResolvedDimensionRender | null {
   const e = entity as Entity;
   if (!isDimensionEntity(e)) return null;
-  const dim = e as DimensionEntity;
-  const rawStyle = resolveDimStyle(dim, styleRegistry);
-  const drawingScale = useDrawingScaleStore.getState().drawingScale;
-  // ADR-362 — heal the effective annotation scale ONCE, then clamp it so a
-  // wildly-mismatched imported DIMSCALE can't blow the text past ~2% of the
-  // drawing extent (the "giant dimension cross" on units-mismatched DXFs).
-  // `sceneSpan = 0` (unit tests / preview) → clamp is a no-op.
-  const effective = resolveEffectiveDimscale(rawStyle.dimscale, drawingScale, rawStyle.dimscaleExplicit);
-  const style: DimStyle = {
-    ...rawStyle,
-    dimscale: clampDimscaleForReadability(effective, rawStyle.dimtxt, sceneUnits, sceneSpan),
-  };
-  const geoStyle = scaleGeometryOffsets(style, sceneUnits);
-  let geometry: DimGeometry;
-  try {
-    geometry = buildDimensionGeometry(dim, geoStyle, dimensionLookup);
-  } catch {
-    return null;
-  }
-  return { entity: dim, style, geoStyle, geometry };
+  // `sceneSpan = 0` (unit tests / preview) → the readability clamp is a no-op.
+  return resolveDimensionRenderIn(e as DimensionEntity, {
+    styles: styleRegistry,
+    sceneUnits,
+    drawingScale: useDrawingScaleStore.getState().drawingScale,
+    lookup: dimensionLookup,
+    sceneSpan,
+  });
 }
 
 /**
@@ -193,13 +154,8 @@ export function computeDimFitForRender(
   });
   if (!measured) return null;
 
-  return assembleDimFit({
-    geometry: geom,
-    style: r.style,
-    sceneUnits,
-    viewScale: scale,
-    measuredWidthPx: measured.widthPx,
-  });
+  // ADR-922 §3.14 — the decision is the ONE `dimensionFitOf` (world width), shared with the server raster.
+  return dimensionFitOf(r, sceneUnits, measured.widthPx / scale);
 }
 
 /** Extension-line accessor (kept module-private on `kind`). */

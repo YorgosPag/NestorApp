@@ -13,12 +13,21 @@
  */
 
 import type { DimensionEntity, DimStyle } from '../../types/dimension';
-import type { DimStyleRegistry } from './dim-style-registry';
+/**
+ * ADR-922 §3.14 — the ONLY two questions the resolution chain asks a style store. The browser passes
+ * the live `DimStyleRegistry` (structurally — no import, so this resolver stays portable); the server
+ * raster passes the built-in templates
+ * (`dim-style-builtin-source.ts`) — same chain, no second resolver.
+ */
+export interface DimStyleSource {
+  getStyle(id: string): DimStyle | undefined;
+  getActiveStyle(): DimStyle;
+}
 
 /** Full merged DIMSTYLE for an entity (built-in fallback → base → overrides). */
 export function resolveDimStyle(
   entity: DimensionEntity,
-  registry: DimStyleRegistry,
+  registry: DimStyleSource,
 ): DimStyle {
   const base = registry.getStyle(entity.styleId) ?? registry.getActiveStyle();
   if (!entity.overrides) return base;
@@ -31,7 +40,7 @@ export function resolveDimStyle(
  */
 export function resolveDimStyleField<K extends keyof DimStyle>(
   entity: DimensionEntity,
-  registry: DimStyleRegistry,
+  registry: DimStyleSource,
   field: K,
 ): DimStyle[K] {
   const override = entity.overrides?.[field];

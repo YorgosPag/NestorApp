@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/services/dxf-raster/svg-from-dxf-scene.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:527fb481517f174b244899a2f7d1e85d0ea9cf1e5779aea922fc630460db86dc
+// sha256:a9c8700f05eb2468a84159aa2bd0f00896b34b42eb9a2f3b80af2e5fd6d67c79
 
 /**
  * =============================================================================
@@ -8,18 +8,14 @@
  * =============================================================================
  *
  * Pure, deterministic transformation of a parsed DXF scene into a single SVG
- * string. The serializer is a **mirror** of the browser-side renderer in
- * `src/services/thumbnail-generator.ts::generateDxfThumbnail` and
- * `src/subapps/geo-canvas/floor-plan-system/utils/dxf-thumbnail-generator.ts`.
- * Keeping the two renderers visually identical is a SSoT contract: a DXF that
- * renders correctly in the DXF Viewer must produce the same-looking thumbnail
- * in the Storage pipeline. Any change to geometry handling, layer colour
- * resolution, or the Y-axis flip must land in both places at once.
+ * string. ADR-922 §3.14 — it is no longer a hand-kept «mirror» of a browser renderer: WHAT each
+ * entity draws is the canvas's OWN world-space plan (`scene-entity-ink` → the 2D canvas kernels),
+ * so a DXF that renders correctly in the DXF Viewer produces the same picture here by construction.
+ * This file owns only the framing (scale · padding · y-flip), the layer judge and the paper ink.
  *
  * Axis conventions:
  *   - DXF:    Y+ up, angles in degrees, counter-clockwise from East
- *   - SVG:    Y+ down, angles in radians (we compute cartesian vertices
- *             directly — the renderer does NOT use SVG rotation)
+ *   - SVG:    Y+ down (`svg-ink-elements` writes each world piece under the y-flip)
  *
  * Every entity is transformed once at serialize time:
  *   svgX = (x - bounds.min.x) * scale + offsetX
@@ -39,7 +35,9 @@
 
 import { isLayerRenderable } from '../../subapps/dxf-viewer/config/layer-visibility';
 import { inkOnPaper } from '../../lib/color/paper-ink';
-import { sceneEntityTextInk, svgPathDataOf } from './svg-text-ink';
+import { lodToleranceForScale } from '../../subapps/dxf-viewer/rendering/entities/shared/geometry-smooth-display';
+import { sceneEntityInkOf, sceneInkBoundsOf, sceneInkEnvironmentOf, unionOfInkBoxes } from './scene-entity-ink';
+import { svgElementOf, type SvgPen } from './svg-ink-elements';
 
 export interface DxfSceneEntityLike {
   type: string;
@@ -107,7 +105,13 @@ export interface SvgRenderResult {
   svg: string;
   width: number;
   height: number;
+  /** Entities NOT painted: hidden layer · a type the server does not draw · malformed — the sum of {@link skippedByType}. */
   skippedEntities: number;
+  /**
+   * ADR-922 §3.14 — the same count PER TYPE (`{ hatch: 3, … }`): a thumbnail missing ink must say WHAT it
+   * left out, never just «some». Types are declared in `server-raster-coverage` (painted vs excluded, with reason).
+   */
+  skippedByType: Readonly<Record<string, number>>;
   renderedEntities: number;
   /**
    * ADR-922 §5.1 — characters drawn as `.notdef` because their face has no glyph — the «Missing SHX» of AutoCAD,
@@ -127,51 +131,20 @@ const DEFAULTS: Required<SvgRenderOptions> = {
   paddingRatio: 0.05,
 };
 
+/**
+ * The fallback frame when the caller gives no `bounds` — the union of what is INKED (the same judge
+ * that paints, ADR-922 §3.14), never a second per-type walk. Callers that frame on purpose
+ * (`thumbnailSceneOf` · the publish rasterizer) always pass `bounds`.
+ */
 function computeBounds(entities: ReadonlyArray<DxfSceneEntityLike>): DxfSceneBoundsLike {
-  let minX = Infinity;
-  let minY = Infinity;
-  let maxX = -Infinity;
-  let maxY = -Infinity;
-  const consume = (x: number, y: number) => {
-    if (x < minX) minX = x;
-    if (y < minY) minY = y;
-    if (x > maxX) maxX = x;
-    if (y > maxY) maxY = y;
-  };
-  for (const e of entities) {
-    const ex = e as Record<string, unknown>;
-    switch (e.type) {
-      case 'line': {
-        const s = ex.start as { x: number; y: number } | undefined;
-        const en = ex.end as { x: number; y: number } | undefined;
-        if (s) consume(s.x, s.y);
-        if (en) consume(en.x, en.y);
-        break;
-      }
-      case 'polyline': {
-        const vs = ex.vertices as Array<{ x: number; y: number }> | undefined;
-        if (vs) for (const v of vs) consume(v.x, v.y);
-        break;
-      }
-      case 'circle':
-      case 'arc': {
-        const c = ex.center as { x: number; y: number } | undefined;
-        const r = ex.radius as number | undefined;
-        if (c && typeof r === 'number') {
-          consume(c.x - r, c.y - r);
-          consume(c.x + r, c.y + r);
-        }
-        break;
-      }
-      case 'text': {
-        const p = ex.position as { x: number; y: number } | undefined;
-        if (p) consume(p.x, p.y);
-        break;
-      }
-    }
+  const env = sceneInkEnvironmentOf(entities);
+  const boxes: { min: { x: number; y: number }; max: { x: number; y: number } }[] = [];
+  for (const [index, e] of entities.entries()) {
+    const ink = sceneEntityInkOf(e, index, env);
+    const box = ink ? sceneInkBoundsOf(ink) : null;
+    if (box) boxes.push(box);
   }
-  if (!Number.isFinite(minX)) return { min: { x: 0, y: 0 }, max: { x: 1, y: 1 } };
-  return { min: { x: minX, y: minY }, max: { x: maxX, y: maxY } };
+  return unionOfInkBoxes(boxes) ?? { min: { x: 0, y: 0 }, max: { x: 1, y: 1 } };
 }
 
 /**
@@ -181,17 +154,12 @@ function computeBounds(entities: ReadonlyArray<DxfSceneEntityLike>): DxfSceneBou
  * preserved via a uniform `scale = min(fitW/drawingW, fitH/drawingH)` with
  * `paddingRatio` margin on every side.
  *
- * Supported entity types (same as the browser renderer):
- *   - `line`      → `<line>`
- *   - `polyline`  → `<polyline>` or `<polygon>` when `closed`
- *   - `circle`    → `<circle>`
- *   - `arc`       → `<path d="M ... A ...">` with Y-flipped sweep
- *   - `text`/`mtext` → `<path>` — the REAL glyph outlines (ADR-922 §5.1, `svg-text-ink.ts`): same faces,
- *                      layout and alignment as the canvas; resvg needs no font. Faces must be registered first.
- *
- * Any other entity type is counted in `skippedEntities` — keeps parity with
- * the browser renderer rather than raising. Downstream rasterization consumes
- * the SVG as-is.
+ * WHAT each entity draws is the ONE ink judge `sceneEntityInkOf` (ADR-922 §3.14) — the canvas's own
+ * world-space plans: line types (bulged / smoothed / wide polylines, ellipses, splines, the topo-surface
+ * outline) · texts as REAL glyph outlines (§5.1, faces registered first) · dimensions with their measured
+ * label. `svg-ink-elements` only writes each world piece in SVG. The coverage of types (painted vs
+ * excluded, with reason) is `server-raster-coverage`; whatever is not painted is counted PER TYPE in
+ * `skippedByType`. Downstream rasterization consumes the SVG as-is.
  */
 export function serializeDxfSceneToSvg(
   scene: DxfSceneInput,
@@ -223,95 +191,30 @@ export function serializeDxfSceneToSvg(
   let rendered = 0;
   let skipped = 0;
   let missingGlyphs = 0;
-  const at = (p: { readonly x: number; readonly y: number }) => `${fmt(tx(p.x))} ${fmt(ty(p.y))}`;
+  const skippedByType: Record<string, number> = {};
+  const skip = (type: string) => { skipped += 1; skippedByType[type] = (skippedByType[type] ?? 0) + 1; };
+  const pen: SvgPen = { tx, ty, fmt, scale, strokeWidth: opts.strokeWidth, background: opts.background };
+  // ADR-922 §3.14 — ONE ink judge (painting AND framing ask it). Smoothed contours decimate with the
+  // canvas's own LOD rule at THIS raster's scale (px per world unit), exactly as on screen at that zoom.
+  const env = sceneInkEnvironmentOf(scene.entities, lodToleranceForScale(scale));
 
   for (const [index, entity] of scene.entities.entries()) {
     const layer = sceneLayerOf(scene.layers, entity);
     // ADR-922 §3.10 — ONE judge (ON **and** not FROZEN): a frozen layer the designer hid never reaches a raster.
-    if (!isLayerRenderable(layer)) { skipped += 1; continue; }
+    if (!isLayerRenderable(layer)) { skip(entity.type); continue; }
     // ADR-922 §3.10 · ADR-909 — η επιφάνεια εδώ είναι ΧΑΡΤΙ (`background` ανοιχτό σε κάθε καλούντα): ACI 7 / λευκό
     // μελάνι τυπώνεται μαύρο (AutoCAD plot · Revit print), ο ΙΔΙΟΣ κανόνας με την πολιτική εκτύπωσης. Ήταν αυτούσιο
     // `#ffffff` πάνω σε `#f8f9fa` ⇒ μικρογραφία σχεδόν άδεια (1ος Όροφος, 2026-11-29).
     const stroke = layer?.color ? inkOnPaper(layer.color) : opts.defaultStroke;
-    const ex = entity as Record<string, unknown>;
-
-    switch (entity.type) {
-      case 'line': {
-        const s = ex.start as { x: number; y: number } | undefined;
-        const en = ex.end as { x: number; y: number } | undefined;
-        if (!s || !en) { skipped += 1; break; }
-        body.push(
-          `<line x1="${fmt(tx(s.x))}" y1="${fmt(ty(s.y))}" x2="${fmt(tx(en.x))}" y2="${fmt(ty(en.y))}" stroke="${stroke}" stroke-width="${opts.strokeWidth}"/>`
-        );
-        rendered += 1;
-        break;
-      }
-      case 'polyline': {
-        const vs = ex.vertices as Array<{ x: number; y: number }> | undefined;
-        const closed = ex.closed as boolean | undefined;
-        if (!vs || vs.length < 2) { skipped += 1; break; }
-        const pts = vs.map((v) => `${fmt(tx(v.x))},${fmt(ty(v.y))}`).join(' ');
-        const tag = closed ? 'polygon' : 'polyline';
-        body.push(
-          `<${tag} points="${pts}" stroke="${stroke}" stroke-width="${opts.strokeWidth}" fill="none"/>`
-        );
-        rendered += 1;
-        break;
-      }
-      case 'circle': {
-        const c = ex.center as { x: number; y: number } | undefined;
-        const r = ex.radius as number | undefined;
-        if (!c || typeof r !== 'number' || r <= 0) { skipped += 1; break; }
-        body.push(
-          `<circle cx="${fmt(tx(c.x))}" cy="${fmt(ty(c.y))}" r="${fmt(r * scale)}" stroke="${stroke}" stroke-width="${opts.strokeWidth}" fill="none"/>`
-        );
-        rendered += 1;
-        break;
-      }
-      case 'arc': {
-        const c = ex.center as { x: number; y: number } | undefined;
-        const r = ex.radius as number | undefined;
-        const sDeg = ex.startAngle as number | undefined;
-        const eDeg = ex.endAngle as number | undefined;
-        if (!c || typeof r !== 'number' || r <= 0 || sDeg === undefined || eDeg === undefined) {
-          skipped += 1;
-          break;
-        }
-        // DXF: CCW from East in degrees. SVG path A-flag 'sweep-flag=0' draws
-        // CCW in user space — but our user space is Y-flipped, so a DXF CCW
-        // arc becomes an SVG CW arc. sweep-flag=1 (CW) matches the canvas
-        // renderer's `ctx.arc(...-startRad,-endRad,true)` call.
-        const startRad = (sDeg * Math.PI) / 180;
-        const endRad = (eDeg * Math.PI) / 180;
-        const startX = c.x + r * Math.cos(startRad);
-        const startY = c.y + r * Math.sin(startRad);
-        const endX = c.x + r * Math.cos(endRad);
-        const endY = c.y + r * Math.sin(endRad);
-        let sweepDeg = eDeg - sDeg;
-        if (sweepDeg < 0) sweepDeg += 360;
-        const largeArc = sweepDeg > 180 ? 1 : 0;
-        const rx = fmt(r * scale);
-        body.push(
-          `<path d="M ${fmt(tx(startX))} ${fmt(ty(startY))} A ${rx} ${rx} 0 ${largeArc} 1 ${fmt(tx(endX))} ${fmt(ty(endY))}" stroke="${stroke}" stroke-width="${opts.strokeWidth}" fill="none"/>`
-        );
-        rendered += 1;
-        break;
-      }
-      case 'text':
-      case 'mtext': {
-        // ADR-922 §5.1 — fill with the SAME paper ink as the lines (CHECK 3.103): glyphs are ink, not a second palette.
-        const ink = sceneEntityTextInk(entity, index);
-        if (!ink) { skipped += 1; break; }
-        missingGlyphs += ink.missingGlyphs;
-        const d = svgPathDataOf(ink.commands, at);
-        if (d) body.push(`<path d="${d}" fill="${stroke}" stroke="none"/>`);
-        rendered += 1;
-        break;
-      }
-      default:
-        skipped += 1;
-        break;
+    const ink = sceneEntityInkOf(entity, index, env);
+    // Not painted (type the server does not draw · malformed · text without a loaded face) — COUNTED per type.
+    if (!ink) { skip(entity.type); continue; }
+    missingGlyphs += ink.missingGlyphs;
+    for (const piece of ink.pieces) {
+      const el = svgElementOf(piece, stroke, pen);
+      if (el) body.push(el);
     }
+    rendered += 1;
   }
 
   const svg = [
@@ -325,7 +228,7 @@ export function serializeDxfSceneToSvg(
   const worldFrame = canvasWorldFrame(bounds, scale, offsetX, offsetY, opts);
   return {
     svg, width: opts.width, height: opts.height,
-    skippedEntities: skipped, renderedEntities: rendered, missingGlyphs, worldFrame,
+    skippedEntities: skipped, skippedByType, renderedEntities: rendered, missingGlyphs, worldFrame,
   };
 }
 
@@ -350,6 +253,6 @@ function emptySvg(opts: Required<SvgRenderOptions>): SvgRenderResult {
     `</svg>`,
   ].join('');
   return {
-    svg, width: opts.width, height: opts.height, skippedEntities: 0, renderedEntities: 0, missingGlyphs: 0, worldFrame: null,
+    svg, width: opts.width, height: opts.height, skippedEntities: 0, skippedByType: {}, renderedEntities: 0, missingGlyphs: 0, worldFrame: null,
   };
 }

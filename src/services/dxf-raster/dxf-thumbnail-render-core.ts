@@ -45,7 +45,12 @@ export interface DxfThumbnailStamp {
 
 export interface DxfRasterOutput {
   readonly png: Buffer;
-  readonly svgStats: { readonly renderedEntities: number; readonly skippedEntities: number };
+  readonly svgStats: {
+    readonly renderedEntities: number;
+    readonly skippedEntities: number;
+    /** ADR-922 §3.14 — what was NOT painted, per type (never a silent «some»). */
+    readonly skippedByType: Readonly<Record<string, number>>;
+  };
 }
 
 /** Οι θύρες I/O — ό,τι διαφέρει ανάμεσα σε Functions και Next. */
@@ -69,6 +74,7 @@ export type DxfThumbnailRenderOutcome =
       readonly pngBytes: number;
       readonly rendered: number;
       readonly skipped: number;
+      readonly skippedByType: Readonly<Record<string, number>>;
       readonly excludedOutliers: number;
       readonly sourceRevision: number | null;
     }
@@ -131,6 +137,7 @@ export async function renderDxfThumbnailWith(
     pngBytes: raster.png.byteLength,
     rendered: raster.svgStats.renderedEntities,
     skipped: raster.svgStats.skippedEntities,
+    skippedByType: raster.svgStats.skippedByType,
     excludedOutliers: framing.excludedOutliers,
     sourceRevision: plan.sourceRevision,
   };

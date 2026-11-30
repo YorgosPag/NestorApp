@@ -11,7 +11,7 @@
  * Pure functions — no DOM / React / DXF deps.
  */
 
-import type { Point2D } from '../../types/Types';
+import type { Point2D } from '../../types/point2d';
 
 /** Default segment budget for a whole-spline tessellation (matches the legacy trim value). */
 export const SPLINE_TESSELLATION_SEGMENTS = 64;

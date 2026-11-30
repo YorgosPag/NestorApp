@@ -20,18 +20,10 @@
  */
 
 import type { BimCategory } from '../../config/bim-object-styles';
+// ADR-922 §3.14 — the two TYPES live in a leaf (portable to Cloud Functions via `BaseEntity`).
+import type { Discipline, DisciplineOrAnnotation } from './discipline-type';
 
-/**
- * AEC discipline — top-level classification (Revit/ArchiCAD/IFC "Discipline").
- * Values mirror the ADR-358 layer taxonomy exactly so `AecLayerCategory` can be
- * a pure alias of this type (ONE taxonomy, no duplication).
- */
-export type Discipline =
-  | 'architectural' | 'structural' | 'electrical' | 'mechanical'
-  | 'plumbing' | 'fire' | 'civil' | 'telecom' | 'interior' | 'general';
-
-/** Explicit sentinel for annotation/helper categories (not a model discipline). */
-export type DisciplineOrAnnotation = Discipline | 'annotation';
+export type { Discipline, DisciplineOrAnnotation };
 
 /**
  * The model disciplines a user actively places/filters in the viewport (Revit

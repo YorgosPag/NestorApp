@@ -17,10 +17,12 @@ import { computePolygonAreaMetrics, paintPolygonAreaLabel } from './shared/measu
 // interaction path (`computeDxfEntityGrips`) so render ≡ interaction.
 import { getPolylineMoveRotateGrips, polylineMoveRotateStartIndex } from '../../systems/polyline/polyline-grips';
 import { toMoveRotateGlyphGrips } from '../../bim/grips/move-rotate-glyph-grips';
-// 🏢 ADR-510 Φ3: bulge (arc-segment) geometry SSoT
-import { hasAnyBulge, expandPolyline, bulgeToPolyline } from './shared/geometry-bulge-utils';
 // 🏢 ADR-510 Φ3d: wide / tapered polyline (per-segment width) geometry SSoT
-import { hasAnyWidth, resolveSegmentWidth, buildSegmentWidthBand } from './shared/geometry-polyline-width';
+// 🏢 ADR-510 Φ3: bulge (arc-segment) geometry SSoT — the hit-test tessellates bulged segments.
+import { hasAnyBulge, expandPolyline } from './shared/geometry-bulge-utils';
+import { hasAnyWidth } from './shared/geometry-polyline-width';
+// ADR-922 §3.14 — THE polyline decision (branch + world geometry), shared with the server raster.
+import { polylinePlotOf, type StrokePrimitive } from './shared/scene-stroke-geometry';
 import { drawVerticesPath } from './shared/geometry-rendering-utils';
 // ADR-642 Φ2-B — full-canvas complex-linetype routing (embedded `──GAS──` text) SSoT seam.
 import { strokeStyledEntityPolyline, type ComplexRoutableEntity } from './shared/complex-line-routing';
@@ -60,56 +62,46 @@ export class PolylineRenderer extends BaseEntityRenderer {
       return; // Δεν σχεδιάζουμε καθόλου γραμμές
     }
 
-    const bulges = (entity as PolylineEntity).bulges;
-
-    // 🏢 ADR-510 Φ3d: wide / tapered polyline → paint a SOLID filled band (per
-    // segment, AutoCAD model). Takes priority over the hairline stroke paths
-    // below; the band builder handles arc segments via the bulge SSoT.
+    // ADR-922 §3.14 — the branch (wide band > bulged arcs > smoothed contour > straight chords) and the
+    // world geometry of each branch are the ONE decision `polylinePlotOf`, shared with the server raster.
     const pe = entity as PolylineEntity & { constantWidth?: number };
     if (pe.startWidths !== undefined || pe.endWidths !== undefined || pe.constantWidth !== undefined) {
       // eslint-disable-next-line no-console
       console.warn('[Φ3d] render sees width — id:', entity.id, 'startWidths:', JSON.stringify(pe.startWidths), 'hasAnyWidth:', hasAnyWidth(pe.startWidths, pe.endWidths, pe.constantWidth));
     }
-    if (hasAnyWidth(pe.startWidths, pe.endWidths, pe.constantWidth)) {
-      this.renderPolylineWidthBands(vertices, closed, bulges, pe.startWidths, pe.endWidths, pe.constantWidth);
+    const plot = polylinePlotOf(
+      {
+        vertices, closed, bulges: pe.bulges, startWidths: pe.startWidths, endWidths: pe.endWidths,
+        constantWidth: pe.constantWidth, smoothDisplay: (entity as unknown as { smoothDisplay?: boolean }).smoothDisplay === true,
+      },
+      {
+        smoothSimplifyTolerance: lodToleranceForScale(this.transform.scale),
+        smoothPath: (v, c, tol) => getSmoothedDisplayPath(entity.id, v as Point2D[], c, tol),
+      },
+    );
+
+    // 🏢 ADR-510 Φ3d: wide / tapered polyline → paint SOLID filled bands (per segment, AutoCAD
+    // model). Takes priority over the hairline stroke paths below.
+    if (plot.curve === 'width') {
+      this.renderPolylineWidthBands(plot.primitives);
       return;
     }
 
-    // 🏢 ADR-510 Φ3: arc segments (bulge) → tessellate via the geometry SSoT and
-    // stroke the resulting path. Canvas dash/linetype still applies along the arc.
-    if (hasAnyBulge(bulges)) {
-      const worldPath = expandPolyline(vertices, bulges, closed);
-      const screenPath = worldPath.map(v => this.worldToScreen(v)); // expandPolyline already closed the loop
+    // 🏢 ADR-510 Φ3 (bulge) · ADR-650 M3 (smooth display): stroke the plan's world path. The control
+    // vertices stay EXACT; only the drawn curve differs. Canvas dash/linetype still applies.
+    if (plot.curve === 'bulge' || plot.curve === 'smooth') {
+      const path = plot.primitives[0];
+      if (!path || path.kind !== 'path') return;
+      const screenPath = path.points.map(v => this.worldToScreen(v)); // the plan already closed the loop
       const isOverlayEntity = ('isOverlayPreview' in entity && entity.isOverlayPreview === true);
       if (isOverlayEntity && closed && this.ctx.fillStyle !== UI_COLORS.TRANSPARENT) {
         this.drawPath(screenPath, false);
         this.ctx.fill();
       }
       // ADR-642 Φ2-B — route through the complex stroker when a `──GAS──` linetype is present
-      // (text follows the tessellated arc path); else native stroke (zero regression).
+      // (text follows the tessellated path); else native stroke (zero regression).
       if (!strokeStyledEntityPolyline(this.ctx, screenPath, entity as ComplexRoutableEntity, this.transform.scale)) {
         this.drawPath(screenPath, false);
-        this.ctx.stroke();
-      }
-      return;
-    }
-
-    // 🏢 ADR-650 M3 — non-destructive smooth (fitted-curve) DISPLAY. The control
-    // vertices (entity.vertices) stay EXACT — we only stroke the cached Catmull-Rom
-    // curve through them (AutoCAD spline-fit / Civil 3D contour smoothing). Priority
-    // is below width/bulge (those keep their own exact geometry, handled above).
-    const smooth = entity as unknown as { smoothDisplay?: boolean };
-    if (smooth.smoothDisplay === true) {
-      const tol = lodToleranceForScale(this.transform.scale);
-      const worldPath = getSmoothedDisplayPath(entity.id, vertices, closed, tol);
-      const smoothScreen = worldPath.map(v => this.worldToScreen(v));
-      const isOverlayEntity = ('isOverlayPreview' in entity && entity.isOverlayPreview === true);
-      if (isOverlayEntity && closed && this.ctx.fillStyle !== UI_COLORS.TRANSPARENT) {
-        this.drawPath(smoothScreen, false); // curve already carries its closing vertex
-        this.ctx.fill();
-      }
-      if (!strokeStyledEntityPolyline(this.ctx, smoothScreen, entity as ComplexRoutableEntity, this.transform.scale)) {
-        this.drawPath(smoothScreen, false);
         this.ctx.stroke();
       }
       return;
@@ -151,44 +143,29 @@ export class PolylineRenderer extends BaseEntityRenderer {
   }
 
   /**
-   * 🏢 ADR-510 Φ3d: render a wide / tapered polyline as a solid filled band.
-   * Each segment is its own filled polygon (AutoCAD per-segment model) so tapers
-   * and arcs are exact. A zero-width segment falls back to a hairline stroke of
-   * its (possibly bulged) centreline. Fill colour = the resolved line colour.
+   * 🏢 ADR-510 Φ3d: render a wide / tapered polyline as solid filled bands — the plan's `band`
+   * primitives (one per segment, AutoCAD per-segment model, arcs via the bulge SSoT). A zero-width
+   * segment arrives as a `path` (its possibly bulged centreline) and is stroked as a hairline.
+   * Fill colour = the resolved line colour.
    */
-  private renderPolylineWidthBands(
-    vertices: Point2D[],
-    closed: boolean,
-    bulges: number[] | undefined,
-    startWidths: number[] | undefined,
-    endWidths: number[] | undefined,
-    constantWidth: number | undefined,
-  ): void {
-    const n = vertices.length;
-    const segCount = closed ? n : n - 1;
-
+  private renderPolylineWidthBands(primitives: readonly StrokePrimitive[]): void {
     this.ctx.save();
     this.ctx.fillStyle = this.ctx.strokeStyle;
-    for (let i = 0; i < segCount; i += 1) {
-      const a = vertices[i];
-      const b = vertices[(i + 1) % n];
-      const bulge = bulges?.[i] ?? 0;
-      const { start, end } = resolveSegmentWidth(i, startWidths, endWidths, constantWidth);
-      const band = buildSegmentWidthBand(a, b, bulge, start, end);
-      if (band.length < 3) {
-        // Zero-width segment → stroke the centreline (handles arcs via bulge SSoT).
-        const center = bulgeToPolyline(a, b, bulge).map(v => this.worldToScreen(v));
-        this.drawPath(center, false);
+    let first = true;
+    for (const prim of primitives) {
+      if (prim.kind === 'path') {
+        this.drawPath(prim.points.map(v => this.worldToScreen(v)), false);
         this.ctx.stroke();
-        continue;
+      } else if (prim.kind === 'band') {
+        const screenBand = prim.points.map(v => this.worldToScreen(v));
+        if (first) {
+          // eslint-disable-next-line no-console
+          console.warn('[Φ3d] band seg0 — bandPts:', prim.points.length, 'screen:', JSON.stringify(screenBand), 'fill:', this.ctx.fillStyle, 'alpha:', this.ctx.globalAlpha);
+        }
+        this.drawPath(screenBand, true);
+        this.ctx.fill();
       }
-      const screenBand = band.map(v => this.worldToScreen(v));
-      if (i === 0) {
-        // eslint-disable-next-line no-console
-        console.warn('[Φ3d] band seg0 — worldStart:', JSON.stringify(vertices[0]), 'width:', start, 'bandPts:', band.length, 'screen:', JSON.stringify(screenBand), 'fill:', this.ctx.fillStyle, 'alpha:', this.ctx.globalAlpha);
-      }
-      this.drawPath(screenBand, true);
-      this.ctx.fill();
+      first = false;
     }
     this.ctx.restore();
   }

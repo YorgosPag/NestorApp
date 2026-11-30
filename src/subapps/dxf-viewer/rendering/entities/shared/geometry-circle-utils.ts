@@ -3,7 +3,7 @@
  * ADR-065: Extracted from geometry-utils.ts — Circle construction, line intersection, TTT
  */
 
-import type { Point2D } from '../../types/Types';
+import type { Point2D } from '../../types/point2d';
 // 🏢 ADR-065: Centralized Distance Calculation & Angle Calculation
 // 🏢 ADR-073: Centralized Midpoint Calculation
 // 🏢 ADR-090: Centralized Point Vector Operations

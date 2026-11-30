@@ -19,7 +19,7 @@
  */
 
 import type { DimensionEntity, DimStyle } from '../../types/dimension';
-import type { Point2D } from '../../rendering/types/Types';
+import type { Point2D } from '../../rendering/types/point2d';
 import {
   buildAlignedGeometry,
   buildLinearGeometry,

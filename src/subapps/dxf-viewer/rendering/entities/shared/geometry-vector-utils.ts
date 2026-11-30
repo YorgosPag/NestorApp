@@ -10,7 +10,7 @@
  * - Point on circle (polar to cartesian)
  */
 
-import type { Point2D } from '../../types/Types';
+import type { Point2D } from '../../types/point2d';
 
 // ===== DISTANCE =====
 

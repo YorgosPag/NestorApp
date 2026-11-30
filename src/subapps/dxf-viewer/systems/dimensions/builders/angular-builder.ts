@@ -18,7 +18,7 @@
  *   - Arrow direction = tangent OUTWARD (away from arc interior).
  */
 
-import type { Point2D } from '../../../rendering/types/Types';
+import type { Point2D } from '../../../rendering/types/point2d';
 import type {
   Angular2LDimensionEntity,
   Angular3PDimensionEntity,

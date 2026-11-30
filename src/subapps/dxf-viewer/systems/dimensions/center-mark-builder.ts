@@ -16,7 +16,7 @@
  */
 
 import type { DimLineSegment } from './dim-geometry-builder';
-import type { Point2D } from '../../rendering/types/Types';
+import type { Point2D } from '../../rendering/types/point2d';
 
 // ── Public types ─────────────────────────────────────────────────────────────
 

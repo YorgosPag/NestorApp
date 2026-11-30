@@ -14,7 +14,7 @@
  * blocks leave it absent → every helper here degrades to the pre-ADR-608 behaviour.
  */
 
-import type { Point2D } from '../../types/Types';
+import type { Point2D } from '../../types/point2d';
 import type { DimStyle } from '../../../types/dimension';
 import type { DimLineSegment } from '../../../systems/dimensions/dim-geometry-builder';
 import type { SceneUnits } from '../../../utils/scene-units';

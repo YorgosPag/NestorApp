@@ -17,4 +17,4 @@ export {
   hasAnyBulge,
   isStraightSegment,
   type BulgeArc,
-} from '@/lib/geometry/polyline-bulge';
+} from '../../../../../lib/geometry/polyline-bulge';

@@ -25,7 +25,7 @@
  *   - DIMTMOVE 1 = adds a landing leader connecting the moved-out text.
  */
 
-import type { Point2D } from '../../../rendering/types/Types';
+import type { Point2D } from '../../../rendering/types/point2d';
 import {
   addPoints,
   pointsEqual,

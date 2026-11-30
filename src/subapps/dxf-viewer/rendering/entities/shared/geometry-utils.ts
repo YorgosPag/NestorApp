@@ -4,7 +4,8 @@
  * ADR-065: Split into focused modules — this file keeps core utilities + re-exports all
  */
 
-import type { Point2D, BoundingBox } from '../../types/Types';
+import type { Point2D } from '../../types/point2d';
+import type { BoundingBox } from '../../types/view-geometry';
 // 🏢 ADR-065: Centralized Distance Calculation & Angle Calculation
 // 🏢 ADR-073: Centralized Midpoint Calculation
 // 🏢 ADR-090: Centralized Point Vector Operations

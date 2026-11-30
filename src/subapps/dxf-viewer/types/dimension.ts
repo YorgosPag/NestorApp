@@ -20,11 +20,11 @@
  * when the new geometry builders + renderer come online.
  */
 
-import type { Point2D } from '../rendering/types/Types';
-import type { BaseEntity } from './entities';
+import type { Point2D } from '../rendering/types/point2d';
+import type { BaseEntity } from './base-entity';
 // ADR-562 Φ1 — reuse the canonical lineweight SSoT (DXF g370, mm + special enums)
 // so per-part dim lineweights feed the SAME lineweight→px resolver as lines/layers.
-import type { LineweightMm } from './scene-types';
+import type { LineweightMm } from './lineweight';
 
 // ──────────────────────────────────────────────────────────────────────────────
 // DimensionType — sub-discriminator inside `type: 'dimension'`

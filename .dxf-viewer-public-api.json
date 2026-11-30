@@ -1634,12 +1634,103 @@
     {
       "file": "src/subapps/dxf-viewer/text-engine/outline/scene-text-ink.ts",
       "symbols": [
+        "PERSISTED_SCENE_TEXT_SIZE_CONTEXT",
         "SceneTextInk",
         "WorldPathCommand",
         "isSceneTextShape",
         "sceneTextInkOf"
       ],
-      "reason": "ADR-922 §5.1: το raster του server (μικρογραφία · PNG δημοσίευσης, Next ΚΑΙ Cloud Functions) ζωγραφίζει το κείμενο με τον ΕΝΑ πυρήνα του καμβά — ίδια προβολή σκηνής → DxfText, ίδια διάταξη/στοίχιση, ίδιες όψεις, αληθινές καμπύλες σε κόσμο. Δεύτερη υλοποίηση έξω από το subapp θα ήταν ακριβώς το σχήμα του Autodesk Vault (server με άλλη απόδοση από την οθόνη ⇒ λάθος προεπισκοπήσεις). Καθαρό φύλλο, φορητό (CHECK 3.93). 🔑 ΕΝΑΣ καταναλωτής, ονομαστικά: `src/services/dxf-raster/svg-text-ink.ts` — αν πάψει να το ζητά, ΣΒΗΣΕ τη γραμμή."
+      "reason": "ADR-922 §5.1: το raster του server (μικρογραφία · PNG δημοσίευσης, Next ΚΑΙ Cloud Functions) ζωγραφίζει το κείμενο με τον ΕΝΑ πυρήνα του καμβά — ίδια προβολή σκηνής → DxfText, ίδια διάταξη/στοίχιση, ίδιες όψεις, αληθινές καμπύλες σε κόσμο. Δεύτερη υλοποίηση έξω από το subapp θα ήταν ακριβώς το σχήμα του Autodesk Vault (server με άλλη απόδοση από την οθόνη ⇒ λάθος προεπισκοπήσεις). Καθαρό φύλλο, φορητό (CHECK 3.93). ADR-922 §3.14: και `PERSISTED_SCENE_TEXT_SIZE_CONTEXT` — οι προεπιλογές του καμβά (`mm` + `DEFAULT_DRAWING_SCALE`) με τις οποίες ο server επιλύει και τις ΔΙΑΣΤΑΣΕΙΣ μιας αποθηκευμένης σκηνής. 🔑 Καταναλωτές απ' έξω, ονομαστικά: `src/services/dxf-raster/svg-text-ink.ts` · `src/services/dxf-raster/scene-entity-ink.ts` — αν πάψουν να το ζητούν, ΣΒΗΣΕ τη γραμμή."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/rendering/types/point2d.ts",
+      "symbols": [
+        "Point2D"
+      ],
+      "reason": "ADR-922 §3.14: το raster του server (μικρογραφία · PNG δημοσίευσης, Next ΚΑΙ Cloud Functions) ζωγραφίζει ό,τι ο καμβάς από τον ΙΔΙΟ πυρήνα — ο ενιαίος κριτής μελανιού `sceneEntityInkOf` ρωτά το σχέδιο κόσμου του καμβά αντί να έχει δική του γεωμετρία (πρότυπο Autodesk Vault/APS: η προεπισκόπηση βγαίνει από τη μηχανή της οθόνης). Φορητό φύλλο (CHECK 3.93). Το σημείο κόσμου των πρωτογενών σχημάτων μελανιού — από το ΦΥΛΛΟ, όχι από το `Types.ts`, ώστε να χωρά στα Cloud Functions. 🔑 Καταναλωτές απ' έξω, ονομαστικά: `src/services/dxf-raster/scene-entity-ink.ts` · `src/services/dxf-raster/svg-ink-elements.ts` — αν πάψουν να το ζητούν, ΣΒΗΣΕ τη γραμμή."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/types/dimension.ts",
+      "symbols": [
+        "DimensionEntity"
+      ],
+      "reason": "ADR-922 §3.14: το raster του server (μικρογραφία · PNG δημοσίευσης, Next ΚΑΙ Cloud Functions) ζωγραφίζει ό,τι ο καμβάς από τον ΙΔΙΟ πυρήνα — ο ενιαίος κριτής μελανιού `sceneEntityInkOf` ρωτά το σχέδιο κόσμου του καμβά αντί να έχει δική του γεωμετρία (πρότυπο Autodesk Vault/APS: η προεπισκόπηση βγαίνει από τη μηχανή της οθόνης). Φορητό φύλλο (CHECK 3.93). Ο τύπος της αποθηκευμένης διάστασης που ο server επιλύει με την ΙΔΙΑ αλυσίδα με τον καμβά (`resolveDimensionRenderIn`). 🔑 Καταναλωτής απ' έξω, ονομαστικά: `src/services/dxf-raster/scene-entity-ink.ts` — αν πάψουν να το ζητούν, ΣΒΗΣΕ τη γραμμή."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/text-engine/outline/em-text-ink.ts",
+      "symbols": [
+        "emTextInkOf",
+        "emTextWidthOf"
+      ],
+      "reason": "ADR-922 §3.14: το raster του server (μικρογραφία · PNG δημοσίευσης, Next ΚΑΙ Cloud Functions) ζωγραφίζει ό,τι ο καμβάς από τον ΙΔΙΟ πυρήνα — ο ενιαίος κριτής μελανιού `sceneEntityInkOf` ρωτά το σχέδιο κόσμου του καμβά αντί να έχει δική του γεωμετρία (πρότυπο Autodesk Vault/APS: η προεπισκόπηση βγαίνει από τη μηχανή της οθόνης). Φορητό φύλλο (CHECK 3.93). Ο αριθμός μιας διάστασης ως ΑΛΗΘΙΝΑ περιγράμματα γλύφων στο μέγεθος em του καμβά (`buildUIFont` + `fillText`) και το πλάτος του για το DIMATFIT — η μέτρηση που στον καμβά κάνει το `ctx.measureText`. 🔑 Καταναλωτής απ' έξω, ονομαστικά: `src/services/dxf-raster/scene-entity-ink.ts` — αν πάψουν να το ζητούν, ΣΒΗΣΕ τη γραμμή."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/rendering/entities/shared/scene-stroke-geometry.ts",
+      "symbols": [
+        "StrokePrimitive",
+        "sceneStrokeGeometryOf"
+      ],
+      "reason": "ADR-922 §3.14: το raster του server (μικρογραφία · PNG δημοσίευσης, Next ΚΑΙ Cloud Functions) ζωγραφίζει ό,τι ο καμβάς από τον ΙΔΙΟ πυρήνα — ο ενιαίος κριτής μελανιού `sceneEntityInkOf` ρωτά το σχέδιο κόσμου του καμβά αντί να έχει δική του γεωμετρία (πρότυπο Autodesk Vault/APS: η προεπισκόπηση βγαίνει από τη μηχανή της οθόνης). Φορητό φύλλο (CHECK 3.93). Η ΜΙΑ απόφαση «τι ζωγραφίζει αυτός ο γραμμικός τύπος» (πολυγραμμή με πλάτος → bulge → εξομαλυμένη ισοϋψής → ευθείες · έλλειψη · spline · ορθογώνιο · περίγραμμα εδάφους) — την ίδια καταναλώνουν οι `PolylineRenderer`/`SplineRenderer`. 🔑 Καταναλωτές απ' έξω, ονομαστικά: `src/services/dxf-raster/scene-entity-ink.ts` · `src/services/dxf-raster/svg-ink-elements.ts` — αν πάψουν να το ζητούν, ΣΒΗΣΕ τη γραμμή."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/systems/dimensions/dim-render-resolve.ts",
+      "symbols": [
+        "ResolvedDimensionRender",
+        "resolveDimensionRenderIn"
+      ],
+      "reason": "ADR-922 §3.14: το raster του server (μικρογραφία · PNG δημοσίευσης, Next ΚΑΙ Cloud Functions) ζωγραφίζει ό,τι ο καμβάς από τον ΙΔΙΟ πυρήνα — ο ενιαίος κριτής μελανιού `sceneEntityInkOf` ρωτά το σχέδιο κόσμου του καμβά αντί να έχει δική του γεωμετρία (πρότυπο Autodesk Vault/APS: η προεπισκόπηση βγαίνει από τη μηχανή της οθόνης). Φορητό φύλλο (CHECK 3.93). Η καθαρή αλυσίδα επίλυσης διάστασης (στυλ → DIMSCALE → όριο αναγνωσιμότητας → γεωμετρία) χωρίς το store του browser — το περιτύλιγμα του καμβά προσθέτει μόνο την ανάγνωση του drawingScale. 🔑 Καταναλωτής απ' έξω, ονομαστικά: `src/services/dxf-raster/scene-entity-ink.ts` — αν πάψουν να το ζητούν, ΣΒΗΣΕ τη γραμμή."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/systems/dimensions/dim-style-builtin-source.ts",
+      "symbols": [
+        "BUILTIN_DIM_STYLE_SOURCE"
+      ],
+      "reason": "ADR-922 §3.14: το raster του server (μικρογραφία · PNG δημοσίευσης, Next ΚΑΙ Cloud Functions) ζωγραφίζει ό,τι ο καμβάς από τον ΙΔΙΟ πυρήνα — ο ενιαίος κριτής μελανιού `sceneEntityInkOf` ρωτά το σχέδιο κόσμου του καμβά αντί να έχει δική του γεωμετρία (πρότυπο Autodesk Vault/APS: η προεπισκόπηση βγαίνει από τη μηχανή της οθόνης). Φορητό φύλλο (CHECK 3.93). Τα ενσωματωμένα DIMSTYLE ως πηγή στυλ για τον server — τα ΙΔΙΑ templates με τα οποία ξεκινά το μητρώο του browser, με το ίδιο προεπιλεγμένο ενεργό στυλ. 🔑 Καταναλωτής απ' έξω, ονομαστικά: `src/services/dxf-raster/scene-entity-ink.ts` — αν πάψουν να το ζητούν, ΣΒΗΣΕ τη γραμμή."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/systems/dimensions/dimension-plot.ts",
+      "symbols": [
+        "DimPlotArc",
+        "arrowStampWorldPrimitives",
+        "dimensionFitOf",
+        "dimensionPlotOf"
+      ],
+      "reason": "ADR-922 §3.14: το raster του server (μικρογραφία · PNG δημοσίευσης, Next ΚΑΙ Cloud Functions) ζωγραφίζει ό,τι ο καμβάς από τον ΙΔΙΟ πυρήνα — ο ενιαίος κριτής μελανιού `sceneEntityInkOf` ρωτά το σχέδιο κόσμου του καμβά αντί να έχει δική του γεωμετρία (πρότυπο Autodesk Vault/APS: η προεπισκόπηση βγαίνει από τη μηχανή της οθόνης). Φορητό φύλλο (CHECK 3.93). Το ΕΝΑ σχέδιο κόσμου μιας διάστασης (γραμμές προέκτασης μετά το suppress · κενά DIMBREAK · insets βελών-leader · DIMATFIT · βέλη · σημάδι κέντρου · fit leader) — το ζωγραφίζει ο `DimensionRenderer` και ο server. 🔑 Καταναλωτής απ' έξω, ονομαστικά: `src/services/dxf-raster/scene-entity-ink.ts` — αν πάψουν να το ζητούν, ΣΒΗΣΕ τη γραμμή."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/systems/dimensions/dim-text-plot.ts",
+      "symbols": [
+        "DimTextPlot",
+        "dimInspectionPillOf",
+        "dimPrimaryTextHeight",
+        "dimPrimaryTextOf",
+        "dimTextMaskHalfSize",
+        "dimTextPlotOf"
+      ],
+      "reason": "ADR-922 §3.14: το raster του server (μικρογραφία · PNG δημοσίευσης, Next ΚΑΙ Cloud Functions) ζωγραφίζει ό,τι ο καμβάς από τον ΙΔΙΟ πυρήνα — ο ενιαίος κριτής μελανιού `sceneEntityInkOf` ρωτά το σχέδιο κόσμου του καμβά αντί να έχει δική του γεωμετρία (πρότυπο Autodesk Vault/APS: η προεπισκόπηση βγαίνει από τη μηχανή της οθόνης). Φορητό φύλλο (CHECK 3.93). Η ΜΙΑ διάταξη κειμένου διάστασης (ετικέτα · DIMTAD · στοίβες ανοχών/ορίων · εναλλακτικές μονάδες · μάσκα DIMTFILL · πλαίσιο επιθεώρησης) σε μονάδες κόσμου — τη ζωγραφίζει το `dim-text-renderer` και ο server. 🔑 Καταναλωτής απ' έξω, ονομαστικά: `src/services/dxf-raster/scene-entity-ink.ts` — αν πάψουν να το ζητούν, ΣΒΗΣΕ τη γραμμή."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/config/units.ts",
+      "symbols": [
+        "DEFAULT_DISPLAY_UNIT",
+        "DisplayUnit"
+      ],
+      "reason": "ADR-922 §3.14: το raster του server (μικρογραφία · PNG δημοσίευσης, Next ΚΑΙ Cloud Functions) ζωγραφίζει ό,τι ο καμβάς από τον ΙΔΙΟ πυρήνα — ο ενιαίος κριτής μελανιού `sceneEntityInkOf` ρωτά το σχέδιο κόσμου του καμβά αντί να έχει δική του γεωμετρία (πρότυπο Autodesk Vault/APS: η προεπισκόπηση βγαίνει από τη μηχανή της οθόνης). Φορητό φύλλο (CHECK 3.93). Η μονάδα εμφάνισης του αριθμού της διάστασης στον server: η προεπιλογή (ο browser διαβάζει την επιλογή του χρήστη, που ο server δεν έχει). 🔑 Καταναλωτής απ' έξω, ονομαστικά: `src/services/dxf-raster/scene-entity-ink.ts` — αν πάψουν να το ζητούν, ΣΒΗΣΕ τη γραμμή."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/rendering/entities/shared/geometry-smooth-display.ts",
+      "symbols": [
+        "lodToleranceForScale"
+      ],
+      "reason": "ADR-922 §3.14: το raster του server (μικρογραφία · PNG δημοσίευσης, Next ΚΑΙ Cloud Functions) ζωγραφίζει ό,τι ο καμβάς από τον ΙΔΙΟ πυρήνα — ο ενιαίος κριτής μελανιού `sceneEntityInkOf` ρωτά το σχέδιο κόσμου του καμβά αντί να έχει δική του γεωμετρία (πρότυπο Autodesk Vault/APS: η προεπισκόπηση βγαίνει από τη μηχανή της οθόνης). Φορητό φύλλο (CHECK 3.93). Η ΙΔΙΑ ανοχή LOD των εξομαλυμένων ισοϋψών που χρησιμοποιεί ο καμβάς, στην κλίμακα του raster — η μικρογραφία δείχνει ό,τι η οθόνη σε εκείνο το zoom. 🔑 Καταναλωτής απ' έξω, ονομαστικά: `src/services/dxf-raster/svg-from-dxf-scene.ts` — αν πάψουν να το ζητούν, ΣΒΗΣΕ τη γραμμή."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/rendering/contract/renderable-entity-type.ts",
+      "symbols": [
+        "RENDERABLE_ENTITY_TYPES",
+        "RenderableEntityType"
+      ],
+      "reason": "ADR-922 §3.14: το raster του server (μικρογραφία · PNG δημοσίευσης, Next ΚΑΙ Cloud Functions) ζωγραφίζει ό,τι ο καμβάς από τον ΙΔΙΟ πυρήνα — ο ενιαίος κριτής μελανιού `sceneEntityInkOf` ρωτά το σχέδιο κόσμου του καμβά αντί να έχει δική του γεωμετρία (πρότυπο Autodesk Vault/APS: η προεπισκόπηση βγαίνει από τη μηχανή της οθόνης). Φορητό φύλλο (CHECK 3.93). Το μητρώο κάλυψης του server (`server-raster-coverage`) έχει ΜΙΑ γραμμή ανά τύπο του καμβά — «ζωγραφίζεται» ή «εξαιρείται με λόγο» — και ο compiler αρνείται τύπο που λείπει. Η λίστα (`RENDERABLE_ENTITY_TYPES`) τη ζητά η άγκυρα που δένει το μητρώο με τον καμβά. 🔑 Καταναλωτές απ' έξω, ονομαστικά: `src/services/dxf-raster/server-raster-coverage.ts` · `src/services/dxf-raster/__tests__/server-raster-all-types.test.ts` — αν πάψουν να το ζητούν, ΣΒΗΣΕ τη γραμμή."
     }
   ]
 }

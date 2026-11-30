@@ -31,7 +31,7 @@
  *   - DIMTMOVE 1 = add a leader connecting the moved text back to the dim line.
  */
 
-import type { Point2D } from '../../../rendering/types/Types';
+import type { Point2D } from '../../../rendering/types/point2d';
 import {
   addPoints,
   getUnitVector,

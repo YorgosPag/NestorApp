@@ -23,10 +23,11 @@
  * caller maps to screen (so the cached world curve survives pan/zoom).
  */
 
-import type { Point2D } from '../../types/Types';
+import type { Point2D } from '../../types/point2d';
 import { catmullRom } from './geometry-spline-utils';
 import { simplifyPolyline } from './geometry-polyline-utils';
-import { segmentsIntersect } from '../../../utils/geometry/GeometryUtils';
+// ADR-922 §3.14 — straight from the SSoT body (`GeometryUtils` only re-exports it and drags `types/entities`).
+import { segmentsIntersect } from '../../../../../lib/geometry/planar-polygon';
 
 /** Tessellation density of ONE control-point span (start + interior samples). */
 export const SMOOTH_SEGMENTS_PER_SPAN = 8;

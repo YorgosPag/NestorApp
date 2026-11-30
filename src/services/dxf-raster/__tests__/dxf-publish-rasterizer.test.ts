@@ -52,7 +52,7 @@ describe('rasterizeDxfForPublication — απόδοση', () => {
 
   it('🔒 τα κρυφά επίπεδα ΜΕΝΟΥΝ κρυφά — η μονοχρωμία αφαιρεί μόνο το χρώμα', () => {
     const raster = rasterizeDxfForPublication(scene);
-    expect(raster.svgStats).toEqual({ renderedEntities: 2, skippedEntities: 1 });
+    expect(raster.svgStats).toEqual({ renderedEntities: 2, skippedEntities: 1, skippedByType: { line: 1 } });
   });
 });
 
@@ -66,7 +66,7 @@ describe('ADR-922 §3.6 — παγωμένα layers + πλαίσιο = μελά�
       layers: { WALLS: {}, ISO: { frozen: true } },
       bounds: bounds(30, 20),
     });
-    expect(raster.svgStats).toEqual({ renderedEntities: 1, skippedEntities: 1 });
+    expect(raster.svgStats).toEqual({ renderedEntities: 1, skippedEntities: 1, skippedByType: { line: 1 } });
   });
 
   it('πλαίσιο = μελάνι: γραμμές μηδενικού μήκους στο (0,0) και κρυμμένα layers δεν το τραβούν', () => {

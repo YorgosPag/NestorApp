@@ -28,7 +28,7 @@
  * @updated 2026-01-31
  */
 
-import type { Point2D } from '../types/Types';
+import type { Point2D } from '../types/point2d';
 import { UI_COLORS } from '../../config/color-config';
 
 // =============================================================================
@@ -212,7 +212,7 @@ export function addArcPath(
  * TAU constant (2 * PI) for full circle — ADR-077.
  * Η ΜΙΑ δήλωση ζει στο `@/lib/geometry/angle` (ADR-884 §4.8)· εδώ επανεξαγωγή για τους εισαγωγείς του subapp.
  */
-export { TAU } from '@/lib/geometry/angle';
+export { TAU } from '../../../../lib/geometry/angle';
 
 // 🏢 ADR-067: Angle conversion functions REMOVED - use canonical from:
 // import { degToRad, radToDeg } from '../entities/shared/geometry-utils';

@@ -27,32 +27,10 @@ export interface Point3D extends Point2D {
 }
 
 // ===== TRANSFORM & VIEWPORT TYPES =====
-/**
- * Viewport transformation interface
- *
- * @see docs/CENTRALIZED_SYSTEMS.md - Zoom & Pan Systems
- * @example
- * // Χρησιμοποίησε ZoomManager αντί για manual transform manipulation
- * zoomManager.setTransform(newTransform);
- */
-export interface ViewTransform {
-  scale: number;
-  offsetX: number;
-  offsetY: number;
-}
-
-export interface Viewport {
-  x?: number;     // Optional x offset (defaults to 0)
-  y?: number;     // Optional y offset (defaults to 0)
-  width: number;
-  height: number;
-}
-
-
-export interface BoundingBox {
-  min: Point2D;
-  max: Point2D;
-}
+// ADR-922 §3.14 — `ViewTransform` · `Viewport` · `BoundingBox` live in a leaf (portable to Cloud
+// Functions, sibling of `point2d`); re-exported here so every existing consumer stays untouched.
+import type { ViewTransform, Viewport, BoundingBox } from './view-geometry';
+export type { ViewTransform, Viewport, BoundingBox };
 
 // ===== LEGACY ENTITY SUPPORT =====
 // ✅ ENTERPRISE: EntityModel interface moved to centralized entity system

@@ -67,7 +67,9 @@ describe('serializeDxfSceneToSvg', () => {
     });
     expect(renderedEntities).toBe(2);
     expect(svg).toContain('<polygon');
-    expect(svg).toContain('<polyline');
+    // ADR-922 §3.14 — an OPEN two-point path is written as the SVG segment `<line>` (identical pixels).
+    expect(svg).toMatch(/<line [^>]*x1="240" y1="760" x2="960" y2="40"/);
+    expect(svg).not.toMatch(/<polygon points="240,760 960,40"/);
   });
 
   it('resolves layer colour from scene.layers (falls back to defaultStroke)', () => {

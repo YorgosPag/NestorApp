@@ -10,9 +10,10 @@ import type { SplineEntity, Entity } from '../../types/entities';
 // 🏢 ADR-102: Centralized Entity Type Guards
 import { isSplineEntity } from '../../types/entities';
 // 🏢 ADR-073: Centralized Midpoint Calculation
-import { pointToLineDistance, calculateMidpoint } from './shared/geometry-utils';
+import { pointToLineDistance } from './shared/geometry-utils';
 // 🏢 ADR-105: Centralized Hit Test Fallback Tolerance
 import { TOLERANCE_CONFIG } from '../../config/tolerance-config';
+import { splineCurveOf } from './shared/scene-stroke-geometry';
 
 export class SplineRenderer extends BaseEntityRenderer {
   render(entity: EntityModel, options: RenderOptions = {}): void {
@@ -25,27 +26,21 @@ export class SplineRenderer extends BaseEntityRenderer {
 
     if (!controlPoints || controlPoints.length < 2) return;
 
+    // ADR-922 §3.14 — the curve (quadratic chain through the span midpoints) is the ONE world path
+    // `splineCurveOf`, shared with the server raster; here only world → screen.
+    const commands = splineCurveOf(controlPoints, closed === true);
     const renderGeometry = () => {
-      const screenPoints = controlPoints.map(p => this.worldToScreen(p));
       this.ctx.beginPath();
-
-      if (controlPoints.length === 2) {
-        this.ctx.moveTo(screenPoints[0].x, screenPoints[0].y);
-        this.ctx.lineTo(screenPoints[1].x, screenPoints[1].y);
-      } else {
-        this.ctx.moveTo(screenPoints[0].x, screenPoints[0].y);
-        for (let i = 1; i < screenPoints.length - 1; i++) {
-          const cp = screenPoints[i];
-          const next = screenPoints[i + 1];
-          // 🏢 ADR-073: Centralized midpoint calculation
-          const mid = calculateMidpoint(cp, next);
-          this.ctx.quadraticCurveTo(cp.x, cp.y, mid.x, mid.y);
+      for (const c of commands) {
+        if (c.type === 'Z') { this.ctx.closePath(); continue; }
+        const p = this.worldToScreen(c.p);
+        if (c.type === 'M') this.ctx.moveTo(p.x, p.y);
+        else if (c.type === 'L') this.ctx.lineTo(p.x, p.y);
+        else if (c.type === 'Q') {
+          const cp = this.worldToScreen(c.c);
+          this.ctx.quadraticCurveTo(cp.x, cp.y, p.x, p.y);
         }
-        const lastIdx = screenPoints.length - 1;
-        this.ctx.lineTo(screenPoints[lastIdx].x, screenPoints[lastIdx].y);
-        if (closed) this.ctx.closePath();
       }
-
       this.ctx.stroke();
     };
 

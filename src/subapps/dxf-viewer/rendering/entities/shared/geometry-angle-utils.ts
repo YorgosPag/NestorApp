@@ -3,7 +3,7 @@
  * ADR-065: Extracted from geometry-utils.ts — Angle conversion, normalization, constants, text rotation
  */
 
-import type { Point2D } from '../../types/Types';
+import type { Point2D } from '../../types/point2d';
 // 🏢 ADR-065: Centralized Distance Calculation & Angle Calculation
 // 🏢 ADR-070: Centralized Vector Magnitude
 // 🏢 ADR-072: Centralized Dot Product
@@ -11,7 +11,7 @@ import type { Point2D } from '../../types/Types';
 import { calculateAngle, subtractPoints, dotProduct, vectorMagnitude } from './geometry-vector-utils';
 // 🏢 ADR-077: Centralized TAU Constant
 import { TAU } from '../../primitives/canvasPaths';
-import { normalizeTextAngle } from '@/lib/geometry/angle';
+import { normalizeTextAngle } from '../../../../../lib/geometry/angle';
 
 // ===== BISECTOR ANGLE =====
 // 🏢 ADR-073: Centralized Midpoint/Bisector Calculations (2026-01-31)
@@ -80,14 +80,14 @@ export {
   normalizeAngleDiff,
   normalizeAngleRad,
   normalizeAngleDeg,
-} from '@/lib/geometry/angle';
+} from '../../../../../lib/geometry/angle';
 
 // ===== ANGULAR CONSTANTS =====
 // 🏢 ADR-103: Centralized Angular Constants (2026-01-31)
 // `RIGHT_ANGLE` (π/2 — text rotation flip checks, vertical text rotation; used by text-labeling-utils,
 // BaseEntityRenderer, RulerRenderer, LayerRenderer) ζει στο `@/lib/geometry/angle` μαζί με το
 // `normalizeTextAngle` (ADR-920 Β4.8). Εδώ ΜΟΝΟ επανεξαγωγή.
-export { RIGHT_ANGLE } from '@/lib/geometry/angle';
+export { RIGHT_ANGLE } from '../../../../../lib/geometry/angle';
 
 /**
  * Arrow angle constant: 30° in radians (π/6)
@@ -101,7 +101,7 @@ export const ARROW_ANGLE = Math.PI / 6;  // ≈ 0.5236 rad (30°)
 
 // `normalizeTextAngle` (never upside-down, CAD standard) ζει στο `@/lib/geometry/angle` (ADR-920 Β4.8): οι ετικέτες
 // ισοϋψών της αγγελίας κάνουν την ίδια ερώτηση έξω από το subapp (CHECK 3.62). Επανεξαγωγή + τοπική χρήση παρακάτω.
-export { normalizeTextAngle } from '@/lib/geometry/angle';
+export { normalizeTextAngle } from '../../../../../lib/geometry/angle';
 
 /**
  * 🏢 ENTERPRISE: Execute render function within rotated text context

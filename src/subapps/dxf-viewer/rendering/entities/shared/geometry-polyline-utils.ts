@@ -3,7 +3,7 @@
  * ADR-065: Extracted from geometry-utils.ts — Polyline/polygon calculations
  */
 
-import type { Point2D } from '../../types/Types';
+import type { Point2D } from '../../types/point2d';
 // 🏢 ADR-065: Centralized Distance Calculation
 import { calculateDistance, translatePoint } from './geometry-vector-utils';
 // 🏢 ADR-118: Centralized Zero Point Pattern

@@ -412,6 +412,56 @@ MIT, ήδη στο standalone του Netcup) ⇒ **κανένα νέο πακέ�
   προτείνεται όταν δεσμευτεί αυτή η δουλειά.
 - Το PDF στην καρτέλα «φωτογραφίες» **δεν** φεύγει (όπως το DXF).
 
+### 3.14 Ο server ζωγραφίζει ό,τι ο καμβάς — ΕΝΑΣ πυρήνας γεωμετρίας (2026-11-30)
+
+**Εύρημα (ζωντανή επαλήθευση του §5.1):** ο `svg-from-dxf-scene` ζωγράφιζε μόνο `line · polyline · circle · arc · text`·
+όλα τα άλλα έπεφταν σιωπηλά στο `default: skipped += 1`. Στον «2ος Όροφος» (`file_2b45ad70…`) παραλείπονταν **9 από 15**
+οντότητες: 6 `lwpolyline` (ισοϋψείς) · `topo-surface` · 2 `dimension`. Από τη στιγμή που το κείμενο έγινε μελάνι, το «100.00»
+τέντωνε το κάδρο από το κτίριο ως τις ισοϋψείς, που δεν ζωγραφίζονταν ⇒ σχεδόν άδεια μικρογραφία. Στο `file_35357dd0…` οι 2
+διαστάσεις έβγαιναν **χωρίς αριθμό**.
+
+**Απόφαση Giorgio:** «όπως οι μεγάλοι, χωρίς εκπτώσεις» ⇒ **ένας πυρήνας για καμβά και server** (Autodesk Vault/APS: η
+προεπισκόπηση βγαίνει από τη μηχανή της οθόνης). Απορρίφθηκε το «το κείμενο να μη μετράει στο κάδρο».
+
+**Πώς:** ο καμβάς έπαιρνε τις αποφάσεις μέσα στο `ctx.*`. Εξάγονται σε **καθαρά σχέδια κόσμου** (y πάνω), που ζωγραφίζουν
+**και οι δύο**:
+
+| Τι | Ο ΕΝΑΣ πυρήνας (dxf-viewer) | Καμβάς | Server |
+|---|---|---|---|
+| γραμμικοί τύποι (πλάτος → bulge → εξομάλυνση ισοϋψών → ευθείες · έλλειψη · spline · ορθογώνιο · περίγραμμα εδάφους) | `rendering/entities/shared/scene-stroke-geometry.ts` (`polylinePlotOf` · `splineCurveOf` · `sceneStrokeGeometryOf`) | `PolylineRenderer` · `SplineRenderer` | `scene-entity-ink` |
+| διάσταση: επίλυση (στυλ → DIMSCALE → όριο αναγνωσιμότητας → γεωμετρία) | `systems/dimensions/dim-render-resolve.ts` | `resolveDimensionRender` (περιτύλιγμα: + store `drawingScale`) | ίδιο, με τα προεπιλεγμένα της σκηνής |
+| διάσταση: γραμμές προέκτασης · DIMBREAK · insets βελών-leader · DIMATFIT · βέλη · σημάδι κέντρου · fit leader | `systems/dimensions/dimension-plot.ts` | `DimensionRenderer` | `scene-entity-ink` |
+| διάσταση: κείμενο (ετικέτα · DIMTAD · ανοχές/όρια · εναλλακτικές μονάδες · μάσκα · πλαίσιο επιθεώρησης) | `systems/dimensions/dim-text-plot.ts` + `dim-text-format-core.ts` | `dim-text-renderer` | γλύφοι μέσω `em-text-ink.ts` |
+| DIMBREAK (τα αποθηκευμένα σημεία) | `systems/dimensions/dim-manual-breaks.ts` (φύλλο· το `dim-break-engine` το επανεξάγει) | ✓ | ✓ |
+
+- **Ένας κριτής μελανιού στον server:** `services/dxf-raster/scene-entity-ink.ts` (`sceneEntityInkOf` · `sceneInkBoundsOf`).
+  Τον ρωτούν **και** ο σειριοποιητής (ζωγραφική, `svg-ink-elements.ts`) **και** το `publish-ink-bounds` (κάδρο) — η χειρόγραφη
+  λίστα `INKED_TYPES` διαγράφηκε, όπως και η τρίτη απάντηση του εφεδρικού κάδρου του σειριοποιητή.
+- **Μητρώο κάλυψης:** `services/dxf-raster/server-raster-coverage.ts` — μία γραμμή ανά `RenderableEntityType` (ο compiler
+  αρνείται τύπο που λείπει): `painted` (13) ή `excluded` με λόγο. Το μητρώο **αποφασίζει** στον χρόνο εκτέλεσης, δεν είναι σχόλιο.
+  Ό,τι δεν ζωγραφίζεται μετριέται **ανά τύπο** (`skippedByType`, και στα `svgStats` / στο αποτέλεσμα της απόδοσης).
+- **Περιβάλλον της αποθηκευμένης σκηνής** = οι προεπιλογές του καμβά: `mm` + `DEFAULT_DRAWING_SCALE`
+  (`PERSISTED_SCENE_TEXT_SIZE_CONTEXT`) · ενσωματωμένα DIMSTYLE (`dim-style-builtin-source.ts`, ίδια templates με το μητρώο του
+  browser) · `DEFAULT_DISPLAY_UNIT` · όριο αναγνωσιμότητας από την έκταση της σκηνής · LOD εξομάλυνσης =
+  `lodToleranceForScale(κλίμακα raster)` — δηλαδή ό,τι δείχνει η οθόνη σε εκείνο το zoom.
+- **Κείμενο διάστασης:** ο καμβάς το γράφει με `buildUIFont(px)` ⇒ το ύψος είναι **em**. Ο `em-text-ink` δίνει στον πυρήνα
+  περιγραμμάτων ύψος `em × capHeightRatio(όψη)` — ακριβώς το αντίστροφο του `emSizeForTextHeight` ⇒ γλύφοι στο ίδιο μέγεθος.
+  Το DIMATFIT μετρά το πλάτος στην ίδια όψη (Liberation Sans, μετρικά συμβατή με την Arial του browser).
+- **Βέλη:** ο καμβάς σφραγίζει το block σε επίπεδο y-κάτω με αρνητική γωνία ⇒ στον κόσμο το τοπικό y **κατοπτρίζεται**
+  (`arrowStampWorldPrimitives`). Ο server ακολουθεί την **οθόνη**, όχι το `placeArrowheadBlock` του DXF export (εκεί y-πάνω).
+- **Τόξα στο SVG:** τόξο ορατό CCW στον κόσμο ⇒ `sweep-flag = 0` κάτω από την αναστροφή y. Ο παλιός σειριοποιητής έγραφε `1`
+  (σχόλιο «matches the canvas»)· μετρήθηκε στο test τεταρτοκυκλίου: το `1` ζωγραφίζει το τόξο από την άλλη πλευρά της χορδής.
+- **Φορητότητα (CHECK 3.93):** +55 modules στην προβολή (147 αρχεία). Για να χωρέσουν, φύλλα τύπων με επανεξαγωγή (κανένας
+  καταναλωτής δεν άλλαξε): `rendering/types/view-geometry.ts` (`ViewTransform` · `Viewport` · `BoundingBox`) ·
+  `types/lineweight.ts` · `bim/discipline/discipline-type.ts`· `DimStyleSource` δομικό (χωρίς εισαγωγή του μητρώου)· `@/` →
+  σχετικά σε 4 αρχεία· `Point2D` από το `point2d` σε 30 αρχεία.
+- **Μέθοδοι:** `DXF_THUMBNAIL_METHOD` 5 → **6** · `PUBLISH_RASTER_METHOD.dxf` 3 → **4**.
+
+**Άγκυρες:** `systems/dimensions/__tests__/dimension-plot-canvas-parity.test.ts` — ο ΠΡΑΓΜΑΤΙΚΟΣ `DimensionRenderer` σε context που
+παρακολουθεί τον πίνακα μετασχηματισμού (κάθε `lineTo`/`fillText`, και των βελών, στο αληθινό σημείο οθόνης) ≡ το σχέδιο κόσμου
+προβεβλημένο όπως το ζωγραφίζει ο server· `services/dxf-raster/__tests__/server-raster-all-types.test.ts` — κάλυψη ανά τύπο +
+οι δύο ΠΡΑΓΜΑΤΙΚΕΣ σκηνές του «2ος Όροφος» (μόνο γεωμετρία, `__tests__/fixtures/floor2-*.json`).
+
 ## 4. Τι ΔΕΝ άλλαξε
 
 - Ο εταιρικός αγωγός (`/api/floorplans/process`) — ανέγγιχτος, **εκτός** από τον φρουρό bytes του §3.10 (ό,τι δεν είναι DXF ⇒ σφάλμα, όχι κενή σκηνή). ⚠️ Το `onDxfProcessedFinalize` και η μικρογραφία 1200×800 **άλλαξαν** στο §3.10.
@@ -437,6 +487,9 @@ MIT, ήδη στο standalone του Netcup) ⇒ **κανένα νέο πακέ�
 8. **Το `toDxfText` του explode** διαβάζει επίπεδο `.text`/`height` αντί για `textNode` ⇒ σε επεξεργασμένο εισαγόμενο
    κείμενο το explode μπορεί να βγάλει το ΠΑΛΙΟ κείμενο (ο server χρησιμοποιεί το σωστό `projectSceneTextToDxfAt`). Μόνο αναφορά.
 6. ✔️ **Διπλότυπο** `extractScene` — **έκλεισε στο §3.10** (`src/lib/dxf/processed-scene.ts`, προβεβλημένο).
+9. **Οι υπόλοιποι τύποι του καμβά στον server** (§3.14): `hatch` · `leader` · `point` · `table` · `image` · `annotation-symbol` ·
+   `scale-bar` · `opening-info-tag` · `angle-measurement` · BIM. Δηλωμένοι `excluded` με λόγο στο `server-raster-coverage`,
+   μετρημένοι στο `skippedByType`. Κάθε ένας θέλει δικό του σχέδιο κόσμου κοινό με τον καμβά — ποτέ δεύτερο ζωγράφο.
 
 ## 6. Deploy
 
@@ -574,3 +627,4 @@ MIT, ήδη στο standalone του Netcup) ⇒ **κανένα νέο πακέ�
 | 2026-11-29 | **`sourceFrame` στο manifest** (ADR-897 §3.7): το ορθογώνιο της πηγής που δείχνει ολόκληρο το PNG. DXF: `dxf-world` από το `worldFrame` του σειριοποιητή, ο ΕΝΑΣ υπολογισμός `tx/ty`. PDF: `pdf-page` από το `sharp.trim` + περιθώριο. `needsPublishRaster`: `ready` χωρίς έγκυρο παράθυρο ⇒ ξαναποδίδεται **χωρίς** αλλαγή `PUBLISH_RASTER_METHOD` (ίδια pixels ⇒ ίδια ταυτότητα). Νέο `publishRasterFrameOf`. Ο γραφέας γράφει το πεδίο μόνο όταν υπάρχει. Τα σημεία λήψης επιβιώνουν πλέον κάθε νέα απόδοση. Ζωντανά: 3/3 PNG πήραν παράθυρο. Προβολή Functions ξαναγεννήθηκε (`svg-from-dxf-scene`). Uncommitted. |
 | 2026-11-30 | **§5.1 Βήματα 3–5 — κείμενα στο raster του server** (εντολή Giorgio: «όπως οι μεγάλοι, χωρίς εκπτώσεις»). (1) **Όψεις**: κατάλογος σε φύλλο `cad-substitute-font-manifest.ts` (browser · server · CHECK 3.67)· οι όψεις ταξιδεύουν ως **δυαδικά `.ttf`, ποτέ base64 μέσα στον κώδικα** (πρακτική Google/Figma/APS· ένα πρώτο σχέδιο με 5 base64 modules απορρίφθηκε: ψευδώς θετικό στον σαρωτή μυστικών CHECK 10 — η σωστή απάντηση ήταν άλλος σχεδιασμός, όχι εξαίρεση). `registerCadSubstituteFonts` (viewer, έγχυση bytes) + `cad-font-files.ts` (`fontFilesUnder(root)` · `ensureCadFontsRegistered(bytesOf)`, ιδεμποτέντ, αποτυχία ⇒ αποτυχία απόδοσης, μόνο `/fonts/<όνομα>.ttf`). Η ρίζα είναι **θύρα του runtime** (`DxfThumbnailRenderPorts.fontBytesOf`): Next `<cwd>/public` (Dockerfile: `WORKDIR /app` + `COPY public`) · Functions `functions/public` λυμένο από `__dirname` (`functions/src/shared/cad-font-root.ts` — το `cwd` της πλατφόρμας δεν εγγυάται). Τα 5 `.ttf` + το κείμενο OFL προβάλλονται byte-for-byte στο `functions/public/fonts/` (CHECK 3.93 νέο πεδίο `assets`)· CHECK 3.69: 5 νέες δηλώσεις με άδεια από το ίδιο το αρχείο· η εξαίρεση `liberation-fonts-ofl` επεκτάθηκε στη διαδρομή των αντιγράφων. Σαρωτής μυστικών: καθαρό, **καμία** εξαίρεση. (2) **Rasterizer**: `text`/`mtext` ⇒ `<path>` από `sceneTextInkOf` (viewer: `projectSceneTextToDxfAt` + `textOutlinesOf` + affine σε σημεία ελέγχου), γέμισμα = το μελάνι χαρτιού των γραμμών· `missingGlyphs` μετριέται· `publish-ink-bounds` κείμενα = μελάνι· `DXF_THUMBNAIL_METHOD` 4 → **5**, `PUBLISH_RASTER_METHOD.dxf` 2 → **3**. (3) **Φορητότητα** (μετρημένο κλείσιμο τύπων **815 → 43** αρχεία): φύλλα `point2d.ts` · `dxf-text-shape.ts` (`DxfText extends DxfEntity, DxfTextShape`) · `drawing-scale-defaults.ts`, barrels → φύλλα, 8 `@/` → σχετικά. CHECK 3.93: πεδίο `packages` (μόνο αν το `functions/package.json` έχει το ΙΔΙΟ εύρος)· προβολή 37 → 92 αρχεία. CHECK 3.62: 2 αρχεία / 5 σύμβολα με λόγο. jest: 120 suites **1465/1465** (rasterizer · πυρήνες κειμένου · explode · dxf-canvas) + νέα `svg-text-ink.test.ts` 13/13 με τα ΠΡΑΓΜΑΤΙΚΑ `.ttf` (μαζί: κάθε `url` του καταλόγου υπάρχει byte-identical στο `functions/public/` · ο αναγνώστης αρνείται `..`/υποφακέλους). tsc **δεν έτρεξε** (N.17). |
 | 2026-11-30 | **§3.13 — γεγονότα μέτρησης σελίδας στο manifest PDF** (ADR-340 §3.13 ανοιχτό (β), απόφαση Giorgio, Opus 5.5 — συνεδρία `persistent-file-scale-calibration`). Ο `pdf-publish-rasterizer.server` διαβάζει **παράλληλα** με την απόδοση το μέγεθος σελίδας + τις ενσωματωμένες κλίμακες (`/VP`→`/Measure`) με τον ΙΔΙΟ `readPdfMeasureFacts` (`pdf-lib`). Αποτυχία ανάγνωσης ⇒ η εικόνα βγαίνει κανονικά, χωρίς τα πεδία, **ποτέ** `failed`. `PublishRaster` (ready) += `pageSizePt` · `embeddedScales` (σχήμα: `lib/files/pdf-page-measure-facts.ts`). `PUBLISH_RASTER_METHOD.pdf` **2 → 3**, `dxf` αμετάβλητο: οι υπάρχουσες εγγραφές τα αποκτούν με αυτόματη επαναπόδοση· ίδια pixels ⇒ ίδιο `contentHash` ⇒ καμία επαναπροβολή αγγελίας. Γιατί ανέβασμα και όχι «λείπει το πεδίο ⇒ ξαναπόδωσε» (όπως το `sourceFrame`): PDF που το pdf-lib δεν διαβάζει θα ξαναποδιδόταν σε κάθε κλήση. jest/tsc/πύλες **δεν έτρεξαν**. Uncommitted. |
+| 2026-11-30 | **§3.14 — ο server ζωγραφίζει ό,τι ο καμβάς, από τον ΙΔΙΟ πυρήνα** (εντολή Giorgio: «όπως οι μεγάλοι, χωρίς εκπτώσεις»). Σχέδια κόσμου κοινά με τον καμβά: `scene-stroke-geometry` (lwpolyline/polyline με πλάτος·bulge·εξομάλυνση, έλλειψη, spline, ορθογώνιο, περίγραμμα εδάφους — καταναλωτές `PolylineRenderer` · `SplineRenderer`) · `dim-render-resolve` + `dimension-plot` + `dim-text-plot` + `dim-text-format-core` + `dim-manual-breaks` (καταναλωτές `DimensionRenderer` · `dim-text-renderer`). Server: ένας κριτής μελανιού `scene-entity-ink` για ζωγραφική **και** κάδρο (`INKED_TYPES` διαγράφηκε) · `svg-ink-elements` · μητρώο `server-raster-coverage` (13 painted, οι υπόλοιποι με λόγο, §5.9) · `skippedByType`. Διορθώθηκε το `sweep-flag` των τόξων (1 → 0). `DXF_THUMBNAIL_METHOD` 5 → **6** · `PUBLISH_RASTER_METHOD.dxf` 3 → **4**. Προβολή Functions +55 (φύλλα `view-geometry` · `lineweight` · `discipline-type` με επανεξαγωγή). CHECK 3.62: 11 νέες δηλώσεις + 1 σύμβολο. Άγκυρες: ισοτιμία καμβά↔server (καμβάς με πίνακα μετασχηματισμού) + οι 2 πραγματικές σκηνές του «2ος Όροφος». |

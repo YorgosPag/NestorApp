@@ -6,7 +6,7 @@
  * imports beyond `Point2D` and the vector-utils SSoT.
  */
 
-import type { Point2D } from '../../../rendering/types/Types';
+import type { Point2D } from '../../../rendering/types/point2d';
 
 /** Below this magnitude the line-line intersection denominator is treated as zero. */
 export const COLINEAR_EPSILON = 1e-12;

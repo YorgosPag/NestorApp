@@ -8,9 +8,9 @@
  * ADR-363 Phase 1 fix — 2026-05-18.
  */
 
-import type { Point2D } from '../rendering/types/Types';
-import type { LineweightMm } from './scene-types';
-import type { Discipline } from '../bim/discipline/bim-discipline';
+import type { Point2D } from '../rendering/types/point2d';
+import type { LineweightMm } from './lineweight';
+import type { Discipline } from '../bim/discipline/discipline-type';
 // Λεξιλόγιο μεγέθους — «σε τι μετριέται αυτό;» (utils/entity-size.ts). Type-only: καμία
 // εξάρτηση χρόνου εκτέλεσης, κανένας κύκλος (entity-size → annotation-scale → scene-units).
 import type { ScaleIndependentSize } from '../utils/entity-size';

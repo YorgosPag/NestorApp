@@ -23,6 +23,7 @@ import { resolveTextHeightIn } from '../../hooks/canvas/dxf-text-style-core';
 import type { SizeContext } from '../../utils/entity-size';
 import { DEFAULT_DRAWING_SCALE } from '../../config/drawing-scale-defaults';
 import { decorationCorners, textLocalToWorld, textOutlinesOf, type TextOutlineFrame } from './text-outlines';
+import type { DxfTextShape } from '../../canvas-v2/dxf-canvas/dxf-text-shape';
 
 /** Μία εντολή διαδρομής σε κόσμο — το λεξιλόγιο του SVG `d` (M/L/Q/C/Z), χωρίς μορφοποίηση. */
 export type WorldPathCommand =
@@ -71,7 +72,15 @@ function pushGlyph(out: WorldPathCommand[], frame: TextOutlineFrame, commands: r
 export function sceneTextInkOf(
   entity: TextSceneShape, id: string, ctx: SizeContext = PERSISTED_SCENE_TEXT_SIZE_CONTEXT,
 ): SceneTextInk | null {
-  const text = projectSceneTextToDxfAt(entity, id, resolveTextHeightIn(entity, ctx));
+  return textShapeInkOf(projectSceneTextToDxfAt(entity, id, resolveTextHeightIn(entity, ctx)));
+}
+
+/**
+ * ADR-922 §3.14 — ένα ήδη προβεβλημένο `DxfTextShape` → μελάνι σε κόσμο. Το δεύτερο μισό του
+ * `sceneTextInkOf`, ώστε και τα κείμενα που ΔΕΝ είναι οντότητες κειμένου (ο αριθμός μιας διάστασης)
+ * να περνούν από τον ΙΔΙΟ πυρήνα περιγραμμάτων. `null` όταν δεν γίνεται (όψη μη φορτωμένη).
+ */
+export function textShapeInkOf(text: DxfTextShape): SceneTextInk | null {
   const outlines = textOutlinesOf(text);
   if (!outlines) return null;
   const out: WorldPathCommand[] = [];

@@ -44,7 +44,7 @@
  * @see ADR-040 Phase IX — viewport culling (ο καταναλωτής που έσκασε)
  */
 
-import type { Point2D } from '../../rendering/types/Types';
+import type { Point2D } from '../../rendering/types/point2d';
 import type { DimensionEntity } from '../../types/dimension';
 // SSoT πεπερασμένου σημείου (NaN + Infinity) — ADR-510 Φ5. ΜΗΝ γράψεις δεύτερο.
 //

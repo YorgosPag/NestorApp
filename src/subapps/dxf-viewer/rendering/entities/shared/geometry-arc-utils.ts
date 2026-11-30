@@ -3,7 +3,7 @@
  * ADR-065: Extracted from geometry-utils.ts — Arc construction and measurement
  */
 
-import type { Point2D } from '../../types/Types';
+import type { Point2D } from '../../types/point2d';
 // 🏢 ADR-065: Centralized Distance Calculation & Angle Calculation
 import { calculateDistance, calculateAngle } from './geometry-vector-utils';
 // 🏢 ADR-077: Centralized TAU Constant

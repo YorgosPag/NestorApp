@@ -56,6 +56,7 @@ export type PublishRasterFailure = (typeof PUBLISH_RASTER_FAILURES)[number];
  * | dxf | 1 *(απούσα)* | τα όρια του viewer — μετρούσαν σημεία μηδενικού μήκους και κρυμμένα layers ⇒ λευκές εικόνες |
  * | dxf | 2 | **το μελάνι** (`publish-ink-bounds`) — και τα FROZEN layers μένουν κρυφά |
  * | dxf | 3 | **+ κείμενα**: αληθινά περιγράμματα γλύφων με τις όψεις του καμβά (ADR-922 §5.1) — μέχρι τότε κανένα κείμενο |
+ * | dxf | 4 | **ό,τι ο καμβάς, από τον ΙΔΙΟ πυρήνα** (ADR-922 §3.14): ισοϋψείς `lwpolyline` · διαστάσεις με τον αριθμό τους · περίγραμμα εδάφους · έλλειψη/spline/ορθογώνιο |
  * | pdf | 1 | σελίδα 1, χρώμα ως έχει, **κομμένη στο μελάνι** (λευκά περιθώρια έξω) — ⚠️ το περιθώριο έβγαινε ΠΑΝΩ από το ταβάνι (3129px) |
  * | pdf | 2 | ίδια, με μακριά πλευρά **≤ 3000px μαζί με το περιθώριο** |
  * | pdf | 3 | ίδια pixels **+ γεγονότα μέτρησης** στο manifest: `pageSizePt` · `embeddedScales` (ADR-340 §3.13) |
@@ -68,7 +69,7 @@ export type PublishRasterFailure = (typeof PUBLISH_RASTER_FAILURES)[number];
  *   (Γιατί όχι «λείπει το πεδίο ⇒ ξαναπόδωσε», όπως το `sourceFrame`: το pdf-lib μπορεί νόμιμα να μη διαβάζει ένα PDF που
  *   αποδίδεται — τότε το πεδίο θα έλειπε για πάντα και η απόδοση θα ξαναζητούνταν σε κάθε κλήση.)
  */
-export const PUBLISH_RASTER_METHOD: Readonly<Record<PublishRasterKind, number>> = { dxf: 3, pdf: 3 };
+export const PUBLISH_RASTER_METHOD: Readonly<Record<PublishRasterKind, number>> = { dxf: 4, pdf: 3 };
 
 /** Η καταγεγραμμένη κατάσταση του παραγώγου — πεδίο `publishRaster` της εγγραφής αρχείου. */
 export type PublishRaster =

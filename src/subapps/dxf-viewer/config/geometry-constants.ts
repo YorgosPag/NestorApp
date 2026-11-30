@@ -8,7 +8,8 @@
  * @see docs/centralized-systems/reference/adr-index.md#adr-118
  */
 
-import type { Point2D, BoundingBox, ViewTransform } from '../rendering/types/Types';
+import type { Point2D } from '../rendering/types/point2d';
+import type { BoundingBox, ViewTransform } from '../rendering/types/view-geometry';
 // ADR-794 — ο συσσωρευτής είναι η ΜΕΤΑΒΛΗΤΗ μορφή του ίδιου ορθογωνίου κάτοψης.
 import type { MutableMinMaxRect } from '../types/coordinate-space';
 

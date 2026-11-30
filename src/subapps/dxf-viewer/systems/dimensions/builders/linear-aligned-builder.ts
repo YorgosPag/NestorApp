@@ -18,7 +18,7 @@
  * `./shared-geometry-helpers.ts` so angular/radial builders can reuse them.
  */
 
-import type { Point2D } from '../../../rendering/types/Types';
+import type { Point2D } from '../../../rendering/types/point2d';
 import type {
   AlignedDimensionEntity,
   DimStyle,

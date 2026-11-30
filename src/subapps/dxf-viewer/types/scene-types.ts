@@ -11,15 +11,9 @@ import type { ImportDiagnostics } from '../utils/dxf-import-diagnostics';
 // ADR-736 — τα συνημμένα που δηλώνει το DXF (ζουν στο επίπεδο της σκηνής, σχέση 1:N με οντότητες).
 import type { DxfExternalReference } from './dxf-external-reference';
 
-/**
- * DXF group 370 lineweight catalog — 24 ISO values (mm) + 3 special enums.
- * Special: -3 = Default, -2 = ByLayer, -1 = ByBlock.
- */
-export type LineweightMm =
-  | 0 | 0.05 | 0.09 | 0.13 | 0.15 | 0.18 | 0.20 | 0.25
-  | 0.30 | 0.35 | 0.40 | 0.50 | 0.53 | 0.60 | 0.70 | 0.80
-  | 0.90 | 1.00 | 1.06 | 1.20 | 1.40 | 1.58 | 2.00 | 2.11
-  | -3 | -2 | -1;
+// ADR-922 §3.14 — the DXF group 370 lineweight type lives in a leaf (portable to Cloud Functions).
+import type { LineweightMm } from './lineweight';
+export type { LineweightMm };
 
 /** Source of a layer's creation — internal provenance, not DXF. */
 export type SceneLayerSource = 'dxf-import' | 'user-created' | 'system-default';
