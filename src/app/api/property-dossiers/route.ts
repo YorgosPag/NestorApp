@@ -39,6 +39,7 @@ import { withPersonalOrOrgAuth, type ApiActor } from '@/lib/auth/personal-scope-
 import { getAdminFirestore } from '@/lib/firebaseAdmin';
 import { withStandardRateLimit } from '@/lib/middleware/with-rate-limit';
 import {
+  propertyDossierBirthLabelSourceOf,
   propertyDossierBirthRequestSchema,
   propertyDossierDraftOf,
 } from '@/lib/property-dossier/property-dossier-request-schema';
@@ -56,6 +57,7 @@ async function handler(request: NextRequest, actor: ApiActor): Promise<NextRespo
       // 🔴 Ο κάτοχος = ο αιτών. `userId` στο σώμα το έχει ήδη αφαιρέσει το σχήμα (zod `strip`).
       { id: parsed.data.id, userId: actor.ctx.uid },
       propertyDossierDraftOf(parsed.data),
+      propertyDossierBirthLabelSourceOf(parsed.data),
     ),
     'birth',
   );

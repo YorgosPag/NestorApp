@@ -14,6 +14,8 @@ import {
 } from './ownership-world.fixture';
 import { decideOwnershipReview } from '../ownership-verification-review.service';
 import { isVerifiedOwner } from '../verified-ownership.reader';
+import { readOwnershipEligibility, submitOwnershipVerification } from '../ownership-verification.service';
+import { createHash } from 'crypto';
 
 jest.mock('server-only', () => ({}));
 jest.mock('@/server/notifications/notification-orchestrator', () => ({
@@ -153,5 +155,40 @@ describe('Υ8 — η δημόσια μονάδα γεννιέται ΜΟΝΟ α�
       existence: { firstAttestedAt: NOW, lastAttestedAt: LATER },
       status: 'approved',
     });
+  });
+});
+
+// ── Υ9 — ΕΝΑ ΠΚΑ = ΕΝΑ ΑΡΧΕΙΟ (ADR-900 §3.8.3) ───────────────────────────────────────────────────────────────
+describe('Υ9 — ο διακομιστής ΔΕΝ εμπιστεύεται το αποτύπωμα του πελάτη', () => {
+  const PKA_SHA256 = createHash('sha256').update(Buffer.from('%PDF-synthetic')).digest('hex');
+  const submitWith = (fake: ReturnType<typeof world>, sha256: string | null) =>
+    submitOwnershipVerification(asAdmin(fake), { uid: 'user-1', ownerPropertyId: 'ownp_a', fileId: 'file_ownp_a', sha256 }, deps(TRUSTED_SEAL, OWNER_LINE));
+
+  it('🔴 αποτύπωμα ΑΛΛΩΝ bytes ⇒ evidence-mismatch, και ΚΑΜΙΑ κρίση / κλειδαριά γράφεται', async () => {
+    const fake = world();
+    expect(await submitWith(fake, 'f'.repeat(64))).toEqual({ kind: 'refused', reason: 'evidence-mismatch' });
+    expect(fake.getAllDocs('ownership_verifications')).toEqual({});
+    expect(fake.getAllDocs('ownership_kaek_claims')).toEqual({});
+  });
+
+  it('αποτύπωμα των ΙΔΙΩΝ bytes ⇒ κανονική κρίση', async () => {
+    expect(await submitWith(world(), PKA_SHA256)).toMatchObject({ kind: 'judged', view: { status: 'verified' } });
+  });
+
+  it('παλιός πελάτης χωρίς αποτύπωμα ⇒ κανονική κρίση (ο έλεγχος είναι πρόσθετος, όχι σπάσιμο)', async () => {
+    expect(await submitWith(world(), null)).toMatchObject({ kind: 'judged', view: { status: 'verified' } });
+  });
+});
+
+describe('Υ10 — επιλεξιμότητα: ο ΙΔΙΟΣ αναγνώστης ταυτότητας με την υποβολή', () => {
+  it('πλήρες προφίλ ⇒ complete', async () => {
+    expect(await readOwnershipEligibility(asAdmin(world()), 'user-1')).toEqual({ identity: 'complete' });
+  });
+
+  it('🔴 χωρίς ΑΦΜ ⇒ incomplete — η οθόνη δεν ζητά ΠΚΑ που η υποβολή θα απέρριπτε', async () => {
+    const fake = world();
+    seedAccount(fake, 'user-1', 'Κωνσταντίνος', 'Παπαδόπουλος', '');
+    expect(await readOwnershipEligibility(asAdmin(fake), 'user-1')).toEqual({ identity: 'incomplete' });
+    expect(await submit(fake, 'user-1', 'ownp_a', deps(TRUSTED_SEAL, OWNER_LINE))).toMatchObject({ reason: 'identity-incomplete' });
   });
 });

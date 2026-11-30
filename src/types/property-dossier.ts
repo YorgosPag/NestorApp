@@ -90,6 +90,35 @@ export interface PropertyDossierHandoverOrigin {
 export type PropertyDossierOrigin = PropertyDossierHandoverOrigin;
 
 // =============================================================================
+// 1γ. ΠΡΟΕΛΕΥΣΗ ΟΝΟΜΑΤΟΣ — ποιος ονόμασε τον φάκελο (ADR-866 §2.11.8 · Ε-Φ1.3β-3)
+// =============================================================================
+
+/**
+ * **Ποιος έδωσε το όνομα** — σχήμα Google Docs: το «Untitled document» παίρνει τον τίτλο από το περιεχόμενο **μέχρι** να
+ * το ονομάσει άνθρωπος· από εκεί και πέρα **κερδίζει ο άνθρωπος**, πάντα.
+ *
+ * | Τιμή | Ποιος | Ακολουθεί τον τίτλο της αγγελίας; |
+ * |---|---|---|
+ * | `placeholder` | κανείς — η φόρμα τον γέννησε πριν γραφτεί τίτλος («Ακίνητο χωρίς όνομα») | **ναι** |
+ * | `listing` | ο τίτλος της αγγελίας | **ναι** |
+ * | `human` | ο άνθρωπος (διάλογος «Νέος φάκελος» · μετονομασία) ή παράδοση πώλησης | **ποτέ** |
+ *
+ * 🔴 **Το περιστατικό** (2026-11-30, `pdos_f16d8eba…`): 3/3 φάκελοι της φόρμας έμειναν «Ακίνητο χωρίς όνομα» για πάντα,
+ * γιατί ο άνθρωπος ανεβάζει **πριν** γράψει τίτλο και το όνομα πάγωνε στη γέννηση.
+ *
+ * ⚠️ Το placeholder **αποθηκεύεται** ως κείμενο (όπως το Drive γράφει `name: "Untitled document"`): το `label` ρέει σε
+ * ειδοποιήσεις, ίχνη και προσκλήσεις στον διακομιστή, που δεν έχουν τη γλώσσα του αναγνώστη.
+ */
+export const PROPERTY_DOSSIER_LABEL_SOURCES = ['placeholder', 'listing', 'human'] as const;
+
+export type PropertyDossierLabelSource = (typeof PROPERTY_DOSSIER_LABEL_SOURCES)[number];
+
+/** Φρουρός για τιμές **από έγγραφο ή δίκτυο** — ποτέ `as`. */
+export function isPropertyDossierLabelSource(value: unknown): value is PropertyDossierLabelSource {
+  return (PROPERTY_DOSSIER_LABEL_SOURCES as readonly unknown[]).includes(value);
+}
+
+// =============================================================================
 // 2. Η ΟΝΤΟΤΗΤΑ
 // =============================================================================
 
@@ -108,6 +137,8 @@ export interface PropertyDossier {
   readonly userId: string;
   /** Ό,τι λέει ο άνθρωπος το σπίτι του («Διαμέρισμα Καλαμαριάς»). Πάντα μη κενό μετά το `trim`. */
   readonly label: string;
+  /** **Ποιος έδωσε το όνομα** (ADR-866 §2.11.8) — κρίνει αν ακολουθεί τον τίτλο της αγγελίας. Βλ. {@link PropertyDossierLabelSource}. */
+  readonly labelSource: PropertyDossierLabelSource;
   /**
    * Το είδος — **ίδιο όνομα και λεξιλόγιο** με το `OwnerProperty.type`, ώστε η γέννηση από αγγελία
    * (Φ1.3) να είναι **αντιγραφή**, όχι μετάφραση. `null` όπως και εκεί: δεν είναι γνωστό.
@@ -150,11 +181,13 @@ export function newPropertyDossier(
   draft: PropertyDossierDraft,
   now: string,
   origin: PropertyDossierOrigin | null = null,
+  labelSource: PropertyDossierLabelSource = 'human',
 ): PropertyDossier {
   return {
     id: birth.id,
     userId: birth.userId,
     label: draft.label.trim(),
+    labelSource,
     type: draft.type,
     lifecycle: 'active',
     origin,
@@ -195,7 +228,25 @@ export function applyPropertyDossierChange(
   }
   const label = change.draft.label.trim();
   if (label === current.label && change.draft.type === current.type) return current;
-  return { ...current, label, type: change.draft.type, updatedAt: now };
+  // 🔑 Μετονομασία από άνθρωπο ⇒ `human`: από εδώ και πέρα ο τίτλος της αγγελίας δεν τον αγγίζει (§2.11.8).
+  const labelSource = label === current.label ? current.labelSource : 'human';
+  return { ...current, label, labelSource, type: change.draft.type, updatedAt: now };
+}
+
+/**
+ * **Ο τίτλος της αγγελίας φτάνει στον φάκελο** (ADR-866 §2.11.8) — καθαρή, η **ίδια** για τη γέννηση αγγελίας και για
+ * κάθε αλλαγή τίτλου. Επιστρέφει **τον ίδιο** φάκελο (ίδια αναφορά) όταν δεν αλλάζει τίποτα ⇒ ο γραφέας κρίνει
+ * «καμία εγγραφή, κανένα ίχνος» με σύγκριση αναφοράς, όπως στο {@link applyPropertyDossierChange}.
+ *
+ * - `human` ⇒ **ποτέ** αλλαγή: ο άνθρωπος κερδίζει.
+ * - κενός τίτλος ⇒ καμία αλλαγή (ένα placeholder δεν γίνεται κενό όνομα).
+ */
+export function applyListingTitle(current: PropertyDossier, title: string, now: string): PropertyDossier {
+  if (current.labelSource === 'human') return current;
+  const label = propertyDossierLabelFrom(title);
+  if (label === '') return current;
+  if (label === current.label && current.labelSource === 'listing') return current;
+  return { ...current, label, labelSource: 'listing', updatedAt: now };
 }
 
 // =============================================================================

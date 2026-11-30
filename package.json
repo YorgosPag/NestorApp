@@ -54,6 +54,8 @@
     "migrate:unplaced-linked-spaces": "cross-env NODE_OPTIONS=--conditions=react-server tsx scripts/migrations/migrate-unplaced-linked-spaces.ts",
     "migrate:hosted-floor-ref": "cross-env NODE_OPTIONS=--conditions=react-server tsx scripts/migrations/migrate-hosted-floor-ref.ts",
     "migrate:background-scale-to-file": "cross-env NODE_OPTIONS=--conditions=react-server tsx scripts/migrations/migrate-background-scale-to-file.ts",
+    "migrate:dossier-label-source": "cross-env NODE_OPTIONS=--conditions=react-server tsx scripts/migrations/migrate-dossier-label-source.ts",
+    "cleanup:dossier-evidence-duplicates": "cross-env NODE_OPTIONS=--conditions=react-server tsx scripts/migrations/trash-duplicate-dossier-evidence.ts",
     "migrate:network-inbox": "cross-env NODE_OPTIONS=--conditions=react-server tsx scripts/migrations/reconcile-network-inbox.ts",
     "backfill:first-contact-offerer": "cross-env NODE_OPTIONS=--conditions=react-server tsx scripts/migrations/backfill-first-contact-offerer.ts",
     "correct:sold-without-final-contract": "cross-env NODE_OPTIONS=--conditions=react-server tsx scripts/migrations/correct-sold-without-final-contract.ts",

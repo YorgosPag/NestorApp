@@ -2921,6 +2921,7 @@
       "identityIncomplete": "Verification needs your full name and tax ID.",
       "certificateTooLarge": "The file is too large for a certificate. Upload the PDF exactly as you downloaded it.",
       "requestPending": "A request for this property is already under review. Withdraw it first if you want to send a different certificate.",
+      "evidenceMismatch": "The file changed during upload. Please choose the certificate PDF again.",
       "certificateMissing": "The file was not found in the property file. Please try again.",
       "certificateNotReady": "The file has not finished uploading. Please try again shortly.",
       "certificateNotPdf": "The certificate must be a PDF.",

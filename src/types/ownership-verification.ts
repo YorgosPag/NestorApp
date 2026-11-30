@@ -161,3 +161,13 @@ export interface OwnershipVerificationView {
   /** Το ΠΚΑ αυτής της προσπάθειας — ό,τι η κάρτα δείχνει και ανοίγει (§3.8.2). */
   readonly evidence: OwnershipEvidenceView;
 }
+
+/**
+ * **Επιτρέπεται υποβολή ΤΩΡΑ;** (ADR-900 §3.8.3, σχήμα Zillow «claim»: πρώτα ο λογαριασμός, μετά το έγγραφο). Τη δίνει το
+ * `GET` από τον **ίδιο** αναγνώστη ταυτότητας που κρίνει το `POST` (`readOwnerIdentity`) — ένας κριτής, δύο καλούντες.
+ * Η εκκρεμής αίτηση **δεν** είναι εδώ: τη λέει ήδη η `OwnershipVerificationView` (`pending-review`).
+ */
+export interface OwnershipEligibility {
+  /** `incomplete` ⇒ λείπει ονοματεπώνυμο ή ΑΦΜ στο προφίλ: το ΠΚΑ **δεν** ζητείται (θα απορριπτόταν). */
+  readonly identity: 'complete' | 'incomplete';
+}

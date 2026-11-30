@@ -18,7 +18,7 @@ import type { SubmitOutcome } from '@/services/ownership/ownership-verification.
 import { readVerificationView } from '@/services/ownership/ownership-verification-record';
 import type { RevokeOutcome, WithdrawOutcome } from '@/services/ownership/ownership-verification-revoke.service';
 import { readLatestVerification } from '@/services/ownership/verified-ownership.reader';
-import type { OwnershipVerificationView } from '@/types/ownership-verification';
+import type { OwnershipEligibility, OwnershipVerificationView } from '@/types/ownership-verification';
 
 const logger = createModuleLogger('api/ownership-verification');
 
@@ -36,7 +36,10 @@ export type ErrorBody = {
 
 export const NO_STORE = { 'Cache-Control': 'no-store' } as const;
 
-export type ViewBody = { readonly verification: OwnershipVerificationView | null } | ErrorBody;
+/** `eligibility` μόνο στο `GET` (§3.8.3): η υποβολή/απόσυρση/αποδέσμευση δεν αλλάζουν την ταυτότητα του λογαριασμού. */
+export type ViewBody =
+  | { readonly verification: OwnershipVerificationView | null; readonly eligibility?: OwnershipEligibility }
+  | ErrorBody;
 
 type OwnerPropertyHandler<B> = (request: NextRequest, actor: ApiActor, ownerPropertyId: string) => Promise<NextResponse<B>>;
 
@@ -53,11 +56,15 @@ export function forOwnerProperty<B>(handler: OwnerPropertyHandler<B | ErrorBody>
  * Η **τελευταία** προσπάθεια του καλούντος, ως προβολή (με το όνομα του ΠΚΑ, §3.8.2). 🔒 Το ερώτημα φέρει ΠΑΝΤΑ τον
  * `uid` του καλούντος: ξένη αγγελία ⇒ `null`, όχι «υπάρχει».
  */
-export async function latestResponse(ownerPropertyId: string, uid: string): Promise<NextResponse<ViewBody>> {
+export async function latestResponse(
+  ownerPropertyId: string,
+  uid: string,
+  eligibility?: OwnershipEligibility,
+): Promise<NextResponse<ViewBody>> {
   const db = getAdminFirestore();
   const latest = await readLatestVerification(db, ownerPropertyId, uid);
   const verification = latest === null ? null : await readVerificationView(db, latest);
-  return NextResponse.json({ verification }, { headers: NO_STORE });
+  return NextResponse.json(eligibility === undefined ? { verification } : { verification, eligibility }, { headers: NO_STORE });
 }
 
 export function unavailable(message: string, ownerPropertyId: string, error: unknown): NextResponse<ErrorBody> {

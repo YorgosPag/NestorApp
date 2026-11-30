@@ -11,8 +11,11 @@
  * κτηματογράφησης, όχι νέο είδος εγγράφου), από τον **κανονικό** αγωγό (`uploadEntityFile`), και αμέσως
  * υποβάλλεται για επαλήθευση. Το έγγραφο μένει στον φάκελο όπου ζει κάθε τίτλος.
  *
- * ⚠️ Η υποβολή περνά από τον `apiClient` (Idempotency-Key, CHECK 3.92): επανάληψη σε δίκτυο κινητού
- * **δεν** γεννά δεύτερη επαλήθευση.
+ * ⚠️ **Δύο ιδεμποτίες, μία για κάθε βήμα** (ADR-900 §3.8.3):
+ * - το **ανέβασμα** ⇒ ταυτότητα από το περιεχόμενο (`uploadEntityFileOnce`): ίδιο ΠΚΑ ⇒ **ένα** αρχείο στον φάκελο,
+ *   όσες προσπάθειες κι αν αποτύχουν (το περιστατικό των 5 αντιγράφων, 2026-11-30)·
+ * - η **υποβολή** ⇒ `apiClient` (Idempotency-Key, CHECK 3.92): επανάληψη σε δίκτυο κινητού **δεν** γεννά δεύτερη επαλήθευση.
+ * Το `Idempotency-Key` **μόνο** δεν αρκούσε: προστάτευε το POST, όχι το ανέβασμα που προηγείται.
  */
 
 import { useCallback, useEffect, useState } from 'react';
@@ -23,8 +26,9 @@ import { apiErrorBodyOf } from '@/lib/api/api-client-types';
 import { openBlobInNewTab } from '@/lib/exports/trigger-export-download';
 import { createModuleLogger } from '@/lib/telemetry';
 import { downloadFileByIdWithPolicy, validateCustodyUploadAuth } from '@/services/filesystem/file-mutation-gateway';
-import { uploadEntityFile } from '@/services/filesystem/upload-entity-file';
-import type { OwnershipVerificationView } from '@/types/ownership-verification';
+import { uploadEntityFileOnce } from '@/services/filesystem/content-addressed-upload';
+import { useMyPropertyDossier } from '@/services/realtime/hooks/useMyPropertyDossiers';
+import type { OwnershipEligibility, OwnershipVerificationView } from '@/types/ownership-verification';
 import {
   revokeErrorCodeOf,
   submitErrorCodeOf,
@@ -43,6 +47,12 @@ export type OwnershipVerificationState =
   | { readonly state: 'loading' }
   | { readonly state: 'unavailable' }
   | { readonly state: 'ready'; readonly verification: OwnershipVerificationView | null };
+
+/** Η απάντηση του `GET` — η κατάσταση **και** η επιλεξιμότητα, από τον ΙΔΙΟ κριτή της υποβολής (§3.8.3). */
+interface VerificationStatusBody {
+  readonly verification: OwnershipVerificationView | null;
+  readonly eligibility: OwnershipEligibility;
+}
 
 export type OwnershipSubmitState =
   | { readonly state: 'idle' }
@@ -64,6 +74,8 @@ export type OwnershipWithdrawState =
 
 export interface OwnershipVerificationApi {
   readonly status: OwnershipVerificationState;
+  /** Επιτρέπεται υποβολή; — η απάντηση του ΙΔΙΟΥ κριτή που κρίνει το POST, πριν ζητηθεί αρχείο (§3.8.3). */
+  readonly eligibility: OwnershipEligibility;
   readonly submit: OwnershipSubmitState;
   readonly submitCertificate: (file: File) => Promise<void>;
   readonly release: OwnershipReleaseState;
@@ -91,17 +103,25 @@ export function useOwnershipVerification(
   const [status, setStatus] = useState<OwnershipVerificationState>({ state: 'loading' });
   const [submit, setSubmit] = useState<OwnershipSubmitState>({ state: 'idle' });
   const [release, setRelease] = useState<OwnershipReleaseState>({ state: 'idle' });
+  // Άγνωστη ως να απαντήσει ο διακομιστής ⇒ «επιτρέπεται»: ο επιλογέας δεν κρύβεται για μια στιγμή φόρτωσης (κρίνει το POST).
+  const [eligibility, setEligibility] = useState<OwnershipEligibility>({ identity: 'complete' });
 
   useEffect(() => {
     let alive = true;
     apiClient
-      .get<{ verification: OwnershipVerificationView | null }>(urlOf(ownerPropertyId))
-      .then((body) => alive && setStatus({ state: 'ready', verification: body.verification }))
+      .get<VerificationStatusBody>(urlOf(ownerPropertyId))
+      .then((body) => {
+        if (!alive) return;
+        setStatus({ state: 'ready', verification: body.verification });
+        setEligibility(body.eligibility ?? { identity: 'complete' });
+      })
       .catch(() => alive && setStatus({ state: 'unavailable' }));
     return () => {
       alive = false;
     };
   }, [ownerPropertyId]);
+
+  const dossierLabel = useLiveDossierLabel(dossier);
 
   const submitCertificate = useCallback(
     async (file: File): Promise<void> => {
@@ -109,26 +129,30 @@ export function useOwnershipVerification(
       setSubmit({ state: 'submitting' });
       try {
         await validateCustodyUploadAuth({ userId: dossier.userId });
-        const { fileId } = await uploadEntityFile(
+        // 🔑 Ίδια bytes ⇒ ίδιο αρχείο: η επανάληψη μετά από άρνηση ΔΕΝ γεννά αντίγραφο (§3.8.3).
+        const { fileId, sha256 } = await uploadEntityFileOnce(
           {
             custody: { userId: dossier.userId },
             entityType: ENTITY_TYPES.PROPERTY_DOSSIER,
             entityId: dossier.id,
-            entityLabel: dossier.label,
+            entityLabel: dossierLabel,
             ...CADASTRE_SLOT,
             createdBy: dossier.userId,
           },
           file,
         );
-        const body = await apiClient.post<{ verification: OwnershipVerificationView }>(urlOf(ownerPropertyId), { fileId });
+        const body = await apiClient.post<{ verification: OwnershipVerificationView }>(urlOf(ownerPropertyId), { fileId, sha256 });
         setStatus({ state: 'ready', verification: body.verification });
         setSubmit({ state: 'idle' });
       } catch (error) {
         logger.warn('Η επαλήθευση κατοχής δεν υποβλήθηκε', { ownerPropertyId, error: String(error) });
-        setSubmit({ state: 'failed', code: codeOf(error) });
+        const code = codeOf(error);
+        // Ο διακομιστής ξανάκρινε την ταυτότητα και την είπε ελλιπή ⇒ η οθόνη το μαθαίνει, ο επιλογέας κλείνει.
+        if (code === 'identity-incomplete') setEligibility({ identity: 'incomplete' });
+        setSubmit({ state: 'failed', code });
       }
     },
-    [dossier, ownerPropertyId],
+    [dossier, dossierLabel, ownerPropertyId],
   );
 
   const releaseOwnership = useCallback(async (): Promise<void> => {
@@ -163,7 +187,19 @@ export function useOwnershipVerification(
     }
   }, [ownerPropertyId, status]);
 
-  return { status, submit, submitCertificate, release, releaseOwnership, withdraw, withdrawRequest, openEvidence };
+  return { status, eligibility, submit, submitCertificate, release, releaseOwnership, withdraw, withdrawRequest, openEvidence };
+}
+
+/**
+ * **Το όνομα του φακέλου, ζωντανά** (ADR-866 §2.11.8 Α6) — το `entityLabel` του ΠΚΑ είναι το όνομα του **φακέλου**
+ * όπου ζει, όχι ο τίτλος της αγγελίας: ο φάκελος μπορεί να έχει μετονομαστεί από τον άνθρωπο. Μέχρι να απαντήσει η
+ * ανάγνωση, η ετικέτα που έδωσε ο καλών (που ο γραφέας του φακέλου κρατά ίδια με τον τίτλο όσο δεν τον ονόμασε άνθρωπος).
+ */
+function useLiveDossierLabel(
+  dossier: { readonly id: string; readonly userId: string; readonly label: string } | null,
+): string | undefined {
+  const live = useMyPropertyDossier(dossier?.id ?? '', dossier?.userId ?? null);
+  return live.state === 'found' ? live.item.label : dossier?.label;
 }
 
 /**

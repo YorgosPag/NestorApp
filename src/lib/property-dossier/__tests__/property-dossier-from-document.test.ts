@@ -23,7 +23,7 @@ const STORED = {
 
 describe('🏆 Α36.7 — `propertyDossierFromDocument`', () => {
   it('πλήρες έγγραφο ⇒ φάκελος, με την ταυτότητα του ΕΓΓΡΑΦΟΥ (όχι του περιεχομένου)', () => {
-    expect(propertyDossierFromDocument(STORED, 'pdos_document-id')).toEqual({ ...STORED, id: 'pdos_document-id', origin: null });
+    expect(propertyDossierFromDocument(STORED, 'pdos_document-id')).toEqual({ ...STORED, id: 'pdos_document-id', labelSource: 'human', origin: null });
   });
 
   // ADR-916 Φ-Β — η προέλευση «από παράδοση πώλησης».

@@ -46,7 +46,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const db = {} as unknown as Firestore;
 
 const DOSSIER: PropertyDossier = {
-  id: 'pdos_1', userId: 'u_owner', label: 'Σπίτι', type: 'land', lifecycle: 'active', origin: null,
+  id: 'pdos_1', userId: 'u_owner', label: 'Σπίτι', labelSource: 'human', type: 'land', lifecycle: 'active', origin: null,
   createdAt: '2026-10-01T00:00:00.000Z', updatedAt: '2026-10-01T00:00:00.000Z',
 };
 

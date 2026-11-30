@@ -41,6 +41,7 @@ import { createModuleLogger } from '@/lib/telemetry';
 import { validateCustodyUploadAuth } from '@/services/filesystem/file-mutation-gateway';
 import { uploadEntityFile } from '@/services/filesystem/upload-entity-file';
 import { createPropertyDossierRequest } from '@/services/property-dossier/property-dossier.service';
+import { useMyPropertyDossier } from '@/services/realtime/hooks/useMyPropertyDossiers';
 import {
   PUBLISHABLE_TABS,
   type DossierMediaOwner,
@@ -87,6 +88,11 @@ export interface FormDossier extends DossierMediaOwner {
    * απαντά τον υπάρχοντα, και μια ψεύτικη «ξέρω ότι υπάρχει» θα ήταν μαντεψιά για την οποία κανείς δεν ρώτησε.
    */
   readonly existsOnServer: boolean;
+  /**
+   * ADR-866 §2.11.8 — από πού ήρθε το `label` της γέννησης: ο τίτλος της φόρμας (`listing`) ή το προεπιλεγμένο όνομα
+   * του locale επειδή δεν γράφτηκε ακόμη τίτλος (`placeholder`). Και τα δύο ⇒ ο φάκελος ακολουθεί τον τίτλο.
+   */
+  readonly labelSource: 'placeholder' | 'listing';
 }
 
 /**
@@ -152,16 +158,30 @@ export function useOwnerPropertyDossierFiles(dossier: FormDossier): OwnerPropert
     dossierRef.current = dossier;
   }, [dossier]);
 
+  /**
+   * 🔑 **Το `entityLabel` κάθε αρχείου = το όνομα του ΦΑΚΕΛΟΥ** (ADR-866 §2.11.8 Α6 · Ε-Φ1.3β-2), ζωντανά από τον
+   * διακομιστή — όχι ο τίτλος της φόρμας εκείνης της στιγμής, που έγραφε μισοπληκτρολογημένα ονόματα στα αρχεία.
+   * Πριν γεννηθεί ο φάκελος, το όνομα της γέννησης (ο ίδιος ο φάκελος θα το πάρει).
+   */
+  // Μόνο για φάκελο που ΥΠΑΡΧΕΙ (επεξεργασία): ανάγνωση ανύπαρκτου = άρνηση κανόνα και νεκρός ακροατής. Στη δημιουργία
+  // το όνομα της φόρμας ΕΙΝΑΙ αυτό που θα πάρει ο φάκελος στην αποθήκευση (ακολουθεί τον τίτλο).
+  const live = useMyPropertyDossier(dossier.existsOnServer ? dossier.id : '', dossier.userId);
+  const liveLabelRef = React.useRef<string | null>(null);
+  React.useEffect(() => {
+    liveLabelRef.current = live.state === 'found' ? live.item.label : null;
+  }, [live]);
+
   const bornRef = React.useRef(dossier.existsOnServer);
   const birthRef = React.useRef<Promise<boolean> | null>(null);
 
   const ensureDossier = React.useCallback(async (): Promise<boolean> => {
     if (bornRef.current) return true;
     const current = dossierRef.current;
-    birthRef.current ??= createPropertyDossierRequest(current.id, {
-      label: current.label,
-      type: current.type,
-    }).then((result) => result.kind === 'saved');
+    birthRef.current ??= createPropertyDossierRequest(
+      current.id,
+      { label: current.label, type: current.type },
+      current.labelSource,
+    ).then((result) => result.kind === 'saved');
 
     const born = await birthRef.current;
     // ⚠️ Η **αποτυχία** δεν απομνημονεύεται: ο άνθρωπος που ξαναδοκιμάζει αξίζει καινούργια προσπάθεια, όχι το
@@ -191,7 +211,7 @@ export function useOwnerPropertyDossierFiles(dossier: FormDossier): OwnerPropert
               custody: custodyScope,
               entityType: ENTITY_TYPES.PROPERTY_DOSSIER,
               entityId: current.id,
-              entityLabel: current.label,
+              entityLabel: liveLabelRef.current ?? current.label,
               domain: scope.domain,
               category: scope.category,
               purpose: scope.purpose,

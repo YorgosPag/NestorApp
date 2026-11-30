@@ -163,6 +163,7 @@ export const SUBMIT_ERROR_KEYS: Readonly<Record<SubmitRefusal | 'UNAVAILABLE', s
   'identity-incomplete': `${P}.errors.identityIncomplete`,
   'certificate-too-large': `${P}.errors.certificateTooLarge`,
   'request-pending': `${P}.errors.requestPending`,
+  'evidence-mismatch': `${P}.errors.evidenceMismatch`,
   'certificate-missing': `${P}.errors.certificateMissing`,
   'certificate-not-yours': `${P}.errors.certificateMissing`,
   'certificate-not-ready': `${P}.errors.certificateNotReady`,

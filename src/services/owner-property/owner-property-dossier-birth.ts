@@ -43,15 +43,20 @@ export async function createOwnerPropertyWithDossier(
       { id: property.dossierId, userId: property.authorUserId },
       { label: propertyDossierLabelFrom(property.title), type: property.type },
       now,
+      null,
+      // §2.11.8 — ο φάκελος της φόρμας (γεννημένος πριν τον τίτλο) παίρνει τον τίτλο, εκτός αν τον ονόμασε άνθρωπος.
+      property.title,
     );
     if (staged.kind !== 'foreign') tx.create(ref, property);
     return staged;
   });
 
   if (staging.kind === 'foreign') return 'foreign';
-  // ⚠️ Ίχνος **μετά** το commit, ποτέ για γραφή που δεν έγινε (ADR-195) — και **μόνο** για φάκελο που **γεννήθηκε** τώρα.
+  // ⚠️ Ίχνος **μετά** το commit, ποτέ για γραφή που δεν έγινε (ADR-195): γέννηση ⇒ `created`· πήρε τον τίτλο ⇒ `updated`.
   if (staging.kind === 'born') {
     await recordPropertyDossierWrite(staging.dossier, { performedBy: property.authorUserId, before: null });
+  } else if (staging.before !== null) {
+    await recordPropertyDossierWrite(staging.dossier, { performedBy: property.authorUserId, before: staging.before });
   }
   return null;
 }

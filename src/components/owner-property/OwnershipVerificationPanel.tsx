@@ -130,6 +130,22 @@ function VerificationStatus({ verification }: { readonly verification: Ownership
   );
 }
 
+/**
+ * **Πρώτα ο λογαριασμός, μετά το έγγραφο** (ADR-900 §3.8.3, σχήμα Zillow «claim»): με ελλιπή ταυτότητα το ΠΚΑ **δεν**
+ * ζητείται — θα απορριπτόταν, και κάθε προσπάθεια άφηνε αντίγραφο στον φάκελο. Ίδιο κείμενο και διέξοδος με την άρνηση.
+ */
+function IdentityRequired(): React.ReactElement {
+  const { t } = useTranslation([OWNERSHIP_NS]);
+  return (
+    <p className="m-0 flex flex-col items-start gap-2 text-sm text-foreground">
+      <span>{t(SUBMIT_ERROR_KEYS['identity-incomplete'])}</span>
+      <Link href={PRIVATE_PROFILE_ROUTE} className="font-medium text-foreground underline underline-offset-4">
+        {t(OWNERSHIP_KEYS.remedyProfile)}
+      </Link>
+    </p>
+  );
+}
+
 function SubmitFailure({ submit }: { readonly submit: OwnershipSubmitState }): React.ReactElement | null {
   const { t } = useTranslation([OWNERSHIP_NS]);
   if (submit.state !== 'failed') return null;
@@ -189,8 +205,10 @@ export function OwnershipVerificationPanel({ ownerPropertyId, dossier }: Ownersh
   const api = useOwnershipVerification(ownerPropertyId, dossier);
   const { status, submit, submitCertificate, release, releaseOwnership } = api;
   const verification = status.state === 'ready' ? status.verification : null;
-  const canSubmit = dossier !== null && status.state === 'ready' && verification?.status !== 'verified'
+  const attemptOpen = dossier !== null && status.state === 'ready' && verification?.status !== 'verified'
     && verification?.status !== 'pending-review';
+  const identityMissing = attemptOpen && api.eligibility.identity === 'incomplete';
+  const canSubmit = attemptOpen && !identityMissing;
   // Χωρίς προσπάθεια ή μετά από απόσυρση: ο άνθρωπος ξεκινά από την αρχή — εισαγωγή + οδηγός ΠΚΑ.
   const showGuide = status.state === 'ready' && (verification === null || verification.status === 'withdrawn');
 
@@ -215,6 +233,7 @@ export function OwnershipVerificationPanel({ ownerPropertyId, dossier }: Ownersh
         </>
       )}
       {dossier === null && <p className="m-0 text-sm text-muted-foreground">{t(OWNERSHIP_KEYS.noDossier)}</p>}
+      {identityMissing && submit.state !== 'failed' && <IdentityRequired />}
       {canSubmit && (
         <CertificatePicker
           label={t(submit.state === 'submitting' ? OWNERSHIP_KEYS.submitting : verification === null ? OWNERSHIP_KEYS.upload : OWNERSHIP_KEYS.uploadAgain)}

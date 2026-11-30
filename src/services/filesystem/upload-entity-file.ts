@@ -55,6 +55,12 @@ export interface EntityFileUploadSpec {
   readonly createdBy: string;
   readonly uploaderName?: string;
   readonly customTitle?: string;
+  /**
+   * **Ταυτότητα από τον καλούντα** (ADR-900 §3.8.3) — π.χ. από το περιεχόμενο (`content-addressed-upload.ts`).
+   * Απούσα ⇒ νέα τυχαία. ⚠️ Ποτέ ταυτότητα εγγραφής που **υπάρχει**: οι κανόνες δέχονται γέννηση μόνο σε κενό
+   * (`resource == null`), άρα η κλήση θα αποτύγχανε — ο καλών κρίνει πρώτα την ύπαρξη.
+   */
+  readonly fileId?: string;
   /** Ακατέργαστη πρόοδος των bytes (βήμα Β) — αρχεία εκατοντάδων MB (BIM, βίντεο) δεν περιμένουν «στα τυφλά». */
   readonly onProgress?: (progress: ResumableUploadProgress) => void;
 }
@@ -114,25 +120,41 @@ export async function uploadEntityFile(spec: EntityFileUploadSpec, file: File): 
     createdBy: spec.createdBy,
     uploaderName: spec.uploaderName,
     customTitle: spec.customTitle,
+    ...(spec.fileId ? { fileId: spec.fileId } : {}),
   });
 
   await new Promise((resolve) => setTimeout(resolve, FIRESTORE_PROPAGATION_MS));
+  await transferAndFinalizeEntityFile({ fileId, storagePath, custody: spec.custody, onProgress: spec.onProgress }, file);
+  return { fileId, displayName };
+}
 
+/**
+ * **Βήματα Β + Γ** — bytes στη διαδρομή της εγγραφής και `pending → ready`. Εξήχθη ώστε η **συνέχιση** εγγραφής που
+ * έμεινε `pending` (κομμένο ανέβασμα, ADR-900 §3.8.3) να περνά από τον **ίδιο** αγωγό, όχι από δεύτερο.
+ */
+export async function transferAndFinalizeEntityFile(
+  target: {
+    readonly fileId: string;
+    readonly storagePath: string;
+    readonly custody: FileCustody;
+    readonly onProgress?: (progress: ResumableUploadProgress) => void;
+  },
+  file: File,
+): Promise<void> {
   // 📱 ADR-900 §8 #3 — **resumable**, μέσω του ΕΝΟΣ βοηθού: ήταν σκέτο `uploadBytes` (ένα αίτημα, όλα ή τίποτα),
   //    δηλαδή σε δίκτυο κινητού ένα κόψιμο έριχνε ολόκληρη τη φωτογραφία του φακέλου. Η μικρογραφία μένει
   //    `uploadBytes`: λίγα KB, ένα αίτημα είναι η σωστή μονάδα.
-  const storageRef = ref(storage, storagePath);
-  const downloadUrl = await uploadResumableToUrl(storageRef, file, spec.onProgress);
-  const thumbnailUrl = await uploadThumbnail(file, storagePath);
+  const storageRef = ref(storage, target.storagePath);
+  const downloadUrl = await uploadResumableToUrl(storageRef, file, target.onProgress);
+  const thumbnailUrl = await uploadThumbnail(file, target.storagePath);
   // Πριν το `ready`: όποιος δει έτοιμη εγγραφή βίντεο δικαιούται το εξώφυλλό της να κάθεται ήδη δίπλα της.
-  await uploadVideoPoster(file, storagePath);
+  await uploadVideoPoster(file, target.storagePath);
 
   await finalizeFileRecordWithPolicy({
-    fileId,
-    custody: custodyKindOfScope(spec.custody),
+    fileId: target.fileId,
+    custody: custodyKindOfScope(target.custody),
     sizeBytes: file.size,
     downloadUrl,
     thumbnailUrl,
   });
-  return { fileId, displayName };
 }

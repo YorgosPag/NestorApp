@@ -22,6 +22,7 @@
 import { PROPERTY_TYPES, type PropertyTypeCanonical } from '@/constants/property-types';
 import {
   PROPERTY_DOSSIER_LIFECYCLES,
+  isPropertyDossierLabelSource,
   type PropertyDossier,
   type PropertyDossierLifecycle,
   type PropertyDossierOrigin,
@@ -81,6 +82,8 @@ export function propertyDossierFromDocument(raw: unknown, id: string): PropertyD
     id,
     userId,
     label,
+    // Απόν (φάκελος πριν το ADR-866 §2.11.8) ⇒ `human`: η ασφαλής προεπιλογή — ποτέ αντικατάσταση ονόματος ανθρώπου.
+    labelSource: isPropertyDossierLabelSource(stored.labelSource) ? stored.labelSource : 'human',
     type: isPropertyType(stored.type) ? stored.type : null,
     lifecycle,
     origin: originOf(stored.origin),

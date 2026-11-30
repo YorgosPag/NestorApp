@@ -20,6 +20,7 @@ import {
   type PropertyDossier,
   type PropertyDossierDraft,
   type PropertyDossierInvariant,
+  type PropertyDossierLabelSource,
   type PropertyDossierLifecycle,
 } from '@/types/property-dossier';
 
@@ -68,9 +69,12 @@ export function newPropertyDossierId(): string {
 export async function createPropertyDossierRequest(
   dossierId: string,
   draft: PropertyDossierDraft,
+  /** ADR-866 §2.11.8 — μόνο η φόρμα αγγελίας το δίνει· απόν ⇒ ο διακομιστής γράφει `human`. */
+  labelSource?: Exclude<PropertyDossierLabelSource, 'human'>,
 ): Promise<PropertyDossierRequestResult> {
   try {
-    const { dossier } = await apiClient.post<DossierResponse>(API_BASE, { id: dossierId, ...draft });
+    const body = labelSource === undefined ? { id: dossierId, ...draft } : { id: dossierId, ...draft, labelSource };
+    const { dossier } = await apiClient.post<DossierResponse>(API_BASE, body);
     return { kind: 'saved', dossier };
   } catch (cause) {
     return failureOf('Ο φάκελος δεν δημιουργήθηκε', dossierId, cause);

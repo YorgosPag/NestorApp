@@ -44,7 +44,13 @@ import {
 
 const DOSSIER = { id: 'pdos_a', userId: 'user-1', label: 'Διαμέρισμα' };
 const idle = { state: 'idle' } as const;
-const withdrawIdle = { withdraw: idle, withdrawRequest: jest.fn(async () => undefined), openEvidence: jest.fn(async () => true) };
+const withdrawIdle = {
+  withdraw: idle,
+  withdrawRequest: jest.fn(async () => undefined),
+  openEvidence: jest.fn(async () => true),
+  // ADR-900 §3.8.3 — η επιλεξιμότητα του GET· οι σουίτες καταστάσεων ξεκινούν από πλήρη ταυτότητα.
+  eligibility: { identity: 'complete' } as const,
+};
 const releaseIdle = { release: idle, releaseOwnership: jest.fn(), ...withdrawIdle };
 
 function show(next: OwnershipVerificationApi) {
@@ -109,6 +115,20 @@ describe('Κ4 — διέξοδος', () => {
     // Η διέξοδος ζει ΜΕΣΑ στην ειδοποίηση (ανακοινώνεται μαζί με τον λόγο) — και η αποτυχία φαίνεται (εικονίδιο).
     expect(within(alert).getByRole('link', { name: OWNERSHIP_KEYS.remedyProfile })).toHaveAttribute('href', '/profile');
     expect(alert.querySelector('svg[aria-hidden="true"]')).not.toBeNull();
+  });
+
+  it('🔴 ADR-900 §3.8.3 — ελλιπής ταυτότητα ΠΡΙΝ το αρχείο ⇒ ΚΑΝΕΝΑ κουμπί ανεβάσματος, μόνο ο δρόμος προς το προφίλ', () => {
+    show({
+      status: { state: 'ready', verification: null },
+      submit: idle,
+      submitCertificate: jest.fn(),
+      ...releaseIdle,
+      eligibility: { identity: 'incomplete' },
+    });
+    // Το ΠΚΑ θα απορριπτόταν — και κάθε προσπάθεια άφηνε αντίγραφο στον φάκελο.
+    expect(screen.queryByText(OWNERSHIP_KEYS.upload)).not.toBeInTheDocument();
+    expect(screen.getByText(SUBMIT_ERROR_KEYS['identity-incomplete'])).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: OWNERSHIP_KEYS.remedyProfile })).toHaveAttribute('href', '/profile');
   });
 });
 

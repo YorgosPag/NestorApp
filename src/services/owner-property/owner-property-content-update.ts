@@ -26,6 +26,7 @@ import {
 } from '@/lib/owner-property/owner-property-edit';
 import { createModuleLogger } from '@/lib/telemetry';
 import { resolveUserDisplayName } from '@/services/entity-audit.service';
+import { dossierLabelCompanion } from '@/services/owner-property/owner-property-dossier-label';
 import {
   amendOwnerProperty,
   type OwnerPropertyAmendment,
@@ -112,6 +113,8 @@ export async function updateOwnerPropertyContent(
       seen.editor = existing.contentEdit?.by ?? null;
       return judgeContentUpdate(existing, at, input);
     },
+    // ADR-866 §2.11.8 — αλλαγή τίτλου ⇒ ο φάκελος ακολουθεί, στην ΙΔΙΑ συναλλαγή (εκτός αν τον ονόμασε άνθρωπος).
+    companion: dossierLabelCompanion(adminDb, input.actor.uid),
     failureMessage: 'Η αγγελία δεν αποθηκεύτηκε',
     logger,
   });

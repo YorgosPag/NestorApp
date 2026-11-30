@@ -21,7 +21,12 @@ import { getAdminFirestore } from '@/lib/firebaseAdmin';
 import { withSensitiveRateLimit } from '@/lib/middleware/with-rate-limit';
 import { verifyPdfSeal } from '@/server/pdf-seal/verify-pdf-seal';
 import { extractPdfText } from '@/services/pdf/pdf-rasterize.service';
-import { submitOwnershipVerification, type SubmitOutcome } from '@/services/ownership/ownership-verification.service';
+import { isSha256Hex } from '@/lib/hash/sha256';
+import {
+  readOwnershipEligibility,
+  submitOwnershipVerification,
+  type SubmitOutcome,
+} from '@/services/ownership/ownership-verification.service';
 import { revokeOwnershipVerification } from '@/services/ownership/ownership-verification-revoke.service';
 import { readActiveVerification } from '@/services/ownership/verified-ownership.reader';
 import type { OwnershipVerificationView } from '@/types/ownership-verification';
@@ -35,9 +40,14 @@ import {
   type ViewBody,
 } from './_ownership-verification-route';
 
+/**
+ * Η κατάσταση **και** η επιλεξιμότητα (§3.8.3): η οθόνη ξέρει **πριν** ζητήσει αρχείο αν το ΠΚΑ θα απορριπτόταν.
+ * Αδύνατη ανάγνωση ταυτότητας ⇒ «επιτρέπεται» (δεν κρύβουμε τον επιλογέα για βλάβη· κρίνει ξανά το `POST`).
+ */
 const getHandler = forOwnerProperty<ViewBody>(async (_request, actor, ownerPropertyId) => {
   try {
-    return await latestResponse(ownerPropertyId, actor.ctx.uid);
+    const eligibility = await readOwnershipEligibility(getAdminFirestore(), actor.ctx.uid);
+    return await latestResponse(ownerPropertyId, actor.ctx.uid, eligibility === 'unavailable' ? { identity: 'complete' } : eligibility);
   } catch (error) {
     return unavailable('Η κατάσταση επαλήθευσης δεν διαβάστηκε', ownerPropertyId, error);
   }
@@ -45,6 +55,7 @@ const getHandler = forOwnerProperty<ViewBody>(async (_request, actor, ownerPrope
 
 /** Άρνηση → HTTP: ξένη αγγελία 404 · εκκρεμής αίτηση 409 (σύγκρουση με την τρέχουσα κατάσταση) · αλλιώς 422. */
 function refusalStatusOf(reason: Extract<SubmitOutcome, { kind: 'refused' }>['reason']): number {
+  // `evidence-mismatch` ⇒ 422 μαζί με τις άλλες αρνήσεις περιεχομένου (το αίτημα είναι καλοσχηματισμένο, το έγγραφο όχι αυτό).
   if (reason === 'not-your-property') return 404;
   return reason === 'request-pending' ? 409 : 422;
 }
@@ -64,12 +75,16 @@ function responseOf(outcome: SubmitOutcome): NextResponse<{ readonly verificatio
 const postHandler = forOwnerProperty<{ readonly verification: OwnershipVerificationView }>(
   async (request, actor, ownerPropertyId) => {
     const body: unknown = await request.json().catch(() => null);
-    const fileId = typeof body === 'object' && body !== null ? (body as { fileId?: unknown }).fileId : undefined;
+    const fields = typeof body === 'object' && body !== null ? (body as { fileId?: unknown; sha256?: unknown }) : {};
+    const { fileId, sha256 } = fields;
     if (typeof fileId !== 'string' || fileId.trim() === '') return NextResponse.json({ error: 'MALFORMED' }, { status: 400 });
+    // §3.8.3 — το αποτύπωμα είναι προαιρετικό (παλιός πελάτης), αλλά αν σταλεί πρέπει να είναι SHA-256 hex.
+    const claimed = isSha256Hex(sha256) ? sha256 : null;
+    if (sha256 !== undefined && claimed === null) return NextResponse.json({ error: 'MALFORMED' }, { status: 400 });
 
     const outcome = await submitOwnershipVerification(
       getAdminFirestore(),
-      { uid: actor.ctx.uid, ownerPropertyId, fileId: fileId.trim() },
+      { uid: actor.ctx.uid, ownerPropertyId, fileId: fileId.trim(), sha256: claimed },
       { verifySeal: verifyPdfSeal, readPdfText: extractPdfText, nowIso: nowISO() },
     );
     return responseOf(outcome);

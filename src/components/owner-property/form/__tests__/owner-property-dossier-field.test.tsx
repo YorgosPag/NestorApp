@@ -73,6 +73,22 @@ jest.mock('@/services/filesystem/file-mutation-gateway', () => ({
 }));
 
 /**
+ * Ο **ζωντανός αναγνώστης του φακέλου** — σύνορο δικτύου (ADR-866 §2.11.8 Α6): το `entityLabel` κάθε αρχείου είναι
+ * το όνομα του φακέλου **όπως το λέει ο διακομιστής**. `null` ⇒ ο φάκελος δεν έχει απαντήσει ακόμη (`loading`).
+ */
+let liveDossierLabel: string | null = null;
+const requestedLiveDossiers: string[] = [];
+jest.mock('@/services/realtime/hooks/useMyPropertyDossiers', () => ({
+  ...jest.requireActual('@/services/realtime/hooks/useMyPropertyDossiers'),
+  useMyPropertyDossier: (dossierId: string) => {
+    requestedLiveDossiers.push(dossierId);
+    return liveDossierLabel === null || dossierId === ''
+      ? { state: 'loading' }
+      : { state: 'found', item: { id: dossierId, label: liveDossierLabel } };
+  },
+}));
+
+/**
  * Ο **ζωντανός αναγνώστης** — σύνορο δικτύου.
  *
  * 🔑 Η λίστα παράγεται **από την ταυτότητα του φακέλου** που ζήτησε η οθόνη, και όχι από σταθερά: στη **δημιουργία**
@@ -176,6 +192,8 @@ beforeEach(() => {
   localStorage.clear();
   filesFor = () => [];
   requestedEntityIds.length = 0;
+  liveDossierLabel = null;
+  requestedLiveDossiers.length = 0;
   createOwnerListing.mockClear();
   createBrokeredOwnerListing.mockClear();
   createPropertyDossierRequest.mockReset().mockResolvedValue({ kind: 'saved', dossier: { id: 'pdos_x' } });
@@ -257,6 +275,30 @@ describe('Α42.3 — το πρώτο ανέβασμα γεννά τον φάκε
     expect(dossierId).toBe(askedDossierId());
     // Δ7 — το όνομα είναι ο **τίτλος** της αγγελίας (αντιγραφή, όχι μετάφραση).
     expect(draft.label).toBe(PERSONAL.title);
+    // ADR-866 §2.11.8 — γέννηση από τίτλο ⇒ `listing`: ο φάκελος θα ακολουθεί τον τίτλο μέχρι να τον μετονομάσει άνθρωπος.
+    expect(createPropertyDossierRequest.mock.calls[0][2]).toBe('listing');
+    // Στη ΔΗΜΙΟΥΡΓΙΑ ο φάκελος δεν υπάρχει ⇒ ΚΑΝΕΝΑΣ ζωντανός ακροατής (ανάγνωση ανύπαρκτου = άρνηση κανόνα).
+    expect(requestedLiveDossiers.every((id) => id === '')).toBe(true);
+  });
+
+  it('🔴 Α6 — σε ΥΠΑΡΧΟΝΤΑ φάκελο το αρχείο παίρνει το ΖΩΝΤΑΝΟ όνομα του φακέλου, όχι τον τίτλο της φόρμας', async () => {
+    liveDossierLabel = 'Το όνομα που έδωσε ο άνθρωπος';
+    renderForm({ editingId: PERSONAL.id, existingDossierId: 'pdos_existing' });
+    await pick(0, new File(['α'], 'σαλόνι.jpg', { type: 'image/jpeg' }));
+
+    expect(requestedLiveDossiers).toContain('pdos_existing');
+    const [spec] = uploadEntityFile.mock.calls[0] as [Record<string, unknown>];
+    expect(spec.entityLabel).toBe('Το όνομα που έδωσε ο άνθρωπος');
+    // Ο φάκελος υπάρχει ⇒ καμία γέννηση.
+    expect(createPropertyDossierRequest).not.toHaveBeenCalled();
+  });
+
+  it('Α6 — όσο ο φάκελος δεν απάντησε, το αρχείο παίρνει το όνομα της φόρμας (ποτέ κενό)', async () => {
+    renderForm();
+    await pick(0, new File(['α'], 'σαλόνι.jpg', { type: 'image/jpeg' }));
+
+    const [spec] = uploadEntityFile.mock.calls[0] as [Record<string, unknown>];
+    expect(spec.entityLabel).toBe(PERSONAL.title);
   });
 
   it('🔑 ΙΔΕΜΠΟΤΗΤΟ: δεύτερο αρχείο ⇒ ΚΑΝΕΝΑ δεύτερο αίτημα γέννησης', async () => {

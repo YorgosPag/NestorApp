@@ -31,6 +31,7 @@ import {
   PROPERTY_DOSSIER_LIFECYCLES,
   type PropertyDossierChange,
   type PropertyDossierDraft,
+  type PropertyDossierLabelSource,
 } from '@/types/property-dossier';
 
 /** Η ταυτότητα του φακέλου, κανονικοποιημένη — ή ζήτημα στο μονοπάτι `id`. */
@@ -48,7 +49,17 @@ export const propertyDossierBirthRequestSchema = z.object({
   id: dossierId,
   label: z.string(),
   type: propertyTypeSchema.nullable(),
+  /**
+   * ADR-866 §2.11.8 — η φόρμα αγγελίας δηλώνει από πού ήρθε το όνομα (`placeholder` · `listing`), ώστε ο φάκελος να
+   * ακολουθεί τον τίτλο. Απόν ⇒ `human` (διάλογος «Νέος φάκελος»). Το `human` **δεν** δηλώνεται: είναι η προεπιλογή.
+   */
+  labelSource: z.enum(['placeholder', 'listing']).optional(),
 });
+
+/** Η προέλευση ονόματος της γέννησης — απούσα ⇒ `human`. */
+export function propertyDossierBirthLabelSourceOf(request: PropertyDossierBirthRequest): PropertyDossierLabelSource {
+  return request.labelSource ?? 'human';
+}
 
 export type PropertyDossierBirthRequest = z.infer<typeof propertyDossierBirthRequestSchema>;
 

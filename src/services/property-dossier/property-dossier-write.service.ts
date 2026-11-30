@@ -44,6 +44,7 @@ import { createModuleLogger } from '@/lib/telemetry';
 import { isOwnedByCustody } from '@/lib/workspace/custody-scope';
 import { recordPropertyDossierWrite } from '@/services/property-dossier/property-dossier-audit';
 import {
+  applyListingTitle,
   applyPropertyDossierChange,
   newPropertyDossier,
   propertyDossierInvariantViolations,
@@ -52,6 +53,7 @@ import {
   type PropertyDossierChange,
   type PropertyDossierDraft,
   type PropertyDossierInvariant,
+  type PropertyDossierLabelSource,
   type PropertyDossierOrigin,
 } from '@/types/property-dossier';
 import type { PropertyHandoverFileDeliverySummary, PropertyHandoverLifecycle } from '@/types/property-handover';
@@ -103,8 +105,11 @@ export function stagePropertyDossierBirth(
 export type ListingDossierStaging =
   /** Ο φάκελος **δεν υπήρχε** ⇒ η γέννηση μπήκε στη συναλλαγή· ίχνος **μετά** το commit, από τον καλούντα. */
   | { readonly kind: 'born'; readonly dossier: PropertyDossier }
-  /** Ο φάκελος υπήρχε ήδη, **του ίδιου** κατόχου (π.χ. γεννήθηκε στο πρώτο ανέβασμα της φόρμας) ⇒ απλή σύνδεση. */
-  | { readonly kind: 'existing'; readonly dossier: PropertyDossier }
+  /**
+   * Ο φάκελος υπήρχε ήδη, **του ίδιου** κατόχου (π.χ. γεννήθηκε στο πρώτο ανέβασμα της φόρμας) ⇒ σύνδεση. Αν πήρε τον
+   * τίτλο της αγγελίας (§2.11.8), `before` = η κατάσταση πριν — ο καλών γράφει ίχνος `updated` **μετά** το commit.
+   */
+  | { readonly kind: 'existing'; readonly dossier: PropertyDossier; readonly before: PropertyDossier | null }
   /** Υπάρχει και **δεν** είναι δικός του ⇒ ο καλών απαντά `absent` (ποτέ επιβεβαίωση ύπαρξης ξένου φακέλου). */
   | { readonly kind: 'foreign' };
 
@@ -129,16 +134,55 @@ export async function stagePropertyDossierForListing(
   draft: PropertyDossierDraft,
   now: string,
   origin: PropertyDossierOrigin | null = null,
+  listingTitle: string | null = null,
 ): Promise<ListingDossierStaging> {
   const snapshot = await tx.get(dossierRef(adminDb, birth.id));
   if (snapshot.exists) {
     const dossier = propertyDossierFromDocument(snapshot.data(), birth.id);
     const owned = dossier !== null && isOwnedByCustody(snapshot.data(), { userId: birth.userId });
-    return owned ? { kind: 'existing', dossier } : { kind: 'foreign' };
+    if (!owned) return { kind: 'foreign' };
+    // 🔑 §2.11.8 — ο φάκελος που γέννησε η φόρμα ΠΡΙΝ γραφτεί τίτλος παίρνει τώρα τον τίτλο (όχι αν τον ονόμασε άνθρωπος).
+    const after = listingTitle === null ? dossier : applyListingTitle(dossier, listingTitle, now);
+    if (after === dossier) return { kind: 'existing', dossier, before: null };
+    stageLabelWrite(tx, adminDb, after);
+    return { kind: 'existing', dossier: after, before: dossier };
   }
-  const dossier = newPropertyDossier(birth, draft, now, origin);
+  const labelSource: PropertyDossierLabelSource = listingTitle === null ? 'human' : 'listing';
+  const dossier = newPropertyDossier(birth, draft, now, origin, labelSource);
   stagePropertyDossierBirth(tx, adminDb, dossier);
   return { kind: 'born', dossier };
+}
+
+/** Η **μία** διατύπωση της εγγραφής ονόματος — μετονομασία από άνθρωπο και από αγγελία γράφουν τα ίδια πεδία. */
+function stageLabelWrite(tx: Transaction, adminDb: AdminFirestore, after: PropertyDossier): void {
+  tx.update(dossierRef(adminDb, after.id), { label: after.label, labelSource: after.labelSource, updatedAt: after.updatedAt });
+}
+
+/** Η έκβαση του {@link stageDossierLabelFromListing}: `null` ⇒ τίποτα να γραφτεί· αλλιώς το ζεύγος για το ίχνος. */
+export type ListingLabelStaging = { readonly before: PropertyDossier; readonly after: PropertyDossier } | null;
+
+/**
+ * **Ο τίτλος της αγγελίας άλλαξε ⇒ ο φάκελος ακολουθεί** (ADR-866 §2.11.8) — **μέσα** στη συναλλαγή της αγγελίας, ώστε
+ * να μην υπάρχει στιγμή όπου τα δύο λένε άλλο όνομα. Φάκελος που ονόμασε άνθρωπος **δεν** αγγίζεται.
+ *
+ * ⚠️ Συναλλαγή ⇒ ο καλών το τρέχει **πριν** από κάθε εγγραφή του (Firestore: αναγνώσεις πρώτα). Καμία παρενέργεια: το
+ * σώμα ξανατρέχει· το ίχνος γράφεται από τον καλούντα **μετά** το commit. Ξένος/ανύπαρκτος ⇒ `null` (ποτέ σφάλμα).
+ */
+export async function stageDossierLabelFromListing(
+  tx: Transaction,
+  adminDb: AdminFirestore,
+  target: PropertyDossierTarget,
+  title: string,
+  now: string,
+): Promise<ListingLabelStaging> {
+  const snapshot = await tx.get(dossierRef(adminDb, target.dossierId));
+  if (!snapshot.exists || !isOwnedByCustody(snapshot.data(), { userId: target.userId })) return null;
+  const before = propertyDossierFromDocument(snapshot.data(), target.dossierId);
+  if (before === null) return null;
+  const after = applyListingTitle(before, title, now);
+  if (after === before) return null;
+  stageLabelWrite(tx, adminDb, after);
+  return { before, after };
 }
 
 /** Ποιος φάκελος προβάλλει **ποια** παράδοση, και σε ποιον κύκλο ζωής πρέπει να φτάσει. */
@@ -238,11 +282,13 @@ export async function createPropertyDossier(
   adminDb: AdminFirestore,
   birth: PropertyDossierBirth,
   draft: PropertyDossierDraft,
+  /** §2.11.8 — `human` (διάλογος «Νέος φάκελος») ή ό,τι δήλωσε η φόρμα αγγελίας (`placeholder` · `listing`). */
+  labelSource: PropertyDossierLabelSource = 'human',
 ): Promise<PropertyDossierWriteResult> {
   const violations = propertyDossierInvariantViolations(draft);
   if (violations.length > 0) return { kind: 'invalid', violations };
 
-  const dossier = newPropertyDossier(birth, draft, nowISO());
+  const dossier = newPropertyDossier(birth, draft, nowISO(), null, labelSource);
   try {
     const batch = adminDb.batch();
     stagePropertyDossierBirth(batch, adminDb, dossier);
@@ -292,7 +338,13 @@ async function stageChange(
   const after = applyPropertyDossierChange(before, change, nowISO());
   if (after === before) return { kind: 'settled', result: { kind: 'saved', dossier: before, replayed: true } };
 
-  tx.update(ref, { label: after.label, type: after.type, lifecycle: after.lifecycle, updatedAt: after.updatedAt });
+  tx.update(ref, {
+    label: after.label,
+    labelSource: after.labelSource,
+    type: after.type,
+    lifecycle: after.lifecycle,
+    updatedAt: after.updatedAt,
+  });
   return { kind: 'written', before, after };
 }
 

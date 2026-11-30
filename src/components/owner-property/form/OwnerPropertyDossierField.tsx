@@ -75,14 +75,20 @@ export function OwnerPropertyDossierField({
    *
    * ⚠️ Ο τίτλος διαβάζεται **τη στιγμή της γέννησης** (πρώτο ανέβασμα), όχι στο άνοιγμα — γι' αυτό το `dossier`
    * ξαναχτίζεται σε κάθε πληκτρολόγηση και ο hook κρατά **την τελευταία** όψη του.
+   *
+   * 🔑 **Δεν παγώνει πια** (ADR-866 §2.11.8 · σχήμα Google Docs): γέννηση με placeholder ή με τίτλο ⇒ ο φάκελος παίρνει
+   * τον τίτλο της αγγελίας στην αποθήκευση και σε κάθε αλλαγή του, **μέχρι** να τον μετονομάσει ο άνθρωπος.
    */
-  const label = propertyDossierLabelFrom(form.watch('title')) || t(`${K}.dossier.untitled`);
+  const titled = propertyDossierLabelFrom(form.watch('title'));
+  const label = titled || t(`${K}.dossier.untitled`);
 
   const dossier: FormDossier | null = hasDraftIdentity(authorUserId)
     ? {
         id: dossierId,
         userId: authorUserId,
         label,
+        // ADR-866 §2.11.8 — και τα δύο ακολουθούν τον τίτλο της αγγελίας· μόνο ο άνθρωπος «παγώνει» το όνομα.
+        labelSource: titled === '' ? 'placeholder' : 'listing',
         // 🔑 **Αντιγραφή, όχι μετάφραση** (§2.11.2 Δ7): ο φάκελος κρατά το **ίδιο** λεξιλόγιο είδους με την αγγελία.
         type: normalizePropertyType(rawType),
         existsOnServer: dossierExists,

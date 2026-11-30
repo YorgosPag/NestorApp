@@ -53,7 +53,11 @@ import {
 import { evidenceDisplayNameOf, recordVerificationAudit, viewOfVerification } from './ownership-verification-record';
 import { ownPendingVerificationQuery } from './verified-ownership.reader';
 import type { PdfSealVerifier } from '@/server/pdf-seal/pdf-seal.types';
-import type { OwnershipVerification, OwnershipVerificationView } from '@/types/ownership-verification';
+import type {
+  OwnershipEligibility,
+  OwnershipVerification,
+  OwnershipVerificationView,
+} from '@/types/ownership-verification';
 
 const logger = createModuleLogger('ownership-verification');
 
@@ -63,6 +67,8 @@ export type SubmitRefusal =
   | 'identity-incomplete'
   | 'certificate-too-large'
   | 'request-pending'
+  /** §3.8.3 — το αποτύπωμα που δήλωσε ο πελάτης **δεν** είναι των bytes που διαβάστηκαν: ποτέ κρίση πάνω σε άλλο έγγραφο. */
+  | 'evidence-mismatch'
   | PkaFileRefusal;
 
 export type SubmitOutcome =
@@ -74,6 +80,8 @@ export interface SubmitInput {
   readonly uid: string;
   readonly ownerPropertyId: string;
   readonly fileId: string;
+  /** SHA-256 (πεζό hex) που υπολόγισε ο πελάτης πριν το ανέβασμα (§3.8.3) — `null` από παλιό πελάτη· αν δοθεί, ελέγχεται. */
+  readonly sha256?: string | null;
 }
 
 export interface SubmitDeps {
@@ -212,6 +220,16 @@ async function judgeAndAnnounce(
   return { kind: 'judged', view: viewOfVerification(record, evidenceDisplayNameOf(file.data)) };
 }
 
+/**
+ * **Επιλεξιμότητα πριν το αρχείο** (§3.8.3) — ο **ίδιος** αναγνώστης ταυτότητας με την υποβολή (`readOwnerIdentity`),
+ * ώστε η οθόνη να μη ζητά ΠΚΑ που θα απορριπτόταν. `unavailable` ⇒ ο καλών δεν κρύβει τίποτα (κρίνει το `POST`).
+ */
+export async function readOwnershipEligibility(db: AdminFirestore, uid: string): Promise<OwnershipEligibility | 'unavailable'> {
+  const reading = await readOwnerIdentity(db, uid);
+  if (reading.kind === 'complete') return { identity: 'complete' };
+  return reading.kind === 'incomplete' ? { identity: 'incomplete' } : 'unavailable';
+}
+
 /** Η υποβολή. Ποτέ δεν ρίχνει: κάθε αποτυχία γίνεται `unavailable` με log. */
 export async function submitOwnershipVerification(
   db: AdminFirestore,
@@ -233,6 +251,8 @@ export async function submitOwnershipVerification(
 
     const pka = await downloadPka(fileVerdict.file, deps.readBytes);
     if (pka.kind === 'too-large') return { kind: 'refused', reason: 'certificate-too-large' };
+    // 🔒 Ο διακομιστής ΔΕΝ εμπιστεύεται το αποτύπωμα του πελάτη: το ξαναϋπολογίζει από τα ίδια τα bytes.
+    if (typeof input.sha256 === 'string' && pka.digest !== `sha256:${input.sha256}`) return { kind: 'refused', reason: 'evidence-mismatch' };
 
     const [sealVerdict, pages] = await Promise.all([deps.verifySeal(pka.bytes), deps.readPdfText(pka.bytes)]);
     const reading = readPkaText(pages);
