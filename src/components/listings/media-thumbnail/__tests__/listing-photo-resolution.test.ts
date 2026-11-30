@@ -48,6 +48,21 @@ describe('subject των bytes', () => {
     }
   });
 
+  it('εγγραφή φακέλου: ΚΑΙ η μικρογραφία περνά από τον φρουρούμενο proxy — ποτέ το μόνιμο token URL (ADR-866 §2.13)', () => {
+    const subject = guardedMediaSubject({
+      storagePath: 'people/u1/files/file_1.pdf',
+      contentType: 'application/pdf',
+      thumbnailUrl:
+        'https://firebasestorage.googleapis.com/v0/b/x/o/people%2Fu1%2Ffiles%2Ffile_1_thumb.webp?alt=media&token=t',
+    });
+    expect(subject.thumbnailUrl).toBe('/api/storage/file/people/u1/files/file_1_thumb.webp');
+  });
+
+  it('εγγραφή φακέλου: μικρογραφία που δεν ονομάζει αντικείμενο ⇒ καμία (όχι αυτούσιο ξένο URL)', () => {
+    expect(guardedMediaSubject({ storagePath: 'people/u1/a.jpg', thumbnailUrl: 'https://example.com/t.webp' }).thumbnailUrl).toBeNull();
+    expect(guardedMediaSubject({ storagePath: 'people/u1/a.jpg' }).thumbnailUrl).toBeNull();
+  });
+
   it('παλιό media[]: τύπος από το μητρώο ⇒ υπάρχει παράγωγο (όχι το πρωτότυπο ανά γραμμή)', () => {
     const subject = legacyMediaSubject({ storagePath: 'owner_properties/u1/draft/IMG_1.JPG' });
     expect(subject.contentType).toBe('image/jpeg');

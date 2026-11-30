@@ -22,9 +22,17 @@ import { thumbnailCandidatesKey, type ThumbnailCandidate } from './file-thumbnai
 /** Οπισθοχώρηση των επαναλήψεων — μετά την τελευταία, οριστικά εικονίδιο. Ο server δηλώνει `Retry-After: 1`. */
 export const THUMBNAIL_RETRY_DELAYS_MS: readonly number[] = [2_000, 8_000];
 
+/**
+ * **Σε ποια φάση βρίσκεται η κλιμάκωση** — ώστε ο καλών να ξεχωρίζει το «ξαναδοκιμάζω» από το «τελείωσα» (ADR-866 §2.13).
+ * `showing` = υπάρχει πηγή · `retrying` = εξαντλήθηκε, αλλά έχει προγραμματιστεί επανάληψη (`candidate` = `null` ως τότε) ·
+ * `exhausted` = **οριστικά** καμία πηγή (κενή λίστα, ή τελείωσαν και οι επαναλήψεις).
+ */
+export type ThumbnailCandidatePhase = 'showing' | 'retrying' | 'exhausted';
+
 export interface ThumbnailCandidateState {
   /** Η τρέχουσα πηγή — `null` όταν η λίστα είναι κενή ή εξαντλήθηκε. */
   readonly candidate: ThumbnailCandidate | null;
+  readonly phase: ThumbnailCandidatePhase;
   /** Για το `onError` του `<img>`: επόμενη πηγή. */
   readonly handleError: () => void;
 }
@@ -54,5 +62,6 @@ export function useThumbnailCandidate(candidates: readonly ThumbnailCandidate[])
     return () => clearTimeout(timer);
   }, [shouldRetry, key, retryIndex, attempt, delay]);
 
-  return { candidate: candidates[index] ?? null, handleError };
+  const phase: ThumbnailCandidatePhase = !exhausted ? 'showing' : shouldRetry ? 'retrying' : 'exhausted';
+  return { candidate: candidates[index] ?? null, phase, handleError };
 }

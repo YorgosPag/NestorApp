@@ -30,12 +30,13 @@ import { DossierCoverPending } from './property-dossier-cover-frame';
 export interface PropertyDossierCardCoverProps {
   readonly dossier: Pick<PropertyDossier, 'id'>;
   /**
-   * Η απάντηση του `dossierCoverOf` — `null` ⇒ δηλωμένη απουσία.
+   * Η απάντηση του `dossierCoverCandidatesOf` — οι υποψήφιοι **με σειρά**· κενή λίστα ⇒ δηλωμένη απουσία. Η κάρτα δείχνει
+   * τον πρώτο και προχωρά στον επόμενο **μόνο** όταν οι πηγές του εξαντληθούν (ποτέ βουβό πλαίσιο).
    *
    * 🔴 `'unknown'` ⇒ τα αρχεία **δεν διαβάστηκαν** (φορτώνουν ακόμη, ή η ανάγνωση απέτυχε): ουδέτερο πλαίσιο. Το
    * «Χωρίς εικόνα ακόμη» είναι **ισχυρισμός** για τον φάκελο — δεν λέγεται πριν ρωτηθεί, ούτε όταν δεν απάντησε κανείς.
    */
-  readonly cover: DossierCover<FileRecord> | null | 'unknown';
+  readonly covers: readonly DossierCover<FileRecord>[] | 'unknown';
   /** Μόνο η **πρώτη** κάρτα της λίστας φορτώνει με υψηλή προτεραιότητα. */
   readonly priority?: boolean;
 }

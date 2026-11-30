@@ -90,20 +90,34 @@ function byOldest(a: DossierCoverCandidate, b: DossierCoverCandidate): number {
 }
 
 /**
- * **Το εξώφυλλο του φακέλου** — ή `null` («δεν υπάρχει τίποτα να δειχθεί»).
+ * **Οι υποψήφιοι για εξώφυλλο, με σειρά προτίμησης** — φωτογραφίες (παλαιότερη πρώτη), μετά σχέδια με απεικόνιση.
+ *
+ * 🔑 **Λίστα, όχι ένα αρχείο** (ADR-866 §2.13, εύρημα 2026-12-01): όταν οι πηγές του πρώτου **εξαντληθούν** στην οθόνη
+ * (τα bytes λείπουν, ο proxy δεν απάντησε), η κάρτα προχωρά στον επόμενο αντί να μείνει βουβό πλαίσιο. Η **κρίση** μένει
+ * εδώ· η κάρτα μόνο περπατά τη λίστα.
  *
  * @param files — αρχεία **οποιωνδήποτε** φακέλων του ανθρώπου· όσα δεν είναι αυτού του φακέλου αγνοούνται.
  */
+export function dossierCoverCandidatesOf<T extends DossierCoverCandidate>(
+  dossier: DossierCoverOwner,
+  files: readonly T[],
+): readonly DossierCover<T>[] {
+  const sorted = [...files].sort(byOldest);
+  const covers: DossierCover<T>[] = [];
+  for (const wanted of ['photo', 'drawing'] as const) {
+    for (const file of sorted) {
+      if (coverKindOf(dossier, file) === wanted) covers.push({ file, kind: wanted });
+    }
+  }
+  return covers;
+}
+
+/** **Το εξώφυλλο του φακέλου** — ο πρώτος υποψήφιος, ή `null` («δεν υπάρχει τίποτα να δειχθεί»). */
 export function dossierCoverOf<T extends DossierCoverCandidate>(
   dossier: DossierCoverOwner,
   files: readonly T[],
 ): DossierCover<T> | null {
-  const sorted = [...files].sort(byOldest);
-  for (const wanted of ['photo', 'drawing'] as const) {
-    const file = sorted.find((candidate) => coverKindOf(dossier, candidate) === wanted);
-    if (file !== undefined) return { file, kind: wanted };
-  }
-  return null;
+  return dossierCoverCandidatesOf(dossier, files)[0] ?? null;
 }
 
 /**

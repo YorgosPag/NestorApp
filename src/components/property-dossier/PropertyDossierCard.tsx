@@ -45,8 +45,8 @@ interface PropertyDossierCardProps {
   readonly dossier: PropertyDossier;
   readonly lifecycle: PropertyDossierLifecycleControls;
   readonly onRename: (dossier: PropertyDossier) => void;
-  /** 🖼️ ADR-866 §2.13 — το εξώφυλλο, από το ΕΝΑ ερώτημα της λίστας (`'unknown'` ⇒ τα αρχεία δεν διαβάστηκαν). */
-  readonly cover: PropertyDossierCardCoverProps['cover'];
+  /** 🖼️ ADR-866 §2.13 — οι υποψήφιοι εξωφύλλου, από το ΕΝΑ ερώτημα της λίστας (`'unknown'` ⇒ τα αρχεία δεν διαβάστηκαν). */
+  readonly covers: PropertyDossierCardCoverProps['covers'];
   /** Μόνο η **πρώτη** κάρτα φορτώνει το εξώφυλλό της με υψηλή προτεραιότητα. */
   readonly priority?: boolean;
 }
@@ -92,7 +92,7 @@ export function PropertyDossierCard(props: PropertyDossierCardProps): React.Reac
     <Card asChild className="flex h-full flex-col">
       <article>
         {/* 🖼️ ADR-866 §2.13 — ποιο σπίτι είναι, πριν διαβαστεί το όνομα. Πάνω από το κείμενο, ως την άκρη της κάρτας. */}
-        <PropertyDossierCardCover dossier={dossier} cover={props.cover} priority={props.priority} />
+        <PropertyDossierCardCover dossier={dossier} covers={props.covers} priority={props.priority} />
         <header className="flex items-start justify-between gap-3 p-4">
           <hgroup className="flex min-w-0 flex-col gap-1">
             <h2 className="m-0 truncate text-base font-semibold">

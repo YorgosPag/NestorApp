@@ -26,6 +26,8 @@
 
 import { canonicalMimeForFilename, extractExtension } from '@/config/file-types/classification-registry';
 import type { FileThumbnailSubject } from '@/components/shared/files/file-thumbnail-sources';
+import { fileStoragePlacementOf, isFileStoragePlacement } from '@/lib/files/file-storage-placement';
+import { buildProxyUrl, storageObjectFromUrl } from '@/lib/storage/storage-object-url';
 import { publishRasterPathOf, type PublishRasterCandidate } from '@/services/floorplans/publish-raster';
 
 /** Ό,τι χρειάζονται μικρογραφία **και** μεγέθυνση — δομικό, το ικανοποιεί κάθε `FileRecord`. */
@@ -34,9 +36,26 @@ export interface ListingMediaSubject extends FileThumbnailSubject {
   readonly contentType?: string | null;
 }
 
-/** **Εγγραφή φακέλου** ⇒ ίδιο subject, χωρίς τη μόνιμη άδεια: τα bytes μόνο από τον φρουρούμενο proxy. */
+/**
+ * **Η μικρογραφία του ανεβάσματος, από τον φρουρούμενο proxy** — ή `null`.
+ *
+ * 🔴 ADR-866 §2.13 (μετρημένο 2026-12-01): το `thumbnailUrl` είναι κι αυτό **μόνιμο token URL** του Firebase· όσο περνούσε
+ * αυτούσιο, η «φρουρούμενη» εγγραφή έδειχνε τη μικρογραφία της **γύρω** από τον κριτή κατόχου. Το αντικείμενο το ονομάζει
+ * το ίδιο το URL (ο ΕΝΑΣ αντίστροφος αναγνώστης) — κανένα μαντεμένο `_thumb`. URL που δεν διαβάζεται ⇒ `null`, ποτέ αυτούσιο.
+ */
+function guardedThumbnailUrlOf(record: ListingMediaSubject): string | null {
+  const stored = record.thumbnailUrl;
+  if (typeof stored !== 'string' || stored.trim() === '') return null;
+  const named = storageObjectFromUrl(stored);
+  if (named.outcome !== 'object') return null;
+  const placement = record.storagePlacement;
+  if (placement !== undefined && placement !== null && !isFileStoragePlacement(placement)) return null;
+  return buildProxyUrl(named.storagePath, fileStoragePlacementOf(record));
+}
+
+/** **Εγγραφή φακέλου** ⇒ ίδιο subject, χωρίς τις μόνιμες άδειες: τα bytes (και η μικρογραφία) μόνο από τον φρουρούμενο proxy. */
 export function guardedMediaSubject(record: ListingMediaSubject): ListingMediaSubject {
-  return { ...record, downloadUrl: null };
+  return { ...record, downloadUrl: null, thumbnailUrl: guardedThumbnailUrlOf(record) };
 }
 
 /** Από πού δείχνεται μια εγγραφή φακέλου: τα ίδια της τα bytes, ή η εικόνα δημοσίευσης του σχεδίου (DXF · PDF). */

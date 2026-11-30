@@ -2529,7 +2529,8 @@
       "fromOffers": "My homes’ property files",
       "cover": {
         "none": "No image yet",
-        "add": "Add photos"
+        "add": "Add photos",
+        "unavailable": "The image did not load"
       }
     },
     "dialog": {

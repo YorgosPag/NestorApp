@@ -22,6 +22,7 @@ import { useAuth } from '@/auth/hooks/useAuth';
 import { Card } from '@/components/ui/card';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { COLOR_BRIDGE } from '@/design-system/color-bridge';
+import { usePublishRasterRequests } from '@/hooks/owner-property/usePublishRasterRequests';
 import routeSlice from '@/i18n/generated/routes/dossiers.el.json';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { registerRouteSlice } from '@/i18n/route-slice';
@@ -39,7 +40,7 @@ import {
   type PropertyDossierLifecycle,
 } from '@/types/property-dossier';
 
-import { dossierCoverOf, dossierFilesById, type DossierCover } from './property-dossier-cover';
+import { dossierCoverCandidatesOf, dossierFilesById, type DossierCover } from './property-dossier-cover';
 import { PropertyDossierCard } from './PropertyDossierCard';
 import { PropertyDossierDialog, type PropertyDossierDialogMode } from './PropertyDossierDialog';
 import { usePropertyDossierLifecycle } from './usePropertyDossierLifecycle';
@@ -65,9 +66,23 @@ type DossierFilesIndex = ReadonlyMap<string, readonly FileRecord[]> | null;
 
 const NO_FILES: readonly FileRecord[] = [];
 
-/** Το εξώφυλλο ενός φακέλου από το ευρετήριο της λίστας — `'unknown'` όταν δεν υπάρχει ευρετήριο να ρωτηθεί. */
-function coverFrom(index: DossierFilesIndex, dossier: PropertyDossier): DossierCover<FileRecord> | null | 'unknown' {
-  return index === null ? 'unknown' : dossierCoverOf(dossier, index.get(dossier.id) ?? NO_FILES);
+/** Οι υποψήφιοι εξωφύλλου ενός φακέλου από το ευρετήριο της λίστας — `'unknown'` όταν δεν υπάρχει ευρετήριο να ρωτηθεί. */
+function coversFrom(index: DossierFilesIndex, dossier: PropertyDossier): readonly DossierCover<FileRecord>[] | 'unknown' {
+  return index === null ? 'unknown' : dossierCoverCandidatesOf(dossier, index.get(dossier.id) ?? NO_FILES);
+}
+
+/**
+ * **Τα σχέδια που είναι ΤΩΡΑ εξώφυλλο** — μόνο γι' αυτά ζητείται εικόνα δημοσίευσης από τη λίστα (ADR-866 §2.13 · ADR-922).
+ * 🔑 Όχι για κάθε σχέδιο κάθε φακέλου: κάθε απόδοση σέρνει bytes και CPU, και εδώ φαίνεται **ένα** αρχείο ανά κάρτα.
+ */
+function coverDrawingsOf(dossiers: readonly PropertyDossier[], index: DossierFilesIndex): readonly FileRecord[] {
+  if (index === null) return NO_FILES;
+  const drawings: FileRecord[] = [];
+  for (const dossier of dossiers) {
+    const cover = dossierCoverCandidatesOf(dossier, index.get(dossier.id) ?? NO_FILES)[0];
+    if (cover?.kind === 'drawing') drawings.push(cover.file);
+  }
+  return drawings;
 }
 
 interface DossierListProps {
@@ -90,7 +105,7 @@ function DossierList({ dossiers, lifecycle, onRename, files }: DossierListProps)
             dossier={dossier}
             lifecycle={controls}
             onRename={onRename}
-            cover={coverFrom(files, dossier)}
+            covers={coversFrom(files, dossier)}
             priority={index === 0}
           />
         </li>
@@ -132,6 +147,13 @@ function DossiersBody({ onRename }: { readonly onRename: DossierListProps['onRen
     () => (fileState.state === 'ready' ? dossierFilesById(fileState.items) : null),
     [fileState],
   );
+  // 🖼️ §2.13 — σχέδιο-εξώφυλλο χωρίς εικόνα δημοσίευσης ⇒ τη ζητά η λίστα (ο ΙΔΙΟΣ αιτών με τη φόρμα αγγελίας)· ως τότε
+  //    φαίνεται η μικρογραφία του ανεβάσματος, και το παράγωγο του server την αντικαθιστά όταν γυρίσει από τον ακροατή.
+  const coverDrawings = React.useMemo(
+    () => (state.state === 'ready' ? coverDrawingsOf(state.items, files) : NO_FILES),
+    [state, files],
+  );
+  usePublishRasterRequests(coverDrawings);
   switch (state.state) {
     case 'anonymous':
       return <p className="text-foreground">{t(`${NS}:demand.space.signInNeeded`)}</p>;
