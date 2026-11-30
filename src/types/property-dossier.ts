@@ -147,6 +147,12 @@ export interface PropertyDossier {
   readonly lifecycle: PropertyDossierLifecycle;
   /** `null` ⇒ τον γέννησε ο ίδιος ο άνθρωπος («Νέος φάκελος» · αγγελία ιδιώτη). Βλ. {@link PropertyDossierHandoverOrigin}. */
   readonly origin: PropertyDossierOrigin | null;
+  /**
+   * 🖼️ ADR-866 §2.13.2 — το αρχείο που **ο άνθρωπος** όρισε ως εξώφυλλο, ή `null` = αυτόματο (πρώτη φωτογραφία → πρώτο
+   * σχέδιο). **Παράκαμψη, όχι αλήθεια**: αν το αρχείο πάει στον κάδο ή πάψει να απεικονίζεται, η κρίση
+   * (`dossierCoverCandidatesOf`) γυρίζει σιωπηλά στο αυτόματο — το πεδίο δεν «σπάει» ποτέ την κάρτα.
+   */
+  readonly coverFileId: string | null;
   /** ISO — `nowISO()`, όπως η αγγελία. */
   readonly createdAt: string;
   readonly updatedAt: string;
@@ -191,6 +197,7 @@ export function newPropertyDossier(
     type: draft.type,
     lifecycle: 'active',
     origin,
+    coverFileId: null,
     createdAt: now,
     updatedAt: now,
   };
@@ -207,7 +214,9 @@ export function newPropertyDossier(
  */
 export type PropertyDossierChange =
   | { readonly kind: 'details'; readonly draft: PropertyDossierDraft }
-  | { readonly kind: 'lifecycle'; readonly lifecycle: PropertyDossierLifecycle };
+  | { readonly kind: 'lifecycle'; readonly lifecycle: PropertyDossierLifecycle }
+  /** 🖼️ §2.13.2 — «Ορισμός ως εξώφυλλο» (`string`) · «Επαναφορά αυτόματου» (`null`). Την επιλεξιμότητα την κρίνει ο γραφέας. */
+  | { readonly kind: 'cover'; readonly coverFileId: string | null };
 
 /**
  * **Η επόμενη κατάσταση** μετά από μια μεταβολή — καθαρή, η **ίδια** για τον γραφέα και για κάθε οθόνη.
@@ -225,6 +234,11 @@ export function applyPropertyDossierChange(
     return change.lifecycle === current.lifecycle
       ? current
       : { ...current, lifecycle: change.lifecycle, updatedAt: now };
+  }
+  if (change.kind === 'cover') {
+    return change.coverFileId === current.coverFileId
+      ? current
+      : { ...current, coverFileId: change.coverFileId, updatedAt: now };
   }
   const label = change.draft.label.trim();
   if (label === current.label && change.draft.type === current.type) return current;

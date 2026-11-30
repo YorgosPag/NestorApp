@@ -33,6 +33,7 @@ import { formatFileSize } from '@/utils/file-validation';
 import { formatDate } from '@/lib/intl-utils'; // 🏢 ENTERPRISE: Centralized date formatting
 import type { FileRecord } from '@/types/file-record';
 import { steppedUpperBound, useElementSize, type ElementSize } from '@/hooks/media/useElementSize';
+import { FileItemOverlay } from '../file-item-actions';
 import { thumbnailCandidatesOf, type ThumbnailBox } from '../file-thumbnail-sources';
 import { useThumbnailCandidate } from '../use-thumbnail-candidate';
 import '@/lib/design-system';
@@ -229,6 +230,8 @@ export function MediaCard({
 
       {/* Thumbnail Container */}
       <figure ref={imageBoxRef} className={cn('relative w-full overflow-hidden bg-muted', sizeConfig.image)}>
+        {/* Ό,τι πρόσθεσε ο κάτοχος της οθόνης σε αυτό το αρχείο (ADR-866 §2.13.2) — τίποτα χωρίς πάροχο. */}
+        <FileItemOverlay file={file} fileName={file.displayName} />
         {/* Video Placeholder - Videos don't have image thumbnails */}
         {isVideo ? (
           <div

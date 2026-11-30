@@ -36,8 +36,11 @@ import 'server-only';
 
 import type { DocumentReference, Firestore as AdminFirestore, Transaction } from 'firebase-admin/firestore';
 
+import { dossierCoverKindOf } from '@/components/property-dossier/property-dossier-cover';
+import { ENTITY_TYPES, FILE_LIFECYCLE_STATES, FILE_STATUS } from '@/config/domain-constants';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { nowISO } from '@/lib/date-local';
+import { normalizeFileRecord } from '@/lib/files/file-record-read';
 import { isAlreadyExistsError } from '@/lib/firestore/firestore-already-exists';
 import { propertyDossierFromDocument } from '@/lib/property-dossier/property-dossier-from-document';
 import { createModuleLogger } from '@/lib/telemetry';
@@ -322,11 +325,34 @@ function changeViolations(change: PropertyDossierChange): readonly PropertyDossi
  *
  * ⚠️ **Καμία παρενέργεια εδώ**: το σώμα **ξανατρέχει** σε σύγκρουση· το ίχνος γράφεται από τον καλούντα **μετά**.
  */
+/**
+ * 🖼️ **Μπορεί αυτό το αρχείο να γίνει εξώφυλλο ΑΥΤΟΥ του φακέλου;** (ADR-866 §2.13.2) — μέσα στη συναλλαγή.
+ *
+ * Του **ίδιου** κατόχου, του **ίδιου** φακέλου, έτοιμο, εκτός κάδου, και **απεικονίσιμο** κατά τον ΕΝΑ κριτή
+ * (`dossierCoverKindOf`, ο ίδιος με το μενού της οθόνης και την αυτόματη σειρά). Ο πελάτης στέλνει **μόνο** μια
+ * ταυτότητα· ό,τι άλλο το διαβάζει ο διακομιστής — αλλιώς ένα ξένο `file_…` θα γινόταν δείκτης μέσα σε δικό μου φάκελο.
+ */
+async function coverFileIsEligible(
+  tx: Transaction,
+  adminDb: AdminFirestore,
+  dossier: PropertyDossier,
+  fileId: string,
+): Promise<boolean> {
+  const fileRef = adminDb.collection(COLLECTIONS.FILES_PERSONAL).doc(fileId);
+  const data = (await tx.get(fileRef)).data();
+  if (!isOwnedByCustody(data, { userId: dossier.userId })) return false;
+  const file = normalizeFileRecord(data, fileId);
+  if (file === null || file.entityType !== ENTITY_TYPES.PROPERTY_DOSSIER) return false;
+  if (file.status !== FILE_STATUS.READY || file.isDeleted || file.lifecycleState !== FILE_LIFECYCLE_STATES.ACTIVE) return false;
+  return dossierCoverKindOf(dossier, file) !== null;
+}
+
 async function stageChange(
   tx: Transaction,
   ref: DocumentReference,
   target: PropertyDossierTarget,
   change: PropertyDossierChange,
+  adminDb: AdminFirestore,
 ): Promise<ChangeOutcome> {
   const data = (await tx.get(ref)).data();
   // 🔴 «Δεν υπάρχει» και «δεν είναι δικός σου» ⇒ ΙΔΙΑ απάντηση: ποτέ επιβεβαίωση ύπαρξης ξένου φακέλου.
@@ -337,12 +363,17 @@ async function stageChange(
 
   const after = applyPropertyDossierChange(before, change, nowISO());
   if (after === before) return { kind: 'settled', result: { kind: 'saved', dossier: before, replayed: true } };
+  // 🔴 Μη επιλέξιμο αρχείο ⇒ ΙΔΙΑ απάντηση με «δεν υπάρχει»: ποτέ επιβεβαίωση ύπαρξης ξένου αρχείου (ADR-742).
+  if (change.kind === 'cover' && change.coverFileId !== null && !(await coverFileIsEligible(tx, adminDb, before, change.coverFileId))) {
+    return { kind: 'settled', result: { kind: 'absent' } };
+  }
 
   tx.update(ref, {
     label: after.label,
     labelSource: after.labelSource,
     type: after.type,
     lifecycle: after.lifecycle,
+    coverFileId: after.coverFileId,
     updatedAt: after.updatedAt,
   });
   return { kind: 'written', before, after };
@@ -367,7 +398,7 @@ export async function updatePropertyDossier(
   let outcome: ChangeOutcome;
   try {
     const ref = dossierRef(adminDb, target.dossierId);
-    outcome = await adminDb.runTransaction((tx) => stageChange(tx, ref, target, change));
+    outcome = await adminDb.runTransaction((tx) => stageChange(tx, ref, target, change, adminDb));
   } catch (error) {
     return failure(target.dossierId, error);
   }

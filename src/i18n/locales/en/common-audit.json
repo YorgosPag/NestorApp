@@ -649,7 +649,8 @@
       "property_dossier": {
         "label": "Dossier name",
         "type": "Property type",
-        "lifecycle": "Status"
+        "lifecycle": "Status",
+        "coverFileId": "Cover"
       },
       "property_handover": {
         "lifecycle": "Handover status",

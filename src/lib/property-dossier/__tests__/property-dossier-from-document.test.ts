@@ -23,7 +23,13 @@ const STORED = {
 
 describe('🏆 Α36.7 — `propertyDossierFromDocument`', () => {
   it('πλήρες έγγραφο ⇒ φάκελος, με την ταυτότητα του ΕΓΓΡΑΦΟΥ (όχι του περιεχομένου)', () => {
-    expect(propertyDossierFromDocument(STORED, 'pdos_document-id')).toEqual({ ...STORED, id: 'pdos_document-id', labelSource: 'human', origin: null });
+    expect(propertyDossierFromDocument(STORED, 'pdos_document-id')).toEqual({ ...STORED, id: 'pdos_document-id', labelSource: 'human', origin: null, coverFileId: null });
+  });
+
+  it('🖼️ §2.13.2 — `coverFileId`: αποθηκευμένο ⇒ όπως είναι· απόν ή χαλασμένο ⇒ `null` (αυτόματο εξώφυλλο)', () => {
+    expect(propertyDossierFromDocument({ ...STORED, coverFileId: 'file_a' }, 'pdos_a')?.coverFileId).toBe('file_a');
+    expect(propertyDossierFromDocument({ ...STORED, coverFileId: 42 }, 'pdos_a')?.coverFileId).toBeNull();
+    expect(propertyDossierFromDocument({ ...STORED, coverFileId: '  ' }, 'pdos_a')?.coverFileId).toBeNull();
   });
 
   // ADR-916 Φ-Β — η προέλευση «από παράδοση πώλησης».

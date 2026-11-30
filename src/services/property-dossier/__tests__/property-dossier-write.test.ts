@@ -299,3 +299,106 @@ describe('🏆 Α37.1β — ΣΥΝΑΛΛΑΓΗ: άλλη καρτέλα μετο
     expect(recordChange).toHaveBeenCalledTimes(1);
   });
 });
+
+// =============================================================================
+// ADR-866 §2.13.2 — «ΟΡΙΣΜΟΣ ΩΣ ΕΞΩΦΥΛΛΟ» · άγκυρες Α38.1–Α38.3
+// =============================================================================
+
+const COVER_FILE = 'file_11111111-1111-4111-8111-111111111111';
+
+/** Μια έτοιμη φωτογραφία του φακέλου, όπως τη γράφει το ανέβασμα — κάθε μετάλλαξη αλλάζει ΕΝΑ πεδίο της. */
+function seedDossierFile(
+  db: InstanceType<typeof FakeFirestore>,
+  dossierId: string,
+  over: Readonly<Record<string, unknown>> = {},
+): void {
+  db.seed(COLLECTIONS.FILES_PERSONAL, COVER_FILE, {
+    id: COVER_FILE,
+    userId: OWNER,
+    entityType: 'property_dossier',
+    entityId: dossierId,
+    domain: 'sales',
+    category: 'photos',
+    purpose: 'exterior',
+    storagePath: `people/${OWNER}/entities/property_dossier/${dossierId}/domains/sales/categories/photos/files/${COVER_FILE}.jpg`,
+    displayName: 'Εξωτερικό',
+    originalFilename: 'exterior.jpg',
+    ext: 'jpg',
+    contentType: 'image/jpeg',
+    sizeBytes: 1024,
+    status: 'ready',
+    lifecycleState: 'active',
+    isDeleted: false,
+    createdBy: OWNER,
+    createdAt: SEEDED_AT,
+    updatedAt: SEEDED_AT,
+    ...over,
+  });
+}
+
+const SET_COVER = { kind: 'cover', coverFileId: COVER_FILE } as const;
+
+describe('🏆 Α38.1 — ορισμός εξωφύλλου ⇒ γράφεται `coverFileId` + ΕΝΑ ίχνος `updated`', () => {
+  it('επιλέξιμη φωτογραφία του ίδιου φακέλου ⇒ `saved`· το ίχνος κρατά μόνο το `coverFileId`', async () => {
+    const { db, adminDb, id } = fresh();
+    seedDossier(db, id);
+    seedDossierFile(db, id);
+
+    const result = await write.updatePropertyDossier(adminDb, { dossierId: id, userId: OWNER }, SET_COVER);
+
+    expect(result.kind === 'saved' && result.replayed).toBe(false);
+    expect(stored(db)[0]).toEqual(expect.objectContaining({ coverFileId: COVER_FILE, label: 'Διαμέρισμα Καλαμαριάς' }));
+    expect(recordChange).toHaveBeenCalledTimes(1);
+    const call = recordChange.mock.calls[0][0];
+    expect(call).toEqual(expect.objectContaining({ entityType: 'property_dossier', action: 'updated', userId: OWNER }));
+    expect((call.changes as { field: string }[]).map((change) => change.field)).toEqual(['coverFileId']);
+  });
+
+  it('το ΙΔΙΟ εξώφυλλο ξανά ⇒ `replayed`, καμία εγγραφή, κανένα δεύτερο ίχνος', async () => {
+    const { db, adminDb, id } = fresh();
+    seedDossier(db, id);
+    seedDossierFile(db, id);
+    await write.updatePropertyDossier(adminDb, { dossierId: id, userId: OWNER }, SET_COVER);
+
+    const again = await write.updatePropertyDossier(adminDb, { dossierId: id, userId: OWNER }, SET_COVER);
+
+    expect(again.kind === 'saved' && again.replayed).toBe(true);
+    expect(recordChange).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('🏆 Α38.2 — μη επιλέξιμο αρχείο ⇒ `absent`, ο φάκελος ΑΝΕΓΓΙΧΤΟΣ, κανένα ίχνος', () => {
+  it.each<[string, Readonly<Record<string, unknown>> | null]>([
+    ['το αρχείο δεν υπάρχει', null],
+    ['αρχείο ΑΛΛΟΥ κατόχου', { userId: 'someone-else' }],
+    ['αρχείο ΑΛΛΟΥ φακέλου', { entityId: 'pdos_other' }],
+    ['αρχείο στον κάδο', { isDeleted: true, lifecycleState: 'trashed' }],
+    ['αρχείο που δεν είναι έτοιμο', { status: 'pending' }],
+    ['αρχείο που δεν απεικονίζεται (έγγραφο)', {
+      domain: 'admin', category: 'documents', purpose: 'study-title-deed', ext: 'pdf', contentType: 'application/pdf',
+    }],
+  ])('%s', async (_case, over) => {
+    const { db, adminDb, id } = fresh();
+    seedDossier(db, id);
+    if (over !== null) seedDossierFile(db, id, over);
+
+    const result = await write.updatePropertyDossier(adminDb, { dossierId: id, userId: OWNER }, SET_COVER);
+
+    expect(result).toEqual({ kind: 'absent' });
+    expect(stored(db)[0]).toEqual(expect.objectContaining({ coverFileId: null, updatedAt: SEEDED_AT }));
+    expect(recordChange).not.toHaveBeenCalled();
+  });
+});
+
+describe('🏆 Α38.3 — «Επαναφορά αυτόματου» ⇒ `coverFileId: null`, χωρίς να ρωτηθεί κανένα αρχείο', () => {
+  it('ακόμη κι αν το επιλεγμένο αρχείο έχει πάει στον κάδο, η επαναφορά περνά', async () => {
+    const { db, adminDb, id } = fresh();
+    db.seed(COLLECTIONS.PROPERTY_DOSSIERS, id, { ...seedDossier(db, id), coverFileId: COVER_FILE });
+
+    const result = await write.updatePropertyDossier(adminDb, { dossierId: id, userId: OWNER }, { kind: 'cover', coverFileId: null });
+
+    expect(result.kind === 'saved' && result.replayed).toBe(false);
+    expect(stored(db)[0]).toEqual(expect.objectContaining({ coverFileId: null }));
+    expect(recordChange).toHaveBeenCalledTimes(1);
+  });
+});

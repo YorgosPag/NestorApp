@@ -18,6 +18,7 @@ import React from 'react';
 import '@/lib/design-system';
 
 import { ActivityTab } from '@/components/shared/audit/ActivityTab';
+import { FileItemActionsProvider } from '@/components/shared/files/file-item-actions';
 import { EntityMediaFilesTab } from '@/components/space-management/shared/tabs/EntityMediaFilesTab';
 import { propertyDossierMediaBinding } from '@/lib/files/media-tabs/entity-media-binding';
 import type { PropertyDossierFileTab } from '@/config/upload-entry-points/entries-property-dossier';
@@ -25,6 +26,7 @@ import { useTranslation } from '@/i18n/hooks/useTranslation';
 import type { PropertyDossier } from '@/types/property-dossier';
 import { propertyDossierMediaTab } from '@/lib/property-dossier/property-dossier-media';
 import type { PropertyDossierTabName } from './property-dossier-tab-names';
+import { usePropertyDossierCoverExtension } from './usePropertyDossierCover';
 
 const NS = 'property-market';
 
@@ -34,7 +36,14 @@ interface DossierTabProps {
 
 /** Μία καρτέλα αρχείων = σύνδεση φακέλου + ρύθμιση καρτέλας (ανά είδος ακινήτου). Ένα σημείο, τέσσερις χρήσεις. */
 function DossierFilesTab({ dossier, tab }: DossierTabProps & { readonly tab: PropertyDossierFileTab }) {
-  return <EntityMediaFilesTab binding={propertyDossierMediaBinding(dossier)} media={propertyDossierMediaTab(tab, dossier.type)} />;
+  // 🖼️ ADR-866 §2.13.2 — ο φάκελος **δηλώνει** στην υποδοχή του κελύφους τι προσθέτει σε κάθε αρχείο («Ορισμός ως
+  //    εξώφυλλο» · σήμα «Εξώφυλλο»)· το κέλυφος δεν μαθαίνει τη λέξη «εξώφυλλο».
+  const coverExtension = usePropertyDossierCoverExtension(dossier);
+  return (
+    <FileItemActionsProvider resolve={coverExtension}>
+      <EntityMediaFilesTab binding={propertyDossierMediaBinding(dossier)} media={propertyDossierMediaTab(tab, dossier.type)} />
+    </FileItemActionsProvider>
+  );
 }
 
 export function PropertyDossierFloorplanTab({ dossier }: DossierTabProps) {

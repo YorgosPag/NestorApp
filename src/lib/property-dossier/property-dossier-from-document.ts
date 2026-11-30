@@ -87,6 +87,8 @@ export function propertyDossierFromDocument(raw: unknown, id: string): PropertyD
     type: isPropertyType(stored.type) ? stored.type : null,
     lifecycle,
     origin: originOf(stored.origin),
+    // Απόν (φάκελος πριν το ADR-866 §2.13.2) ή χαλασμένο ⇒ `null` = αυτόματο εξώφυλλο.
+    coverFileId: nonEmptyString(stored.coverFileId) ? stored.coverFileId : null,
     createdAt,
     updatedAt,
   };

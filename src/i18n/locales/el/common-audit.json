@@ -649,7 +649,8 @@
       "property_dossier": {
         "label": "Όνομα φακέλου",
         "type": "Είδος ακινήτου",
-        "lifecycle": "Κατάσταση"
+        "lifecycle": "Κατάσταση",
+        "coverFileId": "Εξώφυλλο"
       },
       "property_handover": {
         "lifecycle": "Κατάσταση παράδοσης",

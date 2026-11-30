@@ -77,8 +77,20 @@ export function propertyDossierDraftOf(request: PropertyDossierBirthRequest): Pr
  * **απορρίπτεται** (400) — δεν «διαλέγουμε» σιωπηλά ποια πράξη εννοούσε. Εδώ το `strip` της γέννησης θα ήταν λάθος: εκεί
  * το `userId` απλώς αγνοείται, εδώ μια ασαφής **πράξη** δεν επιτρέπεται να εκτελεστεί κατά μάντευση.
  */
+/** Ταυτότητα αρχείου από σώμα αιτήματος — ο **ένας** αναλυτής enterprise ids· οτιδήποτε άλλο απορρίπτεται. */
+const coverFileId = z.string().transform((value, ctx) => {
+  const id = enterpriseIdFromRequest(value, ENTERPRISE_ID_PREFIXES.FILE);
+  if (id === null) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom });
+    return z.NEVER;
+  }
+  return id;
+});
+
 export const propertyDossierPatchRequestSchema = z.union([
   z.object({ lifecycle: z.enum(PROPERTY_DOSSIER_LIFECYCLES) }).strict(),
+  // 🖼️ ADR-866 §2.13.2 — `null` = «Επαναφορά αυτόματου». Κανένα κοινό κλειδί με τα άλλα δύο μέλη.
+  z.object({ coverFileId: coverFileId.nullable() }).strict(),
   z.object({ label: z.string(), type: propertyTypeSchema.nullable() }).strict(),
 ]);
 
@@ -86,9 +98,9 @@ export type PropertyDossierPatchRequest = z.infer<typeof propertyDossierPatchReq
 
 /** Σώμα → **μεταβολή** του τομέα (`PropertyDossierChange`) — η μία μετάφραση, ώστε η πόρτα να μην ξέρει σχήματα. */
 export function propertyDossierChangeOf(request: PropertyDossierPatchRequest): PropertyDossierChange {
-  return 'lifecycle' in request
-    ? { kind: 'lifecycle', lifecycle: request.lifecycle }
-    : { kind: 'details', draft: { label: request.label, type: request.type } };
+  if ('lifecycle' in request) return { kind: 'lifecycle', lifecycle: request.lifecycle };
+  if ('coverFileId' in request) return { kind: 'cover', coverFileId: request.coverFileId };
+  return { kind: 'details', draft: { label: request.label, type: request.type } };
 }
 
 /**

@@ -17,6 +17,7 @@
  * 🔑 Η ΣΕΙΡΑ: ΦΩΤΟΓΡΑΦΙΑ → ΣΧΕΔΙΟ → ΤΙΠΟΤΑ
  * ────────────────────────────────────────────────────────────────────────────
  *
+ * 0. ό,τι **όρισε ο άνθρωπος** (`coverFileId`, §2.13.2) — όσο το αρχείο ζει και απεικονίζεται·
  * 1. η **πρώτη φωτογραφία** που ανέβηκε (παλαιότερη — δεν «χορεύει» όταν προστίθενται νέες)·
  * 2. αλλιώς το **πρώτο σχέδιο** (κάτοψη · τοπογραφικό) που **έχει απεικόνιση** — για οικόπεδο είναι συχνά ό,τι πιο
  *    αναγνωρίσιμο υπάρχει·
@@ -48,8 +49,12 @@ export type DossierCoverCandidate = TabReadFile &
   PublishRasterCandidate &
   Pick<FileRecord, 'id' | 'entityId' | 'createdAt' | 'contentType'>;
 
-/** Ο φάκελος όσο τον χρειάζεται η κρίση (ίδιο σχήμα με το `propertyDossierFileTabOf`). */
-export type DossierCoverOwner = Pick<PropertyDossier, 'id' | 'label' | 'userId' | 'type'>;
+/**
+ * Ο φάκελος όσο τον χρειάζεται η κρίση (ίδιο σχήμα με το `propertyDossierFileTabOf`) + η **παράκαμψη του ανθρώπου**.
+ * Το `coverFileId` είναι προαιρετικό στον τύπο: όποιος ρωτά μόνο «είναι επιλέξιμο;» (ο γραφέας) δεν το έχει να το δώσει.
+ */
+export type DossierCoverOwner = Pick<PropertyDossier, 'id' | 'label' | 'userId' | 'type'> &
+  Partial<Pick<PropertyDossier, 'coverFileId'>>;
 
 export interface DossierCover<T extends DossierCoverCandidate> {
   readonly file: T;
@@ -65,8 +70,13 @@ function isDepictedDrawing(file: DossierCoverCandidate): boolean {
   return isImageFile(ext, contentType) || isPdfFile(ext, contentType) || publishRasterPathOf(file) !== null;
 }
 
-/** Το είδος εξωφύλλου που **μπορεί** να δώσει αυτό το αρχείο σε αυτόν τον φάκελο — ή `null`. */
-function coverKindOf(dossier: DossierCoverOwner, file: DossierCoverCandidate): DossierCoverKind | null {
+/**
+ * Το είδος εξωφύλλου που **μπορεί** να δώσει αυτό το αρχείο σε αυτόν τον φάκελο — ή `null` («δεν γίνεται εξώφυλλο»).
+ *
+ * 🔑 **Ο ΕΝΑΣ κριτής επιλεξιμότητας** (ADR-866 §2.13.2): τον ρωτούν η αυτόματη σειρά, το μενού «Ορισμός ως εξώφυλλο»
+ * **και** ο γραφέας του server πριν αποθηκεύσει την επιλογή — ώστε ό,τι προσφέρει η οθόνη να είναι ό,τι δέχεται η πόρτα.
+ */
+export function dossierCoverKindOf(dossier: DossierCoverOwner, file: DossierCoverCandidate): DossierCoverKind | null {
   if (file.entityId !== dossier.id) return null;
   const tab = propertyDossierFileTabOf(dossier, file, COVER_TABS);
   if (tab === 'photos') return isImageFile(file.ext, file.contentType) ? 'photo' : null;
@@ -90,7 +100,24 @@ function byOldest(a: DossierCoverCandidate, b: DossierCoverCandidate): number {
 }
 
 /**
- * **Οι υποψήφιοι για εξώφυλλο, με σειρά προτίμησης** — φωτογραφίες (παλαιότερη πρώτη), μετά σχέδια με απεικόνιση.
+ * **Το εξώφυλλο που ΟΡΙΣΕ ο άνθρωπος** — ή `null` όταν δεν όρισε, ή όταν το αρχείο δεν είναι πια ανάμεσα στα ζωντανά,
+ * απεικονίσιμα αρχεία του φακέλου (κάδος · άλλαξε καρτέλα). Η οθόνη το ρωτά για να δείξει «Επαναφορά αυτόματου».
+ */
+export function dossierChosenCoverOf<T extends DossierCoverCandidate>(
+  dossier: DossierCoverOwner,
+  files: readonly T[],
+): DossierCover<T> | null {
+  const chosenId = dossier.coverFileId ?? null;
+  if (chosenId === null) return null;
+  const file = files.find((candidate) => candidate.id === chosenId);
+  if (file === undefined) return null;
+  const kind = dossierCoverKindOf(dossier, file);
+  return kind === null ? null : { file, kind };
+}
+
+/**
+ * **Οι υποψήφιοι για εξώφυλλο, με σειρά προτίμησης** — η επιλογή του ανθρώπου (αν ισχύει), μετά φωτογραφίες
+ * (παλαιότερη πρώτη), μετά σχέδια με απεικόνιση.
  *
  * 🔑 **Λίστα, όχι ένα αρχείο** (ADR-866 §2.13, εύρημα 2026-12-01): όταν οι πηγές του πρώτου **εξαντληθούν** στην οθόνη
  * (τα bytes λείπουν, ο proxy δεν απάντησε), η κάρτα προχωρά στον επόμενο αντί να μείνει βουβό πλαίσιο. Η **κρίση** μένει
@@ -104,9 +131,13 @@ export function dossierCoverCandidatesOf<T extends DossierCoverCandidate>(
 ): readonly DossierCover<T>[] {
   const sorted = [...files].sort(byOldest);
   const covers: DossierCover<T>[] = [];
+  // 🖼️ §2.13.2 — η επιλογή του ανθρώπου ΠΡΩΤΗ, εφόσον το αρχείο ζει ακόμη και απεικονίζεται· αλλιώς σιωπηλά το αυτόματο.
+  const chosen = dossierChosenCoverOf(dossier, sorted);
+  if (chosen !== null) covers.push(chosen);
   for (const wanted of ['photo', 'drawing'] as const) {
     for (const file of sorted) {
-      if (coverKindOf(dossier, file) === wanted) covers.push({ file, kind: wanted });
+      if (file.id === chosen?.file.id) continue;
+      if (dossierCoverKindOf(dossier, file) === wanted) covers.push({ file, kind: wanted });
     }
   }
   return covers;

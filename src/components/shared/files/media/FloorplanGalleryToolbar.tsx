@@ -19,6 +19,7 @@
 import { useRef } from 'react';
 import { Box, Download, DraftingCompass, Eraser, Maximize2, Moon, PencilRuler, Sun, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ToggleButton } from '@/components/ui/toggle-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -30,9 +31,11 @@ import { useContainerClass } from '@/hooks/media/useContainerClass';
 import { useIconSizes } from '@/hooks/useIconSizes';
 import { useSceneFileLevelId } from '@/hooks/useSceneFileLevelId';
 import type { useZoomPan } from '@/hooks/useZoomPan';
+import type { FileRecord } from '@/types/file-record';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { dxfViewerLevelHref } from '@/lib/dxf-viewer/dxf-viewer-routes';
 import { useRouter } from '@/lib/workspace/navigation';
+import { useFileItemExtension } from '@/components/shared/files/file-item-actions';
 import { Bim3DToggleButton } from '@/components/shared/files/media/Bim3DToggleButton';
 import { FloorplanGalleryZoomControls } from '@/components/shared/files/media/FloorplanGalleryZoomControls';
 import { FloorplanInkPicker } from '@/components/shared/files/media/FloorplanInkPicker';
@@ -59,6 +62,11 @@ export interface FloorplanGalleryToolbarProps {
   readonly sequence: FileSequence | null;
   readonly fileName: string | null;
   readonly fileExt: string;
+  /**
+   * Το αρχείο που προβάλλεται — για ό,τι πρόσθεσε ο κάτοχος της οθόνης σε αυτό (`file-item-actions`, ADR-866 §2.13.2).
+   * Απόν ⇒ καμία προσθήκη.
+   */
+  readonly file?: FileRecord | null;
   readonly zp: ReturnType<typeof useZoomPan>;
   readonly onOpenFullscreen: () => void;
   /** `null` = η τρέχουσα κάτοψη δεν είναι DXF. */
@@ -155,8 +163,10 @@ function useOverflowActions(props: FloorplanGalleryToolbarProps) {
   const { count, clearAll } = useLocalMeasurements(props.measureScopeKey);
   const levelId = useSceneFileLevelId(props.dxfFileId);
   const { zp, dxf } = props;
+  const extension = useFileItemExtension(props.file ?? null);
 
   const actions: EntityHeaderAction[] = [
+    ...extension.actions,
     { label: t('files-media:floorplan.zoomIn'), icon: ZoomIn, onClick: zp.zoomIn },
     { label: t('files-media:floorplan.zoomOut'), icon: ZoomOut, onClick: zp.zoomOut },
     { label: t('files-media:floorplan.resetZoom'), icon: Maximize2, onClick: zp.resetAll },
@@ -249,11 +259,19 @@ function WideDxfControls({ dxf }: { dxf: FloorplanToolbarDxf }) {
   );
 }
 
-function WideFileActions({ onDownload, downloadDisabled, onDelete }: FloorplanGalleryToolbarProps) {
+function WideFileActions({ onDownload, downloadDisabled, onDelete, file }: FloorplanGalleryToolbarProps) {
   const { t } = useTranslation(['files-media']);
   const iconSizes = useIconSizes();
+  const extension = useFileItemExtension(file ?? null);
   return (
     <>
+      {extension.badge !== null && <Badge variant="secondary">{extension.badge}</Badge>}
+      {extension.actions.map((action) => (
+        <Button key={action.label} variant="ghost" size="sm" onClick={action.onClick} disabled={action.disabled}>
+          {action.icon && <action.icon className={iconSizes.sm} aria-hidden="true" />}
+          {action.label}
+        </Button>
+      ))}
       <Tooltip>
         <TooltipTrigger asChild>
           <Button variant="ghost" size="sm" onClick={onDownload} disabled={downloadDisabled} aria-label={t('files-media:floorplan.download')}>

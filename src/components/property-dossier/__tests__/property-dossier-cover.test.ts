@@ -9,10 +9,14 @@
  * | αφαίρεση του ελέγχου `entityId` | «αρχείο άλλου φακέλου» ⇒ 🔴 |
  * | DXF χωρίς εικόνα δημοσίευσης γίνεται εξώφυλλο | «δεν γεμίζει με εικονίδιο» ⇒ 🔴 |
  * | κανόνας «κατηγορία floorplans» αντί του κριτή καρτέλας | «τοπογραφικό σε οικόπεδο» ⇒ 🔴 |
+ * | η επιλογή του ανθρώπου αγνοείται | «το επιλεγμένο κερδίζει» ⇒ 🔴 |
+ * | επιλεγμένο αρχείο που λείπει/δεν απεικονίζεται γίνεται εξώφυλλο | «σιωπηλή επιστροφή στο αυτόματο» ⇒ 🔴 |
+ * | το επιλεγμένο εμφανίζεται ΔΥΟ φορές στη λίστα | «χωρίς διπλή εγγραφή» ⇒ 🔴 |
  * | η λίστα υποψηφίων κόβεται στον πρώτο | «όλοι οι υποψήφιοι, με σειρά» ⇒ 🔴 (η κάρτα δεν θα είχε επόμενο ⇒ βουβό πλαίσιο) |
  */
 
 import {
+  dossierChosenCoverOf,
   dossierCoverCandidatesOf,
   dossierCoverOf,
   dossierFilesById,
@@ -144,6 +148,38 @@ describe('🏆 ADR-866 §2.13 — `dossierCoverCandidatesOf` (η κάρτα πε
 
     expect(dossierCoverOf(HOUSE, files)).toEqual(dossierCoverCandidatesOf(HOUSE, files)[0]);
     expect(dossierCoverCandidatesOf(HOUSE, [])).toEqual([]);
+  });
+});
+
+describe('🏆 ADR-866 §2.13.2 — «Ορισμός ως εξώφυλλο»: η επιλογή του ανθρώπου', () => {
+  const first = file('file_first', { createdAt: '2026-09-01T10:00:00.000Z' });
+  const later = file('file_later', { createdAt: '2026-09-30T10:00:00.000Z' });
+  const plan = file('file_plan', PLAN_PDF);
+
+  it('το επιλεγμένο κερδίζει την αυτόματη σειρά — ακόμη και σχέδιο απέναντι σε φωτογραφία, χωρίς διπλή εγγραφή', () => {
+    const covers = dossierCoverCandidatesOf({ ...HOUSE, coverFileId: 'file_plan' }, [first, later, plan]);
+
+    expect(covers.map((cover) => cover.file.id)).toEqual(['file_plan', 'file_first', 'file_later']);
+    expect(covers[0].kind).toBe('drawing');
+  });
+
+  it.each([
+    ['το αρχείο δεν είναι πια στα ζωντανά αρχεία (κάδος)', 'file_gone'],
+    ['το αρχείο δεν απεικονίζεται (έγγραφο)', 'file_deed'],
+    ['το αρχείο είναι άλλου φακέλου', 'file_other'],
+  ])('%s ⇒ σιωπηλή επιστροφή στο αυτόματο', (_case, coverFileId) => {
+    const deed = file('file_deed', { domain: 'admin', category: 'documents', purpose: 'study-title-deed', ext: 'pdf', contentType: 'application/pdf' });
+    const foreign = file('file_other', { entityId: 'pdos_b' });
+    const owner = { ...HOUSE, coverFileId };
+
+    expect(dossierChosenCoverOf(owner, [first, deed, foreign])).toBeNull();
+    expect(dossierCoverOf(owner, [first, deed, foreign])?.file.id).toBe('file_first');
+  });
+
+  it('χωρίς επιλογή (`null` ή απόν) ⇒ κανένα «επιλεγμένο» — η οθόνη δεν δείχνει «Επαναφορά αυτόματου»', () => {
+    expect(dossierChosenCoverOf({ ...HOUSE, coverFileId: null }, [first])).toBeNull();
+    expect(dossierChosenCoverOf(HOUSE, [first])).toBeNull();
+    expect(dossierChosenCoverOf({ ...HOUSE, coverFileId: 'file_first' }, [first])).toEqual({ file: first, kind: 'photo' });
   });
 });
 

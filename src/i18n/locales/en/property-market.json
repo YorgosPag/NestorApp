@@ -2562,6 +2562,14 @@
       "archivedBanner": "This property file is archived — it is hidden from your active files. Nothing was lost.",
       "restore": "Restore"
     },
+    "cover": {
+      "set": "Set as cover",
+      "reset": "Restore automatic cover",
+      "badge": "Cover",
+      "setToast": "The property file cover was changed.",
+      "resetToast": "The cover is chosen automatically again.",
+      "failed": "The cover was not changed. Try again."
+    },
     "detail": {
       "back": "My property files",
       "loading": "Loading the property file…",

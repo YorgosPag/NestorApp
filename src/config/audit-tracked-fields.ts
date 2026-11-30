@@ -1590,6 +1590,8 @@ const PROPERTY_DOSSIER_TRACKED_FIELDS_RAW: Record<string, string> = {
   label: 'label',
   type: 'type',
   lifecycle: 'lifecycle',
+  // ADR-866 §2.13.2 — «Ορισμός ως εξώφυλλο» / «Επαναφορά αυτόματου» είναι πράξη του ανθρώπου ⇒ έχει ίχνος.
+  coverFileId: 'coverFileId',
 };
 
 /** Property-dossier audit registry — `field → TrackedFieldDef` (ADR-866 Φ1.1). */

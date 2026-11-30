@@ -85,7 +85,7 @@ export async function createPropertyDossierRequest(
 async function patchDossier(
   what: string,
   dossierId: string,
-  body: { readonly lifecycle: PropertyDossierLifecycle } | PropertyDossierDraft,
+  body: { readonly lifecycle: PropertyDossierLifecycle } | { readonly coverFileId: string | null } | PropertyDossierDraft,
 ): Promise<PropertyDossierRequestResult> {
   try {
     const { dossier } = await apiClient.patch<DossierResponse>(
@@ -104,6 +104,14 @@ export function updatePropertyDossierDetails(
   draft: PropertyDossierDraft,
 ): Promise<PropertyDossierRequestResult> {
   return patchDossier('Ο φάκελος δεν μετονομάστηκε', dossierId, { label: draft.label, type: draft.type });
+}
+
+/** 🖼️ **Ορισμός εξωφύλλου** (`fileId`) / **επαναφορά αυτόματου** (`null`) — ADR-866 §2.13.2. */
+export function setPropertyDossierCover(
+  dossierId: string,
+  coverFileId: string | null,
+): Promise<PropertyDossierRequestResult> {
+  return patchDossier('Το εξώφυλλο του φακέλου δεν άλλαξε', dossierId, { coverFileId });
 }
 
 /** **Αρχειοθέτηση / επαναφορά** — καμία διαγραφή (Ε-Φ1.1-2). */
