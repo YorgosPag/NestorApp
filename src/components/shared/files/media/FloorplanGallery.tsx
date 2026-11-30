@@ -373,7 +373,6 @@ export function FloorplanGallery({
           sequence={sequence}
           fileName={currentFile?.displayName ?? null}
           fileExt={currentFile?.ext || ''}
-          file={currentFile}
           zp={inlineZP}
           onOpenFullscreen={handleOpenFullscreen}
           dxf={toolbarDxf}
