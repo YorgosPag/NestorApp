@@ -374,6 +374,23 @@ describe('ADR-865 §11.8 — Ε1: κρίνεται ό,τι φεύγει, όχι 
     expect(loadWorld({ tree: TREE.WORKTREE, published: null }).worktreeDrift).toEqual([]);
   });
 
+  it('🔴 δέντρο = ευρετήριο ⇒ η σημείωση απόκλισης ρωτά το GIT, ποτέ ωμή ανάγνωση του δίσκου (ADR-924 Φ4)', () => {
+    // Η παγίδα της όψης του commit συλλαμβάνει κάθε ωμή ανάγνωση αποκλίνοντος αρχείου: ξένη αστάδιοποίητη αλλαγή στο
+    // `firestore.rules` μπλόκαρε commit που δεν την περιείχε (2026-11-30). Η σημείωση μένει ΟΡΑΤΗ — αλλάζει η πηγή της.
+    const readSource = jest.spyOn(M, 'readSource');
+    try {
+      const world = loadWorld({ tree: TREE.INDEX, published: null });
+      expect(readSource).not.toHaveBeenCalled();
+      const divergent = execFileSync('git', ['diff', '--name-only', '-z', '--no-renames'], { cwd: ROOT, encoding: 'utf8' })
+        .split('\0').filter(Boolean);
+      const sources = world.targets.map((t) => t.source);
+      expect(sources.length).toBeGreaterThan(0); // ποτέ κενός παρονομαστής που «συμφωνεί» με οτιδήποτε
+      expect(world.worktreeDrift).toEqual(sources.filter((source) => divergent.includes(source)));
+    } finally {
+      readSource.mockRestore();
+    }
+  });
+
   it('🔴 push που ΑΛΛΑΖΕΙ κανόνα προς το ref της γραμμής ⇒ Κ5 «έγκριση»', () => {
     const line = `refs/heads/main ${RULES_CHANGE} ${M.PIPELINE.ref} ${RULES_CHANGE}^`;
     const [{ label, world }] = worldsFor(['--at-push'], () => line);

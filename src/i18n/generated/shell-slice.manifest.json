@@ -165,7 +165,7 @@
       "scripts/lib/gate-trap.js": "fb3dee19dd96ed85be2b1c2233e0d6e39ee8d39eeafa26be299a17c5ca709b77",
       "scripts/lib/git-index-snapshot.js": "4d7aea351f65ad8b1ecf40ed8e6c2d55991cb260154053bf8908319daad8c7c9",
       "scripts/lib/i18n-namespace-extract.js": "6d98ca31338ee20e8f830df7ab806a0c2eb50a219b9c4412c80881860015baf8",
-      "scripts/lib/i18n-shell-slice/config.js": "8d9aa7ed304be4f9d4af4f57abc342d8b6e719fc92c49123b99cbab1044a53c8",
+      "scripts/lib/i18n-shell-slice/config.js": "04960befeb9d0af0452f0a793e2d7d2d0b05d2699db5441536c051d8ddc09824",
       "scripts/lib/i18n-shell-slice/constant-resolution.js": "48ea41bcc60262e92a0f02c29b6e487af01ef41621b7ed08bcaad7b88d13e48c",
       "scripts/lib/i18n-shell-slice/global-inputs.js": "32900f30571b332116a434afe36f4ec7b2bf71f7b818fa37f8e4ba39b453816d",
       "scripts/lib/i18n-shell-slice/key-extract.js": "302abf827ed96c1595c2facb1a755ed855123418e9d910ee86ccb80e1f73e71c",
@@ -211,7 +211,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "11c6a2aaa3dfca47f4ae7114c584989d86165fb9864faa0627b775a4ee40ea0e",
+  "inputsSha256": "8211e9c52345d0ab125481c712f34f4d168fa0108e1f93ba53a55ff40d64a88a",
   "languages": [
     "el"
   ],

@@ -204,7 +204,8 @@ export interface FloorplanBackground {
   calibration: CalibrationData | null;
   /**
    * Conversion metadata for dimensions/measurements (ADR-340 Phase 8).
-   * Native units → real-world meters. Set by `floorplan-scale.service`.
+   * Native units → real-world meters. ⚠️ Δεν γράφεται πια (ADR-340 §3.13 Β Φάση 5): η κλίμακα ζει στο
+   * `FileRecord.measurementScale` (ένας γραφέας, `applyDrawingScale`). Μένει μόνο σε παλιά έγγραφα.
    */
   scale?: BackgroundScale;
   opacity: number;

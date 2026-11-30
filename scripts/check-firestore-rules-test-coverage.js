@@ -290,7 +290,8 @@ function unwrapAsConst(expr) {
 
 /**
  * @typedef {{ collection: string, requiredKeys: string[] | null }} BimTierEntry
- * @typedef {{ authoring: BimTierEntry[], presentation: BimTierEntry[], legacy: string[] }} BimTiers
+ * @typedef {{ authoring: BimTierEntry[], presentation: BimTierEntry[], legacy: string[],
+ *             serverAuthored?: string[] }} BimTiers
  */
 
 /**
@@ -317,15 +318,19 @@ function parseBimTiers(input = gateInput()) {
   const presentation = [];
   /** @type {string[]} */
   const legacy = [];
+  /** @type {string[]} */
+  const serverAuthored = [];
 
   forEachTopLevelConst(sourceFile, {
     BIM_AUTHORING_COLLECTIONS: (init) => extractTierEntries(init, authoring),
     BIM_PRESENTATION_COLLECTIONS: (init) => extractTierEntries(init, presentation),
     // Same shape as FIRESTORE_RULES_PENDING (a `[...] as const` string array).
     LEGACY_FLOORPLAN_CONTAINERS: (init) => extractPendingArray(init, legacy),
+    // ADR-340 §3.13 Β — blocks no client may write (same `[...] as const` string-array shape).
+    SERVER_AUTHORED_BIM_COLLECTIONS: (init) => extractPendingArray(init, serverAuthored),
   });
 
-  return { authoring, presentation, legacy };
+  return { authoring, presentation, legacy, serverAuthored };
 }
 
 /**
@@ -540,6 +545,9 @@ function validateRuleShape(manifest, blocks) {
 //   (c) allow-create keys match bim-tiers.ts requiredKeys       (drift/wrong helper)
 //   (d) allow-update / allow-delete grant NO ownership OR-leg   (ownership_write_leg)
 //   (e) allow-update / allow-delete call the tier write helper  (wrong_write_helper)
+//   (f) a SERVER-AUTHORED block grants NO client write at all   (client_write_on_server_authored)
+//       — replaces (c)(d)(e) for that block: there is no write leg left to qualify.
+//   (g) every server-authored name is a tiered block that exists (orphan_server_authored)
 
 /** The three tier-specific read helpers — a block must call exactly one. */
 const BIM_READ_HELPERS = [
@@ -584,6 +592,73 @@ function extractAllowExpr(blockBody, op) {
   const semicolonIdx = after.indexOf(';');
   if (semicolonIdx < 0) return null;
   return after.slice(0, semicolonIdx).replace(/\s+/g, ' ').trim();
+}
+
+const CLIENT_WRITE_OPS = new Set(['write', 'create', 'update', 'delete']);
+
+/**
+ * Every `allow <ops>: if <expr>;` statement of a block that names a WRITE op — including the comma forms
+ * (`allow create, update: if …`) and the umbrella `write`, which {@link extractAllowExpr} cannot see because it is
+ * parameterised by ONE op. Comments stripped, whitespace collapsed.
+ *
+ * @param {string} blockBody
+ * @returns {Array<{ ops: string[], expr: string }>}
+ */
+function extractWriteStatements(blockBody) {
+  const stripped = stripRuleComments(blockBody);
+  const statements = [];
+  for (const m of stripped.matchAll(/allow\s+([a-z,\s]+?)\s*:\s*if\s+([^;]*);/g)) {
+    const ops = m[1].split(',').map((op) => op.trim()).filter(Boolean);
+    if (ops.some((op) => CLIENT_WRITE_OPS.has(op))) {
+      statements.push({ ops, expr: m[2].replace(/\s+/g, ' ').trim() });
+    }
+  }
+  return statements;
+}
+
+/**
+ * (f) — **does this block deny every client write, and say so?** Why it fails, or `null` when it conforms.
+ *
+ * Two legs, both required: no write statement grants on anything but the literal `false`, AND the denial is DECLARED
+ * for all three ops (`write`, or `create` + `update` + `delete`). Firestore is default-deny, so a block with no write
+ * statement at all would also deny — but silence is indistinguishable from an omission, and the next edit that adds
+ * `allow update` would look like filling a gap rather than re-opening a closed door.
+ *
+ * @param {string} blockBody
+ * @returns {string | null}
+ */
+function serverAuthoredWriteDefect(blockBody) {
+  const statements = extractWriteStatements(blockBody);
+  const granting = statements.filter((s) => s.expr !== 'false');
+  if (granting.length > 0) {
+    return `grants a client write: ${granting.map((s) => `allow ${s.ops.join(', ')}: if ${s.expr}`).join(' · ')}`;
+  }
+  const denied = new Set(statements.flatMap((s) => s.ops));
+  const declared = denied.has('write') || ['create', 'update', 'delete'].every((op) => denied.has(op));
+  return declared ? null : 'does not declare the denial (no `allow write: if false`)';
+}
+
+/**
+ * (g) — a server-authored name must be a tiered block that exists: the tier owns its READ gate, and a name with no
+ * block is a declaration nobody enforces.
+ *
+ * @param {Set<string>} serverAuthored
+ * @param {Set<string>} blockNames
+ * @param {(name: string) => boolean} inExactlyOneTier
+ * @returns {Violation[]}
+ */
+function orphanServerAuthored(serverAuthored, blockNames, inExactlyOneTier) {
+  return [...serverAuthored]
+    .filter((name) => !blockNames.has(name) || !inExactlyOneTier(name))
+    .map((name) => ({
+      kind: 'orphan_server_authored',
+      collection: name,
+      message: `SERVER_AUTHORED_BIM_COLLECTIONS names '${name}' but ${
+        blockNames.has(name) ? 'it is not in exactly one tier list' : 'no match block exists'
+      }`,
+      location: 'tests/firestore-rules/_registry/bim-tiers.ts',
+      hint: '  → every server-authored name needs a match block AND a tier (its read gate)',
+    }));
 }
 
 /**
@@ -647,6 +722,13 @@ function validateBimTierConformance(blocks, tiers, rulesLines) {
   const authoringMap = new Map(tiers.authoring.map((e) => [e.collection, e.requiredKeys]));
   const presentationMap = new Map(tiers.presentation.map((e) => [e.collection, e.requiredKeys]));
   const legacySet = new Set(tiers.legacy);
+  const serverAuthoredSet = new Set(tiers.serverAuthored ?? []);
+
+  violations.push(...orphanServerAuthored(
+    serverAuthoredSet,
+    new Set(blocks.map((b) => b.collection)),
+    (name) => authoringMap.has(name) !== presentationMap.has(name),
+  ));
 
   for (const block of blocks) {
     const c = block.collection;
@@ -719,6 +801,21 @@ function validateBimTierConformance(blocks, tiers, rulesLines) {
           });
         }
       }
+    }
+
+    // (f) SERVER-AUTHORED — no client write at all. Replaces (c)(d)(e): there is no write leg left to qualify.
+    if (serverAuthoredSet.has(c)) {
+      const defect = serverAuthoredWriteDefect(body);
+      if (defect !== null) {
+        violations.push({
+          kind: 'client_write_on_server_authored',
+          collection: c,
+          message: `server-authored block '${c}' ${defect}`,
+          location: loc,
+          hint: '  → allow write: if false;   (or remove it from SERVER_AUTHORED_BIM_COLLECTIONS — a conscious decision)',
+        });
+      }
+      continue;
     }
 
     // (c) CREATE KEYS — entities match requiredKeys; legacy call legacy helper.
@@ -1037,6 +1134,8 @@ module.exports = {
   extractTierEntries,
   validateBimTierConformance,
   extractAllowExpr,
+  extractWriteStatements,
+  serverAuthoredWriteDefect,
   extractCreateKeys,
   keyListsEqual,
   isBimFloorplanBlock,

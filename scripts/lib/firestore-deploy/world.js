@@ -29,7 +29,7 @@
 const { execFileSync } = require('node:child_process');
 
 const M = require('./model');
-const { readIndexText } = require('../git-index-snapshot');
+const { readIndexText, listWorktreeDivergence } = require('../git-index-snapshot');
 
 /** Έξοδος git ή `null` — ποτέ εξαίρεση προς τα έξω: απουσία ιστορικού δεν είναι σφάλμα πύλης. */
 function git(args) {
@@ -237,9 +237,21 @@ function publishedStateOf(source, ref, read) {
 /**
  * **Οι πηγές όπου ο δίσκος ≠ το κρινόμενο δέντρο** — για **ορατή** σημείωση, ποτέ σιωπηλή: ο
  * άνθρωπος πρέπει να ξέρει ότι αλλαγές που βλέπει στον editor **δεν** κρίθηκαν.
+ *
+ * 🔴 ADR-924 Φ4 (μετρημένο 2026-11-30): για το **ευρετήριο** η απάντηση ΔΕΝ διαβάζεται από τον δίσκο — τη δίνει το
+ * git (`listWorktreeDivergence`, το ΙΔΙΟ SSoT από το οποίο χτίζεται η όψη του commit). Η σημείωση διάβαζε εδώ το
+ * `firestore.rules` του δίσκου μόνο για να πει «διαφέρει», και η παγίδα της όψης του commit (σωστά) το συνελάμβανε:
+ * ξένη αστάδιοποίητη αλλαγή στους κανόνες μπλόκαρε commit που δεν την περιείχε. Το git κρίνει και το EOL
+ * (`core.autocrlf`), όπως το `sameText`. ⚠️ Πηγή που λείπει από το ευρετήριο (untracked) δεν είναι «απόκλιση» εδώ:
+ * για το commit απλώς **λείπει**, και αυτό το κρίνει ο παρονομαστής (Κ1–Κ4), όχι η σημείωση.
+ * Δέντρο = commit (push · verify): η σύγκριση με τον δίσκο μένει — εκεί ο δίσκος δεν είναι η όψη κανενός commit.
  */
 function worktreeDriftOf(targets, tree, read) {
   if (tree === TREE.WORKTREE) return [];
+  if (tree === TREE.INDEX) {
+    const divergent = listWorktreeDivergence({ repoRoot: M.paths.root });
+    return targets.filter(({ source }) => divergent.has(source)).map((t) => t.source);
+  }
   return targets.filter(({ source }) => !sameText(M.readSource(source), read(source))).map((t) => t.source);
 }
 

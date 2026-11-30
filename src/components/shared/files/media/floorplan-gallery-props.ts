@@ -48,12 +48,6 @@ export interface FloorplanGalleryProps {
    */
   propertyLabels?: ReadonlyMap<string, import('@/components/shared/files/media/overlay-polygon-renderer').OverlayLabel>;
   /**
-   * ⏳ ADR-340 §3.13 Β (μεταβατικό, φεύγει στη Φάση 5) — η παλιά κλίμακα του υποβάθρου ορόφου, **δεμένη με το αρχείο της**.
-   * Η κλίμακα ζει στο ίδιο το αρχείο (`FileRecord.measurementScale`)· αυτή είναι μόνο εφεδρεία για αμετάβατα δεδομένα και
-   * εφαρμόζεται ΜΟΝΟ όταν το τρέχον αρχείο είναι το `fileId` της (ποτέ σε αρχείο μονάδας, ποτέ σε DXF).
-   */
-  legacyScale?: import('@/hooks/useFloorLegacyScale').FloorLegacyScale | null;
-  /**
    * ADR-370 — `FileRecord.id` used as `floorplanId` foreign key for read-only
    * BIM entity rendering. When supplied AND the current file is a DXF scene,
    * the gallery subscribes to walls/slabs/beams/columns/openings/slab-openings

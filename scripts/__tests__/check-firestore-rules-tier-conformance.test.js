@@ -28,6 +28,8 @@ const {
   parseBimTiers,
   validateBimTierConformance,
   extractAllowExpr,
+  extractWriteStatements,
+  serverAuthoredWriteDefect,
   extractCreateKeys,
   keyListsEqual,
   isBimFloorplanBlock,
@@ -81,11 +83,18 @@ const TIERS = {
       collection: 'floorplan_walls',
       requiredKeys: ['companyId', 'projectId', 'floorplanId', 'kind', 'params'],
     },
+    { collection: 'floorplan_overlays', requiredKeys: null },
     { collection: 'floorplan_backgrounds', requiredKeys: null },
     { collection: 'floorplans', requiredKeys: null },
   ],
   legacy: ['floorplans'],
 };
+
+/**
+ * The same SSoT with `floorplan_backgrounds` declared server-authored. Kept apart from `TIERS` on purpose: a declared
+ * name with no block is an orphan (g), so every fixture built on this one must carry the backgrounds block.
+ */
+const SERVER_TIERS = { ...TIERS, serverAuthored: ['floorplan_backgrounds'] };
 
 // Conformant legs per category.
 const ROOFS_OK = block('floorplan_roofs', {
@@ -100,7 +109,7 @@ const WALLS_OK = block('floorplan_walls', {
   update: 'canUpdateBimEntity()',
   del: 'canDeleteBimEntity()',
 });
-const BACKGROUNDS_OK = block('floorplan_backgrounds', {
+const OVERLAYS_OK = block('floorplan_overlays', {
   read: 'canReadBimPresentation(resource.data.companyId)',
   // bespoke inline create with the LEGITIMATE self-attribution form.
   create:
@@ -110,6 +119,14 @@ const BACKGROUNDS_OK = block('floorplan_backgrounds', {
     'isBimWriter(resource.data.companyId) && request.resource.data.createdBy == resource.data.createdBy',
   del: 'isBimWriter(resource.data.companyId)',
 });
+/** ADR-340 §3.13 Β — the server-authored shape: tier read gate + a declared denial of every client write. */
+const SERVER_AUTHORED_OK = [
+  '    match /floorplan_backgrounds/{id} {',
+  '      allow read: if isAuthenticated() && canReadBimPresentation(resource.data.companyId);',
+  '      allow write: if false;',
+  '    }',
+  '',
+].join('\n');
 const FLOORPLANS_OK = block('floorplans', {
   read: 'canReadLegacyFloorplan()',
   create: 'canCreateLegacyFloorplan()',
@@ -174,8 +191,8 @@ describe('pure helpers', () => {
 // ---------------------------------------------------------------------------
 
 describe('validateBimTierConformance', () => {
-  test('correct fixture (all 3 categories) passes with zero violations', () => {
-    const violations = runValidator(TIERS, ROOFS_OK, WALLS_OK, BACKGROUNDS_OK, FLOORPLANS_OK);
+  test('correct fixture (all 4 categories) passes with zero violations', () => {
+    const violations = runValidator(SERVER_TIERS, ROOFS_OK, WALLS_OK, OVERLAYS_OK, SERVER_AUTHORED_OK, FLOORPLANS_OK);
     expect(violations).toEqual([]);
   });
 
@@ -266,10 +283,10 @@ describe('validateBimTierConformance', () => {
   });
 
   test('(d) the two legitimate createdBy forms do NOT fire ownership_write_leg', () => {
-    // BACKGROUNDS_OK carries BOTH legitimate forms:
+    // OVERLAYS_OK carries BOTH legitimate forms:
     //   - create body: request.resource.data.createdBy == request.auth.uid (self-attribution, create-only)
     //   - update body: request.resource.data.createdBy == resource.data.createdBy (immutability)
-    const violations = runValidator(TIERS, BACKGROUNDS_OK);
+    const violations = runValidator(TIERS, OVERLAYS_OK);
     expect(kindsOf(violations)).not.toContain('ownership_write_leg');
     expect(violations).toEqual([]);
   });
@@ -298,6 +315,80 @@ describe('validateBimTierConformance', () => {
 });
 
 // ---------------------------------------------------------------------------
+// (f)(g) SERVER-AUTHORED — no client write at all (ADR-340 §3.13 Β)
+// ---------------------------------------------------------------------------
+
+describe('server-authored blocks', () => {
+  const READ = '      allow read: if isAuthenticated() && canReadBimPresentation(resource.data.companyId);';
+  const backgrounds = (...writeLines) =>
+    ['    match /floorplan_backgrounds/{id} {', READ, ...writeLines, '    }', ''].join('\n');
+
+  test('extractWriteStatements sees `write`, comma forms and single ops — never `read`, never comments', () => {
+    const body = backgrounds(
+      '      // allow delete: if true;   ← a comment is not a grant',
+      '      allow create, update: if a()',
+      '                            && b();',
+      '      allow write: if false;',
+    );
+    expect(extractWriteStatements(body)).toEqual([
+      { ops: ['create', 'update'], expr: 'a() && b()' },
+      { ops: ['write'], expr: 'false' },
+    ]);
+  });
+
+  test('(f) `allow write: if false` conforms — and so do the three ops, each `if false`', () => {
+    expect(serverAuthoredWriteDefect(backgrounds('      allow write: if false;'))).toBeNull();
+    expect(serverAuthoredWriteDefect(backgrounds('      allow create, update, delete: if false;'))).toBeNull();
+    expect(runValidator(SERVER_TIERS, SERVER_AUTHORED_OK)).toEqual([]);
+  });
+
+  test('(f) the OLD role-gated shape fails — the exact rule this category replaced', () => {
+    const reopened = block('floorplan_backgrounds', {
+      read: 'canReadBimPresentation(resource.data.companyId)',
+      create: 'isInternalUser()',
+      update: 'isBimWriter(resource.data.companyId)',
+      del: 'isBimWriter(resource.data.companyId)',
+    });
+    const violations = runValidator(SERVER_TIERS, reopened);
+    expect(kindsOf(violations)).toEqual(['client_write_on_server_authored']);
+    expect(violations[0].message).toContain('grants a client write');
+  });
+
+  test('(f) ONE re-opened op next to `allow write: if false` fails (an allow that grants wins in Firestore)', () => {
+    const leaky = backgrounds('      allow write: if false;', '      allow update: if isBimWriter(resource.data.companyId);');
+    expect(kindsOf(runValidator(SERVER_TIERS, leaky))).toEqual(['client_write_on_server_authored']);
+  });
+
+  test('(f) silence is not a declaration: no write statement, or a partial denial, fails', () => {
+    expect(serverAuthoredWriteDefect(backgrounds())).toContain('does not declare');
+    expect(serverAuthoredWriteDefect(backgrounds('      allow create, update: if false;'))).toContain('does not declare');
+    expect(kindsOf(runValidator(SERVER_TIERS, backgrounds()))).toEqual(['client_write_on_server_authored']);
+  });
+
+  test('(f) the tier still owns the READ gate of a server-authored block', () => {
+    const wrongRead = SERVER_AUTHORED_OK.replace('canReadBimPresentation', 'canReadBimAuthoring');
+    expect(kindsOf(runValidator(SERVER_TIERS, wrongRead))).toEqual(['wrong_read_helper']);
+  });
+
+  test('(g) a server-authored name with no block, or with no tier, is an orphan', () => {
+    const noBlock = runValidator(SERVER_TIERS, ROOFS_OK);
+    expect(kindsOf(noBlock)).toEqual(['orphan_server_authored']);
+    expect(noBlock[0].message).toContain('no match block exists');
+
+    const untiered = { ...TIERS, serverAuthored: ['floorplan_ghosts'] };
+    const ghost = SERVER_AUTHORED_OK.replace('floorplan_backgrounds', 'floorplan_ghosts');
+    expect(kindsOf(runValidator(untiered, ghost))).toEqual(['orphan_server_authored', 'untiered_bim_block']);
+  });
+
+  test('a tier SSoT without the list (older fixtures) means no server-authored block — not a crash', () => {
+    expect(TIERS.serverAuthored).toBeUndefined();
+    expect(runValidator(TIERS, ROOFS_OK)).toEqual([]);
+    // …and there the block is judged as plain raster: the declared denial is NOT a write helper.
+    expect(kindsOf(runValidator(TIERS, SERVER_AUTHORED_OK))).toEqual(['wrong_write_helper', 'wrong_write_helper']);
+  });
+});
+
+// ---------------------------------------------------------------------------
 // parseBimTiers — against the REAL bim-tiers.ts
 // ---------------------------------------------------------------------------
 
@@ -310,6 +401,10 @@ describe('parseBimTiers (real SSoT)', () => {
     expect(tiers.authoring).toHaveLength(24);
     expect(tiers.presentation).toHaveLength(14);
     expect(tiers.legacy).toHaveLength(5);
+  });
+
+  test('parses the server-authored list (ADR-340 §3.13 Β)', () => {
+    expect(tiers.serverAuthored).toEqual(['floorplan_backgrounds']);
   });
 
   test('requiredKeys shapes are captured (array vs null)', () => {

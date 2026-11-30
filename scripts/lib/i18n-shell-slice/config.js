@@ -23,8 +23,7 @@
 
 'use strict';
 
-const fs = require('node:fs');
-const path = require('node:path');
+const { openGateInput } = require('../gate-input');
 
 const { parseDeclaration, parseRouteDeclaration } = require('./ledger');
 const { parseShellDeclaration, parseSeal } = require('./shell-census');
@@ -271,10 +270,16 @@ const DEFAULTS = Object.freeze({
   lazyAdmissionSeal: { count: 0, at: '1970-01-01', why: 'αδήλωτο — ο generator δεν έχει τρέξει ποτέ με κανόνα εισδοχής' },
 });
 
-function readJsonIfPresent(file) {
-  if (!fs.existsSync(file)) return {};
+/**
+ * ADR-924 — το μητρώο διαβάζεται από την **είσοδο της πύλης**, όχι με ωμό `fs`: σε εκτέλεση `--index` η είσοδος
+ * είναι η όψη του commit, άρα ξένη αστάδιοποίητη αλλαγή στο `.i18n-shell-slice.json` δεν κρίνει (ούτε μπλοκάρει)
+ * commit που δεν την περιέχει. Αρχείο που λείπει από την όψη ⇒ `{}` (οι προεπιλογές), όπως πάντα.
+ */
+function readJsonIfPresent(input) {
+  const text = input.read(CONFIG_FILE);
+  if (text === null) return {};
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
+    return JSON.parse(text);
   } catch (error) {
     throw new Error(`${CONFIG_FILE} is not valid JSON: ${error.message}`);
   }
@@ -288,8 +293,13 @@ function assertKnownFields(raw) {
   }
 }
 
-function loadConfig(projectRoot) {
-  const raw = readJsonIfPresent(path.join(projectRoot, CONFIG_FILE));
+/**
+ * @param {string} projectRoot
+ * @param {{read: (file: string) => ?string}} [input] η είσοδος της πύλης· προεπιλογή ο δίσκος της ρίζας (σουίτες,
+ *   `npm run`, στιγμιότυπο ευρετηρίου). Ο καλών που κρίνει commit (`--index`) περνά είσοδο όψης commit.
+ */
+function loadConfig(projectRoot, input = openGateInput({ root: projectRoot })) {
+  const raw = readJsonIfPresent(input);
   assertKnownFields(raw);
   const config = { ...DEFAULTS, ...raw };
   // ⚠️ ADR-777 §8.38 — το σχήμα του μητρώου κρίνεται ΕΔΩ, στη φόρτωση, ώστε ΚΑΘΕ

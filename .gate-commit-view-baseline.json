@@ -28,7 +28,6 @@
     "scripts/lib/generated-artifacts.js": 3,
     "scripts/lib/i18n-missing-keys-ratchet.js": 2,
     "scripts/lib/i18n-namespace-extract.js": 1,
-    "scripts/lib/i18n-shell-slice/config.js": 2,
     "scripts/lib/i18n-shell-slice/global-inputs.js": 2,
     "scripts/lib/i18n-shell-slice/incremental-freshness.js": 2,
     "scripts/lib/i18n-shell-slice/key-tables.js": 2,

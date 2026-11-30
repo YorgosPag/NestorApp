@@ -58,6 +58,7 @@ const path = require('node:path');
 const K1 = require('./lib/i18n-ssr/readiness-ast');
 const K2 = require('./lib/i18n-ssr/answerability');
 const { loadConfig } = require('./lib/i18n-shell-slice/config');
+const { openGateInput } = require('./lib/gate-input');
 const { materializeIndex } = require('./lib/git-index-snapshot');
 const { materializeGlobalInputs } = require('./lib/i18n-shell-slice/global-inputs');
 const { createIndexSources } = require('./lib/i18n-shell-slice/source-cache');
@@ -169,7 +170,8 @@ function measure(args, root = PROJECT_ROOT, { closureFiles } = {}) {
  * μέλη του κελύφους. Το `--full` μένει στον δίσκο (CI).
  */
 function measureOnIndex(args) {
-  const workingConfig = loadConfig(PROJECT_ROOT);
+  // ADR-924 — και το «μητρώο εργασίας» έρχεται από την όψη του commit: εδώ κρίνεται το ευρετήριο.
+  const workingConfig = loadConfig(PROJECT_ROOT, openGateInput({ root: PROJECT_ROOT, index: true }));
   const staged = args.filter((arg) => !arg.startsWith('--')).map((arg) => arg.split(BS).join('/'));
   const { snapshot, config } = materializeGlobalInputs({
     repoRoot: PROJECT_ROOT,

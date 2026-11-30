@@ -113,10 +113,11 @@ export const BIM_PRESENTATION_COLLECTIONS: readonly BimTierEntry[] = [
   { collection: 'floorplan_slab_openings', requiredKeys: ['companyId', 'projectId', 'floorplanId', 'kind', 'params'] },
   { collection: 'floorplan_stairs', requiredKeys: ['companyId', 'projectId', 'floorplanId', 'kind', 'params'] },
 
-  // --- Raster backdrop + vector overlays (ADR-340). Already role-gated on
-  //     write before ADR-657; restated here in the shared vocabulary. Their
-  //     payload validators (_overlayWriteValid, naturalBounds/scale) are
-  //     bespoke and stay verbatim — we share role gates, not field guards.
+  // --- Raster backdrop + vector overlays (ADR-340). The tier here governs the
+  //     READ gate. Overlays: role-gated writes with a bespoke payload validator
+  //     (_overlayWriteValid) kept verbatim — we share role gates, not field
+  //     guards. Backgrounds: NO client write at all — see
+  //     SERVER_AUTHORED_BIM_COLLECTIONS below.
   { collection: 'floorplan_backgrounds', requiredKeys: null },
   { collection: 'floorplan_overlays', requiredKeys: null },
 
@@ -150,6 +151,22 @@ export const LEGACY_FLOORPLAN_CONTAINERS: readonly string[] = [
   'building_floorplans',
   'floor_floorplans',
   'unit_floorplans',
+] as const;
+
+/**
+ * Tiered blocks that **no client may write** — every create / update / delete goes through the server (Admin SDK).
+ * The tier above still governs their READ gate; this list governs the WRITE side.
+ *
+ * CHECK 3.16 asserts, for each name here, that the deployed block states `allow write: if false` (or the three
+ * write ops, each `if false`) and grants **nothing else** — so re-opening a client write path is a conscious edit of
+ * this file, never a side effect of touching the rule. Every name MUST also sit in exactly one tier list.
+ *
+ * `floorplan_backgrounds` (ADR-340 §3.13 Β, 2026-11-30): the placement `transform` is an input of calibration, and
+ * `scale` / `calibration` are written only by the scale orchestrator in ONE transaction with the file and its
+ * overlays. Measured: no client-SDK code path wrote this collection — the old role gate guarded a door nobody used.
+ */
+export const SERVER_AUTHORED_BIM_COLLECTIONS: readonly string[] = [
+  'floorplan_backgrounds',
 ] as const;
 
 /** @returns the tier a collection belongs to, or `null` if it is untiered (a CHECK 3.16 violation). */

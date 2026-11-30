@@ -14,7 +14,6 @@ import React from 'react';
 import { MediaViewerPanelState } from '@/components/shared/media/viewer/MediaViewerShell';
 import { useFloorFloorplans } from '@/hooks/useFloorFloorplans';
 import { useFloorOverlays } from '@/hooks/useFloorOverlays';
-import { useFloorLegacyScale } from '@/hooks/useFloorLegacyScale';
 import { useLiveFileScaleFacts } from '@/hooks/files/useLiveFileScaleFacts';
 // ADR-954 §2 — ο θεατής κατόψεων φορτώνει στη χρήση, με τα κείμενά του στο chunk.
 import { LazyFloorplanGallery } from '@/components/shared/files/media/floorplan-gallery-surfaces';
@@ -53,9 +52,10 @@ export function TabContentWrapper({
 // ── FloorFloorplanTabContent — per-floor hook isolation (ADR-236) ──
 
 interface FloorFloorplanTabContentProps {
-  floorId: string;
+  /** `null` ⇒ ο όροφος λύνεται από `buildingId` + `floorNumber` (ακίνητο ενός επιπέδου χωρίς δηλωμένο `floorId`). */
+  floorId: string | null;
   buildingId: string | null;
-  floorNumber: number;
+  floorNumber: number | null;
   companyId: string | null;
   t: (key: string, options?: Record<string, unknown>) => string;
   onHoverOverlay?: (propertyId: string | null) => void;
@@ -74,9 +74,10 @@ export function FloorFloorplanTabContent({
     floorId, buildingId, floorNumber, companyId,
   });
 
-  const { overlays } = useFloorOverlays(floorId);
-  // 📏 ADR-340 §3.13 Β — η κλίμακα ζει στο ΑΡΧΕΙΟ (ζωντανά)· η παλιά του ορόφου μόνο ως εφεδρεία για το ΙΔΙΟ αρχείο.
-  const legacyScale = useFloorLegacyScale(floorId);
+  // Ο όροφος μπορεί να λύθηκε από `buildingId` + `floorNumber`: τα overlays ζητούνται για τον ΛΥΜΕΝΟ όροφο, όχι για
+  // το (κενό) `floorId` του καλούντα — αλλιώς η κάτοψη εμφανιζόταν χωρίς τα περιγράμματά της.
+  const { overlays } = useFloorOverlays(floorId ?? floorFloorplan?.floorId ?? null);
+  // 📏 ADR-340 §3.13 Β — η κλίμακα ζει στο ΑΡΧΕΙΟ (ζωντανά)· καμία εφεδρεία ορόφου (Φάση 5).
   const scaleFacts = useLiveFileScaleFacts(floorFloorplan?.fileRecordId ?? null);
 
   const files = React.useMemo<FileRecord[]>(() => {
@@ -99,7 +100,6 @@ export function FloorFloorplanTabContent({
         onHoverOverlay={onHoverOverlay}
         onClickOverlay={onClickOverlay}
         propertyLabels={propertyLabels}
-        legacyScale={legacyScale}
         emptyMessage={t('viewer.media.noFloorFloorplans', { ns: 'properties' })}
         layout="fill"
         className="h-full"

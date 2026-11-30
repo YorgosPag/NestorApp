@@ -95,7 +95,6 @@
         "drawing": "Scale from the drawing — metres",
         "calibrated": "Calibrated scale — metres",
         "inherited": "Scale from the previous version — please confirm",
-        "legacy": "Floor background scale — metres",
         "mismatch": "The scale was set for a different drawing — set it again",
         "none": "No scale — measurements are in pixels"
       },

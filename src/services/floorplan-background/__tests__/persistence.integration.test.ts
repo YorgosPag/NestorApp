@@ -8,7 +8,8 @@
  * cover the deterministic, math-heavy parts that don't need an emulator.
  *
  * Covered here:
- *   - Calibration remap math: vertex_new = inverse(T_new) ∘ T_old(vertex_old)
+ *   - Overlay remap math (`overlay-geometry-remap`, ο ΕΝΑΣ κοινός πυρήνας του `drawing-scale.server`):
+ *     vertex_new = inverse(T_new) ∘ T_old(vertex_old)
  *     Round-trip property: world position invariant under transform change.
  *   - Calibration remap math: identity transform → polygon unchanged.
  *   - Calibration remap math: pure scale → vertex coordinates inversely scaled
@@ -23,7 +24,8 @@
  * @enterprise ADR-340 Phase 7
  */
 
-import { __test__ as remap } from '../calibration-remap.service';
+// ADR-340 §3.13 Β Φάση 5 — το `CalibrationRemapService` διαγράφηκε· η μαθηματική ζει (και ελέγχεται) στον πυρήνα της.
+import * as remap from '../overlay-geometry-remap';
 import type { BackgroundTransform, Point2D } from '@/subapps/dxf-viewer/floorplan-background/providers/types';
 
 const IDENTITY: BackgroundTransform = {
@@ -42,7 +44,7 @@ function pointsApproxEqual(a: Point2D, b: Point2D, eps = 1e-9): boolean {
   return approxEqual(a.x, b.x, eps) && approxEqual(a.y, b.y, eps);
 }
 
-describe('CalibrationRemapService.__test__ — affine math', () => {
+describe('overlay-geometry-remap — affine math', () => {
   describe('applyTransform / applyInverseTransform — round-trip', () => {
     it('identity transform leaves a vertex unchanged', () => {
       const v: Point2D = { x: 100, y: 50 };

@@ -65,7 +65,6 @@ export function FloorplanGallery({
   onHoverOverlay,
   onClickOverlay,
   propertyLabels,
-  legacyScale = null,
   floorplanId,
   projectId = null,
   layout = 'flow',
@@ -134,15 +133,14 @@ export function FloorplanGallery({
   // ADR-899 §4.1 — το URL του αρχείου από τον ΕΝΑ αναγνώστη· ⚠️ πρωτότυπο, ποτέ preview (βαθμονόμηση = pixel πρωτοτύπου).
   const currentFileUrl = currentFile ? fileDisplayUrl(currentFile) : null;
   // 📏 ADR-340 §3.13 — η κλίμακα του ΙΔΙΟΥ του αρχείου (PDF/εικόνα), η ΙΔΙΑ με τον επεξεργαστή θέσεων λήψης. Ο θεατής
-  //    αποδίδει ΟΛΟΚΛΗΡΗ τη σελίδα (pdf.js) ⇒ ρητό παράθυρο πλήρους σελίδας. Η παλιά κλίμακα του ορόφου (Β, μεταβατική)
-  //    μετρά ΜΟΝΟ για το αρχείο στο οποίο ανήκει — ποτέ για αρχείο μονάδας (σφάλμα Γ), ποτέ για DXF.
+  //    αποδίδει ΟΛΟΚΛΗΡΗ τη σελίδα (pdf.js) ⇒ ρητό παράθυρο πλήρους σελίδας. Καμία κλίμακα ορόφου (ADR-340 §3.13 Β Φάση 5):
+  //    κάθε αρχείο μετρά με τη ΔΙΚΗ του δήλωση.
   const scaleSubject = useMemo(
     () => (isRaster && currentFile ? measurementScaleSubjectOf(currentFile, fileCustodyKindOf(currentFile) ?? 'company') : null),
     [isRaster, currentFile],
   );
   const scaleTool = useScaleCalibrationTool({
     subject: scaleSubject, frame: isPdf ? FULL_PDF_PAGE_FRAME : null, image: isRaster ? rasterBounds : null,
-    legacyUnitsPerMeter: legacyScale !== null && legacyScale.fileId === currentFile?.id ? legacyScale.unitsPerMeter : null,
   });
   // DXF: καμία ξένη κλίμακα — οι μονάδες του σχεδίου (εφεδρεία του `MeasureToolOverlay`).
   const measureUnitsPerMeter = isRaster ? scaleTool.resolved.unitsPerMeter : null;

@@ -23,10 +23,6 @@ import { Map, Layers, Camera, Video, FileQuestion, type LucideIcon } from 'lucid
 import { useSpacingTokens } from '@/hooks/useSpacingTokens';
 import { useAuth } from '@/auth/contexts/AuthContext';
 import { useEntityFiles } from '@/components/shared/files/hooks/useEntityFiles';
-import { useFloorFloorplans } from '@/hooks/useFloorFloorplans';
-import { useFloorOverlays } from '@/hooks/useFloorOverlays';
-import { useFloorLegacyScale } from '@/hooks/useFloorLegacyScale';
-import { useLiveFileScaleFacts } from '@/hooks/files/useLiveFileScaleFacts';
 // ADR-954 §2 — ο θεατής κατόψεων φορτώνει στη χρήση, με τα κείμενά του στο chunk.
 import { LazyFloorplanGallery } from '@/components/shared/files/media/floorplan-gallery-surfaces';
 import { MediaGallery } from '@/components/shared/files/media/MediaGallery';
@@ -48,7 +44,6 @@ import {
   MEDIA_TAB_PARAM,
   DEFAULT_MEDIA_TAB,
   parseMediaTabParam,
-  adaptFloorFloorplanToFileRecord,
 } from './read-only-media-types';
 
 // 🏢 ENTERPRISE: Extracted sub-tab components (Google SRP)
@@ -195,30 +190,10 @@ export function ReadOnlyMediaViewer({
     realtime: true,
   });
 
-  logger.info('[ReadOnlyMediaViewer] Floor props:', { data: { floorId, buildingId, floorNumber, companyId: effectiveCompanyId, isMultiLevel: !!multiLevels, levelCount: levels?.length } });
-  const { floorFloorplan, loading: floorFloorplanLoading, error: floorFloorplanError, refetch: refetchFloorFloorplan } = useFloorFloorplans({
-    floorId: floorId || null, buildingId: buildingId || null,
-    floorNumber: floorNumber ?? null, companyId: effectiveCompanyId || null,
-  });
-
-  const { overlays: singleFloorOverlays } = useFloorOverlays(floorId || null);
-  // 📏 ADR-340 §3.13 Β — η κλίμακα του ΑΡΧΕΙΟΥ, ζωντανά· η παλιά του ορόφου μόνο για το ΙΔΙΟ αρχείο (εφεδρεία ως τη Φάση 5).
-  const singleFloorLegacyScale = useFloorLegacyScale(floorId || null);
-  const singleFloorScaleFacts = useLiveFileScaleFacts(floorFloorplan?.fileRecordId ?? null);
-
-  // 🏢 Adapter: FloorFloorplanData → FileRecord[] (shared function from types)
-  const floorFloorplansData = React.useMemo<MediaFilesState>(() => {
-    const files: FileRecord[] = floorFloorplan
-      ? [adaptFloorFloorplanToFileRecord(floorFloorplan, effectiveCompanyId || '', singleFloorScaleFacts)]
-      : [];
-
-    return {
-      files,
-      loading: floorFloorplanLoading,
-      error: floorFloorplanError ? new Error(floorFloorplanError) : null,
-      refetch: refetchFloorFloorplan,
-    };
-  }, [floorFloorplan, floorFloorplanLoading, floorFloorplanError, refetchFloorFloorplan, effectiveCompanyId, singleFloorScaleFacts]);
+  // 🧩 Η κάτοψη ορόφου (ανάγνωση · overlays · κλίμακα αρχείου) ζει ΜΙΑ φορά, στο `FloorFloorplanTabContent`: ίδιο
+  //    component για ακίνητο ενός επιπέδου και για κάθε επίπεδο μεζονέτας. Τα hooks του τρέχουν μόνο όσο η καρτέλα του
+  //    είναι ενεργή (το κέλυφος ξεστήνει τις ανενεργές) — πριν έτρεχαν εδώ πάντα, ακόμη και σε μεζονέτα όπου το
+  //    αποτέλεσμά τους δεν αποδιδόταν πουθενά.
 
   const photosData = useEntityFiles({
     entityType: ENTITY_TYPES.PROPERTY, entityId: propertyId || '', custody: companyReadCustodyOf(effectiveCompanyId),
@@ -257,20 +232,14 @@ export function ReadOnlyMediaViewer({
         label: t('viewer.media.floorplanFloor', { ns: 'properties' }),
         icon: Layers,
         panel: (
-          <TabContentWrapper loading={floorFloorplansData.loading} error={floorFloorplansData.error} onRetry={floorFloorplansData.refetch} t={t}>
-            <LazyFloorplanGallery
-              files={floorFloorplansData.files}
-              floorplanId={floorFloorplansData.files[0]?.id ?? null}
-              overlays={singleFloorOverlays}
-              highlightedOverlayUnitId={highlightedOverlayUnitId}
-              onHoverOverlay={onHoverOverlay} onClickOverlay={onClickOverlay}
-              propertyLabels={propertyLabels}
-              legacyScale={singleFloorLegacyScale}
-              emptyMessage={t('viewer.media.noFloorFloorplans', { ns: 'properties' })}
-              layout="fill"
-              className="h-full"
-            />
-          </TabContentWrapper>
+          <FloorFloorplanTabContent
+            floorId={floorId || null} buildingId={buildingId || null}
+            floorNumber={floorNumber ?? null} companyId={effectiveCompanyId || null}
+            t={t}
+            onHoverOverlay={onHoverOverlay} onClickOverlay={onClickOverlay}
+            highlightedOverlayUnitId={highlightedOverlayUnitId}
+            propertyLabels={propertyLabels}
+          />
         ),
       }];
 

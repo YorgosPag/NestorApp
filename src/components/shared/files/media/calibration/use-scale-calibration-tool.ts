@@ -56,8 +56,6 @@ export interface ScaleCalibrationToolInput {
   /** Το παράθυρο της πηγής που δείχνει η εικόνα (PNG δημοσίευσης· `FULL_PDF_PAGE_FRAME` στον θεατή· `null` για εικόνα). */
   readonly frame: SourceFrame | null;
   readonly image: PixelSize | null;
-  /** Η κλίμακα του υποβάθρου ορόφου — **μόνο** όταν το αρχείο είναι το υπόβαθρο (κληρονομιά ADR-340 Phase 9). */
-  readonly legacyUnitsPerMeter?: number | null;
 }
 
 export interface ScaleCalibrationTool {
@@ -181,7 +179,7 @@ function useScaleSavers(
 }
 
 export function useScaleCalibrationTool(input: ScaleCalibrationToolInput): ScaleCalibrationTool {
-  const { subject, frame, image, legacyUnitsPerMeter = null } = input;
+  const { subject, frame, image } = input;
   const state = useCalibrationState();
   const store = useFileMeasurementScale(subject);
   const geometry = useMemo(() => geometryOf(subject, frame, image), [subject, frame, image]);
@@ -190,8 +188,8 @@ export function useScaleCalibrationTool(input: ScaleCalibrationToolInput): Scale
     subject?.fileId ?? null, subject?.custody ?? 'company', state.active && subject?.kind === 'pdf', subject?.pageFacts ?? null,
   );
   const resolved = useMemo(() => resolveMeasurementScale({
-    frame, view: geometry?.view ?? null, image, fileScale: store.scale, legacyUnitsPerMeter,
-  }), [frame, geometry, image, store.scale, legacyUnitsPerMeter]);
+    frame, view: geometry?.view ?? null, image, fileScale: store.scale,
+  }), [frame, geometry, image, store.scale]);
   const savers = useScaleSavers(geometry, state, store, facts);
 
   return {

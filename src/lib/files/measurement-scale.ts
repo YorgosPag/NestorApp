@@ -357,11 +357,10 @@ export function scaleCheckDeviation(
  * - `drawing` — DXF: οι μονάδες του σχεδίου.
  * - `calibrated` — δηλώθηκε σε αυτό το αρχείο.
  * - `inherited` — ήρθε από την προηγούμενη έκδοση και **περιμένει επιβεβαίωση**.
- * - `legacy` — η βαθμονόμηση του υποβάθρου ορόφου (ADR-340 Phase 9), για το ίδιο το αρχείο του υποβάθρου.
  * - `mismatch` — υπάρχει δήλωση, αλλά για πηγή **άλλης αναλογίας**: δεν εφαρμόζεται, ο άνθρωπος ξαναβαθμονομεί.
  * - `none` — άγνωστη: η μέτρηση είναι σε pixel.
  */
-export type MeasurementScaleStatus = 'drawing' | 'calibrated' | 'inherited' | 'legacy' | 'mismatch' | 'none';
+export type MeasurementScaleStatus = 'drawing' | 'calibrated' | 'inherited' | 'mismatch' | 'none';
 
 export interface ResolvedMeasurementScale {
   readonly unitsPerMeter: number | null;
@@ -377,8 +376,6 @@ export interface MeasurementScaleQuery {
   readonly image: PixelSize | null;
   readonly fileScale: FileMeasurementScale | null;
   readonly page?: number;
-  /** Η κλίμακα του υποβάθρου ορόφου — **μόνο** όταν το αρχείο ΕΙΝΑΙ το υπόβαθρο. */
-  readonly legacyUnitsPerMeter?: number | null;
 }
 
 const NONE: ResolvedMeasurementScale = { unitsPerMeter: null, status: 'none', page: null };
@@ -392,7 +389,8 @@ function fromFileScale(page: PageMeasurementScale, view: MeasurementView, image:
 
 /**
  * **Η ΜΙΑ απάντηση «σε τι μονάδες μετράω εδώ;»** — τη ρωτούν ο επεξεργαστής θέσεων λήψης ΚΑΙ ο θεατής του γραφείου.
- * Σειρά: σχέδιο (DXF) → δήλωση του αρχείου → υπόβαθρο ορόφου (κληρονομιά) → pixel.
+ * Σειρά: σχέδιο (DXF) → δήλωση του αρχείου → pixel. Η εφεδρεία «υπόβαθρο ορόφου» έφυγε στο ADR-340 §3.13 Β Φάση 5:
+ * η μετάβαση (Φάση 4) μετέφερε κάθε παλιά κλίμακα στο ίδιο το αρχείο, άρα μία μόνο πηγή αλήθειας.
  */
 export function resolveMeasurementScale(query: MeasurementScaleQuery): ResolvedMeasurementScale {
   const { frame, view, image } = query;
@@ -401,8 +399,7 @@ export function resolveMeasurementScale(query: MeasurementScaleQuery): ResolvedM
   if (fromDrawing !== null) return { unitsPerMeter: fromDrawing, status: 'drawing', page: null };
   const page = pageScaleOf(query.fileScale, query.page);
   if (page !== null && view !== null && page.space === view.space) return fromFileScale(page, view, image);
-  const legacy = query.legacyUnitsPerMeter ?? null;
-  return legacy !== null && legacy > 0 ? { unitsPerMeter: legacy, status: 'legacy', page: null } : NONE;
+  return NONE;
 }
 
 // ─── Οι εντολές του γραφέα — αμιγής μείωση, ώστε το route να μην αποφασίζει τίποτα ──────────────────

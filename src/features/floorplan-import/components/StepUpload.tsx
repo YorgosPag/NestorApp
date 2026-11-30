@@ -29,7 +29,6 @@ import { useDxfUnitSuggestion } from '@/subapps/dxf-viewer/hooks/common/useDxfUn
 import { FileUploadZone } from '@/components/shared/files/FileUploadZone';
 import { CalibrateScaleDialog } from '@/components/shared/files/media/CalibrateScaleDialog';
 import { useDeclareImageScale } from '@/components/shared/files/media/calibration/use-declare-image-scale';
-import { useFloorLegacyScale } from '@/hooks/useFloorLegacyScale';
 import { useLiveFileScaleFacts } from '@/hooks/files/useLiveFileScaleFacts';
 import { pageScaleOf, readFileMeasurementScale } from '@/lib/files/measurement-scale';
 import { useFloorplanSmartUpload } from '../hooks/useFloorplanSmartUpload';
@@ -108,12 +107,15 @@ export function StepUpload({ config, onComplete }: StepUploadProps) {
   // be rendered as <img> directly; DXF requires server-side $INSUNITS parsing.
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [uploadedFormat, setUploadedFormat] = useState<FloorplanFormat | null>(null);
+  // Το `FileRecord.id` που μόλις ανέβηκε, απευθείας από το αποτέλεσμα του ανεβάσματος· όχι αναζήτηση υποβάθρου ορόφου.
+  const [uploadedFileId, setUploadedFileId] = useState<string | null>(null);
   const [calibrateOpen, setCalibrateOpen] = useState(false);
   const [calibrateSkipped, setCalibrateSkipped] = useState(false);
-  const calibrateFloorId = uploadSuccess && uploadedFormat === 'image' ? floorId : null;
   // ADR-340 §3.13 Β — η κλίμακα δηλώνεται στο ΑΡΧΕΙΟ που μόλις ανέβηκε, και διαβάζεται από ΕΚΕΙ (ζωντανά). Η αναθεώρηση
   //    είναι η πραγματική: μια νέα έκδοση κληρονομεί ήδη κλίμακα (αναθεώρηση ≥ 1) και ένα σκληρό `0` θα συγκρουόταν πάντα.
-  const calibrateFileId = useFloorLegacyScale(calibrateFloorId)?.fileId ?? null;
+  //    Φάση 5: το `fileId` έρχεται από το ίδιο το ανέβασμα, όχι από ερώτημα στα υπόβαθρα του ορόφου (καμία συνδρομή, κανένα
+  //    χρονικό κενό ώσπου να γραφτεί το υπόβαθρο).
+  const calibrateFileId = uploadSuccess && uploadedFormat === 'image' && floorId ? uploadedFileId : null;
   const calibrateFacts = useLiveFileScaleFacts(calibrateFileId);
   const calibrateScale = React.useMemo(() => readFileMeasurementScale(calibrateFacts?.measurementScale), [calibrateFacts]);
   // Κληρονομημένη, προς επιβεβαίωση ⇒ ΔΕΝ είναι δήλωση αυτού του αρχείου: η προτροπή βαθμονόμησης μένει.
@@ -253,6 +255,7 @@ export function StepUpload({ config, onComplete }: StepUploadProps) {
       }
       setUploadedFile(file);
       setUploadedFormat(result.format ?? null);
+      setUploadedFileId(result.fileId ?? null);
       setUploadSuccess(true);
       onComplete(file, result.fileId, result.format, explicitUnits);
     }

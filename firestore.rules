@@ -2834,54 +2834,29 @@ service cloud.firestore {
     }
 
     // =========================================================================
-    // 🖼️ FLOORPLAN BACKGROUNDS — ADR-340 Phase 7 (Q9 RBAC)
+    // 🖼️ FLOORPLAN BACKGROUNDS — ADR-340 Phase 7 · §3.13 Β (ο πελάτης ΔΕΝ γράφει)
     // =========================================================================
     // Domain entity for raster (PDF/Image) background per κάτοψη ορόφου.
-    // RBAC: super_admin / company_admin / internal_user can write/delete.
-    // Read: any authenticated user belonging to the document's company.
-    // Immutables (D6): companyId, floorId, fileId, providerId, providerMetadata, naturalBounds.
-    // ADR-657 PRESENTATION tier — read tenant-wide; write internal-only (ADR-340 semantics, shared vocabulary).
-    // Bespoke D6 immutables + scale validator kept verbatim — we share role gates, not field guards.
+    // Read: ADR-657 PRESENTATION tier — any authenticated user belonging to the document's company.
+    //
+    // ✍️ WRITE: ΚΑΝΕΝΑΣ ΠΕΛΑΤΗΣ. Κάθε γέννηση · αλλαγή · διαγραφή περνά από τον διακομιστή (Admin SDK):
+    //    `FloorplanBackgroundService` (create · patchTransform · deleteById), ο ενορχηστρωτής κλίμακας
+    //    `server/files/drawing-scale.server` και το `floorplan-floor-wipe.service`. Μετρημένο 2026-11-30:
+    //    ΚΑΝΕΝΑ σημείο του client SDK δεν γράφει εδώ — ο παλιός κανόνας (ρόλος + αμετάβλητα D6 + μετρικός
+    //    φράχτης) φύλαγε πόρτα που δεν χρησιμοποιούσε κανείς, και ό,τι επικύρωνε το ξαναέκανε χειρότερα από
+    //    τον server (π.χ. δεν έβλεπε το κλείδωμα `locked`, που ο γραφέας σέβεται).
+    //
+    // 📏 ADR-340 §3.13 Β — γι' αυτό ο μετρικός φράχτης είναι πλέον ΔΟΜΙΚΟΣ: `scale` · `calibration` δεν μπορούν
+    //    να γραφτούν χωρίς την κλίμακα του αρχείου (`files/{id}.measurementScale`), γιατί ο ΜΟΝΟΣ γραφέας τους
+    //    τα γράφει στην ΙΔΙΑ συναλλαγή με το αρχείο και τα overlays. Τα αμετάβλητα D6 (companyId · floorId ·
+    //    fileId · providerId · naturalBounds) τα φυλά ο ίδιος γραφέας (`background-ownership.ts`).
+    //
+    // ⚠️ ΜΗΝ ανοίξεις ξανά `allow update` «για το transform»: η θέση του υποβάθρου είναι είσοδος της
+    //    βαθμονόμησης — η πόρτα της είναι το API. Δηλωμένο στο `SERVER_AUTHORED_BIM_COLLECTIONS`
+    //    (`tests/firestore-rules/_registry/bim-tiers.ts`) και επιβάλλεται από το CHECK 3.16.
     match /floorplan_backgrounds/{rbgId} {
       allow read: if isAuthenticated() && canReadBimPresentation(resource.data.companyId);
-
-      allow create: if isAuthenticated()
-                    && (
-                         isSuperAdminOnly()
-                         || (
-                              isInternalUser()
-                              && request.resource.data.companyId == getUserCompanyId()
-                              && request.resource.data.createdBy == request.auth.uid
-                            )
-                       );
-
-      allow update: if isAuthenticated()
-                    && isBimWriter(resource.data.companyId)
-                    // Immutable fields (ADR-340 D6)
-                    && request.resource.data.id == resource.data.id
-                    && request.resource.data.companyId == resource.data.companyId
-                    && request.resource.data.floorId == resource.data.floorId
-                    && request.resource.data.fileId == resource.data.fileId
-                    && request.resource.data.providerId == resource.data.providerId
-                    && request.resource.data.naturalBounds == resource.data.naturalBounds
-                    && request.resource.data.createdBy == resource.data.createdBy
-                    // Optional scale calibration (ADR-340 Phase 9 — structural check only)
-                    && (
-                         !request.resource.data.keys().hasAny(['scale'])
-                         || (
-                              request.resource.data.scale.unitsPerMeter is number
-                              && request.resource.data.scale.unitsPerMeter > 0
-                              && (
-                                   request.resource.data.scale.sourceUnit == 'mm'
-                                   || request.resource.data.scale.sourceUnit == 'cm'
-                                   || request.resource.data.scale.sourceUnit == 'm'
-                                   || request.resource.data.scale.sourceUnit == 'pixel'
-                                 )
-                            )
-                       );
-
-      allow delete: if isAuthenticated()
-                    && isBimWriter(resource.data.companyId);
+      allow write: if false;
     }
 
     // =========================================================================

@@ -34,7 +34,6 @@ import {
 import type {
   FloorplanBackground,
   BackgroundTransform,
-  CalibrationData,
   NaturalBounds,
   ProviderId,
   ProviderMetadata,
@@ -62,13 +61,6 @@ export interface PatchTransformInput {
   opacity?: number;
   visible?: boolean;
   locked?: boolean;
-  updatedBy: string;
-}
-
-export interface PatchCalibrationInput {
-  companyId: string;
-  transform: Partial<BackgroundTransform>;
-  calibration: CalibrationData;
   updatedBy: string;
 }
 
@@ -255,32 +247,6 @@ export class FloorplanBackgroundService {
       if (typeof input.visible === 'boolean') next.visible = input.visible;
       if (typeof input.locked === 'boolean') next.locked = input.locked;
 
-      tx.update(ref, next);
-      return rowToEntity(id, { ...row, ...next });
-    });
-    return result;
-  }
-
-  /**
-   * Patch transform + calibration atomically. Polygon remap is delegated to
-   * CalibrationRemapService (called BEFORE this in the same outer batch when
-   * polygons exist).
-   */
-  static async patchCalibration(id: string, input: PatchCalibrationInput): Promise<FloorplanBackground> {
-    const ref = backgroundsRef().doc(id);
-    const result = await getDb().runTransaction(async (tx) => {
-      const row = await txReadOwnedRow(tx, ref, id, input.companyId, 'Cross-tenant patch denied');
-      if (row.locked === true) {
-        throw new BackgroundLockedError(id);
-      }
-
-      const transformPatch = pickTransformPatch(input.transform);
-      const next: FirebaseFirestore.UpdateData<FirebaseFirestore.DocumentData> = {
-        transform: { ...row.transform, ...transformPatch },
-        calibration: input.calibration,
-        updatedAt: Date.now(),
-        updatedBy: input.updatedBy,
-      };
       tx.update(ref, next);
       return rowToEntity(id, { ...row, ...next });
     });

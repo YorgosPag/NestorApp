@@ -5,7 +5,8 @@
  * 🔴 **Γιατί υπάρχει.** Ο τύπος και η σύνθεσή του ζούσαν μέσα σε αρχείο **ενός εργαλείου** του DXF viewer
  * (`hooks/tools/transform-ghost-matrix.ts`, ADR-646). Η **εφαρμογή** σε σημείο υπήρχε **μόνο μέσα σε test**, και αντιστροφή
  * δεν υπήρχε πουθενά. Ο ίδιος μετασχηματισμός `T·R·S` του υποβάθρου κάτοψης ήταν γραμμένος **με το χέρι** στον διακομιστή
- * (`services/floorplan-background/calibration-remap.service.ts`, μαζί με τον αντίστροφό του) και, ξεχωριστά, ως σειρά
+ * (το παλιό `services/floorplan-background/calibration-remap.service.ts`, μαζί με τον αντίστροφό του· σήμερα ο κοινός
+ * πυρήνας `overlay-geometry-remap.ts`) και, ξεχωριστά, ως σειρά
  * `ctx.translate/rotate/scale` στον ζωγράφο. Η αναγνώριση κάτοψης από εικόνα (ADR-929 Δ3) χρειάζεται και τα τέσσερα. Ζει
  * στο `lib/` και όχι στο subapp ώστε ο διακομιστής να μην εισάγει από το `dxf-viewer` (CHECK 3.62), όπως το
  * `planar-polygon.ts`.

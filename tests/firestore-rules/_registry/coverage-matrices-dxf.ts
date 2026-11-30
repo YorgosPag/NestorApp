@@ -398,9 +398,10 @@ export function fileApprovalsMatrix(): CoverageDefinition {
  * Cross-tenant personas fail the companyId leg on every op (`cross_tenant`);
  * `anonymous` fails the `isAuthenticated()` floor (`missing_claim`).
  *
- * Used by `floorplan_backgrounds`, `floorplan_overlays`, `floorplan_walls`,
+ * Used by `floorplan_overlays`, `floorplan_walls`,
  * `floorplan_stairs`, and — via `legacyFloorplanMatrix()` — the 5 legacy
- * containers. `bimAuthoringMatrix()` derives from it with a 2-cell delta.
+ * containers. `bimAuthoringMatrix()` derives from it with a 2-cell delta, and
+ * `serverWrittenBimPresentationMatrix()` (`floorplan_backgrounds`) keeps its reads and closes every client write.
  */
 export function bimPresentationMatrix(): CoverageDefinition {
   return defineMatrix('bimPresentationMatrix', [
@@ -480,15 +481,41 @@ export function bimAuthoringMatrix(): CoverageDefinition {
  * με τον σωστό λόγο· αλλάζουν **μόνο** οι εγγραφές όσων θα περνούσαν την πύλη ρόλου.
  */
 export function serverWrittenTenantInternalMatrix(): CoverageDefinition {
+  return serverWrittenOver(bimAuthoringMatrix(), 'serverWrittenTenantInternalMatrix');
+}
+
+/**
+ * ADR-340 §3.13 Β — **το υπόβαθρο κάτοψης** (`floorplan_backgrounds`): διαβάζει ΟΛΟΣ ο μισθωτής, και ο πελάτης του
+ * γραφείου (`external_user`) — πύλη ανάγνωσης του {@link bimPresentationMatrix}, γιατί η κάτοψη αποδίδεται στο
+ * /properties — και γράφει **ΜΟΝΟ ο διακομιστής** (`allow write: if false`).
+ *
+ * 🔑 Αδελφός του {@link serverWrittenTenantInternalMatrix} με **άλλη** βάση ανάγνωσης και **την ίδια** απόφαση εγγραφής:
+ * γι' αυτό μοιράζονται το `serverWrittenOver` — «γράφει μόνο ο διακομιστής» είναι ΜΙΑ απόφαση (ίδιο σκεπτικό με το
+ * `serverOnlyWriteCells` του `coverage-matrices.ts`).
+ *
+ * 🔴 Γιατί υπάρχει: ο κανόνας κρατούσε ανοιχτή πόρτα εγγραφής (ρόλος + αμετάβλητα D6) που **κανένας** client δεν
+ * χρησιμοποιούσε (μετρημένο 2026-11-30). Μέσα από αυτήν ένας εσωτερικός χρήστης μπορούσε να μετακινήσει το `transform`
+ * — την είσοδο της βαθμονόμησης — χωρίς να ξαναγραφτούν κλίμακα αρχείου και overlays στην ίδια συναλλαγή.
+ */
+export function serverWrittenBimPresentationMatrix(): CoverageDefinition {
+  return serverWrittenOver(bimPresentationMatrix(), 'serverWrittenBimPresentationMatrix');
+}
+
+/**
+ * **«Γράφει ΜΟΝΟ ο διακομιστής»** πάνω σε μια βάση ανάγνωσης: κάθε persona που θα περνούσε (ή θα κοβόταν στην) πύλη
+ * ρόλου αρνείται πλέον με `server_only`, ακόμη και ο super admin. Τα διασταυρούμενα και ανώνυμα κελιά της βάσης είναι
+ * ήδη άρνηση με τον σωστό λόγο (`cross_tenant` · `missing_claim`) και μένουν ως έχουν — δέλτα, όχι 35 κλωνοποιημένα κελιά.
+ */
+function serverWrittenOver(base: CoverageDefinition, as: string): CoverageDefinition {
   const writers = ['super_admin', 'same_tenant_admin', 'same_tenant_user', 'external_user'] as const;
   return overrideDefinition(
-    bimAuthoringMatrix(),
+    base,
     writers.flatMap((persona) => [
       cell(persona, 'create', 'deny', 'server_only'),
       cell(persona, 'update', 'deny', 'server_only'),
       cell(persona, 'delete', 'deny', 'server_only'),
     ]),
-    'serverWrittenTenantInternalMatrix',
+    as,
   );
 }
 

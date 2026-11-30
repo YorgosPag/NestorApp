@@ -30,12 +30,6 @@ jest.mock('@/lib/files/file-custody', () => ({ companyReadCustodyOf: (companyId:
 
 const IDLE = { files: [], loading: false, error: null, refetch: jest.fn() };
 jest.mock('@/components/shared/files/hooks/useEntityFiles', () => ({ useEntityFiles: () => IDLE }));
-jest.mock('@/hooks/useFloorFloorplans', () => ({
-  useFloorFloorplans: () => ({ floorFloorplan: null, loading: false, error: null, refetch: jest.fn() }),
-}));
-jest.mock('@/hooks/useFloorOverlays', () => ({ useFloorOverlays: () => ({ overlays: [] }) }));
-jest.mock('@/hooks/useFloorLegacyScale', () => ({ useFloorLegacyScale: () => null }));
-jest.mock('@/hooks/files/useLiveFileScaleFacts', () => ({ useLiveFileScaleFacts: () => null }));
 
 jest.mock('@/components/shared/files/media/floorplan-gallery-surfaces', () => ({
   LazyFloorplanGallery: ({ floorplanId }: { floorplanId?: string | null }) => (
@@ -45,7 +39,7 @@ jest.mock('@/components/shared/files/media/floorplan-gallery-surfaces', () => ({
 jest.mock('@/components/shared/files/media/MediaGallery', () => ({ MediaGallery: () => <div data-testid="gallery-stage" /> }));
 jest.mock('../components/ReadOnlyMediaSubTabs', () => ({
   TabContentWrapper: ({ children }: { children: React.ReactNode }) => <>{children}</>,
-  FloorFloorplanTabContent: ({ floorId }: { floorId: string }) => <div data-testid={`floor-level-${floorId}`} />,
+  FloorFloorplanTabContent: ({ floorId }: { floorId: string | null }) => <div data-testid={`floor-level-${floorId ?? 'unresolved'}`} />,
   UnitFloorplanTabContent: ({ levelFloorId }: { levelFloorId: string }) => <div data-testid={`unit-level-${levelFloorId}`} />,
 }));
 
@@ -91,6 +85,16 @@ describe('ReadOnlyMediaViewer — η ενεργή καρτέλα απέναντ�
     expect(screen.getByTestId('unit-level-flr_1')).toBeTruthy();
     await act(async () => undefined);
     expect(window.location.search).toBe('');
+  });
+
+  it('ακίνητο ΕΝΟΣ επιπέδου ⇒ η κάτοψη ορόφου είναι το ΙΔΙΟ component με τη μεζονέτα, με τα props του ακινήτου', () => {
+    setQuery('?selected=prop_2&mediaTab=floorplan-floor');
+    const { rerender } = render(<ReadOnlyMediaViewer propertyId="prop_2" floorId="flr_9" levelsSettled />);
+    expect(screen.getByTestId('floor-level-flr_9')).toBeTruthy();
+
+    // Χωρίς δηλωμένο `floorId` ο όροφος λύνεται από κτίριο + αριθμό: το component παίρνει `null`, όχι κενή συμβολοσειρά.
+    rerender(<ReadOnlyMediaViewer propertyId="prop_2" floorId="" buildingId="bld_1" floorNumber={3} levelsSettled />);
+    expect(screen.getByTestId('floor-level-unresolved')).toBeTruthy();
   });
 
   it('η αλλαγή καρτέλας γράφει ΜΟΝΟ το δικό της κλειδί και η σκηνή ακολουθεί', async () => {

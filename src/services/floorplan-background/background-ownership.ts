@@ -3,8 +3,8 @@
  * 🏢 «Δικαιούμαι να γράψω σε ΑΥΤΟ το υπόβαθρο;» — μία φορά, για όλες τις υπηρεσίες
  * =============================================================================
  *
- * Οι δύο υπηρεσίες υποβάθρου (`floorplan-background.service`,
- * `floorplan-scale.service`) έκαναν **την ίδια ακριβώς ακολουθία** μέσα σε
+ * Οι δύο υπηρεσίες υποβάθρου (`floorplan-background.service` και η παλιά
+ * `floorplan-scale.service`, που διαγράφηκε στο ADR-340 §3.13 Β Φάση 5) έκαναν **την ίδια ακριβώς ακολουθία** μέσα σε
  * συναλλαγή — διάβασε, «υπάρχει;», «ανήκει;» — γραμμένη δύο φορές, με
  * **διαφορετικό τύπο σφάλματος** στο τέλος: η μία `CrossTenantAccessError`, η
  * άλλη σκέτο `Error('Cross-tenant scale write denied')`. Το route της δεύτερης
@@ -118,7 +118,7 @@ export function assertBackgroundOwned(
 
 /**
  * «Διάβασε τη γραμμή που δικαιούμαι να γράψω» — μία έννοια, τέσσερις καλούντες
- * (patchTransform, patchCalibration, deleteById, setBackgroundScale).
+ * (patchTransform, deleteById, και η αφετηρία βαθμονόμησης του viewer στο `drawing-scale-origin`).
  */
 export async function txReadOwnedRow(
   tx: FirebaseFirestore.Transaction,

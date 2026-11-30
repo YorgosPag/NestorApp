@@ -64,6 +64,7 @@ import {
   fileTenantFullMatrix,
   legacyFloorplanMatrix,
   photoSharesMatrix,
+  serverWrittenBimPresentationMatrix,
   serverWrittenTenantInternalMatrix,
   textTemplateMatrix,
 } from './coverage-matrices-dxf';
@@ -1997,17 +1998,15 @@ export const FIRESTORE_RULES_COVERAGE: readonly CollectionCoverage[] = [
   },
   {
     // ADR-340 Phase 7 — raster background per κάτοψη ορόφου.
-    // Reads: any same-tenant authenticated user. Writes: super_admin / company_admin
-    // / internal_user (Q9). Immutables enforced (D6): companyId, floorId, fileId,
-    // providerId, naturalBounds, createdBy.
-    // ADR-657 PRESENTATION tier — role gate shared with the BIM entity blocks
-    // (read tenant-wide incl. external_user; write internal-only). The bespoke
-    // payload validators (_overlayWriteValid, naturalBounds/scale) stay in the
-    // rule body; only the role gate is expressed by the matrix.
+    // ADR-340 §3.13 Β (2026-11-30) — διαβάζει ΟΛΟΣ ο μισθωτής (ADR-657 PRESENTATION, μαζί με τον `external_user`),
+    // γράφει ΜΟΝΟ ο διακομιστής (`allow write: if false`). Η παλιά πόρτα ρόλου + αμετάβλητων D6 δεν είχε κανέναν
+    // χρήστη στον client και άφηνε το `transform` — είσοδο της βαθμονόμησης — να αλλάζει έξω από τη συναλλαγή της
+    // κλίμακας. Η βαθμίδα ΑΝΑΓΝΩΣΗΣ μένει στο `bim-tiers.ts`· το ότι δεν γράφεται δηλώνεται εκεί, στο
+    // `SERVER_AUTHORED_BIM_COLLECTIONS`, και το επιβάλλει το CHECK 3.16.
     collection: 'floorplan_backgrounds',
-    pattern: 'bim_presentation',
+    pattern: 'admin_write_only',
     testFile: 'tests/firestore-rules/suites/floorplan-backgrounds.rules.test.ts',
-    ...bimPresentationMatrix(),
+    ...serverWrittenBimPresentationMatrix(),
   },
   {
     // ADR-340 Phase 7 — polygon overlays FK→floorplan_backgrounds.

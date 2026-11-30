@@ -5,8 +5,8 @@
  *
  *   vertex_new = inverse(T_new) ∘ T_old(vertex_old)
  *
- * Εξήχθη από το `calibration-remap.service` (N.7.1) ώστε να τη μοιράζονται **δύο** γραφείς με την ΙΔΙΑ μαθηματική:
- * η βαθμονόμηση του viewer και ο ενορχηστρωτής κλίμακας σχεδίου (`server/files/drawing-scale.server`, ADR-340 §3.13 Β).
+ * Εξήχθη από το παλιό `calibration-remap.service` (N.7.1). Από το ADR-340 §3.13 Β Φάση 5 ο ΕΝΑΣ γραφέας είναι ο
+ * ενορχηστρωτής κλίμακας σχεδίου (`server/files/drawing-scale.server`), και για τη βαθμονόμηση του viewer.
  * Καθαρή γεωμετρία + ουρά εγγραφών — καμία ανάγνωση βάσης.
  *
  * @module services/floorplan-background/overlay-geometry-remap
@@ -23,9 +23,6 @@ import { backgroundPlacementAffine } from '@/subapps/dxf-viewer/floorplan-backgr
 // ============================================================================
 // AFFINE MATH (T·R·S, Y-UP CAD) — SSoT: floorplan-background/geometry/raster-scene-mapping
 // ============================================================================
-
-/** Firestore: 500 πράξεις ανά batch/συναλλαγή· μία κρατιέται για το έγγραφο του υποβάθρου. */
-export const ATOMIC_LIMIT = 499;
 
 /** Τοπικές συντεταγμένες υποβάθρου → κόσμος: το `T·R·S` του SSoT. */
 export function applyTransform(p: Point2D, t: BackgroundTransform): Point2D {

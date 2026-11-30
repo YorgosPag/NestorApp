@@ -13,6 +13,7 @@
 'use strict';
 
 const { loadConfig } = require('./config');
+const { openGateInput } = require('../gate-input');
 
 /**
  * @param {{argv: string[],
@@ -42,7 +43,8 @@ function bootstrap({ argv, parseArgs, printHelp, projectRoot, reportError, exit 
 
   let config;
   try {
-    config = loadConfig(projectRoot);
+    // ADR-924 — `--index` ⇒ το μητρώο της ΟΨΗΣ ΤΟΥ COMMIT, όχι του δίσκου (όπου ζει και η ξένη αστάδιοποίητη δουλειά).
+    config = loadConfig(projectRoot, openGateInput({ root: projectRoot, index: args.index === true }));
   } catch (error) {
     reportError(error.message, 'config');
     exit(1);

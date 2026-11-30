@@ -3549,7 +3549,7 @@
     },
     "floorplan-background-system": {
       "ssotFile": "src/services/floorplan-background/floorplan-background.service.ts",
-      "description": "Floorplan Background System (ADR-340 Phase 7+8) — server-side persistence for the per-floor raster/PDF background entity. The `floorplan_backgrounds` and `floorplan_overlays` collections are domain-owned by `FloorplanBackgroundService` (Admin SDK CRUD with tenant isolation, immutables guard, transaction semantics) and `FloorplanCascadeDeleteService` (cascade across overlays + dxf_viewer_levels). Calibration polygon remap goes through `CalibrationRemapService.applyCalibration` (atomic batch, affine math). Direct client-side `addDoc/setDoc` on these collections is forbidden — every write must traverse the API route (`/api/floorplan-backgrounds`) which composes the services. Reader-side: client uses `floorplanBackgroundStore` (in-memory SSoT) hydrated by `useFloorplanBackgroundPersistence`. Legacy `pdfBackgroundStore` was removed in Phase 5/6 — `useState.*pdfBackground` is dead-code-shaped and any reintroduction outside the subsystem signals a regression.",
+      "description": "Floorplan Background System (ADR-340 Phase 7+8) — server-side persistence for the per-floor raster/PDF background entity. The `floorplan_backgrounds` and `floorplan_overlays` collections are domain-owned by `FloorplanBackgroundService` (Admin SDK CRUD with tenant isolation, immutables guard, transaction semantics) and `FloorplanCascadeDeleteService` (cascade across overlays + dxf_viewer_levels). Calibration polygon remap goes through `applyPlacementScale` in `src/server/files/drawing-scale.server.ts` (ONE transaction: placement + overlays + file scale, ADR-340 §3.13 B; the old CalibrationRemapService was deleted in Phase 5), with the affine math in `overlay-geometry-remap.ts`. Direct client-side `addDoc/setDoc` on these collections is forbidden — every write must traverse the API route (`/api/floorplan-backgrounds`) which composes the services. Reader-side: client uses `floorplanBackgroundStore` (in-memory SSoT) hydrated by `useFloorplanBackgroundPersistence`. Legacy `pdfBackgroundStore` was removed in Phase 5/6 — `useState.*pdfBackground` is dead-code-shaped and any reintroduction outside the subsystem signals a regression.",
       "forbiddenPatterns": [
         "(addDoc|setDoc)\\s*\\([^)]*(floorplan_backgrounds|FLOORPLAN_BACKGROUNDS)",
         "(addDoc|setDoc)\\s*\\([^)]*(floorplan_overlays|FLOORPLAN_OVERLAYS)",
@@ -3609,7 +3609,7 @@
     },
     "floorplan-overlay-gateway": {
       "ssotFile": "src/services/floorplan-overlay-mutation-gateway.ts",
-      "description": "Sole client write path for `floorplan_overlays` (multi-kind overlays — ADR-340 Phase 9). Blocks ad-hoc Firestore access to the collection from outside the gateway, the canonical API route+handlers, and the server-side services that legitimately need direct admin-SDK access (calibration-remap world-coord rewrites, the file-scale writer drawing-scale.server that reads a background's overlays INSIDE the same transaction that rewrites its placement so they follow the new scale atomically - ADR-340 §3.13 B, successor of calibration-remap which leaves this list in Phase 5, cascade-delete on background/floor wipe, the READ-ONLY tenant-scoped floor-plate reader of the public listing projection — ADR-907 §11.7, and the READ-ONLY common-space drawn-area writer that sums the space's linked outlines inside a transaction — ADR-931 §6.1). Pattern 1 forbids `COLLECTIONS.FLOORPLAN_OVERLAYS` references; pattern 2 forbids the raw `'floorplan_overlays'` literal in `.collection()`/`.doc()` calls (belt-and-suspenders with the firestore-collections module).",
+      "description": "Sole client write path for `floorplan_overlays` (multi-kind overlays — ADR-340 Phase 9). Blocks ad-hoc Firestore access to the collection from outside the gateway, the canonical API route+handlers, and the server-side services that legitimately need direct admin-SDK access (the file-scale writer drawing-scale.server that reads a background's overlays INSIDE the same transaction that rewrites its placement so they follow the new scale atomically - ADR-340 §3.13 B, successor of calibration-remap which left this list in Phase 5, cascade-delete on background/floor wipe, the READ-ONLY tenant-scoped floor-plate reader of the public listing projection — ADR-907 §11.7, and the READ-ONLY common-space drawn-area writer that sums the space's linked outlines inside a transaction — ADR-931 §6.1). Pattern 1 forbids `COLLECTIONS.FLOORPLAN_OVERLAYS` references; pattern 2 forbids the raw `'floorplan_overlays'` literal in `.collection()`/`.doc()` calls (belt-and-suspenders with the firestore-collections module).",
       "forbiddenPatterns": [
         "\\bCOLLECTIONS\\.FLOORPLAN_OVERLAYS\\b",
         "\\b(doc|collection)\\(\\s*['\"]floorplan_overlays['\"]"
@@ -3619,7 +3619,6 @@
         "src/app/api/floorplan-overlays/route.ts",
         "src/app/api/floorplan-overlays/floorplan-overlays.handlers.ts",
         "src/app/api/floorplan-overlays/floorplan-overlays.types.ts",
-        "src/services/floorplan-background/calibration-remap.service.ts",
         "src/server/files/drawing-scale.server.ts",
         "src/services/floorplan-background/floorplan-cascade-delete.service.ts",
         "src/services/listings/floor-plate.reader.ts",
@@ -5224,7 +5223,6 @@
         "src/app/api/floorplan-backgrounds/_background-error-response.ts",
         "src/app/api/floorplan-backgrounds/__tests__/background-error-response.test.ts",
         "src/services/floorplan-background/background-ownership.ts",
-        "src/services/floorplan-background/__tests__/floorplan-scale-ownership.test.ts",
         "src/app/api/floorplan-overlays/floorplan-overlays.handlers.ts",
         "src/app/api/buildings/_shared/building-ownership.ts",
         "src/app/api/contacts/_shared/contact-ownership.ts",
