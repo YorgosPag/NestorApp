@@ -511,6 +511,27 @@ MIT, ήδη στο standalone του Netcup) ⇒ **κανένα νέο πακέ�
 αγγίξει το όριο χρόνου (`failurePolicy` + ντετερμινιστικά id ⇒ συγκλίνει με επαναλήψεις). Αν μετρηθεί πρόβλημα ⇒ σελιδοποίηση
 σε εργασίες ουράς.
 
+#### 3.15.1 Τόνος σώματος (όψη) ↔ συσκευή — και το `rgba()` στο χαρτί (B0 μέρος 3, 2026-11-30)
+
+**Εύρημα (από ανάγνωση κώδικα):** το `applyPlotColor` διαβάζει **μόνο** `#hex`. Στον server κάθε χρώμα κομματιού περνούσε από
+αυτό, και ο τόνος σώματος BIM είναι `rgba(…, 0.2)`. Άρα ο server θα έβγαζε κάθε τοίχο/κολόνα **συμπαγές αδιαφανές μαύρο**
+πολύγωνο, που θα κάλυπτε όλη την κάτοψη. Δεν έχει φανεί στην παραγωγή γιατί κανένα κομμάτι δεν φέρει ακόμη πένα (εμφανιζόταν
+με την πρώτη B1). Ο καμβάς είχε ήδη τον σωστό κανόνα (`plotFillTint`), αλλά κλειδωμένο σε αρχείο που δεν προβάλλεται.
+
+**Λύση: ένας κανόνας για δύο συσκευές** (το ίδιο μοτίβο με τον διαχωρισμό της πένας):
+- `config/print-color-policy.ts` → **`plotPaint(color, policy, role) ⇒ { hex, alpha }`**: δέχεται οποιοδήποτε CSS χρώμα.
+  `'ink'` ⇒ αδιαφανές, πλήρες χρώμα (ADR-909 Γ2.2). `'fill'`/`'tint'` ⇒ **κρατά τη διαφάνεια της πηγής**. Άγνωστο/`null`
+  ⇒ ουδέτερο μελάνι, αδιαφανές. Ο καμβάς (`liveStrokeInk` · `plotFillTint`) και ο server το ρωτούν από κοινού.
+- `bim/utils/bim-body-tint.ts` **ΝΕΟ** (καθαρό, προβεβλημένο) → `resolveBimBodyTint`: ο **ωμός** τόνος = πορτοκαλί
+  οπλισμένης επιλογής ⇒ V/G ⇒ παλέτα. Το `resolveBimBodyFill` γίνεται `adaptFillTintForCanvas(resolveBimBodyTint(…))`, άρα
+  οι 5 renderers δεν αλλάζουν. Revit: το View/Graphics ορίζει το χρώμα του μοτίβου, η εκτύπωση το πώς φτάνει στο φύλλο.
+- Server: `PaperPen.plotPaint` · `svg-ink-elements` γράφει `fill="#hex" fill-opacity="α"` (SVG 1.1)· κομμάτι **χωρίς**
+  πένα ⇒ byte-ίδιο με το §3.14.
+- Προβολή: +`bim-body-tint.ts` · +`bim-vg-fill-tint.ts` (κλειστότητα μετρημένη: 0 μη προβεβλημένα).
+
+⚠️ Τα pixels της οθόνης και της εκτύπωσης από τον καμβά **δεν αλλάζουν** (ο κανόνας μετακινήθηκε, δεν άλλαξε). Η μέθοδος
+δεν ανεβαίνει. Άγκυρες: `print-color-policy-plot-paint.test.ts` · `bim-body-tint.test.ts` · `svg-ink-elements-paint.test.ts`.
+
 ## 4. Τι ΔΕΝ άλλαξε
 
 - Ο εταιρικός αγωγός (`/api/floorplans/process`) — ανέγγιχτος, **εκτός** από τον φρουρό bytes του §3.10 (ό,τι δεν είναι DXF ⇒ σφάλμα, όχι κενή σκηνή). ⚠️ Το `onDxfProcessedFinalize` και η μικρογραφία 1200×800 **άλλαξαν** στο §3.10.
@@ -703,3 +724,4 @@ MIT, ήδη στο standalone του Netcup) ⇒ **κανένα νέο πακέ�
 | 2026-11-30 | **§3.14 — ο server ζωγραφίζει ό,τι ο καμβάς, από τον ΙΔΙΟ πυρήνα** (εντολή Giorgio: «όπως οι μεγάλοι, χωρίς εκπτώσεις»). Σχέδια κόσμου κοινά με τον καμβά: `scene-stroke-geometry` (lwpolyline/polyline με πλάτος·bulge·εξομάλυνση, έλλειψη, spline, ορθογώνιο, περίγραμμα εδάφους — καταναλωτές `PolylineRenderer` · `SplineRenderer`) · `dim-render-resolve` + `dimension-plot` + `dim-text-plot` + `dim-text-format-core` + `dim-manual-breaks` (καταναλωτές `DimensionRenderer` · `dim-text-renderer`). Server: ένας κριτής μελανιού `scene-entity-ink` για ζωγραφική **και** κάδρο (`INKED_TYPES` διαγράφηκε) · `svg-ink-elements` · μητρώο `server-raster-coverage` (13 painted, οι υπόλοιποι με λόγο, §5.9) · `skippedByType`. Διορθώθηκε το `sweep-flag` των τόξων (1 → 0). `DXF_THUMBNAIL_METHOD` 5 → **6** · `PUBLISH_RASTER_METHOD.dxf` 3 → **4**. Προβολή Functions +55 (φύλλα `view-geometry` · `lineweight` · `discipline-type` με επανεξαγωγή). CHECK 3.62: 11 νέες δηλώσεις + 1 σύμβολο. Άγκυρες: ισοτιμία καμβά↔server (καμβάς με πίνακα μετασχηματισμού) + οι 2 πραγματικές σκηνές του «2ος Όροφος». |
 | 2026-11-30 | **§3.14 deploy + ζωντανή επαλήθευση** (εντολή Giorgio, §8): Functions 28/28 · κανόνες · Netcup ⇒ success (`a86d7e6`) · migrate στην παραγωγή (dryRun 30/0 failed· οι αριθμοί της πραγματικής κλήσης δεν διαβάστηκαν) · μικρογραφίες μέθοδος 6 στα 2 αρχεία «2ος Όροφος» σωστές — ισοϋψείς + περίγραμμα εδάφους · διαστάσεις με αριθμό· τα «επιπλέον» τμήματα στα βέλη = γραμμές της εισαγωγής PDF, όχι του server. PNG δημοσίευσης dxf 4 **ανεπαλήθευτο** (0 αρχεία με `publishRaster` στην παραγωγή). |
 | 2026-11-30 | **§3.15 B0 — η όψη του server στη σφραγίδα** (εντολή Giorgio «όπως οι μεγάλοι»): `plan-view.ts` (κλειστός πίνακας `plan`/`viewport`, αποτύπωμα `fnv1a64`) · `plan-view-sources.ts` (επίπεδο με φράχτη μισθωτή, πένες εταιρείας) · σφραγίδα `thumbnailViewDigest` (+`measuredKeys()`, + σουίτα κανόνων) · `isThumbnailCurrentFor` / `isThumbnailCurrentNow` (ένας κριτής για self-heal · εισαγωγή · ουρά · μεταφορά) · πυρήνας: θύρα `viewSources` + επανέλεγχος όψης πριν το ανέβασμα · νέα triggers `onDxfLevelViewChange` + `onPenTableChange` στην ΙΔΙΑ ουρά (`enqueueThumbnailRefresh`, id με αποτύπωμα) · `publishRaster.viewDigest` μόνο ιχνηλασιμότητα. Pixels αμετάβλητα (μέθοδοι ίδιες). **Εύρημα στο predeploy των Functions:** το `import type { Discipline }` του `bim-render-settings-types` από το `bim-discipline` έφερνε στην προβολή ένα **παλιό** σφάλμα τύπου της εφαρμογής (`DISCIPLINE_BY_CATEGORY` έχει κλειδί `imported-mesh` που το `BimCategory` δεν έχει — από `8bbc8d2afa`, αόρατο επειδή το root tsconfig εξαιρεί το dxf-viewer) ⇒ εισαγωγή από το φύλλο `discipline-type`, `bim-discipline` εκτός προβολής (162 αρχεία). ⏳ Το ίδιο το σφάλμα της εφαρμογής μένει ανοιχτό (θέλει απόφαση: `imported-mesh` στο `BimCategory` αγγίζει 26 `Record<BimCategory,…>`). Επαλήθευση: jest dxf-raster + publish-raster 10/158 · Functions 2/26 · 3.93 29/29 · 3.91 `--all` exit 0. ⏳ Σουίτα κανόνων `files.rules` δεν έτρεξε (λείπει Firebase CLI/emulator τοπικά). |
+| 2026-11-30 | **§3.15.1 B0 μέρος 3 — τόνος ↔ συσκευή** (έγκριση Giorgio): `plotPaint` (ένας κανόνας για οποιοδήποτε CSS χρώμα στο χαρτί, κοινός καμβά+server — κλείνει το «`rgba()` ⇒ αδιαφανές μαύρο» του server) · `bim-body-tint.ts` (ωμός τόνος, καθαρός, προβεβλημένος) · `resolveBimBodyFill` = συσκευή πάνω στον ωμό τόνο · `fill-opacity` στο SVG · προβολή +2. Οθόνη/εκτύπωση καμβά αμετάβλητες. Επαλήθευση (έγκριση Giorgio): jest 16 suites / **226/226 PASS** (3 νέα + `adaptive-entity-color` + `print-*` + `services/dxf-raster/__tests__`) · `generate:functions-projection` (164 αρχεία, 5 γραμμένα — μόνο τα δικά μας) · CHECK 3.93 **29/29 PASS**. Μετάλλαξη των νέων αγκυρών **δεν** έγινε. Uncommitted. |

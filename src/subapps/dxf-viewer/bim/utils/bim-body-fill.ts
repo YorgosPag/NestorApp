@@ -16,16 +16,12 @@
  */
 import type { BimCategory, ObjectStyle } from '../../config/bim-object-styles';
 import type { CutState } from '../../config/bim-view-range';
-import { resolveVgFillTint } from './bim-vg-fill-tint';
+import { BIM_ARMED_BODY_FILL, resolveBimBodyTint } from './bim-body-tint';
 import { adaptFillTintForCanvas, liveDrawingSurfaceHex } from '../../config/adaptive-entity-color';
 
-/**
- * Translucent ORANGE poché for an armed-selected BIM body (GRIP_ARMED_COLOR #FF6A00 @ 45%).
- * Giorgio 2026-07-21 — a transform tool (Move/Copy/Rotate/Mirror) is armed with a selection
- * before the base point is picked, so the selected BIM members read ORANGE just like the DXF
- * entities do (which get it via PhaseManager). Kept translucent so geometry stays legible.
- */
-export const BIM_ARMED_BODY_FILL = 'rgba(255, 106, 0, 0.45)';
+// ADR-922 §3.15 B0 — the RAW tint (view) lives in the pure leaf `bim-body-tint`; this file is the canvas device.
+// Re-exported so every renderer importing it from here stays unchanged.
+export { BIM_ARMED_BODY_FILL } from './bim-body-tint';
 
 /**
  * True when a transform tool is armed (base point not yet picked) on THIS selected entity.
@@ -41,7 +37,7 @@ export function isArmedSelectedHighlight(options: {
 
 /**
  * Resolve the final canvas `fillStyle` string for a BIM member's translucent body
- * fill: the V/G category tint (when the user set one) else the renderer's own
+ * fill — the RAW tint of {@link resolveBimBodyTint} on this device: the V/G category tint (when the user set one) else the renderer's own
  * palette `fallbackFill`, then the shared ADR-509 background-adaptive boost. ONE
  * code path for ALL BIM members → identical translucency on any canvas background.
  *
@@ -59,8 +55,9 @@ export function resolveBimBodyFill(
 ): string {
   // Armed-transform selection wins over the V/G tint + palette — the whole body reads ORANGE
   // (Giorgio 2026-07-21). One branch here → every BIM renderer inherits it via the shared SSoT.
+  // The armed orange is never background-adapted (it must read as THE selection colour on any canvas).
   if (armedHighlight) return BIM_ARMED_BODY_FILL;
-  return adaptFillTintForCanvas(resolveVgFillTint(category, cutState, objectStyles) ?? fallbackFill, bgHex);
+  return adaptFillTintForCanvas(resolveBimBodyTint(category, cutState, objectStyles, fallbackFill), bgHex);
 }
 
 /**

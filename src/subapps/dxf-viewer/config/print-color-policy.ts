@@ -27,7 +27,7 @@
  * @see docs/centralized-systems/reference/adrs/ADR-454-print-plot-style.md
  */
 
-import { parseHex, luminance601 as luminance, channelToHex as toHex, type Rgb } from './color-math';
+import { parseColor, parseHex, rgbToHex, luminance601 as luminance, channelToHex as toHex, type Rgb } from './color-math';
 import { adaptColorForSurface } from './contrast-adaptation';
 // ADR-922 §3.15 B0 — relative (not `@/`): this policy is projected into Cloud Functions with the server raster (ADR-874).
 import { PAPER_BLACK_INK, survivesAsInk } from '../../../lib/color/paper-ink';
@@ -156,6 +156,31 @@ export function applyPlotColor(
   // 'grayscale' → luminance grey · 'colour' and 'by-pen' (Slice 5 fallback): colour preserved.
   const plotted = policy.style === 'grayscale' ? greyOf(rgb) : `#${toHex(rgb.r)}${toHex(rgb.g)}${toHex(rgb.b)}`;
   return role === 'ink' ? withInkContrastFloor(plotted, policy) : plotted;
+}
+
+/** A plotted paint: the paper colour (`#rrggbb`) and its opacity, kept apart (SVG `fill-opacity` · canvas `rgba`). */
+export interface PlottedPaint {
+  readonly hex: string;
+  readonly alpha: number;
+}
+
+/**
+ * ADR-922 §3.15 B0 — **any CSS colour (`#hex` · `rgb()` · `rgba()`) as it lands on paper**: the ONE rule that
+ * both the canvas print pass and the server raster ask (never a second copy per device).
+ *
+ * The colour goes through {@link applyPlotColor}; the opacity depends on the role:
+ *   - `'ink'` — **opaque**, full colour (ADR-909 Γ2.2: AutoCAD «Plot transparency» is off by default, in Revit
+ *     transparency belongs to surfaces, never to lines);
+ *   - `'fill'` · `'tint'` — the **source opacity survives**: a translucent body printed opaque would swallow
+ *     the whole plan (ADR-909 Β2.5).
+ *
+ * 🔴 Why it exists: {@link applyPlotColor} reads `#hex` only — an `rgba(…, 0.2)` body tint was «unknown colour»
+ * and came out **solid opaque black**. Unparseable / `null` colour ⇒ the neutral ink, opaque.
+ */
+export function plotPaint(color: string | null, policy: PrintColorPolicy, role: PlotColorRole = 'ink'): PlottedPaint {
+  const parsed = color === null ? null : parseColor(color);
+  if (parsed === null) return { hex: applyPlotColor(null, null, policy, role), alpha: 1 };
+  return { hex: applyPlotColor(rgbToHex(parsed), null, policy, role), alpha: role === 'ink' ? 1 : parsed.a };
 }
 
 // ─── Module-level singleton (mirror of _activePenTable / setPenTableSource) ────

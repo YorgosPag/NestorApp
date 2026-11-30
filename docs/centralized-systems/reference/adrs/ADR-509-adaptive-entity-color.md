@@ -93,3 +93,8 @@ column steel-blue `#2f6690`, slab taupe `#6e6358`, wall-interior `#6b7280`) έχ
   `drawFootprint` επιστρέφει το raw edge color (μηδέν διπλό resolveSubcategoryStyle) και ο άξονας παίρνει το **ίδιο**
   φωτεινό χρώμα. ΜΑΘΗΜΑ: 4.5 (πρώτη απόπειρα) = +28/κανάλι, ανεπαίσθητο («καμία διαφορά»)· υψηλό uniform contrast
   ξεπλένει ζωηρά χρώματα → saturation-gating. 38 jest πράσινα. 🔴 browser-verify + commit.
+- **2026-11-30 (ADR-922 §3.15.1 — τόνος ↔ συσκευή)** — Το `adaptFillTintForCanvas` είναι πλέον ρητά η **συσκευή οθόνης**
+  πάνω σε ωμό τόνο: νέο καθαρό `bim/utils/bim-body-tint.ts#resolveBimBodyTint` (V/G ⇒ παλέτα ⇒ πορτοκαλί οπλισμένης
+  επιλογής)· `resolveBimBodyFill` = `adaptFillTintForCanvas(resolveBimBodyTint(…))`, `BIM_ARMED_BODY_FILL` με re-export.
+  Τα `liveStrokeInk` / `plotFillTint` ρωτούν το νέο `plotPaint` (ADR-454) αντί για δικό τους αντίγραφο. Καμία αλλαγή
+  pixels. Άγκυρα: `bim-body-tint.test.ts` (ισοδυναμία ανά φόντο/κατάσταση τομής) — PASS (jest 226/226 στη σουίτα επαλήθευσης). Uncommitted.

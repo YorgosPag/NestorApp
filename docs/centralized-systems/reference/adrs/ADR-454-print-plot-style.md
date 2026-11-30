@@ -123,3 +123,9 @@ PrintDialog (plotStyle Select, μόνο 2Δ)
   `print/__tests__/print-pass-surface-and-floor.test.ts` (Ε1–Ε8).
 
 - **2026-06-14** — Slices 0-4 implemented (Opus). 13 νέα jest (43 print suite GREEN). UNCOMMITTED.
+- **2026-11-30 (ADR-922 §3.15.1)** — **`plotPaint(color, policy, role) ⇒ { hex, alpha }`**: οποιοδήποτε CSS χρώμα
+  (`#hex` · `rgb()` · `rgba()`) στο χαρτί. Το `applyPlotColor` διαβάζει μόνο `#hex`, και ένα `rgba()` τόνου έβγαινε
+  **αδιαφανές μαύρο** στον server raster. `'ink'` ⇒ αδιαφανές (Γ2.2)· `'fill'`/`'tint'` ⇒ η διαφάνεια της πηγής μένει·
+  άγνωστο ⇒ ουδέτερο μελάνι. Ένας κανόνας για καμβά (`liveStrokeInk` · `plotFillTint`) και server (`server-paper-pen`).
+  Άγκυρα: `print/__tests__/print-color-policy-plot-paint.test.ts` — PASS (jest 226/226 στη σουίτα επαλήθευσης). Uncommitted.
+

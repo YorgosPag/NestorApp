@@ -64,6 +64,8 @@
     "subapps/dxf-viewer/bim/text/text-lines.ts",
     "subapps/dxf-viewer/bim/text/text-oblique.ts",
     "subapps/dxf-viewer/bim/text/text-vertical-align.ts",
+    "subapps/dxf-viewer/bim/utils/bim-body-tint.ts",
+    "subapps/dxf-viewer/bim/utils/bim-vg-fill-tint.ts",
     "subapps/dxf-viewer/canvas-v2/dxf-canvas/dxf-text-shape.ts",
     "subapps/dxf-viewer/config/bim-line-patterns.ts",
     "subapps/dxf-viewer/config/bim-object-styles.ts",

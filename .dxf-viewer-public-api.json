@@ -1763,10 +1763,11 @@
       "file": "src/subapps/dxf-viewer/config/print-color-policy.ts",
       "symbols": [
         "PlotColorRole",
+        "PlottedPaint",
         "PrintColorPolicy",
-        "applyPlotColor"
+        "plotPaint"
       ],
-      "reason": "ADR-922 §3.15 B0: η «συσκευή χαρτιού» του server (`services/dxf-raster/server-paper-pen.ts`) εφαρμόζει την ΙΔΙΑ πολιτική χρώματος εκτύπωσης με το print pass του καμβά (ADR-909) — αλλιώς η μικρογραφία και το PNG δημοσίευσης θα έβγαιναν με άλλο μελάνι από το χαρτί. `PlotColorRole` είναι ο ρόλος κάθε κομματιού μελανιού (`scene-entity-ink` · `svg-ink-elements`). Καταναλωτές: `server-paper-pen.ts` · `scene-entity-ink.ts` · `svg-ink-elements.ts`."
+      "reason": "ADR-922 §3.15 B0 · §3.15.1: η «συσκευή χαρτιού» του server (`services/dxf-raster/server-paper-pen.ts`) εφαρμόζει την ΙΔΙΑ πολιτική χρώματος εκτύπωσης με το print pass του καμβά (ADR-909) — αλλιώς η μικρογραφία και το PNG δημοσίευσης θα έβγαιναν με άλλο μελάνι από το χαρτί. `plotPaint` ⇒ `PlottedPaint` (`#hex` + διαφάνεια) είναι ο ΕΝΑΣ κανόνας χαρτιού για κάθε CSS χρώμα (και `rgba()`), κοινός με το `liveStrokeInk`/`plotFillTint` του καμβά — το `applyPlotColor` διαβάζει μόνο `#hex` και έβγαζε τον ημιδιαφανή τόνο σώματος αδιαφανές μαύρο. `PlotColorRole` είναι ο ρόλος κάθε κομματιού μελανιού (`scene-entity-ink` · `svg-ink-elements`). Καταναλωτές: `server-paper-pen.ts` (`plotPaint` · `PlottedPaint` · `PrintColorPolicy` · `PlotColorRole`) · `scene-entity-ink.ts` · `svg-ink-elements.ts` (`PlottedPaint` · `PlotColorRole`)."
     }
   ]
 }

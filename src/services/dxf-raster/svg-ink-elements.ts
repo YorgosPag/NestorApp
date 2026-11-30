@@ -19,7 +19,7 @@
 import type { Point2D } from '../../subapps/dxf-viewer/rendering/types/point2d';
 import type { StrokePrimitive } from '../../subapps/dxf-viewer/rendering/entities/shared/scene-stroke-geometry';
 import type { InkPen, InkPiece } from './scene-entity-ink';
-import type { PlotColorRole } from '../../subapps/dxf-viewer/config/print-color-policy';
+import type { PlotColorRole, PlottedPaint } from '../../subapps/dxf-viewer/config/print-color-policy';
 import { svgPathDataOf } from './svg-text-ink';
 
 /** World → SVG canvas, as the serializer frames it. */
@@ -32,15 +32,23 @@ export interface SvgPen {
   readonly strokeWidth: number;
   /** The paper colour (DIMTFILL masks). */
   readonly background: string;
-  /** ADR-922 §3.15 B0 — a RAW piece colour → paper ink, under the raster's ONE plot policy. */
-  readonly plotColor: (raw: string | null, role: PlotColorRole) => string;
+  /** ADR-922 §3.15 B0 — a RAW piece colour → paper colour + opacity, under the raster's ONE plot policy. */
+  readonly plotPaint: (raw: string | null, role: PlotColorRole) => PlottedPaint;
   /** ADR-922 §3.15 B0 — paper ISO mm → px of this raster (never below the hairline `strokeWidth`). */
   readonly paperWidthPx: (mm: number) => number;
 }
 
-/** The ink of a piece: its own pen colour when it carries one, else the entity's layer ink. */
-function inkOf(pen: SvgPen, piecePen: InkPen | undefined, layerInk: string): string {
-  return piecePen?.color !== undefined ? pen.plotColor(piecePen.color, piecePen.role ?? 'ink') : layerInk;
+/** The paint of a piece: its own pen colour when it carries one, else the entity's (opaque) layer ink. */
+function paintOf(pen: SvgPen, piecePen: InkPen | undefined, layerInk: string): PlottedPaint {
+  return piecePen?.color !== undefined ? pen.plotPaint(piecePen.color, piecePen.role ?? 'ink') : { hex: layerInk, alpha: 1 };
+}
+
+/**
+ * `fill="…"` / `stroke="…"` + the SVG 1.1 opacity attribute when the paint is translucent (a BIM body tint).
+ * Opaque paint writes the colour alone ⇒ every piece without a pen stays byte-identical to §3.14.
+ */
+function paintAttr(attr: 'fill' | 'stroke', paint: PlottedPaint, pen: SvgPen): string {
+  return paint.alpha < 1 ? `${attr}="${paint.hex}" ${attr}-opacity="${pen.fmt(paint.alpha)}"` : `${attr}="${paint.hex}"`;
 }
 
 /** The width of a stroke piece: its own paper pen when it carries one, else the raster hairline. */
@@ -75,8 +83,8 @@ function arcData(pen: SvgPen, center: Point2D, radius: number, startDeg: number,
   return parts.join(' ');
 }
 
-function strokeElement(prim: StrokePrimitive, stroke: string, width: number, pen: SvgPen): string | null {
-  const paint = `stroke="${stroke}" stroke-width="${width}" fill="none"`;
+function strokeElement(prim: StrokePrimitive, stroke: PlottedPaint, width: number, pen: SvgPen): string | null {
+  const paint = `${paintAttr('stroke', stroke, pen)} stroke-width="${width}" fill="none"`;
   switch (prim.kind) {
     case 'path':
       if (prim.points.length < 2) return null;
@@ -86,7 +94,7 @@ function strokeElement(prim: StrokePrimitive, stroke: string, width: number, pen
       }
       return `<${prim.closed ? 'polygon' : 'polyline'} points="${pointsAttr(pen, prim.points)}" ${paint}/>`;
     case 'band':
-      return prim.points.length >= 3 ? `<polygon points="${pointsAttr(pen, prim.points)}" fill="${stroke}" stroke="none"/>` : null;
+      return prim.points.length >= 3 ? `<polygon points="${pointsAttr(pen, prim.points)}" ${paintAttr('fill', stroke, pen)} stroke="none"/>` : null;
     case 'circle':
       return `<circle cx="${pen.fmt(pen.tx(prim.center.x))}" cy="${pen.fmt(pen.ty(prim.center.y))}" r="${pen.fmt(prim.radius * pen.scale)}" ${paint}/>`;
     case 'arc':
@@ -107,14 +115,14 @@ function strokeElement(prim: StrokePrimitive, stroke: string, width: number, pen
 export function svgElementOf(piece: InkPiece, stroke: string, pen: SvgPen): string | null {
   switch (piece.kind) {
     case 'stroke':
-      return strokeElement(piece.prim, inkOf(pen, piece.pen, stroke), widthOf(pen, piece.pen), pen);
+      return strokeElement(piece.prim, paintOf(pen, piece.pen, stroke), widthOf(pen, piece.pen), pen);
     case 'glyphs': {
       // ADR-922 §5.1 — fill with the SAME paper ink as the lines (CHECK 3.103): glyphs are ink, not a second palette.
       const d = svgPathDataOf(piece.commands, (p) => at(pen, p));
       return d ? `<path d="${d}" fill="${stroke}" stroke="none"/>` : null;
     }
     case 'fill-polygon':
-      return piece.points.length >= 3 ? `<polygon points="${pointsAttr(pen, piece.points)}" fill="${inkOf(pen, piece.pen, stroke)}" stroke="none"/>` : null;
+      return piece.points.length >= 3 ? `<polygon points="${pointsAttr(pen, piece.points)}" ${paintAttr('fill', paintOf(pen, piece.pen, stroke), pen)} stroke="none"/>` : null;
     case 'fill-circle':
       return `<circle cx="${pen.fmt(pen.tx(piece.center.x))}" cy="${pen.fmt(pen.ty(piece.center.y))}" r="${pen.fmt(piece.radius * pen.scale)}" fill="${stroke}" stroke="none"/>`;
     case 'mask':

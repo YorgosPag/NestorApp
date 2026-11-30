@@ -37,8 +37,8 @@ import {
 } from './contrast-adaptation';
 import { lineweightDisplayState } from './lineweight-display-px';
 import {
-  applyPlotColor,
   getPrintColorPolicy,
+  plotPaint,
   PRINT_PAPER_HEX,
   type PrintColorPolicy,
 } from './print-color-policy';
@@ -82,10 +82,8 @@ export function liveDrawingSurfaceHex(): string {
  */
 export function liveStrokeInk(color: string): string {
   const policy = getPrintColorPolicy();
-  if (policy === null) return color;
-  const c = parseColor(color);
-  const opaque = c === null ? color : rgbToHex(c);
-  return applyPlotColor(opaque, null, policy);
+  // ADR-922 §3.15 B0 — ο κανόνας «διαφάνεια πέφτει, πλήρες χρώμα» ζει ΜΙΑ φορά, στο `plotPaint` (τον ρωτά και ο server).
+  return policy === null ? color : plotPaint(color, policy).hex;
 }
 
 /**
@@ -188,10 +186,11 @@ export function adaptFillTintForCanvas(fill: string, bgHex?: string): string {
  * (Revit «Black Lines»), όχι μαύρο: ανοιχτό και σκούρο υλικό μένουν διακριτά.
  */
 function plotFillTint(fill: string, policy: PrintColorPolicy): string {
-  const c = parseColor(fill);
-  if (c === null) return fill;
-  const plotted = parseHex(applyPlotColor(rgbToHex(c), null, policy, 'tint'));
-  return plotted === null ? fill : rgbaString({ ...plotted, a: c.a });
+  // ADR-922 §3.15 B0 — ο κανόνας ζει στο `plotPaint` (τον ρωτά και ο server raster)· εδώ μόνο η μορφή `rgba` του καμβά.
+  if (parseColor(fill) === null) return fill;
+  const { hex, alpha } = plotPaint(fill, policy, 'tint');
+  const plotted = parseHex(hex);
+  return plotted === null ? fill : rgbaString({ ...plotted, a: alpha });
 }
 
 /** Pure core του {@link adaptFillTintForCanvas} (χωρίς memo/live-bg). */

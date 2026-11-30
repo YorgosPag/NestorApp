@@ -3,8 +3,9 @@
  * (`InkPen`: paper ISO mm · raw colour · role) becomes ink and px in the SVG.
  *
  * Same rules as the canvas print pass, from the same SSoTs — never a second palette:
- *   - colour → `applyPlotColor` under ONE plot policy (`colour`: the designer's colours survive, ACI 7 /
- *     near-white / neutral → black ink; a translucent body tint stays a tint) — ADR-454 · ADR-909;
+ *   - colour → `plotPaint` under ONE plot policy (`colour`: the designer's colours survive, ACI 7 /
+ *     near-white / neutral → black ink; a translucent body tint stays a tint — its opacity is returned
+ *     APART, never folded into a `#hex` the policy cannot read) — ADR-454 · ADR-909;
  *   - width  → paper mm at the drawing scale 1:N, in world units (`mmToSceneUnits`), at the raster's
  *     px-per-world-unit — AutoCAD «scale lineweights» / Revit print-at-zoom: the picture is the sheet,
  *     zoomed; the pen hierarchy (cut ≫ projection ≫ hatch) survives any size. Never below the hairline,
@@ -15,14 +16,15 @@
  * @module services/dxf-raster/server-paper-pen
  */
 
-import { applyPlotColor, type PlotColorRole, type PrintColorPolicy } from '../../subapps/dxf-viewer/config/print-color-policy';
+import { plotPaint, type PlotColorRole, type PlottedPaint, type PrintColorPolicy } from '../../subapps/dxf-viewer/config/print-color-policy';
 import { mmToSceneUnits, type SceneUnits } from '../../subapps/dxf-viewer/utils/scene-units';
 
 /** The ONE plot policy of the server raster (colour CTB, white-safe — the thumbnail's `inkOnPaper` rule). */
 export const SERVER_RASTER_PLOT_POLICY: Readonly<PrintColorPolicy> = { style: 'colour', dpi: 96 };
 
 export interface PaperPen {
-  readonly plotColor: (raw: string | null, role: PlotColorRole) => string;
+  /** RAW CSS colour (`#hex` · `rgba()`) → paper colour + opacity — the canvas print pass's own rule. */
+  readonly plotPaint: (raw: string | null, role: PlotColorRole) => PlottedPaint;
   readonly paperWidthPx: (mm: number) => number;
 }
 
@@ -37,7 +39,7 @@ export interface PaperPen {
 export function paperPenOf(scale: number, sceneUnits: SceneUnits, drawingScale: number, hairlinePx: number): PaperPen {
   const worldPerPaperMm = drawingScale * mmToSceneUnits(sceneUnits);
   return {
-    plotColor: (raw, role) => applyPlotColor(raw, null, SERVER_RASTER_PLOT_POLICY, role),
+    plotPaint: (raw, role) => plotPaint(raw, SERVER_RASTER_PLOT_POLICY, role),
     paperWidthPx: (mm) => Math.max(hairlinePx, mm * worldPerPaperMm * scale),
   };
 }
