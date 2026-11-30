@@ -30,6 +30,7 @@ import {
   writePublicUnit,
   type PublicUnitSlot,
 } from '@/services/places/public-unit-write';
+import { readEvidenceFile, type EvidenceFile, type EvidenceMove } from './ownership-evidence-preservation';
 import {
   REVOCATION_REASONS_VOIDING_EVIDENCE,
   type OwnershipRevocationReason,
@@ -46,6 +47,8 @@ export interface ClaimLocks {
   readonly kaekHolderUid: string | null;
   /** Η επαλήθευση που κρατά σήμερα τον ΚΑΕΚ — για να γίνει `superseded` όταν αλλάξει χέρια. */
   readonly kaekVerificationId: string | null;
+  /** Το ΠΚΑ της επαλήθευσης που κρατά σήμερα τον ΚΑΕΚ — αφήνεται ελεύθερο όταν γίνει `superseded` (§3.8.2). */
+  readonly kaekEvidence: EvidenceFile | null;
   readonly taxIdHolderUid: string | null;
   /** Η θέση της δημόσιας μονάδας του ΚΑΕΚ — διαβασμένη **μαζί** με τις κλειδαριές, πριν από κάθε εγγραφή. */
   readonly unitSlot: PublicUnitSlot;
@@ -53,6 +56,18 @@ export interface ClaimLocks {
 
 function stringOrNull(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+/** Το ΠΚΑ μιας επαλήθευσης, διαβασμένο μέσα στη συναλλαγή — `null` όταν λείπει η επαλήθευση ή το `fileId` της. */
+async function readVerificationEvidence(
+  db: AdminFirestore,
+  tx: Transaction,
+  verificationId: string | null,
+): Promise<EvidenceFile | null> {
+  if (verificationId === null) return null;
+  const snap = await tx.get(db.collection(COLLECTIONS.OWNERSHIP_VERIFICATIONS).doc(verificationId));
+  const fileId = stringOrNull(snap.get('evidence.fileId'));
+  return fileId === null ? null : readEvidenceFile(db, tx, fileId);
 }
 
 /** Διαβάζει τις δύο κλειδαριές (και τη θέση της μονάδας) **μέσα** στη συναλλαγή. */
@@ -71,12 +86,14 @@ export async function readClaimLocks(
   const kaekSnap = kaekRef === null ? null : await tx.get(kaekRef);
   const taxSnap = await tx.get(taxRef);
   const unitSlot = await readPublicUnitSlot(db, tx, ownerPropertyId, kaek);
+  const kaekVerificationId = stringOrNull(kaekSnap?.get('verificationId'));
   return {
     unitSlot,
     kaekRef,
     taxRef,
     kaekHolderUid: stringOrNull(kaekSnap?.get('uid')),
-    kaekVerificationId: stringOrNull(kaekSnap?.get('verificationId')),
+    kaekVerificationId,
+    kaekEvidence: await readVerificationEvidence(db, tx, kaekVerificationId),
     taxIdHolderUid: stringOrNull(taxSnap.get('uid')),
   };
 }
@@ -87,7 +104,8 @@ export async function readClaimLocks(
  * Έτσι υπάρχει **μία** ενεργή απόδειξη ανά ΚΑΕΚ, και ο αναγνώστης δεν βλέπει ποτέ δύο κατόχους.
  *
  * @returns η απόδειξη που έγινε `superseded` (ή `null`) — ώστε ο καλών να ειδοποιήσει τον προηγούμενο κάτοχο
- *   **μετά** τη συναλλαγή (σχήμα Google Business Profile, ADR-900 §8 #2 Β3).
+ *   **μετά** τη συναλλαγή (σχήμα Google Business Profile, ADR-900 §8 #2 Β3) — και η κίνηση που **αφήνει** το ΠΚΑ της
+ *   (§3.8.2), για να τη σταδιοποιήσει ο καλών **μαζί** με τη δική του (`stageEvidenceMoves`, μία εγγραφή ανά αρχείο).
  */
 export function writeClaimLocks(
   db: AdminFirestore,
@@ -95,7 +113,7 @@ export function writeClaimLocks(
   locks: ClaimLocks,
   record: OwnershipVerification,
   taxIdLast3: string,
-): { readonly supersededVerificationId: string | null } {
+): { readonly supersededVerificationId: string | null; readonly supersededEvidence: EvidenceMove | null } {
   const at = record.decidedAt ?? record.createdAt;
   const supersedes = locks.kaekVerificationId !== null && locks.kaekVerificationId !== record.id;
   if (supersedes && locks.kaekVerificationId !== null) {
@@ -117,7 +135,14 @@ export function writeClaimLocks(
     writePublicUnit(tx, locks.unitSlot, at);
   }
   tx.set(locks.taxRef, { uid: record.uid, last3: taxIdLast3, claimedAt: at });
-  return { supersededVerificationId: supersedes ? locks.kaekVerificationId : null };
+  const supersededId = supersedes ? locks.kaekVerificationId : null;
+  return {
+    supersededVerificationId: supersededId,
+    supersededEvidence:
+      supersededId !== null && locks.kaekEvidence !== null
+        ? { file: locks.kaekEvidence, verificationId: supersededId, hold: false }
+        : null,
+  };
 }
 
 // ─── Η ΑΝΑΚΛΗΣΗ (ADR-900 §8 #2, Β3) — το αντίστροφο ζεύγος, πάνω στις ΙΔΙΕΣ κλειδαριές ────────────────

@@ -50,6 +50,7 @@ import {
 import { ownerListingSectionLabel } from './owner-listing-section-entries';
 import { OwnerListingSectionEditor } from './OwnerListingSectionEditor';
 import { OwnerPropertyAside } from './OwnerPropertyAside';
+import { OwnerPropertyHeader } from './OwnerPropertyHeader';
 import { OwnerPropertySectionContent, type OwnerSectionData } from './OwnerPropertySections';
 import { useOwnerPropertySectionEntries } from './owner-property-sections';
 
@@ -105,7 +106,7 @@ function useOwnerPropertyViewData(property: OwnerProperty, onEdit: () => void) {
   };
   const published = usePublicListing(visibility === 'published' ? property.id : '');
   const projectedListing = projectListingShape(projectable, placeKnowledgeFromOwnerProperty(property, atISO), atISO);
-  return { data, completionSubject: ownerCompletionSubject(projectedListing, published) };
+  return { at: atISO, data, completionSubject: ownerCompletionSubject(projectedListing, published) };
 }
 
 /**
@@ -121,7 +122,7 @@ function useOwnerPropertyViewData(property: OwnerProperty, onEdit: () => void) {
 function OwnerPropertyView({ property }: { property: OwnerProperty }): React.ReactElement {
   const { t } = useTranslation([NS]);
   const openSection = React.useRef<(sectionId: OwnerListingEditSectionId) => void>(() => undefined);
-  const { data, completionSubject } = useOwnerPropertyViewData(property, () => openSection.current('photos'));
+  const { at, data, completionSubject } = useOwnerPropertyViewData(property, () => openSection.current('photos'));
   const sections = useOwnerPropertySectionEntries({
     mandateViews: data.mandateViews,
     stats: data.stats,
@@ -137,40 +138,44 @@ function OwnerPropertyView({ property }: { property: OwnerProperty }): React.Rea
   const sectionLabel = (sectionId: OwnerListingEditSectionId): string => ownerListingSectionLabel(sectionId, t);
 
   return (
-    <SectionListDetailFrame
-      sections={sections}
-      navigation={navigation}
-      navLabel={t(`${K}.sections.navLabel`)}
-      backLabel={t(`${K}.sections.back`)}
-      asideLabel={t(`${K}.sections.asideLabel`)}
-      aside={(
-        <OwnerPropertyAside
-          property={property}
-          onMap={data.onMap}
-          completionSubject={completionSubject}
-          editing={isOwnerListingEditSection(navigation.activeId)}
-          onEditAt={openFormAt}
-        />
-      )}
-    >
-      {(sectionId) => (
-        // 🎯 ADR-842 §7.7.7 — το δοχείο όπου ο βαθύς σύνδεσμος ψάχνει το σημείο του (`display: contents`: καμία διάταξη).
-        <div ref={formRef} className="contents">
-          {isOwnerListingEditSection(sectionId) ? (
-            // `key`: άλλη ενότητα ⇒ άλλος επεξεργαστής — καμία κατάσταση («έχει αλλαγές», «αποθηκεύτηκε») δεν ταξιδεύει.
-            <OwnerListingSectionEditor
-              key={sectionId}
-              sectionId={sectionId}
-              property={property}
-              sectionLabel={sectionLabel}
-              onOpenSection={navigation.select}
-            />
-          ) : (
-            <OwnerPropertySectionContent sectionId={sectionId} data={data} />
-          )}
-        </div>
-      )}
-    </SectionListDetailFrame>
+    <>
+      {/* 🧭 ADR-946 §3.5 — «σε ποιο ακίνητο δουλεύω;»: το όνομα πάνω από όλη τη σελίδα, όπως ο φάκελος. */}
+      <OwnerPropertyHeader property={property} at={at} onRename={() => openFormAt('title')} />
+      <SectionListDetailFrame
+        sections={sections}
+        navigation={navigation}
+        navLabel={t(`${K}.sections.navLabel`)}
+        backLabel={t(`${K}.sections.back`)}
+        asideLabel={t(`${K}.sections.asideLabel`)}
+        aside={(
+          <OwnerPropertyAside
+            property={property}
+            onMap={data.onMap}
+            completionSubject={completionSubject}
+            editing={isOwnerListingEditSection(navigation.activeId)}
+            onEditAt={openFormAt}
+          />
+        )}
+      >
+        {(sectionId) => (
+          // 🎯 ADR-842 §7.7.7 — το δοχείο όπου ο βαθύς σύνδεσμος ψάχνει το σημείο του (`display: contents`: καμία διάταξη).
+          <div ref={formRef} className="contents">
+            {isOwnerListingEditSection(sectionId) ? (
+              // `key`: άλλη ενότητα ⇒ άλλος επεξεργαστής — καμία κατάσταση («έχει αλλαγές», «αποθηκεύτηκε») δεν ταξιδεύει.
+              <OwnerListingSectionEditor
+                key={sectionId}
+                sectionId={sectionId}
+                property={property}
+                sectionLabel={sectionLabel}
+                onOpenSection={navigation.select}
+              />
+            ) : (
+              <OwnerPropertySectionContent sectionId={sectionId} data={data} />
+            )}
+          </div>
+        )}
+      </SectionListDetailFrame>
+    </>
   );
 }
 

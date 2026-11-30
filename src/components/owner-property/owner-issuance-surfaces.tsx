@@ -21,4 +21,13 @@ export const OwnerIssuanceSurfaces = defineLazySurfaces({
     load: () =>
       import('@/components/owner-property/OwnerIssuanceRequestSection').then((mod) => ({ default: mod.OwnerIssuanceRequestSection })),
   },
+  /**
+   * Το κουμπί προς την **επίσημη** είσοδο έκδοσης (ΠΚΑ, ADR-900 §3.8) — μιλά `document-registry`. Ζει στην ενότητα
+   * «Έγγραφα & υποχρεώσεις» και **δεν** ανήκει στο πρώτο καρέ της `/offers/[offerId]` (ADR-946 §3.5: ο γεννήτορας
+   * αρνήθηκε τη στατική εισαγωγή από το `OwnershipVerificationPanel` ως νέα αναμονή εκτός εκκίνησης).
+   */
+  RegistryAuthorityLink: {
+    load: () =>
+      import('@/components/document-registry/RegistryAuthorityLink').then((mod) => ({ default: mod.RegistryAuthorityLink })),
+  },
 });

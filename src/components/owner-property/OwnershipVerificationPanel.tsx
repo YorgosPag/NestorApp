@@ -4,8 +4,11 @@
  * @fileoverview **«Επαλήθευση ιδιοκτησίας»** — η κάρτα του ιδιοκτήτη (ADR-900 §3.8).
  *
  * Σχήμα Zillow «Claim your home» → Owner Dashboard: ο **δηλωμένος** βλέπει ζώνες («τουλάχιστον 3»), ο
- * **επαληθευμένος** τον ακριβή αριθμό. Η κάρτα λέει **γιατί** να επαληθεύσει, **πώς** (ΠΚΑ, Taxisnet, 5 €),
+ * **επαληθευμένος** τον ακριβή αριθμό. Η κάρτα λέει **γιατί** να επαληθεύσει, ότι είναι **προαιρετικό**, **πώς**
+ * (οδηγός ΠΚΑ με σύνδεσμο στην επίσημη είσοδο, §3.8.1),
  * και — όταν η μηχανή δεν αποδεικνύει — **τι** κρίνει ο άνθρωπος της ουράς, με κλειστούς λόγους.
+ * ADR-900 §3.8.2: σε έλεγχο η κάρτα λέει **ποιο** ΠΚΑ στάλθηκε, το **ανοίγει**, και επιτρέπει **απόσυρση** της αίτησης
+ * (`OwnershipSubmittedCertificate`)· μετά την απόσυρση ο οδηγός και το ανέβασμα ξαναεμφανίζονται.
  *
  * Semantic: `<section>` με επικεφαλίδα, κατάσταση σε `<p role="status">`, λόγοι σε `<ul>`, άρνηση σε
  * `<aside role="alert">` με διέξοδο (σχήμα `MandateRequestOutcomeNotice`).
@@ -18,6 +21,7 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { SectionFrame } from '@/components/ui/section-frame';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
+import { CERTIFICATE_MAX_AGE_DAYS } from '@/lib/ownership/verification-verdict';
 import { PRIVATE_PROFILE_ROUTE } from '@/lib/routes/accountRoutes';
 import { Link } from '@/lib/workspace/navigation';
 import {
@@ -29,12 +33,17 @@ import type { OwnershipVerificationView } from '@/types/ownership-verification';
 import {
   OWNERSHIP_KEYS,
   OWNERSHIP_NS,
+  PKA_GUIDE_KEYS,
+  PKA_GUIDE_STEP_KEYS,
+  PKA_ISSUANCE_SERVICE,
   REASON_KEYS,
   REVOCATION_REASON_KEYS,
   REVOKE_ERROR_KEYS,
   STATUS_KEYS,
   SUBMIT_ERROR_KEYS,
 } from './ownership-verification-labels';
+import { OwnerIssuanceSurfaces } from './owner-issuance-surfaces';
+import { OwnershipSubmittedCertificate } from './OwnershipSubmittedCertificate';
 
 export interface OwnershipVerificationPanelProps {
   readonly ownerPropertyId: string;
@@ -73,6 +82,28 @@ function CertificatePicker({ label, disabled, onFile }: {
   );
 }
 
+/**
+ * ADR-900 §3.8.1 — **«Τι είναι το ΠΚΑ και πώς το παίρνετε»**: τι είναι, γιατί θα το χρειαστεί έτσι κι αλλιώς, τα
+ * βήματα με τη σειρά του πολίτη και το κουμπί προς την **επίσημη** είσοδο (`RegistryAuthorityLink`, το ΕΝΑ κουμπί
+ * εξωτερικής υπηρεσίας). Το όριο ημερών έρχεται από τον κριτή (`CERTIFICATE_MAX_AGE_DAYS`) — ποτέ γραμμένο στο κείμενο.
+ */
+function PkaGuide(): React.ReactElement {
+  const { t } = useTranslation([OWNERSHIP_NS]);
+  const headingId = React.useId();
+  return (
+    <section aria-labelledby={headingId} className="flex flex-col gap-2 rounded-md border border-border p-3">
+      <h4 id={headingId} className="m-0 text-sm font-medium text-foreground">{t(PKA_GUIDE_KEYS.heading)}</h4>
+      <p className="m-0 text-sm text-muted-foreground">{t(PKA_GUIDE_KEYS.whatIs)}</p>
+      <p className="m-0 text-sm text-muted-foreground">{t(PKA_GUIDE_KEYS.stepsHeading)}</p>
+      {/* `flex` = το κενό το λέει ο γονέας (`gap-1`), όχι ο κανόνας πρόζας του κελύφους (shell-surface.css §4β). */}
+      <ol className="m-0 flex list-decimal flex-col gap-1 pl-5 text-sm text-muted-foreground">
+        {PKA_GUIDE_STEP_KEYS.map((key) => <li key={key}>{t(key, { days: CERTIFICATE_MAX_AGE_DAYS })}</li>)}
+      </ol>
+      <OwnerIssuanceSurfaces.RegistryAuthorityLink service={PKA_ISSUANCE_SERVICE} />
+    </section>
+  );
+}
+
 function VerificationStatus({ verification }: { readonly verification: OwnershipVerificationView }): React.ReactElement {
   const { t } = useTranslation([OWNERSHIP_NS]);
   return (
@@ -89,7 +120,8 @@ function VerificationStatus({ verification }: { readonly verification: Ownership
       {verification.status === 'pending-review' && verification.reasons.length > 0 && (
         <>
           <p className="m-0 text-sm text-muted-foreground">{t(OWNERSHIP_KEYS.reasonsHeading)}</p>
-          <ul className="m-0 list-disc pl-5 text-sm text-muted-foreground">
+          {/* `flex` = το κενό το λέει ο γονέας (`gap-1`), όχι ο κανόνας πρόζας του κελύφους (shell-surface.css §4β). */}
+          <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-sm text-muted-foreground">
             {verification.reasons.map((reason) => <li key={reason}>{t(REASON_KEYS[reason])}</li>)}
           </ul>
         </>
@@ -154,20 +186,32 @@ function ReleaseOwnership({ release, onRelease }: {
 
 export function OwnershipVerificationPanel({ ownerPropertyId, dossier }: OwnershipVerificationPanelProps): React.ReactElement {
   const { t } = useTranslation([OWNERSHIP_NS]);
-  const { status, submit, submitCertificate, release, releaseOwnership } = useOwnershipVerification(ownerPropertyId, dossier);
+  const api = useOwnershipVerification(ownerPropertyId, dossier);
+  const { status, submit, submitCertificate, release, releaseOwnership } = api;
   const verification = status.state === 'ready' ? status.verification : null;
   const canSubmit = dossier !== null && status.state === 'ready' && verification?.status !== 'verified'
     && verification?.status !== 'pending-review';
+  // Χωρίς προσπάθεια ή μετά από απόσυρση: ο άνθρωπος ξεκινά από την αρχή — εισαγωγή + οδηγός ΠΚΑ.
+  const showGuide = status.state === 'ready' && (verification === null || verification.status === 'withdrawn');
 
   return (
     <SectionFrame title={t(OWNERSHIP_KEYS.heading)} headingLevel="h3" titleSize="sm" gap={2}>
       {status.state === 'loading' && <p className="m-0 text-sm text-muted-foreground">{t(OWNERSHIP_KEYS.loading)}</p>}
       {status.state === 'unavailable' && <p className="m-0 text-sm text-muted-foreground">{t(OWNERSHIP_KEYS.unavailable)}</p>}
       {verification !== null && <VerificationStatus verification={verification} />}
-      {status.state === 'ready' && verification === null && (
+      {verification?.status === 'pending-review' && (
+        <OwnershipSubmittedCertificate
+          verification={verification}
+          withdraw={api.withdraw}
+          onWithdraw={api.withdrawRequest}
+          onView={api.openEvidence}
+        />
+      )}
+      {showGuide && (
         <>
           <p className="m-0 text-sm text-foreground">{t(OWNERSHIP_KEYS.intro)}</p>
-          <p className="m-0 text-sm text-muted-foreground">{t(OWNERSHIP_KEYS.howTo)}</p>
+          <p className="m-0 text-sm text-muted-foreground">{t(OWNERSHIP_KEYS.optional)}</p>
+          <PkaGuide />
         </>
       )}
       {dossier === null && <p className="m-0 text-sm text-muted-foreground">{t(OWNERSHIP_KEYS.noDossier)}</p>}

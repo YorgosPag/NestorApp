@@ -88,7 +88,8 @@
     "authority": {
       "aade": "AADE (myAADE)",
       "efka": "e-EFKA",
-      "ypen": "YPEN (e-Adeies)"
+      "ypen": "YPEN (e-Adeies)",
+      "ktimatologio": "Hellenic Cadastre"
     },
     "obligor": {
       "owner": "The owner"
@@ -131,7 +132,8 @@
       "efka-insurance-clearance": "Online service “Social security clearance certificate”",
       "aade-e9": "“E9 / ENFIA declaration” application → choose the year → “Available actions” → print the E9 declaration",
       "aade-enfia-assessment": "“E9 / ENFIA declaration” application → choose the year → “Available actions” → print the ENFIA tax assessment",
-      "ypen-e-adeies-search": "Public e-Adeies search; the engineer who filed it also has it"
+      "ypen-e-adeies-search": "Public e-Adeies search; the engineer who filed it also has it",
+      "ktimatologio-pka": "Sign in with Taxisnet → “Applications” → new application for a Land Registry certificate (ΠΚΑ) → choose the property code (ΚΑΕΚ) → pay by card → download the PDF"
     }
   },
   "dependents": {

@@ -120,7 +120,8 @@ export function offerImproveSectionHref(ownerPropertyId: string, sectionId: stri
  * δείκτη πληρότητας οδηγεί **στο πεδίο της**, όχι «κάπου στη φόρμα». `media` = το ανέβασμα φωτογραφιών και κατόψεων·
  * `place` = το πεδίο θέσης (§7.7.8).
  */
-export const OFFER_FORM_TARGETS = ['type', 'areaSqm', 'bedrooms', 'media', 'place'] as const;
+// 'title' — ADR-946 §3.5: το κλικ στον τίτλο της επικεφαλίδας ανοίγει εδώ (μετονομασία, πρότυπο Airbnb).
+export const OFFER_FORM_TARGETS = ['title', 'type', 'areaSqm', 'bedrooms', 'media', 'place'] as const;
 export type OfferFormTarget = (typeof OFFER_FORM_TARGETS)[number];
 
 /** Η παράμετρος της σελίδας αγγελίας που ζητά *«άνοιξε τη φόρμα σε αυτό το σημείο»*. Πρόθεση, όχι κατάσταση: καταναλώνεται. */

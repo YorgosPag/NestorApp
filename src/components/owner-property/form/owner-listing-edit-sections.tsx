@@ -43,6 +43,7 @@ export function isOwnerListingEditSection(id: string): id is OwnerListingEditSec
 }
 
 const SECTION_OF_TARGET: Readonly<Record<OfferFormTarget, OwnerListingEditSectionId>> = {
+  title: 'basics',
   type: 'basics',
   areaSqm: 'basics',
   bedrooms: 'basics',

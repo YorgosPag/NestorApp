@@ -47,7 +47,7 @@ import {
 } from '@/config/domain-constants';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { decideCapability } from '@/lib/auth/authority';
-import { fileTrashBlockOf } from '@/lib/files/file-hold';
+import { fileTrashBlockOf, visibleProofKindOf } from '@/lib/files/file-hold';
 import { calculatePurgeDate, isInTrash } from '@/lib/files/file-trash-state';
 import { fileRestoreFields, fileTrashFields } from '@/lib/files/file-trash-fields';
 import { FieldValue, getAdminFirestore } from '@/lib/firebaseAdmin';
@@ -79,6 +79,8 @@ export function isFileTrashAction(value: unknown): value is FileTrashAction {
  * - `not-in-trash` — επαναφορά αρχείου που δεν είναι στον κάδο
  * - `retired-property` — το ακίνητό του είναι στο αρχείο ή στον κάδο
  * - `record` — νομικό τεκμήριο (ADR-916 Φ-Δ.6): ούτε κάδος, για κανέναν ρόλο — ίδιο όνομα με το `FileTrashBlock`
+ * - `in-use-as-proof` — το αρχείο είναι η απόδειξη ενεργής διαδικασίας που ξεκίνησε ο ίδιος (ADR-900 §3.8.2 — ΠΚΑ σε
+ *   έλεγχο ή επαληθευμένο): διέξοδος = απόσυρση/αποδέσμευση πρώτα — ίδιο όνομα με το `FileTrashBlock`
  */
 export const FILE_TRASH_REFUSALS = [
   'not-owner',
@@ -87,6 +89,7 @@ export const FILE_TRASH_REFUSALS = [
   'not-in-trash',
   'retired-property',
   'record',
+  'in-use-as-proof',
 ] as const;
 export type FileTrashRefusal = (typeof FILE_TRASH_REFUSALS)[number];
 
@@ -169,7 +172,9 @@ export function judgeFileTrash(
 
   // 📜 ADR-916 Φ-Δ.6 — record: ο ίδιος κριτής που κρύβει το κουμπί. Η επαναφορά δεν αρνείται (record στον κάδο δεν υπάρχει
   //    ποτέ· αν υπήρχε από πριν τον κριτή, η επαναφορά το **σώζει** — Purview: ό,τι είναι record μένει διαθέσιμο).
-  if (action === 'trash' && fileTrashBlockOf(data) !== null) return 'record';
+  //    ADR-900 §3.8.2 — το ίδιο για την ορατή χρήση ως απόδειξη (`in-use-as-proof`): ο κριτής λέει ΠΟΙΟ από τα δύο.
+  const block = action === 'trash' ? fileTrashBlockOf(data) : null;
+  if (block !== null) return block;
 
   if (action === 'trash' && data.status !== READY_STATUS) return 'not-ready';
   return null;
@@ -280,7 +285,9 @@ export interface WritePersonalFileTrashParams {
  *
  * 🔑 **Η κρίση είναι η ιδιοκτησία, και μόνο** (Google Drive «Ο Δίσκος μου»): κανένα δικαίωμα ρόλου, καμία διαβάθμιση.
  * ⚠️ **Χωρίς κριτή record** — επίτηδες, ίδιο με τον κανόνα (`fileIsNotDeclaredRecord`, «ΜΟΝΟ στο `files`»): το
- * αντίτυπο του αγοραστή κουβαλά το σημάδι αλλά μένει **δικό του**. ⚠️ Χωρίς ανιχνευτή αποσυρμένου ακινήτου: προσωπικό
+ * αντίτυπο του αγοραστή κουβαλά το σημάδι αλλά μένει **δικό του**. 👁️ **Με** τον άξονα της ορατής απόδειξης (ADR-900
+ * §3.8.2): ΠΚΑ σε έλεγχο ή επαληθευμένο **δεν** πετιέται — ο ίδιος ξεκίνησε τη διαδικασία και η διέξοδος είναι η
+ * απόσυρση/αποδέσμευση (`in-use-as-proof`). ⚠️ Χωρίς ανιχνευτή αποσυρμένου ακινήτου: προσωπικό
  * αρχείο δεν κρέμεται ποτέ από εταιρικό ακίνητο.
  * ⛔ **ΔΕΝ ξαναπροβάλλει** — όπως ο εταιρικός αδελφός, το κάνει ο σκελετός μία φορά ανά αγγελία.
  */
@@ -288,6 +295,7 @@ export async function writePersonalFileTrashState(params: WritePersonalFileTrash
   const { fileId, ref, data, action, uid } = params;
   const settled = settledTransition(action, data);
   if (settled !== null) return settled;
+  if (action === 'trash' && visibleProofKindOf(data) !== null) return { kind: 'refused', why: 'in-use-as-proof' };
   if (action === 'trash' && data.status !== READY_STATUS) return { kind: 'refused', why: 'not-ready' };
 
   const purgeAt = purgeAtOf(action, data);

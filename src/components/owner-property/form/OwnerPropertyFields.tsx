@@ -74,13 +74,16 @@ export function OwnerIdentityFields(): React.ReactElement {
 
   return (
     <FormFieldset legend={t(`${K}.form.identity`)}>
-      <FormInputField<OwnerPropertyFormValues>
-        control={control}
-        name="title"
-        kind="text"
-        label={t(`${K}.form.titleLabel`)}
-        placeholder={t(`${K}.form.titlePlaceholder`)}
-      />
+      {/* ADR-946 §3.5 — στόχος βαθέος συνδέσμου: το κλικ στον τίτλο της επικεφαλίδας εστιάζει εδώ. */}
+      <div {...offerFormTargetProps('title')}>
+        <FormInputField<OwnerPropertyFormValues>
+          control={control}
+          name="title"
+          kind="text"
+          label={t(`${K}.form.titleLabel`)}
+          placeholder={t(`${K}.form.titlePlaceholder`)}
+        />
+      </div>
       <p className="text-sm text-foreground">{t(`${K}.form.typeLabel`)}</p>
       {/* ADR-842 §7.7.7 — στόχος βαθέος συνδέσμου: η πρόταση «Τύπος ακινήτου» του δείκτη εστιάζει εδώ. */}
       <div {...offerFormTargetProps('type')}>

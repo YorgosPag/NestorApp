@@ -56,6 +56,19 @@
 export const PRODUCT_NAME = 'Nestor App';
 
 /**
+ * 🔑 **Το πρότυπο του τίτλου της καρτέλας — ΜΙΑ γραφή, δύο αναγνώστες.** Ο **διακομιστής** το δίνει στο
+ * `title.template` της ρίζας (`app/layout.tsx`, μηχανισμός του Next.js)· ο **πελάτης** το χρειάζεται όταν το όνομα
+ * της σελίδας είναι **δεδομένο** που φτάνει μόνο μετά το mount (π.χ. ο τίτλος μιας αγγελίας, Google Docs: η καρτέλα
+ * λέει το όνομα του εγγράφου). Χωρίς αυτό, η δεύτερη γραφή θα απέκλινε από την πρώτη (ADR-857 Φ8α).
+ */
+export const PRODUCT_TITLE_TEMPLATE = `%s | ${PRODUCT_NAME}`;
+
+/** «ΟΙΚΟΠΕΔΟ ΑΝΤΙΠΑΡΟΧΗ | Nestor App» — ό,τι θα έγραφε το `title.template` για αυτό το όνομα. */
+export function productDocumentTitle(pageName: string): string {
+  return PRODUCT_TITLE_TEMPLATE.replace('%s', pageName);
+}
+
+/**
  * 🔴 **ΟΙ ΠΑΛΙΕΣ ΓΡΑΦΕΣ — ΚΑΙ ΥΠΑΡΧΟΥΝ ΓΙΑ ΤΗΝ ΟΥΡΑ, ΟΧΙ ΓΙΑ ΝΟΣΤΑΛΓΙΑ.**
  *
  * Το `brandedSubject` κρίνει με `endsWith` αν ένα θέμα **υπογράφει ήδη**. Τα ήδη γραμμένα

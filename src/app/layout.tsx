@@ -12,7 +12,7 @@ import { NotificationDrawer } from '@/components/NotificationDrawer.enterprise';
 import { AppUpdateBanner } from '@/components/app-update/AppUpdateBanner';
 import { UnsavedEditsLeaveHost } from '@/components/unsaved-edits/UnsavedEditsLeaveHost';
 import { GlobalErrorSetup } from '@/components/GlobalErrorSetup';
-import { PRODUCT_NAME } from '@/constants/product-identity';
+import { PRODUCT_NAME, PRODUCT_TITLE_TEMPLATE } from '@/constants/product-identity';
 import { APP_DEFAULT_THEME, THEME_STORAGE_KEY } from '@/lib/appearance/theme-storage-key';
 
 /**
@@ -64,7 +64,7 @@ import { APP_DEFAULT_THEME, THEME_STORAGE_KEY } from '@/lib/appearance/theme-sto
 export const metadata: Metadata = {
   title: {
     default: PRODUCT_NAME,
-    template: `%s | ${PRODUCT_NAME}`,
+    template: PRODUCT_TITLE_TEMPLATE,
   },
   description: `${PRODUCT_NAME} — Enterprise Construction & Property Management Platform`,
   icons: {

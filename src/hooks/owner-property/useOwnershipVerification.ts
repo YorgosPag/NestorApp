@@ -20,15 +20,18 @@ import { useCallback, useEffect, useState } from 'react';
 import { API_ROUTES, ENTITY_TYPES } from '@/config/domain-constants';
 import { apiClient } from '@/lib/api/enterprise-api-client';
 import { apiErrorBodyOf } from '@/lib/api/api-client-types';
+import { openBlobInNewTab } from '@/lib/exports/trigger-export-download';
 import { createModuleLogger } from '@/lib/telemetry';
-import { validateCustodyUploadAuth } from '@/services/filesystem/file-mutation-gateway';
+import { downloadFileByIdWithPolicy, validateCustodyUploadAuth } from '@/services/filesystem/file-mutation-gateway';
 import { uploadEntityFile } from '@/services/filesystem/upload-entity-file';
 import type { OwnershipVerificationView } from '@/types/ownership-verification';
 import {
   revokeErrorCodeOf,
   submitErrorCodeOf,
+  withdrawErrorCodeOf,
   type RevokeErrorCode,
   type SubmitErrorCode,
+  type WithdrawErrorCode,
 } from '@/components/owner-property/ownership-verification-labels';
 
 const logger = createModuleLogger('useOwnershipVerification');
@@ -53,15 +56,26 @@ export type OwnershipReleaseState =
   | { readonly state: 'releasing' }
   | { readonly state: 'failed'; readonly code: RevokeErrorCode };
 
+/** Η απόσυρση εκκρεμούς αίτησης (ADR-900 §3.8.2, σχήμα Google Business Profile «ακύρωση υποβολής»). */
+export type OwnershipWithdrawState =
+  | { readonly state: 'idle' }
+  | { readonly state: 'withdrawing' }
+  | { readonly state: 'failed'; readonly code: WithdrawErrorCode };
+
 export interface OwnershipVerificationApi {
   readonly status: OwnershipVerificationState;
   readonly submit: OwnershipSubmitState;
   readonly submitCertificate: (file: File) => Promise<void>;
   readonly release: OwnershipReleaseState;
   readonly releaseOwnership: () => Promise<void>;
+  readonly withdraw: OwnershipWithdrawState;
+  readonly withdrawRequest: () => Promise<void>;
+  /** Ανοίγει το ΠΚΑ της τρέχουσας προσπάθειας σε νέα καρτέλα — `false` όταν δεν άνοιξε (βλάβη ή μπλοκαρισμένη καρτέλα). */
+  readonly openEvidence: () => Promise<boolean>;
 }
 
 const urlOf = API_ROUTES.OWNER_PROPERTIES.OWNERSHIP_VERIFICATION;
+const withdrawUrlOf = API_ROUTES.OWNER_PROPERTIES.OWNERSHIP_VERIFICATION_WITHDRAW;
 
 /** Ο κωδικός άρνησης από το σώμα του σφάλματος — `undefined` για βλάβη δικτύου/διακομιστή χωρίς σώμα. */
 function wireCodeOf(error: unknown): unknown {
@@ -135,5 +149,47 @@ export function useOwnershipVerification(
     }
   }, [ownerPropertyId, status]);
 
-  return { status, submit, submitCertificate, release, releaseOwnership };
+  const { withdraw, withdrawRequest } = useWithdrawRequest(ownerPropertyId, status, setStatus);
+
+  const openEvidence = useCallback(async (): Promise<boolean> => {
+    if (status.state !== 'ready' || status.verification === null) return false;
+    try {
+      // Το ΠΚΑ ζει στο ΠΡΟΣΩΠΙΚΟ διαμέρισμα· τα bytes από τον ΕΝΑ proxy λήψης, με τον κριτή θεματοφυλακής του.
+      const blob = await downloadFileByIdWithPolicy(status.verification.evidence.fileId, 'personal');
+      return openBlobInNewTab(blob) !== null;
+    } catch (error) {
+      logger.warn('Το ΠΚΑ δεν άνοιξε', { ownerPropertyId, error: String(error) });
+      return false;
+    }
+  }, [ownerPropertyId, status]);
+
+  return { status, submit, submitCertificate, release, releaseOwnership, withdraw, withdrawRequest, openEvidence };
+}
+
+/**
+ * **Απόσυρση** (ADR-900 §3.8.2): optimistic (σχήμα Gmail) — η κάρτα λέει αμέσως «αποσύρθηκε» και ξανανοίγει το
+ * ανέβασμα· επαναφορά αν ο διακομιστής αρνηθεί (π.χ. ο διαχειριστής πρόλαβε να αποφασίσει ⇒ `not-withdrawable`).
+ */
+function useWithdrawRequest(
+  ownerPropertyId: string,
+  status: OwnershipVerificationState,
+  setStatus: (next: OwnershipVerificationState) => void,
+): { readonly withdraw: OwnershipWithdrawState; readonly withdrawRequest: () => Promise<void> } {
+  const [withdraw, setWithdraw] = useState<OwnershipWithdrawState>({ state: 'idle' });
+  const withdrawRequest = useCallback(async (): Promise<void> => {
+    if (status.state !== 'ready' || status.verification?.status !== 'pending-review') return;
+    const before = status;
+    setStatus({ state: 'ready', verification: { ...status.verification, status: 'withdrawn' } });
+    setWithdraw({ state: 'withdrawing' });
+    try {
+      const body = await apiClient.post<{ verification: OwnershipVerificationView | null }>(withdrawUrlOf(ownerPropertyId), {});
+      setStatus({ state: 'ready', verification: body.verification });
+      setWithdraw({ state: 'idle' });
+    } catch (error) {
+      logger.warn('Η απόσυρση της αίτησης δεν ολοκληρώθηκε', { ownerPropertyId, error: String(error) });
+      setStatus(before);
+      setWithdraw({ state: 'failed', code: withdrawErrorCodeOf(wireCodeOf(error)) });
+    }
+  }, [ownerPropertyId, status, setStatus]);
+  return { withdraw, withdrawRequest };
 }

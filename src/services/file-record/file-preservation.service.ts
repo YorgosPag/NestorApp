@@ -76,6 +76,39 @@ export function stagePreservationRelease(tx: Transaction, ref: DocumentReference
   return true;
 }
 
+/** Ό,τι αλλάζει σε **ένα** έγγραφο μέσα σε μία συναλλαγή — αποδείξεις που μπαίνουν και αποδείξεις που βγαίνουν. */
+export interface PreservationChange {
+  readonly place: readonly string[];
+  readonly release: readonly string[];
+}
+
+/**
+ * **Πολλές αποδείξεις, ΕΝΑ έγγραφο, ΜΙΑ εγγραφή** (ADR-900 §3.8.2) — για τον γραφέα που στην ίδια συναλλαγή βάζει μία
+ * απόδειξη και βγάζει άλλη από το **ίδιο** αρχείο (νέα επαλήθευση που κάνει `superseded` την παλιά, με το ίδιο ΠΚΑ).
+ * Δύο κλήσεις {@link stagePreservation} + {@link stagePreservationRelease} θα έγραφαν η δεύτερη **πάνω** στην πρώτη,
+ * από το ίδιο μπαγιάτικο `current`. Ιδεμπότητο· γράφει μόνο όταν αλλάζει. Αλλοιωμένη τιμή ⇒ **δεν** αγγίζεται
+ * (fail-closed: ο κριτής τη θεωρεί ήδη διατήρηση).
+ */
+export function stagePreservationChange(
+  tx: Transaction,
+  ref: DocumentReference,
+  current: DocumentData | undefined,
+  change: PreservationChange,
+): boolean {
+  if (current === undefined) return false;
+  const proofs = proofsOf(current);
+  if (proofs === null) {
+    logger.error('Corrupt preservation value — left untouched (stays preserved)', { fileId: ref.id });
+    return false;
+  }
+  const kept = proofs.filter((proof) => !change.release.includes(proof));
+  const next = [...kept, ...change.place.filter((proof) => !kept.includes(proof))];
+  const unchanged = next.length === proofs.length && next.every((proof) => proofs.includes(proof));
+  if (unchanged) return false;
+  tx.update(ref, { [PRESERVATION_FIELD]: next });
+  return true;
+}
+
 /** Το ελάχιστο σχήμα για τα bytes — **πού** (θέση · κλειδί). */
 interface PreservedObjectSubject extends FileStoragePlacementSubject {
   readonly storagePath?: unknown;

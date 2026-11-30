@@ -22,6 +22,11 @@ export const OWNERSHIP_VERIFICATION_STATUSES = [
   'rejected',
   'superseded',
   'revoked',
+  /**
+   * ADR-900 §3.8.2 — ο **ίδιος** απέσυρε την αίτηση πριν κριθεί (σχήμα Google Business Profile «ακύρωση υποβολής»).
+   * Μόνο από `pending-review`· καμία απόφαση, καμία ειδοποίηση· ανοίγει ξανά το ανέβασμα.
+   */
+  'withdrawn',
 ] as const;
 
 export type OwnershipVerificationStatus = (typeof OWNERSHIP_VERIFICATION_STATUSES)[number];
@@ -135,6 +140,15 @@ export interface OwnershipVerification {
   readonly revocationReason?: OwnershipRevocationReason | null;
 }
 
+/**
+ * ADR-900 §3.8.2 — **ποιο αρχείο** κρίνεται: το id του στον φάκελο + το όνομά του **τη στιγμή της προβολής**
+ * (`files_personal.displayName` — μετονομασία στον φάκελο φαίνεται αμέσως). `null` ⇔ το αρχείο δεν βρέθηκε.
+ */
+export interface OwnershipEvidenceView {
+  readonly fileId: string;
+  readonly displayName: string | null;
+}
+
 /** Ό,τι φεύγει προς τον ιδιοκτήτη — κλειστό σχήμα, χωρίς HMAC, χωρίς δικαιούχους. */
 export interface OwnershipVerificationView {
   readonly id: string;
@@ -144,4 +158,6 @@ export interface OwnershipVerificationView {
   readonly createdAt: string;
   readonly decidedAt: string | null;
   readonly revocationReason: OwnershipRevocationReason | null;
+  /** Το ΠΚΑ αυτής της προσπάθειας — ό,τι η κάρτα δείχνει και ανοίγει (§3.8.2). */
+  readonly evidence: OwnershipEvidenceView;
 }

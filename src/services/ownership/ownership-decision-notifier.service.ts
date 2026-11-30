@@ -49,8 +49,16 @@ const logger = createModuleLogger('ownership-decision-notifier');
 
 const elSharedT = createBundleTranslate({ 'common-shared': elShared }, 'common-shared');
 
-/** Οι καταστάσεις που **είναι** απόφαση — το `pending-review` είναι η απουσία της. */
-type DecidedStatus = Exclude<OwnershipVerificationStatus, 'pending-review'>;
+/**
+ * Οι καταστάσεις που **είναι** απόφαση — το `pending-review` είναι η απουσία της· το `withdrawn` (§3.8.2) είναι πράξη
+ * του **ίδιου**, όχι απόφαση για αυτόν: κανείς δεν ειδοποιεί κάποιον για ό,τι μόλις έκανε.
+ */
+type SilentStatus = 'pending-review' | 'withdrawn';
+type DecidedStatus = Exclude<OwnershipVerificationStatus, SilentStatus>;
+
+const SILENT_STATUSES: ReadonlySet<OwnershipVerificationStatus> = new Set<SilentStatus>(['pending-review', 'withdrawn']);
+
+const isSilent = (status: OwnershipVerificationStatus): status is SilentStatus => SILENT_STATUSES.has(status);
 
 interface Wording {
   readonly titleKey: string;
@@ -75,9 +83,9 @@ const WORDING: Record<Exclude<DecidedStatus, 'revoked'>, Wording> = {
   superseded: { titleKey: 'ownershipDecision.supersededTitle', bodyKey: 'ownershipDecision.supersededBody', eventType: OWNERSHIP_LOST },
 };
 
-/** Η διατύπωση μιας απόφασης — `null` για το `pending-review` (καμία απόφαση, καμία ειδοποίηση). */
+/** Η διατύπωση μιας απόφασης — `null` για `pending-review` · `withdrawn` (καμία απόφαση, καμία ειδοποίηση). */
 export function ownershipDecisionWording(record: Pick<OwnershipVerification, 'status' | 'revocationReason'>): Wording | null {
-  if (record.status === 'pending-review') return null;
+  if (isSilent(record.status)) return null;
   if (record.status !== 'revoked') return WORDING[record.status];
   // Ανάκληση χωρίς λόγο δεν γράφεται από κανέναν· αν βρεθεί, λέμε το αυστηρότερο που ξέρουμε.
   return REVOKED_WORDING[record.revocationReason ?? 'claimed-in-error'];

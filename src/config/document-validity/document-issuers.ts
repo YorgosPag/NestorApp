@@ -108,8 +108,11 @@ export function qualificationRegistryAuthority(qualification: IssuerQualificatio
   return spec.kind === 'licence' ? PROFESSIONAL_LICENCE_SPECS[spec.licence].authority : null;
 }
 
-/** Δημόσιες αρχές που εκδίδουν (ή δημοσιεύουν) έγγραφα — `ypen`: το δημόσιο αρχείο πράξεων e-Άδειες (ADR-949 Α-1). */
-export const ISSUER_AUTHORITIES = ['aade', 'efka', 'ypen'] as const;
+/**
+ * Δημόσιες αρχές που εκδίδουν (ή δημοσιεύουν) έγγραφα — `ypen`: το δημόσιο αρχείο πράξεων e-Άδειες (ADR-949 Α-1) ·
+ * `ktimatologio`: το Ελληνικό Κτηματολόγιο, εκδότης του ΠΚΑ της επαλήθευσης κατοχής (ADR-900 §3.8.1).
+ */
+export const ISSUER_AUTHORITIES = ['aade', 'efka', 'ypen', 'ktimatologio'] as const;
 export type IssuerAuthority = (typeof ISSUER_AUTHORITIES)[number];
 
 /**
@@ -127,6 +130,7 @@ export const AUTHORITY_SERVICES = [
   'aade-e9',
   'aade-enfia-assessment',
   'ypen-e-adeies-search',
+  'ktimatologio-pka',
 ] as const;
 export type AuthorityService = (typeof AUTHORITY_SERVICES)[number];
 
@@ -199,6 +203,17 @@ export const AUTHORITY_SERVICE_SPECS: Readonly<Record<AuthorityService, Authorit
     entryUrl: 'https://eadeies.ypen.gr/adeiapublic/faces/main',
     verifiedAt: '2026-11-22',
     pathSource: 'web.tee.gr/e-adeies: σύνδεσμος «Ιστοσελίδα αναζήτησης e-Άδειες»',
+  },
+  // ADR-900 §3.8.1 — η σελίδα gov.gr που το Εθνικό Μητρώο Διαδικασιών (mitos.gov.gr, «Πιστοποιητικό
+  // Κτηματογραφούμενου Ακινήτου (Π.Κ.Α.)», ενημέρωση 03/11/2026) δηλώνει ως ψηφιακό σημείο παροχής (HTTP 200,
+  // 2026-11-30). ⛔ ΟΧΙ το `ktimanet.gr` (εκτός `.gov.gr`) · ΟΧΙ βαθύς σύνδεσμος στο `ktimatologio.gov.gr` (503 σε
+  // αυτόματο έλεγχο ⇒ ανεπαλήθευτος).
+  'ktimatologio-pka': {
+    authority: 'ktimatologio',
+    action: 'issue',
+    entryUrl: 'https://www.gov.gr/el/services/1001557/anartese-ktematologikon-stoikheion',
+    verifiedAt: '2026-11-30',
+    pathSource: 'mitos.gov.gr, Π.Κ.Α.: «Ταυτοποίηση με κωδικούς TAXISnet» · «από το μενού Αιτήσεις επιλέγει νέα αίτηση για Πιστοποιητικό Κτηματογραφούμενου Ακινήτου» · «πάγιο τέλος πέντε (5) ευρώ» · κάρτα · PDF · ~8 λεπτά',
   },
 };
 

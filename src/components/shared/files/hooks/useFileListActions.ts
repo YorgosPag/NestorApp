@@ -73,15 +73,25 @@ const logger = createModuleLogger('FileListActions');
 /** Ο κωδικός άρνησης της πόρτας κάδου — το σφάλμα τελειώνει σε `…: <κωδικός>` (`throwIfRefused`). */
 const TRASH_REFUSAL_CODE = /: ([a-z-]+)$/;
 
-function deriveDeleteBlockMessage(error: unknown, fallbackMessage: string, recordMessage: string): string {
+/** Ο κωδικός του κριτή κάδου από το σφάλμα, αν είναι δικός του — κλειστό σύνολο (`FileTrashBlock`). */
+function trashBlockOf(message: string, blockMessages: Readonly<Record<FileTrashBlock, string>>): FileTrashBlock | null {
+  const code = TRASH_REFUSAL_CODE.exec(message)?.[1];
+  return code !== undefined && Object.prototype.hasOwnProperty.call(blockMessages, code) ? (code as FileTrashBlock) : null;
+}
+
+function deriveDeleteBlockMessage(
+  error: unknown,
+  fallbackMessage: string,
+  blockMessages: Readonly<Record<FileTrashBlock, string>>,
+): string {
   if (!(error instanceof Error)) {
     return fallbackMessage;
   }
 
-  // 📜 ADR-916 Φ-Δ.6 — record: ο ίδιος κωδικός με τον κριτή (`FileTrashBlock`). Το κουμπί κρύβεται ήδη· εδώ φτάνει μόνο
-  //    μαζική πράξη ή μπαγιάτικη λίστα, και ο άνθρωπος μαθαίνει ΓΙΑΤΙ, όχι «κάτι πήγε στραβά».
-  const block: FileTrashBlock | null = TRASH_REFUSAL_CODE.exec(error.message)?.[1] === 'record' ? 'record' : null;
-  if (block === 'record') return recordMessage;
+  // 📜 ADR-916 Φ-Δ.6 · ADR-900 §3.8.2 — ο ίδιος κωδικός με τον κριτή (`FileTrashBlock`). Το κουμπί κρύβεται ήδη· εδώ
+  //    φτάνει μόνο μαζική πράξη ή μπαγιάτικη λίστα, και ο άνθρωπος μαθαίνει ΓΙΑΤΙ (και τη διέξοδο), όχι «κάτι πήγε στραβά».
+  const block = trashBlockOf(error.message, blockMessages);
+  if (block !== null) return blockMessages[block];
 
   const normalizedMessage = error.message.toLowerCase();
   if (normalizedMessage.includes('hold')) {
@@ -194,7 +204,10 @@ export function useFileListActions({
       setDeleteConfirmOpen(false);
       setFileToDelete(null);
     } catch (err) {
-      const blockedMessage = deriveDeleteBlockMessage(err, t('trash.cannotTrashWithHold'), t('trash.cannotTrashRecord'));
+      const blockedMessage = deriveDeleteBlockMessage(err, t('trash.cannotTrashWithHold'), {
+        record: t('trash.cannotTrashRecord'),
+        'in-use-as-proof': t('trash.cannotTrashInUseAsProof'),
+      });
       setDeleteConfirmOpen(false);
 
       if (blockedMessage) {

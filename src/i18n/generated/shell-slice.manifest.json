@@ -1,7 +1,7 @@
 {
   "adr": "ADR-744",
   "artifacts": {
-    "src/i18n/generated/lazy-route-namespaces.json": "7de4ab843492243e95b46c025af66665422d76e80bdb6fc556bd2322c41ab75e",
+    "src/i18n/generated/lazy-route-namespaces.json": "c5fea3987e63ea96be3fba95c9db9037b52c262b522ccb9c461b4f4acda11cb9",
     "src/i18n/generated/routes/area__id.el.json": "f106788944901e33ca37a741bad7fde9ee19ecf6a4b23b7b13a19e0fb03cbc8e",
     "src/i18n/generated/routes/attendance__check-in__token.el.json": "af686715d4e95402e34557c4f76aee9febb17dad10fe1fd6ec35f36bf58b1d31",
     "src/i18n/generated/routes/auth__action.el.json": "43a49dcb69050c49113a98b2a32eef16dcb6a4ed4f843ee9401ee65ab7ab5c00",
@@ -53,7 +53,7 @@
     "src/i18n/generated/routes/o__workspace__catalog__publications.el.json": "522d5a8395f4f26444efd2fa4f2af2e1d05cdbce53c073803878031a9b179e34",
     "src/i18n/generated/routes/o__workspace__catalog__settings.el.json": "00fba314228b05783107c4262e3203c4cf2da9ba681b0c97cc61d37d45203ff8",
     "src/i18n/generated/routes/o__workspace__dashboard.el.json": "263a3349d6e3f1e2badbab37f08d81836a102b89054c44e5ffac29cfacafffd0",
-    "src/i18n/generated/routes/o__workspace__document-expiry.el.json": "768cc68db26da5c90050a76b3ada7e1001bf1db279b6c0efdee0e451901b7bcf",
+    "src/i18n/generated/routes/o__workspace__document-expiry.el.json": "3eaa1ce42c3211de7dfe40f2a4b1b533af075e4b9cd07af0c6768bf6e27be508",
     "src/i18n/generated/routes/o__workspace__listings__mandates.el.json": "f2b0212cf0909081143453962ba0bfec2a47dc8753dc81a009ee34c12579b137",
     "src/i18n/generated/routes/o__workspace__listings__mandates__new.el.json": "fe0905e28421d515d07109776d20c977c4b44329abb841acf8fa0df2fb43f94b",
     "src/i18n/generated/routes/o__workspace__listings__mandates__ownerPropertyId.el.json": "e1c5896ab910b7f5515ef0a3991a4daae3ba7fc776c6291815cfeaddb51e2398",
@@ -92,7 +92,7 @@
     "src/i18n/generated/routes/offers.el.json": "9bb55581ec319b22e1ed3f0c129711b788413d1e8ba9a2e0173802e2d5a4e817",
     "src/i18n/generated/routes/offers__mandate__new.el.json": "dc84dd07a782be53464ec354d3118008b440496ef37cecbc4240aff92b68046e",
     "src/i18n/generated/routes/offers__new.el.json": "793e1c6f17d836f32dabb8536c699627a22fbcc6da7d7e83c72d682f8a4a9163",
-    "src/i18n/generated/routes/offers__offerId.el.json": "594e390abd948a41b8923dca63749a3b13b406a9868b6cc59a1d6fdf3084bcaf",
+    "src/i18n/generated/routes/offers__offerId.el.json": "bab8839576d30710a664066f9d1a1fa373586608d6b4aaa6b922d1787738bbcb",
     "src/i18n/generated/routes/offers__offerId__calendar.el.json": "9a3202cadc030b777130a2bbada041272f02fbf2d4d38dc66a2ba28ebb793c40",
     "src/i18n/generated/routes/offers__offerId__improve.el.json": "b76b2573be1d8434a6223c3f134c0a8ebc4ae57c34a6531b7354df3e8011d7bd",
     "src/i18n/generated/routes/offers__offerId__tour.el.json": "84643b1347f58873468eede91adc022cdbf69f7863d5185d5533355c3e6944d8",
@@ -150,7 +150,7 @@
     },
     "lazyRoutes": {
       "compatNamespaces": "d7374cc4cc25adc3ae5ab1e4f74812d0f003be9b57b1ce1a9e39ae68e76de7f5",
-      "registries": "a790aa1713599d198c2488408be129cd04749903e9027f1d2b5cb4e3e7144ee1",
+      "registries": "514417c6ef134368826a8eb6af091069c9792f9cfccb5994ff614ff993a99f83",
       "supportedNamespaces": "b3dec606cde1f3d914e3206109aa7c4447c6c17882103a096a8fe306e756a38f"
     },
     "namespaceBundles": {
@@ -211,7 +211,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "b9c5dcd2e24b4551a084770f65ed2610e77f54fc86521a3b3b1bfe9d4ba26c8a",
+  "inputsSha256": "11c6a2aaa3dfca47f4ae7114c584989d86165fb9864faa0627b775a4ee40ea0e",
   "languages": [
     "el"
   ],
@@ -13989,6 +13989,7 @@
             "issuance.stage.sent",
             "issuer.authority.aade",
             "issuer.authority.efka",
+            "issuer.authority.ktimatologio",
             "issuer.authority.ypen",
             "issuer.obligorUnavailable",
             "issuer.obligorUnnamed",
@@ -37293,6 +37294,7 @@
             "offer.detail.back",
             "offer.detail.error",
             "offer.detail.loading",
+            "offer.detail.renameTitle",
             "offer.form.area.confirm",
             "offer.form.area.help",
             "offer.form.area.legend",
@@ -41624,7 +41626,7 @@
   ],
   "stats": {
     "matchedKeys": 281,
-    "sliceBytes": 1394307
+    "sliceBytes": 1394442
   },
   "unresolvableKeys": [
     "a11y.addFavorite",

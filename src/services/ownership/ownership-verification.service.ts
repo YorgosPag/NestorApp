@@ -17,11 +17,17 @@
  *
  * ⚠️ Ιδεμποτία: ίδια υποβολή ⇒ ίδια κρίση (καθαρός κριτής)· η διαδρομή φέρει `Idempotency-Key` (CHECK 3.92),
  * άρα επανάληψη του πελάτη δεν γεννά δεύτερο `ovr_*`.
+ *
+ * 🔑 **ΜΙΑ ενεργή αίτηση** (ADR-900 §3.8.2 — Stripe «μην ξαναστέλνεις όσο εκκρεμεί»): εκκρεμής αίτηση του ίδιου για
+ * την ίδια αγγελία ⇒ `request-pending`, κριμένο **μέσα** στη συναλλαγή (δύο ταυτόχρονες υποβολές δεν γεννούν δύο).
+ * Η διέξοδος είναι ρητή: **απόσυρση** (`withdrawOwnershipVerification`) → νέα υποβολή.
+ * 🔒 **Το ΠΚΑ δεσμεύεται** όσο κρίνεται/αποδεικνύει (`ownership-evidence-preservation.ts`): bytes **πρώτα**, βάση
+ * μέσα στη συναλλαγή, συμφιλίωση μετά.
  */
 
 import 'server-only';
 
-import type { Firestore as AdminFirestore, Transaction } from 'firebase-admin/firestore';
+import type { DocumentReference, Firestore as AdminFirestore, Transaction } from 'firebase-admin/firestore';
 
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { custodyOf, mayAdminister } from '@/lib/owner-property/listing-custody';
@@ -35,15 +41,29 @@ import { generateOwnershipVerificationId } from '@/services/enterprise-id.servic
 import { readOwnerIdentity } from '@/services/mandate/mandate-owner-identity';
 import { protectTaxId, taxIdHmac } from '@/server/ownership/tax-id-protection';
 import { downloadPka, sealSummaryOf, type PkaBytesReader } from './ownership-verification-inputs';
+import { preserveObjectBytes } from '@/services/file-record/file-preservation.service';
 import { readClaimLocks, writeClaimLocks } from './ownership-claim-locks';
 import { announceOwnershipDecision, announceSupersededOwnership } from './ownership-decision-notifier.service';
-import { recordVerificationAudit, viewOfVerification } from './ownership-verification-record';
+import {
+  evidenceMoveOf,
+  readEvidenceFile,
+  reconcileEvidenceBytes,
+  stageEvidenceMoves,
+} from './ownership-evidence-preservation';
+import { evidenceDisplayNameOf, recordVerificationAudit, viewOfVerification } from './ownership-verification-record';
+import { ownPendingVerificationQuery } from './verified-ownership.reader';
 import type { PdfSealVerifier } from '@/server/pdf-seal/pdf-seal.types';
 import type { OwnershipVerification, OwnershipVerificationView } from '@/types/ownership-verification';
 
 const logger = createModuleLogger('ownership-verification');
 
-export type SubmitRefusal = 'not-your-property' | 'identity-incomplete' | 'certificate-too-large' | PkaFileRefusal;
+/** `request-pending` — υπάρχει ήδη εκκρεμής αίτηση για αυτή την αγγελία (§3.8.2): πρώτα απόσυρση, μετά νέα. */
+export type SubmitRefusal =
+  | 'not-your-property'
+  | 'identity-incomplete'
+  | 'certificate-too-large'
+  | 'request-pending'
+  | PkaFileRefusal;
 
 export type SubmitOutcome =
   | { readonly kind: 'judged'; readonly view: OwnershipVerificationView }
@@ -107,13 +127,20 @@ function recordOf(
   };
 }
 
-/** Ό,τι γράφτηκε — και ποια απόδειξη έχασε τον ΚΑΕΚ (για να το μάθει ο κάτοχός της, ADR-900 §8 #2 Β3). */
-interface JudgedRecord {
-  readonly record: OwnershipVerification;
-  readonly supersededVerificationId: string | null;
-}
+/**
+ * Ό,τι γράφτηκε — ποια απόδειξη έχασε τον ΚΑΕΚ (για να το μάθει ο κάτοχός της, ADR-900 §8 #2 Β3) και ποια αρχεία
+ * άγγιξε η δέσμευση (για τα bytes, μετά) — ή η άρνηση της «μίας ενεργής αίτησης».
+ */
+type JudgedRecord =
+  | {
+      readonly kind: 'written';
+      readonly record: OwnershipVerification;
+      readonly supersededVerificationId: string | null;
+      readonly touchedFiles: ReadonlyArray<DocumentReference>;
+    }
+  | { readonly kind: 'request-pending' };
 
-/** Κρίση + κλειδαριές + εγγραφή — ΜΙΑ συναλλαγή. */
+/** Κρίση + κλειδαριές + δέσμευση ΠΚΑ + εγγραφή — ΜΙΑ συναλλαγή· όλες οι αναγνώσεις πριν από κάθε εγγραφή. */
 async function commitJudgement(
   db: AdminFirestore,
   input: SubmitInput,
@@ -124,8 +151,11 @@ async function commitJudgement(
   const id = generateOwnershipVerificationId();
   const singleKaek = evidence.kaekCodes.length === 1 ? evidence.kaekCodes[0] : null;
 
-  return db.runTransaction(async (tx: Transaction) => {
+  return db.runTransaction(async (tx: Transaction): Promise<JudgedRecord> => {
+    const pending = await tx.get(ownPendingVerificationQuery(db, input.ownerPropertyId, input.uid));
+    if (!pending.empty) return { kind: 'request-pending' };
     const locks = await readClaimLocks(db, tx, singleKaek, claimant.taxId.hmac, input.ownerPropertyId);
+    const evidenceFile = await readEvidenceFile(db, tx, evidence.fileId);
     const verdict = judgeOwnershipVerification({
       seal: evidence.seal,
       kaekCodes: evidence.kaekCodes,
@@ -139,7 +169,11 @@ async function commitJudgement(
     const record = recordOf(id, input, claimant, evidence, verdict, nowIso);
     tx.set(db.collection(COLLECTIONS.OWNERSHIP_VERIFICATIONS).doc(id), record);
     const written = record.status === 'verified' ? writeClaimLocks(db, tx, locks, record, claimant.taxId.last3) : null;
-    return { record, supersededVerificationId: written?.supersededVerificationId ?? null };
+    const touchedFiles = stageEvidenceMoves(tx, [
+      evidenceMoveOf(evidenceFile, record.id, record.status),
+      written?.supersededEvidence ?? null,
+    ]);
+    return { kind: 'written', record, supersededVerificationId: written?.supersededVerificationId ?? null, touchedFiles };
   });
 }
 
@@ -149,6 +183,33 @@ async function claimantOf(db: AdminFirestore, uid: string): Promise<OwnershipVer
   if (reading.kind !== 'complete') return reading.kind;
   const { givenName, familyName, vatNumber } = reading.identity;
   return { legalName: composedDisplayName({ givenName, familyName }), taxId: protectTaxId(vatNumber) };
+}
+
+/**
+ * Δέσμευση ΠΚΑ → κρίση σε συναλλαγή → bytes · ίχνος · ειδοποιήσεις **μετά**. Τα bytes κλειδώνουν **πρώτα** (δόγμα του
+ * γραφέα διατήρησης): κάθε κρίση της υποβολής κρατά το ΠΚΑ (`pending-review` | `verified`).
+ */
+async function judgeAndAnnounce(
+  db: AdminFirestore,
+  input: SubmitInput,
+  claimant: OwnershipVerification['claimant'],
+  file: { readonly ref: DocumentReference; readonly data: Readonly<Record<string, unknown>> | undefined },
+  evidence: Evidence,
+  nowIso: string,
+): Promise<SubmitOutcome> {
+  if (file.data !== undefined) await preserveObjectBytes(file.data);
+  const judged = await commitJudgement(db, input, claimant, evidence, nowIso);
+  if (judged.kind === 'request-pending') {
+    // Τα bytes κλειδώθηκαν πριν από την άρνηση — η βάση λέει πια την αλήθεια, τα bytes την ακολουθούν.
+    await reconcileEvidenceBytes([file.ref]);
+    return { kind: 'refused', reason: 'request-pending' };
+  }
+  const { record, supersededVerificationId, touchedFiles } = judged;
+  await reconcileEvidenceBytes(touchedFiles);
+  await recordVerificationAudit(record, null);
+  await announceOwnershipDecision(db, record);
+  await announceSupersededOwnership(db, supersededVerificationId);
+  return { kind: 'judged', view: viewOfVerification(record, evidenceDisplayNameOf(file.data)) };
 }
 
 /** Η υποβολή. Ποτέ δεν ρίχνει: κάθε αποτυχία γίνεται `unavailable` με log. */
@@ -166,7 +227,8 @@ export async function submitOwnershipVerification(
     if (claimant === 'incomplete') return { kind: 'refused', reason: 'identity-incomplete' };
 
     const fileSnap = await db.collection(COLLECTIONS.FILES_PERSONAL).doc(input.fileId).get();
-    const fileVerdict = judgePkaFile(input.fileId, fileSnap.exists ? (fileSnap.data() ?? null) : null, { uid: input.uid, dossierId });
+    const fileData = fileSnap.exists ? fileSnap.data() : undefined;
+    const fileVerdict = judgePkaFile(input.fileId, fileData ?? null, { uid: input.uid, dossierId });
     if (fileVerdict.kind === 'refused') return fileVerdict;
 
     const pka = await downloadPka(fileVerdict.file, deps.readBytes);
@@ -174,18 +236,13 @@ export async function submitOwnershipVerification(
 
     const [sealVerdict, pages] = await Promise.all([deps.verifySeal(pka.bytes), deps.readPdfText(pka.bytes)]);
     const reading = readPkaText(pages);
-    const { record, supersededVerificationId } = await commitJudgement(db, input, claimant, {
+    return await judgeAndAnnounce(db, input, claimant, { ref: fileSnap.ref, data: fileData }, {
       fileId: input.fileId,
       digest: pka.digest,
       kaekCodes: reading.kaekCodes,
       beneficiaries: reading.beneficiaries.map((b) => ({ name: b.name, taxIdHmac: b.taxId === null ? null : taxIdHmac(b.taxId) })),
       seal: sealSummaryOf(sealVerdict),
     }, deps.nowIso);
-
-    await recordVerificationAudit(record, null);
-    await announceOwnershipDecision(db, record);
-    await announceSupersededOwnership(db, supersededVerificationId);
-    return { kind: 'judged', view: viewOfVerification(record) };
   } catch (error) {
     logger.error('Η επαλήθευση κατοχής δεν ολοκληρώθηκε', {
       data: { ownerPropertyId: input.ownerPropertyId },

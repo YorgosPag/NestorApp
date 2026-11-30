@@ -20,6 +20,8 @@ jest.mock('@/server/notifications/notification-orchestrator', () => ({
   dispatchNotification: jest.fn(async () => ({ success: true })),
 }));
 jest.mock('@/services/entity-audit.service', () => ({ EntityAuditService: { recordChange: jest.fn(async () => 'audit') } }));
+// ADR-900 §3.8.2 — η υποβολή κλειδώνει τα bytes του ΠΚΑ· κανένα πραγματικό GCS στις άγκυρες.
+jest.mock('@/server/files/file-record-bucket', () => jest.requireActual('./ownership-bytes-bucket.fixture').fakeFileRecordBucketModule);
 jest.mock('@/config/trust/pdf-seal-trust', () => ({
   ...jest.requireActual('@/config/trust/pdf-seal-trust'),
   // Το μητρώο είναι κενό μέχρι το πρώτο πραγματικό ΠΚΑ· εδώ προσομοιώνεται η μέρα που θα γεμίσει.

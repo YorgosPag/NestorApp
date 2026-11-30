@@ -1630,6 +1630,9 @@
     "procurement",
     "uom"
   ],
+  "RegistryAuthorityLink": [
+    "document-registry"
+  ],
   "RegistryDocCard": [
     "common",
     "common-account",

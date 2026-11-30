@@ -1026,6 +1026,9 @@ export const API_ROUTES = {
     /** ADR-900 §3.8 — απόδειξη κυριότητας. */
     OWNERSHIP_VERIFICATION: (ownerPropertyId: string) =>
       `/api/owner-properties/${encodeURIComponent(ownerPropertyId)}/ownership-verification` as const,
+    /** ADR-900 §3.8.2 — απόσυρση της εκκρεμούς αίτησης (ρητή πράξη, όχι το `DELETE` της αποδέσμευσης). */
+    OWNERSHIP_VERIFICATION_WITHDRAW: (ownerPropertyId: string) =>
+      `/api/owner-properties/${encodeURIComponent(ownerPropertyId)}/ownership-verification/withdraw` as const,
     /** Υπογεγραμμένος σύνδεσμος ενός τεκμηρίου εντολής. */
     MANDATE_EVIDENCE: (ownerPropertyId: string, evidenceId: string) =>
       `/api/owner-properties/${encodeURIComponent(ownerPropertyId)}/mandate-evidence/${encodeURIComponent(evidenceId)}` as const,

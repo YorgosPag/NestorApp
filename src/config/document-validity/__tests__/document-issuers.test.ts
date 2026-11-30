@@ -18,6 +18,7 @@ import {
   issuerAuthorityOf,
   isOfficialEntryUrl,
 } from '@/config/document-validity/document-issuers';
+import { PKA_ISSUANCE_SERVICE } from '@/components/owner-property/ownership-verification-labels';
 import { OBJECTIVE_VALUE_EVIDENCE_DOCUMENT_SPECS } from '@/config/objective-value/objective-value-evidence';
 import { DOCUMENT_KINDS, documentKindSpec } from '@/config/document-validity/document-validity';
 import { escoDocIdOf, ESCO_OCCUPATION_URI_PREFIX } from '@/lib/esco/esco-uri';
@@ -92,14 +93,15 @@ describe('ADR-915 §21 — οι ετικέτες των αδειών ΔΕΝ ξα
     expect(LICENCE_REGISTRY_LABEL_KEYS['energy-inspector']).toBe(REGISTRY_AUTHORITY_PRESENTATION[spec.authority].nameKey);
   });
 
-  it('§23 · ADR-949 Α-1 — κάθε υπηρεσία χρησιμοποιείται (μητρώο λήξεων Ή οδηγός αντικειμενικής), δείχνει επίσημη είσοδο https και έχει ημερομηνία', () => {
+  it('§23 · ADR-949 Α-1 · ADR-900 §3.8.1 — κάθε υπηρεσία χρησιμοποιείται (μητρώο λήξεων Ή οδηγός αντικειμενικής Ή οδηγός ΠΚΑ), δείχνει επίσημη είσοδο https και έχει ημερομηνία', () => {
     const byRegistry = DOCUMENT_KINDS.flatMap((kind) => {
       const { issuer } = documentKindSpec(kind);
       return issuer.kind === 'authority' ? [issuer.service] : [];
     });
     const byEvidence = Object.values(OBJECTIVE_VALUE_EVIDENCE_DOCUMENT_SPECS)
       .flatMap((obtain) => (obtain.kind === 'authority' ? [obtain.service] : []));
-    const used = new Set([...byRegistry, ...byEvidence]);
+    // ADR-900 §3.8.1 — η κάρτα επαλήθευσης κατοχής (οδηγός ΠΚΑ).
+    const used = new Set([...byRegistry, ...byEvidence, PKA_ISSUANCE_SERVICE]);
     expect([...used].sort()).toEqual([...AUTHORITY_SERVICES].sort());
     const bad = AUTHORITY_SERVICES.filter((service) => {
       const { entryUrl, verifiedAt, pathSource } = AUTHORITY_SERVICE_SPECS[service];

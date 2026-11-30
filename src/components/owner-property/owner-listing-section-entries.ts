@@ -11,7 +11,6 @@
  */
 
 import type { SectionEntry } from '@/core/layouts';
-import { PROPERTY_TYPE_I18N_KEYS } from '@/constants/property-types';
 import type { Translate } from '@/i18n/hooks/useTranslation';
 import { formatCurrency } from '@/lib/intl-formatting';
 import { ownerPropertyFormFrom } from '@/lib/owner-property/owner-property-form-values';
@@ -25,6 +24,13 @@ import {
   type OwnerListingEditSectionId,
 } from './form/owner-listing-edit-sections';
 import { OFFER_NUMBER_FIELDS } from './form/OwnerPropertyFields';
+import {
+  joinOwnerPropertyFacts,
+  ownerPropertyAreaFact,
+  ownerPropertyBedroomsFact,
+  ownerPropertyPlaceFact,
+  ownerPropertyTypeFact,
+} from './owner-property-facts';
 
 const K = 'property-market:offer';
 const S = `${K}.sections`;
@@ -40,16 +46,13 @@ function publishedFileCount(property: OwnerProperty): number {
   return property.dossierId === undefined ? property.media.length : (property.publishedFileIds ?? []).length;
 }
 
-/** «Διαμέρισμα · 85 τ.μ. · 2 υπνοδωμάτια» — η πρώτη γραμμή της κάρτας, χωρίς όροφο και πόρτα. */
+/** «Διαμέρισμα · 85 τ.μ. · 2 υπνοδωμάτια» — η πρώτη γραμμή της κάρτας, χωρίς όροφο και πόρτα (λέξεις: `owner-property-facts`). */
 function basicsSummary(property: OwnerProperty, t: Translate): string {
-  const parts = [
-    property.type === null
-      ? t(`${K}.card.typeUnknown`)
-      : t(`properties-enums:${PROPERTY_TYPE_I18N_KEYS[property.type]}`),
-  ];
-  if (property.areaSqm !== null) parts.push(t(`${K}.card.area`, { area: property.areaSqm }));
-  if (property.bedrooms !== null) parts.push(t(`${K}.card.bedrooms`, { count: property.bedrooms }));
-  return parts.join(' · ');
+  return joinOwnerPropertyFacts([
+    ownerPropertyTypeFact(property, t),
+    ownerPropertyAreaFact(property, t),
+    ownerPropertyBedroomsFact(property, t),
+  ]);
 }
 
 /** Το ποσό μιας διάθεσης όπως το δήλωσε ο κάτοχος· `null` ⇒ δεν δόθηκε (η πληρότητα το λέει χωριστά). */
@@ -77,7 +80,7 @@ const SUMMARY_OF: Readonly<Record<OwnerListingEditSectionId, (property: OwnerPro
   photos: (property, t) => t(`${S}.photos.count`, { count: publishedFileCount(property) }),
   basics: basicsSummary,
   offers: offersSummary,
-  place: (property, t) => (property.place.kind === 'declared' ? property.place.label : t(`${K}.card.noPlace`)),
+  place: (property, t) => ownerPropertyPlaceFact(property) ?? t(`${K}.card.noPlace`),
 };
 
 const TITLE_KEY: Readonly<Record<OwnerListingEditSectionId, string>> = {

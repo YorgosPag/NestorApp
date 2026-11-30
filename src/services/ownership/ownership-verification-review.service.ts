@@ -21,6 +21,14 @@ import type { DocumentReference, Firestore as AdminFirestore, Transaction } from
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { readClaimLocks, writeClaimLocks } from './ownership-claim-locks';
 import { announceOwnershipDecision, announceSupersededOwnership } from './ownership-decision-notifier.service';
+import {
+  evidenceMoveOf,
+  readEvidenceFile,
+  reconcileEvidenceBytes,
+  stageEvidenceMoves,
+  type EvidenceFile,
+  type EvidenceMove,
+} from './ownership-evidence-preservation';
 import { recordVerificationAudit } from './ownership-verification-record';
 import type {
   OwnershipReviewReason,
@@ -132,12 +140,15 @@ type DecisionResult = {
   readonly record: OwnershipVerification | null;
   /** Η απόδειξη που έχασε τον ΚΑΕΚ με αυτή την έγκριση — ο κάτοχός της ειδοποιείται (ADR-900 §8 #2 Β3). */
   readonly supersededVerificationId: string | null;
+  /** Τα ΠΚΑ που άγγιξε η δέσμευση (§3.8.2) — τα bytes τα ακολουθούν μετά τη συναλλαγή. */
+  readonly touchedFiles: ReadonlyArray<DocumentReference>;
 };
 
 const refused = (reason: Extract<ReviewOutcome, { kind: 'refused' }>['reason']): DecisionResult => ({
   outcome: { kind: 'refused', reason },
   record: null,
   supersededVerificationId: null,
+  touchedFiles: [],
 });
 
 /** Το σώμα της συναλλαγής: κρίνει την κατάσταση, ελέγχει τις κλειδαριές, γράφει. */
@@ -159,18 +170,37 @@ async function applyDecision(
     decidedBy: input.reviewerUid,
     reviewNote: input.note,
   };
-  let supersededVerificationId: string | null = null;
   if (input.decision === 'approve') {
     if (current.kaek === null) return refused('kaek-missing');
     const locks = await readClaimLocks(db, tx, current.kaek, current.claimant.taxId.hmac, current.ownerPropertyId);
     if (locks.taxIdHolderUid !== null && locks.taxIdHolderUid !== current.uid) return refused('tax-id-claimed-elsewhere');
-    ({ supersededVerificationId } = writeClaimLocks(db, tx, locks, decided, current.claimant.taxId.last3));
+    // §3.8.2 — η τελευταία ανάγνωση, πριν από την πρώτη εγγραφή (`writeClaimLocks`).
+    const evidenceFile = await readEvidenceFile(db, tx, current.evidence.fileId);
+    const { supersededVerificationId, supersededEvidence } = writeClaimLocks(db, tx, locks, decided, current.claimant.taxId.last3);
+    return written(tx, ref, decided, evidenceFile, supersededVerificationId, supersededEvidence);
   }
+  return written(tx, ref, decided, await readEvidenceFile(db, tx, current.evidence.fileId), null, null);
+}
+
+/**
+ * Η εγγραφή της απόφασης + η κίνηση του ΠΚΑ (§3.8.2): `verified` το **κρατά** (ιδεμπότητο — παλιές εκκρεμείς χωρίς
+ * δέσμευση την αποκτούν εδώ), `rejected` το **αφήνει**· η `superseded` αφήνει το δικό της.
+ */
+function written(
+  tx: Transaction,
+  ref: DocumentReference,
+  decided: OwnershipVerification,
+  evidenceFile: EvidenceFile,
+  supersededVerificationId: string | null,
+  supersededEvidence: EvidenceMove | null,
+): DecisionResult {
+  const touchedFiles = stageEvidenceMoves(tx, [evidenceMoveOf(evidenceFile, decided.id, decided.status), supersededEvidence]);
   tx.set(ref, decided);
   return {
-    outcome: { kind: 'decided', status: input.decision === 'approve' ? 'verified' : 'rejected' },
+    outcome: { kind: 'decided', status: decided.status === 'verified' ? 'verified' : 'rejected' },
     record: decided,
     supersededVerificationId,
+    touchedFiles,
   };
 }
 
@@ -179,6 +209,7 @@ export async function decideOwnershipReview(db: AdminFirestore, input: ReviewInp
   const ref = db.collection(COLLECTIONS.OWNERSHIP_VERIFICATIONS).doc(input.verificationId);
   const result = await db.runTransaction((tx) => applyDecision(db, tx, ref, input));
   if (result.record !== null) {
+    await reconcileEvidenceBytes(result.touchedFiles);
     await recordVerificationAudit(result.record, 'pending-review');
     await announceOwnershipDecision(db, result.record);
     await announceSupersededOwnership(db, result.supersededVerificationId);

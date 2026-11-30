@@ -224,6 +224,7 @@ export const ISSUER_AUTHORITY_LABEL_KEYS: Readonly<Record<IssuerAuthority, strin
   aade: `${K}issuer.authority.aade`,
   efka: `${K}issuer.authority.efka`,
   ypen: `${K}issuer.authority.ypen`,
+  ktimatologio: `${K}issuer.authority.ktimatologio`,
 };
 
 export const OBLIGOR_LABEL_KEYS: Readonly<Record<DocumentObligor, string>> = {
@@ -325,6 +326,7 @@ export const SELF_SERVICE_PATH_KEYS: Readonly<Record<AuthorityService, string>> 
   'aade-e9': `${K}nextStep.path.aade-e9`,
   'aade-enfia-assessment': `${K}nextStep.path.aade-enfia-assessment`,
   'ypen-e-adeies-search': `${K}nextStep.path.ypen-e-adeies-search`,
+  'ktimatologio-pka': `${K}nextStep.path.ktimatologio-pka`,
 };
 
 /** ADR-915 §14 — από πού ήρθε η λήξη· `floor` = το εγγυημένο κατώτατο («τουλάχιστον έως»), όχι η πραγματική λήξη. */

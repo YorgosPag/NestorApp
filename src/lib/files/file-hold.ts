@@ -32,6 +32,8 @@
 import { HOLD_TYPES, type HoldType } from '@/config/domain-constants';
 import { normalizeToMillisOrNull } from '@/lib/date-local';
 import { fileCustodyKindOf, type FileOwnerFields } from '@/lib/files/file-custody';
+import { enterpriseIdType } from '@/services/enterprise-id-parse';
+import { ENTERPRISE_ID_PREFIXES, type EnterpriseIdPrefix } from '@/services/enterprise-id-prefixes';
 
 /**
  * **Τα κλειδιά της δέσμευσης** — έξοδος **μόνο** του γραφέα του διακομιστή (AIP-216
@@ -137,10 +139,51 @@ export function isDeclaredRecord(subject: FileRecordSubject): boolean {
   return subject.handoverProtocolOf !== undefined && fileCustodyKindOf(subject) !== 'personal';
 }
 
-/** Γιατί **δεν** πετιέται στον κάδο — κλειστό σύνολο. Η απλή δέσμευση **δεν** είναι λόγος (σιωπηλή). */
-export type FileTrashBlock = 'record';
+// =============================================================================
+// 👁️ ΟΡΑΤΗ ΔΙΑΤΗΡΗΣΗ — ΤΟ ΑΡΧΕΙΟ ΕΙΝΑΙ ΣΕ ΧΡΗΣΗ ΩΣ ΑΠΟΔΕΙΞΗ (ADR-900 §3.8.2 · ADR-864 §21)
+// =============================================================================
 
-/** **Ο ΕΝΑΣ κριτής κάδου** για κουμπί **και** πόρτα (`judgeFileTrash`) — `null` = ο κάδος επιτρέπεται από αυτή την πλευρά. */
+/**
+ * **Τα είδη απόδειξης που ο κάτοχος ΞΕΡΕΙ ότι ξεκίνησε** — κλειστό σύνολο, ανά πρόθεμα id (N.6). Η διατήρηση αυτών
+ * **δεν** είναι σιωπηλή: ο κάδος αρνείται με λόγο και διέξοδο, η γραμμή του φακέλου δείχνει σήμα (Odoo: διαγραφή
+ * εγγράφου δεμένου σε ενεργή πράξη ⇒ ρητό σφάλμα· DMS: έγγραφο σε ενεργή διαδικασία δεν σβήνεται).
+ *
+ * ⚠️ Ό,τι **δεν** είναι εδώ μένει σιωπηλό, όπως ορίζει ο {@link isPreserved}: οι γραμμές παράδοσης (`phdl_*`,
+ * ADR-916) κρατούν πηγές που ο χρήστης **δεν** ξέρει ότι κρατιούνται (Purview «retention wins over deletion»).
+ */
+const VISIBLE_PROOF_KINDS = {
+  [ENTERPRISE_ID_PREFIXES.OWNERSHIP_VERIFICATION]: 'ownership-verification',
+} as const satisfies Partial<Record<EnterpriseIdPrefix, string>>;
+
+export type VisibleProofKind = (typeof VISIBLE_PROOF_KINDS)[keyof typeof VISIBLE_PROOF_KINDS];
+
+function visibleProofKindOfId(proofId: unknown): VisibleProofKind | null {
+  if (typeof proofId !== 'string') return null;
+  const prefix = enterpriseIdType(proofId);
+  return prefix !== null && Object.prototype.hasOwnProperty.call(VISIBLE_PROOF_KINDS, prefix)
+    ? VISIBLE_PROOF_KINDS[prefix as keyof typeof VISIBLE_PROOF_KINDS]
+    : null;
+}
+
+/** **Σε ποια ορατή διαδικασία χρησιμοποιείται το αρχείο;** — η πρώτη που βρεθεί, ή `null` (καμία / μόνο σιωπηλές). */
+export function visibleProofKindOf(subject: FileHoldSubject): VisibleProofKind | null {
+  const { preservedFor } = subject;
+  if (!Array.isArray(preservedFor)) return null;
+  for (const proofId of preservedFor) {
+    const kind = visibleProofKindOfId(proofId);
+    if (kind !== null) return kind;
+  }
+  return null;
+}
+
+/** Γιατί **δεν** πετιέται στον κάδο — κλειστό σύνολο. Η απλή δέσμευση **δεν** είναι λόγος (σιωπηλή). */
+export type FileTrashBlock = 'record' | 'in-use-as-proof';
+
+/**
+ * **Ο ΕΝΑΣ κριτής κάδου** για κουμπί **και** πόρτα (`judgeFileTrash`) — `null` = ο κάδος επιτρέπεται από αυτή την πλευρά.
+ * Σειρά: το record (μόνιμο) πριν από τη χρήση ως απόδειξη (παροδική — λύνεται με απόσυρση/αποδέσμευση).
+ */
 export function fileTrashBlockOf(subject: FileRecordSubject): FileTrashBlock | null {
-  return isDeclaredRecord(subject) ? 'record' : null;
+  if (isDeclaredRecord(subject)) return 'record';
+  return visibleProofKindOf(subject) !== null ? 'in-use-as-proof' : null;
 }

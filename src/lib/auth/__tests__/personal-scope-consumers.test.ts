@@ -79,6 +79,13 @@ const DECLARED: ReadonlyArray<{ readonly route: string; readonly why: string }> 
       'έρχεται από το users/{uid} (όνομα + ΑΦΜ), ποτέ από το σώμα· το GET διαβάζει πάντα με τον uid του καλούντος.',
   },
   {
+    route: 'src/app/api/owner-properties/[ownerPropertyId]/ownership-verification/withdraw/route.ts',
+    why:
+      'ADR-900 §3.8.2 — ο ιδιώτης αποσύρει την ΔΙΚΗ του εκκρεμή αίτηση επαλήθευσης (πριν κριθεί). Ίδιος πληθυσμός ' +
+      'με το αδελφό route: η αίτηση βρίσκεται ΠΑΝΤΑ με τον uid του καλούντος (ξένη ⇒ «καμία»), και ο γραφέας ' +
+      'μεταβάσεων αρνείται ό,τι δεν είναι pending-review. Ρητό endpoint ώστε το DELETE να μένει μόνο αποδέσμευση.',
+  },
+  {
     route: 'src/app/api/workspaces/route.ts',
     why:
       'Η ΠΟΡΤΑ ΤΟΥ ΙΔΙΟΥ ΤΟΥ ΣΥΝΟΡΟΥ (ADR-787 Κ-1 · Κ-2). Είναι η ΜΟΝΑΔΙΚΗ διαδρομή ' +

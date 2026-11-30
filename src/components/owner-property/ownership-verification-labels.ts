@@ -5,8 +5,9 @@
  * Data file — no logic.
  */
 
+import type { AuthorityService } from '@/config/document-validity/document-issuers';
 import type { SubmitRefusal } from '@/services/ownership/ownership-verification.service';
-import type { RevokeOutcome } from '@/services/ownership/ownership-verification-revoke.service';
+import type { RevokeOutcome, WithdrawOutcome } from '@/services/ownership/ownership-verification-revoke.service';
 import type {
   OwnershipReviewReason,
   OwnershipRevocationReason,
@@ -20,7 +21,7 @@ const P = 'property-market:ownershipVerification';
 export const OWNERSHIP_KEYS = {
   heading: `${P}.heading`,
   intro: `${P}.intro`,
-  howTo: `${P}.howTo`,
+  optional: `${P}.optional`,
   upload: `${P}.upload`,
   uploadAgain: `${P}.uploadAgain`,
   submitting: `${P}.submitting`,
@@ -36,7 +37,36 @@ export const OWNERSHIP_KEYS = {
   releaseConfirmTitle: `${P}.releaseConfirmTitle`,
   releaseConfirmBody: `${P}.releaseConfirmBody`,
   revocationReasonLabel: `${P}.revocation.reasonLabel`,
+  // ADR-900 §3.8.2 — ποιο ΠΚΑ ελέγχεται · προβολή · απόσυρση (σχήμα Google Business Profile «ακύρωση υποβολής»).
+  submittedCertificate: `${P}.evidence.submitted`,
+  submittedCertificateUnnamed: `${P}.evidence.submittedUnnamed`,
+  viewCertificate: `${P}.evidence.view`,
+  viewFailed: `${P}.evidence.viewFailed`,
+  withdraw: `${P}.withdraw.action`,
+  withdrawing: `${P}.withdraw.pending`,
+  withdrawConfirmTitle: `${P}.withdraw.confirmTitle`,
+  withdrawConfirmBody: `${P}.withdraw.confirmBody`,
 } as const;
+
+/**
+ * ADR-900 §3.8.1 — **πού** εκδίδεται το ΠΚΑ: η υπηρεσία του μητρώου επίσημων εισόδων (`AUTHORITY_SERVICE_SPECS`), ποτέ
+ * URL εδώ. Ο **ένας** καταναλωτής που δηλώνει τη χρήση της (άγκυρα «κάθε υπηρεσία χρησιμοποιείται», ADR-915 §23).
+ */
+export const PKA_ISSUANCE_SERVICE = 'ktimatologio-pka' as const satisfies AuthorityService;
+
+/** ADR-900 §3.8.1 — ο οδηγός «τι είναι · πώς το παίρνω»: βήματα με τη σειρά του πολίτη (σχήμα Google Business Profile). */
+export const PKA_GUIDE_KEYS = {
+  heading: `${P}.guide.heading`,
+  whatIs: `${P}.guide.whatIs`,
+  stepsHeading: `${P}.guide.stepsHeading`,
+} as const;
+
+export const PKA_GUIDE_STEP_KEYS = [
+  `${P}.guide.steps.signIn`,
+  `${P}.guide.steps.choose`,
+  `${P}.guide.steps.pay`,
+  `${P}.guide.steps.upload`,
+] as const;
 
 /**
  * Τίτλος + λεπτομέρεια ανά κατάσταση. `superseded` = «άλλος επαλήθευσε τον ΚΑΕΚ»· `revoked` λέγεται **με τον λόγο
@@ -48,7 +78,13 @@ export const STATUS_KEYS: Readonly<Record<OwnershipVerificationStatus, { readonl
   rejected: { title: `${P}.status.rejected`, detail: `${P}.status.rejectedDetail` },
   superseded: { title: `${P}.status.inactive`, detail: `${P}.status.inactiveDetail` },
   revoked: { title: `${P}.status.revoked`, detail: `${P}.status.revokedDetail` },
+  withdrawn: { title: `${P}.status.withdrawn`, detail: `${P}.status.withdrawnDetail` },
 };
+
+/** Κωδικός από το σύρμα → κλειστό σύνολο `keys`· ό,τι άγνωστο είναι βλάβη (`UNAVAILABLE`), ποτέ άρνηση. */
+function closedCodeOf<K extends string>(keys: Readonly<Record<K | 'UNAVAILABLE', string>>, code: unknown): K | 'UNAVAILABLE' {
+  return typeof code === 'string' && Object.prototype.hasOwnProperty.call(keys, code) ? (code as K) : 'UNAVAILABLE';
+}
 
 /** Ο λόγος ανάκλησης — **ένα** κείμενο για τον διαχειριστή (επιλογή) **και** τον κάτοχο (εξήγηση). */
 export const REVOCATION_REASON_KEYS: Readonly<Record<OwnershipRevocationReason, string>> = {
@@ -70,9 +106,20 @@ export type RevokeErrorCode = keyof typeof REVOKE_ERROR_KEYS;
 
 /** Κωδικός από το σύρμα → κλειστό σύνολο· ό,τι άγνωστο είναι βλάβη. */
 export function revokeErrorCodeOf(code: unknown): RevokeErrorCode {
-  return typeof code === 'string' && Object.prototype.hasOwnProperty.call(REVOKE_ERROR_KEYS, code)
-    ? (code as RevokeErrorCode)
-    : 'UNAVAILABLE';
+  return closedCodeOf(REVOKE_ERROR_KEYS, code);
+}
+
+/** ADR-900 §3.8.2 — οι αρνήσεις της απόσυρσης + η βλάβη. `not-withdrawable` = κρίθηκε ήδη (ο διαχειριστής πρόλαβε). */
+export const WITHDRAW_ERROR_KEYS: Readonly<Record<Extract<WithdrawOutcome, { kind: 'refused' }>['reason'] | 'UNAVAILABLE', string>> = {
+  'not-found': `${P}.withdraw.errors.notFound`,
+  'not-withdrawable': `${P}.withdraw.errors.notWithdrawable`,
+  UNAVAILABLE: `${P}.errors.unavailable`,
+};
+
+export type WithdrawErrorCode = keyof typeof WITHDRAW_ERROR_KEYS;
+
+export function withdrawErrorCodeOf(code: unknown): WithdrawErrorCode {
+  return closedCodeOf(WITHDRAW_ERROR_KEYS, code);
 }
 
 /** Η ουρά διαχειριστή — κείμενα στο `property-market` (κοπή ανά κλειδί), **όχι** στο `admin` (ολόκληρο στο κέλυφος). */
@@ -115,6 +162,7 @@ export const SUBMIT_ERROR_KEYS: Readonly<Record<SubmitRefusal | 'UNAVAILABLE', s
   'not-your-property': `${P}.errors.notYourProperty`,
   'identity-incomplete': `${P}.errors.identityIncomplete`,
   'certificate-too-large': `${P}.errors.certificateTooLarge`,
+  'request-pending': `${P}.errors.requestPending`,
   'certificate-missing': `${P}.errors.certificateMissing`,
   'certificate-not-yours': `${P}.errors.certificateMissing`,
   'certificate-not-ready': `${P}.errors.certificateNotReady`,
@@ -126,7 +174,5 @@ export type SubmitErrorCode = keyof typeof SUBMIT_ERROR_KEYS;
 
 /** Κωδικός από το σύρμα → κλειστό σύνολο· ό,τι άγνωστο είναι βλάβη («ξαναδοκίμασε»), ποτέ άρνηση. */
 export function submitErrorCodeOf(code: unknown): SubmitErrorCode {
-  return typeof code === 'string' && Object.prototype.hasOwnProperty.call(SUBMIT_ERROR_KEYS, code)
-    ? (code as SubmitErrorCode)
-    : 'UNAVAILABLE';
+  return closedCodeOf(SUBMIT_ERROR_KEYS, code);
 }

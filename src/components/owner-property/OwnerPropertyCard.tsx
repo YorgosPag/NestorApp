@@ -33,7 +33,6 @@ import { Link } from '@/lib/workspace/navigation';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { useFloorLabel } from '@/hooks/useFloorLabel';
 import { hostedFloorRef } from '@/lib/floor/hosted-floor';
-import { PROPERTY_TYPE_I18N_KEYS } from '@/constants/property-types';
 import { nowISO } from '@/lib/date-local';
 import { projectableFromOwnerProperty } from '@/lib/owner-property/owner-property-projection';
 import {
@@ -52,11 +51,17 @@ import { offerDetailHref } from '@/lib/owner-property/owner-property-routes';
 import {
   ownerMarketStandingOf,
   ownerPropertyOfferKinds,
-  type OwnerMarketStanding,
   type OwnerProperty,
 } from '@/types/owner-property';
 
 import { OwnerPropertyCardCover } from './OwnerPropertyCardCover';
+import {
+  joinOwnerPropertyFacts,
+  OWNER_MARKET_STANDING_KEY,
+  ownerPropertyAreaFact,
+  ownerPropertyBedroomsFact,
+  ownerPropertyTypeFact,
+} from './owner-property-facts';
 import { StatsRowPending } from './owner-property-stats-pending';
 import cardStyles from './owner-property-card.module.css';
 
@@ -80,16 +85,6 @@ const PRESENCE_KEY: Record<OwnerMapPresence['kind'], string> = {
   unrecorded: `${K}.publish.public`,
   withdrawn: `${K}.publish.withdrawn`,
   failed: `${K}.publish.failed`,
-};
-
-/**
- * **Η ετικέτα της κεφαλίδας** — από τον κριτή της αγοράς, ποτέ από το ωμό `lifecycle` (Ν11): μια
- * `listed` αγγελία χωρίς εντολή σε ισχύ **δεν** είναι «Στην αγορά». Πίνακας, όχι υπολογισμένο κλειδί.
- */
-const MARKET_STANDING_KEY: Record<OwnerMarketStanding, string> = {
-  'on-market': `${K}.lifecycle.listed`,
-  withdrawn: `${K}.lifecycle.withdrawn`,
-  'no-live-mandate': `${K}.lifecycle.noLiveMandate`,
 };
 
 export function OwnerPropertyCard({
@@ -155,32 +150,20 @@ export function OwnerPropertyCard({
           <header className="flex flex-wrap items-baseline justify-between gap-2">
             <h2 className="text-base font-semibold text-foreground">{property.title}</h2>
             <span className="text-sm text-muted-foreground">
-              {t(MARKET_STANDING_KEY[ownerMarketStandingOf(property, at)])}
+              {t(OWNER_MARKET_STANDING_KEY[ownerMarketStandingOf(property, at)])}
             </span>
           </header>
 
           <p className="text-sm text-foreground">
-            {/*
-              🔴 **ΤΟ ΣΚΕΛΟΣ ΤΟΥ «ΔΕΝ ΞΕΡΩ», ΚΑΙ ΕΙΝΑΙ Η ΟΘΟΝΗ ΠΟΥ ΤΟ ΔΕΙΧΝΕΙ** (ADR-842
-              §7.6.12 / §8 #11). Έγραφε `isCanonicalPropertyType(...) ? t(...) : property.type`
-              — δηλαδή για μη κανονική τιμή **τύπωνε την ωμή αποθηκευμένη συμβολοσειρά** στην
-              οθόνη του ανθρώπου (`'Διαμέρισμα 2Δ'`, `'Οικόπεδο'`). Πλέον ο τύπος **δεν
-              επιτρέπει** τέτοια τιμή: το σύνορο την κανονικοποίησε ή έδωσε `null`.
-
-              🔑 **Και το `null` ΕΜΦΑΝΙΖΕΤΑΙ, δεν κρύβεται.** Είναι η οθόνη του **κατόχου** —
-              ο μόνος που μπορεί να διορθώσει το είδος. Η δημόσια προβολή κάνει το αντίθετο
-              και **δεν δημοσιεύεται** (`isPubliclyListed`): δύο ακροατήρια, δύο σωστές
-              απαντήσεις στην ίδια κατάσταση.
-            */}
-            {property.type === null
-              ? t(`${K}.card.typeUnknown`)
-              : t(`properties-enums:${PROPERTY_TYPE_I18N_KEYS[property.type]}`)}
-            {property.areaSqm !== null && ` · ${t(`${K}.card.area`, { area: property.areaSqm })}`}
-            {/* ADR-900 §8 #2 (2β.2) — στάθμη με είδος + πόρτα: η πόρτα φαίνεται ΜΟΝΟ στον κάτοχο (Ε2). */}
-            {property.floor !== null && ` · ${floorLabel(hostedFloorRef(property))}`}
-            {property.unitNumber !== null && ` · ${t(`${K}.card.unitNumber`, { unit: property.unitNumber })}`}
-            {property.bedrooms !== null &&
-              ` · ${t(`${K}.card.bedrooms`, { count: property.bedrooms })}`}
+            {/* 🔑 Οι λέξεις από τη ΜΙΑ πηγή (`owner-property-facts`) — ίδιες με την επικεφαλίδα και τη λίστα ενοτήτων. */}
+            {joinOwnerPropertyFacts([
+              ownerPropertyTypeFact(property, t),
+              ownerPropertyAreaFact(property, t),
+              // ADR-900 §8 #2 (2β.2) — στάθμη με είδος + πόρτα: η πόρτα φαίνεται ΜΟΝΟ στον κάτοχο (Ε2).
+              property.floor === null ? null : floorLabel(hostedFloorRef(property)),
+              property.unitNumber === null ? null : t(`${K}.card.unitNumber`, { unit: property.unitNumber }),
+              ownerPropertyBedroomsFact(property, t),
+            ])}
           </p>
 
           {kinds.length > 0 && (

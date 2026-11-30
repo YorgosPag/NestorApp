@@ -22,6 +22,7 @@ import { COLLECTIONS } from '@/config/firestore-collections';
 import type { OwnershipVerification, OwnershipVerificationStatus } from '@/types/ownership-verification';
 
 const VERIFIED: OwnershipVerificationStatus = 'verified';
+const PENDING_REVIEW: OwnershipVerificationStatus = 'pending-review';
 
 /** Όριο του τελεστή `in` του Firestore. */
 const IN_QUERY_LIMIT = 30;
@@ -44,6 +45,24 @@ export async function readActiveVerification(
   uid: string,
 ): Promise<OwnershipVerification | null> {
   return firstOrNull(await ownVerifications(db, ownerPropertyId, uid).where('status', '==', VERIFIED).limit(1).get());
+}
+
+/**
+ * ADR-900 §3.8.2 — **η εκκρεμής αίτηση** του `uid` για το `ownerPropertyId`, ως ερώτημα: το ρωτούν η υποβολή (μέσα
+ * στη συναλλαγή της, «μία ενεργή αίτηση») και η απόσυρση. Ένα ερώτημα ⇒ οι δύο δεν αποκλίνουν. Δείκτης
+ * `uid · ownerPropertyId · status` (ο ίδιος με την ενεργή απόδειξη).
+ */
+export function ownPendingVerificationQuery(db: AdminFirestore, ownerPropertyId: string, uid: string) {
+  return ownVerifications(db, ownerPropertyId, uid).where('status', '==', PENDING_REVIEW).limit(1);
+}
+
+/** Η εκκρεμής αίτηση του `uid` για το `ownerPropertyId`, ή `null` — ό,τι αποσύρει ο ίδιος (§3.8.2). */
+export async function readPendingVerification(
+  db: AdminFirestore,
+  ownerPropertyId: string,
+  uid: string,
+): Promise<OwnershipVerification | null> {
+  return firstOrNull(await ownPendingVerificationQuery(db, ownerPropertyId, uid).get());
 }
 
 /** Είναι ο `uid` αποδεδειγμένος κάτοχος του `ownerPropertyId`; */

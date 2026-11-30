@@ -41,6 +41,7 @@ import { useUserDisplayNames, seedUserNameCache } from '@/hooks/useUserDisplayNa
 import { useAuth } from '@/auth/hooks/useAuth';
 import { FileHandoverBadge } from './FileHandoverBadge';
 import { FileRecordBadge } from './FileRecordBadge';
+import { FileProofBadge } from './FileProofBadge';
 import { ClassifyAgainButton } from './ClassifyAgainButton';
 import { ContactEvidenceBadge } from '@/components/contacts/document-evidence/ContactEvidenceBadge';
 import { needsEvidenceReading } from '@/lib/contacts/contact-evidence-comparison';
@@ -283,6 +284,8 @@ export function FilesList({
                 <FileHandoverBadge file={file} />
                 {/* ADR-916 Φ-Δ.6 — record: ο ίδιος κριτής που κρύβει τη διαγραφή, με εξήγηση γιατί λείπει */}
                 <FileRecordBadge file={file} />
+                {/* ADR-900 §3.8.2 — σε χρήση ως απόδειξη (ΠΚΑ σε έλεγχο/επαληθευμένο): ίδιος κριτής με τη διαγραφή που λείπει */}
+                <FileProofBadge file={file} />
 
                 {/* AI classification state badge */}
                 {file.ingestion?.state === 'classifying' && (
