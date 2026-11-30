@@ -1585,6 +1585,9 @@
     "conveyance",
     "property-market"
   ],
+  "PropertyDossierCardCover": [
+    "property-market"
+  ],
   "PropertyDossierTab": [
     "addresses",
     "building",

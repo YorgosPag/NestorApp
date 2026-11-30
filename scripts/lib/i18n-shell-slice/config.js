@@ -209,6 +209,9 @@ const DEFAULTS = Object.freeze({
     // Λεζάντα φωτογραφίας αγγελίας — η γραμμή του κοινού (μόνο όταν δηλώθηκε λεζάντα) και ο διάλογος του ανθρώπου (μόνο
     // με κλικ): οι 26 ετικέτες είδους του `listing-detail` στο chunk, όχι στο slice κάθε σελίδας με φωτογραφίες.
     'src/components/shared/media/photo-caption-surfaces.tsx',
+    // ADR-866 §2.13 — το εξώφυλλο της κάρτας «Οι φάκελοί μου»: τα κείμενά του φτάνουν μόνο στον πελάτη, μετά την ανάγνωση
+    // των αρχείων. Στατικά το slice της `/dossiers` έβγαινε 6210 > 6192· με σκέτο `next/dynamic` +2 τριάδες χρέους εισδοχής.
+    'src/components/property-dossier/dossier-card-surfaces.tsx',
     // ADR-954 — τα μητρώα διαδρομών ΑΝΑ ΤΟΜΕΑ (feature modules): η σελίδα εισάγει μόνο το μητρώο του τομέα της,
     // ώστε η μεταγλώττισή της να μη φτάνει σε άλλους τομείς (το κοινό `LazyRoutes` έφερνε ΟΛΗ την εφαρμογή).
     'src/components/building-management/building-routes.tsx',

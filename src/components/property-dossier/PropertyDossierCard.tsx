@@ -8,6 +8,8 @@
  * 🔑 **Το όνομα είναι σύνδεσμος** (`Link` του συνόρου — πραγματικό `<a>`: μεσαίο κλικ / νέα καρτέλα), και οι
  * πράξεις ζουν σε **μενού γραμμής** (Drive/ACC: «⋮» ανά στοιχείο) — μετονομασία · αρχειοθέτηση/επαναφορά.
  * «Πότε άλλαξε» σε **σχετικό** χρόνο (Drive «Last modified»), γιατί η λίστα ταξινομείται ακριβώς έτσι.
+ *
+ * 🖼️ **Εξώφυλλο πάνω από το κείμενο** (ADR-866 §2.13): η κάρτα **δεν** διαβάζει αρχεία — το παίρνει έτοιμο από τη λίστα.
  */
 
 import React from 'react';
@@ -29,6 +31,10 @@ import { dossierDetailHref } from '@/lib/property-dossier/property-dossier-route
 import { Link, useRouter } from '@/lib/workspace/navigation';
 import type { PropertyDossier } from '@/types/property-dossier';
 
+import {
+  LazyPropertyDossierCardCover as PropertyDossierCardCover,
+  type PropertyDossierCardCoverProps,
+} from './dossier-card-surfaces';
 import { PropertyDossierOriginLine } from './PropertyDossierOrigin';
 import type { PropertyDossierLifecycleControls } from './usePropertyDossierLifecycle';
 
@@ -39,6 +45,10 @@ interface PropertyDossierCardProps {
   readonly dossier: PropertyDossier;
   readonly lifecycle: PropertyDossierLifecycleControls;
   readonly onRename: (dossier: PropertyDossier) => void;
+  /** 🖼️ ADR-866 §2.13 — το εξώφυλλο, από το ΕΝΑ ερώτημα της λίστας (`'unknown'` ⇒ τα αρχεία δεν διαβάστηκαν). */
+  readonly cover: PropertyDossierCardCoverProps['cover'];
+  /** Μόνο η **πρώτη** κάρτα φορτώνει το εξώφυλλό της με υψηλή προτεραιότητα. */
+  readonly priority?: boolean;
 }
 
 /** «Διαμέρισμα» ή «Είδος: δεν ορίστηκε» — το `null` **φαίνεται**: είναι η οθόνη του μόνου που μπορεί να το διορθώσει. */
@@ -79,20 +89,24 @@ export function PropertyDossierCard(props: PropertyDossierCardProps): React.Reac
   const { t } = useTranslation([NS]);
   const typeLabel = usePropertyDossierTypeLabel(dossier.type);
   return (
-    <Card asChild className="flex h-full items-start justify-between gap-3 p-4">
+    <Card asChild className="flex h-full flex-col">
       <article>
-        <div className="flex min-w-0 flex-col gap-1">
-          <h2 className="m-0 truncate text-base font-semibold">
-            <Link href={dossierDetailHref(dossier.id)} className="text-foreground hover:underline">
-              {dossier.label}
-            </Link>
-          </h2>
-          <p className="m-0 text-sm text-muted-foreground">
-            {typeLabel} · {t(`${K}.updated`, { date: formatRelativeTime(dossier.updatedAt) })}
-          </p>
-          <PropertyDossierOriginLine origin={dossier.origin} />
-        </div>
-        <DossierActions {...props} />
+        {/* 🖼️ ADR-866 §2.13 — ποιο σπίτι είναι, πριν διαβαστεί το όνομα. Πάνω από το κείμενο, ως την άκρη της κάρτας. */}
+        <PropertyDossierCardCover dossier={dossier} cover={props.cover} priority={props.priority} />
+        <header className="flex items-start justify-between gap-3 p-4">
+          <hgroup className="flex min-w-0 flex-col gap-1">
+            <h2 className="m-0 truncate text-base font-semibold">
+              <Link href={dossierDetailHref(dossier.id)} className="text-foreground hover:underline">
+                {dossier.label}
+              </Link>
+            </h2>
+            <p className="m-0 text-sm text-muted-foreground">
+              {typeLabel} · {t(`${K}.updated`, { date: formatRelativeTime(dossier.updatedAt) })}
+            </p>
+            <PropertyDossierOriginLine origin={dossier.origin} />
+          </hgroup>
+          <DossierActions {...props} />
+        </header>
       </article>
     </Card>
   );

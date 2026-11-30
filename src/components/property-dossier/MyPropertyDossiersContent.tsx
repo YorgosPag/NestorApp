@@ -30,13 +30,16 @@ import { partitionDossiers } from '@/lib/property-dossier/property-dossier-view'
 import { cn } from '@/lib/utils';
 import { useRouter } from '@/lib/workspace/navigation';
 import { gridPatterns } from '@/styles/design-tokens';
+import { useMyDossierFiles } from '@/services/realtime/hooks/useMyDossierFiles';
 import { useMyPropertyDossiers } from '@/services/realtime/hooks/useMyPropertyDossiers';
+import type { FileRecord } from '@/types/file-record';
 import {
   PROPERTY_DOSSIER_LIFECYCLES,
   type PropertyDossier,
   type PropertyDossierLifecycle,
 } from '@/types/property-dossier';
 
+import { dossierCoverOf, dossierFilesById, type DossierCover } from './property-dossier-cover';
 import { PropertyDossierCard } from './PropertyDossierCard';
 import { PropertyDossierDialog, type PropertyDossierDialogMode } from './PropertyDossierDialog';
 import { usePropertyDossierLifecycle } from './usePropertyDossierLifecycle';
@@ -57,22 +60,39 @@ function EmptyDossiers({ lifecycle }: { readonly lifecycle: PropertyDossierLifec
   );
 }
 
+/** Τα αρχεία όλων των φακέλων, ανά φάκελο — ή `null` όταν **δεν διαβάστηκαν** (φορτώνουν · η ανάγνωση απέτυχε). */
+type DossierFilesIndex = ReadonlyMap<string, readonly FileRecord[]> | null;
+
+const NO_FILES: readonly FileRecord[] = [];
+
+/** Το εξώφυλλο ενός φακέλου από το ευρετήριο της λίστας — `'unknown'` όταν δεν υπάρχει ευρετήριο να ρωτηθεί. */
+function coverFrom(index: DossierFilesIndex, dossier: PropertyDossier): DossierCover<FileRecord> | null | 'unknown' {
+  return index === null ? 'unknown' : dossierCoverOf(dossier, index.get(dossier.id) ?? NO_FILES);
+}
+
 interface DossierListProps {
   readonly dossiers: readonly PropertyDossier[];
   readonly lifecycle: PropertyDossierLifecycle;
   readonly onRename: (dossier: PropertyDossier) => void;
+  readonly files: DossierFilesIndex;
 }
 
-function DossierList({ dossiers, lifecycle, onRename }: DossierListProps) {
+function DossierList({ dossiers, lifecycle, onRename, files }: DossierListProps) {
   const controls = usePropertyDossierLifecycle();
   if (dossiers.length === 0) return <EmptyDossiers lifecycle={lifecycle} />;
   return (
     // Πλέγμα καρτών που κλιμακώνεται με το **διαθέσιμο** πλάτος (Drive «Folders»): μία στήλη στο κινητό, όσες
     // χωρούν από 20rem και πάνω σε φαρδιά οθόνη. `min(…,100%)` ⇒ καμία οριζόντια κύλιση κάτω από 20rem.
     <ul className={`m-0 grid list-none gap-3 p-0 ${gridPatterns.cards.media}`}>
-      {dossiers.map((dossier) => (
+      {dossiers.map((dossier, index) => (
         <li key={dossier.id}>
-          <PropertyDossierCard dossier={dossier} lifecycle={controls} onRename={onRename} />
+          <PropertyDossierCard
+            dossier={dossier}
+            lifecycle={controls}
+            onRename={onRename}
+            cover={coverFrom(files, dossier)}
+            priority={index === 0}
+          />
         </li>
       ))}
     </ul>
@@ -80,7 +100,7 @@ function DossierList({ dossiers, lifecycle, onRename }: DossierListProps) {
 }
 
 /** Το φίλτρο + τα δύο πάνελ. Προεπιλογή: **ενεργοί** — εκεί ζει η καθημερινή δουλειά. */
-function DossierFilter({ dossiers, onRename }: { readonly dossiers: readonly PropertyDossier[]; readonly onRename: DossierListProps['onRename'] }) {
+function DossierFilter({ dossiers, onRename, files }: Pick<DossierListProps, 'dossiers' | 'onRename' | 'files'>) {
   const { t } = useTranslation([NS]);
   const partitioned = partitionDossiers(dossiers);
   return (
@@ -94,7 +114,7 @@ function DossierFilter({ dossiers, onRename }: { readonly dossiers: readonly Pro
       </TabsList>
       {PROPERTY_DOSSIER_LIFECYCLES.map((lifecycle) => (
         <TabsContent key={lifecycle} value={lifecycle} className="m-0">
-          <DossierList dossiers={partitioned[lifecycle]} lifecycle={lifecycle} onRename={onRename} />
+          <DossierList dossiers={partitioned[lifecycle]} lifecycle={lifecycle} onRename={onRename} files={files} />
         </TabsContent>
       ))}
     </Tabs>
@@ -105,6 +125,13 @@ function DossiersBody({ onRename }: { readonly onRename: DossierListProps['onRen
   const { t } = useTranslation([NS]);
   const { user } = useAuth();
   const state = useMyPropertyDossiers(user?.uid ?? null);
+  // 🖼️ ADR-866 §2.13 — ΜΙΑ ζωντανή ανάγνωση αρχείων για όλες τις κάρτες. Η λίστα **δεν** την περιμένει: οι κάρτες
+  //    εμφανίζονται με ουδέτερο πλαίσιο και το εξώφυλλο έρχεται όταν απαντήσει — αποτυχία της δεν ρίχνει τη λίστα.
+  const fileState = useMyDossierFiles(user?.uid ?? null);
+  const files = React.useMemo(
+    () => (fileState.state === 'ready' ? dossierFilesById(fileState.items) : null),
+    [fileState],
+  );
   switch (state.state) {
     case 'anonymous':
       return <p className="text-foreground">{t(`${NS}:demand.space.signInNeeded`)}</p>;
@@ -113,7 +140,7 @@ function DossiersBody({ onRename }: { readonly onRename: DossierListProps['onRen
     case 'error':
       return <p className="text-foreground">{t(`${K}.error`)}</p>;
     case 'ready':
-      return <DossierFilter dossiers={state.items} onRename={onRename} />;
+      return <DossierFilter dossiers={state.items} onRename={onRename} files={files} />;
   }
 }
 

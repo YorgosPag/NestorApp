@@ -22,6 +22,7 @@ import React from 'react';
 
 import type { ListingMapMark } from '@/lib/listings/listing-map-mark';
 
+import { AbsenceCover } from './AbsenceCover';
 import { ListingMapSnapshot } from './ListingMapSnapshot';
 
 interface MapOrAbsenceCoverProps {
@@ -50,14 +51,7 @@ export function MapOrAbsenceCover({
   absenceAction,
   mapOverlay,
 }: MapOrAbsenceCoverProps): React.ReactElement {
-  const absence = (
-    <figure
-      className={`${frameClassName} m-0 flex flex-col items-center justify-center gap-2 border border-dashed border-border p-3 text-center`}
-    >
-      <figcaption className="text-xs text-muted-foreground">{absenceLabel}</figcaption>
-      {absenceAction}
-    </figure>
-  );
+  const absence = <AbsenceCover frameClassName={frameClassName} label={absenceLabel} action={absenceAction} />;
   if (mark === null) return absence;
 
   return (

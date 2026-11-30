@@ -2526,7 +2526,11 @@
         "archive": "Archive",
         "restore": "Restore"
       },
-      "fromOffers": "My homes’ property files"
+      "fromOffers": "My homes’ property files",
+      "cover": {
+        "none": "No image yet",
+        "add": "Add photos"
+      }
     },
     "dialog": {
       "createTitle": "New property file",
