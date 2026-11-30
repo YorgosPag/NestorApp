@@ -14,6 +14,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
+import { TooltipProvider } from '@/components/ui/tooltip';
 import { validOwnerProperty } from '@/lib/owner-property/__tests__/owner-property-fixtures';
 import { ownerPropertyFormFrom } from '@/lib/owner-property/owner-property-form-values';
 import type { FileRecord } from '@/types/file-record';
@@ -153,8 +154,16 @@ function dossierPhoto(overrides: Partial<FileRecord> = {}): FileRecord {
   } as FileRecord;
 }
 
+/**
+ * 🔑 Ο `TooltipProvider` είναι μέρος του σκηνικού, όπως στην εφαρμογή (`app/(me)/layout.tsx`): τα ονόματα αρχείων
+ * περνούν από το `TruncatedText` (ADR-866 §2.12), που ανοίγει Radix `Tooltip` — χωρίς πάροχο πετά στην απόδοση.
+ */
 function renderForm(props: Record<string, unknown> = {}): void {
-  render(<OwnerPropertyFormContent initialValues={ownerPropertyFormFrom(PERSONAL)} {...props} />);
+  render(
+    <TooltipProvider>
+      <OwnerPropertyFormContent initialValues={ownerPropertyFormFrom(PERSONAL)} {...props} />
+    </TooltipProvider>,
+  );
 }
 
 /** Η ταυτότητα φακέλου που **ζήτησε η οθόνη** σε αυτή την απόδοση — η μόνη αλήθεια πριν σταλεί οτιδήποτε. */
@@ -256,10 +265,17 @@ describe('Α42.2 — η αγγελία γεννιέται ΜΕ τον φάκελ
 // =============================================================================
 
 describe('Α42.3 — το πρώτο ανέβασμα γεννά τον φάκελο, και γράφει ΜΕΣΑ του', () => {
-  /** Διαλέγει αρχείο στο **ν-οστό** κουμπί ανεβάσματος (0 = φωτογραφίες, 1 = κάτοψη/τοπογραφικό). */
-  async function pick(index: number, file: File): Promise<void> {
-    const inputs = document.querySelectorAll('input[type="file"]');
-    fireEvent.change(inputs[index], { target: { files: [file] } });
+  const PHOTOS = 'property-market:offer.media.dossier.addPhotos';
+  const FLOORPLAN = 'property-market:offer.media.dossier.addFloorplan';
+
+  /**
+   * Διαλέγει αρχείο στο κουμπί ανεβάσματος **με αυτή την ετικέτα**.
+   *
+   * ⚠️ Ποτέ κατά **θέση**: η σειρά των ενοτήτων είναι απόφαση διάταξης (ADR-897 §3.10 έβαλε τα σχέδια ΠΡΩΤΑ) και
+   * ένα `inputs[0]` άλλαξε σιωπηλά νόημα — «φωτογραφίες» που ανέβαιναν στο κουμπί της κάτοψης, με πράσινο test.
+   */
+  async function pick(label: string, file: File): Promise<void> {
+    fireEvent.change(screen.getByLabelText(label), { target: { files: [file] } });
     await waitFor(() => expect(uploadEntityFile).toHaveBeenCalled());
   }
 
@@ -268,7 +284,7 @@ describe('Α42.3 — το πρώτο ανέβασμα γεννά τον φάκε
     // Το άνοιγμα **δεν** γράφει τίποτα: μια φόρμα που άνοιξε και έκλεισε δεν αφήνει φάκελο πίσω της.
     expect(createPropertyDossierRequest).not.toHaveBeenCalled();
 
-    await pick(0, new File(['α'], 'σαλόνι.jpg', { type: 'image/jpeg' }));
+    await pick(PHOTOS, new File(['α'], 'σαλόνι.jpg', { type: 'image/jpeg' }));
 
     expect(createPropertyDossierRequest).toHaveBeenCalledTimes(1);
     const [dossierId, draft] = createPropertyDossierRequest.mock.calls[0] as [string, { label: string }];
@@ -284,7 +300,7 @@ describe('Α42.3 — το πρώτο ανέβασμα γεννά τον φάκε
   it('🔴 Α6 — σε ΥΠΑΡΧΟΝΤΑ φάκελο το αρχείο παίρνει το ΖΩΝΤΑΝΟ όνομα του φακέλου, όχι τον τίτλο της φόρμας', async () => {
     liveDossierLabel = 'Το όνομα που έδωσε ο άνθρωπος';
     renderForm({ editingId: PERSONAL.id, existingDossierId: 'pdos_existing' });
-    await pick(0, new File(['α'], 'σαλόνι.jpg', { type: 'image/jpeg' }));
+    await pick(PHOTOS, new File(['α'], 'σαλόνι.jpg', { type: 'image/jpeg' }));
 
     expect(requestedLiveDossiers).toContain('pdos_existing');
     const [spec] = uploadEntityFile.mock.calls[0] as [Record<string, unknown>];
@@ -295,7 +311,7 @@ describe('Α42.3 — το πρώτο ανέβασμα γεννά τον φάκε
 
   it('Α6 — όσο ο φάκελος δεν απάντησε, το αρχείο παίρνει το όνομα της φόρμας (ποτέ κενό)', async () => {
     renderForm();
-    await pick(0, new File(['α'], 'σαλόνι.jpg', { type: 'image/jpeg' }));
+    await pick(PHOTOS, new File(['α'], 'σαλόνι.jpg', { type: 'image/jpeg' }));
 
     const [spec] = uploadEntityFile.mock.calls[0] as [Record<string, unknown>];
     expect(spec.entityLabel).toBe(PERSONAL.title);
@@ -303,9 +319,9 @@ describe('Α42.3 — το πρώτο ανέβασμα γεννά τον φάκε
 
   it('🔑 ΙΔΕΜΠΟΤΗΤΟ: δεύτερο αρχείο ⇒ ΚΑΝΕΝΑ δεύτερο αίτημα γέννησης', async () => {
     renderForm();
-    await pick(0, new File(['α'], 'α.jpg', { type: 'image/jpeg' }));
+    await pick(PHOTOS, new File(['α'], 'α.jpg', { type: 'image/jpeg' }));
     uploadEntityFile.mockClear();
-    await pick(0, new File(['β'], 'β.jpg', { type: 'image/jpeg' }));
+    await pick(PHOTOS, new File(['β'], 'β.jpg', { type: 'image/jpeg' }));
 
     expect(createPropertyDossierRequest).toHaveBeenCalledTimes(1);
     expect(uploadEntityFile).toHaveBeenCalledTimes(1);
@@ -313,7 +329,7 @@ describe('Α42.3 — το πρώτο ανέβασμα γεννά τον φάκε
 
   it('🔴 ΓΡΑΦΕΙ ΜΕΣΑ ΣΤΟΝ ΦΑΚΕΛΟ, με κάτοχο ΑΝΘΡΩΠΟ και την εμβέλεια της καρτέλας', async () => {
     renderForm();
-    await pick(0, new File(['α'], 'σαλόνι.jpg', { type: 'image/jpeg' }));
+    await pick(PHOTOS, new File(['α'], 'σαλόνι.jpg', { type: 'image/jpeg' }));
 
     const [spec] = uploadEntityFile.mock.calls[0] as [Record<string, unknown>];
     expect(spec.entityType).toBe('property_dossier');
@@ -329,7 +345,7 @@ describe('Α42.3 — το πρώτο ανέβασμα γεννά τον φάκε
 
   it('η καρτέλα ΚΑΤΟΨΗΣ γράφει σε ΑΛΛΗ εμβέλεια — το κουμπί ΕΙΝΑΙ η απάντηση στο «τι είναι»', async () => {
     renderForm();
-    await pick(1, new File(['α'], 'κατοψη.pdf', { type: 'application/pdf' }));
+    await pick(FLOORPLAN, new File(['α'], 'κατοψη.pdf', { type: 'application/pdf' }));
 
     const [spec] = uploadEntityFile.mock.calls[0] as [Record<string, unknown>];
     expect(spec.domain).toBe('construction');
