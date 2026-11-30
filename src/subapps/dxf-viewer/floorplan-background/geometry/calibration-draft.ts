@@ -60,6 +60,19 @@ export function toCalibrationReferences(
   return refs.length > 0 ? refs : null;
 }
 
+/**
+ * ADR-340 §3.13 Β (Δ2) — είναι **κάθε** σημείο αναφοράς πάνω στο σχέδιο; Η βαθμονόμηση του viewer δηλώνει την κλίμακα στο
+ * ΑΡΧΕΙΟ με απόδειξη «δύο σημεία» σε κλάσματα της πηγής (0..1)· σημείο εκτός εικόνας δεν είναι μέτρηση του σχεδίου
+ * (Bluebeam · Procore: δύο σημεία ΠΑΝΩ στο φύλλο) και ο server θα το αρνιόταν. Ο διάλογος το λέει **πριν** την αποθήκευση.
+ */
+export function referencesOnDrawing(
+  refs: readonly CalibrationDraftReference[],
+  bounds: { readonly width: number; readonly height: number },
+): boolean {
+  const inside = (p: Point2D) => p.x >= 0 && p.x <= bounds.width && p.y >= 0 && p.y <= bounds.height;
+  return refs.every((r) => inside(r.record.pointA) && inside(r.record.pointB));
+}
+
 /** Η μορφή που ζητά ο επιλυτής (1 ή 2 αναφορές). */
 export function toSolverReferences(refs: readonly CalibrationDraftReference[]): CalibrationReferences | null {
   const toInput = (r: CalibrationDraftReference) => ({ a: r.record.pointA, b: r.record.pointB, lengthMm: r.lengthMm });

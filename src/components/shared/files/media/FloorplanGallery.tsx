@@ -7,7 +7,7 @@
 
 'use client';
 
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Map } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
@@ -40,10 +40,13 @@ import type { MeasureMode } from '@/components/shared/files/media/MeasureToolbar
 import { FloorplanGalleryToolbar, type FloorplanToolbarDxf } from '@/components/shared/files/media/FloorplanGalleryToolbar';
 import { floorplanSequenceOf } from '@/components/shared/files/media/floorplan-sequence';
 import { MeasureToolOverlay } from '@/components/shared/files/media/MeasureToolOverlay';
-import { CalibrateScaleDialog } from '@/components/shared/files/media/CalibrateScaleDialog';
 import { useMeasureSnapFinder } from '@/components/shared/files/media/measure-snap-bridge';
 import { Bim3DReadOnlyOverlay } from '@/components/shared/files/media/Bim3DReadOnlyOverlay';
 import { fileDisplayUrl } from '@/lib/files/file-display-url';
+import { fileCustodyKindOf } from '@/lib/files/file-custody';
+import { FULL_PDF_PAGE_FRAME, measurementScaleSubjectOf } from '@/lib/files/measurement-scale';
+import { ScaleCalibrationPanel } from '@/components/shared/files/media/calibration/ScaleCalibrationPanel';
+import { useScaleCalibrationTool } from '@/components/shared/files/media/calibration/use-scale-calibration-tool';
 
 // Re-exports for backward compatibility
 export type { FloorplanGalleryProps, DxfDrawingMode };
@@ -62,8 +65,7 @@ export function FloorplanGallery({
   onHoverOverlay,
   onClickOverlay,
   propertyLabels,
-  unitsPerMeter,
-  backgroundId,
+  legacyScale = null,
   floorplanId,
   projectId = null,
   layout = 'flow',
@@ -127,14 +129,31 @@ export function FloorplanGallery({
   // ADR-340 Phase 9 STEP H: transient measure tool mode (distance/area/angle/off)
   const [measureMode, setMeasureMode] = useState<MeasureMode | null>(null);
   const snapFinder = useMeasureSnapFinder(loadedScene?.entities, isDxf);
-  // ADR-340 Phase 9 STEP I: calibration dialog open state (raster only)
-  const [calibrateOpen, setCalibrateOpen] = useState(false);
   // ADR-371: local 3D toggle (independent from global ViewMode3DStore — Q1 decision)
   const [show3D, setShow3D] = useState(false);
   // ADR-899 §4.1 — το URL του αρχείου από τον ΕΝΑ αναγνώστη· ⚠️ πρωτότυπο, ποτέ preview (βαθμονόμηση = pixel πρωτοτύπου).
   const currentFileUrl = currentFile ? fileDisplayUrl(currentFile) : null;
-  const calibrationImageSrc = isRaster ? (rasterImage?.src ?? currentFileUrl) : null;
-  const canCalibrate = isRaster && !!backgroundId && !!calibrationImageSrc;
+  // 📏 ADR-340 §3.13 — η κλίμακα του ΙΔΙΟΥ του αρχείου (PDF/εικόνα), η ΙΔΙΑ με τον επεξεργαστή θέσεων λήψης. Ο θεατής
+  //    αποδίδει ΟΛΟΚΛΗΡΗ τη σελίδα (pdf.js) ⇒ ρητό παράθυρο πλήρους σελίδας. Η παλιά κλίμακα του ορόφου (Β, μεταβατική)
+  //    μετρά ΜΟΝΟ για το αρχείο στο οποίο ανήκει — ποτέ για αρχείο μονάδας (σφάλμα Γ), ποτέ για DXF.
+  const scaleSubject = useMemo(
+    () => (isRaster && currentFile ? measurementScaleSubjectOf(currentFile, fileCustodyKindOf(currentFile) ?? 'company') : null),
+    [isRaster, currentFile],
+  );
+  const scaleTool = useScaleCalibrationTool({
+    subject: scaleSubject, frame: isPdf ? FULL_PDF_PAGE_FRAME : null, image: isRaster ? rasterBounds : null,
+    legacyUnitsPerMeter: legacyScale !== null && legacyScale.fileId === currentFile?.id ? legacyScale.unitsPerMeter : null,
+  });
+  // DXF: καμία ξένη κλίμακα — οι μονάδες του σχεδίου (εφεδρεία του `MeasureToolOverlay`).
+  const measureUnitsPerMeter = isRaster ? scaleTool.resolved.unitsPerMeter : null;
+  const { stop: stopScaleTool } = scaleTool;
+  // Άλλο αρχείο ⇒ η βαθμονόμηση του προηγούμενου κλείνει (τα σημεία της ανήκαν σε άλλη εικόνα).
+  useEffect(() => { stopScaleTool(); }, [viewedFileId, stopScaleTool]);
+  // Ένα εργαλείο τη φορά: η μέτρηση κλείνει τη βαθμονόμηση (το αντίστροφο το κάνει το κουμπί της).
+  const changeMeasureMode = useCallback((mode: MeasureMode | null) => {
+    if (mode !== null) stopScaleTool();
+    setMeasureMode(mode);
+  }, [stopScaleTool]);
   // SPEC-237C: Canvas hover/click hit-testing (extracted hook — SRP + file-size SSoT)
   const {
     hoveredOverlayUnitId,
@@ -207,7 +226,6 @@ export function FloorplanGallery({
     onInkChange: setInkColor,
     bim3D: sceneBim.hasAny ? { active: show3D, onToggle: () => setShow3D((v) => !v) } : null,
   } : null), [isDxf, drawingMode, inkColor, sceneBim.hasAny, show3D]);
-  const openCalibrate = useCallback(() => setCalibrateOpen(true), []);
   useFloorplanCanvasRender({
     canvasRef: inlineCanvasRef, enabled: true, isDxf, isRaster, loadedScene, rasterImage, rasterBounds,
     currentBounds, zoom: inlineZP.zoom, panOffset: inlineZP.panOffset, drawingMode, inkColor,
@@ -298,16 +316,20 @@ export function FloorplanGallery({
             onMouseLeave={enableHitTesting && !measureMode ? handleCanvasMouseLeave : undefined}
           />
         )}
-        {showCanvas && !anyLoading && !anyError && measureMode && (
+        {showCanvas && !anyLoading && !anyError && (measureMode || (enableHitTesting && scaleTool.active)) && (
           <MeasureToolOverlay
-            mode={measureMode}
+            mode={measureMode ?? 'distance'}
+            onCapture={enableHitTesting && scaleTool.active ? scaleTool.capture : undefined}
             sceneBounds={isDxf ? currentBounds : null}
             rasterSize={isRaster ? rasterBounds : null}
             zoom={zp.zoom}
             panOffset={zp.panOffset}
-            unitsPerMeter={unitsPerMeter ?? null} scopeKey={floorplanId ?? currentFile?.id ?? null}
+            unitsPerMeter={measureUnitsPerMeter} scopeKey={floorplanId ?? currentFile?.id ?? null}
             findSnapPoint={(worldPt, screenScale) => snapFinder(worldPt, screenScale)}
           />
+        )}
+        {showCanvas && !anyLoading && !anyError && enableHitTesting && scaleTool.active && (
+          <ScaleCalibrationPanel tool={scaleTool} className="absolute left-2 top-2" />
         )}
         {isDxf && isEmpty && !anyLoading && !anyError && (
           <section className="absolute inset-0 flex flex-col items-center justify-center">
@@ -345,10 +367,10 @@ export function FloorplanGallery({
           onOpenFullscreen={handleOpenFullscreen}
           dxf={toolbarDxf}
           measureMode={measureMode}
-          onMeasureModeChange={setMeasureMode}
+          onMeasureModeChange={changeMeasureMode}
           measureScopeKey={floorplanId ?? currentFile?.id ?? null}
           dxfFileId={isDxf ? viewedFileId : null}
-          onCalibrate={canCalibrate ? openCalibrate : null}
+          scaleTool={isRaster ? scaleTool : null}
           onDownload={handleDownload}
           downloadDisabled={!currentFileUrl}
           onDelete={onDelete ? handleDelete : undefined}
@@ -389,15 +411,6 @@ export function FloorplanGallery({
         </DialogContent>
       </Dialog>
 
-      {/* ADR-340 Phase 9 STEP I — calibration dialog (raster only) */}
-      {canCalibrate && backgroundId && calibrationImageSrc && (
-        <CalibrateScaleDialog
-          open={calibrateOpen}
-          onOpenChange={setCalibrateOpen}
-          backgroundId={backgroundId}
-          imageSrc={calibrationImageSrc}
-        />
-      )}
     </>
   );
 }

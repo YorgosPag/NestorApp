@@ -74,6 +74,9 @@ const PROMOTED_CONTENT_FIELDS = [
   'userDrawingUnits',
   'disciplineCode',
   'documentSeries',
+  // 📏 ADR-340 §3.13 — ίδια bytes με την πηγή ⇒ η δική της κλίμακα ισχύει αυτούσια (χωρίς «προς επιβεβαίωση»)·
+  //    και επειδή ο διάδοχος τη δηλώνει ήδη, η κληρονομιά από την κεφαλή (`successorMeasurementScale`) παραμερίζει.
+  'measurementScale',
 ] as const satisfies readonly (keyof FileRecord)[];
 
 /** Τα πεδία **θέσης** της κεφαλής που δεν τα παράγει ο builder. */

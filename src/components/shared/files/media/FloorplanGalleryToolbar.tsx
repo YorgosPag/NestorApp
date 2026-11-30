@@ -17,7 +17,7 @@
  */
 
 import { useRef } from 'react';
-import { Box, Compass, Download, Eraser, Maximize2, Moon, PencilRuler, Sun, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
+import { Box, Download, DraftingCompass, Eraser, Maximize2, Moon, PencilRuler, Sun, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 
 import { Button } from '@/components/ui/button';
 import { ToggleButton } from '@/components/ui/toggle-button';
@@ -38,6 +38,8 @@ import { FloorplanGalleryZoomControls } from '@/components/shared/files/media/Fl
 import { FloorplanInkPicker } from '@/components/shared/files/media/FloorplanInkPicker';
 import { MEASURE_TOOLS, MeasureToolbar, type MeasureMode } from '@/components/shared/files/media/MeasureToolbar';
 import { OpenInDxfViewerButton } from '@/components/shared/files/media/OpenInDxfViewerButton';
+import { ScaleCalibrationButton } from '@/components/shared/files/media/calibration/ScaleCalibrationButton';
+import type { ScaleCalibrationTool } from '@/components/shared/files/media/calibration/use-scale-calibration-tool';
 import { useLocalMeasurements } from '@/components/shared/files/media/useLocalMeasurements';
 import type { DxfDrawingMode } from '@/components/shared/files/media/floorplan-gallery-config';
 import { getFileIcon } from '@/components/shared/files/media/floorplan-gallery-config';
@@ -66,8 +68,8 @@ export interface FloorplanGalleryToolbarProps {
   readonly measureScopeKey: string | null;
   /** Το αρχείο σκηνής που προβάλλεται — για το «Άνοιγμα στο DXF»· `null` εκτός DXF. */
   readonly dxfFileId: string | null;
-  /** `null` = η βαθμονόμηση δεν προσφέρεται (μόνο raster με υπόβαθρο). */
-  readonly onCalibrate: (() => void) | null;
+  /** 📏 ADR-340 §3.13 — «Ορισμός κλίμακας» του ΙΔΙΟΥ του αρχείου (PDF/εικόνα), πάνω στο σχέδιο· `null` εκτός raster. */
+  readonly scaleTool?: ScaleCalibrationTool | null;
   readonly onDownload: () => void;
   readonly downloadDisabled: boolean;
   readonly onDelete?: () => void;
@@ -171,13 +173,25 @@ function useOverflowActions(props: FloorplanGalleryToolbarProps) {
       onClick: () => props.onMeasureModeChange(props.measureMode === mode ? null : mode),
     })),
     ...(count > 0 ? [{ label: t('files-media:floorplan.measure.clearAll'), icon: Eraser, onClick: clearAll }] : []),
-    ...(props.onCalibrate ? [{ label: t('files-media:floorplan.calibrate.openButton'), icon: Compass, onClick: props.onCalibrate }] : []),
+    ...scaleToolAction(props, t('files-media:floorplan.scale.toolLabel')),
     ...(levelId ? [{ label: t('files-media:floorplan.openInDxf'), icon: PencilRuler, onClick: () => router.push(dxfViewerLevelHref(levelId)) }] : []),
   ];
   const destructive: EntityHeaderAction[] = props.onDelete
     ? [{ label: t('files-media:floorplan.delete'), icon: Trash2, onClick: props.onDelete }]
     : [];
   return { actions, destructive };
+}
+
+/** Το «Ορισμός κλίμακας» στο «⋯» της στενής γραμμής — ίδια πράξη με το κουμπί της φαρδιάς. */
+function scaleToolAction(props: FloorplanGalleryToolbarProps, label: string): EntityHeaderAction[] {
+  const tool = props.scaleTool;
+  if (!tool || !tool.canCalibrate) return [];
+  const onClick = () => {
+    if (tool.active) { tool.stop(); return; }
+    props.onMeasureModeChange(null);
+    tool.start();
+  };
+  return [{ label, icon: DraftingCompass, onClick, pressed: tool.active }];
 }
 
 // ── ΦΑΡΔΙΑ: η διάταξη ως τώρα (όνομα + ‹ 1/2 › · όλα τα εργαλεία, με αναδίπλωση) ─────────────────────────────────
@@ -202,7 +216,7 @@ function WideToolbar(props: FloorplanGalleryToolbarProps) {
       <nav className="flex flex-wrap items-center gap-1" aria-label={t('files-media:floorplan.actions')}>
         {dxf && <WideDxfControls dxf={dxf} />}
         <MeasureToolbar mode={props.measureMode} onModeChange={props.onMeasureModeChange} scopeKey={props.measureScopeKey} />
-        {props.onCalibrate && <CalibrateButton onClick={props.onCalibrate} />}
+        {props.scaleTool && <ScaleCalibrationButton tool={props.scaleTool} onActivate={() => props.onMeasureModeChange(null)} />}
         <span className={DIVIDER} aria-hidden="true" />
         <FloorplanGalleryZoomControls zp={props.zp} showFullscreen onOpenFullscreen={props.onOpenFullscreen} />
         <span className={DIVIDER} aria-hidden="true" />
@@ -232,22 +246,6 @@ function WideDxfControls({ dxf }: { dxf: FloorplanToolbarDxf }) {
       <FloorplanInkPicker inkColor={dxf.inkColor} onChange={dxf.onInkChange} />
       <span className={DIVIDER} aria-hidden="true" />
     </>
-  );
-}
-
-function CalibrateButton({ onClick }: { onClick: () => void }) {
-  const { t } = useTranslation(['files-media']);
-  const iconSizes = useIconSizes();
-  const label = t('files-media:floorplan.calibrate.openButton');
-  return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <Button variant="ghost" size="sm" onClick={onClick} aria-label={label}>
-          <Compass className={iconSizes.sm} aria-hidden="true" />
-        </Button>
-      </TooltipTrigger>
-      <TooltipContent>{label}</TooltipContent>
-    </Tooltip>
   );
 }
 

@@ -28,6 +28,7 @@ import { useEffect, useRef } from 'react';
 import { DXF_TIMING } from '../../config/dxf-timing';
 import { getFloorBackground, useFloorplanBackgroundStore } from '../stores/floorplanBackgroundStore';
 import { FloorplanBackgroundApiClient } from '../services/floorplan-background-api-client';
+import { readFileMeasurementScale } from '@/lib/files/measurement-scale';
 import {
   enqueueBackgroundWrite,
   getCommittedBackground,
@@ -73,7 +74,7 @@ async function hydrateFloor(floorId: string, isCancelled: () => boolean): Promis
   }
   await useFloorplanBackgroundStore
     .getState()
-    ._hydratePersistedBackground(floorId, background, { kind: 'url', url: downloadUrl });
+    ._hydratePersistedBackground(floorId, background, { kind: 'url', url: downloadUrl }, readFileMeasurementScale(fileRecord?.measurementScale));
   setCommittedBackground(floorId, snapshotOf(background));
 }
 

@@ -98,6 +98,12 @@ export interface MeasureToolOverlayProps {
    * `null` ⇒ ακόμη δεν ζωγραφίστηκε. Νέα ταυτότητα ⇒ επανασχεδίαση (άλλαξε η όψη ή το μέγεθος).
    */
   projection?: ((canvas: HTMLCanvasElement) => FitTransform | null) | null;
+  /**
+   * 📏 **Σύλληψη ευθύγραμμου τμήματος** (ADR-340 §3.13 — βαθμονόμηση πάνω στο σχέδιο, Bluebeam/Revit). Όταν δίνεται, η
+   * απόσταση των 2 κλικ **δεν** μπαίνει στο τοπικό στρώμα μετρήσεων: παραδίδεται εδώ, σε **pixel της εικόνας**
+   * (y προς τα κάτω — ίδιο σύστημα με το `lib/geometry/scale-calibration`). Μόνο για raster (`sceneBounds = null`).
+   */
+  onCapture?: (a: Point2D, b: Point2D) => void;
   /** Optional className passthrough for absolute layout customization. */
   className?: string;
 }
@@ -112,6 +118,7 @@ export function MeasureToolOverlay({
   scopeKey,
   findSnapPoint,
   projection = null,
+  onCapture,
   className,
 }: MeasureToolOverlayProps) {
   const { t } = useTranslation(['files-media']);
@@ -134,8 +141,9 @@ export function MeasureToolOverlay({
   const effectiveBounds: SceneBounds | null =
     sceneBounds ?? (rasterSize ? rectBoundsToScene(rasterSize.width, rasterSize.height) : null);
 
-  // Unit resolution: a calibrated scale (raster background OR CalibrateScaleDialog) always
-  // wins. With none (`unitsPerMeter=null`), DXF falls back to cm→m; raster stays in native px.
+  // Unit resolution: the FILE's own scale (ADR-340 §3.13 Β — `resolveMeasurementScale`, resolved by the
+  // gallery) always wins. With none (`unitsPerMeter=null`), DXF falls back to the canonical-mm SSoT
+  // (1 m = 1000 scene units); raster stays in native px.
   const effectiveUnitsPerMeter: number | null =
     unitsPerMeter ?? (sceneBounds ? DXF_SCENE_UNITS_PER_METER : null);
 
@@ -155,10 +163,17 @@ export function MeasureToolOverlay({
     if (!mode) return;
     const pts = dedupeConsecutivePoints(pointsRef.current);
     if (pts.length < minPointsForMode(mode)) return;
+    if (onCapture && mode === 'distance' && effectiveBounds && !sceneBounds) {
+      // World (y προς τα πάνω) → pixel εικόνας (y προς τα κάτω): ο αντίστροφος του `rectBoundsToScene`.
+      const toImage = (pt: Point2D): Point2D => ({ x: pt.x, y: effectiveBounds.max.y - pt.y });
+      onCapture(toImage(pts[0]), toImage(pts[1]));
+      setPoints([]);
+      return;
+    }
     const { value, unit } = computeMeasurement(pts, mode, effectiveUnitsPerMeter, t);
     commit({ points: pts, mode, value, unit });
     setPoints([]);
-  }, [mode, effectiveUnitsPerMeter, t, commit]);
+  }, [mode, effectiveUnitsPerMeter, t, commit, onCapture, effectiveBounds, sceneBounds]);
 
   // Reset accumulated in-progress points whenever the active mode toggles.
   useEffect(() => {

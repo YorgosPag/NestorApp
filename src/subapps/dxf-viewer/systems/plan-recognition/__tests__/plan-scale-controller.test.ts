@@ -54,6 +54,7 @@ function harness(commitResult: CalibrationCommitResult['status'] = 'saved') {
       return `source-${adopted.length}`;
     },
     background: () => background,
+    fileScale: () => null,
     change: commit,
     now: () => 42,
   };

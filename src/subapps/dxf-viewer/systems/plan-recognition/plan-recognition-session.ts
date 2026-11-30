@@ -26,7 +26,7 @@ import type { PlanAlignment } from '../../bim/plan-recognition/alignment/plan-al
 import { fusePlan } from '../../bim/plan-recognition/fusion/plan-fusion';
 import type { PlanDrawingKindChoice, PlanFusionResult } from '../../bim/plan-recognition/fusion/plan-fusion-types';
 import type { PlanInputKind, PlanReadingOutcome, RasterSegment } from '../../bim/plan-recognition/plan-recognition-types';
-import { getFloorBackground, getFloorProvider } from '../../floorplan-background/stores/floorplanBackgroundStore';
+import { getFloorBackground, getFloorFileScale, getFloorProvider } from '../../floorplan-background/stores/floorplanBackgroundStore';
 import { resolveRasterPixelScale } from '../../floorplan-background/geometry/raster-pixel-scale';
 import type { FloorplanBackground } from '../../floorplan-background/providers/types';
 import {
@@ -289,6 +289,7 @@ const DEFAULT_SCALE_DEPS: PlanScaleControllerDeps<RasterLineSource> = {
   fuse,
   adoptFusion,
   background: (floorId) => getFloorBackground(floorId) ?? null,
+  fileScale: getFloorFileScale,
   change: changeCalibration,
   now: () => Date.now(),
 };
@@ -327,7 +328,7 @@ export const planRecognitionSession = {
     const raster = provider.getPlanRaster();
     if (!raster) return fail('no-pixels');
     planRecognitionStore.patch({ phase: 'running', failure: null, ocr: OCR_IDLE });
-    const knownScale = resolveRasterPixelScale(background);
+    const knownScale = resolveRasterPixelScale(background, getFloorFileScale(floorId));
     // Δ7 Γ — το μέσο της πηγής μετριέται ΠΑΡΑΛΛΗΛΑ με την ευθυγράμμιση (καμία πρόσθετη αναμονή).
     const [reply, medium] = await Promise.all([
       alignerInstance().align(raster, { segments: { scale: knownScale } }),

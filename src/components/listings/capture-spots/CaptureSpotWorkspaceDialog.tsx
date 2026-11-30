@@ -27,13 +27,14 @@ import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { normalizeAngleDeg, radToDeg } from '@/lib/geometry/angle';
 import type { CaptureSurvey } from '@/lib/listings/capture-survey';
-import { unitsPerMeterOfFrame, type FloorplanFrameOf } from '@/lib/listings/capture-spot-frame';
+import type { FloorplanFrameOf } from '@/lib/listings/capture-spot-frame';
 import { headingFromCompass } from '@/lib/listings/floorplan-north';
 import type { PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
 import type { CustodyKind } from '@/lib/workspace/custody-scope';
 import { groupCaptureSpots, type ImageSize } from '@/lib/listings/photo-capture-spot-edit';
 import { cn } from '@/lib/utils';
 import type { CaptureFactsSuggestion } from '@/services/filesystem/capture-facts.client';
+import { useScaleCalibrationTool } from '@/components/shared/files/media/calibration/use-scale-calibration-tool';
 
 import { usePhotoSource } from '../focal-point/use-photo-source';
 import { floorplanFrameOfList } from './capture-spot-material';
@@ -143,15 +144,25 @@ function FloorplanCanvas({ floorplan, draft, markers, initialFovRad, chrome, src
   const viewport = useCaptureSpotViewport({
     floorplanId: floorplan.id, image: size, selected: onThisPlan, onToggleFocus: chrome.onToggleFocus,
   });
-  useEscapeOwner(chrome.escapeRef, viewport.consumeEscape);
+  // 📏 ADR-340 §3.13 — η ΙΔΙΑ κλίμακα με τον θεατή του γραφείου: DXF από το σχέδιο, PDF/εικόνα από τη δήλωση του αρχείου.
+  const calibration = useScaleCalibrationTool({ subject: floorplan.scale ?? null, frame: floorplan.frame, image: size });
+  const { active: calibrating, stop: stopCalibration } = calibration;
+  const { consumeEscape: consumeViewportEscape } = viewport;
+  // Esc: πρώτα κλείνει η βαθμονόμηση, μετά το εργαλείο μέτρησης, και μόνο τότε ο διάλογος (Figma).
+  const consumeEscape = useCallback(() => {
+    if (!calibrating) return consumeViewportEscape();
+    stopCalibration();
+    return true;
+  }, [calibrating, stopCalibration, consumeViewportEscape]);
+  useEscapeOwner(chrome.escapeRef, consumeEscape);
   useInitialReveal(
     onThisPlan !== null && viewport.fitted !== null && draft.selectedPhotoId === chrome.revealPhotoId, viewport.zoomToSelection,
   );
-  const unitsPerMeter = size === null ? null : unitsPerMeterOfFrame(floorplan.frame, size.width);
+  const unitsPerMeter = calibration.resolved.unitsPerMeter;
   const measureScopeKey = `capture-spots:${floorplan.id}`;
   return (
     <>
-      <CaptureSpotStageToolbar viewport={viewport} measureScopeKey={measureScopeKey} hasScale={unitsPerMeter !== null}
+      <CaptureSpotStageToolbar viewport={viewport} measureScopeKey={measureScopeKey} calibration={calibration}
         canZoomToSelection={onThisPlan !== null} focused={chrome.focused} onToggleFocus={chrome.onToggleFocus} />
       <CaptureSpotEditSurface
         src={src} alt={floorplan.name} size={size} onSize={setSize} onError={onError}
@@ -159,7 +170,7 @@ function FloorplanCanvas({ floorplan, draft, markers, initialFovRad, chrome, src
         markers={markers} selectedPhotoId={draft.selectedPhotoId} selected={selected}
         onSelect={draft.select} onChange={draft.setSelected} initialFovRad={initialFovRad}
         northRad={draft.activeNorthRad} onNorth={draft.setActiveNorth}
-        viewport={viewport} unitsPerMeter={unitsPerMeter} measureScopeKey={measureScopeKey}
+        viewport={viewport} unitsPerMeter={unitsPerMeter} measureScopeKey={measureScopeKey} calibration={calibration}
         labels={{
           surface: t(`${K}.surfaceAria`),
           target: t(`${K}.targetHandleAria`, { name: selectedName }),

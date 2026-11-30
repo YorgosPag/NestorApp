@@ -9,6 +9,7 @@
  * Μόνο για tests — ο φάκελος `testing/` εξαιρείται από το knip.
  */
 
+import type { FileMeasurementScale } from '@/lib/files/measurement-scale';
 import type { CalibrationData, FloorplanBackground } from '../providers/types';
 import { useFloorplanBackgroundStore } from '../stores/floorplanBackgroundStore';
 
@@ -31,9 +32,9 @@ export function testFloorplanBackground(overrides: Partial<FloorplanBackground> 
 }
 
 /** Το υπόβαθρο γίνεται το (μοναδικό) υπόβαθρο του ορόφου του, στο πραγματικό store. */
-export function seedFloorBackground(background: FloorplanBackground): void {
+export function seedFloorBackground(background: FloorplanBackground, fileScale: FileMeasurementScale | null = null): void {
   useFloorplanBackgroundStore.setState((s) => ({
     ...s,
-    floors: { [background.floorId]: { background, isLoading: false, error: null } },
+    floors: { [background.floorId]: { background, isLoading: false, error: null, fileScale } },
   }));
 }

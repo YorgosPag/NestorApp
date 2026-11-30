@@ -5,21 +5,10 @@ jest.mock('@/i18n/hooks/useTranslation', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
-jest.mock('@/lib/api/enterprise-api-client', () => ({
-  apiClient: { post: jest.fn() },
-}));
-
-jest.mock('@/config/domain-constants', () => ({
-  API_ROUTES: {
-    FLOORPLAN_BACKGROUNDS: {
-      CALIBRATE: (id: string) => `/api/floorplan-backgrounds/${id}/calibrate`,
-    },
-  },
-}));
-
 import { CalibrateScaleDialog } from '../CalibrateScaleDialog';
-import { apiClient } from '@/lib/api/enterprise-api-client';
-const mockPost = apiClient.post as jest.Mock;
+
+/** ADR-340 §3.13 Β — ο διάλογος δεν γράφει πουθενά μόνος του: δίνει τη ΜΕΤΡΗΣΗ στον καταναλωτή. */
+const onSaveMock = jest.fn();
 
 /**
  * 🔴 ADR-884 Φ2στ-β · §4.13: η εικόνα έχει **διπλάσιο** φυσικό μέγεθος από τον καμβά (1280×840 σε 640×420). Ένα κλικ
@@ -44,9 +33,8 @@ function mkProps(overrides = {}) {
   return {
     open: true,
     onOpenChange: jest.fn(),
-    backgroundId: 'bg-001',
     imageSrc: 'blob:plan',
-    onCalibrated: jest.fn(),
+    onSave: onSaveMock,
     ...overrides,
   };
 }
@@ -70,7 +58,7 @@ function typeDistance(value: string) {
 
 describe('CalibrateScaleDialog', () => {
   beforeEach(() => {
-    mockPost.mockReset();
+    onSaveMock.mockReset();
   });
 
   it('renders dialog title when open', () => {
@@ -84,11 +72,10 @@ describe('CalibrateScaleDialog', () => {
     expect(saveBtn).toBeDisabled();
   });
 
-  it('2-click + distance → POST with the scale in IMAGE pixels (not canvas pixels)', async () => {
-    mockPost.mockResolvedValueOnce({});
-    const onCalibrated = jest.fn();
+  it('2-click + distance → onSave with the measurement in IMAGE pixels (not canvas pixels)', async () => {
+    onSaveMock.mockResolvedValueOnce(undefined);
     const onOpenChange = jest.fn();
-    render(<CalibrateScaleDialog {...mkProps({ onCalibrated, onOpenChange })} />);
+    render(<CalibrateScaleDialog {...mkProps({ onOpenChange })} />);
 
     // 300 pixel καμβά οριζόντια = 600 pixel εικόνας · 3 μέτρα ⇒ 200 pixel εικόνας ανά μέτρο.
     await clickCanvas(100, 200, 400, 200);
@@ -98,24 +85,12 @@ describe('CalibrateScaleDialog', () => {
     expect(saveBtn).not.toBeDisabled();
     await act(async () => { fireEvent.click(saveBtn); });
 
-    await waitFor(() => expect(mockPost).toHaveBeenCalledTimes(1));
-    const [url, body] = mockPost.mock.calls[0] as [string, { scale: { unitsPerMeter: number } }];
-    expect(url).toContain('bg-001');
-    expect(body.scale.unitsPerMeter).toBeCloseTo(200);
-    expect(onCalibrated).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(onSaveMock).toHaveBeenCalledTimes(1));
+    const measurement = onSaveMock.mock.calls[0][0];
+    expect(measurement.unitsPerMeter).toBeCloseTo(200);
+    expect(measurement).toMatchObject({ distance: 3, unit: 'm', image: { width: 1280, height: 840 } });
+    expect(measurement.b.x - measurement.a.x).toBeCloseTo(600);
     expect(onOpenChange).toHaveBeenCalledWith(false);
-  });
-
-  it('onSave instead of backgroundId: the consumer persists, no POST', async () => {
-    const onSave = jest.fn().mockResolvedValue(undefined);
-    render(<CalibrateScaleDialog open onOpenChange={jest.fn()} imageSrc="blob:plan" onSave={onSave} />);
-    await clickCanvas(100, 200, 400, 200);
-    typeDistance('300');
-    await act(async () => { fireEvent.click(screen.getByText('floorplan.calibrate.save')); });
-    // 600 pixel εικόνας για 300 m ⇒ 2 pixel εικόνας ανά μέτρο.
-    await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
-    expect(onSave.mock.calls[0][0]).toBeCloseTo(2);
-    expect(mockPost).not.toHaveBeenCalled();
   });
 
   it('pixelSpace: a derivative is shown, the scale is in the ORIGINAL pixels (ADR-884 §4.13, measured live)', async () => {
@@ -127,11 +102,12 @@ describe('CalibrateScaleDialog', () => {
     typeDistance('300');
     await act(async () => { fireEvent.click(screen.getByText('floorplan.calibrate.save')); });
     await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
-    expect(onSave.mock.calls[0][0]).toBeCloseTo(4);
+    expect(onSave.mock.calls[0][0].unitsPerMeter).toBeCloseTo(4);
+    expect(onSave.mock.calls[0][0].image).toEqual({ width: 2560, height: 1680 });
   });
 
-  it('shows error message when POST rejects', async () => {
-    mockPost.mockRejectedValueOnce(new Error('network failure'));
+  it('shows the consumer\'s error and stays open when onSave rejects', async () => {
+    onSaveMock.mockRejectedValueOnce(new Error('network failure'));
     render(<CalibrateScaleDialog {...mkProps()} />);
     await clickCanvas(100, 100, 200, 200);
     typeDistance('1');
@@ -139,14 +115,14 @@ describe('CalibrateScaleDialog', () => {
     await waitFor(() => expect(screen.getByText('network failure')).toBeInTheDocument());
   });
 
-  it('zero-distance points shows error without POST', async () => {
+  it('zero-distance points shows error without saving', async () => {
     render(<CalibrateScaleDialog {...mkProps()} />);
     // Both clicks same pixel → dist = 0
     await clickCanvas(100, 100, 100, 100);
     typeDistance('1');
     await act(async () => { fireEvent.click(screen.getByText('floorplan.calibrate.save')); });
     expect(screen.getByText('floorplan.calibrate.errorZeroDistance')).toBeInTheDocument();
-    expect(mockPost).not.toHaveBeenCalled();
+    expect(onSaveMock).not.toHaveBeenCalled();
   });
 
   it('without a loaded image a click is ignored — there is no image pixel to measure', async () => {

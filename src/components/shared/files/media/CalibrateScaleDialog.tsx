@@ -2,11 +2,10 @@
  * ENTERPRISE: CalibrateScaleDialog — 2-click manual scale calibration.
  *
  * Lets the user pick two points on a raster (PDF/Image) background and type
- * the real-world distance + unit they correspond to. Computes
- * `unitsPerMeter = imagePixelDistance / realInMeters` and either POSTs to
- * `/api/floorplan-backgrounds/[id]/calibrate` (Phase 9 STEP D) or hands the
- * value to the consumer's own `onSave` (ADR-884 Φ2στ-β — the 360° tour
- * stores the scale on its own floor-plan record, through its one writer).
+ * the real-world distance + unit they correspond to, and hands the **measurement** (both points in image pixels, the
+ * distance, the image size and `unitsPerMeter`) to the consumer's `onSave`. ADR-340 §3.13 Β: the dialog no longer writes
+ * anywhere itself — the scale lives on the FILE (one writer), and each consumer declares it through its own path
+ * (floorplan import → the file; the 360° tour → its plan snapshot, ADR-884).
  *
  * 🔴 **Pixels of the IMAGE, never of the canvas** (fixed 2026-09-27, ADR-884
  * §4.13): the image is drawn "contain" inside a fixed 640×420 canvas, and the
@@ -15,10 +14,7 @@
  * (`MeasureToolOverlay`: `rasterSize` = natural size) measures in image
  * pixels. Clicks now go through `boxToImagePoint` (`lib/geometry/scale-calibration`).
  *
- * Bundle isolation: NO imports from `src/subapps/dxf-viewer/`. Local React
- * state only — never reads/writes `floorplan_overlays` directly. The
- * persisted `BackgroundScale` is consumed by `MeasureToolOverlay` (STEP H)
- * and the dimension/measurement renderers (STEP E) for real-meter labels.
+ * Bundle isolation: NO imports from `src/subapps/dxf-viewer/`. Local React state only — no network, no Firestore.
  *
  * @module components/shared/files/media/CalibrateScaleDialog
  * @enterprise ADR-340 §3.6 / Phase 9 STEP I · ADR-884 Φ2στ-β
@@ -28,8 +24,6 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { cn } from '@/lib/utils';
-import { apiClient } from '@/lib/api/enterprise-api-client';
-import { API_ROUTES } from '@/config/domain-constants';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import {
   Dialog,
@@ -59,7 +53,6 @@ import {
   type PixelPoint,
   type PixelSize,
 } from '@/lib/geometry/scale-calibration';
-import type { BackgroundScale } from '@/types/floorplan-overlays';
 
 const STROKE_COLOR = '#FF6B35';
 const POINT_RADIUS = 5;
@@ -72,12 +65,22 @@ const UNIT_LABEL_KEY: Readonly<Record<CalibrationUnit, string>> = {
   m: 'floorplan.calibrate.unitM',
 };
 
-/** Where the calibration goes: the floorplan-background endpoint, or the consumer's own writer. */
-type CalibratePersistence =
-  | { /** Background id used for the POST endpoint. */ backgroundId: string; onSave?: never }
-  | { backgroundId?: never; /** The consumer persists `unitsPerMeter` (image pixels per metre) itself. */ onSave: (unitsPerMeter: number) => Promise<void> };
+/** Η μέτρηση του διαλόγου — ό,τι χρειάζεται κάθε καταναλωτής για να τη δηλώσει στον δικό του γραφέα. */
+export interface CalibrationMeasurement {
+  /** Τα δύο σημεία, σε pixel του `image` (ποτέ του καμβά). */
+  readonly a: PixelPoint;
+  readonly b: PixelPoint;
+  readonly distance: number;
+  readonly unit: CalibrationUnit;
+  /** Ο χώρος pixel της μέτρησης: το `pixelSpace`, αλλιώς το φυσικό μέγεθος της εικόνας. */
+  readonly image: PixelSize;
+  /** Pixel του `image` ανά μέτρο. */
+  readonly unitsPerMeter: number;
+}
 
-export type CalibrateScaleDialogProps = CalibratePersistence & {
+export interface CalibrateScaleDialogProps {
+  /** Ο καταναλωτής δηλώνει τη μέτρηση στον γραφέα του· απόρριψη ⇒ το μήνυμα μένει στον διάλογο. */
+  onSave: (measurement: CalibrationMeasurement) => Promise<void>;
   open: boolean;
   onOpenChange: (open: boolean) => void;
   /** URL of the background image to display for click-calibration. */
@@ -88,22 +91,12 @@ export type CalibrateScaleDialogProps = CalibratePersistence & {
    * scale would be off by `original / derivative` (ADR-884 §4.13, measured live 2026-09-28: 1200 / 1024 = 17 %).
    */
   pixelSpace?: PixelSize;
-  /** Called once the calibration has been persisted. */
-  onCalibrated?: (scale: BackgroundScale) => void;
-};
-
-function usePersist(props: CalibratePersistence) {
-  const { backgroundId, onSave } = props;
-  return useCallback(async (scale: BackgroundScale) => {
-    if (onSave !== undefined) return onSave(scale.unitsPerMeter);
-    await apiClient.post(API_ROUTES.FLOORPLAN_BACKGROUNDS.CALIBRATE(backgroundId), { scale });
-  }, [backgroundId, onSave]);
 }
 
 export function CalibrateScaleDialog(props: CalibrateScaleDialogProps) {
-  const { open, onOpenChange, imageSrc, pixelSpace, onCalibrated } = props;
+  const { open, onOpenChange, imageSrc, pixelSpace, onSave } = props;
   const { t } = useTranslation(['files-media']);
-  const persist = usePersist(props);
+  const [space, setSpace] = useState<PixelSize | null>(null);
   const [points, setPoints] = useState<PixelPoint[]>([]);
   const [realDistance, setRealDistance] = useState<string>('');
   const [unit, setUnit] = useState<CalibrationUnit>('m');
@@ -131,10 +124,10 @@ export function CalibrateScaleDialog(props: CalibrateScaleDialogProps) {
 
   const realNum = Number(realDistance);
   const canSave =
-    points.length === 2 && Number.isFinite(realNum) && realNum > 0 && !isSaving;
+    points.length === 2 && space !== null && Number.isFinite(realNum) && realNum > 0 && !isSaving;
 
   const handleSave = useCallback(async () => {
-    if (!canSave) return;
+    if (!canSave || space === null) return;
     if (pixelDistance(points[0], points[1]) <= 0) {
       setError(t('floorplan.calibrate.errorZeroDistance'));
       return;
@@ -144,19 +137,17 @@ export function CalibrateScaleDialog(props: CalibrateScaleDialogProps) {
       setError(t('floorplan.calibrate.errorInvalidDistance'));
       return;
     }
-    const scale: BackgroundScale = { unitsPerMeter, sourceUnit: 'pixel' };
     setIsSaving(true);
     setError(null);
     try {
-      await persist(scale);
-      onCalibrated?.(scale);
+      await onSave({ a: points[0], b: points[1], distance: realNum, unit, image: space, unitsPerMeter });
       onOpenChange(false);
     } catch (e) {
       setError(toErrorMessage(e));
     } finally {
       setIsSaving(false);
     }
-  }, [canSave, points, realNum, unit, persist, onCalibrated, onOpenChange, t]);
+  }, [canSave, space, points, realNum, unit, onSave, onOpenChange, t]);
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
@@ -165,7 +156,8 @@ export function CalibrateScaleDialog(props: CalibrateScaleDialogProps) {
           <DialogTitle>{t('floorplan.calibrate.title')}</DialogTitle>
           <DialogDescription>{t('floorplan.calibrate.instructions')}</DialogDescription>
         </DialogHeader>
-        <CalibrateCanvas imageSrc={imageSrc} pixelSpace={pixelSpace} points={points} onAddPoint={handleAddPoint} />
+        <CalibrateCanvas imageSrc={imageSrc} pixelSpace={pixelSpace} points={points} onAddPoint={handleAddPoint}
+          onSpace={setSpace} />
         <p className="text-sm text-muted-foreground">
           {t('floorplan.calibrate.points', { count: points.length })}
         </p>
@@ -217,6 +209,8 @@ interface CalibrateCanvasProps {
   /** In `pixelSpace` pixels (default: the image's natural pixels). */
   points: PixelPoint[];
   onAddPoint: (p: PixelPoint) => void;
+  /** Ο χώρος pixel μόλις φορτώσει η εικόνα (`null` όσο δεν υπάρχει) — μέρος της μέτρησης. */
+  onSpace: (space: PixelSize | null) => void;
 }
 
 /** The pixel space of the loaded image: the declared one, else its natural size — `null` until it has loaded. */
@@ -225,13 +219,14 @@ function spaceOf(img: HTMLImageElement | null, pixelSpace: PixelSize | undefined
   return pixelSpace ?? { width: img.naturalWidth, height: img.naturalHeight };
 }
 
-function CalibrateCanvas({ imageSrc, pixelSpace, points, onAddPoint }: CalibrateCanvasProps) {
+function CalibrateCanvas({ imageSrc, pixelSpace, points, onAddPoint, onSpace }: CalibrateCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imgRef = useRef<HTMLImageElement | null>(null);
 
   useEffect(() => {
     if (!imageSrc) {
       imgRef.current = null;
+      onSpace(null);
       drawScene(canvasRef.current, null, null, []);
       return;
     }
@@ -239,6 +234,7 @@ function CalibrateCanvas({ imageSrc, pixelSpace, points, onAddPoint }: Calibrate
     img.crossOrigin = 'anonymous';
     img.onload = () => {
       imgRef.current = img;
+      onSpace(spaceOf(img, pixelSpace));
       drawScene(canvasRef.current, img, spaceOf(img, pixelSpace), points);
     };
     img.src = imageSrc;
@@ -249,6 +245,11 @@ function CalibrateCanvas({ imageSrc, pixelSpace, points, onAddPoint }: Calibrate
   useEffect(() => {
     drawScene(canvasRef.current, imgRef.current, spaceOf(imgRef.current, pixelSpace), points);
   }, [points, pixelSpace]);
+
+  // Άλλος δηλωμένος χώρος pixel για την ΙΔΙΑ εικόνα ⇒ η μέτρηση εκφράζεται σε αυτόν.
+  useEffect(() => {
+    if (imgRef.current !== null) onSpace(spaceOf(imgRef.current, pixelSpace));
+  }, [pixelSpace, onSpace]);
 
   const handleClick = useCallback(
     (e: React.MouseEvent<HTMLCanvasElement>) => {

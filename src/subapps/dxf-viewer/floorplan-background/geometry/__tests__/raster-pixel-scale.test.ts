@@ -1,9 +1,10 @@
 /**
- * ADR-929 Δ4 — μία απάντηση για «μέτρα ανά pixel», με την πηγή της, από δύο αποθηκευμένα πεδία.
+ * ADR-929 Δ4 · ADR-340 §3.13 Β — μία απάντηση για «μέτρα ανά pixel», με την πηγή της: η βαθμονόμηση του viewer (η
+ * τοποθέτηση) ή η κλίμακα του ΑΡΧΕΙΟΥ — και για PDF (το παλιό όριο [Α] έκλεισε), με έλεγχο αναλογίας.
  */
 
 import { describe, it, expect } from '@jest/globals';
-import { resolveRasterPixelScale, type RasterScaleInput } from '../raster-pixel-scale';
+import { resolveRasterPixelScale, type RasterFileScale, type RasterScaleInput } from '../raster-pixel-scale';
 import type { CalibrationData } from '../../providers/types';
 
 const CALIBRATION: CalibrationData = {
@@ -24,13 +25,16 @@ const base: RasterScaleInput = {
   calibration: null,
 };
 
+/** 25 m ανά πλάτος πηγής, ίδια αναλογία με το υπόβαθρο (1000×800) ⇒ 0,025 m/pixel. */
+const IMAGE_SCALE: NonNullable<RasterFileScale> = { space: 'image', metresPerSourceWidth: 25, sourceAspect: 1.25 };
+
 describe('resolveRasterPixelScale', () => {
   it('βαθμονόμηση viewer: |scale| χιλιοστά σκηνής ανά pixel ⇒ μέτρα', () => {
     const r = resolveRasterPixelScale({
       ...base,
       calibration: CALIBRATION,
       transform: { ...base.transform, scaleX: 12.5, scaleY: 12.5 },
-    });
+    }, null);
     expect(r?.source).toBe('viewer-two-point-calibration');
     expect(r?.metresPerPixelX).toBeCloseTo(0.0125, 12);
     expect(r?.metresPerPixelY).toBeCloseTo(0.0125, 12);
@@ -45,7 +49,7 @@ describe('resolveRasterPixelScale', () => {
       ...base,
       calibration: { ...CALIBRATION, sceneUnits: units },
       transform: { ...base.transform, scaleX: scale, scaleY: scale },
-    });
+    }, null);
     expect(r?.metresPerPixelX).toBeCloseTo(mm / 1000, 12);
   });
 
@@ -54,50 +58,57 @@ describe('resolveRasterPixelScale', () => {
       ...base,
       calibration: CALIBRATION,
       transform: { translateX: 900, translateY: -40, scaleX: 10, scaleY: 10, rotation: 37 },
-    });
+    }, null);
     expect(r?.metresPerPixelX).toBeCloseTo(0.01, 12);
     expect(r?.metresPerPixelY).toBeCloseTo(0.01, 12);
   });
 
-  it('η βαθμονόμηση του viewer ΚΕΡΔΙΖΕΙ την κλίμακα της συλλογής (Δ4: η υπάρχουσα τοποθέτηση)', () => {
+  it('μετρική τοποθέτηση ⇒ η βαθμονόμηση του viewer απαντά (είναι προβολή της κλίμακας του αρχείου, Δ4)', () => {
     const r = resolveRasterPixelScale({
       ...base,
       calibration: CALIBRATION,
       transform: { ...base.transform, scaleX: 20, scaleY: 20 },
-      scale: { unitsPerMeter: 40, sourceUnit: 'pixel' },
-    });
+    }, IMAGE_SCALE);
     expect(r?.source).toBe('viewer-two-point-calibration');
   });
 
-  it('κλίμακα συλλογής σε εικόνα: 1 / (pixel ανά μέτρο)', () => {
-    const r = resolveRasterPixelScale({ ...base, scale: { unitsPerMeter: 40, sourceUnit: 'pixel' } });
-    expect(r).toEqual({ metresPerPixelX: 0.025, metresPerPixelY: 0.025, source: 'gallery-scale' });
+  it('ελεύθερη τοποθέτηση + κλίμακα αρχείου σε εικόνα: μέτρα ανά πλάτος ÷ pixel πλάτους', () => {
+    const r = resolveRasterPixelScale(base, IMAGE_SCALE);
+    expect(r?.source).toBe('file-scale');
+    expect(r?.metresPerPixelX).toBeCloseTo(0.025, 12);
+    expect(r?.metresPerPixelY).toBeCloseTo(0.025, 12);
   });
 
-  it('⚠️ ΔΗΛΩΜΕΝΟ ΟΡΙΟ: κλίμακα συλλογής σε PDF ΔΕΝ γίνεται δεκτή (χώρος pixel ανεπιβεβαίωτος)', () => {
-    const r = resolveRasterPixelScale({
-      ...base,
-      providerId: 'pdf-page',
-      scale: { unitsPerMeter: 40, sourceUnit: 'pixel' },
-    });
-    expect(r).toBeNull();
+  it('✅ [Α] έκλεισε: η κλίμακα αρχείου ισχύει και για PDF (χώρος pixel = ολόκληρη η σελίδα, χωρίς DPI)', () => {
+    const pdf = { ...base, providerId: 'pdf-page' as const, naturalBounds: { width: 2384, height: 1684 } };
+    const r = resolveRasterPixelScale(pdf, { space: 'pdf-page', metresPerSourceWidth: 59.4, sourceAspect: 2384 / 1684 });
+    expect(r?.source).toBe('file-scale');
+    expect(r?.metresPerPixelX).toBeCloseTo(59.4 / 2384, 12);
   });
 
-  it('κλίμακα σε μονάδες σχεδίου (mm) δεν είναι κλίμακα pixel', () => {
-    expect(resolveRasterPixelScale({ ...base, scale: { unitsPerMeter: 1000, sourceUnit: 'mm' } })).toBeNull();
+  it('ανισοτροπία σαρωτή (`yRatio`) περνά στον άξονα Y', () => {
+    const r = resolveRasterPixelScale(base, { ...IMAGE_SCALE, yRatio: 1.02 });
+    expect(r?.metresPerPixelY).toBeCloseTo(0.025 * 1.02, 12);
+  });
+
+  it('άλλη αναλογία ⇒ άλλο σχέδιο ⇒ null, ποτέ σιωπηλή εφαρμογή', () => {
+    expect(resolveRasterPixelScale(base, { ...IMAGE_SCALE, sourceAspect: 1.5 })).toBeNull();
+  });
+
+  it('άλλος χώρος (κλίμακα σελίδας PDF σε υπόβαθρο εικόνας) ⇒ null', () => {
+    expect(resolveRasterPixelScale(base, { ...IMAGE_SCALE, space: 'pdf-page' })).toBeNull();
   });
 
   it('καμία πηγή ⇒ null, ποτέ υπόθεση «1 px = 1 mm»', () => {
-    expect(resolveRasterPixelScale(base)).toBeNull();
+    expect(resolveRasterPixelScale(base, null)).toBeNull();
   });
 
-  it('εκφυλισμένη βαθμονόμηση (scale 0) ⇒ πέφτει στην επόμενη πηγή, όχι 0 μέτρα', () => {
+  it('εκφυλισμένη βαθμονόμηση (scale 0) ⇒ πέφτει στην κλίμακα του αρχείου, όχι 0 μέτρα', () => {
     const r = resolveRasterPixelScale({
       ...base,
       calibration: CALIBRATION,
       transform: { ...base.transform, scaleX: 0, scaleY: 0 },
-      scale: { unitsPerMeter: 50, sourceUnit: 'pixel' },
-    });
-    expect(r?.source).toBe('gallery-scale');
+    }, IMAGE_SCALE);
+    expect(r?.source).toBe('file-scale');
   });
 });

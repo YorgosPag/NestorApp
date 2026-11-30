@@ -20,6 +20,7 @@ import type { FileStoragePlacement } from '@/lib/files/file-storage-placement';
 import type { ImageColour } from '@/lib/images/image-colour';
 import type { ImageDimensions } from '@/lib/images/image-dimensions';
 import type { PublishRaster } from '@/services/floorplans/publish-raster';
+import type { FileMeasurementScale } from '@/lib/files/measurement-scale';
 import type { CatalogRenditions } from '@/subapps/catalog/renditions/catalog-renditions';
 import type { DocumentFacts } from '@/lib/document-validity/document-facts';
 import type { ConfirmedPlotOutline } from '@/lib/terrain/plot-outline/plot-outline-confirmation';
@@ -487,6 +488,15 @@ export interface FileRecord {
    * `publishRasterPathOf` — η διαδρομή του PNG βγαίνει από το μητρώο συνοδευτικών, ποτέ από εδώ.
    */
   publishRaster?: PublishRaster;
+
+  /**
+   * 📏 **Η κλίμακα μέτρησης μιας κάτοψης PDF / εικόνας** (ADR-340 §3.13 · ADR-897 §3.12) — ανά σελίδα, στον **χώρο της
+   * πηγής** (μέτρα ανά πλάτος σελίδας / αρχικής εικόνας), ώστε να επιβιώνει κάθε νέα απόδοση. Κοινή για τον επεξεργαστή
+   * θέσεων λήψης και τον θεατή του γραφείου. Ο ΕΝΑΣ γραφέας: `server/files/file-measurement-scale.server` (Admin SDK)· ο
+   * client **δεν** το γράφει (`measuredKeys()`). Διαβάζεται **μόνο** μέσω `readFileMeasurementScale` /
+   * `resolveMeasurementScale`.
+   */
+  measurementScale?: FileMeasurementScale;
 
   /**
    * 🗺️ **Το επιβεβαιωμένο περίγραμμα οικοπέδου** (ADR-920 §14.11 Ζ3) — μόνο στο σχέδιο του τοπογράφου στον φάκελο

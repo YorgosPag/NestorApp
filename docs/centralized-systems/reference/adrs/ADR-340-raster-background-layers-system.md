@@ -26,6 +26,9 @@ SPEC-237D (overlay support on PDF backgrounds)
 
 | Date | Changes |
 |------|---------|
+| 2026-11-30 | **§3.13 Β — ΜΙΑ αλήθεια για την κλίμακα ενός σχεδίου, Φάσεις 1–3** (Plan Mode φάση-φάση, Opus 5.5). Η μετρική κλίμακα ζει **μόνο** στο `FileRecord.measurementScale` (+ `yRatio`). Το `floorplan_backgrounds.transform` είναι η **τοποθέτηση**: με βαθμονόμηση, το `scaleX/Y` **παράγεται** (`derivedMetricTransform`, σταθερό σημείο αγκύρωσης). **Ένας ενορχηστρωτής** `server/files/drawing-scale.server.ts`: αρχείο + υπόβαθρα + overlays σε **ΜΙΑ** συναλλαγή. Πάνω από το `FIRESTORE_LIMITS.BATCH_WRITE_LIMIT` αρνείται ολόκληρος, ποτέ τμηματικά. **Φ2 — γραφείς**: συλλογή, εισαγωγή και viewer περνούν από αυτόν· το `calibration-remap` δεν γράφει πια `scale`. **Φ3 — αναγνώστες**: (1) `useLiveFileScaleFacts`: η καρτέλα ορόφου βλέπει ζωντανά την κλίμακα του **ίδιου** του αρχείου. (2) **Σφάλμα Γ έκλεισε**: η καρτέλα μονάδας δεν κληρονομεί πια την κλίμακα του ορόφου, και η μεταβατική εφεδρεία `useFloorLegacyScale` ισχύει **μόνο** για το αρχείο του υποβάθρου (φεύγει στη Φ5). (3) **Όριο [Α] έκλεισε**: το `resolveRasterPixelScale(bg, fileScale)` δίνει βαθμονόμηση viewer, αλλιώς κλίμακα αρχείου ÷ `naturalBounds`, **και για PDF**, με έλεγχο αναλογίας· το GET του υποβάθρου στέλνει την κλίμακα του αρχείου. (4) **ΚΕΝΟ Α**: η βαθμονόμηση του viewer είναι **ΜΙΑ** πράξη (`applyPlacementScale` + `drawing-scale-origin`: CAS θέσης, η κλίμακα παράγεται στον server, «η τελευταία δήλωση νικά» μέσα στη συναλλαγή). Σημείο εκτός σχεδίου ⇒ άρνηση (`reference-off-drawing` ζωντανά στον διάλογο · `422` στον server). (5) **ΚΕΝΟ Β**: η αναίρεση πρώτης βαθμονόμησης επαναφέρει **και** την κλίμακα του αρχείου, με CAS στη δεσμευμένη αναθεώρηση (`409 FILE_SCALE_CONFLICT`, ποτέ σβήσιμο ξένης δήλωσης). ⚠️ Δηλωμένο όριο: μια κληρονομημένη σελίδα επανέρχεται ως δηλωμένη. 📏 **Έρευνα**: η τεκμηρίωση της Firestore δεν ορίζει πλέον όριο πλήθους ανά commit (μόνο 10 MiB / 270 s), και το SDK 7.11.6 δεν έχει τοπικό 500· κρατάμε το **υπάρχον** ταβάνι του έργου (ADR-923 §5.13 Τ4), όχι δεύτερο. 🧭 **Πύλες στο commit**: η ιδιοκτησία ελέγχεται με το `isPayloadOwnedByCompany` (ADR-742), όχι με ωμό `!==`· οι κωδικοί `FILE_SCALE_CONFLICT` / `FILE_SCALE_BLOCKED` ζουν **μία** φορά στο `config/versioning-config.ts` (server + client)· ο `drawing-scale.server` μπήκε στην allowlist του `floorplan-overlay-gateway` (διαβάζει τα overlays στην **ίδια** συναλλαγή που ξαναγράφει τη θέση, διάδοχος του `calibration-remap`, που φεύγει στη Φ5)· το `BackgroundScaleSubject` έγινε εσωτερικός τύπος (CHECK 3.62). Επόμενες φάσεις: 4 (μετάβαση δεδομένων), 5 (κανόνες + διαγραφή W1 + `CalibrationRemapService`), 6 (περιήγηση), 7 (ADR), 8 (Ζ). |
+| 2026-11-30 | **§3.13 ανοιχτό (β) ΕΚΛΕΙΣΕ — γεγονότα σελίδας PDF στο manifest `publishRaster`** (απόφαση Giorgio «α», Opus 5.5). Νέο leaf `lib/files/pdf-page-measure-facts.ts`: ΕΝΑ σχήμα (`PdfMeasureFacts` · `EmbeddedPdfScale`) αντί για δύο αντίγραφα (διακομιστής + `measurement-scale.client`) και οι αναγνώστες `pdfMeasureFactsFromWire` / `pdfMeasureFactsOfPublishRaster` / `publishRasterPdfFactsOf`. Ο `pdf-publish-rasterizer.server` διαβάζει τα γεγονότα **παράλληλα** με την απόδοση, με τον ΙΔΙΟ `readPdfMeasureFacts`. Αποτυχία ανάγνωσης ⇒ η εικόνα βγαίνει κανονικά χωρίς αυτά. `PublishRaster` += `pageSizePt` · `embeddedScales`· `PUBLISH_RASTER_METHOD.pdf` 2→3 (ADR-922). `MeasurementScaleSubject.pageFacts` (από `measurementScaleSubjectOf`) ⇒ το `usePdfMeasureFacts` δεν καλεί το GET όταν υπάρχουν· το GET μένει **εφεδρεία** για τον θεατή γραφείου και για παλιά manifest. |
+| 2026-11-30 | **§3.13 ΝΕΑ — κλίμακα μέτρησης ΑΝΑ ΑΡΧΕΙΟ (PDF · εικόνα), κοινή για θεατή γραφείου και επεξεργαστή θέσεων λήψης** (ADR-897 §3.12, Opus 5.5). `FileRecord.measurementScale` σε χώρο πηγής (`metresPerSourceWidth`, επιβιώνει νέα απόδοση) · ΕΝΑΣ γραφέας `server/files/file-measurement-scale.server.ts` (CAS `revision`, έλεγχος χώρου, σφραγίδες) · πόρτα `api/files/[fileId]/measurement-scale` (GET γεγονότα σελίδας PDF μέσω `pdf-lib` — μέγεθος + `/VP`→`/Measure` · POST εντολή) · `measuredKeys()` += `measurementScale` · ιστορικό `measurement_scale_*` · κληρονομιά σε νέα έκδοση «προς επιβεβαίωση» (`succession-inheritance`) · `MeasureToolOverlay.onCapture` (βαθμονόμηση πάνω στο σχέδιο) · `owned-file-bytes` εξάγει `loadOwnedFileRecord` (η αλυσίδα κατοχής χωρίς bytes). Το `CalibrateScaleDialog`/§3.7 **αμετάβλητο**. Ανοιχτά στο §3.13. |
 | 2026-11-30 | **ADR-897 §3.11 — `MeasureToolOverlay` σε δεύτερη επιφάνεια** (επεξεργαστής θέσεων λήψης). Νέο προαιρετικό `projection?: (canvas) => FitTransform \| null`: όταν το περιεχόμενο το ζωγραφίζει ο browser (εικόνα + SVG με CSS transform), η επικάλυψη διαβάζει τον ΙΔΙΟ πίνακα οθόνης (`fitTransformFromScreenMatrix`, `lib/dxf-scene/scene-fit-transform`) αντί για δικό της `computeFitTransform`. Χωρίς `projection` η συμπεριφορά του `FloorplanGallery` μένει ίδια. Η σταθερά canonical-mm `DXF_ASSUMED_UNITS_PER_METER` μετακόμισε στο `lib/dxf-scene/scene-scale` (`DXF_SCENE_UNITS_PER_METER`), ώστε να μην υπάρχουν δύο «1000». |
 | 2026-11-17 | **ADR-929 §6.24 — νέα πρόθεση `PATCH kind:'uncalibrate'`** (`{oldTransform, newTransform, scale: BackgroundScale \| null}`): η αναίρεση μιας **πρώτης** βαθμονόμησης γυρίζει τον όροφο σε «χωρίς βαθμονόμηση». Ίδιος `CalibrationRemapService` (ίδιο CAS `409 CALIBRATION_STALE`, ίδια αναπροσαρμογή overlays, ίδιος έλεγχος κλειδώματος)· το `RemapInput` έγινε διακριτή ένωση (βαθμονόμηση \| «χωρίς» + `scale`)· γράφει `calibration: null` και επαναφέρει την κλίμακα συλλογής όπως ήταν (ή `FieldValue.delete()`), γιατί για εικόνες το `scale` μετρά μόνο του ως γνωστή κλίμακα. Ο έλεγχος κλίμακας του `POST …/calibrate` έγινε κοινός (`isBackgroundScale`). Πελάτης: `commitPlacement` (η μία πόρτα) + `patchUncalibrate`· η βαθμονόμηση είναι πλέον βήμα του command history (`CalibrationChangeCommand`). |
 | 2026-11-11 | **ADR-929 §6.16 βήμα 4 — εικόνα αναγνώρισης στην εγγενή ανάλυση της σάρωσης· η εμφάνιση αμετάβλητη.** (1) Νέα μέθοδος του provider `getRecognitionRaster(): Promise<RecognitionRaster \| null>` (`RecognitionRaster = { raster, naturalPerRasterPx }`, `lib/geometry/raster/plan-raster.ts`). Το `getPlanRaster()` μένει ως έχει για ευθυγράμμιση/VLM. (2) `PdfPageProvider`: κρατά το PDF (`Blob`) μετά το `loadAsync` (καθαρίζεται στο `dispose`) και, κατ' απαίτηση, αποδίδει τη σελίδα στην ανάλυση της σάρωσης σε **απομονωμένο** έγγραφο pdf.js (`pdf-background/services/pdf-recognition-raster.ts`), γιατί ο singleton `PdfRenderer` καταστρέφει το προηγούμενο έγγραφο σε κάθε φόρτωση. `naturalPerRasterPx = RENDER_SCALE / κλίμακα`. Η ανάλυση βγαίνει από το operator list, χωρίς δεύτερη αποκωδικοποίηση (`pdf-native-resolution.ts`: CTM + `paintImage*` + Form XObjects, κυρίαρχη ομάδα ≥ 50 % της σελίδας). Διανυσματική σελίδα ή σάρωση όχι πυκνότερη από ×2 ⇒ η εικόνα της οθόνης. Όριο `PDF_RENDER_CONFIG.RECOGNITION_MAX_PIXELS` = 64 MP. (3) `ImageProvider`: η εικόνα είναι ήδη εγγενής ⇒ `naturalPerRasterPx = 1` (`naturalRecognitionRaster`). (4) `PdfRenderer.pdfjs()`: το αρχικοποιημένο pdf.js για αποδόσεις εκτός singleton (μία ρύθμιση worker). |
@@ -577,6 +580,52 @@ UI panel reagisce alla matrix: nasconde controlli irrilevanti per provider.
 **Test (CHECK 3.16, ADR-298):** rules suite copre tutti i 9 ruoli × 4 ops × 2 companies = matrix completa.
 
 ---
+
+### 3.13 Κλίμακα μέτρησης ΑΝΑ ΑΡΧΕΙΟ (PDF · εικόνα) — το SSoT (2026-11-30, ADR-897 §3.12)
+
+**Το ερώτημα**: *«σε τι μονάδες μετράω πάνω σε αυτό το αρχείο κάτοψης;»*. Απαντά **μία** φορά, για τον θεατή του
+γραφείου **και** για τον επεξεργαστή θέσεων λήψης (ADR-897).
+
+**Γιατί όχι το `floorplan_backgrounds.scale` (§3.7)**: εκείνη η κλίμακα είναι **ανά όροφο**. Αρχείο που δεν είναι υπόβαθρο
+ορόφου (κάτοψη ακινήτου, τοπογραφικό, αρχείο στον φάκελο ιδιοκτήτη) δεν μπορούσε να βαθμονομηθεί, και η καρτέλα επιπέδου
+(`ReadOnlyMediaSubTabs`) εφάρμοζε την κλίμακα του ορόφου σε **κάθε** αρχείο του επιπέδου.
+
+| | |
+|---|---|
+| **Πεδίο** | `FileRecord.measurementScale` — στο `files/{id}` **και** στο `files_personal/{id}` (`FILE_COLLECTION[custody]`) |
+| **Σχήμα** | `lib/files/measurement-scale.ts` (zod, αυστηρό) — `{ revision, pages: { "1": PageScale } }`, ανά σελίδα όπως το Bluebeam |
+| **Αριθμός** | `metresPerSourceWidth`: μέτρα ανά **ολόκληρο πλάτος της πηγής** (σελίδα PDF · αρχική εικόνα) — ανεξάρτητο από DPI, κόψιμο στο μελάνι, μέγεθος παραγώγου |
+| **Απόδειξη** | `evidence`: `two-point` (σημεία σε κλάσματα πηγής + τιμή + μονάδα) · `preset` (`1:N`) · `pdf-embedded` (ετικέτα `/R`) · προαιρετικό `check` (2η μέτρηση + απόκλιση) |
+| **Αναλλοίωτο γεωμετρίας** | `sourceAspect` — άλλη αναλογία πηγής ⇒ `mismatch`, ποτέ σιωπηλή εφαρμογή σε άλλο σχέδιο |
+| **Αναγνώστης** | `resolveMeasurementScale` — σχέδιο (DXF) → δήλωση αρχείου → υπόβαθρο ορόφου (εφεδρεία) → pixel |
+| **Γραφέας** | **ΕΝΑΣ**: `server/files/file-measurement-scale.server.ts` (`reduceMeasurementScale` + συναλλαγή, CAS στο `revision`) |
+| **Πόρτα** | `POST /api/files/[fileId]/measurement-scale` `{op: set·confirm·clear, page, expectedRevision}` — `withFileCustodyAuth` (`dxf:files:upload`) + `loadOwnedFileRecord` · `GET` = γεγονότα σελίδας PDF (`pdf-measure-facts.server.ts`, `pdf-lib`) — **εφεδρεία** |
+| **Γεγονότα σελίδας PDF** | ΕΝΑ σχήμα: `lib/files/pdf-page-measure-facts.ts` (`PdfMeasureFacts` · `EmbeddedPdfScale`). ΕΝΑΣ αναγνώστης bytes: `readPdfMeasureFacts`. Δύο δρόμοι προς τον πελάτη: **(1) manifest** `publishRaster.pageSizePt` + `embeddedScales` (ADR-922 §3.13, μέθοδος PDF 3) → `MeasurementScaleSubject.pageFacts`, χωρίς κλήση δικτύου· **(2) GET** μόνο όταν το manifest λείπει ή είναι παλιότερο (θεατής γραφείου) |
+| **Κανόνες** | `measuredKeys()` στο `firestore.rules` — ο πελάτης δεν το γράφει ποτέ |
+| **Ιστορικό** | `recordFileAudit` (βιβλίο αρχείου του κατόχου): `measurement_scale_set` · `_confirm` · `_clear` |
+| **Νέα έκδοση** | `succession-inheritance.ts` → `successorMeasurementScale`: περνά **κληρονομημένη, προς επιβεβαίωση** (Bluebeam Slip Sheet), στην ίδια συναλλαγή με την αρχειοθέτηση· και στον προσωπικό φάκελο. Επαναφορά παλιάς έκδοσης (ίδια bytes) ⇒ αυτούσια (`PROMOTED_CONTENT_FIELDS`) |
+
+**Οθόνη**: `components/shared/files/media/calibration/*`. Το `useScaleCalibrationTool` είναι ΕΝΑ hook, το
+`ScaleCalibrationPanel` μία φόρμα και το `ScaleCalibrationButton` ένα κουμπί, και τα τρία κοινά στις δύο επιφάνειες. Η
+βαθμονόμηση γίνεται **πάνω στο σχέδιο** (Bluebeam «Calibrate» · Revit «Scale»), με ζουμ, μετακίνηση και snap: το
+`MeasureToolOverlay` πήρε `onCapture(a, b)`, οπότε τα δύο κλικ φτάνουν σε pixel εικόνας στη βαθμονόμηση και όχι στις
+τοπικές μετρήσεις. Η ενημέρωση είναι αισιόδοξη, με την **ίδια** μείωση που κάνει ο γραφέας. Σε σύγκρουση εμφανίζεται η
+τρέχουσα τιμή μαζί με μήνυμα.
+
+**Πέρα από τους μεγάλους**:
+- PDF με δηλωμένη κλίμακα (`/VP` → `/Measure`, ISO 32000-1 §12.9: AutoCAD · Revit · ArchiCAD · Bluebeam) ⇒ ένα κλικ.
+- Τυποποιημένη κλίμακα από το φυσικό μέγεθος της σελίδας (CropBox + περιστροφή + UserUnit).
+- **Κούμπωμα** μιας μέτρησης που πέφτει κοντά (±3 %) σε τυποποιημένη κλίμακα.
+- **Μέτρηση ελέγχου** με προειδοποίηση πάνω από 1 %. Πιάνει το «τυπώθηκε προσαρμογή στη σελίδα».
+
+**Τι ΔΕΝ άλλαξε**: το `CalibrateScaleDialog` + `floorplan_backgrounds.scale` (§3.7) μένουν για το υπόβαθρο ορόφου
+(οδηγός εισαγωγής · κουμπί «Βαθμονόμηση» με `backgroundId`) και για την περιήγηση 360° (ADR-884).
+
+⚠️ **Ανοιχτά**:
+- (α) **Δύο αλήθειες για το ίδιο σχέδιο υποβάθρου**: η κλίμακα του ορόφου και η κλίμακα του αρχείου. Η κανονική λύση είναι να
+  **παράγεται** η πρώτη από τη δεύτερη. Είναι μετάβαση μοντέλου και θέλει απόφαση.
+- (γ) Μόνο η σελίδα 1 αποδίδεται/μετριέται σήμερα, αν και το σχήμα είναι ανά σελίδα.
+- (δ) Καμία ζώνη viewport (Bluebeam «Viewports»): μία κλίμακα ανά σελίδα.
 
 ## 4. Migration plan (PDF → wrapped provider)
 

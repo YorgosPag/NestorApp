@@ -8,6 +8,7 @@
  * | πλαίσιο | **κομμένο στο μελάνι** (λευκά περιθώρια έξω) + ουδέτερο περιθώριο | όπως το DXF §3.6: η κάτοψη γεμίζει την αγγελία, όχι το A4 |
  * | χρώμα | **ως έχει** | έγχρωμες κατόψεις/σαρώσεις· το μονόχρωμο μελάνι αφορά μόνο το διανυσματικό DXF |
  * | μέγεθος | μακριά πλευρά {@link DXF_PUBLISH_LONG_EDGE_PX} | ΕΝΑ μέγεθος εικόνας δημοσίευσης για κάθε είδος (§3.3) |
+ * | γεγονότα μέτρησης | μέγεθος σελίδας + ενσωματωμένη κλίμακα στο manifest (μέθοδος PDF 3) | ADR-340 §3.13: ο πελάτης τα έχει χωρίς δεύτερη ανάλυση του PDF |
  *
  * 🔑 **Κανένας δεύτερος renderer**: η σελίδα ζωγραφίζεται από το SSoT `pdf-rasterize.service` (pdfjs + @napi-rs/canvas,
  * Apache-2.0 / MIT)· το κόψιμο από το `sharp` (Apache-2.0) — όλα ήδη εξαρτήσεις, καμία νέα άδεια (N.5).
@@ -20,9 +21,15 @@ import sharp from 'sharp';
 
 import type { SourceFrame } from '@/lib/listings/capture-spot-frame';
 import { DXF_PUBLISH_LONG_EDGE_PX } from '@/services/dxf-raster/dxf-publish-rasterizer';
+import { publishRasterPdfFactsOf, type PublishRasterPdfFacts } from '@/lib/files/pdf-page-measure-facts';
+import { createModuleLogger } from '@/lib/telemetry';
 import { countPdfPages, rasterizePdfPageImages, RasterizeUnavailableError } from '@/services/pdf/pdf-rasterize.service';
 
+import { readPdfMeasureFacts } from './pdf-measure-facts.server';
+
 import { PublishRasterContentError } from './publish-raster-error';
+
+const logger = createModuleLogger('PdfPublishRasterizer');
 
 /**
  * Ανάλυση απόδοσης **πριν** το ταβάνι: αρκετά υψηλή ώστε κάθε σελίδα από A4 και πάνω να φτάνει το ταβάνι της μακριάς
@@ -124,14 +131,30 @@ async function frameToInk(png: Buffer): Promise<FramedPng> {
 }
 
 /**
- * **Bytes PDF → PNG δημοσίευσης + διαστάσεις + πλήθος σελίδων.**
+ * 📐 ADR-340 §3.13 — **τα γεγονότα μέτρησης της σελίδας 1** για το manifest, από τον ΕΝΑ αναγνώστη (`readPdfMeasureFacts`).
+ * ⚠️ **Απομονωμένη βλάβη**: το pdf-lib μπορεί να μη διαβάζει ένα PDF που το pdf.js αποδίδει μια χαρά. Τότε η εικόνα
+ * δημοσίευσης **βγαίνει κανονικά** χωρίς γεγονότα, και ο πελάτης πέφτει στην εφεδρεία του GET — ποτέ «απέτυχε» για ένα
+ * σωστό σχέδιο εξαιτίας μεταδεδομένων.
+ */
+async function measureFactsOf(bytes: Buffer): Promise<PublishRasterPdfFacts | null> {
+  try {
+    return publishRasterPdfFactsOf(await readPdfMeasureFacts(new Uint8Array(bytes)));
+  } catch (cause) {
+    logger.warn('PDF measure facts unavailable — publishing without them', { error: cause instanceof Error ? cause.message : String(cause) });
+    return null;
+  }
+}
+
+/**
+ * **Bytes PDF → PNG δημοσίευσης + διαστάσεις + πλήθος σελίδων + γεγονότα μέτρησης.**
  * Πετά {@link PublishRasterContentError} για ό,τι ανήκει στο αρχείο· κάθε άλλη βλάβη πετά όπως είναι (δεν καταγράφεται).
+ * Η απόδοση και η ανάγνωση των γεγονότων τρέχουν **παράλληλα** — δύο ανεξάρτητες αναλύσεις των ίδιων bytes.
  */
 export async function rasterizePdfForPublication(
   bytes: Buffer,
-): Promise<FramedPng & { readonly sourcePages: number }> {
-  const { png, pageCount } = await renderLeadPage(bytes);
+): Promise<FramedPng & { readonly sourcePages: number; readonly pdfFacts: PublishRasterPdfFacts | null }> {
+  const [{ png, pageCount }, pdfFacts] = await Promise.all([renderLeadPage(bytes), measureFactsOf(bytes)]);
   if (await isBlankPage(png)) throw new PublishRasterContentError('empty-drawing', 'PDF page 1 has no ink');
   const framed = await frameToInk(png);
-  return { ...framed, sourcePages: pageCount };
+  return { ...framed, sourcePages: pageCount, pdfFacts };
 }

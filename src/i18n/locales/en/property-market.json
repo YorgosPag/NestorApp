@@ -2818,8 +2818,6 @@
       "zoomToSelection": "Zoom to the selected spot (Shift+2)",
       "focusEnter": "Focus on the floor plan (Ctrl+\\)",
       "focusExit": "Exit focus (Ctrl+\\)",
-      "scaleFromDrawing": "Scale from the drawing",
-      "scaleUnknown": "No scale — measurements are in pixels",
       "panHint": "Pan: middle button or Space + drag · Zoom: wheel"
     },
     "north": {
@@ -2870,7 +2868,18 @@
   "ownershipVerification": {
     "heading": "Ownership verification",
     "intro": "Prove the property is yours with the Land Registry certificate (ΠΚΑ) and you will see the exact number of people looking for it, instead of “at least”.",
-    "howTo": "The certificate is issued online at ktimatologio.gov.gr with your Taxisnet credentials and costs €5. Upload the PDF exactly as you downloaded it.",
+    "optional": "This is optional: your listing works normally without it.",
+    "guide": {
+      "heading": "What the ΠΚΑ is and how to get it",
+      "whatIs": "It is the official certificate of the Hellenic Cadastre showing who is registered as the owner of the property. A notary asks for the same certificate when you sell or transfer a property in an area where the Cadastre data has been posted — so you will often need it anyway.",
+      "stepsHeading": "Four steps, from home:",
+      "steps": {
+        "signIn": "Sign in to the Cadastre service with your personal Taxisnet credentials.",
+        "choose": "Under “Applications”, start a new application for a Land Registry certificate (ΠΚΑ) and choose the property by its code (ΚΑΕΚ).",
+        "pay": "Pay the €5 fee by card and download the PDF — usually within a few minutes.",
+        "upload": "Upload it here exactly as you downloaded it, unchanged. For a quick confirmation, it is best issued within the last {days} days."
+      }
+    },
     "upload": "Upload certificate (PDF)",
     "uploadAgain": "Upload a new certificate",
     "submitting": "Checking the certificate…",

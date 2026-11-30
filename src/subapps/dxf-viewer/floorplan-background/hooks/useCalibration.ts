@@ -16,6 +16,7 @@ import { useFloorplanBackgroundStore, type CalibrationPointTarget } from '../sto
 import type { SceneUnits } from '../../utils/scene-units';
 import { solveCalibration, type CalibrationSolution, type CalibrationSolveFailure } from '../geometry/calibration-solve';
 import {
+  referencesOnDrawing,
   toCalibrationReferences,
   toSolverReferences,
   type CalibrationDraftReference,
@@ -49,7 +50,8 @@ export function useCalibration(floorId: string): UseCalibrationResult {
 
 export type CalibrationPreview =
   | { readonly status: 'incomplete' }
-  | { readonly status: 'failed'; readonly reason: CalibrationSolveFailure }
+  /** `reference-off-drawing` — σημείο εκτός σχεδίου (ADR-340 §3.13 Β Δ2): δεν αποθηκεύεται. */
+  | { readonly status: 'failed'; readonly reason: CalibrationSolveFailure | 'reference-off-drawing' }
   | {
       readonly status: 'solved';
       readonly solution: CalibrationSolution;
@@ -76,6 +78,7 @@ export function useCalibrationPreview(
     const refs = toCalibrationReferences(session.points, lengths, background);
     const solverRefs = refs ? toSolverReferences(refs) : null;
     if (!refs || !solverRefs) return INCOMPLETE;
+    if (!referencesOnDrawing(refs, background.naturalBounds)) return { status: 'failed', reason: 'reference-off-drawing' };
     const result = solveCalibration({ placement: background, references: solverRefs, sceneUnits, alignToAxis });
     return result.ok
       ? { status: 'solved', solution: result.solution, references: refs }

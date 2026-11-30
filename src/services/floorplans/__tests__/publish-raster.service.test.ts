@@ -189,6 +189,30 @@ describe('ensurePublishRaster — PDF (ADR-922 §3.13)', () => {
     expect(update).toHaveBeenCalledWith({ publishRaster: state });
   });
 
+  it('📐 ADR-340 §3.13 — τα γεγονότα μέτρησης της σελίδας μπαίνουν στο manifest αυτούσια', async () => {
+    const pdfFacts = {
+      pageSizePt: { width: 1190.55, height: 841.89 },
+      embeddedScales: [{ label: '1:100', metresPerPoint: 0.0352777, areaFraction: 0.8 }],
+    };
+    mockRasterizePdf.mockResolvedValueOnce({
+      png: Buffer.from('pdf-png'), width: 3000, height: 2121, sourcePages: 1, sourceFrame: null, pdfFacts,
+    });
+    const { db } = firestore();
+    const state = await ensurePublishRaster(db, pdfTarget());
+    expect(state).toEqual(expect.objectContaining({ status: 'ready', method: PUBLISH_RASTER_METHOD.pdf, ...pdfFacts }));
+  });
+
+  it('📐 γεγονότα που δεν διαβάστηκαν (`pdfFacts: null`) ⇒ η εικόνα βγαίνει, χωρίς ΚΑΝΕΝΑ από τα δύο πεδία', async () => {
+    mockRasterizePdf.mockResolvedValueOnce({
+      png: Buffer.from('pdf-png'), width: 3000, height: 2121, sourcePages: 1, sourceFrame: null, pdfFacts: null,
+    });
+    const { db } = firestore();
+    const state = await ensurePublishRaster(db, pdfTarget());
+    expect(state).toEqual(expect.objectContaining({ status: 'ready' }));
+    expect(state).not.toHaveProperty('pageSizePt');
+    expect(state).not.toHaveProperty('embeddedScales');
+  });
+
   it('ιδεμποτία ανά είδος — έκβαση PDF της τρέχουσας μεθόδου PDF ⇒ καμία απόδοση', async () => {
     const { db } = firestore();
     const ready = {

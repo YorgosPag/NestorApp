@@ -14,7 +14,8 @@ import React from 'react';
 import { MediaViewerPanelState } from '@/components/shared/media/viewer/MediaViewerShell';
 import { useFloorFloorplans } from '@/hooks/useFloorFloorplans';
 import { useFloorOverlays } from '@/hooks/useFloorOverlays';
-import { useBackgroundScale } from '@/hooks/useBackgroundScale';
+import { useFloorLegacyScale } from '@/hooks/useFloorLegacyScale';
+import { useLiveFileScaleFacts } from '@/hooks/files/useLiveFileScaleFacts';
 // ADR-954 §2 — ο θεατής κατόψεων φορτώνει στη χρήση, με τα κείμενά του στο chunk.
 import { LazyFloorplanGallery } from '@/components/shared/files/media/floorplan-gallery-surfaces';
 import { adaptFloorFloorplanToFileRecord } from './read-only-media-types';
@@ -74,12 +75,14 @@ export function FloorFloorplanTabContent({
   });
 
   const { overlays } = useFloorOverlays(floorId);
-  const { unitsPerMeter, backgroundId } = useBackgroundScale(floorId);
+  // 📏 ADR-340 §3.13 Β — η κλίμακα ζει στο ΑΡΧΕΙΟ (ζωντανά)· η παλιά του ορόφου μόνο ως εφεδρεία για το ΙΔΙΟ αρχείο.
+  const legacyScale = useFloorLegacyScale(floorId);
+  const scaleFacts = useLiveFileScaleFacts(floorFloorplan?.fileRecordId ?? null);
 
   const files = React.useMemo<FileRecord[]>(() => {
     if (!floorFloorplan) return [];
-    return [adaptFloorFloorplanToFileRecord(floorFloorplan, companyId || '')];
-  }, [floorFloorplan, companyId]);
+    return [adaptFloorFloorplanToFileRecord(floorFloorplan, companyId || '', scaleFacts)];
+  }, [floorFloorplan, companyId, scaleFacts]);
 
   return (
     <TabContentWrapper
@@ -96,8 +99,7 @@ export function FloorFloorplanTabContent({
         onHoverOverlay={onHoverOverlay}
         onClickOverlay={onClickOverlay}
         propertyLabels={propertyLabels}
-        unitsPerMeter={unitsPerMeter}
-        backgroundId={backgroundId}
+        legacyScale={legacyScale}
         emptyMessage={t('viewer.media.noFloorFloorplans', { ns: 'properties' })}
         layout="fill"
         className="h-full"
@@ -127,7 +129,8 @@ export function UnitFloorplanTabContent({
     [allUnitFloorplans, levelFloorId, isFirstLevel],
   );
 
-  const { unitsPerMeter, backgroundId } = useBackgroundScale(levelFloorId || null);
+  // 📏 ADR-340 §3.13 Β (σφάλμα Γ) — κάθε αρχείο μονάδας δείχνει τη ΔΙΚΗ του κλίμακα (έρχεται με το έγγραφό του)·
+  //    η κλίμακα του ορόφου ανήκει σε ΑΛΛΟ αρχείο και δεν περνά εδώ.
 
   return (
     <TabContentWrapper
@@ -136,8 +139,6 @@ export function UnitFloorplanTabContent({
     >
       <LazyFloorplanGallery
         files={filteredFiles}
-        unitsPerMeter={unitsPerMeter}
-        backgroundId={backgroundId}
         emptyMessage={t('viewer.media.noFloorplans', { ns: 'properties' })}
         layout="fill"
         className="h-full"

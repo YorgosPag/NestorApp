@@ -16,6 +16,7 @@
  *   κάθε κάτοψη DXF/PDF του φακέλου έδινε ακατέργαστα bytes σε `<img>` ⇒ «Η κάτοψη δεν φορτώθηκε».
  */
 
+import { measurementScaleSubjectOf } from '@/lib/files/measurement-scale';
 import type { ListingMaterialKind } from '@/lib/listings/listing-material';
 import type { FloorplanFrameOf, SourceFrame } from '@/lib/listings/capture-spot-frame';
 import type { CustodyKind } from '@/lib/workspace/custody-scope';
@@ -31,6 +32,10 @@ import type { CaptureSpotFloorplan, CaptureSpotPhoto } from './capture-spot-type
 export interface CaptureSpotFile extends ListingMediaSubject {
   readonly id: string;
   readonly displayName: string;
+  /** 📏 ADR-340 §3.13 — η κλίμακα μέτρησης του αρχείου, όπως ήρθε με την εγγραφή (κρίνεται από τον πυρήνα). */
+  readonly measurementScale?: unknown;
+  /** 📐 ADR-340 §3.13 — το manifest της εικόνας δημοσίευσης: κουβαλά μέγεθος σελίδας + ενσωματωμένη κλίμακα (PDF). */
+  readonly publishRaster?: unknown;
 }
 
 /** Η ιδιωτική διαδρομή της εικόνας που παραλαμβάνει το ράφι, με τη θέση της στο Storage (ADR-895). */
@@ -96,6 +101,7 @@ export function captureSpotMaterialOf(
         name: file.displayName,
         source: floorplanSourceOf(file, image, custody),
         frame: image?.frame ?? null,
+        scale: measurementScaleSubjectOf(file, custody),
       });
     }
   }

@@ -8,6 +8,7 @@
 import { SYSTEM_IDENTITY } from '@/config/domain-constants';
 import type { FileRecord } from '@/types/file-record';
 import { nowISO } from '@/lib/date-local';
+import type { FileScaleFacts } from '@/hooks/files/useLiveFileScaleFacts';
 
 // ── Types ──
 
@@ -80,10 +81,14 @@ interface FloorFloorplanLike {
 /**
  * Converts a FloorFloorplanData to a FileRecord for FloorplanGallery consumption.
  * Used by both single-floor and multi-floor tab content components.
+ *
+ * 📏 ADR-340 §3.13 Β — `scaleFacts`: η κλίμακα του ΙΔΙΟΥ του αρχείου, **ζωντανή** (`useLiveFileScaleFacts`). Η κάτοψη
+ * ορόφου έρχεται από ανάγνωση μίας φοράς με κρυφή μνήμη· χωρίς αυτά η συλλογή θα έβλεπε μόνο την παλιά κλίμακα ορόφου.
  */
 export function adaptFloorFloorplanToFileRecord(
   floorplan: FloorFloorplanLike,
   companyId: string,
+  scaleFacts: FileScaleFacts | null = null,
 ): FileRecord {
   const ext = floorplan.fileType === 'pdf' ? 'pdf'
     : floorplan.fileType === 'image' ? (floorplan.fileName?.split('.').pop()?.toLowerCase() || 'png')
@@ -133,5 +138,7 @@ export function adaptFloorFloorplanToFileRecord(
     createdBy: SYSTEM_IDENTITY.ID,
     createdAt: floorplan.timestamp ? new Date(floorplan.timestamp).toISOString() : nowISO(),
     processedData,
+    ...(scaleFacts?.measurementScale ? { measurementScale: scaleFacts.measurementScale } : {}),
+    ...(scaleFacts?.publishRaster ? { publishRaster: scaleFacts.publishRaster } : {}),
   };
 }

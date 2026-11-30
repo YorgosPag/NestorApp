@@ -1,7 +1,7 @@
 {
   "adr": "ADR-796 (CHECK 3.62)",
   "note": "Δημόσια επιφάνεια του dxf-viewer, ΑΝΑ ΣΥΜΒΟΛΟ. Ratchet κατά ΤΑΥΤΟΤΗΤΑ: η ανταλλαγή μπλοκάρει.",
-  "generated": "2026-11-29",
+  "generated": "2026-11-30",
   "violations": [],
   "declarations": [
     "src/subapps/dxf-viewer/DxfViewerApp.tsx#default",
@@ -266,8 +266,10 @@
     "src/subapps/dxf-viewer/data/people-plan-catalog.ts#listPeoplePlanDefs",
     "src/subapps/dxf-viewer/data/plants-plan-catalog.ts#listPlantsPlanDefs",
     "src/subapps/dxf-viewer/data/vehicles-plan-catalog.ts#listVehiclePlanDefs",
+    "src/subapps/dxf-viewer/floorplan-background/geometry/background-file-scale.ts#BACKGROUND_SCALE_PAGE",
+    "src/subapps/dxf-viewer/floorplan-background/geometry/background-file-scale.ts#derivedMetricTransform",
+    "src/subapps/dxf-viewer/floorplan-background/geometry/background-file-scale.ts#pageScaleInputOfViewerCalibration",
     "src/subapps/dxf-viewer/floorplan-background/geometry/calibration-record-guard.ts#isCalibrationData",
-    "src/subapps/dxf-viewer/floorplan-background/geometry/raster-pixel-scale.ts#galleryScaleForCalibration",
     "src/subapps/dxf-viewer/floorplan-background/geometry/raster-scene-mapping.ts#backgroundPlacementAffine",
     "src/subapps/dxf-viewer/floorplan-background/index.ts#FloorplanBackground",
     "src/subapps/dxf-viewer/floorplan-background/index.ts#IFloorplanBackgroundProvider",

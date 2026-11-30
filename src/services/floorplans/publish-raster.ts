@@ -32,6 +32,7 @@
  */
 
 import { fileCompanionPath } from '@/lib/files/file-companion-objects';
+import type { EmbeddedPdfScale, PdfPageSizePt } from '@/lib/files/pdf-page-measure-facts';
 import { readSourceFrame, type SourceFrame } from '@/lib/listings/capture-spot-frame';
 
 import { floorplanProcessKindOf, type FloorplanProcessKind } from './floorplan-processability';
@@ -57,12 +58,17 @@ export type PublishRasterFailure = (typeof PUBLISH_RASTER_FAILURES)[number];
  * | dxf | 3 | **+ κείμενα**: αληθινά περιγράμματα γλύφων με τις όψεις του καμβά (ADR-922 §5.1) — μέχρι τότε κανένα κείμενο |
  * | pdf | 1 | σελίδα 1, χρώμα ως έχει, **κομμένη στο μελάνι** (λευκά περιθώρια έξω) — ⚠️ το περιθώριο έβγαινε ΠΑΝΩ από το ταβάνι (3129px) |
  * | pdf | 2 | ίδια, με μακριά πλευρά **≤ 3000px μαζί με το περιθώριο** |
+ * | pdf | 3 | ίδια pixels **+ γεγονότα μέτρησης** στο manifest: `pageSizePt` · `embeddedScales` (ADR-340 §3.13) |
  *
  * 🔑 Μια έκβαση **παλιότερης** μεθόδου ξαναζητείται μόνη της (`needsPublishRaster`) — κανένα ξανανέβασμα αρχείου.
  * Ως τότε η παλιά εικόνα **μένει** δημοσιεύσιμη: η αγγελία δεν αδειάζει ποτέ ενόσω βγαίνει η καλύτερη.
  * ⚠️ Κάθε αλλαγή που αλλάζει **τα pixels** ενός είδους ανεβάζει **τον αριθμό εκείνου του είδους** — και μόνο.
+ * ⚠️ Το ίδιο και όταν η μέθοδος **μαθαίνει νέο γεγονός** για το manifest (pdf 3): χωρίς ανέβασμα, οι υπάρχουσες εγγραφές
+ *   δεν το αποκτούν ΠΟΤΕ. Ίδια pixels ⇒ ίδιο `contentHash` ⇒ ίδια ταυτότητα ⇒ **καμία** επαναπροβολή αγγελίας.
+ *   (Γιατί όχι «λείπει το πεδίο ⇒ ξαναπόδωσε», όπως το `sourceFrame`: το pdf-lib μπορεί νόμιμα να μη διαβάζει ένα PDF που
+ *   αποδίδεται — τότε το πεδίο θα έλειπε για πάντα και η απόδοση θα ξαναζητούνταν σε κάθε κλήση.)
  */
-export const PUBLISH_RASTER_METHOD: Readonly<Record<PublishRasterKind, number>> = { dxf: 3, pdf: 2 };
+export const PUBLISH_RASTER_METHOD: Readonly<Record<PublishRasterKind, number>> = { dxf: 3, pdf: 3 };
 
 /** Η καταγεγραμμένη κατάσταση του παραγώγου — πεδίο `publishRaster` της εγγραφής αρχείου. */
 export type PublishRaster =
@@ -92,6 +98,13 @@ export type PublishRaster =
        * ⇒ {@link needsPublishRaster}: ξαναποδίδεται **χωρίς** νέα μέθοδο (ίδια pixels ⇒ ίδιο `contentHash` ⇒ ίδια ταυτότητα).
        */
       readonly sourceFrame?: SourceFrame;
+      /**
+       * 📐 ADR-340 §3.13 (μόνο PDF, μέθοδος ≥ 3) — το φυσικό μέγεθος της σελίδας 1 σε pt, μετά την περιστροφή. Απόν ⇒ ο
+       * πελάτης ρωτά την εφεδρεία (`GET …/measurement-scale`). Ανάγνωση: `pdfMeasureFactsOfPublishRaster`.
+       */
+      readonly pageSizePt?: PdfPageSizePt;
+      /** Κλίμακες δηλωμένες μέσα στη σελίδα (ISO 32000 `/VP`→`/Measure`), η μεγαλύτερη περιοχή πρώτη· απόν ⇒ καμία. */
+      readonly embeddedScales?: readonly EmbeddedPdfScale[];
     }
   | {
       readonly status: 'failed';

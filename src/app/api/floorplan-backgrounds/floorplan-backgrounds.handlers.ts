@@ -25,6 +25,7 @@ import { FloorplanCascadeDeleteService } from '@/services/floorplan-background/f
 import { createModuleLogger } from '@/lib/telemetry';
 import { getErrorMessage } from '@/lib/error-utils';
 import { nowISO } from '@/lib/date-local';
+import { readFileMeasurementScale, type FileMeasurementScale } from '@/lib/files/measurement-scale';
 import type { ProviderId } from '@/subapps/dxf-viewer/floorplan-background/providers/types';
 import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 
@@ -209,17 +210,22 @@ export async function handleGet(
     ]);
 
     const background = backgrounds[0] ?? null;
-    let fileRecord: { id: string; downloadUrl: string | null } | null = null;
+    // ADR-340 §3.13 Β — μαζί και η κλίμακα του ΑΡΧΕΙΟΥ (προβολή, όχι αντίγραφο): ο viewer τη ρωτά για την κλίμακα της εικόνας.
+    let fileRecord: { id: string; downloadUrl: string | null; measurementScale: FileMeasurementScale | null } | null = null;
     if (background) {
       const db = getAdminFirestore();
       const fileSnap = await db.collection(COLLECTIONS.FILES).doc(background.fileId).get();
       if (fileSnap.exists) {
-        const fdata = fileSnap.data() as { companyId?: string; downloadUrl?: string } | undefined;
+        const fdata = fileSnap.data() as { companyId?: string; downloadUrl?: string; measurementScale?: unknown } | undefined;
         // ADR-742 §4 — ήταν σκέτο `===` πάνω σε `as`: αρχείο με κενό `companyId`
         // και καλών με χαλασμένο token «ταίριαζαν». Ο εμπλουτισμός μένει
         // **σιωπηλός** (ξένο ⇒ `fileRecord: null`), όπως και πριν.
         if (isPayloadOwnedByCompany(fdata, ctx.companyId)) {
-          fileRecord = { id: background.fileId, downloadUrl: fdata.downloadUrl ?? null };
+          fileRecord = {
+            id: background.fileId,
+            downloadUrl: fdata.downloadUrl ?? null,
+            measurementScale: readFileMeasurementScale(fdata.measurementScale),
+          };
         }
       }
     }

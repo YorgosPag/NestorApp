@@ -528,7 +528,8 @@
         "failure": {
           "degenerate-placement": "The image placement is invalid (zero scale). Use “Reset transform” and try again.",
           "degenerate-reference": "The two points are almost at the same spot on the image. Pick a longer dimension.",
-          "inconsistent-references": "The two lengths are not consistent with each other. Check the values and the points."
+          "inconsistent-references": "The two lengths are not consistent with each other. Check the values and the points.",
+          "reference-off-drawing": "A point of the dimension is outside the drawing. Calibration measures on the drawing — pick points on it."
         },
         "instructionPoint": "Click point {label} on the background ({index} of {total})",
         "commit": {

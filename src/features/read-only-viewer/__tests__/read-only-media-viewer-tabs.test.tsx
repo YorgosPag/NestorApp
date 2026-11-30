@@ -34,7 +34,8 @@ jest.mock('@/hooks/useFloorFloorplans', () => ({
   useFloorFloorplans: () => ({ floorFloorplan: null, loading: false, error: null, refetch: jest.fn() }),
 }));
 jest.mock('@/hooks/useFloorOverlays', () => ({ useFloorOverlays: () => ({ overlays: [] }) }));
-jest.mock('@/hooks/useBackgroundScale', () => ({ useBackgroundScale: () => ({ unitsPerMeter: null, backgroundId: null }) }));
+jest.mock('@/hooks/useFloorLegacyScale', () => ({ useFloorLegacyScale: () => null }));
+jest.mock('@/hooks/files/useLiveFileScaleFacts', () => ({ useLiveFileScaleFacts: () => null }));
 
 jest.mock('@/components/shared/files/media/floorplan-gallery-surfaces', () => ({
   LazyFloorplanGallery: ({ floorplanId }: { floorplanId?: string | null }) => (

@@ -8,6 +8,7 @@
  *   καρέ — μετρημένο: `/o/[workspace]/listings/mandates/new` 21.801 > 19.860 και `/offers/[offerId]` 32.711 > 31.056.
  */
 
+import type { MeasurementScaleSubject } from '@/lib/files/measurement-scale';
 import type { SourceFrame } from '@/lib/listings/capture-spot-frame';
 
 import type { FocalPointPhoto } from '../focal-point/use-photo-source';
@@ -36,4 +37,9 @@ export interface CaptureSpotFloorplan {
    * που δηλώθηκαν σε παλιότερη απόδοση επαναπροβάλλονται, και οι νέες θέσεις σφραγίζονται.
    */
   readonly frame: SourceFrame | null;
+  /**
+   * 📏 ADR-340 §3.13 — **ποιο αρχείο** κρατά την κλίμακα μέτρησης (PDF/εικόνα)· `null` για DXF, που μετρά σε μέτρα από
+   * τις μονάδες του σχεδίου. Η ΙΔΙΑ δήλωση με τον θεατή του γραφείου.
+   */
+  readonly scale?: MeasurementScaleSubject | null;
 }

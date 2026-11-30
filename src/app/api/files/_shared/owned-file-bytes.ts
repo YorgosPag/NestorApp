@@ -156,18 +156,25 @@ const UNAVAILABLE = { outcome: 'unavailable' } as const satisfies OwnedFileBytes
  * όπου τα δύο διαβάσματα διαφωνούν.
  */
 export async function loadOwnedFileBytes(query: OwnedFileBytesQuery): Promise<OwnedFileBytes> {
-  // (1)+(2) υπάρχει; δικό μου; το βλέπω; — ανά διαμέρισμα, με το «όχι» ως τιμή.
-  const owned =
-    query.caller.custody === 'company'
-      ? await ownedCompanyRecord(query, query.caller.ctx)
-      : await ownedPersonalRecord(query, query.caller.uid);
+  const owned = await loadOwnedFileRecord(query);
   if (owned.outcome !== 'record') return owned;
 
   return deliverRecordBytes(owned.data, query.fileId);
 }
 
+/**
+ * (1)+(2) **υπάρχει; δικό μου; το βλέπω;** — ανά διαμέρισμα, με το «όχι» ως τιμή, **χωρίς** να κατέβουν bytes.
+ * Τη μοιράζονται η λήψη και όποιος γράφει **δήλωση** πάνω στο αρχείο (ADR-340 §3.13: η κλίμακα μέτρησης) — ίδια σειρά
+ * φρουρών, ίδιες τρεις εκβάσεις, ώστε ένα «δικό μου» να μη σημαίνει ποτέ δύο πράγματα.
+ */
+export async function loadOwnedFileRecord(query: OwnedFileBytesQuery): Promise<OwnedRecord> {
+  return query.caller.custody === 'company'
+    ? ownedCompanyRecord(query, query.caller.ctx)
+    : ownedPersonalRecord(query, query.caller.uid);
+}
+
 /** Το έγγραφο **αφού** κρίθηκε — ή ήδη η άρνηση/βλάβη που θα επιστραφεί αυτούσια. */
-type OwnedRecord =
+export type OwnedRecord =
   | { readonly outcome: 'record'; readonly data: FileBytesRecord }
   | Exclude<OwnedFileBytes, { readonly outcome: 'bytes' }>;
 

@@ -25,7 +25,8 @@ import { useAuth } from '@/auth/contexts/AuthContext';
 import { useEntityFiles } from '@/components/shared/files/hooks/useEntityFiles';
 import { useFloorFloorplans } from '@/hooks/useFloorFloorplans';
 import { useFloorOverlays } from '@/hooks/useFloorOverlays';
-import { useBackgroundScale } from '@/hooks/useBackgroundScale';
+import { useFloorLegacyScale } from '@/hooks/useFloorLegacyScale';
+import { useLiveFileScaleFacts } from '@/hooks/files/useLiveFileScaleFacts';
 // ADR-954 §2 — ο θεατής κατόψεων φορτώνει στη χρήση, με τα κείμενά του στο chunk.
 import { LazyFloorplanGallery } from '@/components/shared/files/media/floorplan-gallery-surfaces';
 import { MediaGallery } from '@/components/shared/files/media/MediaGallery';
@@ -201,12 +202,14 @@ export function ReadOnlyMediaViewer({
   });
 
   const { overlays: singleFloorOverlays } = useFloorOverlays(floorId || null);
-  const { unitsPerMeter: singleFloorUnitsPerMeter, backgroundId: singleFloorBackgroundId } = useBackgroundScale(floorId || null);
+  // 📏 ADR-340 §3.13 Β — η κλίμακα του ΑΡΧΕΙΟΥ, ζωντανά· η παλιά του ορόφου μόνο για το ΙΔΙΟ αρχείο (εφεδρεία ως τη Φάση 5).
+  const singleFloorLegacyScale = useFloorLegacyScale(floorId || null);
+  const singleFloorScaleFacts = useLiveFileScaleFacts(floorFloorplan?.fileRecordId ?? null);
 
   // 🏢 Adapter: FloorFloorplanData → FileRecord[] (shared function from types)
   const floorFloorplansData = React.useMemo<MediaFilesState>(() => {
     const files: FileRecord[] = floorFloorplan
-      ? [adaptFloorFloorplanToFileRecord(floorFloorplan, effectiveCompanyId || '')]
+      ? [adaptFloorFloorplanToFileRecord(floorFloorplan, effectiveCompanyId || '', singleFloorScaleFacts)]
       : [];
 
     return {
@@ -215,7 +218,7 @@ export function ReadOnlyMediaViewer({
       error: floorFloorplanError ? new Error(floorFloorplanError) : null,
       refetch: refetchFloorFloorplan,
     };
-  }, [floorFloorplan, floorFloorplanLoading, floorFloorplanError, refetchFloorFloorplan, effectiveCompanyId]);
+  }, [floorFloorplan, floorFloorplanLoading, floorFloorplanError, refetchFloorFloorplan, effectiveCompanyId, singleFloorScaleFacts]);
 
   const photosData = useEntityFiles({
     entityType: ENTITY_TYPES.PROPERTY, entityId: propertyId || '', custody: companyReadCustodyOf(effectiveCompanyId),
@@ -262,8 +265,7 @@ export function ReadOnlyMediaViewer({
               highlightedOverlayUnitId={highlightedOverlayUnitId}
               onHoverOverlay={onHoverOverlay} onClickOverlay={onClickOverlay}
               propertyLabels={propertyLabels}
-              unitsPerMeter={singleFloorUnitsPerMeter}
-              backgroundId={singleFloorBackgroundId}
+              legacyScale={singleFloorLegacyScale}
               emptyMessage={t('viewer.media.noFloorFloorplans', { ns: 'properties' })}
               layout="fill"
               className="h-full"

@@ -66,7 +66,7 @@ function ScaleStep({ plan, imageUrl, levelKey, actions }: {
       </Button>
       {/* Η κλίμακα στα pixel του ΠΡΩΤΟΤΥΠΟΥ (`plan.image`) — ο διάλογος δείχνει παράγωγο άλλου πλάτους. */}
       <CalibrateScaleDialog open={open} onOpenChange={setOpen} imageSrc={imageUrl} pixelSpace={plan.image}
-        onSave={async (pixelsPerMetre) => { await actions.calibrate(levelKey, 1 / pixelsPerMetre); }} />
+        onSave={async ({ unitsPerMeter }) => { await actions.calibrate(levelKey, 1 / unitsPerMeter); }} />
     </section>
   );
 }

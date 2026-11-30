@@ -16,6 +16,8 @@ import { getProvider } from '../providers/provider-registry';
 import type { IFloorplanBackgroundProvider } from '../providers/IFloorplanBackgroundProvider';
 import { generateFloorplanBackgroundId } from '@/services/enterprise-id.service';
 import { clamp01 } from '../../utils/scalar-math';
+import { pageScaleOf, type FileMeasurementScale, type PageMeasurementScale } from '@/lib/files/measurement-scale';
+import { BACKGROUND_SCALE_PAGE } from '../geometry/background-file-scale';
 
 // ── Slot: per-floor state (no provider — class instances live outside immer) ──
 
@@ -23,6 +25,11 @@ export interface FloorSlot {
   background: FloorplanBackground | null;
   isLoading: boolean;
   error: string | null;
+  /**
+   * ADR-340 §3.13 Β — η κλίμακα του ΑΡΧΕΙΟΥ του υποβάθρου (η ΜΙΑ αλήθεια, `FileRecord.measurementScale`, με την
+   * αναθεώρησή της για το CAS της αναίρεσης), όπως την έστειλε ο server. **Προβολή**, όχι πεδίο του υποβάθρου.
+   */
+  fileScale: FileMeasurementScale | null;
 }
 
 // ── Replace request: emitted when a floor already has a background ─────────────
@@ -99,7 +106,9 @@ interface StoreActions {
    * binary via the supplied source (typically `kind: 'url'`) and adopts the
    * server-provided id/companyId/fileId/createdBy/transform/calibration/etc.
    */
-  _hydratePersistedBackground(floorId: string, persisted: FloorplanBackground, source: ProviderSource): Promise<void>;
+  _hydratePersistedBackground(
+    floorId: string, persisted: FloorplanBackground, source: ProviderSource, fileScale: FileMeasurementScale | null,
+  ): Promise<void>;
   /**
    * ADR-929 Φ5.2γ — υιοθετεί θέση + βαθμονόμηση (+ ό,τι άλλο έστειλε ο server) χωρίς να ξαναφορτώσει
    * τον provider. Το καλεί μόνο η πράξη βαθμονόμησης: επιτυχία (απάντηση server) ή επαναφορά.
@@ -108,12 +117,13 @@ interface StoreActions {
 }
 
 /**
- * Ό,τι αλλάζει μια βαθμονόμηση στο υπόβαθρο. `scale`: απούσα ⇒ μένει ως έχει · `null` ⇒ **σβήνεται** (ADR-929 §6.24: η
- * αναίρεση μιας πρώτης βαθμονόμησης επαναφέρει και την κλίμακα συλλογής).
+ * Ό,τι αλλάζει μια βαθμονόμηση: θέση + βαθμονόμηση, και (ADR-340 §3.13 Β) η κλίμακα του ΑΡΧΕΙΟΥ όπως την άφησε η ΙΔΙΑ
+ * συναλλαγή. `fileScale` απούσα ⇒ μένει ως έχει · `null` ⇒ το αρχείο δεν έχει πια κλίμακα (ADR-929 §6.24: η αναίρεση μιας
+ * πρώτης βαθμονόμησης επαναφέρει και την κλίμακα του αρχείου).
  */
 export type AdoptedPlacement = Pick<FloorplanBackground, 'transform' | 'calibration'>
   & Partial<Pick<FloorplanBackground, 'updatedAt' | 'updatedBy'>>
-  & { readonly scale?: FloorplanBackground['scale'] | null };
+  & { readonly fileScale?: FileMeasurementScale | null };
 
 type FloorplanBackgroundStoreType = StoreState & StoreActions;
 
@@ -187,12 +197,12 @@ function clampOpacity(v: number): number {
 
 /** FloorSlot for a load that just started. */
 function loadingSlot(): FloorSlot {
-  return { background: null, isLoading: true, error: null };
+  return { background: null, isLoading: true, error: null, fileScale: null };
 }
 
 /** FloorSlot for a failed load, normalising the thrown value to a message. */
 function errorSlot(err: unknown): FloorSlot {
-  return { background: null, isLoading: false, error: err instanceof Error ? err.message : String(err) };
+  return { background: null, isLoading: false, error: err instanceof Error ? err.message : String(err), fileScale: null };
 }
 
 // ── Store ─────────────────────────────────────────────────────────────────────
@@ -336,25 +346,26 @@ export const useFloorplanBackgroundStore = create<FloorplanBackgroundStoreType>(
 
         _adoptPlacement: (floorId, placement) => {
           set((draft) => {
-            const bg = draft.floors[floorId]?.background;
-            if (!bg) return;
+            const slot = draft.floors[floorId];
+            const bg = slot?.background;
+            if (!slot || !bg) return;
             bg.transform = { ...placement.transform };
             bg.calibration = placement.calibration;
-            if (placement.scale === null) delete bg.scale;
-            else if (placement.scale !== undefined) bg.scale = placement.scale;
+            if (placement.fileScale !== undefined) slot.fileScale = placement.fileScale;
             if (placement.updatedAt !== undefined) bg.updatedAt = placement.updatedAt;
             if (placement.updatedBy !== undefined) bg.updatedBy = placement.updatedBy;
           });
         },
 
-        _hydratePersistedBackground: async (floorId, persisted, source) => {
-          // Idempotent short-circuit: same persisted background already loaded.
+        _hydratePersistedBackground: async (floorId, persisted, source, fileScale) => {
+          // Idempotent short-circuit: same persisted background already loaded — only the file scale may be newer.
           const existingSlot = get().floors[floorId];
           if (
             existingSlot?.background?.id === persisted.id &&
             existingSlot.background.fileId === persisted.fileId &&
             !existingSlot.isLoading
           ) {
+            set((draft) => { const slot = draft.floors[floorId]; if (slot) slot.fileScale = fileScale; });
             return;
           }
 
@@ -379,6 +390,7 @@ export const useFloorplanBackgroundStore = create<FloorplanBackgroundStoreType>(
                   background: { ...persisted },
                   isLoading: false,
                   error: null,
+                  fileScale,
                 };
               });
             } catch (err) {
@@ -417,7 +429,8 @@ export const useFloorplanBackgroundStore = create<FloorplanBackgroundStoreType>(
             _floorProviders.set(floorId, provider);
 
             set((draft) => {
-              draft.floors[floorId] = { background, isLoading: false, error: null };
+              // Τοπικό, ακόμη χωρίς αρχείο ⇒ καμία κλίμακα αρχείου.
+              draft.floors[floorId] = { background, isLoading: false, error: null, fileScale: null };
             });
           } catch (err) {
             set((draft) => {
@@ -440,6 +453,19 @@ export const useFloorplanBackgroundStore = create<FloorplanBackgroundStoreType>(
  */
 export function getFloorBackground(floorId: string): FloorplanBackground | null {
   return useFloorplanBackgroundStore.getState().floors[floorId]?.background ?? null;
+}
+
+/**
+ * Event-time: η κλίμακα του ΑΡΧΕΙΟΥ του υποβάθρου ενός ορόφου (ADR-340 §3.13 Β) — το δεύτερο όρισμα του
+ * `resolveRasterPixelScale`. `null` ⇒ το αρχείο δεν έχει (ή δεν έχει φορτωθεί) κλίμακα.
+ */
+export function getFloorFileScale(floorId: string): PageMeasurementScale | null {
+  return pageScaleOf(getFloorFileMeasurementScale(floorId), BACKGROUND_SCALE_PAGE);
+}
+
+/** Event-time: ολόκληρη η κλίμακα του αρχείου (με την αναθεώρηση) — το «πριν» της αναίρεσης (§6.24). */
+export function getFloorFileMeasurementScale(floorId: string): FileMeasurementScale | null {
+  return useFloorplanBackgroundStore.getState().floors[floorId]?.fileScale ?? null;
 }
 
 /**

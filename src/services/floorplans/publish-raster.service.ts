@@ -35,6 +35,7 @@ import { COLLECTIONS } from '@/config/firestore-collections';
 import { nowISO } from '@/lib/date-local';
 import { fileCompanionPath } from '@/lib/files/file-companion-objects';
 import { FILE_COLLECTION } from '@/lib/files/file-custody';
+import type { PublishRasterPdfFacts } from '@/lib/files/pdf-page-measure-facts';
 import type { SourceFrame } from '@/lib/listings/capture-spot-frame';
 import { createModuleLogger } from '@/lib/telemetry';
 import type { CustodyKind } from '@/lib/workspace/custody-scope';
@@ -82,6 +83,8 @@ interface RenderedPublishRaster {
   readonly sourcePages?: number;
   /** ADR-897 §3.7 — το ορθογώνιο της πηγής που καλύπτει ολόκληρο το PNG· `null` = ο αποδότης δεν το ξέρει. */
   readonly sourceFrame: SourceFrame | null;
+  /** ADR-340 §3.13 — γεγονότα μέτρησης της σελίδας (μόνο PDF)· `null`/απόν = δεν διαβάστηκαν, η εικόνα βγαίνει κανονικά. */
+  readonly pdfFacts?: PublishRasterPdfFacts | null;
 }
 
 const GZIP_MAGIC_0 = 0x1f;
@@ -178,7 +181,7 @@ interface RenderJob {
 async function renderAndStore(bucket: ReturnType<typeof fileRecordBucket>, job: RenderJob): Promise<PublishRaster> {
   const method = PUBLISH_RASTER_METHOD[job.kind];
   try {
-    const { png, width, height, excludedOutliers, sourcePages, sourceFrame } = await renderPublishRaster(job.kind, job.bytes, job.units);
+    const { png, width, height, excludedOutliers, sourcePages, sourceFrame, pdfFacts } = await renderPublishRaster(job.kind, job.bytes, job.units);
     await bucket.file(fileCompanionPath(job.storagePath, 'dxfPublishRaster')).save(png, {
       contentType: 'image/png',
       resumable: false,
@@ -197,6 +200,8 @@ async function renderAndStore(bucket: ReturnType<typeof fileRecordBucket>, job: 
       // 📍 ADR-897 §3.7 — το ορθογώνιο της πηγής που δείχνει το PNG: τα σημεία λήψης επιβιώνουν την επόμενη απόδοση.
       // ⚠️ Μόνο όταν υπάρχει: το Admin SDK απορρίπτει `undefined`, και μισό παράθυρο θα ήταν ψέμα.
       ...(sourceFrame ? { sourceFrame } : {}),
+      // 📐 ADR-340 §3.13 — μέγεθος σελίδας + ενσωματωμένες κλίμακες: ο πελάτης βαθμονομεί χωρίς δεύτερη ανάλυση του PDF.
+      ...(pdfFacts ? pdfFacts : {}),
     };
   } catch (cause) {
     if (!(cause instanceof PublishRasterContentError)) throw cause;

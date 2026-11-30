@@ -27,6 +27,8 @@ import { SPACE_HANDLE_CLASS } from '@/components/spatial-tour/viewer/tour-plan-o
 import { IMAGE_OVERLAY_FRAME_CLASS } from '@/components/listings/image-overlay-frame';
 
 import { MeasureToolOverlay } from '@/components/shared/files/media/MeasureToolOverlay';
+import { ScaleCalibrationPanel } from '@/components/shared/files/media/calibration/ScaleCalibrationPanel';
+import type { ScaleCalibrationTool } from '@/components/shared/files/media/calibration/use-scale-calibration-tool';
 
 import { CaptureSpotMarkers, type CaptureSpotMarker } from './CaptureSpotLayer';
 import { FloorplanNorthArrow } from './FloorplanNorthArrow';
@@ -67,9 +69,14 @@ export interface CaptureSpotEditSurfaceProps {
   readonly onNorth: (northRad: number) => void;
   /** 🔍 ADR-897 §3.11 — ζουμ, μετακίνηση, εργαλείο μέτρησης (`useCaptureSpotViewport`). */
   readonly viewport: CaptureSpotViewport;
-  /** Pixel εικόνας ανά μέτρο (`unitsPerMeterOfFrame`) — `null` ⇒ η μέτρηση είναι σε pixel. */
+  /** Pixel εικόνας ανά μέτρο (`resolveMeasurementScale`) — `null` ⇒ η μέτρηση είναι σε pixel. */
   readonly unitsPerMeter: number | null;
   readonly measureScopeKey: string;
+  /**
+   * 📏 ADR-340 §3.13 — «Ορισμός κλίμακας» πάνω στο σχέδιο: τα δύο κλικ πάνε στη βαθμονόμηση, όχι στις μετρήσεις.
+   * Απόν ⇒ καμία βαθμονόμηση (η επιφάνεια μένει χρήσιμη και μόνη της).
+   */
+  readonly calibration?: ScaleCalibrationTool | null;
 }
 
 interface HandlesProps {
@@ -110,14 +117,16 @@ function SpotHandles({ spot, image, metrics, labels, onHandle }: HandlesProps) {
 }
 
 /** Ο κέρσορας της επιφάνειας: το χέρι (Space) κερδίζει, μετά το εργαλείο τοποθέτησης. */
-function surfaceClass(viewport: CaptureSpotViewport, hasSelection: boolean): string {
-  const tool = viewport.measureMode !== null || viewport.zp.panArmed || viewport.zp.isPanning;
+function surfaceClass(viewport: CaptureSpotViewport, hasSelection: boolean, calibrating: boolean): string {
+  const tool = calibrating || viewport.measureMode !== null || viewport.zp.panArmed || viewport.zp.isPanning;
   return cn('absolute inset-0 h-full w-full outline-none focus-visible:ring-2 focus-visible:ring-ring',
     tool ? 'pointer-events-none' : hasSelection && 'cursor-crosshair');
 }
 
 export function CaptureSpotEditSurface(props: CaptureSpotEditSurfaceProps) {
   const { src, alt, size, onSize, onError, markers, selectedPhotoId, selected, labels, viewport } = props;
+  const calibration = props.calibration ?? null;
+  const calibrating = calibration?.active === true;
   const { zp, svgRef, fitted } = viewport;
   const image = size ?? { width: 1, height: 1 };
   const gestures = useCaptureSpotGestures({
@@ -141,7 +150,7 @@ export function CaptureSpotEditSurface(props: CaptureSpotEditSurfaceProps) {
           className="block max-w-none" />
         {size !== null && (
           <svg ref={svgRef} viewBox={`0 0 ${size.width} ${size.height}`} role="application" tabIndex={0}
-            aria-label={labels.surface} className={surfaceClass(viewport, selectedPhotoId !== null)}
+            aria-label={labels.surface} className={surfaceClass(viewport, selectedPhotoId !== null, calibrating)}
             onPointerDown={gestures.onSurfacePointerDown} onPointerMove={gestures.onPointerMove}
             onPointerUp={gestures.onPointerUp} onPointerCancel={gestures.onPointerCancel} onKeyDown={gestures.onKeyDown}>
             <CaptureSpotMarkers image={size} markers={markers} currentKey={onThisPlan ? selectedPhotoId : null}
@@ -159,10 +168,14 @@ export function CaptureSpotEditSurface(props: CaptureSpotEditSurfaceProps) {
       </figure>
       {/* ⚠️ Mount ΜΟΝΟ με ενεργό εργαλείο (όπως ο θεατής του γραφείου): η επικάλυψη μετρά τον γονέα της στο mount —
           αποδοσμένη πάντα με `mode = null` δεν είχε ακόμη καμβά και έμενε 300×150 (μετρημένο ζωντανά 2026-11-30). */}
-      {size !== null && viewport.measureMode !== null && (
-        <MeasureToolOverlay mode={viewport.measureMode} sceneBounds={null} rasterSize={size} zoom={zp.zoom}
+      {size !== null && (viewport.measureMode !== null || calibrating) && (
+        <MeasureToolOverlay mode={viewport.measureMode ?? 'distance'} sceneBounds={null} rasterSize={size} zoom={zp.zoom}
           panOffset={zp.panOffset} projection={viewport.projection} unitsPerMeter={props.unitsPerMeter}
-          scopeKey={props.measureScopeKey} className={cn(zp.panArmed && 'pointer-events-none')} />
+          scopeKey={props.measureScopeKey} className={cn(zp.panArmed && 'pointer-events-none')}
+          onCapture={calibrating ? calibration?.capture : undefined} />
+      )}
+      {size !== null && calibration !== null && calibrating && (
+        <ScaleCalibrationPanel tool={calibration} className="absolute left-2 top-2" />
       )}
       {size !== null && props.northRad !== null && (
         <FloorplanNorthArrow northRad={props.northRad} glyph={labels.northGlyph} label={labels.northArrow}

@@ -28,8 +28,8 @@ import { addDimensionsToScene } from '../../bim/scene/add-dimensions-to-scene';
 import { getDimStyleRegistry } from '../dimensions/dim-style-registry';
 import { resolveSceneUnits, type SceneUnits } from '../../utils/scene-units';
 import { commitCalibration } from '../../floorplan-background/services/commit-calibration';
-import { recordCalibrationChange } from '../../floorplan-background/services/calibration-command';
-import { calibrationSnapshot, type CalibrationSnapshot } from '../../floorplan-background/geometry/calibration-snapshot';
+import { currentCalibrationSnapshot, recordCalibrationChange } from '../../floorplan-background/services/calibration-command';
+import type { CalibrationSnapshot } from '../../floorplan-background/geometry/calibration-snapshot';
 import type { ICommand } from '../../core/commands/interfaces';
 import {
   isPdfVectorScaleCurrent, pdfVectorScale, pdfVectorScaleCalibration, type PdfVectorScale, type PdfVectorScaleProposal,
@@ -202,7 +202,7 @@ export async function calibrateAndImportFloorPdfVectors(
 ): Promise<PdfVectorImportOutcome> {
   const background = getFloorBackground(target.floorId) ?? null;
   if (!isPdfVectorScaleCurrent(proposal, background)) return { kind: 'calibration-stale' };
-  const before = calibrationSnapshot(target.floorId, background);
+  const before = currentCalibrationSnapshot(target.floorId);
   const { transform, data } = pdfVectorScaleCalibration(proposal, Date.now());
   const saved = await commitCalibration(target.floorId, transform, data);
   if (saved.status !== 'saved') return { kind: 'calibration-failed' };

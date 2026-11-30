@@ -28,7 +28,10 @@ import { UnitEvidenceReadout } from './UnitEvidenceReadout';
 import { useDxfUnitSuggestion } from '@/subapps/dxf-viewer/hooks/common/useDxfUnitSuggestion';
 import { FileUploadZone } from '@/components/shared/files/FileUploadZone';
 import { CalibrateScaleDialog } from '@/components/shared/files/media/CalibrateScaleDialog';
-import { useBackgroundScale } from '@/hooks/useBackgroundScale';
+import { useDeclareImageScale } from '@/components/shared/files/media/calibration/use-declare-image-scale';
+import { useFloorLegacyScale } from '@/hooks/useFloorLegacyScale';
+import { useLiveFileScaleFacts } from '@/hooks/files/useLiveFileScaleFacts';
+import { pageScaleOf, readFileMeasurementScale } from '@/lib/files/measurement-scale';
 import { useFloorplanSmartUpload } from '../hooks/useFloorplanSmartUpload';
 import type {
   FloorWipePreview,
@@ -108,7 +111,23 @@ export function StepUpload({ config, onComplete }: StepUploadProps) {
   const [calibrateOpen, setCalibrateOpen] = useState(false);
   const [calibrateSkipped, setCalibrateSkipped] = useState(false);
   const calibrateFloorId = uploadSuccess && uploadedFormat === 'image' ? floorId : null;
-  const { backgroundId: calibrateBackgroundId, isCalibrated } = useBackgroundScale(calibrateFloorId);
+  // ADR-340 §3.13 Β — η κλίμακα δηλώνεται στο ΑΡΧΕΙΟ που μόλις ανέβηκε, και διαβάζεται από ΕΚΕΙ (ζωντανά). Η αναθεώρηση
+  //    είναι η πραγματική: μια νέα έκδοση κληρονομεί ήδη κλίμακα (αναθεώρηση ≥ 1) και ένα σκληρό `0` θα συγκρουόταν πάντα.
+  const calibrateFileId = useFloorLegacyScale(calibrateFloorId)?.fileId ?? null;
+  const calibrateFacts = useLiveFileScaleFacts(calibrateFileId);
+  const calibrateScale = React.useMemo(() => readFileMeasurementScale(calibrateFacts?.measurementScale), [calibrateFacts]);
+  // Κληρονομημένη, προς επιβεβαίωση ⇒ ΔΕΝ είναι δήλωση αυτού του αρχείου: η προτροπή βαθμονόμησης μένει.
+  const calibratePage = pageScaleOf(calibrateScale);
+  const isCalibrated = calibratePage !== null && calibratePage.needsConfirmation !== true;
+  const declareScale = useDeclareImageScale(
+    React.useMemo(() => (calibrateFileId && calibrateFacts !== null
+      ? { fileId: calibrateFileId, custody: 'company' as const, expectedRevision: calibrateScale?.revision ?? 0 }
+      : null), [calibrateFileId, calibrateFacts, calibrateScale]),
+  );
+  const saveCalibration = useCallback(async (measurement: Parameters<typeof declareScale>[0]) => {
+    await declareScale(measurement);
+    setCalibrateSkipped(true);
+  }, [declareScale]);
   const calibrateImageSrc = React.useMemo(() => {
     if (!uploadedFile || uploadedFormat !== 'image') return null;
     return URL.createObjectURL(uploadedFile);
@@ -289,7 +308,7 @@ export function StepUpload({ config, onComplete }: StepUploadProps) {
   if (uploadSuccess) {
     const showCalibratePrompt =
       uploadedFormat === 'image' &&
-      !!calibrateBackgroundId &&
+      !!calibrateFileId &&
       !!calibrateImageSrc &&
       !isCalibrated &&
       !calibrateSkipped;
@@ -320,13 +339,12 @@ export function StepUpload({ config, onComplete }: StepUploadProps) {
             </section>
           )}
         </div>
-        {calibrateBackgroundId && calibrateImageSrc && (
+        {calibrateFileId && calibrateImageSrc && (
           <CalibrateScaleDialog
             open={calibrateOpen}
             onOpenChange={setCalibrateOpen}
-            backgroundId={calibrateBackgroundId}
+            onSave={saveCalibration}
             imageSrc={calibrateImageSrc}
-            onCalibrated={() => setCalibrateSkipped(true)}
           />
         )}
       </>

@@ -23,7 +23,11 @@
 
 import type { PlanFusionResult } from '../../bim/plan-recognition/fusion/plan-fusion-types';
 import type { PlanReadingOutcome } from '../../bim/plan-recognition/plan-recognition-types';
-import { resolveRasterPixelScale, type RasterPixelScale } from '../../floorplan-background/geometry/raster-pixel-scale';
+import {
+  resolveRasterPixelScale,
+  type RasterFileScale,
+  type RasterPixelScale,
+} from '../../floorplan-background/geometry/raster-pixel-scale';
 import type { RasterPlacement } from '../../floorplan-background/geometry/raster-scene-mapping';
 import {
   transformsEqual,
@@ -56,6 +60,8 @@ export interface PlanScaleControllerDeps<TSource> {
   /** Υιοθετεί νέα σύντηξη (store + νέα έκδοση πηγής γραμμών). */
   readonly adoptFusion: (run: PlanRecognitionRun, fusion: PlanFusionResult) => TSource;
   readonly background: (floorId: string) => FloorplanBackground | null;
+  /** ADR-340 §3.13 Β — η κλίμακα του ΑΡΧΕΙΟΥ του υποβάθρου (η ΜΙΑ αλήθεια)· `null` ⇒ καμία. */
+  readonly fileScale: (floorId: string) => RasterFileScale;
   /** Η μία πόρτα εγγραφής **με** καταγραφή στο ιστορικό αναίρεσης (§6.24, `changeCalibration`). */
   readonly change: (floorId: string, transform: BackgroundTransform, data: CalibrationData, undoName: string) => Promise<CalibrationChange>;
   readonly now: () => number;
@@ -126,7 +132,7 @@ export function createPlanScaleController<TSource>(getDeps: () => PlanScaleContr
     const { run, reading } = planRecognitionStore.get();
     const background = getDeps().background(floorId);
     if (!run || run.floorId !== floorId || !background || background.id !== run.backgroundId) return null;
-    const knownScale = resolveRasterPixelScale(background);
+    const knownScale = resolveRasterPixelScale(background, getDeps().fileScale(floorId));
     if (sameScale(knownScale, run.knownScale)) return null;
     const next: PlanRecognitionRun = { ...run, knownScale };
     return getDeps().adoptFusion(next, getDeps().fuse(next, reading));

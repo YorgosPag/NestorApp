@@ -9,6 +9,7 @@
  * |---|---|---|
  * | η **διαβάθμιση** | στο αρχείο | `inheritedClassificationOf` (ο ΕΝΑΣ τόπος της διαβάθμισης) |
  * | οι **δηλώσεις** του γραφείου *(σειρά · κατόψεις · εστίαση · σημείο λήψης · βορράς)* | στο **ακίνητο**, με το id της έκδοσης | `repointDeclarations` (καθαρή, `lib/listings`) |
+ * | η **κλίμακα μέτρησης** (ADR-340 §3.13) | στο αρχείο | `successorMeasurementScale` — **προς επιβεβαίωση**, ποτέ σιωπηλά (Bluebeam Slip Sheet) |
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * 🔴 ΤΟ ΓΕΓΟΝΟΣ
@@ -43,10 +44,13 @@ import type { DocumentReference, Firestore, Transaction } from 'firebase-admin/f
 import { ENTITY_TYPES, type FileClassification } from '@/config/domain-constants';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { nowISO } from '@/lib/date-local';
+import { successorMeasurementScale, type FileMeasurementScale } from '@/lib/files/measurement-scale';
 import { versionedWrite } from '@/lib/firestore/version-check';
 import { repointDeclarations } from '@/lib/listings/declaration-succession';
 import { safeFireAndForget } from '@/lib/safe-fire-and-forget';
+import { custodyOnly } from '@/lib/workspace/custody-scope';
 import { EntityAuditService } from '@/services/entity-audit.service';
+import { recordFileAudit } from '@/services/file-audit-admin.service';
 import {
   inheritedClassificationOf,
   recordInheritedClassification,
@@ -73,6 +77,8 @@ export interface InheritancePlan {
   readonly successorId: string;
   readonly classification: FileClassification | null;
   readonly property: PropertyCarry | null;
+  /** 📏 ADR-340 §3.13 — η κλίμακα του προκατόχου, σημειωμένη «κληρονομημένη, προς επιβεβαίωση». */
+  readonly measurementScale: FileMeasurementScale | null;
 }
 
 export interface InheritanceQuery {
@@ -84,8 +90,19 @@ export interface InheritanceQuery {
   readonly actor: ContainerActor;
 }
 
-function nothingInherited(query: InheritanceQuery): InheritancePlan {
-  return { predecessorId: query.predecessorId, successorId: query.successorId, classification: null, property: null };
+function measurementScaleOf(query: InheritanceQuery): FileMeasurementScale | null {
+  return successorMeasurementScale(query.predecessor, query.successor, query.predecessorId);
+}
+
+/** Χωρίς εταιρεία: καμία διαβάθμιση ούτε ακίνητο — αλλά η κλίμακα του σχεδίου ισχύει και στον προσωπικό φάκελο. */
+function personalInheritance(query: InheritanceQuery): InheritancePlan {
+  return {
+    predecessorId: query.predecessorId,
+    successorId: query.successorId,
+    classification: null,
+    property: null,
+    measurementScale: measurementScaleOf(query),
+  };
 }
 
 /**
@@ -123,8 +140,8 @@ async function propertyCarryOf(
 /**
  * **Η ανάγνωση** — μέσα στη συναλλαγή της διαδοχής, **πριν** από κάθε εγγραφή της.
  *
- * 🔑 **Μόνο στον εταιρικό χώρο**: ο προσωπικός φάκελος δεν έχει αγγελία γραφείου ούτε διαβάθμιση
- * που βλέπει τρίτος ⇒ δεν υπάρχει τίποτα να κληρονομηθεί.
+ * 🔑 **Διαβάθμιση και ακίνητο μόνο στον εταιρικό χώρο**: ο προσωπικός φάκελος δεν έχει αγγελία γραφείου ούτε
+ * διαβάθμιση που βλέπει τρίτος. Η **κλίμακα μέτρησης** όμως είναι ιδιότητα του σχεδίου ⇒ περνά και εκεί.
  */
 export async function planInheritance(
   transaction: Transaction,
@@ -132,13 +149,14 @@ export async function planInheritance(
   query: InheritanceQuery,
 ): Promise<InheritancePlan> {
   const { companyId } = query.actor.custody;
-  if (companyId === undefined) return nothingInherited(query);
+  if (companyId === undefined) return personalInheritance(query);
 
   return {
     predecessorId: query.predecessorId,
     successorId: query.successorId,
     classification: inheritedClassificationOf(query.predecessor, query.successor)?.classification ?? null,
     property: await propertyCarryOf(transaction, db, query, companyId),
+    measurementScale: measurementScaleOf(query),
   };
 }
 
@@ -162,11 +180,14 @@ export function writeInheritance(
   plan: InheritancePlan,
   successor: SuccessorWrite,
 ): void {
-  const inherited = plan.classification === null ? {} : { classification: plan.classification };
+  const inherited = {
+    ...(plan.classification === null ? {} : { classification: plan.classification }),
+    ...(plan.measurementScale === null ? {} : { measurementScale: plan.measurementScale }),
+  };
 
   if (successor.birth !== null) {
     transaction.set(successor.ref, { ...successor.custody, ...successor.birth, ...inherited });
-  } else if (plan.classification !== null) {
+  } else if (Object.keys(inherited).length > 0) {
     transaction.update(successor.ref, { ...inherited, updatedAt: nowISO() });
   }
   if (plan.property !== null) transaction.update(plan.property.ref, { ...plan.property.data });
@@ -180,11 +201,21 @@ export function writeInheritance(
  * |---|---|---|
  * | `classify` + `inheritedFrom` | του **νέου** αρχείου | γιατί είναι δημόσιο χωρίς δική του πράξη διαβάθμισης |
  * | `updated` | του **ακινήτου** | ποιες δηλώσεις πέρασαν στη νέα έκδοση |
+ * | `measurement_scale_set` (`inherited`) | του **νέου** αρχείου | από ποια έκδοση ήρθε η κλίμακα που περιμένει επιβεβαίωση |
  */
 export function traceInheritance(plan: InheritancePlan, actor: ContainerActor): void {
+  const context = { predecessorId: plan.predecessorId, successorId: plan.successorId };
+  if (plan.measurementScale !== null) {
+    safeFireAndForget(recordFileAudit({
+      fileId: plan.successorId,
+      action: 'measurement_scale_set',
+      performedBy: actor.uid,
+      metadata: { method: 'inherited', inheritedFrom: plan.predecessorId },
+      ...custodyOnly(actor.custody),
+    }), 'SuccessionInheritance.measurementScale', context);
+  }
   const { companyId } = actor.custody;
   if (companyId === undefined) return;
-  const context = { predecessorId: plan.predecessorId, successorId: plan.successorId };
 
   if (plan.classification !== null) {
     safeFireAndForget(

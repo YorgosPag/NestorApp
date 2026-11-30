@@ -20,7 +20,7 @@ import type {
   ProviderId,
   ProviderMetadata,
 } from '../providers/types';
-import type { BackgroundScale } from '@/types/floorplan-overlays';
+import type { PageScaleInput } from '@/lib/files/measurement-scale';
 
 // ---------------------------------------------------------------------------
 // Response shapes
@@ -34,7 +34,8 @@ export interface FloorPolygonState {
 export interface GetByFloorResponse {
   background: FloorplanBackground | null;
   polygonState: FloorPolygonState | null;
-  fileRecord: { id: string; downloadUrl: string | null } | null;
+  /** ADR-340 §3.13 Β — μαζί και η κλίμακα του αρχείου (προβολή του server). */
+  fileRecord: { id: string; downloadUrl: string | null; measurementScale?: unknown } | null;
 }
 
 export interface UploadResponse {
@@ -47,13 +48,14 @@ export interface PatchResponse {
 }
 
 export interface PatchCalibrationResponse extends PatchResponse {
-  /** Mirrors `RemapResult` from the server-only calibration-remap service. */
+  /** Τα overlays του υποβάθρου που μετακινήθηκαν μαζί του — στην ΙΔΙΑ συναλλαγή (ADR-340 §3.13 Β). */
   remap: {
     overlaysRemapped: number;
     /** >0 ⇒ overlays with malformed geometry were left at stale positions. */
     overlaysSkipped: number;
-    atomicWithBackground: boolean;
   };
+  /** Η κλίμακα του ΑΡΧΕΙΟΥ όπως την άφησε η ίδια συναλλαγή — ωμή από το σύρμα: την επικυρώνει `readFileMeasurementScale`. */
+  fileScale: unknown;
 }
 
 export interface DeleteResponse {
@@ -88,11 +90,15 @@ export interface PatchCalibrationInput {
   calibration: CalibrationData;
 }
 
-/** ADR-929 §6.24 — η αναίρεση μιας πρώτης βαθμονόμησης: πίσω σε «χωρίς», με την κλίμακα συλλογής όπως ήταν πριν. */
+/**
+ * ADR-929 §6.24 — η αναίρεση μιας πρώτης βαθμονόμησης: πίσω σε «χωρίς», και (ADR-340 §3.13 Β) η κλίμακα του ΑΡΧΕΙΟΥ πίσω
+ * σε ό,τι ήταν πριν — `restore: null` ⇒ δεν είχε. CAS στην αναθεώρηση που άφησε η βαθμονόμηση: αν κάποιος άλλος δήλωσε
+ * κλίμακα στο μεταξύ, η αναίρεση αρνείται αντί να σβήσει τη δήλωσή του.
+ */
 export interface PatchUncalibrateInput {
   oldTransform: BackgroundTransform;
   newTransform: BackgroundTransform;
-  scale: BackgroundScale | null;
+  fileScale: { readonly expectedRevision: number; readonly restore: PageScaleInput | null };
 }
 
 // ---------------------------------------------------------------------------
@@ -141,7 +147,7 @@ export const FloorplanBackgroundApiClient = {
       kind: 'uncalibrate',
       oldTransform: input.oldTransform,
       newTransform: input.newTransform,
-      scale: input.scale,
+      fileScale: input.fileScale,
     });
   },
 

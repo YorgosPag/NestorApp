@@ -68,6 +68,46 @@
       "saving": "Saving…",
       "errorZeroDistance": "The two points coincide. Pick two distinct points.",
       "errorInvalidDistance": "The real distance must be greater than zero."
+    },
+    "scale": {
+      "toolLabel": "Set scale",
+      "panelAria": "Set measurement scale",
+      "pickHint": "Click the two ends of a known distance — zoom in for accuracy.",
+      "pickCheckHint": "Click a second known distance to check the scale.",
+      "measured": "Measured {pixels} pixels",
+      "knownDistance": "Real distance",
+      "ratioApprox": "Corresponds to ≈ 1:{ratio}",
+      "snapTo": "Snap to 1:{ratio}",
+      "embeddedTitle": "Scale declared inside the PDF",
+      "embeddedUse": "Use “{label}”",
+      "embeddedUnnamed": "unlabelled",
+      "presetTitle": "Standard scale",
+      "presetPlaceholder": "Choose a scale",
+      "presetOption": "1:{ratio}",
+      "presetApply": "Apply",
+      "checkToggle": "Check measurement",
+      "checkDeviation": "Check deviation: {percent}%",
+      "checkWarn": "The deviation exceeds 1% — check the points, or whether the PDF was printed “fit to page”.",
+      "checkOk": "The check agrees with the scale.",
+      "clear": "Clear scale",
+      "confirmInherited": "Confirm scale",
+      "status": {
+        "drawing": "Scale from the drawing — metres",
+        "calibrated": "Calibrated scale — metres",
+        "inherited": "Scale from the previous version — please confirm",
+        "legacy": "Floor background scale — metres",
+        "mismatch": "The scale was set for a different drawing — set it again",
+        "none": "No scale — measurements are in pixels"
+      },
+      "error": {
+        "conflict": "The scale changed meanwhile in another tab or by another user — showing the current one.",
+        "rejected": "The scale does not match this file.",
+        "notMeasurable": "This file cannot be calibrated.",
+        "network": "The scale was not saved — please try again.",
+        "backgroundLocked": "This drawing's floor background is locked — unlock it so it can follow the new scale.",
+        "backgroundMismatch": "This drawing's floor background has different proportions — the scale was not saved.",
+        "tooManyOverlays": "The floor background has too many shapes to move safely with the new scale — the scale was not saved."
+      }
     }
   },
   "floorplanImport": {

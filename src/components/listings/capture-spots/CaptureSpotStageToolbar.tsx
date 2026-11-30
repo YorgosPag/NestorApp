@@ -19,7 +19,9 @@ import { Button } from '@/components/ui/button';
 import { ToggleButton } from '@/components/ui/toggle-button';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { FloorplanGalleryZoomControls } from '@/components/shared/files/media/FloorplanGalleryZoomControls';
-import { MeasureToolbar } from '@/components/shared/files/media/MeasureToolbar';
+import { MeasureToolbar, type MeasureMode } from '@/components/shared/files/media/MeasureToolbar';
+import { ScaleCalibrationButton } from '@/components/shared/files/media/calibration/ScaleCalibrationButton';
+import type { ScaleCalibrationTool } from '@/components/shared/files/media/calibration/use-scale-calibration-tool';
 import { useIconSizes } from '@/hooks/useIconSizes';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 
@@ -30,8 +32,11 @@ const K = 'property-market:photoCaptureSpots.viewer';
 export interface CaptureSpotStageToolbarProps {
   readonly viewport: CaptureSpotViewport;
   readonly measureScopeKey: string;
-  /** Υπάρχει κλίμακα (DXF) ⇒ μέτρα· αλλιώς pixel — λέγεται ρητά, ποτέ ψεύτικα μέτρα. */
-  readonly hasScale: boolean;
+  /**
+   * 📏 ADR-340 §3.13 — η κλίμακα (σχέδιο · δήλωση αρχείου · καμία) και το εργαλείο «Ορισμός κλίμακας». Η κατάσταση
+   * λέγεται ρητά — ποτέ ψεύτικα μέτρα.
+   */
+  readonly calibration: ScaleCalibrationTool;
   readonly canZoomToSelection: boolean;
   readonly focused: boolean;
   readonly onToggleFocus: () => void;
@@ -58,18 +63,26 @@ function IconAction({ label, onClick, disabled, children }: IconActionProps) {
 }
 
 export function CaptureSpotStageToolbar(props: CaptureSpotStageToolbarProps) {
-  const { viewport, measureScopeKey, hasScale, canZoomToSelection, focused, onToggleFocus } = props;
-  const { t } = useTranslation(['property-market']);
+  const { viewport, measureScopeKey, calibration, canZoomToSelection, focused, onToggleFocus } = props;
+  const { t } = useTranslation(['property-market', 'files-media']);
   const iconSizes = useIconSizes();
   const focusLabel = t(focused ? `${K}.focusExit` : `${K}.focusEnter`);
   const FocusIcon = focused ? Minimize : Maximize;
+  // Ένα εργαλείο τη φορά: η μέτρηση κλείνει τη βαθμονόμηση, και το αντίστροφο (`onActivate`).
+  const onMeasureMode = (mode: MeasureMode | null) => {
+    if (mode !== null) calibration.stop();
+    viewport.setMeasureMode(mode);
+  };
 
   return (
     <nav aria-label={t(`${K}.toolbarAria`)} className="flex flex-wrap items-center justify-end gap-x-3 gap-y-1">
       <p className="m-0 mr-auto hidden text-xs text-muted-foreground xl:block">
-        {viewport.measureMode === null ? t(`${K}.panHint`) : t(hasScale ? `${K}.scaleFromDrawing` : `${K}.scaleUnknown`)}
+        {viewport.measureMode === null && !calibration.active
+          ? t(`${K}.panHint`)
+          : t(`files-media:floorplan.scale.status.${calibration.resolved.status}`)}
       </p>
-      <MeasureToolbar mode={viewport.measureMode} onModeChange={viewport.setMeasureMode} scopeKey={measureScopeKey} />
+      <MeasureToolbar mode={viewport.measureMode} onModeChange={onMeasureMode} scopeKey={measureScopeKey} />
+      <ScaleCalibrationButton tool={calibration} onActivate={() => viewport.setMeasureMode(null)} />
       <span className="h-5 w-px bg-border" aria-hidden />
       <section className="flex items-center gap-1">
         <IconAction label={t(`${K}.zoomToSelection`)} onClick={viewport.zoomToSelection} disabled={!canZoomToSelection}>

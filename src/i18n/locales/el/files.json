@@ -819,7 +819,10 @@
       "evidence_dismiss": "Αγνόηση διαφοράς με την επαφή",
       "evidence_restore": "Αναίρεση αγνόησης διαφοράς",
       "evidence_correct": "Διόρθωση ανάγνωσης στοιχείου",
-      "evidence_correct_clear": "Αναίρεση διόρθωσης ανάγνωσης"
+      "evidence_correct_clear": "Αναίρεση διόρθωσης ανάγνωσης",
+      "measurement_scale_set": "Ορισμός κλίμακας μέτρησης",
+      "measurement_scale_confirm": "Επιβεβαίωση κληρονομημένης κλίμακας",
+      "measurement_scale_clear": "Καθαρισμός κλίμακας μέτρησης"
     }
   },
   "fileMutationPreview": {

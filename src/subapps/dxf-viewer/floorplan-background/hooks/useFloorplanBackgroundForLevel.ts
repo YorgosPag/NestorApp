@@ -99,7 +99,8 @@ export function useFloorplanBackgroundForLevel(): FloorplanBackgroundForLevelRes
         : { kind: 'file' as const, file };
       await useFloorplanBackgroundStore
         .getState()
-        ._hydratePersistedBackground(resolvedFloorId, background, source);
+        // Νέο αρχείο ⇒ καμία κλίμακα ακόμη (ADR-340 §3.13 Β· η κληρονομιά έκδοσης γίνεται αλλού και φτάνει στο επόμενο GET).
+        ._hydratePersistedBackground(resolvedFloorId, background, source, null);
 
       logger.info('Background uploaded', {
         floorId: resolvedFloorId,

@@ -851,11 +851,13 @@
       "reason": "ADR-929 Φ5.3γ (2026-11-07) — ο ΕΝΑΣ έλεγχος «είναι αυτό έγκυρη εγγραφή βαθμονόμησης;». Ζούσε μέσα στο `src/app/api/floorplan-backgrounds/[id]/route.ts`, όπου κανένα test δεν μπορούσε να τον κρίνει, και η Φ5.3γ τον αλλάζει (N αναφορές από τις διαβασμένες διαστάσεις, προέλευση `origin`, `sourceTextId` ανά αναφορά). Ζει δίπλα στο `CALIBRATION_LIMITS.maxReferences`, που διαβάζει και η κάρτα κλίμακας του πελάτη: ΕΝΑ όριο για πελάτη και διακομιστή, όχι δύο αριθμοί που αποκλίνουν σιωπηλά. 🔑 ΕΝΑΣ καταναλωτής απ' έξω, ονομαστικά: `src/app/api/floorplan-backgrounds/[id]/route.ts`."
     },
     {
-      "file": "src/subapps/dxf-viewer/floorplan-background/geometry/raster-pixel-scale.ts",
+      "file": "src/subapps/dxf-viewer/floorplan-background/geometry/background-file-scale.ts",
       "symbols": [
-        "galleryScaleForCalibration"
+        "BACKGROUND_SCALE_PAGE",
+        "derivedMetricTransform",
+        "pageScaleInputOfViewerCalibration"
       ],
-      "reason": "ADR-929 Φ5.2γ — η ΜΙΑ απάντηση «ποια κλίμακα συλλογής (pixel/μέτρο) αντιστοιχεί σε αυτή τη βαθμονόμηση του viewer». Τη ζητά ο server (`CalibrationRemapService`) για να γράψει το `scale` στο ΙΔΙΟ batch με τη βαθμονόμηση, ώστε viewer και συλλογή να λένε τον ίδιο αριθμό (ADR-929 Δ4). Αντίγραφο του τύπου στον server θα ήταν δεύτερη μετρική κλίμακας — ακριβώς η κατηγορία του σφάλματος ×1000 του §6.1 #1. Κουβαλά και το δηλωμένο όριο [Α] (μόνο εικόνες)."
+      "reason": "ADR-340 §3.13 Β — η ΜΙΑ προβολή «κλίμακα του ΑΡΧΕΙΟΥ → τοποθέτηση του υποβάθρου» (σταθερό σημείο αγκύρωσης, ίδια περιστροφή). Τη ζητά ο ενορχηστρωτής του server (`server/files/drawing-scale-follow`) για να κάνει τα υπόβαθρα να ακολουθούν την κλίμακα στην ΙΔΙΑ συναλλαγή με το αρχείο· και το αντίστροφο (`pageScaleInputOfViewerCalibration`) ο `server/files/drawing-scale-origin`, ώστε η βαθμονόμηση του viewer να ΔΗΛΩΝΕΙ την κλίμακα στο αρχείο — στην ΙΔΙΑ συναλλαγή με τη θέση της — αντί να γράφει δικό της αριθμό. Αντίγραφο του τύπου στον server θα ήταν δεύτερη μετρική κλίμακας — η κατηγορία σφάλματος που καταργεί αυτή η εργασία."
     },
     {
       "file": "src/subapps/dxf-viewer/floorplan-background/geometry/raster-scene-mapping.ts",
