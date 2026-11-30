@@ -364,6 +364,13 @@
       "digest": "sha256:e1fea7c2d393c212e458a49547f23078ebb2ce883e04946f379dedb221e2d076",
       "source": "firestore.indexes.json",
       "target": "firestore:indexes"
+    },
+    {
+      "at": "2026-11-30",
+      "commit": "98264f601f",
+      "digest": "sha256:828a97b1edbee26d509ba321b364b04d67e57c2a16b14307c4fccc66adaf8145",
+      "source": "firestore.rules",
+      "target": "firestore:rules"
     }
   ]
 }
