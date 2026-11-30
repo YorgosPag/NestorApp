@@ -25,6 +25,7 @@ import 'server-only';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { ENTITY_TYPES } from '@/config/domain-constants';
 import { performerId, type AuditPerformer } from '@/lib/audit/audit-performer';
+import { ownedOrNull } from '@/lib/auth/tenant-ownership';
 import { SELF_CONTACT_FIELD, selfContactOf } from '@/lib/company/self-contact-ref';
 import { nowISO } from '@/lib/date-local';
 import { FieldValue, getAdminFirestore } from '@/lib/firebaseAdmin';
@@ -75,11 +76,16 @@ type Data = FirebaseFirestore.DocumentData | undefined;
 const companyRef = (companyId: string) => getAdminFirestore().collection(COLLECTIONS.COMPANIES).doc(companyId);
 const contactRef = (contactId: string) => getAdminFirestore().collection(COLLECTIONS.CONTACTS).doc(contactId);
 
-/** Η μία κρίση «μπορεί αυτή η επαφή να είναι ο χώρος;» — ίδια στον προέλεγχο και στη συναλλαγή. */
-function contactRefusalOf(companyId: string, exists: boolean, data: Data): SelfContactRefusal | null {
-  if (!exists || data?.companyId !== companyId) return 'contact-not-found';
-  if (data?.type !== 'company') return 'not-a-company';
-  if (isInactiveContact(data)) return 'contact-inactive';
+/**
+ * Η μία κρίση «μπορεί αυτή η επαφή να είναι ο χώρος;» — ίδια στον προέλεγχο και στη συναλλαγή.
+ * 🔑 Ξένη επαφή ≡ ανύπαρκτη (`ownedOrNull`, ADR-951 §4.11.3): ίδια άρνηση, η απόπειρα μόνο στο log· κενό/απόν
+ *    `companyId` δεν ανήκει σε κανέναν (ADR-742 §4).
+ */
+function contactRefusalOf(companyId: string, contactId: string, exists: boolean, data: Data): SelfContactRefusal | null {
+  const owned = ownedOrNull(exists ? data : null, companyId, { resource: 'contact', resourceId: contactId, path: 'self-contact' });
+  if (owned === null) return 'contact-not-found';
+  if (owned.type !== 'company') return 'not-a-company';
+  if (isInactiveContact(owned)) return 'contact-inactive';
   return null;
 }
 
@@ -119,7 +125,7 @@ export type LinkPrecheck =
 export async function precheckLink(companyId: string, contactId: string): Promise<LinkPrecheck> {
   const [company, contact] = await Promise.all([companyRef(companyId).get(), contactRef(contactId).get()]);
   if (!company.exists) return { passed: false, outcome: { kind: 'absent' } };
-  const refusal = contactRefusalOf(companyId, contact.exists, contact.data()) ?? linkRefusalOf(company.data(), contactId);
+  const refusal = contactRefusalOf(companyId, contactId, contact.exists, contact.data()) ?? linkRefusalOf(company.data(), contactId);
   if (refusal !== null) return { passed: false, outcome: { kind: 'refused', refusal } };
   return { passed: true, contact: contact.data() };
 }
@@ -161,7 +167,7 @@ async function writeLink(
   return getAdminFirestore().runTransaction(async (tx): Promise<LinkWrite> => {
     const [company, contact] = await Promise.all([tx.get(companyRef(companyId)), tx.get(contactRef(contactId))]);
     if (!company.exists) return unchangedLink({ kind: 'absent' });
-    const refusal = contactRefusalOf(companyId, contact.exists, contact.data()) ?? linkRefusalOf(company.data(), contactId);
+    const refusal = contactRefusalOf(companyId, contactId, contact.exists, contact.data()) ?? linkRefusalOf(company.data(), contactId);
     if (refusal !== null) return unchangedLink({ kind: 'refused', refusal });
     // Ήδη συνδεδεμένη (η ΙΔΙΑ — την άλλη την αρνήθηκε το `linkRefusalOf`): ο δεσμός μένει ως έχει, αλλά η επιλογή
     // εικόνας **ισχύει** (ADR-951 §4.8 — «Χρήση ως λογότυπο του χώρου» από τη σελίδα της επαφής). Χωρίς αλλαγή

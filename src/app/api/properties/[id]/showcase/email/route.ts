@@ -2,7 +2,7 @@
  * POST /api/properties/[id]/showcase/email (ADR-312 Phase 8 + ADR-321 Phase 4)
  *
  * Thin forward to `createShowcaseEmailRoute` (showcase-core). Owns only the
- * property-specific `loadEmail` hook: tenant check, snapshot build, media
+ * property-specific `loadEmail` hook: owned-property gate, snapshot build, media
  * load, email compose via `buildShowcaseEmail`.
  *
  * Auth + rate limit + Mailgun send + audit-trail fire-and-forget all live in
@@ -13,10 +13,7 @@
 
 import { NextRequest } from 'next/server';
 import { createShowcaseEmailRoute } from '@/services/showcase-core';
-import { ApiError } from '@/lib/api/ApiErrorHandler';
 import { ENTITY_TYPES, FILE_CATEGORIES } from '@/config/domain-constants';
-import { COLLECTIONS } from '@/config/firestore-collections';
-import { resolveShowcaseCompanyBranding } from '@/services/company/company-branding-resolver';
 import {
   buildPropertyShowcaseSnapshot,
   loadShowcaseRelations,
@@ -27,7 +24,7 @@ import {
   loadLinkedSpaceFloorplans,
   loadPropertyFloorFloorplans,
 } from '@/app/api/showcase/[token]/helpers';
-import { assertNotRetired } from '@/lib/firestore/lifecycle-target';
+import { loadOwnedShowcaseProperty } from '@/app/api/properties/[id]/showcase/generate/helpers';
 import { buildShowcaseEmail } from '@/services/email-templates/property-showcase-email';
 
 export const dynamic = 'force-dynamic';
@@ -40,18 +37,12 @@ const route = createShowcaseEmailRoute({
   loadEmail: async ({ entityId, ctx, locale, body, adminDb }) => {
     const companyId = ctx.companyId!;
 
-    const propertyDoc = await adminDb.collection(COLLECTIONS.PROPERTIES).doc(entityId).get();
-    if (!propertyDoc.exists) throw new ApiError(404, 'Property not found');
-    const propertyData = (propertyDoc.data() ?? {}) as Record<string, unknown>;
-    if ((propertyData.companyId as string | undefined) !== companyId) {
-      throw new ApiError(403, 'Tenant mismatch');
-    }
-    // 🛡️ ADR-281 · ADR-329 §3.9 — η βιτρίνα αποσυρμένου ακινήτου δεν στέλνεται.
-    assertNotRetired('property', propertyData);
-
-    const branding = await resolveShowcaseCompanyBranding({
-      adminDb, propertyData, companyId,
-    });
+    // ⚓ ADR-742 §3.3/§7.1 · ADR-951 §4.11.2 — the SAME gate as the property PDF: absent and
+    // foreign are ONE `404 'Property not found'`, retired is refused. Until 2026-11-29 this route
+    // kept its own copy, which answered `403 'Tenant mismatch'` — a live existence oracle.
+    const { property: propertyData, branding } = await loadOwnedShowcaseProperty(
+      adminDb, entityId, companyId,
+    );
     const context = await loadShowcaseRelations({
       adminDb, propertyId: entityId, property: propertyData, branding,
     });

@@ -19,7 +19,9 @@
  *     με `'write'|'lifecycle'|'withdraw'`, Ή `assertNotRetired(`, Ή `// retired-write-exempt: <λόγος>`
  *  Κ3 όποια ΔΕΝ έχει κανένα από τα τρία, δηλώνεται στο `UNGUARDED_ROUTES` (διαδρομή → λόγος) —
  *     κλειστό σύνολο: κάθε εγγραφή ΥΠΑΡΧΕΙ, είναι ΑΚΟΜΑ ΧΡΕΙΑΖΟΜΕΝΗ, και ο ισχυρισμός «φτάνει στο
- *     `loadShowcaseSources`» ΕΠΑΛΗΘΕΥΕΤΑΙ (η συνάρτηση καλεί `assertNotRetired`), δεν εμπιστεύεται
+ *     `assertNotRetired` μέσω της `via`» ΕΠΑΛΗΘΕΥΕΤΑΙ: το route καλεί τη `via`, και η `via` φτάνει στο
+ *     `assertNotRetired` — απευθείας ή μέσω συναρτήσεων του ΙΔΙΟΥ αρχείου βοηθών. Κανένα όνομα
+ *     ενδιάμεσης συνάρτησης δεν είναι καρφωμένο: η εξαγωγή του φρουρού σε κοινό βοηθό δεν σπάει την πύλη
  *
  * ⚠️ ΟΡΙΟ ΓΡΑΝΟΥΛΑΡΙΟΤΗΤΑΣ: επίπεδο ΑΡΧΕΙΟΥ, όχι handler. Αρχείο με GET με `'write'` και POST χωρίς
  * φρουρό περνά. Το πιάνει μόνο αρχείο όπου ΟΛΟΙ οι φρουροί είναι `'read'`.
@@ -50,17 +52,21 @@ const MUTATING = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const ROUTE_RE = /^src\/app\/api\/properties\/\[id\]\/(?:.*\/)?route\.ts$/;
 const EXEMPT_RE = /^\s*\/\/\s*retired-write-exempt:(.*)$/gm;
 const HELPERS = 'src/app/api/properties/[id]/showcase/generate/helpers.ts';
-const SHOWCASE_GATE = 'loadShowcaseSources';
+/** Η ΜΙΑ πύλη ακινήτου της βιτρίνας: ιδιοκτησία + `assertNotRetired` (ADR-951 §4.11.2). */
+const SHOWCASE_GATE = 'loadOwnedShowcaseProperty';
+const SHOWCASE_SOURCES = 'loadShowcaseSources';
 
-const SHOWCASE_REASON = 'φτάνει στο `loadShowcaseSources`, που καλεί `assertNotRetired` (ΜΙΑ φορά, για δημιουργία · αναγέννηση · pdf)';
+const SHOWCASE_REASON = 'φτάνει στο `loadOwnedShowcaseProperty`, που καλεί `assertNotRetired` (ΜΙΑ φορά, για δημιουργία · αναγέννηση · pdf · email)';
+const VIA_SOURCES = `${SHOWCASE_REASON} — μέσω \`loadShowcaseSources\``;
 const P = 'src/app/api/properties/[id]/';
 
 /** Το κλειστό σύνολο (Κ3): διαδρομή → { λόγος, via: η συνάρτηση που ΕΠΑΛΗΘΕΥΕΤΑΙ ή null }. */
 const UNGUARDED_ROUTES = {
-  [`${P}showcase/generate/route.ts`]: { reason: SHOWCASE_REASON, via: SHOWCASE_GATE },
-  [`${P}showcase/pdf/route.ts`]: { reason: SHOWCASE_REASON, via: SHOWCASE_GATE },
+  [`${P}showcase/generate/route.ts`]: { reason: VIA_SOURCES, via: SHOWCASE_SOURCES },
+  [`${P}showcase/pdf/route.ts`]: { reason: VIA_SOURCES, via: SHOWCASE_SOURCES },
   [`${P}showcase/regenerate/route.ts`]: {
-    reason: `${SHOWCASE_REASON} — μέσω \`regeneratePdfForShare\``, via: 'regeneratePdfForShare' },
+    reason: `${VIA_SOURCES} ← \`regeneratePdfForShare\``, via: 'regeneratePdfForShare' },
+  [`${P}showcase/email/route.ts`]: { reason: SHOWCASE_REASON, via: SHOWCASE_GATE },
   [`${P}generate-description/route.ts`]: {
     reason: 'δεν γράφει στο ακίνητο — επιστρέφει κείμενο AI, ο καλών αποφασίζει αν θα το αποθηκεύσει', via: null },
 };
@@ -205,21 +211,44 @@ function functionCalls(sf, name, callees) {
   return hit;
 }
 
-/** Ο ισχυρισμός «φτάνει στο loadShowcaseSources» — επαληθευμένος στον κώδικα, όχι στο λόγο. */
+/** Τα ονόματα ΟΛΩΝ των συναρτήσεων που δηλώνει το αρχείο. */
+function declaredFunctions(sf) {
+  const names = new Set();
+  const visit = (node) => {
+    const name = functionNameOf(node);
+    if (name) names.add(name);
+    ts.forEachChild(node, visit);
+  };
+  visit(sf);
+  return names;
+}
+
+/**
+ * Φτάνει η `name` στο `target` — απευθείας ή μέσω συναρτήσεων του ΙΔΙΟΥ αρχείου;
+ * Κλειστότητα πάνω στον γράφο κλήσεων του αρχείου· το `seen` τερματίζει τους κύκλους.
+ */
+function reaches(sf, name, target, locals = declaredFunctions(sf), seen = new Set()) {
+  if (seen.has(name)) return false;
+  seen.add(name);
+  if (functionCalls(sf, name, [target])) return true;
+  return [...locals].some((next) => next !== name && functionCalls(sf, name, [next])
+    && reaches(sf, next, target, locals, seen));
+}
+
 /** Το AST ενός αρχείου της εισόδου, ή `null` αν δεν υπάρχει στην όψη που κρίνεται. */
 function sourceFileAt(input, rel) {
   const text = input.read(rel);
   return text === null ? null : sourceFileOf(path.join(input.root, rel), text);
 }
 
+/** Ο ισχυρισμός «το route φτάνει στο `assertNotRetired` μέσω της `via`» — επαληθευμένος στον κώδικα, όχι στον λόγο. */
 function claimFindings(input, rel, via, routeSf) {
   const bad = (detail) => [{ state: STATES.CLAIM_FALSE, file: rel, detail }];
   if (!routeSf || !visitCalls(routeSf, via)) return bad(`το route δεν καλεί \`${via}\``);
   const helpersSf = sourceFileAt(input, HELPERS);
   if (!helpersSf) return bad(`λείπει το ${HELPERS}`);
-  if (!functionCalls(helpersSf, SHOWCASE_GATE, [ASSERT])) return bad(`η \`${SHOWCASE_GATE}\` ΔΕΝ καλεί \`${ASSERT}(\``);
-  if (via !== SHOWCASE_GATE && !functionCalls(helpersSf, via, [SHOWCASE_GATE, ASSERT])) {
-    return bad(`η \`${via}\` δεν καλεί \`${SHOWCASE_GATE}\` ούτε \`${ASSERT}\``);
+  if (!reaches(helpersSf, via, ASSERT)) {
+    return bad(`η \`${via}\` ΔΕΝ φτάνει σε \`${ASSERT}(\` (ούτε απευθείας, ούτε μέσω συνάρτησης του ${HELPERS})`);
   }
   return [];
 }

@@ -15,7 +15,6 @@ import { COLLECTIONS } from '@/config/firestore-collections';
 import {
   createShowcaseSnapshotBuilder,
   ShowcaseEntityNotFoundError,
-  ShowcaseTenantMismatchError,
 } from '@/services/showcase-core/snapshot-builder-factory';
 import {
   buildShowcaseMetricFields,
@@ -51,12 +50,6 @@ export class ParkingNotFoundError extends ShowcaseEntityNotFoundError {
   constructor(parkingId: string) {
     super('ParkingSpot', parkingId);
     this.name = 'ParkingNotFoundError';
-  }
-}
-
-export class ParkingTenantMismatchError extends ShowcaseTenantMismatchError {
-  constructor(parkingId: string) {
-    super('ParkingSpot', parkingId);
   }
 }
 

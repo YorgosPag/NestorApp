@@ -11,8 +11,8 @@
  * `instanceof ShowcaseEntityNotFoundError` was false for exactly one of the
  * five surfaces. It now delegates like its siblings.
  *
- * Tenant isolation is still enforced (the factory throws
- * `ShowcaseTenantMismatchError` when `raw.companyId !== companyId`).
+ * Tenant isolation is still enforced: the factory answers a foreign project
+ * with the SAME `ShowcaseEntityNotFoundError` as a missing one (ADR-951 §4.11.2).
  *
  * @module services/project-showcase/snapshot-builder
  */
@@ -22,7 +22,6 @@ import { resolveShowcaseCompanyBranding } from '@/services/company/company-brand
 import {
   createShowcaseSnapshotBuilder,
   ShowcaseEntityNotFoundError,
-  ShowcaseTenantMismatchError,
 } from '@/services/showcase-core/snapshot-builder-factory';
 import {
   pickShowcaseNumber,
@@ -33,12 +32,6 @@ import { translateProjectType, translateProjectStatus } from './labels';
 
 // Legacy error aliases kept so downstream catches keep working unchanged.
 export class ProjectNotFoundError extends ShowcaseEntityNotFoundError {
-  constructor(projectId: string) {
-    super('Project', projectId);
-  }
-}
-
-export class TenantMismatchError extends ShowcaseTenantMismatchError {
   constructor(projectId: string) {
     super('Project', projectId);
   }

@@ -118,6 +118,7 @@ beforeEach(() => {
     contacts: {
       cont_a: { companyId: 'co_a', firstName: 'Α', status: 'deleted' },
       cont_b: { companyId: 'co_b', firstName: 'Β', status: 'active' },
+      cont_empty: { companyId: '', firstName: 'Κενό', status: 'active' },
     },
     companies: { co_a: { name: 'Χώρος Α' }, co_b: { name: 'Χώρος Β' } },
   });
@@ -218,6 +219,17 @@ describe('Προεπισκόπηση εξαρτήσεων — ίδια απάν�
     expect([foreign.status, missing.status]).toEqual([404, 404]);
     const [foreignBody, missingBody] = [await foreign.json(), await missing.json()];
     expect([foreignBody.error, foreignBody.errorCode]).toEqual([missingBody.error, missingBody.errorCode]);
+    expect(checkDeletionDependencies).not.toHaveBeenCalled();
+  });
+
+  // ⚓ ADR-742 §7terdecies — ζεύγος κενό/κενό του `app/api/deletion-guard/[entityType]/[entityId]/route.ts`:
+  // «το κενό δεν είναι μισθωτής, είναι η απουσία του». Μετάλλαξη του SSoT σε σκέτο `===` ⇒ εδώ κόκκινο.
+  it('καλών με κενό χώρο × επαφή με κενό `companyId` ⇒ 404, η κρίση δεν καλείται', async () => {
+    (buildRequestContext as jest.Mock).mockResolvedValue({
+      uid: 'u_a', email: 'a@a.gr', companyId: '', globalRole: 'company_admin', mfaEnrolled: true, isAuthenticated: true,
+    });
+    (checkDeletionDependencies as jest.Mock).mockClear();
+    expect((await guard('contact', 'cont_empty')).status).toBe(404);
     expect(checkDeletionDependencies).not.toHaveBeenCalled();
   });
 

@@ -39,6 +39,7 @@ import { createModuleLogger, type Logger } from '@/lib/telemetry/Logger';
 import { safeFireAndForget } from '@/lib/safe-fire-and-forget';
 import { EntityAuditService } from '@/services/entity-audit.service';
 import { sendReplyViaMailgun } from '@/services/ai-pipeline/shared/mailgun-sender';
+import { withShowcaseNotFound } from './showcase-not-found';
 
 // =============================================================================
 // Public contracts
@@ -192,9 +193,9 @@ export function createShowcaseEmailRoute<TExtraBody extends Record<string, unkno
     const adminDb = getAdminFirestore();
     if (!adminDb) throw new ApiError(503, 'Database connection not available');
 
-    const { built, auditEntityName, mediaCounts } = await config.loadEmail({
+    const { built, auditEntityName, mediaCounts } = await withShowcaseNotFound(() => config.loadEmail({
       entityId, ctx, locale, body, adminDb, logger,
-    });
+    }));
 
     const result = await sendReplyViaMailgun({
       to: body.recipient,

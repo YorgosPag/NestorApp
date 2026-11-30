@@ -13,7 +13,6 @@
 
 export {
   ShowcaseEntityNotFoundError,
-  ShowcaseTenantMismatchError,
   createShowcaseSnapshotBuilder,
 } from './snapshot-builder-factory';
 export type {

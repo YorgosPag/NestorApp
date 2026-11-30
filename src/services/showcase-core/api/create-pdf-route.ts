@@ -47,6 +47,7 @@ import { createModuleLogger, type Logger } from '@/lib/telemetry/Logger';
 import { nowISO } from '@/lib/date-local';
 import type { ShowcasePDFService } from '../pdf-service';
 import { requestOriginOrThrow } from '@/lib/http/request-origin';
+import { withShowcaseNotFound } from './showcase-not-found';
 
 // =============================================================================
 // Public contracts
@@ -204,9 +205,9 @@ export function createShowcasePdfRoute<TData, TExtraBody extends Record<string, 
     });
 
     const baseUrl = requestOriginOrThrow(req);
-    const pdfData = await config.loadPdfData({
+    const pdfData = await withShowcaseNotFound(() => config.loadPdfData({
       entityId, ctx, locale, body, adminDb, baseUrl, logger,
-    });
+    }));
 
     let pdfBytes: Uint8Array;
     try {

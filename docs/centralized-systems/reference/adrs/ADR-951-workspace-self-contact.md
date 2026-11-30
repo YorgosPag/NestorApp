@@ -495,6 +495,153 @@ PDF)· αιτία **άγνωστη**, η δεύτερη μετά την επαν
 
 **Προϋπάρχον, δεν αγγίχτηκε**: `ShowcaseTenantMismatchError` ⇒ **500** αντί για ίδιο 404 (μαντείο ύπαρξης).
 
+#### 4.11.2 Email βιτρίνας ζωντανά ✅ · ανύπαρκτο και ξένο = ΙΔΙΟ 404 σε όλες τις επιφάνειες βιτρίνας (2026-11-29)
+
+**Email ζωντανά (localhost, χώρος δοκιμής, παραλήπτης ο Giorgio με εντολή του)**: «Επίδειξη Έργου» → σύνδεσμος → Email ⇒
+αποστολή, ο διάλογος κλείνει (κλάδος επιτυχίας). Το μήνυμα (Mailgun, `info@nestorconstruct.gr`) έφτασε: κεφαλίδα με όνομα
+χώρου + `<img src="https://nestorconstruct.gr/api/public/brand-logo/file_f5cb444f…">` — **απόλυτη** διεύθυνση από τον
+`emailAssetUrl`, όχι Pagonis. Ο proxy του Gmail **έφτασε** την εικόνα: η διαδρομή είναι ήδη στην παραγωγή (`86f5e02869`
+στο `origin/main`)· παραγωγή και localhost σερβίρουν **ταυτόσημο** JPEG (sha256 `ab68e170…`, 16.655 bytes). Το κουμπί
+«Δείτε online» δείχνει `http://localhost:3000/shared/…` (προέλευση αιτήματος) — αναμενόμενο σε dev.
+⚠️ Ο `curl` με προεπιλεγμένο User-Agent παίρνει **403** και από τα δύο (φίλτρο bot)· με UA browser 200.
+
+🔴 **Το μαντείο ήταν μεγαλύτερο από όσο έλεγε το §4.11.1** (μετρημένο στον κώδικα):
+
+| Σημείο | Ανύπαρκτο | Ξένο | Συνέπεια |
+|---|---|---|---|
+| `snapshot-builder-factory` (PDF + email · έργο/κτίριο/θέση/αποθήκη) | `ShowcaseEntityNotFoundError` | `ShowcaseTenantMismatchError` | **κανένα** δεν χαρτογραφούνταν ⇒ και τα δύο `500` (στην παραγωγή γενικό σώμα, ADR-603 — άρα **όχι** μαντείο εκεί, αλλά λάθος κωδικός: «δεν υπάρχει» = «βλάβη μας») |
+| 5 email routes (έργο · κτίριο · θέση · αποθήκη · ακίνητο), **δικός τους** προέλεγχος πριν τη μηχανή | `404` | **`403 'Tenant mismatch'`** | **ζωντανό μαντείο ύπαρξης** (<500 ⇒ το μήνυμα φτάνει στο σύρμα) + δεύτερη ανάγνωση του ίδιου εγγράφου |
+
+Ο ανιχνευτής του `resource-concealment-anchor` **δεν** τα έβλεπε: η σύγκριση ήταν γραμμένη
+`(xData.companyId as string | undefined) !== companyId` — με cast και γυμνή παράμετρο (ADR-742 μάθημα #1, ξανά).
+
+⇒ **Διόρθωση (μοντέλο Google AIP-193 / GitHub: ξένο = ανύπαρκτο, ADR-742 §3.3)**:
+1. **Μηχανή**: ο φύλακας ρωτά `ownedOrNull` (σιωπηλή πολιτική· γράφει την απόπειρα στο log· το κενό `companyId` δεν είναι
+   μισθωτής, §4) και πετά **το ίδιο** `ShowcaseEntityNotFoundError` από **ένα** σημείο ρίψης ⇒ κλάση, όνομα, μήνυμα
+   ταυτόσημα εκ κατασκευής (§7.1). Το `ShowcaseTenantMismatchError` και τα 4 ψευδώνυμά του **διαγράφηκαν** (κανένας
+   καταναλωτής πέρα από ένα test).
+2. **Σύρμα**: ΕΝΑΣ χαρτογράφος `showcase-core/api/showcase-not-found.ts` (`withShowcaseNotFound`) ⇒ `404
+   '{Label} not found'` **χωρίς id** (ίδιο κείμενο με το PDF ακινήτου, `'Property not found'`). Τον καλούν **και τα δύο**
+   εργοστάσια (`create-pdf-route`, `create-email-route`) γύρω από τον loader κάθε επιφάνειας.
+3. **Email έργου/κτιρίου/θέσης/αποθήκης**: ο προέλεγχος **διαγράφηκε** — η μηχανή είναι ο ΕΝΑΣ φύλακας (και μία
+   ανάγνωση Firestore λιγότερη ανά αποστολή).
+4. **Email ακινήτου**: ο προέλεγχος ήταν **αντίγραφο** της πύλης του PDF ακινήτου (`generate/helpers.ts`), που είχε ήδη
+   κλείσει το μαντείο (ADR-742 §7undecies)· το αντίγραφο όχι. Εξήχθη `loadOwnedShowcaseProperty` (ανάγνωση · ιδιοκτησία ·
+   αποσυρμένο · branding) και τον καλούν **και** το `loadShowcaseSources` **και** το email ⇒ μία πύλη ακινήτου.
+5. Νέο σημείο κλήσης `ownedOrNull` δηλωμένο στο `ownership-callsite-coverage-anchor` (`PROVEN_AFTER_PHASE_C`, απόδειξη
+   ζεύγους κενό/κενό στο `showcase-snapshot-surfaces.test.ts`).
+
+Tests: `showcase-snapshot-surfaces.test.ts` (ξένο / κενό / απόν ⇒ `toEqual` με το ανύπαρκτο · ζεύγος `''`×`''` · κανένα
+branding) · νέο `showcase-not-found.test.ts` (404 χωρίς id · κείμενο ακινήτου · όλα τα άλλα σφάλματα αμετάβλητα) —
+✅ εκτελέστηκαν, §4.11.3.
+
+Οι δημόσιες διαδρομές με token (ο μισθωτής έρχεται από το share, όχι από τον καλούντα) ⇒ §4.11.3.
+
+#### 4.11.3 Εκτέλεση · ζωντανό 404 · διεύρυνση φρουρού · δημόσιες διαδρομές με token (2026-11-29)
+
+**Tests**: τα δύο της §4.11.2 πράσινα. Το `ownership-callsite-coverage-anchor` κοκκίνισε για λόγο **εκτός** αυτής της
+αλλαγής: το `deletion-guard` route (§4.10, `86f5e028`) κάλεσε `isPayloadOwnedByCompany` χωρίς ταξινόμηση. Το `withAuth`
+**δεν** απορρίπτει κενό `companyId` ⇒ το ζεύγος είναι προσιτό ⇒ `empty-pair` με νέο test στο
+`lifecycle-authorization.route.test.ts` (καλών `''` × επαφή `''` ⇒ 404, η κρίση δεν καλείται). Μετάλλαξη (SSoT → `===`) ⇒ κόκκινο.
+
+**Ζωντανό 404** (localhost, χώρος δοκιμής, super admin με δήλωση χώρου — `platform-bypass`): PDF + email, ψεύτικο id **και**
+id ξένου έργου ⇒ και τα τέσσερα `404 {"error":"Project not found","errorCode":"HTTP_404"}`. Στο log το ξένο γράφει
+`Cross-tenant access blocked`, το ανύπαρκτο όχι — η διάκριση μένει **μέσα**. Email σε `.invalid`, δεν έφτασε στο Mailgun.
+
+**Διεύρυνση του `resource-concealment-anchor`**: νέος ανιχνευτής `BARE_PARAM_OWNERSHIP` (cast αριστερά · γυμνό ή
+αλυσιδωτό δεξί μέλος · εκτός λεκτικών `undefined`/`null`). Μετρημένο **πριν** το κλείδωμα: 40 ευρήματα / 39 αρχεία· τα 9
+λεκτικά = ψευδώς θετικά (έλεγχοι παρουσίας) ⇒ εξαιρούνται. Μένουν **31 / 30**, κυρίως υπηρεσίες σιωπηλής πολιτικής με
+χειρόγραφο κριτήριο (παγίδα `'' === ''`) ⇒ **απογραφή κατά ταυτότητα** (πρότυπο ESLint bulk suppressions / PHPStan
+baseline): νέο αρχείο ⇒ κόκκινο · αρχείο που μεταναστεύει ⇒ σβήνεται η γραμμή (μόνο μικραίνει). Μετά το σημείο 4 κατά
+**29**. Μετάλλαξη (σβήσιμο γραμμής) ⇒ κόκκινο. **Εκτός, δηλωμένα**: θετική μορφή `=== companyId` (58 / 54, ετερογενή) ·
+σύγκριση σε δύο γραμμές · μέσω ενδιάμεσης μεταβλητής.
+
+**Δημόσιες διαδρομές με token** (εντολή Giorgio «ναι»· μοντέλο GitHub / Stripe / Google AIP-211: μία απάντηση είτε
+υπάρχει ο πόρος είτε όχι). Ο επισκέπτης ρωτά μόνο «δουλεύει το link;»:
+1. **Απόφαση με τύπο, όχι κείμενο**: το `create-public-payload-route` ρωτά `instanceof ShowcaseEntityNotFoundError`· ό,τι
+   άλλο ⇒ 500 (πριν: `'not found'` ⇒ 404 `Entity not found` · `'tenant'` ⇒ 403 `Access denied`).
+2. **Ανύπαρκτη ή ξένη οντότητα πίσω από ζωντανό share ⇒ η ΙΔΙΑ απάντηση με νεκρό link** (`404` + `shareNotFoundMessage`),
+   ώστε το σύρμα να μην επιβεβαιώνει ούτε ότι το share υπάρχει. ΕΝΑ σημείο απόφασης: `publicShowcaseTargetNotVisible`
+   (`public-share-lookup.ts`), που το καλούν **και** το payload **και** το PDF (`create-public-pdf-route`: πριν 404
+   οντότητας / `403 'Tenant mismatch'`). Το `entityNotFoundMessage` αφαιρέθηκε από τα εργοστάσια και τις 3 διαδρομές PDF.
+3. **Μέσα**: share που δείχνει σε μη ορατή οντότητα = **σφάλμα ακεραιότητας** ⇒ `logger.error` με ρητή σήμανση· **όχι**
+   αυτόματη ανάκληση στην ανάγνωση.
+4. **Ακίνητο** (`showcase/[token]/route.ts`): ο χειρόγραφος έλεγχος `(… as string | undefined) !== companyId` +
+   `'Tenant mismatch'` ⇒ `ownedOrNull` + `ShowcaseEntityNotFoundError('Property')`. **Όχι** `loadOwnedShowcaseProperty`:
+   αρνείται και αποσυρμένο, κάτι που θα άλλαζε τη δημόσια συμπεριφορά. Νέο σημείο κλήσης ⇒ `empty-pair` στο
+   `PROVEN_AFTER_PHASE_C`, με νέα σουίτα `public-property-payload-ownership.test.ts` που ασκεί το hook **απευθείας** (από το
+   HTTP η πύλη του share κόβει το κενό ανάντη, άρα μια μετάλλαξη θα επιζούσε). Μετάλλαξη (→ `===`) ⇒ κόκκινο **μόνο** το ζεύγος.
+
+Tests: 10 σουίτες / 217 πράσινα (`ownership-upstream-guarded`: το 403 έγινε 404 με σώμα νεκρού link, + ξένη οντότητα).
+**Ζωντανός έλεγχος των δημόσιων διαδρομών ✅** (localhost, ανώνυμα, χώρος δοκιμής). Το MCP **δεν** γράφει στη `shares`
+(φράχτης, δεν παρακάμφθηκε) ⇒ το share γεννήθηκε από την **πραγματική** πόρτα `POST /api/shares` (λήξη 1 ώρα), πάνω σε
+πρόχειρο έργο, και άλλαξε η **οντότητα**, όχι το share:
+| Βήμα | payload | PDF | log |
+|---|---|---|---|
+| νεκρό token | `404` «…link not found or deactivated» | ίδιο | — |
+| μάρτυρας (δικό του έργο) | `200` | `200` (168.806 bytes) | `Public showcase resolved` / `PDF streamed` |
+| ξένο (`companyId` → ανύπαρκτος χώρος) | `404` **ίδιο σώμα με νεκρό link** | ίδιο | `Cross-tenant access blocked` + `[ERROR] … (integrity)` |
+| ανύπαρκτο (έργο σβησμένο) | `404` **ίδιο σώμα** | ίδιο | `[ERROR] … (integrity)` |
+Καθαρισμός: share ανακλήθηκε (`isActive: false`) · πρόχειρο έργο διαγράφηκε.
+
+**Ζωντανά: ακίνητο · κτίριο · θέση (2026-11-29, εντολή Giorgio)**. Ίδια μέθοδος: πρόχειρες οντότητες μέσω MCP στον χώρο
+δοκιμής → shares από την πραγματική ροή του UI (`POST …/showcase/pdf` ⇒ `pdfStoragePath` ⇒ `POST /api/shares`, λήξη 1 ώρα·
+το ακίνητο και το κτίριο **απαιτούν** `showcaseMeta.pdfStoragePath`, 422 χωρίς αυτό). Ανώνυμα (`credentials: 'omit'`):
+| Βήμα | ακίνητο payload / PDF | κτίριο payload / PDF | θέση payload (χωρίς δημόσιο PDF) | log |
+|---|---|---|---|---|
+| νεκρό token | `404` / `404` | `404` / `404` | `404` | — |
+| μάρτυρας | `200` / `200` (169.029 bytes) | `200` / `200` (172.138 bytes) | `200` | `Public showcase resolved` / `PDF streamed` |
+| ξένο (`companyId` → ανύπαρκτος χώρος) | `404` **ίδιο σώμα** με νεκρό link | ίδιο | ίδιο | `Cross-tenant access blocked` + `[ERROR] … (integrity)` |
+| ανύπαρκτο (οντότητα σβησμένη) | `404` **ίδιο σώμα** | ίδιο | ίδιο | μόνο `[ERROR] … (integrity)` |
+Η διάκριση ξένο/ανύπαρκτο μένει **μέσα** (log)· στο σύρμα και τα τρία = νεκρό link. Καθαρισμός: 3 shares ανακλήθηκαν
+(`POST /api/shares/{id}/revoke` ⇒ `revoked`) · 3 πρόχειρες οντότητες διαγράφηκαν.
+⚠️ **Αποθήκη ΔΕΝ ελέγχθηκε ζωντανά**: το MCP δεν γράφει στο `storage_units` (φράχτης, δεν παρακάμφθηκε)· η πόρτα
+`POST /api/storages` γεννά μάρτυρα, αλλά καμία πόρτα δεν αλλάζει `companyId` (⇒ όχι «ξένο») και η διαγραφή είναι κάδος
+(⇒ όχι «ανύπαρκτο»). Ίδιο εργοστάσιο `createPublicShowcasePayloadRoute` με τη θέση (`pdfUrlPath: () => null`), ελεγμένο εδώ.
+
+**Πύλη 3.47 (μόνο ανάγνωση configs, όχι εκτέλεση)**: το `src/app/api/showcase/__tests__/public-property-payload-ownership.test.ts`
+το τρέχει **ακριβώς ένα** config, το `jest.config.js` (`testMatch` `**/__tests__/**/*.test.*`· `git check-ignore` ⇒ όχι
+αγνοημένο). Τα 5 αδελφά `jest.config.*.js` έχουν `testMatch` μόνο κάτω από `tests/…`· το `src/subapps/dxf-viewer/jest.config.ts`
+έχει `roots` μόνο τον subapp. Το `!src/app/api/**` του `collectCoverageFrom` αφορά κάλυψη, όχι ανακάλυψη.
+
+#### 4.11.4 Μετανάστευση της απογραφής `BARE_PARAM_INVENTORY` στο SSoT — ομάδα `server/company` (2026-11-29)
+
+Απόφαση Giorgio: τα αρχεία της απογραφής μεταναστεύουν **ομάδα-ομάδα** (Plan Mode ανά ομάδα), και **μόνο** όπου ταιριάζει
+η σημασία. Η ανάγνωση έδειξε ότι η πρώτη ομάδα **δεν** είναι ομοιογενής:
+
+| Αρχείο | Τι συγκρίνει | Λύση |
+|---|---|---|
+| `brand-logo-image.server.ts` · `brand-logo-store.server.ts` · `contact-image-bytes.server.ts` | τον μισθωτή **διαδρομής Storage** (`storagePathCustody(…).companyId`) | νέο κατηγόρημα `isCompanyStorageCustody` στον **ίδιο** κριτή Storage |
+| `self-contact-store.server.ts` | το `companyId` **εγγράφου** επαφής (`DocumentData` χωρίς τύπο) | `ownedOrNull` |
+
+1. **`isCompanyStorageCustody(custody, companyId)`** (`lib/storage/storage-path-custody.ts`): η ερώτηση «ζει η διαδρομή στο
+   σπίτι ΑΥΤΟΥ του χώρου;» ήταν γραμμένη **αυτολεξεί** (`custody.kind !== 'company' || custody.companyId !== companyId`) σε 3
+   αρχεία της ομάδας + 1 ακόμη (`mandate-actions.service.ts`, ομάδα `mandate`). Ρωτά `isPayloadOwnedByCompany` — το κενό δεν είναι
+   tenant. Ο parser δεν παράγει ποτέ κενό μισθωτή, άρα η συμπεριφορά **δεν αλλάζει**· ο έλεγχος είναι δεύτερη ζώνη, ώστε η
+   ασφάλεια να μην κρέμεται από λεπτομέρεια του parser. **Όχι** `ownedOrNull` εδώ: θα διπλο-κατέγραφε (κάθε αρχείο έχει δικό
+   του warn) και θα χρειαζόταν χειρόγραφη αντιστοίχιση `kind !== 'company' ⇒ null` σε κάθε αρχείο — μετακίνηση του διπλότυπου,
+   όχι εξάλειψη. **Όχι** `judgeStorageCustody`: θέλει ταυτότητα καλούντος (`uid`), ενώ οι υπηρεσίες χώρου έχουν μόνο `companyId`.
+2. **`self-contact-store`**: `contactRefusalOf` ρωτά `ownedOrNull(exists ? data : null, …)` ⇒ ξένη / κενή / χωρίς `companyId`
+   επαφή = ΙΔΙΟ `contact-not-found` με την ανύπαρκτη, η απόπειρα στο log. Ίδια κρίση στον προέλεγχο και στη συναλλαγή.
+3. **Anchors**: 4 γραμμές σβήστηκαν από το `BARE_PARAM_INVENTORY` (**29 → 25**). Δύο νέα `empty-pair` στο
+   `PROVEN_AFTER_PHASE_C`: `lib/storage/storage-path-custody.ts` (σουίτα `storage-path-custody.test.ts`, ομάδα «Χ» — κατασκευασμένο
+   ζεύγος `''`×`''`) · `server/company/self-contact-store.server.ts` (σουίτα `self-contact-store.test.ts`, «Λ7» — καλών `''` ×
+   επαφή `''`/απόν).
+
+#### 4.11.5 Η CHECK 3.100 μαθαίνει τη μία πύλη ακινήτου (2026-11-30)
+
+Η §4.11.2 μετέφερε το `assertNotRetired` από τη `loadShowcaseSources` στη `loadOwnedShowcaseProperty`. Η **CHECK 3.100**
+είχε **καρφωμένο το όνομα** `loadShowcaseSources` ως φορέα του φρουρού ⇒ έκοψε το commit με 4 ευρήματα (3
+`declared-claim-unverified` + `unguarded-mutating-route` για το email ακινήτου, που ως τότε καλούσε το `assertNotRetired`
+απευθείας). Ο φρουρός **υπήρχε**· η πύλη δεν έβλεπε τη μεταφορά.
+
+⇒ Η Κ3 δεν καρφώνει πια ενδιάμεσο όνομα: επαληθεύει ότι το route καλεί τη δηλωμένη `via` και ότι η `via` **φτάνει** στο
+`assertNotRetired` με **κλειστότητα του γράφου κλήσεων** του `showcase/generate/helpers.ts` (απευθείας ή μέσω
+συναρτήσεων του ίδιου αρχείου· οι κύκλοι τερματίζουν). Το email ακινήτου δηλώθηκε στο `UNGUARDED_ROUTES` με
+`via: 'loadOwnedShowcaseProperty'` (4 → 5 εγγραφές). Νέες άγκυρες στο `check-retired-property-write.test.js`: αλυσίδα
+ενός/δύο αλμάτων ✅ · αλυσίδα χωρίς assert ⛔ · assert σε συνάρτηση που η `via` δεν καλεί ⛔ · κύκλος ⛔.
+📘 `docs/gates/3.100.md`.
+
 ## 5. Πέρα από το Odoo
 
 1. Αμετάβλητο λογότυπο με ιστορικό (το Odoo αντικαθιστά επί τόπου ⇒ τα παλιά έγγραφα αλλάζουν όψη).
@@ -531,3 +678,9 @@ PDF)· αιτία **άγνωστη**, η δεύτερη μετά την επαν
 | 2026-11-29 | §4.10 ζωντανός έλεγχος Β3 στην παραγωγή (deploy `9f0bac5`, κανόνες `firestore:verify` = δέντρο) ✅ · **κενό του `deletion-guard` κλειστό**: η προεπισκόπηση διάβαζε με σκέτο id ⇒ «προστατευμένο» για ξένη, «επιτρέπεται» για ανύπαρκτη (μαντείο ύπαρξης, ADR-742 §7decies.4). Τώρα `assertGuardTargetVisible` στη διαδρομή: ανύπαρκτο/ξένο ⇒ ΙΔΙΟ 404 πριν από κάθε κρίση· `company` = μόνο ο ενεργός χώρος· super admin περνά (όπως `softDelete`). +3 tests (28/28 ✅). Μετάλλαξη δεν έγινε (άρνηση δικαιώματος εργαλείου) |
 | 2026-11-29 | §4.11 **Β2β**: δημόσια, αμετάβλητη διεύθυνση λογοτύπου `GET /api/public/brand-logo/{fileId}` (αδιαφανές id κατά Stripe, όχι id χώρου κατά Odoo· μόνο εκδόσεις, γενιά + sha256, ETag/304 χωρίς Storage, ίδιο 404) · δείκτης collectionGroup `brand_logo_versions.brandLogo.fileId` · resolver: επαφή χώρου + fallback ⇒ `brandLogo` (`logoUrl` + `logoFileId`), άλλη επαφή αμετάβλητη, το παράγωγο `companies.logoURL` δεν διαβάζεται · PDF bytes από τον ΕΝΑ αναγνώστη (όχι fetch) · email απόλυτο μέσω `emailAssetUrl`. Tests: 4 νέες σουίτες |
 | 2026-11-29 | §4.11.1 ζωντανός έλεγχος Β2β (deploy `86f5e02869`): δημόσια διεύθυνση λογοτύπου ✅. Εύρημα: 500 `Tenant isolation violation` στο PDF βιτρίνας έργου ⇒ ωμό `fetch` χωρίς δήλωση χώρου (ίδιο σε κτίριο + ακίνητο). `createShowcasePdfPreSubmit` μέσω `apiClient.post` (`retry: false`), το ακίνητο στον ΕΝΑ παραγωγό, φρουρός `showcase-pdf-pre-submit.test.ts` (7/7 ✅). Ζωντανά localhost: PDF 200 · σύνδεσμος 201 · βιτρίνα + PDF (ανώνυμα) με το brand logo, JPEG ταυτόσημο byte προς byte. Email δεν ελέγχθηκε |
+| 2026-11-29 | §4.11.2 email βιτρίνας ζωντανά ✅ (λογότυπο χώρου, απόλυτη διεύθυνση, ο proxy του Gmail το φτάνει· ίδια bytes παραγωγή = localhost). Ανύπαρκτο = ξένο = ΙΔΙΟ 404 σε όλες τις επιφάνειες βιτρίνας: η μηχανή ρωτά `ownedOrNull` και πετά ΕΝΑ `ShowcaseEntityNotFoundError` (διαγραφή `ShowcaseTenantMismatchError` + 4 ψευδωνύμων) · ΕΝΑΣ χαρτογράφος `withShowcaseNotFound` στα εργοστάσια PDF + email · 4 email routes χωρίς προέλεγχο (ήταν `403 'Tenant mismatch'` = μαντείο) · email ακινήτου στην ΙΔΙΑ πύλη με το PDF (`loadOwnedShowcaseProperty`). Tests γραμμένα, όχι εκτελεσμένα |
+| 2026-11-29 | §4.11.3 tests ✅ · ζωντανό 404 (ψεύτικο = ξένο, PDF + email) ✅ · `deletion-guard` ταξινομημένο `empty-pair` (νέο test, μετάλλαξη ⇒ κόκκινο) · `resource-concealment-anchor` + `BARE_PARAM_OWNERSHIP` (cast + γυμνή παράμετρος· μετρημένα 40/39, 9 ψευδώς θετικά εξαιρούνται· απογραφή κατά ταυτότητα 29 αρχείων) · δημόσιες διαδρομές με token: `instanceof` αντί για κείμενο, ανύπαρκτη/ξένη οντότητα = ΙΔΙΑ απάντηση με νεκρό link μέσω του ΕΝΟΣ `publicShowcaseTargetNotVisible` (payload + PDF, `logger.error` ακεραιότητας), ακίνητο σε `ownedOrNull`, `entityNotFoundMessage` αφαιρέθηκε. Tests 10 σουίτες / 217 ✅. Ζωντανά (share από την πραγματική πόρτα, αλλαγή της οντότητας): μάρτυρας 200 · ξένο και ανύπαρκτο = ΙΔΙΟ 404 με νεκρό link σε payload + PDF, `[ERROR] (integrity)` στο log ✅ |
+| 2026-11-29 | §4.11.3 ζωντανά δημόσια **ακίνητο · κτίριο · θέση**: μάρτυρας 200 (payload + PDF όπου υπάρχει) · ξένο και ανύπαρκτο = ΙΔΙΟ 404 με νεκρό link, διάκριση μόνο στο log (`Cross-tenant` + `(integrity)` / μόνο `(integrity)`) ✅ · shares από την πραγματική ροή, ανακλήθηκαν, πρόχειρα διαγράφηκαν. Αποθήκη όχι ζωντανά (MCP χωρίς `storage_units`, δεν παρακάμφθηκε). Πύλη 3.47: το νέο test το τρέχει ακριβώς ένα config (`jest.config.js`), μόνο ανάγνωση |
+| 2026-11-29 | §4.11.4 μετανάστευση `BARE_PARAM_INVENTORY`, ομάδα `server/company`: νέο `isCompanyStorageCustody` στον κριτή Storage (ρωτά `isPayloadOwnedByCompany`) για τα 3 αρχεία διαδρομής Storage (λογότυπο · εικόνα επαφής) · `self-contact-store` → `ownedOrNull` (ξένη/κενή/χωρίς `companyId` επαφή = `contact-not-found`). Απογραφή 29 → 25. 2 νέα `empty-pair` (`storage-path-custody` «Χ» · `self-contact-store` «Λ7»). Tests 9 σουίτες / 238 ✅ · μεταλλάξεις 2/2 (κριτής Storage → σκέτο `===` ⇒ «Χ4» κόκκινο · `self-contact-store` → σκέτο `===` ⇒ «Λ7» κόκκινο), επαναφέρθηκαν |
+| 2026-11-29 | §4.11.4 **ζωντανά** (localhost, χώρος δοκιμής, ήδη συνδεδεμένη επαφή ⇒ μόνο αναγνώσεις/ιδεμποτικά): προεπισκόπηση λογοτύπου δικής επαφής `200` (`sameAppearance: true` ⇒ πέρασαν `ownedOrNull` · κριτής Storage στο `contact-image-bytes` · `readPdfBrandImage`) · ξένη και ανύπαρκτη επαφή = **ΙΔΙΟ** `422 contact-not-found` σε προεπισκόπηση **και** `PUT`, `Cross-tenant access blocked` στο log **μόνο** για την ξένη · `PUT` ίδιας επαφής `200` ιδεμποτικό · επαναφορά τρέχουσας έκδοσης `200` (όχι `409 UNAVAILABLE_BYTES` ⇒ `brandLogoBytesPresent` ✅) · δημόσιο λογότυπο ανώνυμα `200 image/jpeg 16.655 bytes`. Έγγραφο χώρου αμετάβλητο (`_lastModifiedAt` ίδιο) |
+| 2026-11-30 | **CHECK 3.100** ακολουθεί τη μία πύλη ακινήτου της §4.11.2 (§4.11.5): η Κ3 επαληθεύει με κλειστότητα γράφου κλήσεων αντί για καρφωμένο όνομα `loadShowcaseSources`· email ακινήτου δηλωμένο με `via: 'loadOwnedShowcaseProperty'` |

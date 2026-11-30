@@ -28,10 +28,7 @@ jest.mock('@/services/company/company-branding-resolver', () => ({
 
 import type { Firestore } from 'firebase-admin/firestore';
 import { PRODUCT_NAME } from '@/constants/product-identity';
-import {
-  ShowcaseEntityNotFoundError,
-  ShowcaseTenantMismatchError,
-} from '../snapshot-builder-factory';
+import { ShowcaseEntityNotFoundError } from '../snapshot-builder-factory';
 import {
   createEnumLabelTranslator,
   readShowcaseCatalogSections,
@@ -40,7 +37,6 @@ import {
 import {
   buildProjectShowcaseSnapshot,
   ProjectNotFoundError,
-  TenantMismatchError,
 } from '@/services/project-showcase/snapshot-builder';
 import { loadProjectShowcasePdfLabels } from '@/services/project-showcase/labels';
 import { loadBuildingShowcasePdfLabels } from '@/services/building-showcase/labels';
@@ -135,17 +131,33 @@ describe('project showcase snapshot (ADR-701 migration)', () => {
     );
   });
 
-  it('enforces tenant isolation with a core-descended error', async () => {
-    const foreign = fakeDb({ 'P-9': { companyId: 'other-company' } });
+  // ⚓ ADR-742 §3.3/§7.1 · ADR-951 §4.11.2 — a foreign project is INDISTINGUISHABLE from a
+  // missing one: same class, same name, same message. A divergence here is an existence oracle.
+  // Empty-pair proof of the `ownedOrNull` call site in
+  // `services/showcase-core/snapshot-builder-factory.ts` (ownership-callsite-coverage-anchor).
+  it.each([
+    ['foreign tenant', { companyId: 'other-company' }],
+    ['empty companyId', { companyId: '' }],
+    ['absent companyId', {}],
+  ])('conceals a %s document as the SAME not-found', async (_label, doc) => {
+    const missing = await buildProjectShowcaseSnapshot('P-9', 'el', fakeDb({}), COMPANY_ID)
+      .catch((err: Error) => err);
+    const foreign = await buildProjectShowcaseSnapshot('P-9', 'el', fakeDb({ 'P-9': doc }), COMPANY_ID)
+      .catch((err: Error) => err);
 
-    await buildProjectShowcaseSnapshot('P-9', 'el', foreign, COMPANY_ID).catch(
-      (err: Error) => {
-        expect(err).toBeInstanceOf(ShowcaseTenantMismatchError);
-        expect(err.name).toBe('TenantMismatchError');
-        expect(err.message).toBe('Tenant isolation violation for project: P-9');
-      },
-    );
-    expect.assertions(3);
+    expect(foreign).toBeInstanceOf(ShowcaseEntityNotFoundError);
+    expect(foreign).toEqual(missing);
+    expect((foreign as Error).name).toBe((missing as Error).name);
+    expect((foreign as Error).message).toBe('Project not found: P-9');
+  });
+
+  // The empty pair: a caller with a broken (empty) tenant must NOT match a document with an empty
+  // `companyId` — «the empty string is not a tenant, it is the absence of one» (ADR-742 §4).
+  it('rejects the empty pair (caller \'\' × document \'\')', async () => {
+    const err = await buildProjectShowcaseSnapshot('P-9', 'el', fakeDb({ 'P-9': { companyId: '' } }), '')
+      .catch((e: Error) => e);
+    expect(err).toBeInstanceOf(ShowcaseEntityNotFoundError);
+    expect(brandingCalls).toHaveLength(0);
   });
 
   it('does not resolve branding when the tenant check fails', async () => {
@@ -156,7 +168,6 @@ describe('project showcase snapshot (ADR-701 migration)', () => {
 
   it('keeps the legacy error aliases constructible and core-descended', () => {
     expect(new ProjectNotFoundError('X')).toBeInstanceOf(ShowcaseEntityNotFoundError);
-    expect(new TenantMismatchError('X')).toBeInstanceOf(ShowcaseTenantMismatchError);
   });
 });
 

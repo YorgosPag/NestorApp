@@ -147,6 +147,39 @@ describe('Κ3 — αδήλωτο μεταλλακτικό route, και κλει
       expect(stateList(declared)).toEqual([gate.STATES.DECLARED, gate.STATES.CLAIM_FALSE]);
     });
 
+    // ADR-951 §4.11.2: ο φρουρός εξήχθη σε κοινό βοηθό — η `via` τον φτάνει ΜΕΣΩ άλλης συνάρτησης του αρχείου.
+    const chain = (gateBody) => [
+      'export async function loadOwnedShowcaseProperty(db, p, c) { ' + gateBody + ' }',
+      'export async function loadShowcaseSources(p, c) { return loadOwnedShowcaseProperty(db, p, c); }',
+      'export async function regeneratePdfForShare(x) { return loadShowcaseSources(x.p, x.c); }',
+    ].join('\n');
+
+    it('✅ η `via` φτάνει στο `assertNotRetired` ΜΕΣΩ βοηθού του ίδιου αρχείου (ένα και δύο άλματα)', () => {
+      write(ROUTE, viaRoute);
+      write(GATE_FILE, chain("assertNotRetired('property', property);"));
+      expect(stateList(declared)).toEqual([gate.STATES.DECLARED]);
+      write(ROUTE, 'export async function POST() { await regeneratePdfForShare(x); }');
+      expect(stateList({ [ROUTE]: { reason: 'δοκιμή', via: 'regeneratePdfForShare' } })).toEqual([gate.STATES.DECLARED]);
+    });
+
+    it('⛔ η αλυσίδα υπάρχει αλλά ο βοηθός στο τέλος της ΔΕΝ καλεί `assertNotRetired`', () => {
+      write(ROUTE, viaRoute);
+      write(GATE_FILE, chain('return 1;'));
+      expect(stateList(declared)).toEqual([gate.STATES.DECLARED, gate.STATES.CLAIM_FALSE]);
+    });
+
+    it('⛔ το `assertNotRetired` ζει σε συνάρτηση που η `via` ΔΕΝ καλεί — η γειτνίαση δεν είναι απόδειξη', () => {
+      write(ROUTE, viaRoute);
+      write(GATE_FILE, `${helpers('return 1;')}\nexport function other() { assertNotRetired('property', p); }`);
+      expect(stateList(declared)).toEqual([gate.STATES.DECLARED, gate.STATES.CLAIM_FALSE]);
+    });
+
+    it('⛔ κύκλος κλήσεων χωρίς `assertNotRetired` τερματίζει και διαψεύδει', () => {
+      write(ROUTE, viaRoute);
+      write(GATE_FILE, 'export function loadShowcaseSources() { return b(); }\nfunction b() { return loadShowcaseSources(); }');
+      expect(stateList(declared)).toEqual([gate.STATES.DECLARED, gate.STATES.CLAIM_FALSE]);
+    });
+
     it('⛔ μπαγιάτικη εγγραφή: το αρχείο απέκτησε φρουρό', () => {
       write(ROUTE, `export async function POST() { ${guard("intent: 'write'")} }`);
       expect(stateList({ [ROUTE]: { reason: 'δοκιμή', via: null } })).toEqual([gate.STATES.GUARDED, gate.STATES.STALE]);

@@ -5147,22 +5147,6 @@ Phase 1 ✅ IMPLEMENTED 2026-05-24 (schema + AI enricher + tests + post-finalize
 
 ---
 
-### 🔁 Διπλότυπο `extractScene` (processed DXF JSON → σκηνή) — ADR-922 §5.4 · 2026-10-24
-
-**Πού**: `functions/src/storage/dxf-thumbnail-onfinalize.ts` (`extractScene`) και
-`src/services/floorplans/dxf-thumbnail-selfheal.ts` (`extractScene`) — ίδιο σώμα, δύο αντίγραφα.
-
-**Γιατί pending και όχι τώρα (N.0.2)**: το ένα ζει στα Cloud Functions ⇒ η ένωση θέλει **προβολή** (ADR-874,
-`generate:functions-projection`) σε νέο leaf module (π.χ. `src/lib/dxf/processed-scene.ts`) **και** deploy Functions.
-Δεν το απαιτεί το ADR-922 (που δεν αγγίζει τον εταιρικό αγωγό).
-
-**Τι**: leaf `processedSceneFromJson(raw: unknown): DxfSceneInput | null` στο `src/lib/dxf/`, προβολή στα Functions,
-και οι δύο καλούντες το εισάγουν.
-
-**Πώς επαληθεύεται ότι έκλεισε**: `grep -rn "function extractScene" src functions/src` δεν επιστρέφει τίποτα.
-
----
-
 ### 📥 `useRfqLines` / `listRfqLines` αγνοούν το `linesStorage: 'inline_legacy'` — ADR-327 §8.5.4 · 2026-10-28
 
 **Πού**: `src/subapps/procurement/hooks/useRfqLines.ts` (συνδρομή **μόνο** στην υποσυλλογή `lines`) και

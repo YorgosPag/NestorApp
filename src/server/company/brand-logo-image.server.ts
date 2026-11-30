@@ -19,7 +19,7 @@ import 'server-only';
 import { pdfBrandImageOf, type PdfBrandImage } from '@/lib/company/brand-logo-image';
 import { FILE_STORAGE_PLACEMENT_LEGACY } from '@/lib/files/file-storage-placement';
 import { readStorageObjectGeneration } from '@/lib/storage/storage-object-stream';
-import { storagePathCustody } from '@/lib/storage/storage-path-custody';
+import { isCompanyStorageCustody, storagePathCustody } from '@/lib/storage/storage-path-custody';
 import { createModuleLogger } from '@/lib/telemetry';
 import { fileStorageBucket } from '@/server/files/file-record-bucket';
 import type { BrandLogoRef } from '@/types/company-brand';
@@ -30,7 +30,7 @@ const logger = createModuleLogger('BrandLogoImage');
 export async function readPdfBrandImage(ref: BrandLogoRef | null, companyId: string): Promise<PdfBrandImage | null> {
   if (ref === null) return null;
   const custody = storagePathCustody(ref.storagePath);
-  if (custody.kind !== 'company' || custody.companyId !== companyId) {
+  if (!isCompanyStorageCustody(custody, companyId)) {
     logger.warn('Brand logo ref outside the document company', { companyId, custody: custody.kind });
     return null;
   }

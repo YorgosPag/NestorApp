@@ -49,10 +49,8 @@ export interface UnifiedPublicPdfRouteConfig {
   entityCollection: string;
   /** Module logger name — kept per surface so server logs stay greppable. */
   loggerName: string;
-  /** 404 message when the share is missing. **Wire contract** — verbatim. */
+  /** 404 message when the share is missing — also when its entity is missing or foreign (ADR-951 §4.11.2). */
   shareNotFoundMessage: string;
-  /** 404 message when the entity is missing. **Wire contract** — verbatim. */
-  entityNotFoundMessage: string;
   /**
    * Filename stem used when the entity has no usable name, e.g.
    * `'building-showcase'`. Both originals used it twice: as the header
@@ -70,7 +68,6 @@ export interface UnifiedPublicPdfRouteConfig {
  *   entityCollection: COLLECTIONS.BUILDINGS,
  *   loggerName: 'BuildingShowcasePdfProxy',
  *   shareNotFoundMessage: 'Building showcase link not found or deactivated',
- *   entityNotFoundMessage: 'Building not found',
  *   filenameFallback: 'building-showcase',
  * });
  */
@@ -82,14 +79,12 @@ export function createUnifiedPublicShowcasePdfRoute(
     entityCollection,
     loggerName,
     shareNotFoundMessage,
-    entityNotFoundMessage,
     filenameFallback,
   } = config;
 
   return createPublicShowcasePdfRoute<ShowcasePdfEntityHeader>({
     loggerName,
     shareNotFoundMessage,
-    entityNotFoundMessage,
 
     shareEntityType,
 

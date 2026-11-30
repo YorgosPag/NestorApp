@@ -46,6 +46,7 @@ import { readFileSync } from 'fs';
 import { join } from 'path';
 
 import {
+  isCompanyStorageCustody,
   isOwnStorageCustody,
   isStorageCustodyServable,
   judgeStorageCustody,
@@ -262,5 +263,37 @@ describe('Π — πολίτης χωρίς οργανισμό · «είναι ο
     ['foreign-company', false], ['foreign-user', false], ['undeclared-root', false],
   ] as const)('🔴 Π3 — isOwnStorageCustody(%s) = %s (ο proxy ΔΕΝ ανοίγει server-only/κοινόχρηστα)', (verdict, own) => {
     expect(isOwnStorageCustody(verdict)).toBe(own);
+  });
+});
+
+// =============================================================================
+// Χ — «ΖΕΙ Η ΔΙΑΔΡΟΜΗ ΣΤΟ ΣΠΙΤΙ ΑΥΤΟΥ ΤΟΥ ΧΩΡΟΥ;» (ADR-951 §4.11.3)
+// =============================================================================
+// Σημείο κλήσης του SSoT ιδιοκτησίας: `lib/storage/storage-path-custody.ts` (ownership-callsite-coverage-anchor).
+
+describe('Χ — isCompanyStorageCustody: ο ΕΝΑΣ κριτής των υπηρεσιών χώρου', () => {
+  it('Χ1 — διαδρομή του ίδιου χώρου ⇒ ναι', () => {
+    expect(isCompanyStorageCustody(storagePathCustody(`companies/${COMPANY}/entities/company/x/logo.png`), COMPANY)).toBe(true);
+  });
+
+  it('Χ2 — διαδρομή ξένου χώρου ⇒ όχι', () => {
+    expect(isCompanyStorageCustody(storagePathCustody(`companies/${OTHER_COMPANY}/entities/company/x/logo.png`), COMPANY)).toBe(false);
+  });
+
+  it('Χ3 — ρίζα ανθρώπου / μη δηλωμένη ⇒ όχι, ακόμη κι αν το τμήμα «μοιάζει» με τον χώρο', () => {
+    expect(isCompanyStorageCustody(storagePathCustody(`people/${COMPANY}/entities/a/b.pdf`), COMPANY)).toBe(false);
+    expect(isCompanyStorageCustody(storagePathCustody(`nowhere/${COMPANY}/a.png`), COMPANY)).toBe(false);
+  });
+
+  /**
+   * 🔴 Το ζεύγος κενό/κενό (ADR-742 §4). Ο parser δεν παράγει κενό μισθωτή, γι' αυτό το custody κατασκευάζεται·
+   * μετάλλαξη του κριτή σε σκέτο `custody.companyId === companyId` ⇒ κόκκινο εδώ.
+   */
+  it('🔴 Χ4 — κενός μισθωτής διαδρομής × κενός χώρος καλούντος ⇒ ΟΧΙ (το κενό δεν είναι tenant)', () => {
+    expect(isCompanyStorageCustody({ kind: 'company', root: 'companies', companyId: '' }, '')).toBe(false);
+  });
+
+  it('🔴 Χ5 — κενός χώρος καλούντος δεν ταιριάζει με καμία πραγματική διαδρομή', () => {
+    expect(isCompanyStorageCustody(storagePathCustody(`companies/${COMPANY}/a.png`), '')).toBe(false);
   });
 });

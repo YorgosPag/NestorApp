@@ -150,6 +150,24 @@ describe('Λ — σύνδεση υπάρχουσας επαφής', () => {
   it('Λ6 ο χώρος δεν υπάρχει ⇒ absent', async () => {
     expect(await linkSelfContact('comp_missing', 'cont_a', 'keep-workspace-logo', ADMIN)).toEqual({ kind: 'absent' });
   });
+
+  /**
+   * 🔴 Το ζεύγος κενό/κενό (ADR-742 §4 · ADR-951 §4.11.3) — σημείο κλήσης `server/company/self-contact-store.server.ts`
+   * (ownership-callsite-coverage-anchor). Καλών με κενό χώρο και επαφή με κενό/απόν `companyId`: το κενό δεν είναι
+   * tenant. Μετάλλαξη πίσω σε σκέτο `data?.companyId !== companyId` ⇒ η επαφή `''` «ανήκει» ⇒ κόκκινο εδώ.
+   */
+  it.each([
+    ['κενό `companyId`', { companyId: '' }],
+    ['απόν `companyId`', { companyId: undefined }],
+  ])('🔴 Λ7 κενός χώρος καλούντος × επαφή με %s ⇒ contact-not-found, καμία εγγραφή', async (_label, overrides) => {
+    fake.seed(COLLECTIONS.COMPANIES, '', { name: 'κενό' });
+    seedContact('cont_empty', overrides);
+    const writesBefore = fake.writes;
+    const outcome = await linkSelfContact('', 'cont_empty', 'keep-workspace-logo', ADMIN);
+    expect(outcome).toEqual({ kind: 'refused', refusal: 'contact-not-found' });
+    expect(fake.writes).toBe(writesBefore);
+    expect(recordChange).not.toHaveBeenCalled();
+  });
 });
 
 describe('Ε — «η εικόνα της επαφής γίνεται λογότυπο»: λογότυπο ΚΑΙ δεσμός σε ΜΙΑ συναλλαγή (ADR-951 §4.4)', () => {

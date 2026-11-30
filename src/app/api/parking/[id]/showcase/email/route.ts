@@ -2,7 +2,7 @@
  * POST /api/parking/[id]/showcase/email (ADR-315 + ADR-321 pattern)
  *
  * Thin forward to `createShowcaseEmailRoute` (showcase-core). Owns only the
- * parking-specific `loadEmail` hook: tenant re-check, snapshot build, email
+ * parking-specific `loadEmail` hook: snapshot build (the ONE tenant gate), email
  * compose via `buildParkingShowcaseEmail`.
  *
  * Auth + rate limit + Mailgun send + audit-trail fire-and-forget all live in
@@ -13,9 +13,7 @@
 
 import { NextRequest } from 'next/server';
 import { createShowcaseEmailRoute } from '@/services/showcase-core';
-import { ApiError } from '@/lib/api/ApiErrorHandler';
 import { ENTITY_TYPES } from '@/config/domain-constants';
-import { COLLECTIONS } from '@/config/firestore-collections';
 import { buildParkingShowcaseSnapshot } from '@/services/parking-showcase/snapshot-builder';
 import { loadParkingShowcasePdfLabels } from '@/services/parking-showcase/labels';
 import { buildParkingShowcaseEmail } from '@/services/email-templates/parking-showcase-email';
@@ -30,13 +28,9 @@ const route = createShowcaseEmailRoute({
   loadEmail: async ({ entityId, ctx, locale, body, adminDb }) => {
     const companyId = ctx.companyId!;
 
-    const parkingDoc = await adminDb.collection(COLLECTIONS.PARKING_SPACES).doc(entityId).get();
-    if (!parkingDoc.exists) throw new ApiError(404, 'Parking spot not found');
-    const parkingData = (parkingDoc.data() ?? {}) as Record<string, unknown>;
-    if ((parkingData.companyId as string | undefined) !== companyId) {
-      throw new ApiError(403, 'Tenant mismatch');
-    }
-
+    // ⚓ ADR-742 §3.3 · ADR-951 §4.11.2 — the snapshot builder is the ONE tenant gate: absent and
+    // foreign throw the SAME `ShowcaseEntityNotFoundError` ⇒ the same `404`. The pre-check that
+    // stood here until 2026-11-29 re-read the doc and answered `403 'Tenant mismatch'` (oracle).
     const snapshot = await buildParkingShowcaseSnapshot(entityId, locale, adminDb, companyId);
     const labels = loadParkingShowcasePdfLabels(locale);
 

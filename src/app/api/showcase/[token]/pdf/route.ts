@@ -40,7 +40,6 @@ function sanitizeFilenameSegment(input: string | undefined): string {
 const route = createPublicShowcasePdfRoute<PropertyHeader>({
   loggerName: 'ShowcasePdfProxy',
   shareNotFoundMessage: 'Showcase link not found or deactivated',
-  entityNotFoundMessage: 'Property not found',
   pdfMissingMessage: 'PDF is not available for this showcase',
 
   // ADR-884 Φ0.12 — the one share gate (unified `shares` + legacy `file_shares`).

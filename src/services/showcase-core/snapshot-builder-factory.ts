@@ -10,9 +10,11 @@
  *
  * Responsibilities:
  *   1. Load the Firestore doc by id from the configured collection.
- *   2. Enforce tenant isolation (throw ShowcaseTenantMismatchError if
- *      `raw.companyId !== companyId`) — belt-and-suspenders alongside
- *      route-level withAuth.
+ *   2. Enforce tenant isolation — belt-and-suspenders alongside route-level
+ *      withAuth. A foreign document is **indistinguishable** from a missing
+ *      one: both throw the SAME `ShowcaseEntityNotFoundError`, from ONE throw
+ *      site (ADR-742 §3.3/§7.1, ADR-951 §4.11.2). The attempt is still logged
+ *      by `ownedOrNull` — concealment hides it from the caller, not from us.
  *   3. Optionally load entity-specific relations (property: linkedSpaces,
  *      storages, parking, floors; project/building: project-name lookup).
  *   4. Delegate per-field mapping to the config's `buildInfo` hook.
@@ -31,11 +33,20 @@ import {
   type ShowcaseCompanyBranding,
 } from '@/services/company/company-branding-resolver';
 import type { EnumLocale } from '@/services/property-enum-labels/property-enum-labels.service';
+import { ownedOrNull } from '@/lib/auth/tenant-ownership';
 
 // =============================================================================
 // Errors — exported at module level so consumers can subclass for legacy aliases
 // =============================================================================
 
+/**
+ * The ONE «not found» of every showcase surface — thrown both for a missing
+ * document AND for a document owned by another tenant (ADR-742 §3.3: the
+ * caller can never legitimately learn that a foreign id exists, so the answer
+ * must be byte-identical). Routes map it to `404` via
+ * `api/showcase-not-found.ts`; never add a second «tenant mismatch» error —
+ * that error class existed until 2026-11-29 and surfaced as `500` (ADR-951 §4.11.2).
+ */
 export class ShowcaseEntityNotFoundError extends Error {
   constructor(
     public readonly entityLabel: string,
@@ -43,18 +54,6 @@ export class ShowcaseEntityNotFoundError extends Error {
   ) {
     super(`${entityLabel} not found: ${entityId}`);
     this.name = `${entityLabel}NotFoundError`;
-  }
-}
-
-export class ShowcaseTenantMismatchError extends Error {
-  constructor(
-    public readonly entityLabel: string,
-    public readonly entityId: string,
-  ) {
-    super(
-      `Tenant isolation violation for ${entityLabel.toLowerCase()}: ${entityId}`,
-    );
-    this.name = 'TenantMismatchError';
   }
 }
 
@@ -166,14 +165,15 @@ export function createShowcaseSnapshotBuilder<TInfo, TRelations, TSnapshot>(
       .doc(entityId)
       .get();
 
-    if (!entitySnap.exists) {
+    // ⚓ ADR-742 §7.1 — ONE throw site for «missing» and «foreign»: the two
+    // cannot diverge in code, message or name without changing this line.
+    const raw = ownedOrNull(entitySnap.exists ? entitySnap.data() ?? {} : null, companyId, {
+      resource: config.entityLabel,
+      resourceId: entityId,
+      path: 'showcase',
+    });
+    if (raw === null) {
       throw new ShowcaseEntityNotFoundError(config.entityLabel, entityId);
-    }
-
-    const raw = entitySnap.data() ?? {};
-
-    if ((raw.companyId as string | undefined) !== companyId) {
-      throw new ShowcaseTenantMismatchError(config.entityLabel, entityId);
     }
 
     const relations = config.loadRelations

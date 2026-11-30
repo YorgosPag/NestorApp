@@ -98,6 +98,26 @@ export function publicShowcaseRefusalResponse(
 }
 
 /**
+ * ADR-951 §4.11.2 — a live share whose entity is **missing or not its tenant's**: the anonymous visitor gets the
+ * **same** answer as a dead link (GitHub/Stripe/Google AIP-211: one answer whether or not the resource exists), so
+ * the response confirms neither that the share exists nor where its entity lives. Inside, it is a data-integrity
+ * fault (an active share must point at its own tenant's entity) — logged as an error, never auto-revoked on read.
+ * The ONE place both the payload and the PDF routes take this decision.
+ */
+export function publicShowcaseTargetNotVisible(
+  share: Pick<PublicShowcaseShare, 'id' | 'entityId' | 'companyId'>,
+  shareNotFoundMessage: string,
+  logger: Logger,
+): NextResponse {
+  logger.error('Public showcase share points to an entity not visible to its tenant (integrity)', {
+    shareId: share.id,
+    entityId: share.entityId,
+    companyId: share.companyId,
+  });
+  return publicShowcaseRefusalResponse('not-found', shareNotFoundMessage);
+}
+
+/**
  * Gate refusal → public refusal. An exhausted share answers like an expired one
  * (410 Gone — the link no longer serves); `wrong-password` / `locked` cannot
  * occur here (these routes never receive a password) and fold into 404.

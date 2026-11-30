@@ -1,0 +1,20 @@
+feat(dxf-raster): τα κείμενα DXF στη μικρογραφία και στο PNG δημοσίευσης — αληθινά περιγράμματα γλύφων με τις όψεις του καμβά, σε Next ΚΑΙ Cloud Functions (ADR-922 §5.1 Βήματα 3–5 · ADR-733 · ADR-803 · ADR-805 · ADR-874)
+
+Ως τώρα ο σειριοποιητής έγραφε <text font-family="Arial"> σε resvg χωρίς καμία γραμματοσειρά ⇒ μηδέν κείμενο σε
+μικρογραφία, PNG δημοσίευσης και PDF. Τώρα ΕΝΑ σύνολο όψεων, ΜΙΑ διάταξη, ΕΝΑΣ πυρήνας για καμβά · explode · server.
+
+- Όψεις = δυαδικά .ttf, ποτέ base64 μέσα στον κώδικα: κατάλογος σε φύλλο (cad-substitute-font-manifest) ·
+  registerCadSubstituteFonts (viewer) + cad-font-files (fontFilesUnder · ensureCadFontsRegistered, ιδεμποτέντ,
+  αποτυχία ⇒ αποτυχία απόδοσης, ποτέ εικόνα χωρίς κείμενα). Η ρίζα είναι θύρα του runtime (fontBytesOf):
+  Next <cwd>/public · Functions functions/public από __dirname (cad-font-root).
+- Rasterizer: text/mtext ⇒ <path> από sceneTextInkOf (projectSceneTextToDxfAt + textOutlinesOf + affine ακριβές σε
+  σημεία ελέγχου), γέμισμα = μελάνι χαρτιού των γραμμών · missingGlyphs μετριέται · τα κείμενα είναι μελάνι στο
+  πλαίσιο δημοσίευσης · DXF_THUMBNAIL_METHOD 4→5 · PUBLISH_RASTER_METHOD.dxf 2→3.
+- Φορητότητα: κλείσιμο τύπων του πυρήνα 815 → 43 αρχεία (φύλλα point2d · dxf-text-shape · drawing-scale-defaults,
+  barrels → φύλλα, @/ → σχετικά) · CHECK 3.93 πεδία packages (ίδιο εύρος με τη ρίζα) ΚΑΙ assets (δυαδικά
+  byte-for-byte: 5 Liberation + κείμενο OFL ⇒ functions/public/fonts/) · opentype.js ^2.0.0 (MIT) στα Functions.
+- Πύλες: 3.62 (+5 σύμβολα με λόγο) · 3.67 (κατάλογος σε φύλλο) · 3.69 (+5 δυαδικά, άδεια από το αρχείο, εξαίρεση
+  liberation-fonts-ofl επεκτάθηκε) · 3.84 (αναπαραγωγή) · 3.93 · σαρωτής μυστικών καθαρός χωρίς εξαίρεση.
+- jest: dxf-raster + publish-raster + προβολή + font-assets 183/183 (μαζί svg-text-ink.test.ts με τα ΠΡΑΓΜΑΤΙΚΑ .ttf).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

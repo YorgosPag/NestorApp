@@ -36,7 +36,12 @@ import type { EnumLocale } from '@/services/property-enum-labels/property-enum-l
 import { requestOriginOrThrow } from '@/lib/http/request-origin';
 import type { ShareEntityType } from '@/types/sharing';
 import { jsonError } from '@/app/api/showcase/shared-pdf-proxy-helpers';
-import { createPublicShowcaseHandler, type PublicShowcaseShare } from './public-share-lookup';
+import {
+  createPublicShowcaseHandler,
+  publicShowcaseTargetNotVisible,
+  type PublicShowcaseShare,
+} from './public-share-lookup';
+import { ShowcaseEntityNotFoundError } from '../snapshot-builder-factory';
 
 // =============================================================================
 // Public contracts
@@ -113,12 +118,15 @@ export function createPublicShowcasePayloadRoute<TPayload, TExtra = Record<strin
         token,
       });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
+      // ADR-951 §4.11.2 — απόφαση με ΤΥΠΟ, όχι με αναζήτηση κειμένου (πριν: `'not found'` ⇒ 404 · `'tenant'` ⇒ 403).
+      // Ανύπαρκτη ή ξένη οντότητα ⇒ η ΙΔΙΑ απάντηση με νεκρό link· ό,τι άλλο ⇒ 500.
+      if (err instanceof ShowcaseEntityNotFoundError) {
+        return publicShowcaseTargetNotVisible(share, config.shareNotFoundMessage, logger);
+      }
       logger.error('Public showcase payload build failed', {
-        shareId: share.id, entityId: share.entityId, companyId: share.companyId, error: msg,
+        shareId: share.id, entityId: share.entityId, companyId: share.companyId,
+        error: err instanceof Error ? err.message : String(err),
       });
-      if (msg.includes('not found')) return jsonError(404, 'Entity not found');
-      if (msg.toLowerCase().includes('tenant')) return jsonError(403, 'Access denied');
       return jsonError(500, 'Failed to load showcase data');
     }
 

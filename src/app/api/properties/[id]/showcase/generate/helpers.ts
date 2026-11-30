@@ -13,6 +13,7 @@
  */
 
 import { getAdminBucket } from '@/lib/firebaseAdmin';
+import type { Firestore } from 'firebase-admin/firestore';
 import { requireAdminFirestore } from '@/lib/api/admin-db';
 import { ApiError } from '@/lib/api/ApiErrorHandler';
 import { isPayloadOwnedByCompany } from '@/lib/auth/tenant-ownership';
@@ -22,7 +23,10 @@ import { FILE_CATEGORIES } from '@/config/domain-constants';
 import { loadBrandLogoAssets } from '@/services/property-showcase/brand-logo-assets';
 import { countPropertyMedia } from '@/services/property-media/property-media.service';
 import { createModuleLogger } from '@/lib/telemetry/Logger';
-import { resolveShowcaseCompanyBranding } from '@/services/company/company-branding-resolver';
+import {
+  resolveShowcaseCompanyBranding,
+  type ShowcaseCompanyBranding,
+} from '@/services/company/company-branding-resolver';
 import {
   buildPropertyShowcaseSnapshot,
   loadShowcaseRelations,
@@ -83,18 +87,29 @@ export interface ShowcaseSources {
   floorplanCount: number;
 }
 
-export async function loadShowcaseSources(
+export interface OwnedShowcaseProperty {
+  property: Record<string, unknown>;
+  branding: ShowcaseCompanyBranding;
+}
+
+/**
+ * **The ONE gate** of every authenticated property-showcase path — PDF, generate,
+ * regenerate **and email** (ADR-951 §4.11.2). Absent and foreign answer the SAME
+ * `propertyNotFound()`; a retired property is refused; branding is resolved for
+ * the tenant. Until 2026-11-29 the email route kept its own copy of this gate,
+ * and the copy said `403 'Tenant mismatch'` — the oracle the original closed.
+ */
+export async function loadOwnedShowcaseProperty(
+  adminDb: Firestore,
   propertyId: string,
   companyId: string,
-): Promise<ShowcaseSources> {
-  const adminDb = requireAdminFirestore();
-
+): Promise<OwnedShowcaseProperty> {
   const propertyDoc = await adminDb.collection(COLLECTIONS.PROPERTIES).doc(propertyId).get();
   if (!propertyDoc.exists) throw propertyNotFound();
   const property = (propertyDoc.data() ?? {}) as Record<string, unknown>;
   if (!isPayloadOwnedByCompany(property, companyId)) throw propertyNotFound();
   // 🛡️ ADR-281 · ADR-329 §3.9 — αποσυρμένο ακίνητο δεν αποκτά ούτε ανανεώνει βιτρίνα. ΜΙΑ φορά εδώ για
-  //    δημιουργία · αναγέννηση · pdf. Η ΑΝΑΚΛΗΣΗ (`deactivateShowcaseShares`) δεν περνά από εδώ: μένει ελεύθερη.
+  //    δημιουργία · αναγέννηση · pdf · email. Η ΑΝΑΚΛΗΣΗ (`deactivateShowcaseShares`) δεν περνά από εδώ: μένει ελεύθερη.
   assertNotRetired('property', property);
 
   const branding = await resolveShowcaseCompanyBranding({
@@ -102,6 +117,15 @@ export async function loadShowcaseSources(
     propertyData: property,
     companyId,
   });
+  return { property, branding };
+}
+
+export async function loadShowcaseSources(
+  propertyId: string,
+  companyId: string,
+): Promise<ShowcaseSources> {
+  const adminDb = requireAdminFirestore();
+  const { property, branding } = await loadOwnedShowcaseProperty(adminDb, propertyId, companyId);
 
   // Canonical source of photos = `files` coll (ADR-031). Subcoll
   // `properties/{id}/photos` was never populated — the previous count

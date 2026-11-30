@@ -161,7 +161,6 @@ describe('ADR-742 — ανάντη φύλακας: δημόσια διαδρομ
     entityCollection: COLLECTIONS.BUILDINGS,
     loggerName: 'TestBuildingShowcasePdfProxy',
     shareNotFoundMessage: 'Building showcase link not found or deactivated',
-    entityNotFoundMessage: 'Building not found',
     filenameFallback: 'building-showcase',
   });
 
@@ -208,12 +207,25 @@ describe('ADR-742 — ανάντη φύλακας: δημόσια διαδρομ
     expect(streamPdfFromStorage).not.toHaveBeenCalled();
   });
 
-  test('🔴 οντότητα ΧΩΡΙΣ μισθωτή απέναντι σε κανονικό share → 403, το PDF δεν ρέει', async () => {
+  // ADR-951 §4.11.2 — πριν: 403 `Tenant mismatch` (μαντείο: «το share υπάρχει, η οντότητα ζει αλλού»).
+  // Τώρα η ΙΔΙΑ απάντηση με νεκρό link — κωδικός ΚΑΙ σώμα.
+  test('🔴 οντότητα ΧΩΡΙΣ μισθωτή απέναντι σε κανονικό share → ΙΔΙΟ 404 με νεκρό link, το PDF δεν ρέει', async () => {
     await seedShare('comp_001', undefined);
 
     const response = await route.handle(request(), TOKEN);
 
-    expect(response.status).toBe(403);
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: 'Building showcase link not found or deactivated' });
+    expect(streamPdfFromStorage).not.toHaveBeenCalled();
+  });
+
+  test('🔴 ΞΕΝΗ οντότητα απέναντι σε κανονικό share → ΙΔΙΟ 404 με νεκρό link, το PDF δεν ρέει', async () => {
+    await seedShare('comp_001', 'comp_002');
+
+    const response = await route.handle(request(), TOKEN);
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: 'Building showcase link not found or deactivated' });
     expect(streamPdfFromStorage).not.toHaveBeenCalled();
   });
 

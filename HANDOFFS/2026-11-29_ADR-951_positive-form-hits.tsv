@@ -1,0 +1,61 @@
+S	src/app/api/admin/migrations/fix-floorplan-companyid/floorplan-companyid-operations.ts:240	if (rec.companyId === correctCompanyId) {
+X	src/components/navigation/components/desktop-nav-handlers.ts:43	return projects.filter(p => p.companyId === company.id).length === 0;
+X	src/components/navigation/components/DesktopMultiColumn.tsx:151	const count = projects.filter(p => p.companyId === selectedCompany.id).length;
+X	src/components/navigation/components/DesktopMultiColumn.tsx:275	hasProjects: projects.some(p => p.companyId === company.id),
+X	src/components/navigation/components/MobileNavigation.tsx:116	hasProjects: projects.some(p => p.companyId === company.id),
+X	src/components/navigation/core/NavigationContext.tsx:212	const _companyProjects = state.projects.filter(p => p.companyId === companyId);
+X	src/contexts/WorkspaceIdentityContext.tsx:50	if (loaded !== null && loaded.companyId === companyId) return loaded.identity;
+X	src/hooks/procurement/subcontracts/useSubcontractAgreement.ts:39	(doc) => setRead({ id: agreementId, value: doc && doc.companyId === companyId ? { state: 'ready', agreement: doc } : MISSING }),
+X	src/hooks/useWorkspaceDisplayName.ts:34	const listed = nonEmpty(availableWorkspaces.find((workspace) => workspace.companyId === companyId)?.displayName);
+X	src/hooks/useWorkspaceDisplayName.ts:36	return identity?.companyId === companyId ? nonEmpty(identity.displayName) : undefined;
+S	src/lib/agency/agency-directory-order.ts:231	if (a.companyId === b.companyId) return 0;
+S	src/lib/auth/tenant-ownership.ts:106	return doc.companyId === companyId;
+S	src/lib/auth/workspace-membership.ts:166	if (requested.companyId === claimCompanyId) {
+S	src/lib/conveyance/acting-acceptance.ts:40	return preview.offices.some((office) => office.companyId === selectedCompanyId) && selectedCompanyId !== null
+S	src/lib/conveyance/acting-acceptance.ts:57	const office = preview.offices.find((candidate) => candidate.companyId === request.companyId);
+S	src/lib/document-validity/issuance-actor.ts:168	&& subject.professional.kind === 'workspace' && subject.professional.companyId === companyId;
+S	src/lib/floor/plan-hosted-floor-backfill.ts:117	return floor.companyId === doc.companyId;
+S	src/lib/owner-property/listing-custody.ts:177	&& custody.companyId === actor.companyId;
+S	src/lib/storage/storage-path-custody.ts:329	return custody.companyId === caller.companyId ? 'own-company' : 'foreign-company';
+S	src/lib/workspace/alias-registry.ts:286	if (data?.companyId === companyId && data?.alias === alias) {
+S	src/lib/workspace/custody-scope.ts:186	: docOwner.companyId === owner.companyId;
+S	src/server/catalog/catalog-store.server.ts:278	const current = data && !data.isDeleted && data.companyId === scope.ctx.companyId ? data : null;
+S	src/server/catalog/import-page-reading.server.ts:63	return data !== null && data.companyId === ctx.companyId ? [data] : [];
+S	src/server/catalog/price-list-writer.server.ts:61	return snap.exists && snap.data()?.companyId === scope.ctx.companyId ? [] : [{ code: 'unknownReference', path: 'projectId' }];
+S	src/server/catalog/pricing-slots.server.ts:43	const members = data && data.companyId === scope.ctx.companyId ? data.members : [];
+S	src/server/catalog/publishing/publication-run.server.ts:298	return data && data.companyId === ctx.companyId ? data : null;
+S	src/server/catalog/unique-reservations.server.ts:105	return data && data.companyId === scope.ctx.companyId ? [data] : [];
+S	src/server/catalog/unique-reservations.server.ts:120	if (data && data.companyId === scope.ctx.companyId) held.set(snap.id, data);
+S	src/server/document-requests/document-provision-store.server.ts:38	return provision.companyId === scope.companyId
+S	src/server/issuance-invitations/issuance-invitation-reminder.ts:85	const ours = invitation !== null && invitation.companyId === assignment.companyId && invitation.assignmentId === assignment.id;
+S	src/server/issuance-invitations/issuance-space-invite.ts:65	return assignment && assignment.companyId === companyId && assignment.id === id ? assignment : null;
+S	src/server/issuance-invitations/issuance-space-invite.ts:82	if (link && link.companyId === assignment.companyId) return link.inviteeEmail;
+S	src/server/payments/payable-subject.ts:138	return b.kind === 'issuance-advance' && a.companyId === b.companyId && a.assignmentId === b.assignmentId;
+S	src/server/property-handover-delivery/handover-delivery-evidence.server.ts:60	if (source !== undefined) return source.companyId === ctx.handover.companyId ? locationOfRecord(source) : null;
+S	src/server/property-handover-delivery/handover-delivery-ledger.server.ts:309	return source !== undefined && ledger !== undefined && source.companyId === ledger.companyId ? source : undefined;
+S	src/server/property-handover-delivery/handover-delivery-preservation.server.ts:66	if (source?.companyId === handover.companyId) await preserveObjectBytes(source);
+S	src/server/property-handover-invitations/handover-invitation-redeem.ts:98	return handover.companyId === record.companyId
+S	src/server/property-handover-verification/handover-protocol-verification.server.ts:36	const latest = handover !== null && handover.companyId === protocol.companyId ? handover.protocol : null;
+S	src/server/supply-relationships/supply-invitation-issue.server.ts:122	isOwned: (stored) => supplyInvitationFromDocument(stored)?.companyId === ctx.companyId,
+S	src/server/supply-relationships/supply-invitation-redeem.server.ts:99	supplyInvitationFromDocument(stored)?.companyId === buyerCompanyId ? { kind: 'refused', reason: 'same-workspace' } : null
+S	src/server/supply-relationships/supply-relationship-store.server.ts:58	&& relationship.companyId === ends.supplierCompanyId
+S	src/server/supply-relationships/supply-request-link.server.ts:198	if (link.companyId === buyerCompanyId) return { outcome: { kind: 'refused', reason: 'same-workspace' }, change: null };
+S	src/server/workspace/member-exit.ts:279	return claims.companyId === companyId;
+S	src/services/conveyance/conveyance-case-file-access.service.ts:77	return data && data.companyId === companyId ? openableFileOf(data, fileId) : null;
+S	src/services/conveyance/conveyance-engagement-host-adapter.ts:58	return record && record.companyId === invitation.hostCompanyId ? record : null;
+S	src/services/document-registry/issuance-engagement-host-adapter.ts:75	return assignment && assignment.companyId === expected.hostCompanyId && assignment.id === expected.assignmentId ? assignment : null;
+S	src/services/document-registry/obligor-designations.server.ts:99	const previous = current !== null && current.companyId === write.companyId ? current.contactId : null;
+S	src/services/document-registry/registry-owner-properties.server.ts:41	return custody.kind === 'company' && custody.companyId === companyId;
+S	src/services/document-registry/registry-properties.server.ts:90	if (data !== undefined && data[FIELDS.COMPANY_ID] === companyId) owned.set(snapshot.id, registryPropertyOf(snapshot.id, data));
+S	src/services/document-registry/registry-requirements.server.ts:46	.filter((record): record is ConveyanceCase => record !== null && record.companyId === companyId);
+S	src/services/firestore/super-admin-active-company.ts:64	if (a.kind === 'org' && b.kind === 'org') return a.companyId === b.companyId;
+S	src/services/project-cost/project-budget-lines.server.ts:46	if (parsed !== null && parsed.companyId === companyId) return parsed;
+S	src/services/property-handover/property-handover-line-closure.service.ts:86	const custody = source?.companyId === command.companyId ? fileCustodyOf(source) : null;
+S	src/services/public-catalog/public-catalog-prices.ts:113	if (!pricesEnabled() || ctx.companyId === request.supplierCompanyId) return NO_BUYER_PRICES;
+S	src/services/public-catalog/public-catalog.reader.ts:143	return model?.companyId === companyId ? model : null;
+S	src/services/user-settings/user-settings-repository.ts:90	if (this.userId === userId && this.companyId === companyId && this.isBound) {
+S	src/subapps/accounting/services/repository/accounting-repo-balances.ts:40	return balance.companyId === tenant.companyId ? balance : null;
+S	src/subapps/accounting/services/repository/accounting-repo-company-setup.ts:92	&& stored?.companyId === tenant.companyId
+S	src/subapps/catalog/pricing/price-audience.ts:16	return b.kind === 'workspace' && a.companyId === b.companyId;
+S	src/subapps/procurement/services/rfq-boq-items.ts:30	.filter((item) => item.companyId === companyId);
+S	src/subapps/procurement/services/rfq-line-service.ts:285	.filter((line) => line.companyId === companyId);

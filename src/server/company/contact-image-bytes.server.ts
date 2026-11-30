@@ -16,7 +16,7 @@ import { BRAND_LOGO_MAX_INPUT_BYTES } from '@/lib/company/brand-logo-policy';
 import { FILE_STORAGE_PLACEMENT_LEGACY } from '@/lib/files/file-storage-placement';
 import { storageObjectFromUrl } from '@/lib/storage/storage-object-url';
 import { readStorageObjectGeneration, statStorageObject } from '@/lib/storage/storage-object-stream';
-import { storagePathCustody } from '@/lib/storage/storage-path-custody';
+import { isCompanyStorageCustody, storagePathCustody } from '@/lib/storage/storage-path-custody';
 import { createModuleLogger } from '@/lib/telemetry';
 import { fileStorageBucket, fileStoragePlacementOfBucket } from '@/server/files/file-record-bucket';
 
@@ -30,7 +30,7 @@ export async function readContactImageBytes(imageUrl: string, companyId: string)
     return null;
   }
   const custody = storagePathCustody(object.storagePath);
-  if (custody.kind !== 'company' || custody.companyId !== companyId) {
+  if (!isCompanyStorageCustody(custody, companyId)) {
     logger.warn('Contact image outside the workspace', { companyId, custody: custody.kind });
     return null;
   }

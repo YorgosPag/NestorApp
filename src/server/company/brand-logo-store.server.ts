@@ -31,7 +31,7 @@ import { nowISO } from '@/lib/date-local';
 import { FieldValue, getAdminFirestore } from '@/lib/firebaseAdmin';
 import { FILE_STORAGE_PLACEMENT_LEGACY } from '@/lib/files/file-storage-placement';
 import { statStorageObject } from '@/lib/storage/storage-object-stream';
-import { storagePathCustody } from '@/lib/storage/storage-path-custody';
+import { isCompanyStorageCustody, storagePathCustody } from '@/lib/storage/storage-path-custody';
 import { createModuleLogger } from '@/lib/telemetry';
 import type { BrandLogoRefusal } from '@/lib/company/brand-logo-policy';
 import { brandLogoOf, brandLogoVersionOf } from '@/lib/company/brand-logo-ref';
@@ -157,7 +157,7 @@ export async function stageBrandLogo(
 /** Τα bytes μιας έκδοσης υπάρχουν ακόμη, στη γενιά τους, μέσα στον χώρο; — ποτέ δείκτης σε κάτι που δεν ζωγραφίζεται. */
 export async function brandLogoBytesPresent(companyId: string, brandLogo: CompanyBrandLogo): Promise<boolean> {
   const custody = storagePathCustody(brandLogo.storagePath);
-  if (custody.kind !== 'company' || custody.companyId !== companyId) return false;
+  if (!isCompanyStorageCustody(custody, companyId)) return false;
   const stat = await statStorageObject(brandLogo.storagePath, { bucket: fileStorageBucket(FILE_STORAGE_PLACEMENT_LEGACY) });
   return stat.kind === 'found' && stat.generation === brandLogo.generation;
 }

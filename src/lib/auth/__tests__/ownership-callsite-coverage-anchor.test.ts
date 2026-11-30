@@ -194,6 +194,36 @@ const PROVEN_AFTER_PHASE_C: Readonly<Record<string, Classification>> = {
     kind: 'empty-pair',
     suite: 'src/server/files/__tests__/evidence-corrections-writer.test.ts',
   },
+  // ADR-951 §4.11.2 — ο ΕΝΑΣ φύλακας μισθωτή των πέντε επιφανειών βιτρίνας: ξένο / κενό / απόν `companyId`
+  // ⇒ το ΙΔΙΟ `ShowcaseEntityNotFoundError` με το ανύπαρκτο (η σουίτα ελέγχει και τα τρία ζεύγη).
+  'services/showcase-core/snapshot-builder-factory.ts': {
+    kind: 'empty-pair',
+    suite: 'src/services/showcase-core/__tests__/showcase-snapshot-surfaces.test.ts',
+  },
+  // ADR-951 §4.10 (`86f5e028`) — `assertGuardTargetVisible`: ανύπαρκτο / ξένο / κενό ⇒ ΙΔΙΟ 404. Γεννήθηκε χωρίς
+  // ταξινόμηση και κοκκίνιζε εδώ· το `withAuth` ΔΕΝ απορρίπτει κενό `companyId`, άρα το ζεύγος είναι προσιτό.
+  'app/api/deletion-guard/[entityType]/[entityId]/route.ts': {
+    kind: 'empty-pair',
+    suite: 'src/app/api/trash/__tests__/lifecycle-authorization.route.test.ts',
+  },
+  // ADR-951 §4.11.2 — η δημόσια βιτρίνα ακινήτου ρωτά πλέον `ownedOrNull` (πριν: χειρόγραφο `!==` με cast ⇒ 403).
+  // Η σουίτα ασκεί το hook `buildPayload` ΑΠΕΥΘΕΙΑΣ, γιατί από το HTTP η πύλη του share κόβει το κενό ανάντη.
+  'app/api/showcase/[token]/route.ts': {
+    kind: 'empty-pair',
+    suite: 'src/app/api/showcase/__tests__/public-property-payload-ownership.test.ts',
+  },
+  // ADR-951 §4.11.3 — «ζει η διαδρομή Storage στο σπίτι ΑΥΤΟΥ του χώρου;» (`isCompanyStorageCustody`): ο ΕΝΑΣ
+  // κριτής των υπηρεσιών χώρου (λογότυπο · εικόνα επαφής). Ο parser δεν παράγει κενό μισθωτή — η σουίτα ασκεί το
+  // κατηγόρημα ΑΠΕΥΘΕΙΑΣ με κατασκευασμένο κενό ζεύγος, ώστε η ασφάλεια να μην κρέμεται από τον parser.
+  'lib/storage/storage-path-custody.ts': {
+    kind: 'empty-pair',
+    suite: 'src/lib/storage/__tests__/storage-path-custody.test.ts',
+  },
+  // ADR-951 §4.11.3 — ο δεσμός «χώρος ↔ επαφή»: ξένη / κενή / χωρίς `companyId` επαφή ⇒ ΙΔΙΟ `contact-not-found`.
+  'server/company/self-contact-store.server.ts': {
+    kind: 'empty-pair',
+    suite: 'src/server/company/__tests__/self-contact-store.test.ts',
+  },
 };
 
 /** Το αρχείο όπου ζει **σήμερα** η κλήση μιας αποδεδειγμένης γραμμής. */

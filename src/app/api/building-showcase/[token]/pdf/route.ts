@@ -30,7 +30,6 @@ const route = createUnifiedPublicShowcasePdfRoute({
   entityCollection: COLLECTIONS.BUILDINGS,
   loggerName: 'BuildingShowcasePdfProxy',
   shareNotFoundMessage: 'Building showcase link not found or deactivated',
-  entityNotFoundMessage: 'Building not found',
   filenameFallback: 'building-showcase',
 });
 

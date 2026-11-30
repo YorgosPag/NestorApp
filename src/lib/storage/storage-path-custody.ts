@@ -63,6 +63,8 @@
  * @see storage.rules — η αυθεντία των ριζών
  */
 
+import { isPayloadOwnedByCompany } from '@/lib/auth/tenant-ownership';
+
 // =============================================================================
 // ΤΟ ΛΕΞΙΛΟΓΙΟ ΤΗΣ ΘΕΜΑΤΟΦΥΛΑΚΗΣ
 // =============================================================================
@@ -233,6 +235,21 @@ export function storagePathCustody(storagePath: string): StoragePathCustody {
   return kind === 'company'
     ? { kind: 'company', root, companyId: tenant }
     : { kind: 'user', root, uid: tenant };
+}
+
+/**
+ * **Ζει αυτή η διαδρομή στο σπίτι ΑΥΤΟΥ του χώρου;** — η ΜΙΑ απάντηση για όσους κρατούν μόνο `companyId`
+ * (υπηρεσίες χώρου: λογότυπο, εικόνα επαφής, αποδεικτικά εντολής), όχι ταυτότητα καλούντος (`uid`).
+ *
+ * 🔑 Ρωτά το {@link isPayloadOwnedByCompany} — **το κενό δεν είναι tenant, είναι απουσία tenant** (ADR-742 §4). Ο
+ *    parser παραπάνω δεν παράγει ποτέ κενό τμήμα μισθωτή· ο έλεγχος εδώ είναι η δεύτερη ζώνη, ώστε η ασφάλεια να μην
+ *    κρέμεται από μια λεπτομέρεια του parser που μπορεί να αλλάξει (ADR-951 §4.11.3).
+ * ⚠️ Για καλούντα με ταυτότητα (`uid` + `companyId | null`) η ερώτηση είναι το {@link judgeStorageCustody}.
+ * ⚠️ `boolean`, **όχι** type predicate: το `false` ισχύει και για εταιρική διαδρομή **ξένου** χώρου, οπότε ένα
+ *    `custody is {kind:'company'}` θα έστενε λάθος τον κλάδο `false` (θα «απέκλειε» το είδος `company`).
+ */
+export function isCompanyStorageCustody(custody: StoragePathCustody, companyId: string): boolean {
+  return custody.kind === 'company' && isPayloadOwnedByCompany(custody, companyId);
 }
 
 // =============================================================================

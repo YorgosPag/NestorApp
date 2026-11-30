@@ -16,7 +16,7 @@
  *      (ADR-884 Φ0.12): 404 missing · 401 password without grant · 410
  *      expired/exhausted · 503 grant secret missing.
  *   3. Load entity header (for filename + tenant cross-check).
- *   4. Return 403 on tenant mismatch.
+ *   4. Missing entity **or** tenant mismatch ⇒ the SAME answer as a dead link (ADR-951 §4.11.2).
  *   5. Record the access **in a transaction, before streaming** — the limit is
  *      enforced (410 when exhausted), not merely counted after the fact. Inside
  *      a visit (access grant cookie from `/api/shares/resolve`) it is not
@@ -41,7 +41,11 @@ import {
 import { recordShareAccess } from '@/server/sharing/share-access';
 import { requestHasShareAccessGrant } from '@/server/sharing/share-access-grant';
 import type { ShareEntityType } from '@/types/sharing';
-import { createPublicShowcaseHandler, publicShowcaseRefusalResponse } from './public-share-lookup';
+import {
+  createPublicShowcaseHandler,
+  publicShowcaseRefusalResponse,
+  publicShowcaseTargetNotVisible,
+} from './public-share-lookup';
 
 // =============================================================================
 // Public contracts
@@ -51,8 +55,6 @@ export interface CreatePublicPdfRouteConfig<TEntityHeader> {
   loggerName: string;
   /** Human message for 404 (e.g. `'Building showcase link not found or deactivated'`). */
   shareNotFoundMessage: string;
-  /** Human message for 404 on entity lookup (e.g. `'Building not found'`). */
-  entityNotFoundMessage: string;
   /** Human message for 404 on missing PDF (optional; property path only). */
   pdfMissingMessage?: string;
   /** Share discriminator served by this route, e.g. `'building_showcase'`. */
@@ -119,9 +121,11 @@ export function createPublicShowcasePdfRoute<TEntityHeader>(
       return jsonError(404, config.pdfMissingMessage ?? 'PDF is not available for this showcase');
     }
 
+    // ADR-951 §4.11.2 — ανύπαρκτη ή ξένη οντότητα: ΙΔΙΑ απάντηση με νεκρό link (πριν: 404 οντότητας / 403).
     const header = await config.loadEntityHeader(share.entityId, adminDb);
-    if (!header) return jsonError(404, config.entityNotFoundMessage);
-    if (!config.checkTenant(header, share.companyId)) return jsonError(403, 'Tenant mismatch');
+    if (!header || !config.checkTenant(header, share.companyId)) {
+      return publicShowcaseTargetNotVisible(share, config.shareNotFoundMessage, logger);
+    }
 
     // Μέσα στην επίσκεψη (κουπόνι της επίλυσης) το PDF δεν ξαναμετρά· αλλιώς μετρά.
     if (!requestHasShareAccessGrant(request, share.id)) {

@@ -462,6 +462,61 @@ const HAND_ROLLED_INVENTORY = [
   'src/app/api/floorplan-overlays/floorplan-overlays.handlers.ts',
 ] as const;
 
+/**
+ * 🔴 ADR-951 §4.11.2 — η **ΔΙΕΥΡΥΜΕΝΗ** μορφή: cast στο αριστερό μέλος και **γυμνό** δεξί μέλος.
+ *
+ * Ο {@link HAND_ROLLED_OWNERSHIP} απαιτεί `….companyId` και στα δύο μέλη. Τα πέντε μαντεία της βιτρίνας
+ * έγραφαν `(project.companyId as string | undefined) !== companyId` — cast **και** σκέτη παράμετρος — και ήταν
+ * **αόρατα** εδώ. Αυτός ο ανιχνευτής πιάνει: αριστερά `.companyId` · `[FIELDS.COMPANY_ID]` · `['companyId']`,
+ * με προαιρετικό `as T)`· δεξιά **οποιοδήποτε** αναγνωριστικό ή αλυσίδα, **εκτός** των λεκτικών `undefined`/`null`
+ * (έλεγχοι παρουσίας, όχι ιδιοκτησίας — 9 ευρήματα, μετρημένα 2026-11-29, όλα ψευδώς θετικά).
+ *
+ * **Γιατί απογραφή κατά ταυτότητα και όχι μηδέν** (πρότυπο ESLint bulk suppressions / PHPStan baseline): μετρημένα
+ * 2026-11-29 **31 ευρήματα σε 30 αρχεία**, σχεδόν όλα **υπηρεσίες με σιωπηλή πολιτική** (`return null` / `[]`) —
+ * δηλαδή σωστό σύρμα, αλλά **χειρόγραφο** κριτήριο με την παγίδα του κενού ζεύγους (`'' === ''`, ADR-742 §4). Το
+ * SSoT γι' αυτήν ακριβώς την πολιτική υπάρχει (`ownedOrNull`), άρα **νέος** κώδικας δεν έχει λόγο να το ξαναγράψει:
+ * νέο αρχείο ⇒ κόκκινο. Αρχείο που μετανάστευσε ⇒ επίσης κόκκινο, ώσπου να σβηστεί η γραμμή (ο κατάλογος μόνο μικραίνει).
+ *
+ * ⚠️ **ΤΙ ΔΕΝ ΒΛΕΠΕΙ — δηλωμένο:** (α) τη **θετική** μορφή (`x.companyId === companyId`): 58 ευρήματα σε 54 αρχεία,
+ * ετερογενή (φίλτρα λίστας, σύγκριση δύο εγγράφων μεταξύ τους, ίδιος μισθωτής δύο οντοτήτων) — χωρίς ανάγνωση ένα
+ * προς ένα, μπλοκάρισμα θα έπιανε το σωστό· (β) σύγκριση σπασμένη σε δύο γραμμές· (γ) σύγκριση μέσω βοηθητικής
+ * μεταβλητής (`const owner = d.companyId; if (owner !== companyId)`). *Το grep μετρά τη μορφή που έψαξες.*
+ */
+const BARE_PARAM_OWNERSHIP =
+  /(\.companyId|\[FIELDS\.COMPANY_ID\]|\[['"]companyId['"]\])(\s+as\s+[^)]{1,60}\))?\s*!==?\s*(?!(undefined|null)\b)[A-Za-z_$][\w$]*(\??\.[\w$]+)*/;
+
+/** Η απογραφή του χρέους της διευρυμένης μορφής — **ακριβώς** αυτά, μετρημένα 2026-11-29. */
+const BARE_PARAM_INVENTORY = [
+  // Ήδη στο {@link HAND_ROLLED_INVENTORY} (φίλτρο λίστας, §7ter.1).
+  'src/app/api/floorplan-overlays/floorplan-overlays.handlers.ts',
+  // Μετανάστευση δεδομένων (σύγκριση με αποτέλεσμα αντιστοίχισης, όχι απόφαση αποκάλυψης).
+  'src/app/api/admin/migrations/execute-admin/execute-admin-operations.ts',
+  // Σιωπηλή πολιτική (`return null` / `[]` / σταθερό αποτέλεσμα) — υποψήφια για `ownedOrNull`.
+  'src/app/api/agency-profile/showcase-request.ts',
+  'src/server/catalog/public/public-model-snapshot.server.ts',
+  'src/server/issuance-invitations/issuance-quote-brief.ts',
+  'src/server/listing-material/material-source-lookup.ts',
+  'src/server/property-handover-delivery/handover-delivery-ledger.server.ts',
+  'src/server/workspace/member-exit-claims.ts',
+  'src/services/contact/platform-company-contact-resolver.ts',
+  'src/services/conveyance/conveyance-engagement-access.service.ts',
+  'src/services/conveyance/conveyance-evidence.server.ts',
+  'src/services/conveyance/conveyance-professional.server.ts',
+  'src/services/document-registry/facts-declaration.service.ts',
+  'src/services/document-registry/issuance-assignments.server.ts',
+  'src/services/document-registry/obligor-designations.server.ts',
+  'src/services/financial-intelligence/project-reference.ts',
+  'src/services/iso19650/succession-inheritance.ts',
+  'src/services/landing-hero/landing-hero-publication.ts',
+  'src/services/listings/listing-media-reconciliation.service.ts',
+  'src/services/listings/listing-media-refresh.ts',
+  'src/services/listings/owned-listing-projection.ts',
+  'src/services/mandate/mandate-actions.service.ts',
+  'src/services/mandate/showcase-mark-publication.ts',
+  'src/subapps/catalog/public/public-supplier-profile.ts',
+  'src/subapps/catalog/public/supplier-showcase-from-document.ts',
+] as const;
+
 // ============================================================================
 describe('⚓ ADR-742 — ο ανιχνευτής δουλεύει (regex που δεν πιάνει τίποτα δεν αποδεικνύει τίποτα)', () => {
   it('βρίσκει αρχεία να ελέγξει', () => {
@@ -749,5 +804,23 @@ describe('🔴 ΤΙ ΜΕΝΕΙ — το πράσινο ΔΕΝ σημαίνει �
       expect(file).toBeDefined();
       expect(HAND_ROLLED_OWNERSHIP.test(file!.source)).toBe(true);
     }
+  });
+});
+
+describe('🔴 ADR-951 §4.11.2 — η διευρυμένη μορφή (cast + γυμνή παράμετρος) δεν μεγαλώνει', () => {
+  it('ο ανιχνευτής πιάνει τη μορφή που ήταν αόρατη — και όχι τους ελέγχους παρουσίας', () => {
+    expect(BARE_PARAM_OWNERSHIP.test('if ((projectData.companyId as string | undefined) !== companyId) {')).toBe(true);
+    expect(BARE_PARAM_OWNERSHIP.test('if (data?.companyId !== companyId) return null;')).toBe(true);
+    expect(BARE_PARAM_OWNERSHIP.test('if (unit[FIELDS.COMPANY_ID] !== companyId) return EMPTY;')).toBe(true);
+    expect(BARE_PARAM_OWNERSHIP.test("if (doc['companyId'] != tenantId) {")).toBe(true);
+    expect(BARE_PARAM_OWNERSHIP.test('...(input.companyId !== undefined && { companyId: input.companyId }),')).toBe(false);
+    expect(BARE_PARAM_OWNERSHIP.test('if (actor.companyId !== null && actor.companyId.length > 0) {')).toBe(false);
+    expect(BARE_PARAM_OWNERSHIP.test('if (!ownedOrNull(data, companyId)) return null;')).toBe(false);
+  });
+
+  it('🔴🔴 η καθολική απογραφή είναι ΑΚΡΙΒΩΣ η δηλωμένη (νέο αρχείο ⇒ κόκκινο · μετανάστευση ⇒ σβήσε τη γραμμή)', () => {
+    const found = SRC_FILES.filter((f) => BARE_PARAM_OWNERSHIP.test(f.source)).map((f) => f.path);
+
+    expect([...found].sort()).toEqual([...BARE_PARAM_INVENTORY].sort());
   });
 });

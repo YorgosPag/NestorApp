@@ -13,7 +13,8 @@
  */
 
 import { NextRequest } from 'next/server';
-import { createPublicShowcasePayloadRoute } from '@/services/showcase-core';
+import { createPublicShowcasePayloadRoute, ShowcaseEntityNotFoundError } from '@/services/showcase-core';
+import { ownedOrNull } from '@/lib/auth/tenant-ownership';
 import { FILE_CATEGORIES } from '@/config/domain-constants';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { resolveShowcaseCompanyBranding } from '@/services/company/company-branding-resolver';
@@ -48,12 +49,14 @@ const route = createPublicShowcasePayloadRoute<ShowcasePayload, PropertyShareExt
   buildPayload: async ({
     entityId, companyId, locale, expiresAt, pdfUrl, extra, adminDb, logger,
   }) => {
+    // ADR-951 §4.11.2 — ανύπαρκτο ≡ ξένο ≡ κενός μισθωτής: ο ΕΝΑΣ κριτής (`ownedOrNull`), το ΕΝΑ σφάλμα, που το
+    // factory μεταφράζει στην απάντηση του νεκρού link (πριν: `'Tenant mismatch'` ⇒ 403 με χειρόγραφο `!==`).
     const propertySnap = await adminDb.collection(COLLECTIONS.PROPERTIES).doc(entityId).get();
-    if (!propertySnap.exists) throw new Error('Property not found');
-    const propertyData = (propertySnap.data() ?? {}) as Record<string, unknown>;
-    if ((propertyData.companyId as string | undefined) !== companyId) {
-      throw new Error('Tenant mismatch');
-    }
+    const owned = ownedOrNull(propertySnap.data(), companyId, {
+      resource: 'Property', resourceId: entityId, path: 'public-showcase',
+    });
+    if (!owned) throw new ShowcaseEntityNotFoundError('Property', entityId);
+    const propertyData = owned as Record<string, unknown>;
 
     const branding = await resolveShowcaseCompanyBranding({ adminDb, propertyData, companyId });
     const context = await loadShowcaseRelations({
