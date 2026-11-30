@@ -23,6 +23,8 @@ function input(overrides: Partial<VerdictInput> = {}): VerdictInput {
       signedAt: '2026-09-30T08:00:00.000Z',
       issuerConfirmed: true,
     },
+    form: 'sealed',
+    issuedOn: null,
     kaekCodes: [KAEK],
     beneficiaries: [
       { name: 'ΠΑΠΑΔΟΠΟΥΛΟΣ ΚΩΝΣΤΑΝΤΙΝΟΣ ΤΟΥ ΙΩΑΝΝΗ', taxIdHmac: 'hmac-a' },
@@ -47,7 +49,7 @@ describe('Ε2 — κάθε κριτήριο έχει δικό του λόγο', 
   const sealOf = (patch: Partial<VerdictInput['seal']>): VerdictInput['seal'] => ({ ...input().seal, ...patch });
 
   it.each<[string, Partial<VerdictInput>, string]>([
-    ['άκυρη σφραγίδα', { seal: sealOf({ kind: 'invalid', reason: 'digest-mismatch' }) }, 'seal-invalid'],
+    ['άκυρη σφραγίδα', { seal: sealOf({ kind: 'invalid', reason: 'digest-mismatch' }), form: 'native-unsigned', issuedOn: '2026-09-30' }, 'seal-invalid'],
     ['εκδότης μη επιβεβαιωμένος', { seal: sealOf({ issuerConfirmed: false }) }, 'issuer-unconfirmed'],
     ['παλιό ΠΚΑ', { seal: sealOf({ signedAt: '2026-06-01T00:00:00.000Z' }) }, 'stale-certificate'],
     ['χωρίς ώρα υπογραφής', { seal: sealOf({ signedAt: null }) }, 'stale-certificate'],
@@ -110,5 +112,42 @@ describe('Ε5 — ιδεμποτία', () => {
     expect(judgeOwnershipVerification(input({ kaekHolderUid: 'user-1', taxIdHolderUid: 'user-1' })).status).toBe(
       'verified',
     );
+  });
+});
+
+/**
+ * ADR-900 §3.8.4 — **ηλικία για ΚΑΘΕ έγγραφο**. Πριν, η ηλικία κρινόταν μόνο σε γνήσια σφραγίδα ⇒ ένα σαρωμένο ΠΚΑ
+ * του 2014 δεν χαρακτηριζόταν ποτέ παλιό (🔴 του handoff 2026-11-30).
+ */
+describe('Ε6 — §3.8.4: ηλικία για όλα + σάρωση', () => {
+  const unsealed = { kind: 'invalid', reason: 'no-signature', signer: null, signedAt: null, issuerConfirmed: false } as const;
+
+  it('🔴 ανυπόγραφο ΠΚΑ του 2014 ⇒ stale-certificate (το κενό που έκλεισε)', () => {
+    const verdict = judgeOwnershipVerification(input({ seal: unsealed, form: 'native-unsigned', issuedOn: '2014-03-12' }));
+    expect(verdict.reasons).toEqual(['seal-invalid', 'stale-certificate']);
+  });
+
+  it('ανυπόγραφο, φρέσκια ημερομηνία ⇒ ΜΟΝΟ seal-invalid', () => {
+    const verdict = judgeOwnershipVerification(input({ seal: unsealed, form: 'native-unsigned', issuedOn: '2026-09-30' }));
+    expect(verdict.reasons).toEqual(['seal-invalid']);
+  });
+
+  it('ανυπόγραφο χωρίς ημερομηνία ⇒ issue-date-unreadable, ποτέ σιωπηλά «φρέσκο»', () => {
+    const verdict = judgeOwnershipVerification(input({ seal: unsealed, form: 'native-unsigned', issuedOn: null }));
+    expect(verdict.reasons).toEqual(['seal-invalid', 'issue-date-unreadable']);
+  });
+
+  it('🔑 η γνήσια σφραγίδα υπερισχύει της ημερομηνίας του κειμένου', () => {
+    expect(judgeOwnershipVerification(input({ issuedOn: '2014-03-12' })).status).toBe('verified');
+  });
+
+  it('σάρωση ⇒ certificate-scanned ΠΡΩΤΟΣ, και οι τεχνικοί λόγοι μένουν για την ουρά', () => {
+    const verdict = judgeOwnershipVerification(
+      input({ seal: unsealed, form: 'scanned', issuedOn: null, kaekCodes: [], beneficiaries: [] }),
+    );
+    expect(verdict.status).toBe('pending-review');
+    expect(verdict.reasons).toEqual([
+      'certificate-scanned', 'seal-invalid', 'issue-date-unreadable', 'kaek-unreadable', 'beneficiaries-unreadable',
+    ]);
   });
 });

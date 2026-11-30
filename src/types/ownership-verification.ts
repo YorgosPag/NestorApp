@@ -64,6 +64,10 @@ export const ADMIN_REVOCATION_REASONS = [
 
 export type AdminRevocationReason = (typeof ADMIN_REVOCATION_REASONS)[number];
 
+/** §3.8.4 — τι είδους έγγραφο ανέβηκε (`lib/ownership/pka-document-form.ts`). */
+export const PKA_DOCUMENT_FORMS = ['sealed', 'native-unsigned', 'scanned', 'unreadable'] as const;
+export type PkaDocumentForm = (typeof PKA_DOCUMENT_FORMS)[number];
+
 /**
  * **Γιατί δεν εγκρίθηκε αυτόματα** — κλειστό σύνολο, ένας λόγος ανά αποτυχημένο κριτήριο. Η ουρά
  * τα δείχνει στον άνθρωπο που κρίνει· ο ιδιοκτήτης βλέπει τη δική του διατύπωση ανά λόγο.
@@ -73,8 +77,12 @@ export const OWNERSHIP_REVIEW_REASONS = [
   'seal-invalid',
   /** Η σφραγίδα είναι γνήσια, αλλά ο υπογράφων δεν είναι (ακόμη) επιβεβαιωμένος ως το Κτηματολόγιο. */
   'issuer-unconfirmed',
-  /** Το ΠΚΑ είναι παλαιότερο από το όριο φρεσκάδας. */
+  /** Το ΠΚΑ είναι παλαιότερο από το όριο φρεσκάδας — κρίνεται για **κάθε** έγγραφο (§3.8.4). */
   'stale-certificate',
+  /** §3.8.4 — ανυπόγραφο έγγραφο χωρίς αναγνώσιμη ημερομηνία έκδοσης: η ηλικία του δεν κρίνεται αυτόματα. */
+  'issue-date-unreadable',
+  /** §3.8.4 — το έγγραφο είναι σάρωση (μόνο εικόνα, καμία στρώση κειμένου): το κρίνει πάντα άνθρωπος. */
+  'certificate-scanned',
   /** Δεν βρέθηκε (ή βρέθηκαν πολλοί) ΚΑΕΚ στο έγγραφο. */
   'kaek-unreadable',
   /** Δεν βρέθηκαν δικαιούχοι στο έγγραφο. */
@@ -124,6 +132,11 @@ export interface OwnershipVerification {
   /** Το αρχείο του ΠΚΑ στον φάκελο ακινήτου + το αποτύπωμά του τη στιγμή του ελέγχου. */
   readonly evidence: { readonly fileId: string; readonly digest: string };
   readonly seal: OwnershipSealSummary;
+  /**
+   * §3.8.4 — η μορφή του εγγράφου και η ημερομηνία έκδοσης που διαβάστηκε (`YYYY-MM-DD`). Παλιές εγγραφές δεν το έχουν
+   * (απουσία ⇔ άγνωστο).
+   */
+  readonly document?: { readonly form: PkaDocumentForm; readonly issuedOn: string | null };
   /** Ό,τι δήλωσε ο άνθρωπος — ο ΑΦΜ προστατευμένος. */
   readonly claimant: { readonly legalName: string; readonly taxId: ProtectedTaxId };
   readonly status: OwnershipVerificationStatus;

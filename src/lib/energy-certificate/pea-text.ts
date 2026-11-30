@@ -23,7 +23,7 @@ import {
   CERTIFICATE_ENERGY_SOURCES,
   type CertificateEnergySource,
 } from '@/constants/certificate-energy-sources';
-import { normalizeCalendarDay } from '@/lib/date-local';
+import { calendarDayOfMatch, STRICT_DMY_DATE as DATE } from '@/lib/text/greek-document-date';
 import { parseStrictDecimal } from '@/lib/number/locale-number';
 
 import { readFinalEnergy, type FinalEnergyLine } from './certificate-final-energy';
@@ -81,7 +81,6 @@ export interface PeaReading {
 export type PeaTextResult = { readonly kind: 'read'; readonly reading: PeaReading } | { readonly kind: 'not-a-certificate' };
 
 const NUMBER = String.raw`(\d{1,6}(?:[.,]\d{1,2})?)`;
-const DATE = String.raw`(\d{2})\/(\d{2})\/(\d{4})`;
 const HEADER = /ΠΙΣΤΟΠΟΙΗΤΙΚΟ\s+ΕΝΕΡΓΕΙΑΚΗΣ\s+ΑΠΟΔΟΣΗΣ/;
 /**
  * «ανά m²» όπως βγαίνει από **κάθε** εξαγωγέα. ⚠️ **Μετρημένο** (pdf.js σε δύο πραγματικά ΠΕΑ, 2026-10-14): ο εκθέτης
@@ -138,8 +137,7 @@ function numberOf(text: string, pattern: RegExp): number | null {
 }
 
 function dateOf(text: string, pattern: RegExp): string | null {
-  const match = pattern.exec(text);
-  return match === null ? null : normalizeCalendarDay(`${match[3]}-${match[2]}-${match[1]}`);
+  return calendarDayOfMatch(pattern.exec(text));
 }
 
 /** Τα κελιά μιας γραμμής πηγής: ό,τι ακολουθεί την ετικέτα της ως την ετικέτα της επόμενης. */

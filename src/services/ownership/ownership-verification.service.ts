@@ -32,6 +32,7 @@ import type { DocumentReference, Firestore as AdminFirestore, Transaction } from
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { custodyOf, mayAdminister } from '@/lib/owner-property/listing-custody';
 import { ownerPropertyFromDocument } from '@/lib/owner-property/owner-property-from-document';
+import { classifyPkaDocument } from '@/lib/ownership/pka-document-form';
 import { judgePkaFile, type PkaFileRefusal } from '@/lib/ownership/pka-file-verdict';
 import { readPkaText } from '@/lib/ownership/pka-text';
 import { judgeOwnershipVerification, type OwnershipVerdict } from '@/lib/ownership/verification-verdict';
@@ -107,6 +108,8 @@ interface Evidence {
   readonly kaekCodes: ReadonlyArray<string>;
   readonly beneficiaries: ReadonlyArray<{ readonly name: string; readonly taxIdHmac: string | null }>;
   readonly seal: OwnershipVerification['seal'];
+  /** §3.8.4 */
+  readonly document: NonNullable<OwnershipVerification['document']>;
 }
 
 function recordOf(
@@ -125,6 +128,7 @@ function recordOf(
     kaek: verdict.kaek,
     evidence: { fileId: evidence.fileId, digest: evidence.digest },
     seal: evidence.seal,
+    document: evidence.document,
     claimant,
     status: verdict.status,
     reasons: verdict.reasons,
@@ -166,6 +170,8 @@ async function commitJudgement(
     const evidenceFile = await readEvidenceFile(db, tx, evidence.fileId);
     const verdict = judgeOwnershipVerification({
       seal: evidence.seal,
+      form: evidence.document.form,
+      issuedOn: evidence.document.issuedOn,
       kaekCodes: evidence.kaekCodes,
       beneficiaries: evidence.beneficiaries,
       claimant: { legalName: claimant.legalName, taxIdHmac: claimant.taxId.hmac },
@@ -256,12 +262,15 @@ export async function submitOwnershipVerification(
 
     const [sealVerdict, pages] = await Promise.all([deps.verifySeal(pka.bytes), deps.readPdfText(pka.bytes)]);
     const reading = readPkaText(pages);
+    const seal = sealSummaryOf(sealVerdict);
+    const form = classifyPkaDocument({ sealValid: seal.kind === 'valid', pageTexts: pages });
     return await judgeAndAnnounce(db, input, claimant, { ref: fileSnap.ref, data: fileData }, {
       fileId: input.fileId,
       digest: pka.digest,
       kaekCodes: reading.kaekCodes,
       beneficiaries: reading.beneficiaries.map((b) => ({ name: b.name, taxIdHmac: b.taxId === null ? null : taxIdHmac(b.taxId) })),
-      seal: sealSummaryOf(sealVerdict),
+      seal,
+      document: { form, issuedOn: reading.issuedOn },
     }, deps.nowIso);
   } catch (error) {
     logger.error('Η επαλήθευση κατοχής δεν ολοκληρώθηκε', {

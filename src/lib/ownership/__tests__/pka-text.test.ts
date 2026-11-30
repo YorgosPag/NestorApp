@@ -62,6 +62,26 @@ describe('Τ4 — κωδικός επαλήθευσης', () => {
 
 describe('Τ5 — κενό κείμενο', () => {
   it('σαρωμένο PDF (χωρίς κείμενο) ⇒ κενή ανάγνωση', () => {
-    expect(readPkaText([''])).toEqual({ kaekCodes: [], beneficiaries: [], verificationCode: null });
+    expect(readPkaText([''])).toEqual({ kaekCodes: [], beneficiaries: [], verificationCode: null, issuedOn: null });
+  });
+});
+
+/** ADR-900 §3.8.4 — η ημερομηνία έκδοσης διαβάζεται ΜΟΝΟ δίπλα στην ετικέτα της. */
+describe('Τ6 — ημερομηνία έκδοσης', () => {
+  it.each([
+    ['Ημερομηνία έκδοσης: 12/03/2014', '2014-03-12'],
+    ['ΗΜΕΡΟΜΗΝΙΑ ΕΚΔΟΣΗΣ 5.3.2014', '2014-03-05'],
+    ['Ημ/νία Έκδοσης: 01-10-2026', '2026-10-01'],
+    ['Εκδόθηκε την 30/09/2026', '2026-09-30'],
+  ])('%s ⇒ %s', (line, expected) => {
+    expect(readPkaText([line]).issuedOn).toBe(expected);
+  });
+
+  it('ημερομηνία ΧΩΡΙΣ ετικέτα έκδοσης ⇒ null (ποτέ μαντεψιά)', () => {
+    expect(readPkaText(['Συμβόλαιο 12/03/2014']).issuedOn).toBeNull();
+  });
+
+  it('ανύπαρκτη μέρα ⇒ null', () => {
+    expect(readPkaText(['Ημερομηνία έκδοσης: 31/02/2014']).issuedOn).toBeNull();
   });
 });

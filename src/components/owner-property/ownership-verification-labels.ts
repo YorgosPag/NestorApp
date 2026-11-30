@@ -148,6 +148,8 @@ export const REASON_KEYS: Readonly<Record<OwnershipReviewReason, string>> = {
   'seal-invalid': `${P}.reasons.sealInvalid`,
   'issuer-unconfirmed': `${P}.reasons.issuerUnconfirmed`,
   'stale-certificate': `${P}.reasons.staleCertificate`,
+  'issue-date-unreadable': `${P}.reasons.issueDateUnreadable`,
+  'certificate-scanned': `${P}.reasons.certificateScanned`,
   'kaek-unreadable': `${P}.reasons.kaekUnreadable`,
   'beneficiaries-unreadable': `${P}.reasons.beneficiariesUnreadable`,
   'tax-id-absent': `${P}.reasons.taxIdAbsent`,
@@ -156,6 +158,20 @@ export const REASON_KEYS: Readonly<Record<OwnershipReviewReason, string>> = {
   'kaek-claimed-elsewhere': `${P}.reasons.kaekClaimedElsewhere`,
   'tax-id-claimed-elsewhere': `${P}.reasons.taxIdClaimedElsewhere`,
 };
+
+/**
+ * §3.8.4 — οι λόγοι που **καλύπτει** η σάρωση: συνέπειες του ότι το έγγραφο είναι εικόνα, όχι χωριστά προβλήματα.
+ * Ο ιδιοκτήτης βλέπει **ένα** καθαρό μήνυμα με διέξοδο· η ουρά του διαχειριστή βλέπει **όλους** τους λόγους.
+ */
+const COVERED_BY_SCAN: ReadonlySet<OwnershipReviewReason> = new Set([
+  'seal-invalid', 'kaek-unreadable', 'beneficiaries-unreadable', 'tax-id-absent', 'issue-date-unreadable',
+]);
+
+/** Οι λόγοι όπως τους διαβάζει ο **ιδιοκτήτης** (ποτέ η ουρά). Καθαρή, διατηρεί τη σειρά. */
+export function ownerFacingReasons(reasons: ReadonlyArray<OwnershipReviewReason>): ReadonlyArray<OwnershipReviewReason> {
+  if (!reasons.includes('certificate-scanned')) return reasons;
+  return reasons.filter((reason) => !COVERED_BY_SCAN.has(reason));
+}
 
 /** Οι αρνήσεις της υποβολής + η βλάβη. Το `identity-incomplete` έχει και **διέξοδο** (προφίλ). */
 export const SUBMIT_ERROR_KEYS: Readonly<Record<SubmitRefusal | 'UNAVAILABLE', string>> = {

@@ -2908,6 +2908,8 @@
       "sealInvalid": "The electronic seal is missing or the file changed after it was issued.",
       "issuerUnconfirmed": "The seal is genuine; we are confirming it was issued by the Land Registry.",
       "staleCertificate": "The certificate is older than 90 days.",
+      "issueDateUnreadable": "We could not read the certificate's issue date.",
+      "certificateScanned": "This file is a scan of a paper certificate. It shows the beneficiary on the day it was issued, not today. For instant verification, issue a new electronic certificate from the Hellenic Cadastre (€5, a few minutes). Otherwise, a person will review your certificate.",
       "kaekUnreadable": "We could not read the property’s Land Registry code with certainty.",
       "beneficiariesUnreadable": "We could not read the registered owners.",
       "taxIdAbsent": "The certificate shows no tax ID for an automatic comparison.",

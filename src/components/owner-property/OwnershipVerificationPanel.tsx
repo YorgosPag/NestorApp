@@ -36,6 +36,7 @@ import {
   PKA_GUIDE_KEYS,
   PKA_GUIDE_STEP_KEYS,
   PKA_ISSUANCE_SERVICE,
+  ownerFacingReasons,
   REASON_KEYS,
   REVOCATION_REASON_KEYS,
   REVOKE_ERROR_KEYS,
@@ -122,7 +123,7 @@ function VerificationStatus({ verification }: { readonly verification: Ownership
           <p className="m-0 text-sm text-muted-foreground">{t(OWNERSHIP_KEYS.reasonsHeading)}</p>
           {/* `flex` = το κενό το λέει ο γονέας (`gap-1`), όχι ο κανόνας πρόζας του κελύφους (shell-surface.css §4β). */}
           <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-sm text-muted-foreground">
-            {verification.reasons.map((reason) => <li key={reason}>{t(REASON_KEYS[reason])}</li>)}
+            {ownerFacingReasons(verification.reasons).map((reason) => <li key={reason}>{t(REASON_KEYS[reason])}</li>)}
           </ul>
         </>
       )}
