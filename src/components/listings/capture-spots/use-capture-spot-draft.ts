@@ -13,6 +13,8 @@
  * 📍 ADR-897 §3.7 — γεννιέται **επαναπροβεβλημένο** στις τρέχουσες εικόνες (`reprojectDeclaredCaptureSpots`). Η βάση του
  *   `dirty` είναι η επαναπροβεβλημένη δήλωση: σκέτο άνοιγμα **δεν** ζητά αποθήκευση, γιατί το ράφι επαναπροβάλλει μόνο του.
  *   Όποια αποθήκευση γίνει, γράφει τις νέες συντεταγμένες με το νέο παράθυρο (αυτοθεραπεία).
+ * 🛰️ ADR-897 §3.14 — ο χάρτης κρατά **όλες** τις δηλώσεις (κώνος · αποτύπωμα · «δεν έχει θέση»). Το είδος που διάλεξε ο
+ *   άνθρωπος **πριν** τοποθετήσει (`pendingKind`) ζει εδώ, ώστε το πρώτο κλικ στην κάτοψη να γεννήσει το σωστό σχήμα.
  */
 
 import { type Dispatch, type SetStateAction, useCallback, useMemo, useState } from 'react';
@@ -25,7 +27,14 @@ import {
   reprojectDeclaredCaptureSpots,
   type FloorplanFrameOf,
 } from '@/lib/listings/capture-spot-frame';
-import { withDeclaredCaptureSpot, type PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
+import {
+  isPlacedCapture,
+  withDeclaredCaptureSpot,
+  type CaptureDeclaration,
+  type PhotoCaptureSpot,
+} from '@/lib/listings/photo-capture-spot';
+
+import { GROUND_SEED, type PlacementSeed } from '@/lib/listings/photo-capture-spot-edit';
 
 export interface CaptureSpotDraft {
   /** Ολόκληρη η αποτύπωση — αυτό σώζεται, με μία πράξη. */
@@ -39,11 +48,20 @@ export interface CaptureSpotDraft {
   readonly dirty: boolean;
   readonly select: (photoId: string | null) => void;
   readonly activate: (floorplanId: string) => void;
-  /** Αλλαγή του σημείου της **επιλεγμένης** φωτογραφίας· `null` ⇒ αφαίρεση θέσης. */
-  readonly setSelected: (next: PhotoCaptureSpot | null) => void;
+  /** Αλλαγή της δήλωσης της **επιλεγμένης** φωτογραφίας· `null` ⇒ αφαίρεση (ούτε θέση ούτε «δεν έχει θέση»). */
+  readonly setSelected: (next: CaptureDeclaration | null) => void;
   /** Ο βορράς της **ενεργής** κάτοψης· `null` ⇒ αφαίρεση. */
   readonly setActiveNorth: (northRad: number | null) => void;
+  /** Η **τοποθετημένη** λήψη της επιλεγμένης — `null` αν δεν έχει θέση (ή δηλώθηκε «δεν έχει θέση»). */
   readonly selectedSpot: PhotoCaptureSpot | null;
+  /** Ολόκληρη η δήλωση της επιλεγμένης — εδώ φαίνεται και το «δεν έχει θέση». */
+  readonly selectedDeclaration: CaptureDeclaration | null;
+  /**
+   * 🛰️ §3.14 — με τι θα γεννηθεί η **επόμενη** τοποθέτηση της επιλεγμένης (όσο δεν έχει θέση): το είδος που διάλεξε ο
+   * άνθρωπος, και — μόνο αν πάτησε «Χρήση» — μέγεθος/περιστροφή από τα μεταδεδομένα.
+   */
+  readonly pendingSeed: PlacementSeed;
+  readonly setPendingSeed: (seed: PlacementSeed) => void;
   /** 📍 ADR-897 §3.7 — φωτογραφίες με θέση που **δεν** υπάρχει στην τρέχουσα εικόνα της κάτοψής τους. */
   readonly displaced: ReadonlySet<string>;
 }
@@ -57,10 +75,15 @@ function initialFloorplan(
   floorplanIds: readonly string[],
   initialPhotoId: string | null,
 ): string | null {
-  const at = initialPhotoId === null ? undefined : spots.get(initialPhotoId)?.floorplanFileId;
+  const at = initialPhotoId === null ? undefined : floorplanOf(spots.get(initialPhotoId));
   if (at !== undefined && floorplanIds.includes(at)) return at;
-  const used = new Set([...spots.values()].map((spot) => spot.floorplanFileId));
+  const used = new Set([...spots.values()].filter(isPlacedCapture).map((spot) => spot.floorplanFileId));
   return floorplanIds.find((id) => used.has(id)) ?? floorplanIds[0] ?? null;
+}
+
+/** Η κάτοψη μιας δήλωσης — `undefined` χωρίς θέση. */
+function floorplanOf(declaration: CaptureDeclaration | undefined): string | undefined {
+  return isPlacedCapture(declaration) ? declaration.floorplanFileId : undefined;
 }
 
 type SetSurvey = Dispatch<SetStateAction<CaptureSurvey>>;
@@ -78,10 +101,15 @@ function useActiveNorthSetter(activeFloorplanId: string | null, setSurvey: SetSu
 
 /** Το σημείο της **επιλεγμένης** φωτογραφίας στο πρόχειρο· `null` ⇒ αφαίρεση θέσης. */
 function useSelectedSpotSetter(selectedPhotoId: string | null, setSurvey: SetSurvey) {
-  return useCallback((next: PhotoCaptureSpot | null) => {
+  return useCallback((next: CaptureDeclaration | null) => {
     if (selectedPhotoId === null) return;
     setSurvey((current) => ({ ...current, spots: withDeclaredCaptureSpot(current.spots, selectedPhotoId, next) }));
   }, [selectedPhotoId, setSurvey]);
+}
+
+function selectionOf(survey: CaptureSurvey, selectedPhotoId: string | null) {
+  const declaration = selectedPhotoId === null ? null : survey.spots.get(selectedPhotoId) ?? null;
+  return { selectedDeclaration: declaration, selectedSpot: isPlacedCapture(declaration) ? declaration : null };
 }
 
 export function useCaptureSpotDraft(
@@ -95,14 +123,17 @@ export function useCaptureSpotDraft(
   const [declared] = useState<CaptureSurvey>(() => ({ ...stored, spots: reprojectDeclaredCaptureSpots(stored.spots, frameOf) }));
   const [survey, setSurvey] = useState(declared);
   const [selectedPhotoId, setSelectedPhotoId] = useState<string | null>(initialPhotoId);
+  const [pendingSeed, setPendingSeed] = useState<PlacementSeed>(GROUND_SEED);
   const [activeFloorplanId, setActiveFloorplanId] = useState(
     () => initialFloorplan(declared.spots, floorplanIds, initialPhotoId),
   );
 
   const select = useCallback((photoId: string | null) => {
     setSelectedPhotoId(photoId);
+    // Κάθε φωτογραφία ξεκινά από το έδαφος· το «από ψηλά» το διαλέγει ο άνθρωπος (ή το προτείνει το XMP) γι' αυτήν.
+    setPendingSeed(GROUND_SEED);
     // 🔑 Επιλογή φωτογραφίας τοποθετημένης σε **άλλη** κάτοψη ⇒ η οθόνη πάει εκεί (πρότυπο CubiCasa).
-    const at = photoId === null ? undefined : survey.spots.get(photoId)?.floorplanFileId;
+    const at = photoId === null ? undefined : floorplanOf(survey.spots.get(photoId));
     if (at !== undefined && floorplanIds.includes(at)) setActiveFloorplanId(at);
   }, [survey.spots, floorplanIds]);
 
@@ -123,7 +154,9 @@ export function useCaptureSpotDraft(
     activate: setActiveFloorplanId,
     setSelected,
     setActiveNorth,
-    selectedSpot: selectedPhotoId === null ? null : survey.spots.get(selectedPhotoId) ?? null,
+    ...selectionOf(survey, selectedPhotoId),
+    pendingSeed,
+    setPendingSeed,
     displaced,
   };
 }

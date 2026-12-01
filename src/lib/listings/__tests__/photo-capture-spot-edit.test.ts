@@ -9,20 +9,31 @@
 
 import { degToRad } from '@/lib/geometry/angle';
 import { conePath, headingTowards, pointAlongHeading } from '@/lib/geometry/view-cone';
-import { MAX_PHOTO_FOV_RAD, MIN_PHOTO_FOV_RAD, readPhotoCaptureSpot, type PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
+import {
+  CAPTURE_EXEMPTION,
+  MAX_PHOTO_FOV_RAD,
+  MIN_PHOTO_FOV_RAD,
+  readCaptureDeclaration,
+  type CaptureDeclaration,
+  type GroundCaptureSpot,
+} from '@/lib/listings/photo-capture-spot';
+import { MAX_FOOTPRINT_EXTENT, type OverheadCaptureSpot } from '@/lib/listings/photo-capture-footprint';
 import {
   aimSpot,
   captureSpotPlacementOf,
   groupCaptureSpots,
   nudgeSpot,
   placeSpot,
+  resizeFootprint,
   resizeSpotFov,
   rotateSpot,
+  resizeFootprintFrom,
   widenSpot,
+  withCaptureKind,
 } from '@/lib/listings/photo-capture-spot-edit';
 
 const WIDE = { width: 2000, height: 1000 };
-const SPOT: PhotoCaptureSpot = { floorplanFileId: 'plan', x: 0.5, y: 0.5, headingRad: 0, fovRad: 1 };
+const SPOT: GroundCaptureSpot = { floorplanFileId: 'plan', x: 0.5, y: 0.5, headingRad: 0, fovRad: 1 };
 
 describe('view-cone — 0 = πάνω, δεξιόστροφα', () => {
   it.each([
@@ -46,14 +57,14 @@ describe('view-cone — 0 = πάνω, δεξιόστροφα', () => {
 
 describe('placeSpot — μετακίνηση δεν είναι επαναπροσανατολισμός', () => {
   it('νέα φωτογραφία ⇒ προς τα πάνω, με το πεδίο που δόθηκε', () => {
-    expect(placeSpot(null, 'plan', { x: 0.1234567, y: 1.4 }, 1.3)).toEqual(
+    expect(placeSpot(null, 'plan', { x: 0.1234567, y: 1.4 }, { kind: 'ground', fovRad: 1.3 })).toEqual(
       { floorplanFileId: 'plan', x: 0.123457, y: 1, headingRad: 0, fovRad: 1.3 },
     );
   });
 
   it('ADR-897 §3.11 — υπο-pixel ακρίβεια: σε κάτοψη 5.000 px το βήμα είναι < 1 px (όχι 5 px)', () => {
     const at = { x: 0.5 + 1 / 5000 / 3, y: 0.5 }; // ένα τρίτο του pixel δεξιά από το κέντρο
-    const placed = placeSpot(null, 'plan', at, 1.3);
+    const placed = placeSpot(null, 'plan', at, { kind: 'ground', fovRad: 1.3 });
     expect(Math.abs(placed.x * 5000 - at.x * 5000)).toBeLessThan(0.01);
     expect(placed.x).not.toBe(0.5);
   });
@@ -89,7 +100,7 @@ describe('widenSpot — διπλάσιο της γωνίας από την κα�
   it('πίσω από την κάμερα ⇒ σφήνωμα στο μέγιστο, ποτέ πεδίο που η πόρτα αρνείται', () => {
     const widened = widenSpot(SPOT, { x: 0.5, y: 0.9 }, WIDE);
     expect(widened.fovRad).toBe(MAX_PHOTO_FOV_RAD);
-    expect(readPhotoCaptureSpot(widened)).not.toBeNull();
+    expect(readCaptureDeclaration(widened)).not.toBeNull();
   });
 });
 
@@ -116,7 +127,7 @@ describe('groupCaptureSpots — οι τέσσερις ομάδες, με τη σ
       ['e', { ...SPOT, floorplanFileId: 'ground' }],
     ]);
     expect(groupCaptureSpots(['a', 'b', 'c', 'd', 'e'], spots, ['ground', 'first'], 'ground')).toEqual({
-      unplaced: ['a'], here: ['b', 'e'], elsewhere: ['c'], orphaned: ['d'], displaced: [],
+      unplaced: ['a'], exempt: [], here: ['b', 'e'], elsewhere: ['c'], orphaned: ['d'], displaced: [],
     });
   });
 
@@ -126,7 +137,7 @@ describe('groupCaptureSpots — οι τέσσερις ομάδες, με τη σ
       ['d', { ...SPOT, floorplanFileId: 'withdrawn' }],
     ]);
     expect(groupCaptureSpots(['b', 'd'], spots, ['ground'], 'ground', new Set(['b', 'd']))).toEqual({
-      unplaced: [], here: [], elsewhere: [], orphaned: ['d'], displaced: ['b'],
+      unplaced: [], exempt: [], here: [], elsewhere: [], orphaned: ['d'], displaced: ['b'],
     });
   });
 });
@@ -138,5 +149,85 @@ describe('captureSpotPlacementOf — ο ΕΝΑΣ κριτής της ετικέ�
     expect(captureSpotPlacementOf({ ...SPOT, floorplanFileId: 'gone' }, declared, true)).toBe('orphaned');
     expect(captureSpotPlacementOf(SPOT, declared, true)).toBe('displaced');
     expect(captureSpotPlacementOf(SPOT, declared, false)).toBe('placed');
+  });
+});
+
+describe('🛰️ ADR-897 §3.14 — «δεν έχει θέση»: δηλωμένο, όχι δουλειά που μένει', () => {
+  it('ο κριτής λέει `exempt` και η ομαδοποίηση το βάζει στη δική του ομάδα — ποτέ «χωρίς θέση»', () => {
+    expect(captureSpotPlacementOf(CAPTURE_EXEMPTION, new Set(['plan']), false)).toBe('exempt');
+    const spots = new Map<string, CaptureDeclaration>([['a', CAPTURE_EXEMPTION], ['b', SPOT]]);
+    expect(groupCaptureSpots(['a', 'b', 'c'], spots, ['plan'], 'plan')).toEqual({
+      unplaced: ['c'], exempt: ['a'], here: ['b'], elsewhere: [], orphaned: [], displaced: [],
+    });
+  });
+});
+
+describe('🛰️ ADR-897 §3.14 — το αποτύπωμα', () => {
+  const FOOTPRINT: OverheadCaptureSpot = {
+    kind: 'overhead', floorplanFileId: 'plan', x: 0.5, y: 0.5, headingRad: 0, extent: 0.2, aspect: 0.75,
+  };
+
+  it('νέα τοποθέτηση «από ψηλά» ⇒ αποτύπωμα με τον σπόρο (μέγεθος, αναλογία, δεκτή περιστροφή)', () => {
+    expect(placeSpot(null, 'plan', { x: 0.3, y: 0.4 }, { kind: 'overhead', extent: 0.3, aspect: 0.5, headingRad: 1 })).toEqual(
+      { kind: 'overhead', floorplanFileId: 'plan', x: 0.3, y: 0.4, headingRad: 1, extent: 0.3, aspect: 0.5 },
+    );
+  });
+
+  it('μετακίνηση κρατά είδος, μέγεθος και περιστροφή', () => {
+    expect(placeSpot({ ...FOOTPRINT, headingRad: 2 }, 'plan', { x: 0.1, y: 0.2 })).toEqual({ ...FOOTPRINT, headingRad: 2, x: 0.1, y: 0.2 });
+  });
+
+  // FOOTPRINT σε εικόνα 2000×1000: κέντρο (1000, 500), πλάτος 400, ύψος 300 ⇒ πλευρές x 800…1200, y 350…650.
+  it('🔴 λαβή ΠΛΕΥΡΑΣ (Giorgio 01/12) ⇒ αλλάζει ΜΟΝΟ η δική της διάσταση· η απέναντι πλευρά μένει στη θέση της', () => {
+    const wider = resizeFootprintFrom(FOOTPRINT, 'e', { x: 1300 / 2000, y: 0.5 }, WIDE);
+    expect(wider.extent).toBeCloseTo(0.25, 6); // 500 px
+    expect(wider.extent * wider.aspect).toBeCloseTo(0.15, 6); // ύψος 300 px — ΑΜΕΤΑΒΛΗΤΟ
+    expect(wider.x * 2000 - (wider.extent * 2000) / 2).toBeCloseTo(800, 3); // η αριστερή πλευρά δεν κουνήθηκε
+    const taller = resizeFootprintFrom(FOOTPRINT, 'n', { x: 0.5, y: 250 / 1000 }, WIDE);
+    expect(taller.extent).toBeCloseTo(0.2, 6); // πλάτος ΑΜΕΤΑΒΛΗΤΟ
+    expect(taller.aspect).toBeCloseTo(1, 6); // ύψος 400 px
+    expect(taller.y * 1000 + (taller.extent * 2000 * taller.aspect) / 2).toBeCloseTo(650, 3); // η κάτω πλευρά έμεινε
+  });
+
+  it('λαβή ΓΩΝΙΑΣ ⇒ πλάτος και ύψος ελεύθερα, απέναντι γωνία σταθερή· ⇧ Shift ⇒ σταθερή αναλογία', () => {
+    const free = resizeFootprintFrom(FOOTPRINT, 'se', { x: 1300 / 2000, y: 700 / 1000 }, WIDE);
+    expect(free).toMatchObject({ x: 0.525, y: 0.525, extent: 0.25 });
+    expect(free.aspect).toBeCloseTo(0.7, 6);
+    const locked = resizeFootprintFrom(FOOTPRINT, 'se', { x: 1300 / 2000, y: 700 / 1000 }, WIDE, true);
+    expect(locked.extent).toBeCloseTo(0.25, 6);
+    expect(locked.aspect).toBeCloseTo(0.75, 6);
+  });
+
+  it('η πλευρά ακολουθεί την ΠΕΡΙΣΤΡΟΦΗ: στραμμένο 90°, η «δεξιά» της φωτογραφίας είναι κάτω στην οθόνη', () => {
+    const turned = resizeFootprintFrom({ ...FOOTPRINT, headingRad: Math.PI / 2 }, 'e', { x: 0.5, y: 800 / 1000 }, WIDE);
+    expect(turned.extent).toBeCloseTo(0.25, 6);
+    expect(turned.x).toBeCloseTo(0.5, 6);
+    expect(turned.y).toBeCloseTo(0.55, 6);
+  });
+
+  it('όρια της πόρτας: πολύ μακριά ⇒ το μέγιστο· πέρα από την απέναντι πλευρά ⇒ ελάχιστο, ποτέ αναποδογύρισμα', () => {
+    expect(resizeFootprintFrom(FOOTPRINT, 'e', { x: 5, y: 0.5 }, WIDE).extent).toBe(MAX_FOOTPRINT_EXTENT);
+    const collapsed = resizeFootprintFrom(FOOTPRINT, 'e', { x: 0, y: 0.5 }, WIDE);
+    expect(collapsed.extent).toBeGreaterThan(0);
+    expect(readCaptureDeclaration(collapsed)).not.toBeNull();
+  });
+
+  it('η στόχευση στρέφει την πάνω πλευρά — η ίδια πράξη με τον κώνο', () => {
+    expect(aimSpot(FOOTPRINT, { x: 0.6, y: 0.5 }, WIDE).headingRad).toBeCloseTo(Math.PI / 2);
+  });
+
+  it('μέγεθος πληκτρολογίου πολλαπλασιαστικό', () => {
+    expect(resizeFootprint(FOOTPRINT, 1.25).extent).toBeCloseTo(0.25, 6);
+  });
+
+  it('αλλαγή είδους κρατά θέση + κατεύθυνση· ίδιο είδος ⇒ ίδιο αντικείμενο', () => {
+    const asOverhead = withCaptureKind({ ...SPOT, headingRad: 1.5 }, { kind: 'overhead', aspect: 0.5 });
+    expect(asOverhead).toEqual({ kind: 'overhead', floorplanFileId: 'plan', x: 0.5, y: 0.5, headingRad: 1.5, extent: 0.25, aspect: 0.5 });
+    expect(withCaptureKind(asOverhead, { kind: 'ground', fovRad: 1 })).toEqual({ ...SPOT, headingRad: 1.5, fovRad: 1 });
+    expect(withCaptureKind(FOOTPRINT, { kind: 'overhead' })).toBe(FOOTPRINT);
+  });
+
+  it('κάθε έξοδος περνά την πόρτα', () => {
+    expect(readCaptureDeclaration(resizeFootprintFrom(FOOTPRINT, 'nw', { x: 0.1, y: 0.1 }, WIDE))).not.toBeNull();
   });
 });

@@ -47,7 +47,7 @@ import { z } from 'zod';
 import { geoPointSchema, optionalNumberSchema } from '@/lib/forms/form-primitives';
 import { OWNER_DECLARABLE_MATERIAL_KINDS } from '@/lib/listings/listing-material';
 import { photoFocalPointSchema } from '@/lib/listings/photo-focal-point';
-import { photoCaptureSpotSchema } from '@/lib/listings/photo-capture-spot';
+import { captureDeclarationSchema } from '@/lib/listings/photo-capture-spot';
 import { photoCaptionSchema } from '@/lib/listings/photo-caption';
 import { GEOCODING_ACCURACIES, type GeocodingAccuracy } from '@/lib/geocoding/geocoding-types';
 import { isLandProperty } from '@/constants/property-classification';
@@ -213,7 +213,7 @@ export const ownerPropertyFormSchema = z.object({
   /** 🎯 ADR-880 — ταξιδεύει **μαζί** με το `publishedFileIds` (μόνο φόρμα με φάκελο). */
   publishedFileFocalPoints: z.record(z.string(), photoFocalPointSchema).optional(),
   /** 📍 ADR-897 — ίδιος διακόπτης με το σημείο εστίασης (μόνο φόρμα με φάκελο). */
-  publishedFileCaptureSpots: z.record(z.string(), photoCaptureSpotSchema).optional(),
+  publishedFileCaptureSpots: z.record(z.string(), captureDeclarationSchema).optional(),
   /** 🧭 ADR-897 Φ5.2 — ίδιος διακόπτης· γράφεται από τον χώρο εργασίας **μαζί** με τα σημεία λήψης. */
   publishedFileFloorplanNorth: z.record(z.string(), z.number()).optional(),
   /** 🏷️ Λεζάντες — ίδιος διακόπτης με το σημείο εστίασης (μόνο φόρμα με φάκελο). */

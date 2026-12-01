@@ -26,6 +26,8 @@ export interface CaptureSpotMetrics {
   readonly stroke: number;
   /** Ακτίνα των λαβών του επεξεργαστή (στόχος, όρια πεδίου). */
   readonly handle: number;
+  /** Ακτίνα του σήματος-αριθμού του επεξεργαστή (ADR-897 §3.13). */
+  readonly badge: number;
 }
 
 const DOT_FRACTION = 0.011;
@@ -34,6 +36,7 @@ const CONE_FRACTION = 0.11;
 const NOTCH_FRACTION = 0.03;
 const STROKE_FRACTION = 0.0035;
 const HANDLE_FRACTION = 0.012;
+const BADGE_FRACTION = 0.01;
 
 export function captureSpotMetrics(
   image: { readonly width: number; readonly height: number },
@@ -47,6 +50,7 @@ export function captureSpotMetrics(
     notch: base * NOTCH_FRACTION,
     stroke: base * STROKE_FRACTION,
     handle: base * HANDLE_FRACTION,
+    badge: base * BADGE_FRACTION,
   };
 }
 

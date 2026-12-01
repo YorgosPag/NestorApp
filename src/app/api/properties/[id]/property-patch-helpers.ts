@@ -15,7 +15,7 @@ import { deriveMultiLevelFields } from '@/services/multi-level.service';
 import { PUBLISHED_MEDIA_LIMIT } from '@/services/upload/utils/storage-path-public-shelf';
 import { MARKETING_AUDIENCES } from '@/constants/marketing-audiences';
 import { photoFocalPointSchema, type PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
-import { declaredCaptureSpotsSchema, type PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
+import { declaredCaptureSpotsSchema, type CaptureDeclaration } from '@/lib/listings/photo-capture-spot';
 import { declaredFloorplanNorthSchema } from '@/lib/listings/floorplan-north';
 import { declaredCaptionsSchema, type PhotoCaption } from '@/lib/listings/photo-caption';
 import { orientationProposalSchema, type OrientationProposal } from '@/lib/property/orientation-proposal';
@@ -217,8 +217,8 @@ export interface PropertyPatchPayload extends Record<string, unknown> {
   publishedFloorplans?: string[];
   /** ADR-880 — τα δηλωμένα σημεία εστίασης των φωτογραφιών της αγγελίας. */
   publishedMediaFocalPoints?: Record<string, PhotoFocalPoint>;
-  /** ADR-897 — τα δηλωμένα σημεία λήψης των φωτογραφιών πάνω στις κατόψεις. */
-  publishedPhotoCaptureSpots?: Record<string, PhotoCaptureSpot>;
+  /** ADR-897 — οι δηλώσεις λήψης ανά φωτογραφία (θέση · αποτύπωμα · «δεν έχει θέση», §3.14). */
+  publishedPhotoCaptureSpots?: Record<string, CaptureDeclaration>;
   /** ADR-897 Φ5.2 — ο δηλωμένος βορράς ανά κάτοψη. */
   publishedFloorplanNorth?: Record<string, number>;
   /** Οι δηλωμένες λεζάντες των φωτογραφιών της αγγελίας (`lib/listings/photo-caption`). */

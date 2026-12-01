@@ -29,8 +29,8 @@ import type { OwnerPropertyMedia } from '@/types/owner-property';
 import { PhotoFocalPointControl } from '@/components/listings/focal-point/PhotoFocalPointControl';
 import { readPhotoFocalPoint, type PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
 import { ListingMediaThumbnail } from '@/components/listings/media-thumbnail/ListingMediaThumbnail';
-import { TruncatedText } from '@/components/shared/TruncatedText';
 import { legacyMediaSubject } from '@/components/listings/media-thumbnail/listing-media-subject';
+import { OwnerPropertyFileRow } from './OwnerPropertyFileRow';
 
 const NS = 'property-market';
 const K = `${NS}:offer.media`;
@@ -80,17 +80,20 @@ export function OwnerPropertyMediaItem({
   // 🖼️ ADR-866 §2.12 — χωρίς `FileRecord`: τύπος από το μητρώο, bytes από τον φρουρούμενο proxy του κατόχου.
   const subject = React.useMemo(() => legacyMediaSubject(item), [item]);
 
+  // 📐 ADR-866 §2.13.3 — η διάταξη (δύο γραμμές, ο τίτλος πρώτος) ζει στο κοινό κέλυφος, όχι εδώ.
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border py-2 text-sm text-foreground last:border-b-0">
-      <ListingMediaThumbnail
-        subject={subject}
-        displayName={item.fileName}
-        kind={isFloorplan ? 'drawing' : 'photo'}
-        focalPoint={readPhotoFocalPoint(item.focalPoint)}
-        record={null}
-      />
-      <TruncatedText text={item.fileName} className="flex-1" />
-
+    <OwnerPropertyFileRow
+      title={item.fileName}
+      thumbnail={
+        <ListingMediaThumbnail
+          subject={subject}
+          displayName={item.fileName}
+          kind={isFloorplan ? 'drawing' : 'photo'}
+          focalPoint={readPhotoFocalPoint(item.focalPoint)}
+          record={null}
+        />
+      }
+    >
       <span className="flex items-center gap-1.5">
         <input
           id={checkboxId}
@@ -176,6 +179,6 @@ export function OwnerPropertyMediaItem({
       >
         {t(`${K}.remove`)}
       </button>
-    </li>
+    </OwnerPropertyFileRow>
   );
 }

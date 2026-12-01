@@ -20,6 +20,7 @@ import dynamic from 'next/dynamic';
 
 import { displacedCaptureSpotIds } from '@/lib/listings/capture-spot-frame';
 import type { CaptureSurvey } from '@/lib/listings/capture-survey';
+import { isPlacedCapture } from '@/lib/listings/photo-capture-spot';
 import { captureSpotPlacementOf, type CaptureSpotPlacement } from '@/lib/listings/photo-capture-spot-edit';
 import type { CustodyKind } from '@/lib/workspace/custody-scope';
 
@@ -80,7 +81,8 @@ function useFloorplanSpotCounts(
   return useMemo(() => {
     const counts = new Map<string, { placed: number; orphaned: number }>();
     for (const [photoId, placement] of placements) {
-      const floorplanFileId = spots.get(photoId)?.floorplanFileId;
+      const declaration = spots.get(photoId);
+      const floorplanFileId = isPlacedCapture(declaration) ? declaration.floorplanFileId : undefined;
       if (floorplanFileId === undefined || (placement !== 'placed' && placement !== 'orphaned')) continue;
       const count = counts.get(floorplanFileId) ?? { placed: 0, orphaned: 0 };
       count[placement] += 1;
@@ -122,7 +124,8 @@ export function CaptureSpotWorkspaceProvider(props: CaptureSpotWorkspaceProvider
   const value = useMemo<CaptureSpotWorkspace>(() => ({
     placementOf: (photoId) => placements.get(photoId) ?? null,
     placed: [...placements.values()].filter((placement) => placement === 'placed').length,
-    total: placements.size,
+    // 🚫 ADR-897 §3.14 — «δεν έχει θέση» δεν μετρά ούτε στο X ούτε στο Y: δεν είναι δουλειά που μένει.
+    total: [...placements.values()].filter((placement) => placement !== 'exempt').length,
     blocked,
     disabled,
     open,

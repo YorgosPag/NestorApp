@@ -55,7 +55,7 @@
     "src/i18n/generated/routes/o__workspace__dashboard.el.json": "263a3349d6e3f1e2badbab37f08d81836a102b89054c44e5ffac29cfacafffd0",
     "src/i18n/generated/routes/o__workspace__document-expiry.el.json": "3eaa1ce42c3211de7dfe40f2a4b1b533af075e4b9cd07af0c6768bf6e27be508",
     "src/i18n/generated/routes/o__workspace__listings__mandates.el.json": "f2b0212cf0909081143453962ba0bfec2a47dc8753dc81a009ee34c12579b137",
-    "src/i18n/generated/routes/o__workspace__listings__mandates__new.el.json": "fe0905e28421d515d07109776d20c977c4b44329abb841acf8fa0df2fb43f94b",
+    "src/i18n/generated/routes/o__workspace__listings__mandates__new.el.json": "d44f11a30c5cccda66bccdb1eca72325d4050f61e4ebe2357315bb6167ce82aa",
     "src/i18n/generated/routes/o__workspace__listings__mandates__ownerPropertyId.el.json": "e1c5896ab910b7f5515ef0a3991a4daae3ba7fc776c6291815cfeaddb51e2398",
     "src/i18n/generated/routes/o__workspace__listings__mandates__requests.el.json": "3b685808152db56cfc0ce4d50912bcd6166e986921ebb92e601cbef9936c0a0b",
     "src/i18n/generated/routes/o__workspace__procurement.el.json": "d5d58fa34feb73a2fdfc6e96648fbdedcaa3359341aa24c30ebbed729f489ef3",
@@ -91,8 +91,8 @@
     "src/i18n/generated/routes/o__workspace__settings__brokerage.el.json": "debcbb4f81b54b13b2fd4218a808c207f838bf54216be5fd94a25a0133328d2b",
     "src/i18n/generated/routes/offers.el.json": "9bb55581ec319b22e1ed3f0c129711b788413d1e8ba9a2e0173802e2d5a4e817",
     "src/i18n/generated/routes/offers__mandate__new.el.json": "dc84dd07a782be53464ec354d3118008b440496ef37cecbc4240aff92b68046e",
-    "src/i18n/generated/routes/offers__new.el.json": "793e1c6f17d836f32dabb8536c699627a22fbcc6da7d7e83c72d682f8a4a9163",
-    "src/i18n/generated/routes/offers__offerId.el.json": "bab8839576d30710a664066f9d1a1fa373586608d6b4aaa6b922d1787738bbcb",
+    "src/i18n/generated/routes/offers__new.el.json": "fe343acc5601e37e44406adadcfbcd8bb89b2aa6e769e1f4cb097a733bde6e67",
+    "src/i18n/generated/routes/offers__offerId.el.json": "468b256fc04d8a0418ae160cf000d5924641f9483e8d9fa1c5003a05e5fabb79",
     "src/i18n/generated/routes/offers__offerId__calendar.el.json": "9a3202cadc030b777130a2bbada041272f02fbf2d4d38dc66a2ba28ebb793c40",
     "src/i18n/generated/routes/offers__offerId__improve.el.json": "b76b2573be1d8434a6223c3f134c0a8ebc4ae57c34a6531b7354df3e8011d7bd",
     "src/i18n/generated/routes/offers__offerId__tour.el.json": "84643b1347f58873468eede91adc022cdbf69f7863d5185d5533355c3e6944d8",
@@ -211,7 +211,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "0df379aa2db8c0f411fb4e6ec5575367880c30b6e8eee8f856952af6726726fe",
+  "inputsSha256": "8af846e23bcc6d5f55b52228762d79f55e278b8e93aba45c7d2281d7cfdd5fd1",
   "languages": [
     "el"
   ],
@@ -14641,6 +14641,7 @@
             "photoCaptureSpots.needsPhotos",
             "photoCaptureSpots.progress",
             "photoCaptureSpots.row.stateDisplaced",
+            "photoCaptureSpots.row.stateExempt",
             "photoCaptureSpots.row.stateOrphaned",
             "photoCaptureSpots.row.statePlaced",
             "photoCaptureSpots.row.stateUnplaced",
@@ -36923,6 +36924,7 @@
             "photoCaptureSpots.needsPhotos",
             "photoCaptureSpots.progress",
             "photoCaptureSpots.row.stateDisplaced",
+            "photoCaptureSpots.row.stateExempt",
             "photoCaptureSpots.row.stateOrphaned",
             "photoCaptureSpots.row.statePlaced",
             "photoCaptureSpots.row.stateUnplaced",
@@ -37529,6 +37531,7 @@
             "photoCaptureSpots.needsPhotos",
             "photoCaptureSpots.progress",
             "photoCaptureSpots.row.stateDisplaced",
+            "photoCaptureSpots.row.stateExempt",
             "photoCaptureSpots.row.stateOrphaned",
             "photoCaptureSpots.row.statePlaced",
             "photoCaptureSpots.row.stateUnplaced",
@@ -41626,7 +41629,7 @@
   ],
   "stats": {
     "matchedKeys": 281,
-    "sliceBytes": 1394442
+    "sliceBytes": 1394595
   },
   "unresolvableKeys": [
     "a11y.addFavorite",

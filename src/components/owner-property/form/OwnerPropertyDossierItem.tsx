@@ -32,9 +32,9 @@ import type { PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
 import { imageDimensionsOf } from '@/lib/images/image-dimensions';
 import type { FileRecord } from '@/types/file-record';
 import { ListingMediaThumbnail } from '@/components/listings/media-thumbnail/ListingMediaThumbnail';
-import { TruncatedText } from '@/components/shared/TruncatedText';
 import { ListingPhotoResolutionBadge } from '@/components/listings/media-thumbnail/ListingPhotoResolutionBadge';
 import { dossierMediaView } from '@/components/listings/media-thumbnail/listing-media-subject';
+import { OwnerPropertyFileRow } from './OwnerPropertyFileRow';
 
 const NS = 'property-market';
 const K = `${NS}:offer.media`;
@@ -120,82 +120,35 @@ export function OwnerPropertyDossierItem({
   captureSpotSlot,
 }: OwnerPropertyDossierItemProps): React.ReactElement {
   const { t } = useTranslation([NS]);
-  const checkboxId = React.useId();
   // 🔒 Τα bytes **μόνο** από τον φρουρούμενο proxy του κατόχου — ποτέ από τη μόνιμη άδεια· το DXF δείχνει την
   //    εικόνα δημοσίευσης του (`listing-media-subject`).
   const view = React.useMemo(() => dossierMediaView(file), [file]);
 
+  // 📐 ADR-866 §2.13.3 — η διάταξη (δύο γραμμές, ο τίτλος πρώτος) ζει στο κοινό κέλυφος, όχι εδώ.
   return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border py-2 text-sm text-foreground last:border-b-0">
-      <ListingMediaThumbnail
-        subject={view.subject}
-        displayName={name}
-        kind={tab === 'photos' ? 'photo' : 'drawing'}
-        focalPoint={focalPoint}
-        record={view.source === 'record' ? file : null}
+    <OwnerPropertyFileRow
+      title={name}
+      thumbnail={
+        <ListingMediaThumbnail
+          subject={view.subject}
+          displayName={name}
+          kind={tab === 'photos' ? 'photo' : 'drawing'}
+          focalPoint={focalPoint}
+          record={view.source === 'record' ? file : null}
+        />
+      }
+      meta={<DossierItemMeta tab={tab} drawingKind={drawingKind} file={file} />}
+    >
+      <DossierItemPublication
+        fileId={fileId}
+        deliverable={deliverable}
+        published={published}
+        canPublish={canPublish}
+        rasterProgress={rasterProgress}
+        rasterExcluded={rasterExcluded}
+        rasterPages={rasterPages}
+        onTogglePublished={onTogglePublished}
       />
-      <TruncatedText text={name} className="flex-1" />
-
-      {/*
-        🔴 **Η ΕΠΙΛΟΓΗ ΓΙΝΕΤΑΙ ΠΡΙΝ ΤΟ `t()`, ΩΣ ΤΡΙΑΔΙΚΟ — ΠΟΤΕ ΚΛΗΣΗ ΜΕΣΑ ΤΟΥ** (ADR-744 · κανόνας της σκάλας).
-        Το κλειδί ήταν γραμμένο σε συνάρτηση (`t(kindKey(tab, isLand))`), και ο γεννήτορας του shell slice **δεν
-        μπορεί** να λύσει στατικά τι επιστρέφει μια κλήση: τρεις σελίδες βγήκαν «ΔΕΝ ΚΡΙΘΗΚΕ» και ο γεννήτορας
-        **δεν έγραψε τίποτα**, μπλοκάροντας και άλλη συνεδρία. Η θεραπεία του ADR-834 §6.5.δ είναι «άσε την
-        επιλογή **δεδομένο**» — ποτέ εξαίρεση στο `dynamicKeyPolicy`.
-
-        🔑 Η ετικέτα λέει **ό,τι θα πει η βιτρίνα**: το είδος σχεδίου το κρίνει ο ΕΝΑΣ κριτής (`dossierDrawingKindOf`) —
-        σε γη πάντα τοπογραφικό, σε μονοκατοικία/βίλα όποιο σχέδιο ανέβηκε από το κουμπί «Τοπογραφικό».
-      */}
-      <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-        {t(
-          tab === 'photos'
-            ? `${K}.dossier.kindPhoto`
-            : drawingKind === 'plot-plan'
-              ? `${K}.dossier.kindTopographic`
-              : `${K}.dossier.kindFloorplan`,
-        )}
-      </span>
-
-      {tab === 'photos' && <ListingPhotoResolutionBadge dimensions={imageDimensionsOf(file.imageDimensions)} />}
-
-      {deliverable ? (
-        <span className="flex items-center gap-1.5">
-          <input
-            id={checkboxId}
-            type="checkbox"
-            checked={published}
-            disabled={!published && !canPublish}
-            onChange={(event) => onTogglePublished(fileId, event.target.checked)}
-            className="h-4 w-4 rounded border-border"
-          />
-          <label htmlFor={checkboxId} className="text-xs text-muted-foreground">
-            {t(`${K}.publish`)}
-          </label>
-          {rasterExcluded > 0 && (
-            <span className="text-xs text-muted-foreground">
-              {t(`${K}.dossier.dxfStrayExcluded`, { excluded: rasterExcluded })}
-            </span>
-          )}
-          {rasterPages > 1 && (
-            <span className="text-xs text-muted-foreground">
-              {t(`${K}.dossier.rasterLeadPage`, { pages: rasterPages })}
-            </span>
-          )}
-        </span>
-      ) : (
-        <span aria-live="polite" className="text-xs text-muted-foreground">
-          {/* 🔴 Τριαδικό ΠΡΙΝ το `t()` — ποτέ κλήση μέσα του (ADR-744 · κανόνας της σκάλας, δες πιο πάνω). */}
-          {t(
-            rasterProgress?.state === 'preparing'
-              ? `${K}.dossier.rasterPreparing`
-              : rasterProgress?.state === 'failed' && rasterProgress.failure === 'protected'
-                ? `${K}.dossier.rasterProtected`
-                : rasterProgress?.state === 'failed'
-                  ? `${K}.dossier.rasterFailed`
-                  : `${K}.dossier.notDeliverable`,
-          )}
-        </span>
-      )}
 
       {/*
         🔑 **Η «πρώτη» είναι ΠΡΑΞΗ, όχι παραγόμενη από χρόνο** (ADR-841 §7 Α2.1 · Α6.2) — και εδώ η πράξη γράφει
@@ -221,6 +174,109 @@ export function OwnerPropertyDossierItem({
           {t(`${K}.firstBadge`)}
         </span>
       )}
-    </li>
+    </OwnerPropertyFileRow>
+  );
+}
+
+/** Πάνω γραμμή, δίπλα στον τίτλο: **τι είναι** και **τι του λείπει** (ανάλυση). */
+function DossierItemMeta({
+  tab,
+  drawingKind,
+  file,
+}: {
+  readonly tab: PublishableDossierTab | null;
+  readonly drawingKind: ListingDrawingKind;
+  readonly file: FileRecord;
+}): React.ReactElement {
+  const { t } = useTranslation([NS]);
+  return (
+    <>
+      {/*
+        🔴 **Η ΕΠΙΛΟΓΗ ΓΙΝΕΤΑΙ ΠΡΙΝ ΤΟ `t()`, ΩΣ ΤΡΙΑΔΙΚΟ — ΠΟΤΕ ΚΛΗΣΗ ΜΕΣΑ ΤΟΥ** (ADR-744 · κανόνας της σκάλας).
+        Το κλειδί ήταν γραμμένο σε συνάρτηση (`t(kindKey(tab, isLand))`), και ο γεννήτορας του shell slice **δεν
+        μπορεί** να λύσει στατικά τι επιστρέφει μια κλήση: τρεις σελίδες βγήκαν «ΔΕΝ ΚΡΙΘΗΚΕ» και ο γεννήτορας
+        **δεν έγραψε τίποτα**, μπλοκάροντας και άλλη συνεδρία. Η θεραπεία του ADR-834 §6.5.δ είναι «άσε την
+        επιλογή **δεδομένο**» — ποτέ εξαίρεση στο `dynamicKeyPolicy`.
+
+        🔑 Η ετικέτα λέει **ό,τι θα πει η βιτρίνα**: το είδος σχεδίου το κρίνει ο ΕΝΑΣ κριτής (`dossierDrawingKindOf`) —
+        σε γη πάντα τοπογραφικό, σε μονοκατοικία/βίλα όποιο σχέδιο ανέβηκε από το κουμπί «Τοπογραφικό».
+      */}
+      <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+        {t(
+          tab === 'photos'
+            ? `${K}.dossier.kindPhoto`
+            : drawingKind === 'plot-plan'
+              ? `${K}.dossier.kindTopographic`
+              : `${K}.dossier.kindFloorplan`,
+        )}
+      </span>
+
+      {tab === 'photos' && <ListingPhotoResolutionBadge dimensions={imageDimensionsOf(file.imageDimensions)} />}
+    </>
+  );
+}
+
+type DossierItemPublicationProps = Pick<
+  OwnerPropertyDossierItemProps,
+  | 'fileId'
+  | 'deliverable'
+  | 'published'
+  | 'canPublish'
+  | 'rasterProgress'
+  | 'rasterExcluded'
+  | 'rasterPages'
+  | 'onTogglePublished'
+>;
+
+/** Κάτω γραμμή, πρώτη: **φεύγει;** — το πλαίσιο δημοσίευσης ή, όταν δεν μπορεί ακόμη, το γιατί. */
+function DossierItemPublication({
+  fileId,
+  deliverable,
+  published,
+  canPublish,
+  rasterProgress,
+  rasterExcluded,
+  rasterPages,
+  onTogglePublished,
+}: DossierItemPublicationProps): React.ReactElement {
+  const { t } = useTranslation([NS]);
+  const checkboxId = React.useId();
+  return deliverable ? (
+    <span className="flex items-center gap-1.5">
+      <input
+        id={checkboxId}
+        type="checkbox"
+        checked={published}
+        disabled={!published && !canPublish}
+        onChange={(event) => onTogglePublished(fileId, event.target.checked)}
+        className="h-4 w-4 rounded border-border"
+      />
+      <label htmlFor={checkboxId} className="text-xs text-muted-foreground">
+        {t(`${K}.publish`)}
+      </label>
+      {rasterExcluded > 0 && (
+        <span className="text-xs text-muted-foreground">
+          {t(`${K}.dossier.dxfStrayExcluded`, { excluded: rasterExcluded })}
+        </span>
+      )}
+      {rasterPages > 1 && (
+        <span className="text-xs text-muted-foreground">
+          {t(`${K}.dossier.rasterLeadPage`, { pages: rasterPages })}
+        </span>
+      )}
+    </span>
+  ) : (
+    <span aria-live="polite" className="text-xs text-muted-foreground">
+      {/* 🔴 Τριαδικό ΠΡΙΝ το `t()` — ποτέ κλήση μέσα του (ADR-744 · κανόνας της σκάλας, δες πιο πάνω). */}
+      {t(
+        rasterProgress?.state === 'preparing'
+          ? `${K}.dossier.rasterPreparing`
+          : rasterProgress?.state === 'failed' && rasterProgress.failure === 'protected'
+            ? `${K}.dossier.rasterProtected`
+            : rasterProgress?.state === 'failed'
+              ? `${K}.dossier.rasterFailed`
+              : `${K}.dossier.notDeliverable`,
+      )}
+    </span>
   );
 }

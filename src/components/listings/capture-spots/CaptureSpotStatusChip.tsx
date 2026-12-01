@@ -34,7 +34,9 @@ function useStateLabel(placement: CaptureSpotPlacement): string {
         ? `${K}.row.stateDisplaced`
         : placement === 'orphaned'
           ? `${K}.row.stateOrphaned`
-          : `${K}.row.stateUnplaced`,
+          : placement === 'exempt'
+            ? `${K}.row.stateExempt`
+            : `${K}.row.stateUnplaced`,
   );
 }
 

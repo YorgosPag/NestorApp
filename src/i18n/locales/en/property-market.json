@@ -2794,7 +2794,8 @@
       "statePlaced": "Set",
       "stateUnplaced": "Not set",
       "stateDisplaced": "Floor plan changed",
-      "stateOrphaned": "Floor plan withdrawn"
+      "stateOrphaned": "Floor plan withdrawn",
+      "stateExempt": "No position"
     },
     "trigger": "Shot positions",
     "progress": "{placed}/{total}",
@@ -2805,10 +2806,12 @@
     "floorplansAria": "Floor plans",
     "floorplanTab": "Floor plan {index}",
     "surfaceAria": "Floor plan. Tap to place. Arrow keys move by 1%, with Shift by 5%. [ and ]: rotate by 1°, with Shift by 15°. - and +: field of view. Delete: remove position.",
+    "spotLabel": "Photo {number}: {name}",
     "photosAria": "Listing photos",
     "groupUnplaced": "Not placed ({count})",
     "groupHere": "On this floor plan ({count})",
     "groupElsewhere": "On another floor plan ({count})",
+    "groupExempt": "{count, plural, one {No position (#)} other {No position (#)}}",
     "groupOrphaned": "Their floor plan was withdrawn ({count})",
     "orphanedHint": "These positions are not shown on the listing. Place them again or remove them.",
     "groupDisplaced": "{count, plural, one {Floor plan changed (#)} other {Floor plan changed (#)}}",
@@ -2821,6 +2824,30 @@
     "degrees": "{degrees}°",
     "targetHandleAria": "Camera target of “{name}”",
     "fovHandleAria": "Field-of-view edge of “{name}”",
+    "kind": {
+      "label": "Shot type",
+      "ground": "From the ground",
+      "overhead": "From above",
+      "none": "No position"
+    },
+    "exemptHint": "“{name}” is not placed on the floor plan and does not count among the photos that need a position — for drawings, documents and graphics.",
+    "footprint": {
+      "placeHint": "Tap the floor plan to place the footprint of “{name}”.",
+      "rotation": "Rotation",
+      "width": "Width",
+      "height": "Height",
+      "sizeHint": "As a percentage of the floor plan width. On the plan: side = one dimension, corner = both.",
+      "percent": "{percent}%",
+      "scaleHandleAria": "Footprint corner of “{name}” — drag for width and height (Shift: keep ratio)",
+      "sideHandleAria": "Footprint side of “{name}” — drag to change only this dimension",
+      "rotateHandleAria": "Footprint rotation of “{name}”"
+    },
+    "overheadSuggestion": {
+      "title": "The photo says it was taken straight down from above (drone).",
+      "rotation": "Rotation {degrees}° from the drone compass and the floor plan north.",
+      "size": "Size from the flight altitude and the floor plan scale.",
+      "needsNorth": "Set the floor plan north to also get a rotation suggestion."
+    },
     "markerAria": "{name}",
     "remove": "Remove position",
     "save": "Save",

@@ -29,6 +29,8 @@ import { z } from 'zod';
 
 import { DXF_SCENE_UNITS_PER_METER } from '@/lib/dxf-scene/scene-scale';
 
+import { MAX_FOOTPRINT_EXTENT, MIN_FOOTPRINT_EXTENT } from './photo-capture-footprint';
+
 export const SOURCE_FRAME_SPACES = ['dxf-world', 'pdf-page'] as const;
 export type SourceFrameSpace = (typeof SOURCE_FRAME_SPACES)[number];
 
@@ -94,6 +96,11 @@ function toImage(frame: SourceFrame, source: ImagePoint): ImagePoint {
 /** Ό,τι χρειάζεται ο κριτής από ένα σημείο — δομικό, ώστε να το ικανοποιεί το `PhotoCaptureSpot`. */
 export interface FramedPoint extends ImagePoint {
   readonly frame?: SourceFrame;
+  /**
+   * 🛰️ ADR-897 §3.14 — το πλάτος αποτυπώματος (κλάσμα του **πλάτους** της εικόνας). Ένα νέο κόψιμο αλλάζει το πλάτος του
+   * παραθύρου ⇒ το ίδιο φυσικό πλάτος είναι **άλλο** κλάσμα. Χωρίς αυτό, ένα αποτύπωμα θα «φούσκωνε» ή θα «μίκραινε».
+   */
+  readonly extent?: number;
 }
 
 /**
@@ -116,7 +123,11 @@ export function reprojectCaptureSpot<T extends FramedPoint>(spot: T, current: So
   if (declared.space !== current.space) return { kind: 'displaced' };
   const next = toImage(current, toSource(declared, spot));
   if (!insideUnit(next.x) || !insideUnit(next.y)) return { kind: 'displaced' };
-  return { kind: 'moved', spot: { ...spot, x: next.x, y: next.y, frame: current } };
+  if (spot.extent === undefined) return { kind: 'moved', spot: { ...spot, x: next.x, y: next.y, frame: current } };
+  const extent = spot.extent * ((declared.maxX - declared.minX) / (current.maxX - current.minX));
+  // Αποτύπωμα που στη νέα εικόνα πέφτει έξω από τα όρια της πόρτας δεν θα γινόταν δεκτό ⇒ ρωτάμε τον άνθρωπο.
+  if (!(extent >= MIN_FOOTPRINT_EXTENT && extent <= MAX_FOOTPRINT_EXTENT)) return { kind: 'displaced' };
+  return { kind: 'moved', spot: { ...spot, x: next.x, y: next.y, extent, frame: current } };
 }
 
 /** Ό,τι χρειάζεται η επαναπροβολή ενός **χάρτη** δηλώσεων — η κάτοψη του κάθε σημείου. */
@@ -127,14 +138,31 @@ export interface FramedFloorplanPoint extends FramedPoint {
 /** Το **τρέχον** παράθυρο μιας κάτοψης — `null` για εικόνα ή για PNG που δεν το κατέγραψε. */
 export type FloorplanFrameOf = (floorplanFileId: string) => SourceFrame | null;
 
+/**
+ * 🚫 ADR-897 §3.14 — η δήλωση «δεν έχει θέση» ζει στον ΙΔΙΟ χάρτη. Δομικό σχήμα (όχι εισαγωγή του `CaptureExemption`):
+ * το `photo-capture-spot` εισάγει αυτό το module, άρα το αντίστροφο θα ήταν κύκλος (CHECK 3.80).
+ */
+export interface UnplacedEntry {
+  readonly kind: 'none';
+}
+
+type DeclaredEntry = FramedFloorplanPoint | UnplacedEntry;
+
+const isPlacedEntry = <V extends DeclaredEntry>(entry: V): entry is Extract<V, FramedFloorplanPoint> =>
+  !('kind' in entry && entry.kind === 'none');
+
 /** Ο χάρτης `photoFileId → σημείο` στις τρέχουσες εικόνες. Τα `displaced` **μένουν** ως έχουν: κανένα δεδομένο δεν χάνεται. */
-export function reprojectDeclaredCaptureSpots<T extends FramedFloorplanPoint>(
-  spots: ReadonlyMap<string, T>,
+export function reprojectDeclaredCaptureSpots<V extends DeclaredEntry>(
+  spots: ReadonlyMap<string, V>,
   frameOf: FloorplanFrameOf,
-): ReadonlyMap<string, T> {
+): ReadonlyMap<string, V> {
   let changed = false;
-  const next = new Map<string, T>();
+  const next = new Map<string, V>();
   for (const [photoId, spot] of spots) {
+    if (!isPlacedEntry(spot)) {
+      next.set(photoId, spot);
+      continue;
+    }
     const outcome = reprojectCaptureSpot(spot, frameOf(spot.floorplanFileId));
     changed ||= outcome.kind === 'moved';
     next.set(photoId, outcome.kind === 'moved' ? outcome.spot : spot);
@@ -143,13 +171,13 @@ export function reprojectDeclaredCaptureSpots<T extends FramedFloorplanPoint>(
 }
 
 /** Ποιες φωτογραφίες έχουν θέση που **δεν** υπάρχει στην τρέχουσα εικόνα της κάτοψής τους — ο άνθρωπος πρέπει να το μάθει. */
-export function displacedCaptureSpotIds<T extends FramedFloorplanPoint>(
-  spots: ReadonlyMap<string, T>,
+export function displacedCaptureSpotIds<V extends DeclaredEntry>(
+  spots: ReadonlyMap<string, V>,
   frameOf: FloorplanFrameOf,
 ): ReadonlySet<string> {
   const displaced = new Set<string>();
   for (const [photoId, spot] of spots) {
-    if (reprojectCaptureSpot(spot, frameOf(spot.floorplanFileId)).kind === 'displaced') displaced.add(photoId);
+    if (isPlacedEntry(spot) && reprojectCaptureSpot(spot, frameOf(spot.floorplanFileId)).kind === 'displaced') displaced.add(photoId);
   }
   return displaced;
 }

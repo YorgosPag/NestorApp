@@ -22,14 +22,26 @@ import {
   aimSpot,
   nudgeSpot,
   placeSpot,
+  resizeFootprint,
   resizeSpotFov,
   rotateSpot,
+  FOOTPRINT_HANDLES,
+  resizeFootprintFrom,
   widenSpot,
+  type FootprintHandle,
   type ImageSize,
+  type PlacementSeed,
   type UnitPoint,
 } from '@/lib/listings/photo-capture-spot-edit';
 
-type DragKind = 'position' | 'aim' | 'fov';
+/**
+ * Οι κινήσεις. `aim` = κατεύθυνση του κώνου **ή** περιστροφή του αποτυπώματος (η ίδια πράξη: «η πάνω πλευρά/το βλέμμα
+ * προς τα εκεί»)· `fov` = άκρη κώνου· `resize-*` = λαβή αποτυπώματος — πλευρά = μία διάσταση, γωνία = δύο (ADR-897 §3.14).
+ */
+export type DragKind = 'position' | 'aim' | 'fov' | `resize-${FootprintHandle}`;
+
+const handleOf = (kind: DragKind): FootprintHandle | null =>
+  FOOTPRINT_HANDLES.find((handle) => kind === `resize-${handle}`) ?? null;
 
 const NUDGE = 0.01;
 const NUDGE_FAST = 0.05;
@@ -37,6 +49,9 @@ const ROTATE = degToRad(1);
 const ROTATE_FAST = degToRad(15);
 const FOV_STEP = degToRad(1);
 const FOV_STEP_FAST = degToRad(5);
+/** Μέγεθος αποτυπώματος από πληκτρολόγιο — πολλαπλασιαστικό: 5% (Shift: 25%). */
+const SCALE_STEP = 1.05;
+const SCALE_STEP_FAST = 1.25;
 
 const ARROWS: Readonly<Record<string, UnitPoint>> = {
   ArrowLeft: { x: -1, y: 0 }, ArrowRight: { x: 1, y: 0 }, ArrowUp: { x: 0, y: -1 }, ArrowDown: { x: 0, y: 1 },
@@ -51,8 +66,11 @@ export interface CaptureSpotGestureInput {
   /** `false` ⇒ καμία φωτογραφία επιλεγμένη: κλικ και πλήκτρα δεν κάνουν τίποτα. */
   readonly hasSelection: boolean;
   readonly selected: PhotoCaptureSpot | null;
-  /** Το πεδίο που παίρνει μια **νέα** τοποθέτηση (από το EXIF όταν είναι γνωστό). */
-  readonly initialFovRad?: number;
+  /**
+   * Με τι γεννιέται μια **νέα** τοποθέτηση — το είδος που διάλεξε ο άνθρωπος, με πεδίο (EXIF) ή μέγεθος/αναλογία (XMP).
+   * Απόν ⇒ από το έδαφος, με τον κύριο φακό κινητού.
+   */
+  readonly seed?: PlacementSeed;
   readonly onChange: (next: PhotoCaptureSpot | null) => void;
 }
 
@@ -70,6 +88,12 @@ function insideImage(at: UnitPoint): boolean {
 }
 
 /** Τι κάνει ένα πλήκτρο στο επιλεγμένο σημείο — `undefined` ⇒ το πλήκτρο δεν είναι δικό μας. */
+/** `-`/`+`: πεδίο του κώνου **ή** μέγεθος του αποτυπώματος — η ίδια ερώτηση «πόσα χωρούν;». */
+function resizeByKey(spot: PhotoCaptureSpot, sign: 1 | -1, fast: boolean): PhotoCaptureSpot {
+  if (spot.kind === 'overhead') return resizeFootprint(spot, (fast ? SCALE_STEP_FAST : SCALE_STEP) ** sign);
+  return resizeSpotFov(spot, sign * (fast ? FOV_STEP_FAST : FOV_STEP));
+}
+
 function keyEdit(spot: PhotoCaptureSpot, event: KeyboardEvent): PhotoCaptureSpot | null | undefined {
   const fast = event.shiftKey;
   const arrow = ARROWS[event.key];
@@ -77,8 +101,8 @@ function keyEdit(spot: PhotoCaptureSpot, event: KeyboardEvent): PhotoCaptureSpot
   switch (event.key) {
     case '[': case '{': return rotateSpot(spot, -(fast ? ROTATE_FAST : ROTATE));
     case ']': case '}': return rotateSpot(spot, fast ? ROTATE_FAST : ROTATE);
-    case '-': case '_': return resizeSpotFov(spot, -(fast ? FOV_STEP_FAST : FOV_STEP));
-    case '+': case '=': return resizeSpotFov(spot, fast ? FOV_STEP_FAST : FOV_STEP);
+    case '-': case '_': return resizeByKey(spot, -1, fast);
+    case '+': case '=': return resizeByKey(spot, 1, fast);
     case 'Delete': case 'Backspace': return null;
     default: return undefined;
   }
@@ -92,6 +116,31 @@ interface ActiveGesture {
   readonly kind: DragKind;
   readonly pointerId: number;
   readonly before: PhotoCaptureSpot | null;
+  /**
+   * 🛰️ §3.14 — πού «έπιασε» ο άνθρωπος το αποτύπωμα ως προς το κέντρο του. Το σώμα είναι μεγάλο: χωρίς αυτό, το πρώτο
+   * σύρσιμο θα πηδούσε το κέντρο κάτω από τον δείκτη. (Η τελεία είναι μικρή — εκεί μένει μηδέν, όπως πάντα.)
+   */
+  readonly grab: UnitPoint;
+}
+
+const NO_GRAB: UnitPoint = { x: 0, y: 0 };
+
+/** Το «πού έπιασε» — μόνο όταν ο άνθρωπος σέρνει το **σώμα** ενός αποτυπώματος (όχι την επιφάνεια, όχι την τελεία). */
+function grabOf(kind: DragKind, fromHandle: boolean, at: UnitPoint | null, selected: PhotoCaptureSpot | null): UnitPoint {
+  if (kind !== 'position' || !fromHandle || at === null || selected?.kind !== 'overhead') return NO_GRAB;
+  return { x: at.x - selected.x, y: at.y - selected.y };
+}
+
+/** Η μία πράξη ανά κίνηση — καθαρή, για να διαβάζεται χωρίς React. */
+function editFor(kind: DragKind, input: CaptureSpotGestureInput, at: UnitPoint, keepRatio: boolean): PhotoCaptureSpot | null {
+  const { selected, floorplanId, floorplanFrame, image, seed } = input;
+  if (kind === 'position') return placeSpot(selected, floorplanId, at, seed, floorplanFrame);
+  if (selected === null) return null;
+  if (kind === 'aim') return aimSpot(selected, at, image);
+  if (kind === 'fov') return selected.kind === 'overhead' ? null : widenSpot(selected, at, image);
+  const handle = handleOf(kind);
+  // ⇧ Shift σε γωνία = σταθερή αναλογία (Figma)· χωρίς Shift η γωνία αλλάζει πλάτος και ύψος ελεύθερα.
+  return selected.kind === 'overhead' && handle !== null ? resizeFootprintFrom(selected, handle, at, image, keepRatio) : null;
 }
 
 export function useCaptureSpotGestures(input: CaptureSpotGestureInput) {
@@ -105,10 +154,9 @@ export function useCaptureSpotGestures(input: CaptureSpotGestureInput) {
     input.onChange(gesture.before);
   };
 
-  const apply = (kind: DragKind, at: UnitPoint) => {
-    const { selected, floorplanId, floorplanFrame, image, initialFovRad, onChange } = input;
-    if (kind === 'position') onChange(placeSpot(selected, floorplanId, at, initialFovRad, floorplanFrame));
-    else if (selected !== null) onChange(kind === 'aim' ? aimSpot(selected, at, image) : widenSpot(selected, at, image));
+  const apply = (gesture: Pick<ActiveGesture, 'kind' | 'grab'>, at: UnitPoint, keepRatio = false) => {
+    const next = editFor(gesture.kind, input, { x: at.x - gesture.grab.x, y: at.y - gesture.grab.y }, keepRatio);
+    if (next !== null) input.onChange(next);
   };
 
   const begin = (kind: DragKind) => (event: PointerEvent<SVGElement>) => {
@@ -126,16 +174,17 @@ export function useCaptureSpotGestures(input: CaptureSpotGestureInput) {
     //   «κολλά» τη θέση στην άκρη της. (Το σύρσιμο που ΞΕΚΙΝΗΣΕ μέσα συνεχίζει να κόβεται στα όρια — `placeSpot`.)
     if (kind === 'position' && (at === null || !insideImage(at))) return;
     event.stopPropagation();
-    drag.current = { kind, pointerId: event.pointerId, before: input.selected };
+    const grab = grabOf(kind, event.currentTarget !== input.svgRef.current, at, input.selected);
+    drag.current = { kind, pointerId: event.pointerId, before: input.selected, grab };
     input.svgRef.current?.setPointerCapture(event.pointerId);
-    if (at !== null && kind === 'position') apply(kind, at);
+    if (at !== null && kind === 'position') apply({ kind, grab }, at);
   };
 
   const onPointerMove = (event: PointerEvent<SVGSVGElement>) => {
     const active = drag.current;
     if (active === null || event.pointerId !== active.pointerId) return;
     const at = toUnit(input.svgRef.current, event, input.image);
-    if (at !== null) apply(active.kind, at);
+    if (at !== null) apply(active, at, event.shiftKey);
   };
 
   const end = (event: PointerEvent<SVGSVGElement>) => {

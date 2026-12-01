@@ -16,7 +16,7 @@
 import { useCallback, useRef, useState } from 'react';
 
 import { estimateNorthFromCompass, type CompassSample, type NorthEstimate } from '@/lib/listings/floorplan-north';
-import type { PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
+import { isPlacedCapture, type CaptureDeclaration, type PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
 import type { CustodyKind } from '@/lib/workspace/custody-scope';
 
 import { loadCaptureFacts } from './use-capture-facts';
@@ -54,7 +54,7 @@ async function collectSamples(
 
 export function useNorthEstimate(
   floorplanId: string | null,
-  spots: ReadonlyMap<string, PhotoCaptureSpot>,
+  spots: ReadonlyMap<string, CaptureDeclaration>,
   custody: CustodyKind,
 ): { readonly state: NorthEstimateState; readonly run: () => void } {
   const [keyed, setKeyed] = useState<Keyed | null>(null);
@@ -63,7 +63,10 @@ export function useNorthEstimate(
   const run = useCallback(() => {
     if (floorplanId === null) return;
     const request = ++latest.current;
-    const placed = [...spots].filter(([, spot]) => spot.floorplanFileId === floorplanId);
+    // 🛰️ ADR-897 §3.14 — μόνο λήψεις **από το έδαφος**: η πυξίδα του κινητού δείχνει πού κοιτάζει ο κώνος· «δεν έχει
+    //    θέση» δεν έχει κάτοψη, και το αποτύπωμα του drone δεν γράφει `GPSImgDirection`.
+    const placed = [...spots].flatMap(([photoId, spot]): (readonly [string, PhotoCaptureSpot])[] =>
+      isPlacedCapture(spot) && spot.kind !== 'overhead' && spot.floorplanFileId === floorplanId ? [[photoId, spot]] : []);
     setKeyed({ floorplanId, state: { status: 'loading' } });
     void collectSamples(placed, custody).then((samples) => {
       // Νεότερη ερώτηση ⇒ αυτή η απάντηση είναι μπαγιάτικη (N.7.2 #2).

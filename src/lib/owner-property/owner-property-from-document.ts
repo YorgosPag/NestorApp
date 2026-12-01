@@ -60,7 +60,7 @@ import { readPropertyType } from '@/constants/property-type-aliases';
 import { mediaOf, type OwnerProperty, type OwnerPropertyPlace } from '@/types/owner-property';
 import { declaredFileIds } from '@/lib/listings/declared-file-ids';
 import { readDeclaredFocalPoints } from '@/lib/listings/photo-focal-point';
-import { readDeclaredCaptureSpots } from '@/lib/listings/photo-capture-spot';
+import { readDeclaredCaptures } from '@/lib/listings/photo-capture-spot';
 import { readDeclaredCaptions } from '@/lib/listings/photo-caption';
 import { readDeclaredFloorplanNorth } from '@/lib/listings/floorplan-north';
 import { normalizeUnitNumber } from '@/lib/geo/unit-number';
@@ -210,7 +210,7 @@ function dossierLinkOf(
       : {}),
     // 📍 ADR-897 — ίδια πειθαρχία.
     ...(stored.publishedFileCaptureSpots !== undefined
-      ? { publishedFileCaptureSpots: Object.fromEntries(readDeclaredCaptureSpots(stored.publishedFileCaptureSpots)) }
+      ? { publishedFileCaptureSpots: Object.fromEntries(readDeclaredCaptures(stored.publishedFileCaptureSpots)) }
       : {}),
     // 🧭 ADR-897 Φ5.2 — ίδια πειθαρχία.
     ...(stored.publishedFileFloorplanNorth !== undefined

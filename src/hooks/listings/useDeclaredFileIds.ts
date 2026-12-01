@@ -32,7 +32,7 @@ import { updateProperty } from '@/services/properties.service';
 import { createModuleLogger } from '@/lib/telemetry';
 import { declaredFileIds, type DeclaredFileIds } from '@/lib/listings/declared-file-ids';
 import type { PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
-import type { PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
+import type { CaptureDeclaration } from '@/lib/listings/photo-capture-spot';
 import type { DeclaredFloorplanNorth } from '@/lib/listings/floorplan-north';
 import type { PhotoCaption } from '@/lib/listings/photo-caption';
 
@@ -50,7 +50,7 @@ export interface PropertyDeclarationValues {
   readonly publishedFloorplans: DeclaredFileIds;
   readonly publishedMediaFocalPoints: ReadonlyMap<string, PhotoFocalPoint>;
   /** ADR-897 — η τέταρτη δήλωση: ίδιος κύκλος ζωής, κανένα νέο hook-δίδυμο. */
-  readonly publishedPhotoCaptureSpots: ReadonlyMap<string, PhotoCaptureSpot>;
+  readonly publishedPhotoCaptureSpots: ReadonlyMap<string, CaptureDeclaration>;
   /** ADR-897 Φ5.2 — ο βορράς ανά κάτοψη· γράφεται **μαζί** με τα σημεία λήψης (ένα PATCH, `usePropertyDeclarationPatch`). */
   readonly publishedFloorplanNorth: DeclaredFloorplanNorth;
   /** 🏷️ Η λεζάντα ανά φωτογραφία — ίδιος κύκλος ζωής με το σημείο εστίασης (`useListingCaptions`). */

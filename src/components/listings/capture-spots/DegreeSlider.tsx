@@ -19,9 +19,11 @@ export interface DegreeSliderProps {
   readonly min: number;
   readonly max: number;
   readonly onValue: (degrees: number) => void;
+  /** Η ένδειξη δίπλα στον ρυθμιστή, όταν η τιμή **δεν** είναι μοίρες (π.χ. μέγεθος αποτυπώματος σε %, ADR-897 §3.14). */
+  readonly display?: string;
 }
 
-export function DegreeSlider({ id, label, value, min, max, onValue }: DegreeSliderProps) {
+export function DegreeSlider({ id, label, value, min, max, onValue, display }: DegreeSliderProps) {
   const { t } = useTranslation(['property-market']);
   return (
     <section className="flex flex-col gap-1" aria-labelledby={id}>
@@ -30,7 +32,7 @@ export function DegreeSlider({ id, label, value, min, max, onValue }: DegreeSlid
         <Slider min={min} max={max} step={1} value={[value]} className="flex-1" thumbAriaLabel={label}
           onValueChange={([next]) => onValue(next)} />
         <output className="w-12 text-right text-sm tabular-nums">
-          {t('property-market:photoCaptureSpots.degrees', { degrees: value })}
+          {display ?? t('property-market:photoCaptureSpots.degrees', { degrees: value })}
         </output>
       </section>
     </section>

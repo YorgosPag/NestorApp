@@ -13,18 +13,21 @@
  */
 
 import { readDeclaredFloorplanNorth, sameDeclaredFloorplanNorth, type DeclaredFloorplanNorth } from './floorplan-north';
-import { readDeclaredCaptureSpots, sameDeclaredCaptureSpots, type PhotoCaptureSpot } from './photo-capture-spot';
+import { readDeclaredCaptures, sameDeclaredCaptureSpots, type CaptureDeclaration } from './photo-capture-spot';
 
 export interface CaptureSurvey {
-  /** `FileRecord.id` φωτογραφίας → σημείο λήψης. */
-  readonly spots: ReadonlyMap<string, PhotoCaptureSpot>;
+  /**
+   * `FileRecord.id` φωτογραφίας → δήλωση λήψης (θέση από το έδαφος · αποτύπωμα από ψηλά · «δεν έχει θέση», §3.14).
+   * ⚠️ **Όλες** οι δηλώσεις: η αποτύπωση ξαναγράφεται ολόκληρη, άρα ό,τι λείπει από εδώ θα σβηνόταν.
+   */
+  readonly spots: ReadonlyMap<string, CaptureDeclaration>;
   /** `FileRecord.id` κάτοψης → βορράς (χώρος εικόνας). */
   readonly north: DeclaredFloorplanNorth;
 }
 
 /** Η μία ανάγνωση των δύο ωμών πεδίων — ποτέ δεν πετά. */
 export function readCaptureSurvey(storedSpots: unknown, storedNorth: unknown): CaptureSurvey {
-  return { spots: readDeclaredCaptureSpots(storedSpots), north: readDeclaredFloorplanNorth(storedNorth) };
+  return { spots: readDeclaredCaptures(storedSpots), north: readDeclaredFloorplanNorth(storedNorth) };
 }
 
 export function sameCaptureSurvey(a: CaptureSurvey, b: CaptureSurvey): boolean {
@@ -33,7 +36,7 @@ export function sameCaptureSurvey(a: CaptureSurvey, b: CaptureSurvey): boolean {
 
 /** Τα δύο πεδία σε σύρμα — **πάντα μαζί**, ώστε καμία εγγραφή να μη γράφει το ένα χωρίς το άλλο. */
 export function captureSurveyWire(survey: CaptureSurvey): {
-  readonly spots: Record<string, PhotoCaptureSpot>;
+  readonly spots: Record<string, CaptureDeclaration>;
   readonly north: Record<string, number>;
 } {
   return { spots: Object.fromEntries(survey.spots), north: Object.fromEntries(survey.north) };

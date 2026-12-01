@@ -14,13 +14,27 @@
  * αλλά ο κώνος θέασης χρειάζεται την **αναλογία** — λάθος αναλογία = λάθος κατεύθυνση στην οθόνη.
  */
 
-/** Η γεωμετρία ενός σημείου λήψης — κανονικοποιημένη θέση, κατεύθυνση και οπτικό πεδίο. */
-export interface PhotoSpotGeometry {
+import type { FootprintGeometry } from '@/lib/listings/photo-capture-footprint';
+
+/** Λήψη **από το έδαφος** — κανονικοποιημένη θέση, κατεύθυνση και οπτικό πεδίο (κώνος). */
+export interface GroundSpotGeometry {
+  readonly kind?: 'ground';
   readonly x: number;
   readonly y: number;
   readonly headingRad: number;
   readonly fovRad: number;
 }
+
+/** 🛰️ ADR-897 §3.14 — λήψη **από ψηλά**: κέντρο, προσανατολισμός της πάνω πλευράς, μέγεθος και αναλογία (αποτύπωμα). */
+export interface FootprintSpotGeometry extends FootprintGeometry {
+  readonly kind: 'overhead';
+}
+
+/**
+ * Η γεωμετρία ενός σημείου λήψης — **ο ΕΝΑΣ τύπος** για κάθε αποδότη (δημόσια αγγελία, ακίνητο, επεξεργαστής). Τόσο το
+ * αποθηκευμένο όσο και το δημόσιο σημείο τον ικανοποιούν **δομικά**, άρα περνούν αυτούσια.
+ */
+export type PhotoSpotGeometry = GroundSpotGeometry | FootprintSpotGeometry;
 
 /** Η εικόνα της κάτοψης, όπως τη χρειάζεται ένα `<img>` — και ό,τι ξέρουμε για τον βορρά της. */
 export interface FloorplanFigureSource {

@@ -27,7 +27,7 @@ function Harness() {
   return (
     <CaptureSpotEditSurface src="blob:plan" alt="" size={SIZE} onSize={noop} onError={noop} floorplanId="plan" floorplanFrame={null}
       markers={[]} selectedPhotoId="photo" selected={NEAR_TOP} onSelect={noop} onChange={noop}
-      labels={{ surface: 's', target: 't', fovEdge: 'f', northGlyph: 'N', northArrow: 'n' }}
+      labels={{ surface: 's', target: 't', fovEdge: 'f', footprintScale: 'fs', footprintSide: 'fsd', footprintRotate: 'fr', northGlyph: 'N', northArrow: 'n' }}
       northRad={null} onNorth={noop} viewport={viewport} unitsPerMeter={null} measureScopeKey="capture-spots:plan" />
   );
 }

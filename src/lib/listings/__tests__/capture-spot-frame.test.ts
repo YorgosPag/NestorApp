@@ -20,6 +20,8 @@ const DXF_NEW: SourceFrame = { space: 'dxf-world', minX: -100, minY: 0, maxX: 10
 const PDF_OLD: SourceFrame = { space: 'pdf-page', minX: 0.1, minY: 0.2, maxX: 0.9, maxY: 0.6 };
 const PDF_NEW: SourceFrame = { space: 'pdf-page', minX: 0, minY: 0, maxX: 1, maxY: 1 };
 
+const frameOfNew = (id: string): SourceFrame | null => (id === 'plan' ? DXF_NEW : null);
+
 const spot = (x: number, y: number, frame?: SourceFrame) => ({
   floorplanFileId: 'plan', x, y, headingRad: 1.25, fovRad: 1.1, ...(frame === undefined ? {} : { frame }),
 });
@@ -97,5 +99,32 @@ describe('readSourceFrame', () => {
     expect(readSourceFrame({ ...DXF_OLD, space: 'svg' })).toBeNull();
     expect(readSourceFrame({ ...DXF_OLD, extra: 1 })).toBeNull();
     expect(readSourceFrame(undefined)).toBeNull();
+  });
+});
+
+describe('🛰️ ADR-897 §3.14 — αποτύπωμα και «δεν έχει θέση» στην επαναπροβολή', () => {
+  const footprint = (extent: number, frame: SourceFrame) => ({
+    kind: 'overhead' as const, floorplanFileId: 'plan', x: 0.5, y: 0.5, headingRad: 0, extent, aspect: 0.75, frame,
+  });
+
+  it('το ΙΔΙΟ φυσικό πλάτος σε φαρδύτερο παράθυρο ⇒ μικρότερο κλάσμα (100 → 200 μονάδες: μισό)', () => {
+    const outcome = reprojectCaptureSpot(footprint(0.4, DXF_OLD), DXF_NEW);
+    if (outcome.kind !== 'moved') throw new Error('expected moved');
+    expect(outcome.spot.extent).toBeCloseTo(0.2, 12);
+    expect(outcome.spot.aspect).toBe(0.75);
+  });
+
+  it('μέγεθος που πέφτει έξω από τα όρια της πόρτας ⇒ `displaced`, ποτέ σιωπηλή απόρριψη στο ράφι', () => {
+    // Το κέντρο μένει μέσα (κόσμος x = 50), αλλά 40 μονάδες σε παράθυρο 20 ⇒ κλάσμα 2 > όριο.
+    const narrow: SourceFrame = { space: 'dxf-world', minX: 40, minY: 0, maxX: 60, maxY: 50 };
+    expect(reprojectCaptureSpot(footprint(0.4, DXF_OLD), narrow).kind).toBe('displaced');
+  });
+
+  it('«δεν έχει θέση» περνά αυτούσιο και δεν είναι ποτέ `displaced`', () => {
+    const none = { kind: 'none' as const };
+    const spots = new Map<string, ReturnType<typeof spot> | typeof none>([['p1', none], ['p2', spot(0.5, 0.5, DXF_OLD)]]);
+    const next = reprojectDeclaredCaptureSpots(spots, frameOfNew);
+    expect(next.get('p1')).toBe(none);
+    expect(displacedCaptureSpotIds(next, frameOfNew)).toEqual(new Set());
   });
 });

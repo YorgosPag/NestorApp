@@ -9,6 +9,7 @@
  *   **άκρες** του κώνου σύρονται (πεδίο). Η CubiCasa έχει μόνο θέση + στροφή — εδώ ο άνθρωπος βλέπει και διορθώνει **τι
  *   χωρά** στη φωτογραφία.
  * 🎨 Μηδέν inline style (N.3): `<img>` για τις φυσικές διαστάσεις + SVG από πάνω με `viewBox` = η εικόνα (ιδίωμα `FocalPointSurface`).
+ * 🛰️ ADR-897 §3.14 — λήψη **από ψηλά** ⇒ οι λαβές του **αποτυπώματος** (`CaptureSpotFootprintHandles`) αντί για του κώνου.
  * 🔍 **Ζουμ / μετακίνηση / μέτρηση** (ADR-897 §3.11): το `<figure>` είναι το **περιεχόμενο** του `useZoomPan` (CSS transform,
  *   imperative) μέσα σε σταθερό πλαίσιο. Η εικόνα παίρνει **ρητές** διαστάσεις «χωρά» (χαρακτηριστικά `width`/`height`, όχι
  *   style), ώστε το κουτί να μένει ΑΚΡΙΒΩΣ η εικόνα (§6). Ο `getScreenCTM` περιέχει ήδη τον μετασχηματισμό ⇒ οι κινήσεις
@@ -20,8 +21,8 @@ import { type PointerEvent, useRef } from 'react';
 
 import { pointAlongHeading, reachInsideBox } from '@/lib/geometry/view-cone';
 import type { SourceFrame } from '@/lib/listings/capture-spot-frame';
-import type { PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
-import type { ImageSize } from '@/lib/listings/photo-capture-spot-edit';
+import type { GroundCaptureSpot, PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
+import type { ImageSize, PlacementSeed } from '@/lib/listings/photo-capture-spot-edit';
 import { cn } from '@/lib/utils';
 import { SPACE_HANDLE_CLASS } from '@/components/spatial-tour/viewer/tour-plan-overlay-palette';
 import { IMAGE_OVERLAY_FRAME_CLASS } from '@/components/listings/image-overlay-frame';
@@ -30,10 +31,11 @@ import { MeasureToolOverlay } from '@/components/shared/files/media/MeasureToolO
 import { ScaleCalibrationPanel } from '@/components/shared/files/media/calibration/ScaleCalibrationPanel';
 import type { ScaleCalibrationTool } from '@/components/shared/files/media/calibration/use-scale-calibration-tool';
 
+import { CaptureSpotFootprintBody, CaptureSpotFootprintHandles } from './CaptureSpotFootprintHandles';
 import { CaptureSpotMarkers, type CaptureSpotMarker } from './CaptureSpotLayer';
 import { FloorplanNorthArrow } from './FloorplanNorthArrow';
 import { captureSpotMetrics, type CaptureSpotMetrics } from './capture-spot-metrics';
-import { useCaptureSpotGestures } from './use-capture-spot-gestures';
+import { useCaptureSpotGestures, type DragKind } from './use-capture-spot-gestures';
 import type { CaptureSpotViewport } from './use-capture-spot-viewport';
 
 /** Ο στόχος κάθεται λίγο **πέρα** από την άκρη του κώνου, ώστε να μην πέφτει πάνω στις λαβές του πεδίου. */
@@ -43,6 +45,10 @@ export interface CaptureSpotEditLabels {
   readonly surface: string;
   readonly target: string;
   readonly fovEdge: string;
+  /** 🛰️ §3.14 — οι λαβές του αποτυπώματος (γωνία = μέγεθος, πάνω λαβή = περιστροφή). */
+  readonly footprintScale: string;
+  readonly footprintSide: string;
+  readonly footprintRotate: string;
   /** 🧭 Το γράμμα του βορρά και το όνομα του βέλους (με τη γωνία) — ήδη μεταφρασμένα. */
   readonly northGlyph: string;
   readonly northArrow: string;
@@ -63,7 +69,8 @@ export interface CaptureSpotEditSurfaceProps {
   readonly onSelect: (photoId: string) => void;
   readonly onChange: (next: PhotoCaptureSpot | null) => void;
   readonly labels: CaptureSpotEditLabels;
-  readonly initialFovRad?: number;
+  /** Με τι γεννιέται μια **νέα** τοποθέτηση (είδος + πεδίο/μέγεθος από EXIF/XMP) — δες `PlacementSeed`. */
+  readonly seed?: PlacementSeed;
   /** 🧭 Ο βορράς της κάτοψης στο πρόχειρο (ADR-897 Φ5.2) — `null` ⇒ δεν δηλώθηκε, κανένα βέλος. */
   readonly northRad: number | null;
   readonly onNorth: (northRad: number) => void;
@@ -80,11 +87,11 @@ export interface CaptureSpotEditSurfaceProps {
 }
 
 interface HandlesProps {
-  readonly spot: PhotoCaptureSpot;
+  readonly spot: GroundCaptureSpot;
   readonly image: ImageSize;
   readonly metrics: CaptureSpotMetrics;
   readonly labels: CaptureSpotEditLabels;
-  readonly onHandle: (kind: 'aim' | 'fov') => (event: PointerEvent<SVGElement>) => void;
+  readonly onHandle: (kind: DragKind) => (event: PointerEvent<SVGElement>) => void;
 }
 
 /**
@@ -116,6 +123,30 @@ function SpotHandles({ spot, image, metrics, labels, onHandle }: HandlesProps) {
   );
 }
 
+/** Οι λαβές της **επιλεγμένης** λήψης — του αποτυπώματος ή του κώνου, ανάλογα με το είδος. */
+function SelectedHandles({ spot, ...rest }: Omit<HandlesProps, 'spot'> & { readonly spot: PhotoCaptureSpot }) {
+  // Η τελεία της επιλεγμένης σέρνεται πάντα (και στο αποτύπωμα, του οποίου το σώμα κάθεται ΚΑΤΩ από τα σημεία).
+  const grip = (
+    <circle cx={spot.x * rest.image.width} cy={spot.y * rest.image.height} r={rest.metrics.current * 1.6}
+      className="cursor-move fill-transparent" onPointerDown={rest.onHandle('position')} aria-hidden />
+  );
+  if (spot.kind === 'overhead') {
+    return (
+      <>
+        {grip}
+        <CaptureSpotFootprintHandles spot={spot} image={rest.image} metrics={rest.metrics} onHandle={rest.onHandle}
+          labels={{ scale: rest.labels.footprintScale, side: rest.labels.footprintSide, rotate: rest.labels.footprintRotate }} />
+      </>
+    );
+  }
+  return (
+    <>
+      {grip}
+      <SpotHandles spot={spot} {...rest} />
+    </>
+  );
+}
+
 /** Ο κέρσορας της επιφάνειας: το χέρι (Space) κερδίζει, μετά το εργαλείο τοποθέτησης. */
 function surfaceClass(viewport: CaptureSpotViewport, hasSelection: boolean, calibrating: boolean): string {
   const tool = calibrating || viewport.measureMode !== null || viewport.zp.panArmed || viewport.zp.isPanning;
@@ -131,7 +162,7 @@ export function CaptureSpotEditSurface(props: CaptureSpotEditSurfaceProps) {
   const image = size ?? { width: 1, height: 1 };
   const gestures = useCaptureSpotGestures({
     svgRef, image, floorplanId: props.floorplanId, floorplanFrame: props.floorplanFrame, hasSelection: selectedPhotoId !== null,
-    selected, initialFovRad: props.initialFovRad, onChange: props.onChange,
+    selected, seed: props.seed, onChange: props.onChange,
   });
   // 🔍 Λαβές σταθερού μεγέθους ΟΘΟΝΗΣ (Figma): η κλίμακα του περιεχομένου διαιρεί.
   const metrics = captureSpotMetrics(image, zp.scale);
@@ -153,16 +184,14 @@ export function CaptureSpotEditSurface(props: CaptureSpotEditSurfaceProps) {
             aria-label={labels.surface} className={surfaceClass(viewport, selectedPhotoId !== null, calibrating)}
             onPointerDown={gestures.onSurfacePointerDown} onPointerMove={gestures.onPointerMove}
             onPointerUp={gestures.onPointerUp} onPointerCancel={gestures.onPointerCancel} onKeyDown={gestures.onKeyDown}>
-            <CaptureSpotMarkers image={size} markers={markers} currentKey={onThisPlan ? selectedPhotoId : null}
-              onActivate={props.onSelect} metrics={metrics} />
-            {onThisPlan && (
-              <>
-                <circle cx={selected.x * size.width} cy={selected.y * size.height} r={metrics.current * 1.6}
-                  className="cursor-move fill-transparent" onPointerDown={gestures.onHandlePointerDown('position')} aria-hidden />
-                <SpotHandles spot={selected} image={size} metrics={metrics} labels={labels}
-                  onHandle={gestures.onHandlePointerDown} />
-              </>
+            {/* 🛰️ §3.14 — το σώμα του επιλεγμένου αποτυπώματος ΚΑΤΩ από τα σημεία: ποτέ δεν τα σκεπάζει. */}
+            {onThisPlan && selected.kind === 'overhead' && (
+              <CaptureSpotFootprintBody spot={selected} image={size} onHandle={gestures.onHandlePointerDown} />
             )}
+            <CaptureSpotMarkers image={size} markers={markers} currentKey={onThisPlan ? selectedPhotoId : null}
+              onActivate={props.onSelect} metrics={metrics} otherCones />
+            {onThisPlan && <SelectedHandles spot={selected} image={size} metrics={metrics} labels={labels}
+              onHandle={gestures.onHandlePointerDown} />}
           </svg>
         )}
       </figure>

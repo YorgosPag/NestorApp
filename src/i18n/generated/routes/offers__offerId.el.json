@@ -561,6 +561,7 @@
       "progress": "{placed}/{total}",
       "row": {
         "stateDisplaced": "Η κάτοψη άλλαξε",
+        "stateExempt": "Δεν έχει θέση",
         "stateOrphaned": "Η κάτοψη αποσύρθηκε",
         "statePlaced": "Ορισμένη",
         "stateUnplaced": "Δεν ορίστηκε",

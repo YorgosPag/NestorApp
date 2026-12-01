@@ -10,6 +10,7 @@
  * Χ6 — 🧭 ο βορράς δηλώνεται στο πρόχειρο, φαίνεται ως βέλος, και φεύγει στην **ίδια** αποθήκευση με τα σημεία (Φ5.2);
  * Χ7 — 🧭 η πυξίδα **προτείνει** κατεύθυνση μόνο με γνωστό βορρά, και εφαρμόζεται **μόνο** με «Χρήση»;
  * Χ8 — 🧭 ο βορράς **βρίσκεται** από τις πυξίδες των τοποθετημένων φωτογραφιών, και εφαρμόζεται **μόνο** με «Χρήση»;
+ * Χ9 — 🛰️ «Από ψηλά» γεννά αποτύπωμα· αλλαγή είδους κρατά θέση· «Δεν έχει θέση» ζει στον ίδιο χάρτη (§3.14);
  *
  * ⚠️ Το jsdom δεν έχει διάταξη: ο πίνακας οθόνης του SVG είναι **ταυτοτικός** (1 px οθόνης = 1 px εικόνας) και οι φυσικές
  * διαστάσεις της κάτοψης δηλώνονται στο `<img>` πριν το `load`. Ό,τι κρίνεται είναι η **λογική**, όχι η διάταξη.
@@ -20,14 +21,20 @@ import { act, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 
 import { TooltipProvider } from '@/components/ui/tooltip';
-import { DEFAULT_PHOTO_FOV_RAD, type PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
+import { DEFAULT_PHOTO_FOV_RAD, type CaptureDeclaration, type PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
 import type { DeclaredFloorplanNorth } from '@/lib/listings/floorplan-north';
 
 import { CaptureSpotWorkspaceDialog } from '../CaptureSpotWorkspaceDialog';
 import type { CaptureSpotFloorplan, CaptureSpotPhoto } from '../capture-spot-types';
 
+// 🔢 ADR-897 §3.13 — το όνομα κάθε σημείου («Φωτογραφία {number}: {name}») αποδίδεται όπως στο locale· τα υπόλοιπα = κλειδί.
+const mockSpotLabel = 'property-market:photoCaptureSpots.spotLabel';
 jest.mock('@/i18n/hooks/useTranslation', () => ({
-  useTranslation: () => ({ t: (key: string) => key, isNamespaceReady: true }),
+  useTranslation: () => ({
+    t: (key: string, params?: { readonly number?: number; readonly name?: string }) =>
+      key === mockSpotLabel ? `Φωτογραφία ${params?.number}: ${params?.name}` : key,
+    isNamespaceReady: true,
+  }),
 }));
 jest.mock('../../focal-point/use-photo-source', () => ({
   usePhotoSource: () => ({ kind: 'ready', src: 'blob:plan' }),
@@ -83,7 +90,7 @@ const inList = (name: RegExp, pressed?: boolean) =>
     .getByRole('button', { name, pressed });
 
 function openWorkspace(
-  declared: ReadonlyMap<string, PhotoCaptureSpot> = new Map(),
+  declared: ReadonlyMap<string, CaptureDeclaration> = new Map(),
   north: DeclaredFloorplanNorth = new Map(),
 ) {
   const onSave = jest.fn();
@@ -188,7 +195,7 @@ describe('Χ5 — κλικ σε άλλο σημείο επιλέγει, δεν �
     ]);
     openWorkspace(declared);
     await userEvent.click(inList(/Κουζίνα/u));
-    const living = within(screen.getByRole('application')).getByRole('button', { name: 'Σαλόνι' });
+    const living = within(screen.getByRole('application')).getByRole('button', { name: 'Φωτογραφία 2: Σαλόνι' });
     fireEvent.pointerDown(living, { clientX: 800, clientY: 400, button: 0, pointerId: 1 });
     await userEvent.click(living);
     expect(inList(/Σαλόνι/u, true)).toBeInTheDocument();
@@ -253,5 +260,64 @@ describe('Χ8 — ο βορράς από τις πυξίδες των φωτογ
     await userEvent.click(screen.getByRole('button', { name: `${N}.use` }));
     await userEvent.click(screen.getByRole('button', SAVE));
     expect(onSave.mock.calls[0][0].north.get('ground')).toBeCloseTo(0.5);
+  });
+});
+
+describe('Χ9 — 🛰️ ADR-897 §3.14: «Από ψηλά» και «Δεν έχει θέση»', () => {
+  const kind = (key: 'ground' | 'overhead' | 'none') =>
+    screen.getByRole('radio', { name: `property-market:photoCaptureSpots.kind.${key}` });
+  const save = () => userEvent.click(screen.getByRole('button', { name: 'property-market:photoCaptureSpots.save' }));
+
+  it('«Από ψηλά» πριν το πάτημα ⇒ το πάτημα γεννά ΑΠΟΤΥΠΩΜΑ, όχι κώνο', async () => {
+    const { onSave, surface } = openWorkspace();
+    await userEvent.click(inList(/Σαλόνι/u));
+    await userEvent.click(kind('overhead'));
+    pressAt(surface(), 500, 250);
+    await save();
+    expect(onSave.mock.calls[0][0].spots.get('living')).toEqual({
+      kind: 'overhead', floorplanFileId: 'ground', x: 0.5, y: 0.5, headingRad: 0, extent: 0.25, aspect: 0.75,
+    });
+  });
+
+  it('🔴 σύρσιμο της ΔΕΞΙΑΣ λαβής ⇒ μεγαλώνει ΜΟΝΟ το πλάτος· ύψος και αριστερή πλευρά μένουν (Giorgio 01/12)', async () => {
+    const { onSave, surface } = openWorkspace();
+    await userEvent.click(inList(/Σαλόνι/u));
+    await userEvent.click(kind('overhead'));
+    pressAt(surface(), 500, 250); // αποτύπωμα 250 × 187,5 px με κέντρο (500, 250) σε κάτοψη 1000 × 500
+    const east = document.querySelector('[data-footprint-handle="e"]');
+    if (east === null) throw new Error('no east handle');
+    act(() => {
+      fireEvent.pointerDown(east, { clientX: 625, clientY: 250, button: 0, pointerId: 2 });
+      fireEvent.pointerMove(surface(), { clientX: 750, clientY: 250, button: 0, pointerId: 2 });
+      fireEvent.pointerUp(surface(), { clientX: 750, clientY: 250, button: 0, pointerId: 2 });
+    });
+    await save();
+    const spot = onSave.mock.calls[0][0].spots.get('living');
+    expect(spot.extent).toBeCloseTo(0.375, 6); // 375 px
+    expect(spot.extent * spot.aspect * 1000).toBeCloseTo(187.5, 3); // ύψος αμετάβλητο
+    expect(spot.x * 1000 - (spot.extent * 1000) / 2).toBeCloseTo(375, 3); // αριστερή πλευρά αμετάβλητη
+  });
+
+  it('αλλαγή είδους πάνω σε θέση ⇒ ίδια θέση και κατεύθυνση, άλλο σχήμα', async () => {
+    const declared = new Map<string, PhotoCaptureSpot>([['living', { floorplanFileId: 'ground', x: 0.4, y: 0.3, headingRad: 1, fovRad: 1 }]]);
+    const { onSave } = openWorkspace(declared);
+    await userEvent.click(inList(/Σαλόνι/u));
+    await userEvent.click(kind('overhead'));
+    await save();
+    expect(onSave.mock.calls[0][0].spots.get('living')).toMatchObject({ kind: 'overhead', x: 0.4, y: 0.3, headingRad: 1 });
+  });
+
+  it('«Δεν έχει θέση» ⇒ δηλώνεται στον ΙΔΙΟ χάρτη, και η φωτογραφία πάει στη δική της ομάδα', async () => {
+    const { onSave } = openWorkspace();
+    await userEvent.click(inList(/Σαλόνι/u));
+    await userEvent.click(kind('none'));
+    expect(screen.getByRole('heading', { name: 'property-market:photoCaptureSpots.groupExempt' })).toBeInTheDocument();
+    await save();
+    expect(onSave.mock.calls[0][0].spots.get('living')).toEqual({ kind: 'none' });
+  });
+
+  it('η κάτοψη δεν ζωγραφίζει τίποτα για «δεν έχει θέση» — κανένα σημείο, κανένα σήμα', () => {
+    openWorkspace(new Map<string, CaptureDeclaration>([['living', { kind: 'none' }]]));
+    expect(screen.queryByRole('button', { name: /Φωτογραφία 2: Σαλόνι/u })).toBeNull();
   });
 });

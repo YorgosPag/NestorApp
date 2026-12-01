@@ -11,7 +11,9 @@
 import { apiClient } from '@/lib/api/enterprise-api-client';
 import { degToRad } from '@/lib/geometry/angle';
 import { FILE_CUSTODY_PARAM } from '@/lib/files/file-custody';
+import { MAX_FOOTPRINT_ASPECT, MIN_FOOTPRINT_ASPECT } from '@/lib/listings/photo-capture-footprint';
 import { MAX_PHOTO_FOV_RAD, MIN_PHOTO_FOV_RAD } from '@/lib/listings/photo-capture-spot';
+import { isPlainRecord } from '@/lib/type-guards';
 import { createModuleLogger } from '@/lib/telemetry';
 import type { CustodyKind } from '@/lib/workspace/custody-scope';
 
@@ -22,9 +24,13 @@ export interface CaptureFactsSuggestion {
   readonly fovRad: number | null;
   /** Πυξίδα (0 = βορράς, δεξιόστροφα) — μόνο πρόταση, και μόνο όταν η κάτοψη ξέρει πού είναι ο βορράς. */
   readonly compassRad: number | null;
+  /** 🛰️ ADR-897 §3.14 — ύψος/πλάτος της φωτογραφίας (η αναλογία του αποτυπώματος)· `null` ⇒ άγνωστη. */
+  readonly aspect: number | null;
+  /** 🛰️ §3.14 — η φωτογραφία λέει «κάθετα από ψηλά»: πυξίδα της πάνω πλευράς + σχετικό ύψος, όταν τα γράφει. */
+  readonly overhead: { readonly yawRad: number | null; readonly altitudeM: number | null } | null;
 }
 
-const NOTHING: CaptureFactsSuggestion = { fovRad: null, compassRad: null };
+const NOTHING: CaptureFactsSuggestion = { fovRad: null, compassRad: null, aspect: null, overhead: null };
 const urlOf = (fileId: string): string => `/api/files/${encodeURIComponent(fileId)}/capture-facts`;
 
 const isFov = (value: unknown): value is number =>
@@ -32,14 +38,24 @@ const isFov = (value: unknown): value is number =>
 const isHeading = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value) && value >= 0 && value < degToRad(360);
 
+const isAspect = (value: unknown): value is number =>
+  typeof value === 'number' && value >= MIN_FOOTPRINT_ASPECT && value <= MAX_FOOTPRINT_ASPECT;
+const isAltitude = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
+
+function readOverhead(raw: unknown): CaptureFactsSuggestion['overhead'] {
+  if (!isPlainRecord(raw)) return null;
+  return { yawRad: isHeading(raw.yawRad) ? raw.yawRad : null, altitudeM: isAltitude(raw.altitudeM) ? raw.altitudeM : null };
+}
+
 /** Ο πελάτης **ξαναελέγχει** το σχήμα: η απάντηση του δικτύου δεν δανείζεται την εμπιστοσύνη του διακομιστή. */
 function readFacts(raw: unknown): CaptureFactsSuggestion {
-  if (raw === null || typeof raw !== 'object') return NOTHING;
-  const facts = raw as { readonly fovRad?: unknown; readonly compass?: { readonly headingRad?: unknown } | null };
-  const heading = facts.compass?.headingRad;
+  if (!isPlainRecord(raw)) return NOTHING;
+  const heading = isPlainRecord(raw.compass) ? raw.compass.headingRad : undefined;
   return {
-    fovRad: isFov(facts.fovRad) ? facts.fovRad : null,
+    fovRad: isFov(raw.fovRad) ? raw.fovRad : null,
     compassRad: isHeading(heading) ? heading : null,
+    aspect: isAspect(raw.aspect) ? raw.aspect : null,
+    overhead: readOverhead(raw.overhead),
   };
 }
 

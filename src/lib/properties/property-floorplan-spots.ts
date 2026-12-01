@@ -40,7 +40,8 @@ function placedByFloorplan(
     const spot = captureSpots?.get(photo.fileId);
     if (spot === undefined) return;
     const placed = byFloorplan.get(spot.floorplanFileId) ?? [];
-    placed.push({ imageIndex, spot: { x: spot.x, y: spot.y, headingRad: spot.headingRad, fovRad: spot.fovRad } });
+    // 🛰️ ADR-897 §3.14 — το σημείο αυτούσιο (κώνος ή αποτύπωμα): ο αποδότης διαλέγει σχήμα από το είδος.
+    placed.push({ imageIndex, spot });
     byFloorplan.set(spot.floorplanFileId, placed);
   });
   return byFloorplan;
