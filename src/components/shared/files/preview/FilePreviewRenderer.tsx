@@ -72,6 +72,8 @@ export interface FilePreviewRendererProps {
    * σε βαθμίδα στο μέγεθος του κουτιού και **ανεβαίνει** βαθμίδα μόνο όταν το zoom το απαιτεί· χωρίς αυτό, το `url`.
    */
   preview?: ProxyImagePreview | null;
+  /** 🎠 Οι διπλανές εικόνες ενός καρουζέλ — ο θεατής εικόνας τις προφορτώνει στη βαθμίδα που θα δειχτούν (ADR-866 §2.14). */
+  preloadPreviews?: readonly ProxyImagePreview[];
   /**
    * Η εγγραφή του αρχείου, **όταν ο οικοδεσπότης την έχει** (ADR-899 §9 θέμα 8). Τη χρειάζεται όποια προεπισκόπηση
    * δεν είναι «τα bytes του `url`»: στις εγγραφές CAD η σκηνή ζει στο `processedData`, και το `url` δείχνει σε
@@ -187,6 +189,7 @@ export function FilePreviewRenderer({
   onDownload,
   className,
   preview,
+  preloadPreviews,
   record,
   urlDelivery,
 }: FilePreviewRendererProps) {
@@ -212,7 +215,7 @@ export function FilePreviewRenderer({
       {previewType === 'pdf' && (
         <PdfPreview url={url!} fileId={fileId} urlDelivery={urlDelivery} title={displayName} />
       )}
-      {previewType === 'image' && <ImagePreview url={url!} preview={preview} title={displayName} />}
+      {previewType === 'image' && <ImagePreview url={url!} preview={preview} title={displayName} preloadPreviews={preloadPreviews} />}
       {previewType === 'video' && <VideoPreview url={url!} title={displayName} />}
       {previewType === 'audio' && <AudioPreview url={url!} title={displayName} />}
       {previewType === 'docx' && <DocxPreview url={url!} title={displayName} />}

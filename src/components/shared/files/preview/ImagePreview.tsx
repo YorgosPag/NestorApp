@@ -19,21 +19,26 @@ import { ImageViewControls } from '@/components/shared/media/viewer/ImageViewCon
 import { PHOTO_VIEW_ZOOM } from '@/components/shared/media/viewer/photo-view-zoom';
 import type { ProxyImagePreview } from '@/lib/storage/storage-object-url';
 
-import { useZoomResolution } from './use-zoom-resolution';
+import { usePreloadAtZoomOne, useZoomResolution } from './use-zoom-resolution';
 
 export interface ImagePreviewProps {
   readonly url: string;
   readonly preview?: ProxyImagePreview | null;
   readonly title: string;
+  /** 🎠 Οι διπλανές εικόνες ενός καρουζέλ — προφορτώνονται στη βαθμίδα που θα δειχτούν (ADR-866 §2.14). */
+  readonly preloadPreviews?: readonly ProxyImagePreview[];
 }
 
+const NO_NEIGHBORS: readonly ProxyImagePreview[] = [];
+
 /** Image/SVG preview: wheel zoom around the cursor, confined drag-to-pan, rotation, named toolbar. */
-export function ImagePreview({ url, preview, title }: ImagePreviewProps) {
+export function ImagePreview({ url, preview, title, preloadPreviews = NO_NEIGHBORS }: ImagePreviewProps) {
   const { t } = useTranslation(['common-photos']);
   // `contentKey: url` — η όψη ανήκει στο αρχείο: το επόμενο ανοίγει ουδέτερο, δεν κληρονομεί zoom/στροφή (§9 θέμα 7).
   const zp = useZoomPan({ ...PHOTO_VIEW_ZOOM, contentKey: url, contentDimensions: preview?.dimensions ?? null });
   // `scale` = zoom × fit (§9 θέμα 5β): η στραμμένη που ζωγραφίζεται μεγαλύτερη ζητά μεγαλύτερη βαθμίδα· η γωνία δεν ρωτιέται.
   const source = useZoomResolution(url, preview, zp.containerBox, zp.scale);
+  usePreloadAtZoomOne(preloadPreviews, zp.containerBox);
 
   return (
     <figure className="flex-1 flex flex-col overflow-hidden">

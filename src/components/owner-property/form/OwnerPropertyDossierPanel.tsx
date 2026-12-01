@@ -55,6 +55,7 @@ import { useDossierFocalPointSlot } from './use-dossier-focal-point-slot';
 import { useDossierCaptionSlot } from './use-dossier-caption-slot';
 import { OwnerPropertyDossierCaptureSpots } from './OwnerPropertyDossierCaptureSpots';
 import { OwnerPropertyDossierSections } from './OwnerPropertyDossierSections';
+import { ListingMediaGallery } from '@/components/listings/media-thumbnail/ListingMediaGallery';
 import { CaptureSpotStatusChip } from '@/components/listings/capture-spots/CaptureSpotStatusChip';
 import { CaptureSpotFloorplanBadge } from '@/components/listings/capture-spots/CaptureSpotFloorplanBadge';
 import type { FileRecord } from '@/types/file-record';
@@ -232,21 +233,24 @@ export function OwnerPropertyDossierPanel({
       )}
 
       {/* 📍 ADR-897 — ένας χώρος εργασίας για ΚΑΙ τις δύο ενότητες, μόνο από ό,τι φεύγει (`published`). */}
-      <OwnerPropertyDossierCaptureSpots published={published}>
-        <OwnerPropertyDossierSections
-          // ADR-920 §14.13 Φ3 — το κουμπί ΕΙΝΑΙ η δήλωση «τι σχέδιο»: σε βίλα δύο, σε γη μόνο το τοπογραφικό.
-          drawingActions={drawings.map((drawing) => (
-            <DossierUploadButton key={drawing} label={t(DRAWING_BUTTON_KEY[drawing])} accept={acceptOf('floorplan')}
-              disabled={uploading} onFiles={(chosen) => void uploadFiles(chosen, 'floorplan', drawing)} />
-          ))}
-          drawingRows={drawingRows}
-          photoAction={
-            <DossierUploadButton label={t(`${K}.dossier.addPhotos`)} accept={acceptOf('photos')} disabled={uploading}
-              onFiles={(chosen) => void uploadFiles(chosen, 'photos')} />
-          }
-          photoRows={photoRows}
-        />
-      </OwnerPropertyDossierCaptureSpots>
+      {/* 🎠 ADR-866 §2.14 — ΕΝΑΣ θεατής για όλες τις μικρογραφίες· η πλοήγηση μένει μέσα σε κάθε ενότητα. */}
+      <ListingMediaGallery>
+        <OwnerPropertyDossierCaptureSpots published={published}>
+          <OwnerPropertyDossierSections
+            // ADR-920 §14.13 Φ3 — το κουμπί ΕΙΝΑΙ η δήλωση «τι σχέδιο»: σε βίλα δύο, σε γη μόνο το τοπογραφικό.
+            drawingActions={drawings.map((drawing) => (
+              <DossierUploadButton key={drawing} label={t(DRAWING_BUTTON_KEY[drawing])} accept={acceptOf('floorplan')}
+                disabled={uploading} onFiles={(chosen) => void uploadFiles(chosen, 'floorplan', drawing)} />
+            ))}
+            drawingRows={drawingRows}
+            photoAction={
+              <DossierUploadButton label={t(`${K}.dossier.addPhotos`)} accept={acceptOf('photos')} disabled={uploading}
+                onFiles={(chosen) => void uploadFiles(chosen, 'photos')} />
+            }
+            photoRows={photoRows}
+          />
+        </OwnerPropertyDossierCaptureSpots>
+      </ListingMediaGallery>
       {rows.length > 0 && (
         <p aria-live="polite" className="text-xs text-muted-foreground">
           {/* 🔴 `published`, ΠΟΤΕ `count` — δεσμευμένο όνομα του i18next (δες το σκεπτικό στο `OwnerPropertyMediaField`). */}

@@ -21,9 +21,12 @@
  *    (`thumbnailCandidatesOf` + `useThumbnailCandidate`), όπως η κάρτα της γκαλερί (`MediaCard`).
  *
  * ♿ Το κουμπί είναι **αδελφός** πάνω από την εικόνα, όχι γονέας της: ένα `<figure>` μέσα σε `<button>` είναι άκυρο HTML.
+ *
+ * 🎠 **Μέσα σε `ListingMediaGallery`** η μικρογραφία **δηλώνεται** εκεί και το κλικ ανοίγει τον ΕΝΑ θεατή της
+ *    συλλογής, με πλοήγηση στα διπλανά της ίδιας ομάδας (ADR-866 §2.14). Εκτός συλλογής ανοίγει μόνη της, όπως πριν.
  */
 
-import React, { useMemo, useState } from 'react';
+import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { FileThumbnail } from '@/components/shared/files/FileThumbnail';
 import { thumbnailCandidatesOf } from '@/components/shared/files/file-thumbnail-sources';
@@ -37,6 +40,7 @@ import type { PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
 import { cn } from '@/lib/utils';
 import type { FileRecord } from '@/types/file-record';
 
+import { useListingMediaGallery } from './ListingMediaGallery';
 import { ListingMediaLightbox } from './ListingMediaLightbox';
 import { LISTING_MEDIA_THUMB_BOX, LISTING_MEDIA_THUMB_CLASS } from './listing-media-thumb-box';
 import type { ListingMediaSubject } from './listing-media-subject';
@@ -102,6 +106,11 @@ export function ListingMediaThumbnail({
   const { t } = useTranslation([NS]);
   const [open, setOpen] = useState(false);
   const photo = kind === 'photo' && isImageFile(subject.ext ?? undefined, subject.contentType ?? undefined);
+  const gallery = useListingMediaGallery();
+  const id = useId();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  // Δήλωση σε κάθε απόδοση — ο θεατής της συλλογής βλέπει πάντα τα τρέχοντα στοιχεία της γραμμής.
+  useLayoutEffect(() => gallery?.register(id, { group: kind, subject, displayName, record, element: buttonRef.current }));
 
   return (
     <div className="relative shrink-0">
@@ -111,19 +120,22 @@ export function ListingMediaThumbnail({
         <FileThumbnail file={subject} displayName={displayName} size="md" className={LISTING_MEDIA_THUMB_CLASS} />
       )}
       <button
+        ref={buttonRef}
         type="button"
-        onClick={() => setOpen(true)}
+        onClick={() => (gallery !== null ? gallery.open(id) : setOpen(true))}
         className="absolute inset-0 cursor-zoom-in rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background"
       >
         <span className="sr-only">{t(`${K}.open`, { name: displayName })}</span>
       </button>
-      <ListingMediaLightbox
-        open={open}
-        onOpenChange={setOpen}
-        subject={subject}
-        displayName={displayName}
-        record={record}
-      />
+      {gallery === null && (
+        <ListingMediaLightbox
+          open={open}
+          onOpenChange={setOpen}
+          subject={subject}
+          displayName={displayName}
+          record={record}
+        />
+      )}
     </div>
   );
 }

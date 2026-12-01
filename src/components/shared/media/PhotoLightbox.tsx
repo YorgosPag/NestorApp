@@ -14,28 +14,24 @@
  *   {@link VIEWPORT_SIZES} (ποτέ επινοημένη αναλογία).
  *
  * 🔑 **Εξήχθη από το `ListingPhotosPageContent`** τη μέρα που απέκτησε πλοήγηση και πάνελ — ένα αρχείο, μία ευθύνη (N.7.1).
- * ⌨️ ← / → πλοηγούν (WCAG 2.1.1)· στην αφή, **σάρωση** οριζόντια (κατώφλι {@link SWIPE_THRESHOLD_PX}, ώστε ένα άγγιγμα να
- *   μη γίνεται αλλαγή φωτογραφίας). Τα κουμπιά υπάρχουν **πάντα** — η σάρωση είναι συντόμευση, όχι ο μόνος δρόμος (2.5.7).
+ * ⌨️ ← / →, σάρωση και κουμπιά: η **ΜΙΑ** πλοήγηση των lightbox (`lightbox-navigation` + `LightboxStepControls`), κοινή με
+ *   τον θεατή της φόρμας (`ListingMediaLightbox`). Τα κουμπιά υπάρχουν **πάντα** — η σάρωση είναι συντόμευση (2.5.7).
  * 📐 Πλάτος ≥ lg: φωτογραφία ‖ πάνελ 22rem (Zillow). Στενή οθόνη: το πάνελ **κάτω** από τη φωτογραφία, κυλιόμενο.
  * ⚠️ Χωρίς κανένα σημείο λήψης ⇒ **κανένα** πάνελ, η φωτογραφία πιάνει όλο το πλάτος — ίδια με πριν.
  */
 
-import { type KeyboardEvent, type PointerEvent, type RefObject, useRef } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { type RefObject, useRef } from 'react';
 
-import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { steppedUpperBound, useElementSize } from '@/hooks/media/useElementSize';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
-import { indexWithin } from '@/lib/array-utils';
 import { containedWidth } from '@/lib/images/image-dimensions';
 import type { FloorplanSpotsEntry } from '@/lib/media/photo-floorplan-spots';
 import { cn } from '@/lib/utils';
 
+import { type LightboxStep, useLightboxStepper, useLightboxSwipe } from './lightbox-navigation';
+import { LightboxStepControls } from './LightboxStepControls';
 import { PhotoFloorplanPanel } from './PhotoFloorplanPanel';
-
-/** Οριζόντια μετατόπιση (css px) πάνω από την οποία το άγγιγμα είναι σάρωση. */
-const SWIPE_THRESHOLD_PX = 48;
 
 /** Το `sizes` όταν δεν ξέρουμε τι ζωγραφίζεται — το κουτί της φωτογραφίας ως ποσοστό της οθόνης. */
 export const VIEWPORT_SIZES = '(min-width: 1024px) 70vw, 95vw';
@@ -80,25 +76,11 @@ export interface PhotoLightboxProps {
   readonly onNavigate: (index: number | null) => void;
 }
 
-/** Σάρωση: θυμάται πού ξεκίνησε το άγγιγμα, κρίνει στο σήκωμα. Ποντίκι ⇒ τίποτα (έχει κουμπιά και πλήκτρα). */
-function useSwipe(onStep: (step: -1 | 1) => void) {
-  const start = useRef<number | null>(null);
-  return {
-    onPointerDown: (event: PointerEvent) => { start.current = event.pointerType === 'mouse' ? null : event.clientX; },
-    onPointerUp: (event: PointerEvent) => {
-      if (start.current === null) return;
-      const dx = event.clientX - start.current;
-      start.current = null;
-      if (Math.abs(dx) >= SWIPE_THRESHOLD_PX) onStep(dx < 0 ? 1 : -1);
-    },
-  };
-}
-
 interface StageProps {
   readonly photo: LightboxPhoto;
   readonly index: number;
   readonly total: number;
-  readonly onStep: (step: -1 | 1) => void;
+  readonly onStep: (step: LightboxStep) => void;
 }
 
 /**
@@ -108,8 +90,7 @@ interface StageProps {
  * Τα κουμπιά στο άκρο: `aria-disabled`, ώστε να ΜΕΝΟΥΝ εστιάσιμα (WAI-ARIA APG).
  */
 function PhotoStage({ photo, index, total, onStep }: StageProps) {
-  const { t } = useTranslation(['listing-detail']);
-  const swipe = useSwipe(onStep);
+  const swipe = useLightboxSwipe(onStep);
   const stageRef = useRef<HTMLElement>(null);
   const sizes = useLightboxSizes(stageRef, photo);
   return (
@@ -118,22 +99,12 @@ function PhotoStage({ photo, index, total, onStep }: StageProps) {
       <img key={photo.key} src={photo.src} srcSet={photo.srcSet} sizes={sizes}
         width={photo.width} height={photo.height} alt={photo.alt}
         className="max-h-full max-w-full select-none object-contain" draggable={false} />
-      <Button type="button" variant="secondary" size="icon" className="absolute left-3 top-1/2 -translate-y-1/2"
-        aria-disabled={index === 0 || undefined} onClick={() => onStep(-1)} aria-label={t('listing-detail:media.capture.previous')}>
-        <ChevronLeft aria-hidden />
-      </Button>
-      <Button type="button" variant="secondary" size="icon" className="absolute right-3 top-1/2 -translate-y-1/2"
-        aria-disabled={index === total - 1 || undefined} onClick={() => onStep(1)} aria-label={t('listing-detail:media.capture.next')}>
-        <ChevronRight aria-hidden />
-      </Button>
+      <LightboxStepControls index={index} total={total} onStep={onStep} />
       {photo.caption !== undefined && (
         <p className="absolute bottom-10 left-1/2 max-w-[90%] -translate-x-1/2 rounded bg-background/80 px-2 py-0.5 text-center text-sm">
           {photo.caption}
         </p>
       )}
-      <output aria-live="polite" className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded bg-background/80 px-2 py-0.5 text-xs tabular-nums">
-        {t('listing-detail:media.capture.counter', { index: index + 1, total })}
-      </output>
     </section>
   );
 }
@@ -142,15 +113,7 @@ export function PhotoLightbox({ photos, floorplans, openIndex, onNavigate }: Pho
   const { t } = useTranslation(['listing-detail']);
   const photo = openIndex !== null ? photos[openIndex] : undefined;
   const total = photos.length;
-  const step = (delta: -1 | 1) => {
-    if (openIndex === null) return;
-    const next = indexWithin(openIndex + delta, total, 'clamp');
-    if (next !== openIndex) onNavigate(next);
-  };
-  const onKeyDown = (event: KeyboardEvent) => {
-    if (event.key === 'ArrowLeft') step(-1);
-    else if (event.key === 'ArrowRight') step(1);
-  };
+  const { step, onKeyDown } = useLightboxStepper(openIndex, total, onNavigate);
   const withPanel = floorplans.length > 0;
 
   return (

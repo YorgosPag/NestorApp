@@ -60,6 +60,7 @@ import {
   withOwnerMediaFirst,
 } from '@/lib/owner-property/owner-media-publication';
 import { OwnerPropertyMediaItem } from './OwnerPropertyMediaItem';
+import { ListingMediaGallery } from '@/components/listings/media-thumbnail/ListingMediaGallery';
 import type { PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
 
 const NS = 'property-market';
@@ -282,21 +283,24 @@ export function OwnerPropertyMediaField({
           <p className="text-sm text-muted-foreground">{t(`${K}.empty`)}</p>
         ) : (
           <>
-            <ul className="m-0 flex list-none flex-col p-0">
-              {media.map((item) => (
-                <OwnerPropertyMediaItem
-                  key={item.storagePath}
-                  item={item}
-                  isLead={isLeadOwnerMedia(media, item.storagePath)}
-                  canPublish={published.length < PUBLISHED_MEDIA_LIMIT}
-                  onTogglePublished={handleTogglePublished}
-                  onToggleFloorplan={handleToggleFloorplan}
-                  onMakeFirst={handleMakeFirst}
-                  onRemove={handleRemove}
-                  onFocalPoint={handleFocalPoint}
-                />
-              ))}
-            </ul>
+            {/* 🎠 ADR-866 §2.14 — ΕΝΑΣ θεατής· πλοήγηση στις κατόψεις ή στις φωτογραφίες, με τη σειρά της λίστας. */}
+            <ListingMediaGallery>
+              <ul className="m-0 flex list-none flex-col p-0">
+                {media.map((item) => (
+                  <OwnerPropertyMediaItem
+                    key={item.storagePath}
+                    item={item}
+                    isLead={isLeadOwnerMedia(media, item.storagePath)}
+                    canPublish={published.length < PUBLISHED_MEDIA_LIMIT}
+                    onTogglePublished={handleTogglePublished}
+                    onToggleFloorplan={handleToggleFloorplan}
+                    onMakeFirst={handleMakeFirst}
+                    onRemove={handleRemove}
+                    onFocalPoint={handleFocalPoint}
+                  />
+                ))}
+              </ul>
+            </ListingMediaGallery>
             {/*
               🔑 **Ο μετρητής διαβάζει τον ΙΔΙΟ SSoT με τον γραφέα του ραφιού** — άρα ο
               αριθμός εδώ **δεν μπορεί** να διαφωνήσει με το τι φεύγει στον κόσμο.

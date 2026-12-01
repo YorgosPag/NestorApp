@@ -148,5 +148,45 @@ ${preview?.src ?? ''}`;
 
   if (!preview) return { src: url };
   if (upgrade) return { src: upgrade.src };
+  return zoomOneSourceOf(preview, paintedPx);
+}
+
+/**
+ * **Η πηγή στο zoom 1** — καθαρή συνάρτηση, η ΜΙΑ απάντηση για την τρέχουσα εικόνα **και** για την προφόρτωση των
+ * γειτόνων: ίδιο `srcSet` + ίδιο `sizes` ⇒ ο browser διαλέγει την ίδια βαθμίδα ⇒ τη βρίσκει στην cache.
+ */
+export function zoomOneSourceOf(preview: ProxyImagePreview, paintedPx: number): ZoomResolutionSource {
   return { src: preview.src, srcSet: preview.srcSet, sizes: paintedPx > 0 ? `${paintedPx}px` : undefined };
+}
+
+/**
+ * 🎠 **Προφόρτωση των γειτόνων** (ADR-866 §2.14 · Google Photos): για κάθε διπλανή εικόνα, η βαθμίδα που **θα**
+ * δειχτεί στο zoom 1 σε **αυτό** το κουτί — με το ίδιο μετρημένο content-box και τον ίδιο τύπο ({@link zoomOneSourceOf}).
+ * Τίποτα πριν μετρηθεί το κουτί: με μαντεμένο `sizes` θα κατέβαινε **άλλη** βαθμίδα (σπατάλη, όχι επιτάχυνση).
+ * Ένα αποσυνδεδεμένο `Image` ανά γείτονα: ο browser το κατεβάζει και το κρατά στην cache του — καμία κατάσταση React.
+ */
+export function usePreloadAtZoomOne(
+  neighbors: readonly ProxyImagePreview[],
+  containerRef: RefObject<HTMLElement | null>,
+): void {
+  const box = steppedUpperBound(useElementSize(containerRef, BOX_STEP_PX, 'content-box'), BOX_STEP_PX);
+  const sources = neighbors.map((preview) =>
+    zoomOneSourceOf(preview, Math.ceil(paintedWidthOf(box, preview.dimensions ?? null))));
+  // Ταυτότητα από συμβολοσειρές — ο καλών ξαναφτιάχνει τα αντικείμενα σε κάθε render.
+  const key = sources.map((source) => `${source.srcSet ?? source.src} @ ${source.sizes ?? ''}`).join('|');
+  const measured = box.width > 0;
+
+  useEffect(() => {
+    if (!measured) return;
+    for (const source of sources) {
+      const loader = new Image();
+      loader.decoding = 'async';
+      // `sizes` ΠΡΙΝ το `srcset`: η επιλογή βαθμίδας γίνεται με το `sizes` που ισχύει τη στιγμή του `srcset`.
+      if (source.sizes) loader.sizes = source.sizes;
+      if (source.srcSet) loader.srcset = source.srcSet;
+      else loader.src = source.src;
+    }
+    // `sources` διαβάζεται μέσω `key` (ίδιο κείμενο ⇒ ίδιες πηγές).
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key, measured]);
 }
