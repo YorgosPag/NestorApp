@@ -18,6 +18,7 @@
  *   AcCmTransparency    → 1071 int → transparency 0-90%
  *   NestorAec           → 1000 "category=<aec>" + "tag=<lowercase>" repeated
  *   NestorLayerMeta     → 1000 "description=<utf8>"
+ *   AcAecLayerStandard  → 2nd 1000 = AutoCAD «Description» (fallback, `dxf-layer-description`, ADR-955 Δ16)
  *   NestorLayerId       → 1000 "id=<lyr_ULID>"              (Phase 9C round-trip — stable enterprise-id)
  *   NestorBimCategory   → 1000 "category=<ifc>"            (Q15 scaffold round-trip)
  *   NestorVpOverride    → 1000 "vpOverrides=<json>"        (Q16 scaffold round-trip)
@@ -33,6 +34,7 @@ import { getAciColor } from '../settings/standards/aci';
 import { trueColorToHex } from './dxf-true-color';
 import { isFrozenFlag, isLockedFlag } from './dxf-layer-flags';
 import { dxfLayerTableEntries } from './dxf-layer-table-walk';
+import { autocadLayerDescriptionOf } from './dxf-layer-description';
 import {
   parseDxfCode370,
 } from '../config/lineweight-iso-catalog';
@@ -67,6 +69,8 @@ interface MutableLayerDraft {
   plottable?: boolean;
   /** Raw XDATA payload accumulated during entry parse (replayed at flush). */
   xdataBuf: XDataPair[];
+  /** ADR-955 Δ16 — η «Description» του AutoCAD (`AcAecLayerStandard`)· εφεδρεία όταν λείπει το `NestorLayerMeta`. */
+  autocadDescription?: string;
 }
 
 type XDataPair = { app: string; code: string; value: string };
@@ -84,7 +88,7 @@ export function parseLayerTable(lines: string[]): ParseLayerTableResult {
   // Η ΔΙΑΣΧΙΣΗ ζει στο `dxf-layer-table-walk` (SSoT) — κοινή με τον legacy
   // `parseLayerColors`. Εδώ μένει μόνο η **ερμηνεία** των ζευγών μιας εγγραφής.
   for (const pairs of dxfLayerTableEntries(lines)) {
-    const current: MutableLayerDraft = { xdataBuf: [] };
+    const current: MutableLayerDraft = { xdataBuf: [], autocadDescription: autocadLayerDescriptionOf(pairs) };
     let currentXDataApp: string | null = null;
 
     for (const { code, value } of pairs) {
@@ -182,7 +186,8 @@ function buildSceneLayer(draft: MutableLayerDraft, warnings: ParseLayerWarning[]
     frozen,
     locked,
     plottable: draft.plottable ?? true,
-    description: xd.description,
+    // Η δική μας εγγραφή (round-trip) πρώτα, μετά η «Description» του AutoCAD.
+    description: xd.description ?? draft.autocadDescription,
     source: 'dxf-import',
     category: xd.aecCategory ?? 'general',
     tags: xd.tags,

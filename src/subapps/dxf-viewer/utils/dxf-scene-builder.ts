@@ -186,6 +186,7 @@ export class DxfSceneBuilder {
       visible: defaultLayerEntry?.visible ?? true,
       frozen: defaultLayerEntry?.frozen ?? false,
       locked: defaultLayerEntry?.locked ?? false,
+      description: defaultLayerEntry?.description,
     });
 
     // ADR-635 Φ2 — parse BLOCK definitions, then parse ONLY the ENTITIES section so block-

@@ -12,6 +12,7 @@ import { getAciColor } from '../settings/standards/aci';
 import { DXF_DEFAULT_LAYER } from '../config/layer-config';
 import { isFrozenFlag, isLockedFlag } from './dxf-layer-flags';
 import { dxfLayerTableEntries } from './dxf-layer-table-walk';
+import { autocadLayerDescriptionOf } from './dxf-layer-description';
 import type { DimStyleEntry, DimStyleMap, LayerColorEntry, LayerColorMap } from './dxf-parser-types';
 import { DEFAULT_DIMSTYLE, STANDARD_DIMSTYLE_NAME } from './dxf-parser-types';
 
@@ -42,6 +43,7 @@ function flushLayerEntry(
     frozen: entry.frozen ?? false,
     // Τρίτη, ανεξάρτητη ιδιότητα: **επεξεργασιμότητα**, όχι ορατότητα (group 70 bit 2).
     locked: entry.locked ?? false,
+    ...(entry.description ? { description: entry.description } : {}),
   };
 }
 
@@ -302,6 +304,8 @@ export function parseLayerColors(lines: string[]): LayerColorMap {
         }
       }
     }
+    // ADR-955 Δ16 — η «Description» του AutoCAD (XDATA), από τον ΕΝΑ αναγνώστη.
+    currentLayer.description = autocadLayerDescriptionOf(pairs);
     flushLayerEntry(currentLayer, layerColors);
   }
 

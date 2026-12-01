@@ -56,6 +56,7 @@ export function dxfLayerTree(layersById: LayersById, counts: ReadonlyMap<string,
   return Object.entries(layersById)
     .map(([key, layer]): DrawingLayerNode => ({
       key, name: layer.name || key, children: [], contentCount: counts ? counts.get(key) ?? 0 : null,
+      ...(layer.description?.trim() ? { description: layer.description.trim() } : {}),
     }))
     .sort((a, b) => collator.compare(a.name, b.name));
 }

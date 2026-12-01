@@ -146,6 +146,9 @@ function LayerRowLine({ node, state, open, ctx }: {
   const onEye = (event: MouseEvent<HTMLButtonElement>) => {
     event.stopPropagation();
     model.setHidden(event.altKey ? isolateLayerNode(model.tree, node) : toggleLayerNode(node, model.hidden));
+    // ADR-955 Δ15 — ο δείκτης μένει πάνω στη γραμμή μετά το κλικ: ο τονισμός (που δείχνει και τα κρυφά) θα ζωγράφιζε
+    // ακόμη το layer που μόλις κρύφτηκε, σαν να μην κρύφτηκε. Σβήνει εδώ· ξανανάβει μόνο όταν ο δείκτης ξαναμπεί.
+    model.setHoveredKey(null);
   };
   return (
     <div className={cn('group/row flex items-center gap-1 rounded-sm py-0.5 pr-1 text-sm',
@@ -159,7 +162,11 @@ function LayerRowLine({ node, state, open, ctx }: {
       <RowIconButton label={t(state === 'on' ? `${K}.hideLayer` : `${K}.showLayer`, { name: node.name })} onClick={onEye}>
         {state === 'off' ? <EyeOff className="h-3.5 w-3.5" aria-hidden /> : <Eye className={cn('h-3.5 w-3.5', state === 'mixed' && 'opacity-60')} aria-hidden />}
       </RowIconButton>
-      <span className="min-w-0 flex-1 truncate">{node.name}</span>
+      <span className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate">{node.name}</span>
+        {/* ADR-955 Δ16 — η «Description» του αρχείου (AutoCAD Layer Properties Manager), δεύτερη αχνή γραμμή. */}
+        {node.description && <span className="truncate text-xs text-muted-foreground">{node.description}</span>}
+      </span>
       <LayerContentCount node={node} />
       <RowIconButton label={t(`${K}.isolateLayer`, { name: node.name })} className="opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"
         onClick={(event) => { event.stopPropagation(); model.setHidden(isolateLayerNode(model.tree, node)); }}>

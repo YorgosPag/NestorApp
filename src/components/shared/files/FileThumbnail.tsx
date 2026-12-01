@@ -22,11 +22,11 @@ import { usePdfThumbnail } from './hooks/usePdfThumbnail';
 import {
   THUMBNAIL_SIZE_CONFIG,
   thumbnailCandidatesOf,
-  type FileThumbnailSubject,
   type ThumbnailCandidate,
   type ThumbnailSize,
 } from './file-thumbnail-sources';
 import { useThumbnailCandidate } from './use-thumbnail-candidate';
+import { publishRasterThumbnailSubjectOf, type PublishRasterThumbnailSource } from './publish-raster-thumbnail';
 import '@/lib/design-system';
 
 // ============================================================================
@@ -38,7 +38,7 @@ interface FileThumbnailProps {
    * Η εγγραφή — **ολόκληρη**, όχι ένα `downloadUrl` (ADR-899 §4.1): η μικρογραφία ρωτά τον ΕΝΑ αναγνώστη
    * (`fileDisplayUrlOf`) και παίρνει παράγωγο του server στο μέγεθος του κουτιού.
    */
-  file: FileThumbnailSubject;
+  file: PublishRasterThumbnailSource;
   /** Display name for alt text */
   displayName?: string;
   /** Size variant */
@@ -69,12 +69,16 @@ export function FileThumbnail({
   const sizeConfig = THUMBNAIL_SIZE_CONFIG[size];
   const ext = file.ext ?? undefined;
   const contentType = file.contentType ?? undefined;
-  const isImage = isImageFile(ext, contentType);
   const isPdf = isPdfFile(ext, contentType);
+  // ADR-955 Δ17 — DXF: η εικόνα δημοσίευσης του server (ADR-922), όταν είναι έτοιμη· ολόκληρο το σχέδιο (`contain`).
+  const raster = useMemo(() => (isPdf ? null : publishRasterThumbnailSubjectOf(file)), [file, isPdf]);
+  const source = raster ?? file;
+  const isImage = raster !== null || isImageFile(ext, contentType);
+  const imageFit = raster !== null ? 'contain' : fit;
 
   const candidates = useMemo(
-    () => thumbnailCandidatesOf(file, { isImage }, sizeConfig.px),
-    [file, isImage, sizeConfig.px],
+    () => thumbnailCandidatesOf(source, { isImage }, sizeConfig.px, imageFit),
+    [source, isImage, sizeConfig.px, imageFit],
   );
   // Κλιμάκωση σφαλμάτων: κάθε `onError` προχωρά στην επόμενη πηγή (κοινή με την κάρτα της γκαλερί).
   const { candidate, handleError: handleImageError } = useThumbnailCandidate(candidates);
@@ -107,7 +111,7 @@ export function FileThumbnail({
           decoding="async"
           onError={candidate ? handleImageError : undefined}
           // `contain`: το περιθώριο είναι χαρτί, όχι διαφάνεια — η σκακιέρα θα έλεγε «διαφανές» για ό,τι δεν είναι.
-          className={cn('w-full h-full', fit === 'contain' ? 'object-contain' : 'object-cover bg-transparency-grid')}
+          className={cn('w-full h-full', imageFit === 'contain' ? 'object-contain' : 'object-cover bg-transparency-grid')}
         />
       </figure>
     );

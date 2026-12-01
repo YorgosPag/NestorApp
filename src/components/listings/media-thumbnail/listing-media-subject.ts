@@ -28,7 +28,8 @@ import { canonicalMimeForFilename, extractExtension } from '@/config/file-types/
 import type { FileThumbnailSubject } from '@/components/shared/files/file-thumbnail-sources';
 import { fileStoragePlacementOf, isFileStoragePlacement } from '@/lib/files/file-storage-placement';
 import { buildProxyUrl, storageObjectFromUrl } from '@/lib/storage/storage-object-url';
-import { publishRasterPathOf, type PublishRasterCandidate } from '@/services/floorplans/publish-raster';
+import type { PublishRasterCandidate } from '@/services/floorplans/publish-raster';
+import { publishRasterThumbnailSubjectOf } from '@/components/shared/files/publish-raster-thumbnail';
 
 /** Ό,τι χρειάζονται μικρογραφία **και** μεγέθυνση — δομικό, το ικανοποιεί κάθε `FileRecord`. */
 export interface ListingMediaSubject extends FileThumbnailSubject {
@@ -75,22 +76,10 @@ export interface DossierMediaView {
  *    κατόχου. Είναι PNG με μετρημένες διαστάσεις ⇒ παράγωγο του server στο μέγεθος του κουτιού.
  */
 export function dossierMediaView(record: ListingMediaSubject & PublishRasterCandidate): DossierMediaView {
-  const rasterPath = publishRasterPathOf(record);
-  if (rasterPath === null || record.publishRaster?.status !== 'ready') {
-    return { subject: guardedMediaSubject(record), source: 'record' };
-  }
-  const { width, height } = record.publishRaster;
-  return {
-    subject: {
-      storagePath: rasterPath,
-      storagePlacement: record.storagePlacement,
-      contentType: canonicalMimeForFilename(rasterPath),
-      ext: extractExtension(rasterPath),
-      imageDimensions: { width, height },
-      downloadUrl: null,
-    },
-    source: 'publish-raster',
-  };
+  const raster = publishRasterThumbnailSubjectOf(record);
+  return raster === null
+    ? { subject: guardedMediaSubject(record), source: 'record' }
+    : { subject: raster, source: 'publish-raster' };
 }
 
 /** **Στοιχείο του παλιού `media[]`** ⇒ subject από τη διαδρομή, με τύπο από το μητρώο. */

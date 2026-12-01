@@ -29,6 +29,7 @@ import type { ComplexLinetypeDef, PatternElement, SymbolElement } from '../confi
 import type { SceneLayer } from '../types/entities';
 import type { HandleAllocator } from '../export/core/dxf-ascii-handle-allocator';
 import { clamp255 } from './scalar-math';
+import { AUTOCAD_LAYER_DESCRIPTION_APP } from './dxf-layer-description';
 
 export interface WriteLayerTableInput {
   readonly layers: ReadonlyArray<SceneLayer>;
@@ -415,6 +416,8 @@ export const LAYER_XDATA_APPS = Object.freeze({
   meta: 'NestorLayerMeta',
   bimCategory: 'NestorBimCategory',
   vpOverride: 'NestorVpOverride',
+  /** ADR-955 Δ16 — AutoCAD's own layer «Description» app (shared with the reader, never retyped). */
+  autocadDescription: AUTOCAD_LAYER_DESCRIPTION_APP,
 } as const);
 
 function emitLayerXData(out: string[], layer: SceneLayer): void {
@@ -442,11 +445,7 @@ function emitLayerXData(out: string[], layer: SceneLayer): void {
     }
   }
 
-  // NestorLayerMeta — description
-  if (layer.description) {
-    emit(out, '1001', LAYER_XDATA_APPS.meta);
-    emit(out, '1000', `description=${layer.description}`);
-  }
+  if (layer.description) emitLayerDescriptionXData(out, layer.description);
 
   // NestorBimCategory — Q15 scaffold round-trip
   if (layer.bimCategory) {
@@ -459,6 +458,20 @@ function emitLayerXData(out: string[], layer: SceneLayer): void {
     emit(out, '1001', LAYER_XDATA_APPS.vpOverride);
     emit(out, '1000', `vpOverrides=${JSON.stringify(layer.vpOverrides)}`);
   }
+}
+
+/**
+ * ADR-955 Δ16 — η περιγραφή γράφεται ΔΥΟ φορές, για δύο αναγνώστες:
+ *  - `NestorLayerMeta` (`description=…`) — ο δικός μας round-trip, προτεραιότητα στο `parseLayerTable`.
+ *  - `AcAecLayerStandard` (`1000 ""` · `1000 <περιγραφή>`) — η στήλη «Description» του AutoCAD / DWG TrueView,
+ *    ίδια διάταξη με αυτή που διαβάζει το `autocadLayerDescriptionOf` (και το ezdxf `Layer.description`).
+ */
+function emitLayerDescriptionXData(out: string[], description: string): void {
+  emit(out, '1001', LAYER_XDATA_APPS.meta);
+  emit(out, '1000', `description=${description}`);
+  emit(out, '1001', LAYER_XDATA_APPS.autocadDescription);
+  emit(out, '1000', '');
+  emit(out, '1000', description);
 }
 
 function emit(out: string[], code: string, value: string): void {

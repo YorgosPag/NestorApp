@@ -82,5 +82,7 @@ export function registerDxfLayer(
     visible,
     frozen,
     locked,
+    // ADR-955 Δ16 — η «Description» του αρχείου ταξιδεύει μαζί με το layer (σκηνή · processed.json · gallery).
+    description: layerColors[layerName]?.description,
   });
 }

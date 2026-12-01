@@ -23,6 +23,11 @@ export interface DrawingLayerNode {
   readonly children: readonly DrawingLayerNode[];
   /** Πόσα στοιχεία σχεδίου ανήκουν στο επίπεδο· `null` = δεν μετρήθηκε ακόμη (π.χ. πριν διαβαστεί η γεωμετρία). */
   readonly contentCount: number | null;
+  /**
+   * Η περιγραφή του συντάκτη (DXF: AutoCAD «Description», ADR-955 Δ16) — δεύτερη, αχνή γραμμή κάτω από το όνομα.
+   * Το όνομα μένει η ταυτότητα· η περιγραφή μόνο εξηγεί. Απούσα ⇒ καμία γραμμή.
+   */
+  readonly description?: string;
 }
 
 /** Τα κρυφά φύλλα. Ό,τι δεν είναι μέσα είναι ορατό. */
@@ -68,7 +73,7 @@ export function sameHiddenLayers(a: HiddenLayerKeys, b: HiddenLayerKeys): boolea
 }
 
 /**
- * Το δέντρο φιλτραρισμένο με αναζήτηση στο όνομα — με τον ΕΝΑ κανονικοποιητή αναζήτησης του έργου (`normalizeSearchText`:
+ * Το δέντρο φιλτραρισμένο με αναζήτηση στο όνομα (και στην περιγραφή) — με τον ΕΝΑ κανονικοποιητή αναζήτησης του έργου (`normalizeSearchText`:
  * πεζά, χωρίς τόνους, `ς → σ`), ώστε το «ΑΠΟΤ_ΚΤΙΡΙΟ» να βρίσκεται και ως «κτιριο». Μια ομάδα μένει όταν ταιριάζει η ίδια
  * (τότε με όλα τα παιδιά της) ή κάποιο παιδί της.
  */
@@ -76,7 +81,9 @@ export function filterLayerTree(roots: readonly DrawingLayerNode[], query: strin
   const needle = normalizeSearchText(query);
   if (needle.length === 0) return roots;
   const keep = (node: DrawingLayerNode): DrawingLayerNode | null => {
+    // ADR-955 Δ16 — και η περιγραφή: «ισοϋψείς» βρίσκει το `ISO_ON_OFF` όταν ο συντάκτης το περιέγραψε.
     if (normalizeSearchText(node.name).includes(needle)) return node;
+    if (node.description && normalizeSearchText(node.description).includes(needle)) return node;
     const children = node.children.flatMap((child) => keep(child) ?? []);
     return children.length > 0 ? { ...node, children } : null;
   };

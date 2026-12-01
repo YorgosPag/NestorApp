@@ -370,6 +370,8 @@ export interface LayerColorEntry {
    * ο layer picker· ο `dxf-layer-table-writer` το ξαναγράφει ως bit 4 στο round-trip.
    */
   locked: boolean;
+  /** AutoCAD «Description» (XDATA `AcAecLayerStandard`, `autocadLayerDescriptionOf`) — ADR-955 Δ16. */
+  description?: string;
 }
 
 /** Map of layer names to their color properties */
