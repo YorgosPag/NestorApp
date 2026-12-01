@@ -44,6 +44,7 @@ export function PropertyUpkeepSection({ propertyId }: PropertyUpkeepSectionProps
       names={null}
       declaration={declaration}
       canDecide={view.canDecide}
+      assignment={view.assignment}
       className="mb-4"
     />
   );

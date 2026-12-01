@@ -975,5 +975,35 @@
       "termsRefused": "The quote terms are not valid.",
       "receiptMismatch": "The receipt does not match the quote."
     }
+  },
+  "guide": {
+    "disclosure": "What this document is and how to get it",
+    "validityHeading": "Validity",
+    "validityClass": "{classification}: up to {years}",
+    "validityYears": "{count, plural, one {# year} other {# years}}",
+    "validityNote": "Maximum duration. The issuer writes the category and the date of the next inspection on the document itself.",
+    "costHeading": "Cost",
+    "stepsHeading": "The steps:",
+    "actionsHeading": "Actions",
+    "checkExistingHint": "With the first 11 digits of the supply number — you will find it on your electricity bill.",
+    "known": {
+      "assign": "Assign to a professional you know",
+      "assignHint": "To a professional you already work with or any of your contacts, with the qualification the law requires: {qualification}.",
+      "afterConfirm": "Already have your own professional ({qualification})? Press “{confirm}” and assign them from the document's row in the registry, without going through the directory.",
+      "direct": "Already have your own professional ({qualification})? You don't need the directory: hire them directly and, once they give you the document, press “{confirm}”."
+    },
+    "electrical-installation": {
+      "heading": "What the ΥΔΕ is and how to get it",
+      "whatIs": "The Installer's Responsible Declaration (ΥΔΕ) certifies that the property's internal electrical installation is safe. A licensed electrician draws it up after an inspection, it is filed digitally with HEDNO (ΔΕΔΔΗΕ), and it is renewed through a regular re-inspection — the owner's or user's responsibility.",
+      "cost": "The fee of the electrician you hire — ask for a price before the inspection.",
+      "renewWhen": "A new ΥΔΕ is also needed before expiry: when the use of the premises changes; when the installation is extended or modified; after a flood, earthquake, fire or electric shock; and, in business premises, when the owner or user changes.",
+      "checkExisting": "Check validity with HEDNO",
+      "steps": {
+        "check": "First check whether the property already has a valid ΥΔΕ, in HEDNO's public application. If it does, you do not need a new one until it expires.",
+        "hire": "If there is none or it has expired, have a licensed electrical installer carry out the inspection. They take the measurements and draw up the ΥΔΕ with the single-line diagrams and the inspection protocol.",
+        "sign": "The electrician signs it digitally and files it with HEDNO; you, as the owner, also sign it digitally through gov.gr.",
+        "track": "Keep the signed file in your property's folder and press “{confirm}” here, so the ΥΔΕ joins the documents being tracked."
+      }
+    }
   }
 }

@@ -25,7 +25,7 @@ import { resolvedPropertyClassOf } from '@/constants/property-classification';
 import { upkeepItemsOf, type UpkeepItem, type UpkeepSubject } from '@/lib/document-validity/property-upkeep';
 import { isRetired } from '@/lib/firestore/trashed-status';
 import type { ListingActor } from '@/lib/owner-property/listing-custody';
-import type { CustodyScope } from '@/lib/workspace/custody-scope';
+import { custodyKindOfScope, type CustodyKind, type CustodyScope } from '@/lib/workspace/custody-scope';
 import { readAdministeredOwnerProperty } from './registry-owner-properties.server';
 import { readCompanyProperties, type RegistryProperty } from './registry-properties.server';
 import { readPropertyUpkeepDeclarations } from './upkeep-declarations.server';
@@ -69,7 +69,12 @@ export async function readUpkeepSubject(db: Firestore, actor: ListingActor, prop
 }
 
 export type PropertyUpkeepReading =
-  | { readonly kind: 'ready'; readonly items: readonly UpkeepItem[] }
+  /**
+   * ADR-915 §47.1 — `assignment`: **ποιος δρόμος ανάθεσης** υπάρχει για τον κάτοχο του ακινήτου (πρότυπο Google Drive
+   * `capabilities`, όπως το `canDecide`). `company` ⇒ η φόρμα ανάθεσης του μητρώου (γνωστοί · οποιαδήποτε επαφή)·
+   * `personal` ⇒ ο ιδιώτης δεν έχει βιβλίο επαφών (ADR-945 Δ4). Μόνο το **είδος** στο σύρμα, ποτέ `userId`.
+   */
+  | { readonly kind: 'ready'; readonly items: readonly UpkeepItem[]; readonly assignment: CustodyKind }
   | { readonly kind: 'absent' }
   | { readonly kind: 'retired' };
 
@@ -81,5 +86,9 @@ export async function readPropertyUpkeep(db: Firestore, actor: ListingActor, pro
   const subject = await readUpkeepSubject(db, actor, propertyId);
   if (subject.kind !== 'subject') return subject;
   const declarations = await readPropertyUpkeepDeclarations(db, subject.owner, propertyId);
-  return { kind: 'ready', items: upkeepItemsOf([upkeepSubjectOf(subject.property)], declarations) };
+  return {
+    kind: 'ready',
+    items: upkeepItemsOf([upkeepSubjectOf(subject.property)], declarations),
+    assignment: custodyKindOfScope(subject.owner),
+  };
 }

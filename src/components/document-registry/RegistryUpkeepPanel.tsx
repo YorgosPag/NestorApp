@@ -20,6 +20,7 @@ import { Card } from '@/components/ui/card';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { cn } from '@/lib/utils';
 import type { UpkeepItem } from '@/lib/document-validity/property-upkeep';
+import type { CustodyKind } from '@/lib/workspace/custody-scope';
 import type { DocumentRegistryResponse } from '@/services/document-registry/document-registry.types';
 import { upkeepItemKeyOf, type UpkeepDeclarationSubmit } from '@/hooks/document-registry/useUpkeepDeclaration';
 import { RegistryUpkeepItem } from '@/components/document-registry/RegistryUpkeepItem';
@@ -42,6 +43,11 @@ export interface UpkeepItemsSectionProps {
   /** Η αποστολή απόφασης — `null` όπου **δεν** υπάρχει πράξη (συρτάρι δημιουργίας: δεν υπάρχει ακόμη ακίνητο). */
   readonly declaration: UpkeepDeclarationSubmit | null;
   readonly canDecide: boolean;
+  /**
+   * §47.1 — ο δρόμος ανάθεσης του κατόχου (`assignment` του server): μητρώο ⇒ `company` · καρτέλα ακινήτου ⇒ ό,τι πει ο
+   * server · συρτάρι δημιουργίας ⇒ `null` (δεν υπάρχει ακόμη ακίνητο να ανατεθεί).
+   */
+  readonly assignment: CustodyKind | null;
   /** Απόσταση από το περιβάλλον της (π.χ. πάνω από τα αρχεία στην καρτέλα ακινήτου). */
   readonly className?: string;
 }
@@ -51,7 +57,7 @@ export interface UpkeepItemsSectionProps {
  * υπάρχει ούτε πρόταση ούτε απόφαση (κανένα άδειο πλαίσιο).
  */
 export function UpkeepItemsSection(props: UpkeepItemsSectionProps): React.ReactElement | null {
-  const { headingId, place, items, names, declaration, canDecide, className } = props;
+  const { headingId, place, items, names, declaration, canDecide, assignment, className } = props;
   const { t } = useTranslation([REGISTRY_NS, CONVEYANCE_NS, LEGALITY_NS]);
   if (items.length === 0) return null;
   const pending = items.filter((item) => item.declaration === null).length;
@@ -74,7 +80,7 @@ export function UpkeepItemsSection(props: UpkeepItemsSectionProps): React.ReactE
         {items.map((item) => (
           <li key={upkeepItemKeyOf(item.propertyId, item.documentKind)}>
             <Card className="p-4">
-              <RegistryUpkeepItem item={item} names={names} declaration={declaration} canDecide={canDecide} />
+              <RegistryUpkeepItem item={item} names={names} declaration={declaration} canDecide={canDecide} assignment={assignment} />
             </Card>
           </li>
         ))}
@@ -95,6 +101,8 @@ export function RegistryUpkeepPanel({ registry, declaration, canDecide }: Regist
     <UpkeepItemsSection
       headingId="registry-upkeep-title"
       place="registry"
+      // Το μητρώο είναι πάντα του γραφείου (και τα ακίνητα ιδιωτών υπό θεματοφυλακή του, `readOfficeOwnerProperties`).
+      assignment="company"
       items={registry.upkeep}
       names={registry}
       declaration={declaration}

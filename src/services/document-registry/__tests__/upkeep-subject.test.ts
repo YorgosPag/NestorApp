@@ -50,7 +50,7 @@ describe('readPropertyUpkeep — η καρτέλα ακινήτου', () => {
   it('νέο ακίνητο χωρίς τίποτα ⇒ η ΙΔΙΑ πρόταση με το μητρώο', async () => {
     const reading = await card();
     const registry = await readDocumentRegistry(db(), COMPANY, NOW);
-    expect(reading).toEqual({ kind: 'ready', items: registry.upkeep.filter((item) => item.propertyId === 'prop_1') });
+    expect(reading).toEqual({ kind: 'ready', items: registry.upkeep.filter((item) => item.propertyId === 'prop_1'), assignment: 'company' });
     expect(reading).toMatchObject({ kind: 'ready', items: [{ declaration: null, proposal: { verdict: 'proposed', reason: 'phase-undeclared' } }] });
   });
 
@@ -70,7 +70,7 @@ describe('readPropertyUpkeep — η καρτέλα ακινήτου', () => {
 
   it('οικόπεδο χωρίς απόφαση ⇒ κενή λίστα (η ενότητα σιωπά)', async () => {
     seedProperty('prop_1', { type: 'plot' });
-    expect(await card()).toEqual({ kind: 'ready', items: [] });
+    expect(await card()).toEqual({ kind: 'ready', items: [], assignment: 'company' });
   });
 
   it('ακίνητο άλλης εταιρείας ή ανύπαρκτο ⇒ `absent`· στον κάδο ή στο αρχείο ⇒ `retired`', async () => {
@@ -93,7 +93,12 @@ describe('§37 — ο ιδιώτης χωρίς μεσίτη: ο ΕΝΑΣ κρι
   });
 
   it('το δικό του ακίνητο ⇒ πρόταση `phase-undeclared` (το ακίνητο ιδιώτη δεν έχει φάση) + η ΔΙΚΗ του απόφαση', async () => {
-    expect(await mine()).toMatchObject({ kind: 'ready', items: [{ declaration: null, proposal: { verdict: 'proposed', reason: 'phase-undeclared' } }] });
+    expect(await mine()).toMatchObject({
+      kind: 'ready',
+      items: [{ declaration: null, proposal: { verdict: 'proposed', reason: 'phase-undeclared' } }],
+      // §47.1 — ο ιδιώτης δεν έχει βιβλίο επαφών (ADR-945 Δ4): ο server το λέει, ο πελάτης δεν μαντεύει.
+      assignment: 'personal',
+    });
     const id = upkeepDeclarationIdOf({ userId: 'user_owner' }, 'ownp_me', YDE);
     fake.seed(COLLECTIONS.PROPERTY_UPKEEP_DECLARATIONS, id, {
       id, userId: 'user_owner', propertyId: 'ownp_me', scope: 'owner-property', documentKind: YDE, decision: 'required', exemptionReason: null,

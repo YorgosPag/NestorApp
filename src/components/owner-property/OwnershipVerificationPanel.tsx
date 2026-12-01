@@ -19,6 +19,7 @@ import React from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
+import { DocumentGuideFrame } from '@/components/document-registry/DocumentGuideFrame';
 import { SectionFrame } from '@/components/ui/section-frame';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { CERTIFICATE_MAX_AGE_DAYS } from '@/lib/ownership/verification-verdict';
@@ -87,21 +88,20 @@ function CertificatePicker({ label, disabled, onFile }: {
  * ADR-900 §3.8.1 — **«Τι είναι το ΠΚΑ και πώς το παίρνετε»**: τι είναι, γιατί θα το χρειαστεί έτσι κι αλλιώς, τα
  * βήματα με τη σειρά του πολίτη και το κουμπί προς την **επίσημη** είσοδο (`RegistryAuthorityLink`, το ΕΝΑ κουμπί
  * εξωτερικής υπηρεσίας). Το όριο ημερών έρχεται από τον κριτή (`CERTIFICATE_MAX_AGE_DAYS`) — ποτέ γραμμένο στο κείμενο.
+ * ADR-915 §47 — το κουτί είναι το **ΕΝΑ** `DocumentGuideFrame`, κοινό με τον οδηγό της ΥΔΕ (μόνιμες υποχρεώσεις).
  */
 function PkaGuide(): React.ReactElement {
   const { t } = useTranslation([OWNERSHIP_NS]);
-  const headingId = React.useId();
+  const steps = PKA_GUIDE_STEP_KEYS.map((key) => ({ key, text: t(key, { days: CERTIFICATE_MAX_AGE_DAYS }) }));
   return (
-    <section aria-labelledby={headingId} className="flex flex-col gap-2 rounded-md border border-border p-3">
-      <h4 id={headingId} className="m-0 text-sm font-medium text-foreground">{t(PKA_GUIDE_KEYS.heading)}</h4>
-      <p className="m-0 text-sm text-muted-foreground">{t(PKA_GUIDE_KEYS.whatIs)}</p>
-      <p className="m-0 text-sm text-muted-foreground">{t(PKA_GUIDE_KEYS.stepsHeading)}</p>
-      {/* `flex` = το κενό το λέει ο γονέας (`gap-1`), όχι ο κανόνας πρόζας του κελύφους (shell-surface.css §4β). */}
-      <ol className="m-0 flex list-decimal flex-col gap-1 pl-5 text-sm text-muted-foreground">
-        {PKA_GUIDE_STEP_KEYS.map((key) => <li key={key}>{t(key, { days: CERTIFICATE_MAX_AGE_DAYS })}</li>)}
-      </ol>
+    <DocumentGuideFrame
+      heading={t(PKA_GUIDE_KEYS.heading)}
+      whatIs={t(PKA_GUIDE_KEYS.whatIs)}
+      stepsHeading={t(PKA_GUIDE_KEYS.stepsHeading)}
+      steps={steps}
+    >
       <OwnerIssuanceSurfaces.RegistryAuthorityLink service={PKA_ISSUANCE_SERVICE} />
-    </section>
+    </DocumentGuideFrame>
   );
 }
 

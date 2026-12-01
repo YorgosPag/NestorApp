@@ -9,20 +9,26 @@
  * @module components/document-registry/RegistryUpkeepItem
  *
  * 🔑 `names: null` = μέσα στην καρτέλα του ίδιου του ακινήτου: η γραμμή «Ακίνητο» θα επαναλάμβανε την κεφαλίδα.
+ * 🔑 §44 — ο οδηγός του είδους («τι είναι · ποιος · ισχύς · βήματα · ενέργειες») ζει ΕΔΩ: ένα σημείο ⇒ μητρώο, καρτέλα
+ *    ακινήτου και σελίδα εντολής τον δείχνουν όλα.
  * 🔑 «Η πρόταση άλλαξε από τότε» (§36): η απόφαση μένει — ο άνθρωπος κρίνει αν θα την αναιρέσει (§35.9).
  */
 
 import React from 'react';
 
 import { Badge } from '@/components/ui/badge';
+import { isGuidedDocumentKind } from '@/config/document-validity/document-guides';
 import { documentKindSpec } from '@/config/document-validity/document-validity';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { formatDate } from '@/lib/intl-formatting';
+import type { CustodyKind } from '@/lib/workspace/custody-scope';
 import { followsProposal, proposalChangedSince, type UpkeepItem } from '@/lib/document-validity/property-upkeep';
 import type { DocumentRegistryResponse } from '@/services/document-registry/document-registry.types';
 import { upkeepItemKeyOf, type UpkeepDeclarationSubmit } from '@/hooks/document-registry/useUpkeepDeclaration';
 import { RegistryPropertyValue } from '@/components/document-registry/RegistryPropertyValue';
 import { RegistryUpkeepDecision } from '@/components/document-registry/RegistryUpkeepDecision';
+import { RegistrySurfaces } from '@/components/document-registry/registry-surfaces';
+import { DOCUMENT_GUIDE_KEYS } from '@/components/document-registry/document-guide-labels';
 import {
   CONVEYANCE_NS,
   DOCUMENT_KIND_LABEL_KEYS,
@@ -55,6 +61,30 @@ function DecisionValue({ item }: { readonly item: UpkeepItem }): React.ReactElem
   );
 }
 
+/**
+ * ADR-915 §47 — **«Τι είναι και πώς την παίρνετε»** ως αποκάλυψη (`<details>`): ανοιχτή όσο η υποχρέωση **περιμένει
+ * απόφαση** (εκεί ο άνθρωπος χρειάζεται να μάθει τι είναι για να αποφασίσει), κλειστή όταν έχει αποφασιστεί — το μητρώο
+ * με πολλές γραμμές δεν γίνεται τοίχος κειμένου. Ελεγχόμενη κατάσταση: ο άνθρωπος την ανοιγοκλείνει ελεύθερα.
+ */
+function UpkeepGuide({ item, assignment }: { readonly item: UpkeepItem; readonly assignment: CustodyKind | null }): React.ReactElement | null {
+  const { t } = useTranslation(NAMESPACES);
+  const [open, setOpen] = React.useState(item.declaration === null);
+  const kind = item.documentKind;
+  if (!isGuidedDocumentKind(kind)) return null;
+  return (
+    <details open={open} onToggle={(event) => setOpen(event.currentTarget.open)} className="rounded-md border border-border p-3">
+      <summary className="cursor-pointer text-sm font-medium text-foreground">{t(DOCUMENT_GUIDE_KEYS.disclosure)}</summary>
+      <div className="mt-2">
+        <RegistrySurfaces.RegistryDocumentGuide
+          kind={kind}
+          confirmLabel={t(UPKEEP_KEYS.confirm)}
+          subject={{ propertyId: item.propertyId, assignment, decision: item.declaration?.decision ?? null }}
+        />
+      </div>
+    </details>
+  );
+}
+
 export interface RegistryUpkeepItemProps {
   readonly item: UpkeepItem;
   /** Τα ονόματα των ακινήτων (μητρώο) — `null` μέσα στην καρτέλα του ίδιου του ακινήτου. */
@@ -62,9 +92,11 @@ export interface RegistryUpkeepItemProps {
   /** `null` = καμία πράξη εδώ (συρτάρι δημιουργίας, §37): μόνο η πρόταση με τον λόγο της. */
   readonly declaration: UpkeepDeclarationSubmit | null;
   readonly canDecide: boolean;
+  /** §47.1 — ο δρόμος ανάθεσης του κατόχου (`company` | `personal`)· `null` = χωρίς ακίνητο (συρτάρι δημιουργίας). */
+  readonly assignment: CustodyKind | null;
 }
 
-export function RegistryUpkeepItem({ item, names, declaration, canDecide }: RegistryUpkeepItemProps): React.ReactElement {
+export function RegistryUpkeepItem({ item, names, declaration, canDecide, assignment }: RegistryUpkeepItemProps): React.ReactElement {
   const { t } = useTranslation(NAMESPACES);
   const key = upkeepItemKeyOf(item.propertyId, item.documentKind);
   const statute = documentKindSpec(item.documentKind).standingObligation?.statute ?? null;
@@ -84,6 +116,7 @@ export function RegistryUpkeepItem({ item, names, declaration, canDecide }: Regi
       <p className="m-0 text-sm text-muted-foreground">{t(UPKEEP_PROPOSAL_KEYS[item.proposal.reason])}</p>
       <DecisionValue item={item} />
       {proposalChangedSince(item) ? <p className="m-0 text-sm text-muted-foreground">{t(UPKEEP_KEYS.proposalChanged)}</p> : null}
+      <UpkeepGuide item={item} assignment={assignment} />
       {statute === null ? null : <p className="m-0 text-xs text-muted-foreground">{t(UPKEEP_KEYS.statute, { statute })}</p>}
       {canDecide && declaration !== null ? (
         <RegistryUpkeepDecision item={item} busy={declaration.busyKey === key} onSubmit={declaration.submit} />

@@ -19,8 +19,6 @@
 
 import React from 'react';
 
-import { Button } from '@/components/ui/button';
-import { documentIssuerSearchHref } from '@/components/mandate/agency-directory-route';
 import type { AuthorityService } from '@/config/document-validity/document-issuers';
 import type { DocumentKind } from '@/config/document-validity/document-validity';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
@@ -31,27 +29,12 @@ import type { DocumentRegistryResponse } from '@/services/document-registry/docu
 import type { RegistryIssuanceView } from '@/components/document-registry/registry-issuance';
 import { RegistryIssuanceStep } from '@/components/document-registry/RegistryIssuanceStep';
 import { RegistryAuthorityLink } from '@/components/document-registry/RegistryAuthorityLink';
-import { Link } from '@/lib/workspace/navigation';
+import { FindProfessionalStep } from '@/components/document-registry/RegistryFindProfessionalStep';
 import {
   NEXT_STEP_KEYS,
   REGISTRY_NS,
   SELF_SERVICE_PATH_KEYS,
 } from '@/components/document-registry/document-registry-labels';
-
-function FindProfessionalStep({ kind, areaId }: { readonly kind: DocumentKind; readonly areaId: string | null }) {
-  const { t } = useTranslation([REGISTRY_NS]);
-  return (
-    <li className="flex flex-col gap-1">
-      <Button asChild variant="outline" size="sm" className="w-fit">
-        <Link href={documentIssuerSearchHref(kind, areaId)}>{t(NEXT_STEP_KEYS.findProfessional)}</Link>
-      </Button>
-      {/* ⚠️ Τριαδικός ΜΕΣΑ στο `t(…)`: ο γεννήτορας του route slice λύνει στατικά μόνο αυτή τη μορφή. */}
-      <p className="m-0 text-xs text-muted-foreground">
-        {t(areaId !== null ? NEXT_STEP_KEYS.findProfessionalNear : NEXT_STEP_KEYS.findProfessionalAnywhere)}
-      </p>
-    </li>
-  );
-}
 
 function SelfServiceStep({ service }: { readonly service: AuthorityService }) {
   const { t } = useTranslation([REGISTRY_NS]);

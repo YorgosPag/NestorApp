@@ -32,18 +32,28 @@ export type DocumentNextStep =
   | { readonly kind: 'self-service'; readonly service: AuthorityService }
   | { readonly kind: 'declare-facts' };
 
+/** Οι ενέργειες που **φέρνουν** νέο έγγραφο — ό,τι μένει από το «Επόμενο βήμα» χωρίς το «συμπλήρωσε στοιχεία». */
+export type DocumentObtainStep = Exclude<DocumentNextStep, { readonly kind: 'declare-facts' }>;
+
 function needsNewDocument(state: RegistryRowState): boolean {
   return (NEXT_STEP_STATES as readonly RegistryRowState[]).includes(state);
+}
+
+/**
+ * **Πώς αποκτάται** ένα είδος — ανεξάρτητα από κατάσταση, παράγωγο του εκδότη. ADR-915 §47.1: ο ΕΝΑΣ κανόνας για το
+ * «Επόμενο βήμα» της γραμμής **και** τον οδηγό της μόνιμης υποχρέωσης — καμία δεύτερη λίστα που να ξεχνά τον γνωστό.
+ */
+export function documentObtainSteps(kind: DocumentKind): readonly DocumentObtainStep[] {
+  const { issuer } = documentKindSpec(kind);
+  return issuer.kind === 'professional'
+    ? [{ kind: 'assign-professional', documentKind: kind }, { kind: 'find-professional', documentKind: kind }]
+    : [{ kind: 'self-service', service: issuer.service }];
 }
 
 /** Τι κάνει ο άνθρωπος τώρα για αυτό το είδος σε αυτή την κατάσταση — κενό όταν δεν χρειάζεται τίποτα. */
 export function documentNextSteps(kind: DocumentKind, state: RegistryRowState): readonly DocumentNextStep[] {
   if (state === 'expiry-unknown') return [{ kind: 'declare-facts' }];
-  if (!needsNewDocument(state)) return [];
-  const { issuer } = documentKindSpec(kind);
-  return issuer.kind === 'professional'
-    ? [{ kind: 'assign-professional', documentKind: kind }, { kind: 'find-professional', documentKind: kind }]
-    : [{ kind: 'self-service', service: issuer.service }];
+  return needsNewDocument(state) ? documentObtainSteps(kind) : [];
 }
 
 /** Χρειάζεται αυτή η γραμμή αναζήτηση επαγγελματία; — για να ζητήσει ο διακομιστής περιοχή **μόνο** όπου θα δειχτεί. */

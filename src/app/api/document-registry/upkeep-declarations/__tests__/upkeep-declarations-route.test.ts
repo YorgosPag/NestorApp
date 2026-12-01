@@ -54,7 +54,7 @@ jest.mock('@/services/document-registry/upkeep-declaration.service', () => ({
   declareRegistryUpkeep: (...args: unknown[]) => declare(...args),
 }));
 
-const readUpkeep = jest.fn(async (..._args: unknown[]): Promise<unknown> => ({ kind: 'ready', items: [] }));
+const readUpkeep = jest.fn(async (..._args: unknown[]): Promise<unknown> => ({ kind: 'ready', items: [], assignment: 'company' }));
 jest.mock('@/services/document-registry/upkeep-subject.server', () => ({
   readPropertyUpkeep: (...args: unknown[]) => readUpkeep(...args),
 }));
@@ -132,11 +132,11 @@ describe('GET /api/document-registry/upkeep-declarations (§36 · §37 — η ε
 
   it('εμβέλεια από το ΣΥΝΟΡΟ — `companyId` στο ερώτημα αγνοείται· items του διακομιστή + `canDecide` από τον ΙΔΙΟ PDP', async () => {
     const items = [{ propertyId: 'prop_1', documentKind: 'electrical-installation' }];
-    readUpkeep.mockResolvedValueOnce({ kind: 'ready', items });
+    readUpkeep.mockResolvedValueOnce({ kind: 'ready', items, assignment: 'company' });
     const response = await get('propertyId=prop_1&companyId=comp_beta');
     expect(response.status).toBe(200);
     expect(readUpkeep.mock.calls[0].slice(1)).toEqual([{ uid: 'user_1', companyId: 'comp_alfa' }, 'prop_1']);
-    expect(await response.json()).toMatchObject({ data: { items, canDecide: true } });
+    expect(await response.json()).toMatchObject({ data: { items, canDecide: true, assignment: 'company' } });
   });
 
   it('οργανισμός ΧΩΡΙΣ δικαίωμα ⇒ ΒΛΕΠΕΙ την πρόταση (200) με `canDecide: false` — ο ίδιος κανόνας με το PUT', async () => {

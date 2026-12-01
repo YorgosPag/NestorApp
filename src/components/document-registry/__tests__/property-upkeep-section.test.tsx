@@ -19,7 +19,7 @@ import { UPKEEP_KEYS, UPKEEP_PROPOSAL_KEYS, UPKEEP_SECTION_TITLE_KEYS } from '..
 import type { UpkeepDeclaration, UpkeepItem, UpkeepProposal } from '@/lib/document-validity/property-upkeep';
 import type { ObligorDesignationSave, PropertyUpkeepLoad } from '@/services/document-registry/document-registry.client';
 
-const load = jest.fn(async (_propertyId: string): Promise<PropertyUpkeepLoad> => ({ kind: 'ready', items: [], canDecide: true }));
+const load = jest.fn(async (_propertyId: string): Promise<PropertyUpkeepLoad> => ({ kind: 'ready', items: [], canDecide: true, assignment: 'company' }));
 const save = jest.fn(async (..._args: unknown[]): Promise<ObligorDesignationSave> => ({ kind: 'saved' }));
 jest.mock('@/services/document-registry/document-registry.client', () => ({
   fetchPropertyUpkeep: (propertyId: string) => load(propertyId),
@@ -56,7 +56,7 @@ const decided = (proposalAtDecision: UpkeepProposal): UpkeepDeclaration => ({
 
 const section = () => screen.findByRole('region', { name: new RegExp(UPKEEP_SECTION_TITLE_KEYS.property) });
 
-const ready = (items: readonly UpkeepItem[], canDecide = true): PropertyUpkeepLoad => ({ kind: 'ready', items, canDecide });
+const ready = (items: readonly UpkeepItem[], canDecide = true): PropertyUpkeepLoad => ({ kind: 'ready', items, canDecide, assignment: 'company' });
 
 beforeEach(() => {
   load.mockReset().mockResolvedValue(ready([item(UNDECLARED)]));
@@ -99,7 +99,7 @@ describe('η καρτέλα του ακινήτου', () => {
   });
 
   it.each([
-    ['οικόπεδο (κενή λίστα)', { kind: 'ready', items: [], canDecide: true }],
+    ['οικόπεδο (κενή λίστα)', { kind: 'ready', items: [], canDecide: true, assignment: 'company' }],
     ['αποσυρμένο · ξένο (άρνηση)', { kind: 'unavailable' }],
   ] as const)('%s ⇒ η ενότητα ΣΙΩΠΑ', async (_case, answer) => {
     load.mockResolvedValue(answer);

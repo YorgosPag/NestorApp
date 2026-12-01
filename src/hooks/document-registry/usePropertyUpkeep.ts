@@ -17,6 +17,7 @@ import { useCallback, useState } from 'react';
 
 import { useIdentityGatedResource } from '@/hooks/useIdentityGatedResource';
 import type { UpkeepItem } from '@/lib/document-validity/property-upkeep';
+import type { CustodyKind } from '@/lib/workspace/custody-scope';
 import { fetchPropertyUpkeep, type PropertyUpkeepLoad } from '@/services/document-registry/document-registry.client';
 
 /** Λύθηκε η ταυτότητα και δεν υπάρχει κανείς ⇒ καμία ενότητα (η καρτέλα ούτως ή άλλως δεν φαίνεται). */
@@ -26,7 +27,7 @@ export type PropertyUpkeepView =
   | { readonly state: 'loading' }
   | { readonly state: 'unavailable' }
   | { readonly state: 'failed' }
-  | { readonly state: 'ready'; readonly items: readonly UpkeepItem[]; readonly canDecide: boolean };
+  | { readonly state: 'ready'; readonly items: readonly UpkeepItem[]; readonly canDecide: boolean; readonly assignment: CustodyKind };
 
 export interface PropertyUpkeepApi {
   readonly view: PropertyUpkeepView;
@@ -43,7 +44,7 @@ function viewOf(loaded: PropertyUpkeepLoad | null, fresher: Fresher | null): Pro
   if (loaded === null) return { state: 'loading' };
   if (loaded.kind !== 'ready') return { state: loaded.kind };
   const items = fresher !== null && fresher.base === loaded ? fresher.items : loaded.items;
-  return { state: 'ready', items, canDecide: loaded.canDecide };
+  return { state: 'ready', items, canDecide: loaded.canDecide, assignment: loaded.assignment };
 }
 
 export function usePropertyUpkeep(propertyId: string): PropertyUpkeepApi {

@@ -1,7 +1,7 @@
 {
   "adr": "ADR-744",
   "artifacts": {
-    "src/i18n/generated/lazy-route-namespaces.json": "717d0200fc2509c007a6a9c845426d82f7a6aaa324c5bdc3b6602fdc18c8b074",
+    "src/i18n/generated/lazy-route-namespaces.json": "745fe9c6534851d40ac0d1b0e47a667a0d5ac033c73f3d14fcf170b5710f8184",
     "src/i18n/generated/routes/area__id.el.json": "f106788944901e33ca37a741bad7fde9ee19ecf6a4b23b7b13a19e0fb03cbc8e",
     "src/i18n/generated/routes/attendance__check-in__token.el.json": "af686715d4e95402e34557c4f76aee9febb17dad10fe1fd6ec35f36bf58b1d31",
     "src/i18n/generated/routes/auth__action.el.json": "43a49dcb69050c49113a98b2a32eef16dcb6a4ed4f843ee9401ee65ab7ab5c00",
@@ -53,7 +53,7 @@
     "src/i18n/generated/routes/o__workspace__catalog__publications.el.json": "522d5a8395f4f26444efd2fa4f2af2e1d05cdbce53c073803878031a9b179e34",
     "src/i18n/generated/routes/o__workspace__catalog__settings.el.json": "00fba314228b05783107c4262e3203c4cf2da9ba681b0c97cc61d37d45203ff8",
     "src/i18n/generated/routes/o__workspace__dashboard.el.json": "263a3349d6e3f1e2badbab37f08d81836a102b89054c44e5ffac29cfacafffd0",
-    "src/i18n/generated/routes/o__workspace__document-expiry.el.json": "3eaa1ce42c3211de7dfe40f2a4b1b533af075e4b9cd07af0c6768bf6e27be508",
+    "src/i18n/generated/routes/o__workspace__document-expiry.el.json": "b6c8eee6ebb464cdb01be887bd66c30e56c19e27a701abd6dc537ae2d761cdf8",
     "src/i18n/generated/routes/o__workspace__listings__mandates.el.json": "f2b0212cf0909081143453962ba0bfec2a47dc8753dc81a009ee34c12579b137",
     "src/i18n/generated/routes/o__workspace__listings__mandates__new.el.json": "f89e63ae1b392e071139e463756440efc8555c1903df587ebe1d6d363f25bbc9",
     "src/i18n/generated/routes/o__workspace__listings__mandates__ownerPropertyId.el.json": "e1c5896ab910b7f5515ef0a3991a4daae3ba7fc776c6291815cfeaddb51e2398",
@@ -150,7 +150,7 @@
     },
     "lazyRoutes": {
       "compatNamespaces": "d7374cc4cc25adc3ae5ab1e4f74812d0f003be9b57b1ce1a9e39ae68e76de7f5",
-      "registries": "979b67acf70f424dc3563fea70616dc9177f707944c6f9cb348a9764f0b15bca",
+      "registries": "0c0d9517b150fc029df5b6785a0b93956661f98707f302e9fac031ecbf55f3a7",
       "supportedNamespaces": "b3dec606cde1f3d914e3206109aa7c4447c6c17882103a096a8fe306e756a38f"
     },
     "namespaceBundles": {
@@ -211,7 +211,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "cea574b0bcbabee3674ce26927452bb6b1eae068fa0881a9f720faa105905118",
+  "inputsSha256": "33af9eccc630b60ff812c9c8171312aad33cb70f178ef646246c6e26200585a8",
   "languages": [
     "el"
   ],
@@ -13953,6 +13953,7 @@
             "filter.renewal-due",
             "filter.within-window",
             "group.count",
+            "guide.disclosure",
             "issuance.delivery.missesSigning",
             "issuance.delivery.missesSigningShort",
             "issuance.delivery.reminder.button",
@@ -41645,7 +41646,7 @@
   ],
   "stats": {
     "matchedKeys": 281,
-    "sliceBytes": 1395815
+    "sliceBytes": 1395940
   },
   "unresolvableKeys": [
     "a11y.addFavorite",

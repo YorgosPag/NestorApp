@@ -44,6 +44,9 @@
     "group": {
       "count": "{count, plural, one {# έγγραφο} other {# έγγραφα}}"
     },
+    "guide": {
+      "disclosure": "Τι είναι αυτό το έγγραφο και πώς το αποκτάτε"
+    },
     "issuance": {
       "delivery": {
         "missesSigning": "Η παράδοση ({due}) είναι μετά την υπογραφή ({signing}).",

@@ -8,7 +8,8 @@
  *   - εξαίρεση **πάντα** με λόγο (400 αλλιώς) · η πρόταση της στιγμής την υπολογίζει ο server, ποτέ ο πελάτης
  *   - ίδια απόφαση ξανά ⇒ `unchanged`, καμία εγγραφή, κανένα ίχνος· σύνορο ιδεμποτίας ADR-872 μέσα στο σύνορο
  *
- * GET ?propertyId=… → `{ items, canDecide }` (§36 · §37) — η ενότητα **ενός** ακινήτου: ο ΙΔΙΟΣ `upkeepItemsOf` με το
+ * GET ?propertyId=… → `{ items, canDecide, assignment }` (§36 · §37 · §47.1: `assignment` = ο δρόμος ανάθεσης του
+ *   κατόχου, `company` | `personal`) — η ενότητα **ενός** ακινήτου: ο ΙΔΙΟΣ `upkeepItemsOf` με το
  *   μητρώο, πάνω στον ΙΔΙΟ κριτή υποκειμένου με το PUT. Το `canDecide` το κρίνει ο server με τον ΙΔΙΟ κανόνα που θα κρίνει
  *   το PUT (πρότυπο Google Drive `file.capabilities`): ο πελάτης δεν μαντεύει ποτέ αν θα του επιτραπεί.
  *
@@ -67,7 +68,7 @@ async function propertyUpkeepHandler(request: NextRequest, actor: ApiActor) {
   if (parsed.error) return parsed.error;
   const reading = await readPropertyUpkeep(getAdminFirestore(), listingActorOf(actor), parsed.data.propertyId);
   if (reading.kind !== 'ready') throw refused(reading.kind, 'Property upkeep unavailable');
-  return apiSuccess({ items: reading.items, canDecide: await mayDecide(actor) });
+  return apiSuccess({ items: reading.items, canDecide: await mayDecide(actor), assignment: reading.assignment });
 }
 
 async function upkeepDeclarationHandler(request: NextRequest, actor: ApiActor) {

@@ -17,6 +17,7 @@ import type { DocumentRegistryResponse } from '@/services/document-registry/docu
 import type { FactsDeclarationBody } from '@/lib/document-validity/facts-declaration';
 import type { UpkeepDeclarationBody } from '@/lib/document-validity/upkeep-declaration-request';
 import type { UpkeepItem } from '@/lib/document-validity/property-upkeep';
+import type { CustodyKind } from '@/lib/workspace/custody-scope';
 import type { IssuanceAssignmentBody, IssuanceSendBody } from '@/lib/document-validity/issuance-request';
 import type { IssuanceBiddingResponse, IssuanceRequestBody } from '@/lib/document-validity/issuance-bidding-request';
 import type { IssuanceDelivery } from '@/lib/document-validity/issuance-delivery';
@@ -104,6 +105,8 @@ export const UPKEEP_DECLARATIONS_URL = `${DOCUMENT_REGISTRY_URL}/upkeep-declarat
 export interface PropertyUpkeepReady {
   readonly items: readonly UpkeepItem[];
   readonly canDecide: boolean;
+  /** §47.1 — ο δρόμος ανάθεσης του κατόχου: `company` ⇒ φόρμα του μητρώου · `personal` ⇒ ADR-945 (χωρίς βιβλίο επαφών). */
+  readonly assignment: CustodyKind;
 }
 
 export type PropertyUpkeepLoad =
@@ -115,8 +118,8 @@ export type PropertyUpkeepLoad =
 export async function fetchPropertyUpkeep(propertyId: string): Promise<PropertyUpkeepLoad> {
   try {
     const url = `${UPKEEP_DECLARATIONS_URL}?propertyId=${encodeURIComponent(propertyId)}`;
-    const { items, canDecide } = await apiClient.get<PropertyUpkeepReady>(url);
-    return { kind: 'ready', items, canDecide };
+    const { items, canDecide, assignment } = await apiClient.get<PropertyUpkeepReady>(url);
+    return { kind: 'ready', items, canDecide, assignment };
   } catch (cause) {
     logActionFailure('Οι μόνιμες υποχρεώσεις του ακινήτου δεν φορτώθηκαν', cause, { propertyId });
     return isClientRefusal(cause) ? { kind: 'unavailable' } : { kind: 'failed' };

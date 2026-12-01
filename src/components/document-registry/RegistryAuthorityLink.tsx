@@ -24,20 +24,30 @@ import {
   SELF_SERVICE_ACTION_KEYS,
 } from '@/components/document-registry/document-registry-labels';
 
-/** ADR-949 Α-1: η ετικέτα ακολουθεί την πράξη της υπηρεσίας (`issue` ⇒ «Έκδοση από …» · `lookup` ⇒ «Αναζήτηση στο …»). */
-export function RegistryAuthorityLink({ service }: { readonly service: AuthorityService }): React.ReactElement {
+/**
+ * ADR-915 §47 — **το ΕΝΑ εξωτερικό κουμπί**: νέα καρτέλα, `noopener noreferrer`, δήλωση για αναγνώστες οθόνης, ορατό
+ * εικονίδιο. Το μοιράζονται η υπηρεσία αρχής (παρακάτω) και ο δημόσιος έλεγχος του οδηγού (ΔΕΔΔΗΕ, `publicLookup`).
+ */
+export function ExternalServiceButton({ href, label }: { readonly href: string; readonly label: string }): React.ReactElement {
   const { t } = useTranslation([REGISTRY_NS]);
   const hintId = React.useId();
-  const { authority, action, entryUrl } = AUTHORITY_SERVICE_SPECS[service];
   return (
     <>
       <Button asChild variant="outline" size="sm" className="w-fit">
-        <a href={entryUrl} target="_blank" rel="noopener noreferrer" aria-describedby={hintId}>
-          {t(SELF_SERVICE_ACTION_KEYS[action], { authority: t(ISSUER_AUTHORITY_LABEL_KEYS[authority]) })}
+        <a href={href} target="_blank" rel="noopener noreferrer" aria-describedby={hintId}>
+          {label}
           <ExternalLink className="size-3" aria-hidden="true" />
         </a>
       </Button>
       <span id={hintId} className="sr-only">{t(NEXT_STEP_KEYS.opensInNewTab)}</span>
     </>
   );
+}
+
+/** ADR-949 Α-1: η ετικέτα ακολουθεί την πράξη της υπηρεσίας (`issue` ⇒ «Έκδοση από …» · `lookup` ⇒ «Αναζήτηση στο …»). */
+export function RegistryAuthorityLink({ service }: { readonly service: AuthorityService }): React.ReactElement {
+  const { t } = useTranslation([REGISTRY_NS]);
+  const { authority, action, entryUrl } = AUTHORITY_SERVICE_SPECS[service];
+  const label = t(SELF_SERVICE_ACTION_KEYS[action], { authority: t(ISSUER_AUTHORITY_LABEL_KEYS[authority]) });
+  return <ExternalServiceButton href={entryUrl} label={label} />;
 }

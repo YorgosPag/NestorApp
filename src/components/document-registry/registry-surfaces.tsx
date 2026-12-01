@@ -35,4 +35,10 @@ export const RegistrySurfaces = defineLazySurfaces({
     load: () => import('@/components/document-registry/RegistryDocCard').then((mod) => ({ default: mod.RegistryDocCard })),
     fallback: RegistryDocCardLoading,
   },
+  /** ADR-915 §47 — ο οδηγός μόνιμης υποχρέωσης (ΥΔΕ): «Εκδίδει» = λεξιλόγιο `property-market` ⇒ μόνο στο chunk, όχι στο slice.
+   *  Εμφανίζεται στο μητρώο, στην καρτέλα ακινήτου και στη σελίδα εντολής — καμία από τις τρεις δεν σέρνει το namespace. */
+  RegistryDocumentGuide: {
+    load: () => import('@/components/document-registry/RegistryDocumentGuide').then((mod) => ({ default: mod.RegistryDocumentGuide })),
+    fallback: RegistryDocCardLoading,
+  },
 });

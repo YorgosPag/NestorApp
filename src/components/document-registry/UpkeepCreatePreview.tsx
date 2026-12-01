@@ -47,6 +47,7 @@ export function UpkeepCreatePreview({ type, phase }: UpkeepCreatePreviewProps): 
       names={null}
       declaration={null}
       canDecide={false}
+      assignment={null}
       className="mb-4"
     />
   );

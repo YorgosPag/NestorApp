@@ -13,6 +13,7 @@ import React from 'react';
 
 import { DocumentRegistryContent } from '../DocumentRegistryContent';
 import { REGISTRY_KEYS } from '../document-registry-labels';
+import { DOCUMENT_GUIDE_KEYS, DOCUMENT_GUIDE_TEXT_KEYS } from '../document-guide-labels';
 import {
   UPKEEP_DECISION_KEYS,
   UPKEEP_ERROR_KEYS,
@@ -171,5 +172,24 @@ describe('μετά την απόφαση', () => {
     expect(within(panel()).getByText(UPKEEP_EXEMPTION_KEYS['no-own-supply'])).toBeInTheDocument();
     expect(within(panel()).getByText(UPKEEP_KEYS.overrode)).toBeInTheDocument();
     expect(registry.rows.filter((row) => row.kind === 'gap')).toEqual([]);
+  });
+});
+
+// ADR-915 §47 — ο οδηγός «Τι είναι και πώς την παίρνετε»: ανοιχτός όσο περιμένει απόφαση, κλειστός μετά.
+describe('οδηγός της μόνιμης υποχρέωσης', () => {
+  const disclosure = () => within(panel()).getByText(DOCUMENT_GUIDE_KEYS.disclosure).closest('details');
+
+  it('εκκρεμής ⇒ ο οδηγός ΑΝΟΙΧΤΟΣ, με τον τίτλο του είδους', () => {
+    registry = withUpkeep(null);
+    render(<DocumentRegistryContent />);
+    expect(disclosure()).toHaveAttribute('open');
+    expect(within(panel()).getByRole('region', { name: DOCUMENT_GUIDE_TEXT_KEYS[YDE].heading })).toBeInTheDocument();
+  });
+
+  it('αποφασισμένη ⇒ ο οδηγός ΚΛΕΙΣΤΟΣ (το μητρώο δεν γίνεται τοίχος κειμένου), αλλά υπάρχει', () => {
+    registry = withUpkeep(decided());
+    render(<DocumentRegistryContent />);
+    expect(disclosure()).not.toBeNull();
+    expect(disclosure()).not.toHaveAttribute('open');
   });
 });
