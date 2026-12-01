@@ -732,6 +732,8 @@ Custom color picker με ColorPicker component (inline, no external dependency).
 | 2026-05-23 | Phase 4.6 DONE: UC-017 Gantt AI module. 6 features (FAST: delay_prediction + natural_language, QUALITY: risk_assessment + auto_scheduling + resource_optimization, VISION: photo_progress). Files: `src/services/ai-pipeline/modules/uc-017-gantt-ai/` (11 source files + 4 test files, 41 tests). New intent `ADMIN_GANTT_AI` added to `PipelineIntentType`. Module registered in `register-modules.ts`. |
 | 2026-10-02 | **ADR-898 Φ4α — ετικέτα νόμου στη φάση**: `ConstructionPhase.legalStage?: LegalStage \| null` (θεμελίωση · σκελετός · τοιχοποιίες · επιχρίσματα · δάπεδα · παροχή ρεύματος). Η **ολοκλήρωση** (`completed`) φάσης με ετικέτα είναι το γεγονός από το οποίο η αντικειμενική αξία ξέρει το στάδιο του κτιρίου (ΠΟΛ.1149/1994 άρθ. 3 §9 · άρθ. 2 §24 — `stageReached`). Γραφή: POST/PATCH επικυρώνουν την τιμή (`legalStageInput` ⇒ 400 — το `buildAllowedUpdates` δεν κρίνει τιμές)· ανάγνωση: ο mapper τη διαβάζει **αυστηρά** (άγνωστη ⇒ `null`), άρα φτάνει και στο baseline (ADR-266). Νέο `fetchConstructionPhases` (μόνο φάσεις — το καλεί και το `fetchPhasesAndTasks`). UI: `LegalStageField` στο `ConstructionPhaseDialog` (μόνο φάσεις)· ο τίτλος του διαλόγου έγινε `t(\`…dialog.${mode}\`)` (τα κλειδιά ταυτίζονταν με το `DialogMode`). |
 | 2026-12-01 | **Appendix C — νέα ενότητα «Εξαιρέσεις από τον κανόνα N.5»**: πρώτη εγγραφή `mediabunny` (MPL-2.0), με τους όρους της απόφασης Giorgio (ADR-957 Μ6). |
+| 2026-12-01 | **Διόρθωση**: ο πίνακας εξαιρέσεων αφαιρέθηκε — ήταν **δεύτερη λίστα** δίπλα στο `.license-policy.json` (που έχει ήδη εξαιρέσεις MPL-2.0: resvg, web-ifc, axe-core· άρα το «πρώτη εγγραφή» ήταν λάθος). Η εξαίρεση `mediabunny-mpl` μπήκε στο `.license-policy.json`· εδώ μένει μόνο παραπομπή. |
+| 2026-12-01 | Ο δείκτης του Appendix C διορθώθηκε: η `mediabunny-mpl` δεν είναι ακόμη στο `.license-policy.json`· μπαίνει κατά την εγκατάσταση (ADR-957 §4.1). |
 
 ---
 
@@ -950,6 +952,6 @@ const MOCK_PHASES: ConstructionPhase[] = [
 Ο κανόνας N.5 επιτρέπει μόνο **MIT · Apache 2.0 · BSD**. Κάθε εξαίρεση ισχύει **μόνο για το συγκεκριμένο πακέτο**, όχι για
 την άδεια γενικά· νέο πακέτο με την ίδια άδεια = νέα απόφαση.
 
-| Πακέτο | Άδεια | Απόφαση | Όροι |
-|---|---|---|---|
-| `mediabunny` | MPL-2.0 | Giorgio, 2026-12-01 — **ADR-957 Μ6** (αντικαθιστά το αποσυρμένο `mp4-muxer`) | (1) **ποτέ** τροποποίηση των αρχείων του (ούτε patch, fork ή αντιγραφή αρχείων του στον κώδικά μας) · (2) εισάγεται **μόνο** από το `src/lib/media/video-encoding/` · (3) το κείμενο της άδειας και η πηγή συνοδεύουν τη διανομή (CHECK 3.84, ADR-863) · (4) έλεγχος άδειας της έκδοσης και των εξαρτήσεών της πριν από την εγκατάσταση. Πλήρες σκεπτικό: ADR-957 §4.1. |
+**Αυθεντία = `.license-policy.json`** (πεδίο εξαιρέσεων: `id` · `packages` · `license` · `conditions` · `approvedOn` ·
+`scope` · `evidence`), που το ελέγχει το `scripts/check-license-policy.js`. Εδώ **δεν** κρατιέται δεύτερη λίστα.
+Παράδειγμα: η εξαίρεση `resvg-mpl`. Η εγκεκριμένη `mediabunny-mpl` (ADR-957 Μ6, 2026-12-01) γράφεται εκεί **κατά την εγκατάσταση** του πακέτου.
