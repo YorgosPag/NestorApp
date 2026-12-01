@@ -1037,6 +1037,23 @@
       "reason": "ΣΠΟΡΑ ADR-796 — υπάρχουσα δημόσια επιφάνεια, καταγεγραμμένη ΑΠΟ ΜΕΤΡΗΣΗ στις 2026-08-24. ⚠️ ΔΕΝ σημαίνει «σχεδιασμένο API»: το 76% των συμβόλων έχει ΕΝΑΝ καταναλωτή, άρα μεγάλο μέρος είναι τυχαία διαρροή. Ο λόγος οφείλει να αντικατασταθεί από πραγματικό «γιατί» όταν κάποιος αγγίξει τη γραμμή."
     },
     {
+      "file": "src/subapps/dxf-viewer/services/dxf-scene-migration.ts",
+      "symbols": [
+        "deriveLayersByIdFromEntities",
+        "migrateLayersById",
+        "migrateSceneLayerV1ToV2"
+      ],
+      "reason": "ADR-955 — η αντίστροφη προβολή `fromDxfSceneData` (services/floorplans/dxf-scene-data-binding) κανονικοποιεί κάθε αποθηκευμένη/σερβιρισμένη σκηνή σε layers με κλειδί το id, με τον ΙΔΙΟ κανόνα μετανάστευσης που εφαρμόζει ο editor στη φόρτωση (`dxf-scene-json`). Δεύτερη μετανάστευση έξω από το subapp θα ήταν κλώνος που αποκλίνει."
+    },
+    {
+      "file": "src/subapps/dxf-viewer/systems/zoom/utils/bounds-entity.ts",
+      "symbols": [
+        "BoundsEntity",
+        "getEntityBounds"
+      ],
+      "reason": "ADR-955 Δ14 — το κάδρο του gallery (`floorplan-view-framing`) ρωτά τον κριτή μελανιού της δημοσίευσης· για ό,τι εκείνος δεν απαντά (hatch · block · κείμενο χωρίς φορτωμένη όψη), το κουτί είναι το ΙΔΙΟ με το Zoom Extents του editor. Δεύτερο πλαίσιο ανά είδος έξω από το subapp θα ήταν κλώνος που αποκλίνει (το `lib/dxf-scene/scene-bounds` ήδη δεν ξέρει hatch/block)."
+    },
+    {
       "file": "src/subapps/dxf-viewer/services/dxf-firestore.service.ts",
       "symbols": [
         "DxfFirestoreService"
@@ -1417,13 +1434,6 @@
       "file": "src/subapps/dxf-viewer/types/layer-state.ts",
       "symbols": [
         "LayerStateEntry"
-      ],
-      "reason": "ΣΠΟΡΑ ADR-796 — υπάρχουσα δημόσια επιφάνεια, καταγεγραμμένη ΑΠΟ ΜΕΤΡΗΣΗ στις 2026-08-24. ⚠️ ΔΕΝ σημαίνει «σχεδιασμένο API»: το 76% των συμβόλων έχει ΕΝΑΝ καταναλωτή, άρα μεγάλο μέρος είναι τυχαία διαρροή. Ο λόγος οφείλει να αντικατασταθεί από πραγματικό «γιατί» όταν κάποιος αγγίξει τη γραμμή."
-    },
-    {
-      "file": "src/subapps/dxf-viewer/types/scene-types.ts",
-      "symbols": [
-        "createSceneLayer"
       ],
       "reason": "ΣΠΟΡΑ ADR-796 — υπάρχουσα δημόσια επιφάνεια, καταγεγραμμένη ΑΠΟ ΜΕΤΡΗΣΗ στις 2026-08-24. ⚠️ ΔΕΝ σημαίνει «σχεδιασμένο API»: το 76% των συμβόλων έχει ΕΝΑΝ καταναλωτή, άρα μεγάλο μέρος είναι τυχαία διαρροή. Ο λόγος οφείλει να αντικατασταθεί από πραγματικό «γιατί» όταν κάποιος αγγίξει τη γραμμή."
     },

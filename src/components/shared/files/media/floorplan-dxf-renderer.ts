@@ -59,22 +59,6 @@ export const DRAWING_MODE_CONFIG = {
 /** Re-exported from the fit-transform SSoT — this module must not own a second shape. */
 export type { SceneBounds };
 
-/**
- * Compute the actual bounding box from all entities in the scene.
- * Always returns bounds that include every entity, regardless of scene.bounds.
- *
- * WHY: scene.bounds comes from the original DXF parsing and is never updated
- * when the user adds entities outside the original drawing bounds in the DXF
- * Viewer. This function derives the true viewport from the live entity data.
- *
- * Named alias over the `@/lib/dxf-scene/scene-bounds` SSoT — kept because
- * `FloorplanGallery` imports this name and the overlay pass must resolve the
- * SAME bounds value the geometry pass uses.
- */
-export function computeActualBounds(entities: DxfSceneData['entities']): SceneBounds {
-  return computeSceneBounds(entities);
-}
-
 // ============================================================================
 // HELPERS
 // ============================================================================
@@ -136,8 +120,9 @@ export function renderDxfToCanvas(
   // (`isEmpty` του φορτωτή)· εδώ εξασφαλίζεται μόνο ότι ο καμβάς δεν ψεύδεται.
   if (!scene.entities || scene.entities.length === 0) return;
 
-  // Compute bounds from ALL entities — never trust scene.bounds (stale after DXF Viewer edits).
-  const bounds = computeActualBounds(scene.entities);
+  // Primitive fallback only (the gallery paints through `renderFloorplanScene` with `floorplanViewBoundsOf`, ADR-955 Δ14):
+  // bounds from ALL entities — never trust scene.bounds (stale after DXF Viewer edits).
+  const bounds = computeSceneBounds(scene.entities);
   const fit = computeFitTransform(canvas.width, canvas.height, bounds, zoom, panOffset);
 
   // Entity color helper — resolution order: mode override → entity.color → layer.color → fallback.

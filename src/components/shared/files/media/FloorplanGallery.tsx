@@ -22,7 +22,7 @@ import { Spinner as AnimatedSpinner } from '@/components/ui/spinner';
 import type { DxfDrawingMode } from '@/components/shared/files/media/floorplan-gallery-config';
 import type { FloorplanGalleryProps } from '@/components/shared/files/media/floorplan-gallery-props';
 import { ZOOM_CONFIG, filterFloorplanFiles, getFileIcon } from '@/components/shared/files/media/floorplan-gallery-config';
-import { computeActualBounds } from '@/components/shared/files/media/floorplan-dxf-renderer';
+import { floorplanViewBoundsOf } from '@/components/shared/files/media/floorplan-view-framing';
 import { computeOverlayAABBs } from '@/components/shared/files/media/floorplan-overlay-system';
 import { useFloorplanOverlayHitTest } from '@/components/shared/files/media/useFloorplanOverlayHitTest';
 import { useFloorplanSceneLoader } from '@/components/shared/files/media/useFloorplanSceneLoader';
@@ -109,12 +109,12 @@ export function FloorplanGallery({
   const isRaster = isPdf || !!isImage;
   const rasterImage = pdfImage ?? imageElement;
   const rasterBounds = pdfDimensions ?? imageDimensions;
-  // DXF bounds — computed from ALL entities so new entities drawn outside the original
-  // DXF extents are included. Consistent with renderDxfToCanvas (same computeActualBounds
-  // call) so overlay hit-testing uses the exact same coordinate transform as the renderer.
+  // ADR-955 Δ14 — το κάδρο = το ΜΕΛΑΝΙ (ο κριτής της εικόνας δημοσίευσης + το Zoom Extents του editor ως εφεδρεία):
+  // μηδενικές γραμμές, layers OFF/FROZEN και απομονωμένα ελάχιστα δεν τεντώνουν την προβολή. ΜΙΑ τιμή για καμβά ·
+  // επικαλύψεις · κλικ · μέτρηση, ώστε να μένουν ευθυγραμμισμένα· κατάσταση layers του ΕΓΓΡΑΦΟΥ (το κρύψιμο δεν μετακινεί).
   const currentBounds = useMemo(() => {
     if (isDxf && loadedScene?.entities?.length) {
-      return computeActualBounds(loadedScene.entities);
+      return floorplanViewBoundsOf(loadedScene);
     }
     return null;
   }, [isDxf, loadedScene]);

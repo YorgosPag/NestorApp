@@ -93,6 +93,28 @@ Bluebeam δεν το έχουν στον viewer)· (5) **ένας** πίνακα
   γεωμετρίας έλξεων· DXF ⇒ η σκηνή απομονωμένη στα επίπεδα, αποδοσμένη από την ΙΔΙΑ μηχανή σε πρόχειρο καμβά, βαμμένη με
   `applyMonochromeInk` και επικαλυμμένη. Χρώμα: `OVERLAY_LAYER_HIGHLIGHT` = `UI_COLORS.DRAWING_HIGHLIGHT` (ο τονισμός
   του `DxfRenderer`). Ο τονισμός δείχνει και κρυφό επίπεδο («τι έχει μέσα;»).
+- **Δ13 — Μία ταυτότητα επιπέδου, κανονικοποιημένη στη φόρτωση** (2026-12-01, διόρθωση DXF). Οι πηγές του gallery
+  είναι κυρίως `DxfSceneData` (server `processed.json` · ανάλυση του ωμού `.dxf` στον browser — τα αρχεία φακέλου στο
+  `files_personal` δεν έχουν καν `processedData`): `layers` **κατά όνομα**, οντότητες με `layerId: lyr_<uuid>`. Η
+  αντίστροφη του `toDxfSceneData`, **`fromDxfSceneData`** (`services/floorplans/dxf-scene-data-binding.ts` — χωριστά από την προβολή, ώστε η προεπισκόπηση DXF να μην κουβαλά τη μετανάστευση· CHECK 3.34 G),
+  ξανακλειδώνει τα layers με το **δικό τους id** (πλήρες `SceneLayer` μέσω `migrateSceneLayerV1ToV2` — frozen,
+  linetype, lineweight επιβιώνουν), και δένει κάθε οντότητα σε υπαρκτό layer με τον ΕΝΑ κανόνα `matchLayerEntry`
+  (id ⇒ όνομα ⇒ «0»). Μετά από εκεί renderer, μετρητής, έλξεις και επιλογή ρωτούν **μόνο** `layerId` — καμία εφεδρεία
+  κατά όνομα στους καταναλωτές, κανένα άγγιγμα στον κριτή `dxf-entity-layer-skip.ts` (Revit/AutoCAD: η ταυτότητα
+  είναι σταθερό handle, η μετάφραση γίνεται μία φορά στο import).
+- **Δ14 — Το κάδρο του θεατή = το ΜΕΛΑΝΙ, με τον ΙΔΙΟ κριτή με την εικόνα δημοσίευσης** (2026-12-01). Μετρημένο: το
+  τοπογραφικό `file_c34cfa74…` έχει 12 LINE μηδενικού μήκους στο (0,0) ⇒ το `computeSceneBounds` άπλωνε το πλαίσιο 0…17.178
+  και το σχέδιο ήταν σημάδι στη δεξιά άκρη· η κάτοψη έχει 11 ισοϋψείς σε OFF+FROZEN ⇒ κενό ~32 m. Το `currentBounds` του
+  gallery βγαίνει πλέον από το **`floorplanViewBoundsOf`** (`components/shared/files/media/floorplan-view-framing.ts`), που
+  ρωτά τον κριτή `publishFramingOf` (ADR-922 §3.6: ορατό layer · μη μηδενικό μέγεθος · απομονωμένα ελάχιστα έξω, με
+  καταγραφή). **Μία ρητή διαφορά από τον server**: ο θεατής ζωγραφίζει τα πάντα (μηχανή του editor), άρα όπου ο κριτής
+  μελανιού δεν απαντά — είδος που ο server δεν βάφει (hatch · block · …) ή κείμενο χωρίς φορτωμένη όψη (ο browser δεν
+  φορτώνει τις όψεις CAD όπως ο server) — το κουτί είναι το **Zoom Extents του editor** (`getEntityBounds`,
+  `dxf-viewer/systems/zoom/utils/bounds-entity.ts`) μέσω της προαιρετικής `fallbackBoxOf`· ο server δεν την περνά και δεν
+  αλλάζει. XLINE/RAY μένουν εκτός (AutoCAD). Η κατάσταση layers είναι του **εγγράφου**, ποτέ η «Απόκρυψη» του ανθρώπου
+  (Autodesk Viewer: το κρύψιμο δεν μετακινεί την προβολή). Τίποτα μελάνι ⇒ τα γεωμετρικά όρια. Μνήμη ανά σκηνή (WeakMap)
+  ⇒ καμβάς · επικαλύψεις · κλικ · μέτρηση · πίνακας μοιράζονται **μία** τιμή. Το ψιλό alias `computeActualBounds`
+  διαγράφηκε (ο μόνος λόγος ύπαρξής του ήταν αυτή η εισαγωγή).
 - **Δ12 — Ο πίνακας δένει στο πλάι του σχεδίου** (Bluebeam/Acrobat), **έξω** από το `<figure>` — ο τροχός και το σύρσιμο
   μέσα του δεν μετακινούν ποτέ το σχέδιο. Στενός περιέκτης (< 40rem, `useContainerClass`) ⇒ από κάτω.
 
@@ -136,7 +158,9 @@ views?: { dlv_*: { name, hidden, createdAt, updatedAt } } }` (σχήμα ADR-882
 ## 8. Αρχεία
 
 - Καθαρά: `lib/drawing-layers/{drawing-layer-model, pdf-optional-content-layers, dxf-scene-layers, layer-visibility-state,
-  drawing-layer-views-model}.ts`.
+  drawing-layer-views-model}.ts` · `services/floorplans/dxf-scene-data-binding.ts` (`fromDxfSceneData`, Δ13) · `dxf-scene-data-projection.ts` (`toDxfSceneData`).
+- Κάδρο (Δ14): `components/shared/files/media/floorplan-view-framing.ts` · `services/dxf-raster/publish-ink-bounds.ts`
+  (`fallbackBoxOf`) · `floorplan-dxf-renderer.ts` (χωρίς `computeActualBounds`) · μητρώο CHECK 3.62: `bounds-entity`.
 - Ανάγνωση PDF: `services/pdf/pdf-path-walker.ts` · `dxf-viewer/pdf-background/services/pdf-vector-content.ts` ·
   `components/file-manager/pdf-canvas-config.ts`.
 - Gallery: `floorplan-pdf-page-source.ts` · `useFloorplanPdfLoader.ts` · `useFloorplanPdfDetail.ts` ·
@@ -169,3 +193,6 @@ views?: { dlv_*: { name, hidden, createdAt, updatedAt } } }` (σχήμα ADR-882
 | Ημερομηνία | Αλλαγή |
 |---|---|
 | 2026-12-01 | Δημιουργία (Opus 5.5, εγκεκριμένο σχέδιο Giorgio): μέτρηση pdf.js 4.5.136, έρευνα, SSoT audit, αποφάσεις Δ1–Δ12, μνήμη ανά (χρήστη, αρχείο), «τι δεν υποσχόμαστε». Υλοποίηση γραμμένη· tests/ζωντανός έλεγχος εκκρεμούν. Μαζί: διόρθωση μπαγιάτικου σχολίου `DxfScene.layersById` («keyed by layer name» → κλειδώνεται με το id) και αποδέσμευση λεπτομέρειας PDF **μετά** το commit της αντικαταστάτριας (`useFloorplanPdfDetail`). |
+| 2026-12-01 | **Διόρθωση DXF (Δ13)** — στην παραγωγή όλα τα επίπεδα DXF έβγαιναν «κενό» και η απόκρυψη δεν έπιανε. Μετρημένη αιτία: το `toSceneModel` του gallery ξαναχτίζε το `layersById` με κλειδί το **όνομα** (`id: name`, μόνο χρώμα/ορατότητα) ενώ οι οντότητες έδειχναν `lyr_<uuid>` ⇒ `dxfLayerKeyOf` = `null` παντού και ο κριτής δεν έβρισκε layer. Νέο `fromDxfSceneData` (αντίστροφη του `toDxfSceneData`) · `getFloorplanSceneModel` (cache ανά σκηνή) · η πηγή έλξεων παίρνει τις **δεμένες** οντότητες · σχόλια `dxf-scene-layers.ts` / `dxf-types.ts` · μητρώο CHECK 3.62: `dxf-scene-migration` δηλωμένο με λόγο, `createSceneLayer` αφαιρέθηκε (κανείς απ' έξω δεν το ζητά πια). ⚠️ Το «μικροσκοπικό σχέδιο στη δεξιά άκρη» **δεν** αποδόθηκε ακόμη — το `f23bb14abd` δεν άγγιξε όρια/fit· ανοιχτό. Tests/ζωντανός έλεγχος: εκκρεμούν (N.(-2)). |
+| 2026-12-01 | **Κάδρο = μελάνι (Δ14)** (έγκριση Giorgio) — λύνει το «μικροσκοπικό σχέδιο στη δεξιά άκρη». `floorplanViewBoundsOf` (νέο) ρωτά τον κριτή `publishFramingOf` με εφεδρεία το Zoom Extents του editor· ο κριτής απέκτησε την προαιρετική `fallbackBoxOf`, που ρωτιέται και όταν το μελάνι βγει **χωρίς έκταση** (κείμενο χωρίς γλύφους — βρέθηκε από το test, αλλιώς η πινακίδα θα κοβόταν). Ο server δεν την περνά ⇒ αμετάβλητος. Διαγραφή `computeActualBounds` (κανένας άλλος καταναλωτής). Μητρώο CHECK 3.62: `bounds-entity` (`getEntityBounds` · `BoundsEntity`) δηλωμένο με λόγο. Προβολή Functions ξαναπαράχθηκε (`functions/src/generated/services/dxf-raster/publish-ink-bounds.ts`). jest: `floorplan-view-framing` 6/6 (νέο) · `publish-ink-bounds` 10/10 (+1) · `floorplan-dxf-renderer-empty` + `floorplan-monochrome` 5/5 · `dxf-preview-source` 9/9· μεταλλάξεις 4/4 κόκκινες (χωρίς εφεδρεία · `computeSceneBounds` · κενό μελάνι χωρίς εφεδρεία · χωρίς μνήμη). Πύλες (3.62 κ.ά.)/tsc **δεν έτρεξαν**· ζωντανός έλεγχος εκκρεμεί. Uncommitted. |
+| 2026-12-01 | **Εύρημα pre-commit (CHECK 3.34 G)** — το `fromDxfSceneData` ζούσε στο `dxf-scene-data-projection.ts` και έφερνε τη μετανάστευση layers (+ κατάλογο τύπων γραμμής) στη στατική κλειστότητα **κάθε** προεπισκόπησης DXF (`DxfPreview` → `floorplan-scene-bytes`), άρα και στις διαδρομές quotes/RFQ. Θεραπεία = κόψιμο της εισαγωγής, όχι επανασφράγιση: νέο `dxf-scene-data-binding.ts` με την αντίστροφη· η προβολή κρατά μόνο το `toDxfSceneData` (+ `DEFAULT_LAYER_NAME`, ένας κανόνας «0»). Μετρημένο με στατικό walk: quotes ⇒ `dxf-scene-migration` **καμία διαδρομή**. |

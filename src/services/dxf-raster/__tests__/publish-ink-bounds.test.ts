@@ -10,6 +10,7 @@
  * | εξαιρεί αδέσποτα χωρίς τον όρο «ελάχιστα» | «μεγάλος δεύτερος όγκος» |
  * | εξαιρεί κοντινά (πινακίδα δίπλα) | «κοντινό» |
  * | εξαιρεί σιωπηλά | «αδέσποτο» (excludedOutliers) |
+ * | εφεδρεία πριν τον κριτή ή πριν το φίλτρο layer | «εφεδρεία» |
  */
 
 import {
@@ -52,6 +53,22 @@ describe('publishFramingOf — τι είναι μελάνι', () => {
     const text = { type: 'text', layer: 'A', position: { x: -1000, y: -1000 } };
     const framing = publishFramingOf([line(0, 0, 10, 10), text], undefined);
     expect(framing.bounds).toEqual({ min: { x: 0, y: 0 }, max: { x: 10, y: 10 } });
+  });
+
+  // ADR-955 Δ14 — ο θεατής περνά εφεδρεία για ό,τι ΔΕΝ απαντά ο κριτής· ό,τι απαντά δεν τη ρωτά ποτέ, και οι κανόνες
+  // (κρυμμένο layer · μηδενικό μέγεθος) ισχύουν και για το κουτί της εφεδρείας.
+  it('εφεδρεία: ρωτιέται ΜΟΝΟ για ό,τι ο κριτής δεν απαντά, με τους ίδιους κανόνες', () => {
+    const asked: string[] = [];
+    const fallbackBoxOf = (entity: InkEntityLike) => {
+      asked.push(entity.type);
+      const p = (entity as { position?: { x: number; y: number } }).position;
+      return p ? { min: p, max: { x: p.x + 4, y: p.y + 2 } } : null;
+    };
+    const text = { type: 'text', layer: 'A', position: { x: 50, y: 50 } };
+    const hiddenText = { type: 'text', layer: 'OFF', position: { x: -900, y: 0 } };
+    const framing = publishFramingOf([line(0, 0, 10, 10), text, hiddenText], { A: {}, OFF: { visible: false } }, { fallbackBoxOf });
+    expect(framing.bounds).toEqual({ min: { x: 0, y: 0 }, max: { x: 54, y: 52 } });
+    expect(asked).toEqual(['text']);
   });
 
   it('τίποτα δεν βάφεται ⇒ bounds null, 0 μελάνι', () => {

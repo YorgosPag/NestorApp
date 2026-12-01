@@ -28,7 +28,7 @@ import { hiddenLayerRefs, resolveHiddenLayerRefs } from '@/lib/drawing-layers/la
 import { dxfDocumentHiddenKeys, dxfLayerEntityCounts, dxfLayerTree } from '@/lib/drawing-layers/dxf-scene-layers';
 import { withContentCounts } from '@/lib/drawing-layers/pdf-optional-content-layers';
 
-import { getFloorplanDxfScene } from './floorplan-scene-render';
+import { getFloorplanDxfScene, getFloorplanSceneModel } from './floorplan-scene-render';
 import type { FloorplanPdfPage } from './floorplan-pdf-page-source';
 import { pdfLayerOutline, type PdfSnapGeometry } from './floorplan-pdf-snap-geometry';
 import type { FloorplanLayerHighlight } from './floorplan-layer-highlight';
@@ -179,7 +179,9 @@ export function useFloorplanLayers(params: FloorplanLayersParams): FloorplanLaye
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
   const dxfScene = useMemo<FloorplanDxfSnapScene | null>(
     () => (kind === 'dxf' && loadedScene?.entities?.length
-      ? { entities: loadedScene.entities, layersById: getFloorplanDxfScene(loadedScene).layersById ?? {} } : null),
+      // ADR-955 — οι ΔΕΜΕΝΕΣ οντότητες (κάθε μία με `layerId` υπαρκτού layer), όχι οι ωμές: αυτές που ρωτά και ο καμβάς.
+      ? { entities: getFloorplanSceneModel(loadedScene).entities, layersById: getFloorplanDxfScene(loadedScene).layersById ?? {} }
+      : null),
     [kind, loadedScene],
   );
   const dxfSource = useMemo(() => (dxfScene && loadedScene ? dxfLayerSource(loadedScene) : null), [dxfScene, loadedScene]);

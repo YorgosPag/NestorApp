@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/services/dxf-raster/publish-ink-bounds.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:b8a45978835ca5a0da9b24fb07eff94b8cd9c869440d8acd580b12a3b89f7387
+// sha256:790cb6a4120c652616b0fda8b9a68f1dc370908a945f62c3da7c8bd5ab7095dc
 
 /**
  * =============================================================================
@@ -62,17 +62,30 @@ export interface PublishFraming {
   readonly excludedOutliers: number;
 }
 
+/**
+ * ADR-955 Δ14 — το πλαίσιο μιας οντότητας που ο **καλών** ζωγραφίζει, αλλά ο κριτής μελανιού δεν απαντά γι' αυτήν
+ * (είδος που ο server δεν βάφει · κείμενο χωρίς φορτωμένη όψη). Ο server **δεν** το περνά: ό,τι δεν βάφει δεν πλαισιώνει.
+ * Ο θεατής του browser το περνά, γιατί ο δικός του μηχανισμός τα ζωγραφίζει όλα.
+ */
+export type InkBoxFallback = (entity: InkEntityLike) => SceneBounds | null;
+
+export interface PublishFramingOptions {
+  readonly fallbackBoxOf?: InkBoxFallback;
+}
+
 /** Τα πλαίσια κάθε οντότητας που **πράγματι** αφήνει μελάνι. */
 function inkBoxesOf(
   entities: ReadonlyArray<InkEntityLike>,
   layers: Readonly<Record<string, LayerVisibilityFlags>> | undefined,
+  fallbackBoxOf: InkBoxFallback | undefined,
 ): SceneBounds[] {
   const boxes: SceneBounds[] = [];
   const env = sceneInkEnvironmentOf(entities);
   for (const [index, entity] of entities.entries()) {
     if (!isLayerRenderable(sceneLayerOf(layers, entity))) continue;
     const ink = sceneEntityInkOf(entity, index, env);
-    const box = ink ? sceneInkBoundsOf(ink) : null;
+    // Μελάνι χωρίς έκταση (κείμενο χωρίς φορτωμένη όψη: κανένας γλύφος) = «δεν απάντησε» — ο θεατής ρωτά την εφεδρεία.
+    const box = (ink ? sceneInkBoundsOf(ink) : null) ?? fallbackBoxOf?.(entity) ?? null;
     if (box === null) continue;
     // Μηδενικό μέγεθος ΚΑΙ στους δύο άξονες = σημείο: δεν αφήνει γραμμή στο χαρτί. Κάθετη/οριζόντια γραμμή μένει.
     if (box.max.x - box.min.x === 0 && box.max.y - box.min.y === 0) continue;
@@ -115,12 +128,16 @@ function strayIndicesOf(boxes: readonly SceneBounds[]): ReadonlySet<number> {
   return strays.size <= STRAY_MAX_SHARE * boxes.length ? strays : new Set();
 }
 
-/** **Το πλαίσιο της εικόνας δημοσίευσης** — μόνο το μελάνι, χωρίς τα απομονωμένα ελάχιστα. */
+/**
+ * **Το πλαίσιο της εικόνας δημοσίευσης** — μόνο το μελάνι, χωρίς τα απομονωμένα ελάχιστα. Με `fallbackBoxOf` γίνεται
+ * και το πλαίσιο του θεατή (ADR-955 Δ14): ίδιοι κανόνες (ορατό layer · μη μηδενικό · αδέσποτα), πλουσιότερη πηγή κουτιών.
+ */
 export function publishFramingOf(
   entities: ReadonlyArray<InkEntityLike>,
   layers: Readonly<Record<string, LayerVisibilityFlags>> | undefined,
+  options: PublishFramingOptions = {},
 ): PublishFraming {
-  const boxes = inkBoxesOf(entities, layers);
+  const boxes = inkBoxesOf(entities, layers, options.fallbackBoxOf);
   if (boxes.length === 0) return { bounds: null, inkedEntities: 0, excludedOutliers: 0 };
   const strays = strayIndicesOf(boxes);
   const kept = strays.size === 0 ? boxes : boxes.filter((_, index) => !strays.has(index));

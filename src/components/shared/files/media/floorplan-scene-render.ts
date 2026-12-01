@@ -49,9 +49,8 @@ import {
 import { DxfRenderer } from '@/subapps/dxf-viewer/canvas-v2/dxf-canvas/DxfRenderer';
 import type { DxfScene } from '@/subapps/dxf-viewer/canvas-v2/dxf-canvas/dxf-types';
 import { convertSceneToDxf } from '@/subapps/dxf-viewer/hooks/canvas/useDxfSceneConversion';
-import { createSceneLayer } from '@/subapps/dxf-viewer/types/scene-types';
-import type { Entity, SceneLayer, SceneModel } from '@/subapps/dxf-viewer/types/entities';
-import { EMPTY_BOUNDS } from '@/subapps/dxf-viewer/config/geometry-constants';
+import type { SceneModel } from '@/subapps/dxf-viewer/types/entities';
+import { fromDxfSceneData } from '@/services/floorplans/dxf-scene-data-binding';
 import { rehydrateBimGeometry } from '@/components/shared/files/media/floorplan-scene-bim';
 // ADR-340 «Χρώμα σχεδίου» — SSoT single-ink recolor of the rendered entities (any hex, engine untouched).
 import { applyMonochromeInk } from '@/components/shared/files/media/floorplan-monochrome';
@@ -75,40 +74,30 @@ const DXF_READONLY_OPTIONS = {
 const SCENE_BACKGROUND = { dark: '#111827', light: '#ffffff' } as const;
 
 /**
- * The persisted `.scene.json` is a serialized {@link SceneModel} (`entities` +
- * `layersById` + `bounds` + `units`), merely typed loosely as `DxfSceneData` by the
- * public loader. Reinterpret it as the editor scene the converter expects. The
- * PATH-D client-parse fallback instead yields name-keyed `layers`; rebuild
- * `layersById` from it via the SSoT `createSceneLayer` so ByLayer styling survives.
+ * ADR-955 — the loaded scene with ONE identity key: every layer keyed by its own id, every entity pointing at an existing
+ * layer through `layerId` (SSoT {@link fromDxfSceneData}, the inverse of `toDxfSceneData`). Most gallery sources are NOT
+ * an editor `.scene.json`: the server `processed.json` and the client parse of the raw `.dxf` both carry NAME-keyed
+ * `layers` while the entities point at `lyr_<uuid>`. Cached per scene-data identity, so the painter, the layer counter,
+ * the snaps and the pick read the SAME objects. No BIM rehydration here — the snap source gets the entities as loaded.
+ */
+const boundSceneCache = new WeakMap<DxfSceneData, SceneModel>();
+
+export function getFloorplanSceneModel(data: DxfSceneData): SceneModel {
+  let model = boundSceneCache.get(data);
+  if (!model) {
+    model = fromDxfSceneData(data);
+    boundSceneCache.set(data, model);
+  }
+  return model;
+}
+
+/**
+ * The editor scene the converter expects. Rehydrate BIM geometry (column/wall/slab/… carry only `params` in the snapshot;
+ * the entity renderers need `geometry`) — SSoT `computeXxxGeometry`, done once per scene (cached by `getFloorplanDxfScene`).
  */
 function toSceneModel(data: DxfSceneData): SceneModel {
-  const raw = data as unknown as Partial<SceneModel> & {
-    readonly layers?: Record<string, { name?: string; color?: string; visible?: boolean }>;
-  };
-
-  let layersById = raw.layersById;
-  if (!layersById && raw.layers) {
-    const rebuilt: Record<string, SceneLayer> = {};
-    for (const [name, layer] of Object.entries(raw.layers)) {
-      rebuilt[name] = createSceneLayer({
-        id: name,
-        name: layer.name ?? name,
-        color: layer.color,
-        visible: layer.visible ?? true,
-      });
-    }
-    layersById = rebuilt;
-  }
-
-  return {
-    // Rehydrate BIM geometry (column/wall/slab/… carry only `params` in the snapshot;
-    // the entity renderers need `geometry`) — SSoT `computeXxxGeometry`, done once per
-    // scene (cached by `getDxfScene`).
-    entities: rehydrateBimGeometry(data.entities as unknown as Entity[]),
-    layersById: layersById ?? {},
-    bounds: raw.bounds ?? { ...EMPTY_BOUNDS },
-    units: raw.units ?? 'mm',
-  } as unknown as SceneModel;
+  const model = getFloorplanSceneModel(data);
+  return { ...model, entities: rehydrateBimGeometry(model.entities) };
 }
 
 /**
@@ -175,7 +164,7 @@ function getRenderer(canvas: HTMLCanvasElement): DxfRenderer {
 
 /**
  * Render the loaded DXF scene read-only through the editor's engine. `bounds` MUST
- * be the same `computeActualBounds` value the overlay pass uses so geometry and
+ * be the same `floorplanViewBoundsOf` value (ADR-955 Δ14) the overlay pass uses so geometry and
  * unit polygons stay pixel-aligned.
  */
 export function renderFloorplanScene(

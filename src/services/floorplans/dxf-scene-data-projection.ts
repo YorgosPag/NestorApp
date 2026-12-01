@@ -15,6 +15,10 @@
  *
  * Καθαρή συνάρτηση, μηδέν SDK, μηδέν React — τρέχει και στον browser και στο Node route.
  *
+ * ⚠️ Η αντίστροφη (`fromDxfSceneData`) ζει στο `dxf-scene-data-binding.ts`, ΟΧΙ εδώ: χρειάζεται τη μετανάστευση layers
+ * του editor, και κάθε προεπισκόπηση DXF (quotes · αρχεία) που ζητά μόνο αυτή την προβολή θα την κουβαλούσε στη στατική
+ * της κλειστότητα (CHECK 3.34 G, ADR-955 Δ13).
+ *
  * @module services/floorplans/dxf-scene-data-projection
  */
 
@@ -25,12 +29,15 @@ import type {
   DxfSceneLayer,
 } from '@/types/file-record';
 
+/** Το implicit layer του AutoCAD — όπου πέφτει ό,τι δεν δηλώνει (ή δεν βρίσκει) layer. */
+export const DEFAULT_LAYER_NAME = '0';
+
 /**
  * Το layer name ενός entity, με το ιστορικό fallback στο DXF default layer `'0'`.
  * Ζει χωριστά ώστε ο κανόνας fallback να είναι **ένας** και ονομασμένος.
  */
 function layerNameOf(scene: SceneModel, layerId: string): string {
-  return scene.layersById[layerId]?.name ?? '0';
+  return scene.layersById[layerId]?.name ?? DEFAULT_LAYER_NAME;
 }
 
 /**

@@ -135,7 +135,7 @@ export function useFloorplanCanvasRender(params: FloorplanCanvasRenderParams): v
       setViewport(canvas.parentElement);
       if (isDxf && loadedScene) {
         if (currentBounds) {
-          // Same `currentBounds` (computeActualBounds) the overlay pass uses → the
+          // Same `currentBounds` (floorplanViewBoundsOf, ADR-955 Δ14) the overlay pass uses → the
           // engine's world→pixel transform stays aligned with the unit polygons.
           renderFloorplanScene(canvas, loadedScene, currentBounds, zoom, panOffset, drawingMode, inkColor, hiddenLayers);
         } else {
