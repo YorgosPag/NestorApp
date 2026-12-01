@@ -19,17 +19,19 @@ import React from 'react';
 
 import { isLandProperty, ownsItsGround } from '@/constants/property-classification';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
+import { presentableTerrain } from '@/lib/listings/listing-spatial-media';
 import type { TerrainImproveSubject } from '@/lib/terrain/publication/terrain-improve-subject';
 import type { PublicListingLookup } from '@/services/realtime/hooks/usePublicListings';
 
 const NS = 'objective-value';
 
 /**
- * **Τι δημοσιεύεται τώρα** — ο ΕΝΑΣ αναγνώστης για την ενότητα **και** τη σύνοψή της στη λίστα ενοτήτων. Η ζωντανή
- * ανάγνωση (`usePublicListing`) τη κρατά η σελίδα, μία φορά: δύο listeners στο ίδιο έγγραφο θα ήταν δύο αλήθειες.
+ * **Τι δημοσιεύεται τώρα** — ό,τι φτάνει στον αγοραστή (`presentableTerrain`, κριτής Α7): ο ίδιος κριτής με τη δημόσια
+ * καρτέλα «Ανάγλυφο» και με τον καταχωρητή θέσεων (`listing-media-slots`), που δίνει τη σύνοψη της λίστας ενοτήτων
+ * (ADR-866 §2.15 Φ1). Η ζωντανή ανάγνωση (`usePublicListing`) την κρατά η σελίδα, μία φορά.
  */
-export function publishedTerrainOf(lookup: PublicListingLookup) {
-  return lookup.state === 'found' ? lookup.listing.terrain?.value ?? null : null;
+function publishedTerrainOf(lookup: PublicListingLookup) {
+  return lookup.state === 'found' ? presentableTerrain(lookup.listing) : null;
 }
 
 /** Όσο φορτώνει το πάνελ (κώδικας ή χώροι ονομάτων) — μία πρόταση κατάστασης, ποτέ κενό. */

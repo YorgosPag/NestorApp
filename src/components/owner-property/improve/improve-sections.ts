@@ -28,7 +28,7 @@ import { readCommonCharges } from '@/lib/common-charges/common-charges';
 import type { CommonChargesImproveSubject } from '@/lib/common-charges/common-charges-improve-subject';
 import { readEnergyCertificate, type EnergyCertificateAbsence } from '@/lib/energy-certificate/energy-certificate';
 import type { EnergyCertificateImproveSubject } from '@/lib/energy-certificate/energy-certificate-improve-subject';
-import { ownsItsGround } from '@/constants/property-classification';
+import { mediaSlotApplies, mediaSlotStatus } from '@/lib/listings/listing-media-slots';
 import type { ObjectiveValueBounds } from '@/lib/objective-value/objective-value-bounds';
 import { objectiveValueFormOf } from '@/lib/objective-value/objective-value-form-of-type';
 import { offersObjectiveValue } from '@/lib/objective-value/objective-value-offer-kinds';
@@ -40,7 +40,7 @@ import type { PublicListing } from '@/types/public-listing';
 import { CommonChargesImproveSection } from './CommonChargesImproveSection';
 import { EnergyCertificateImproveSection } from './EnergyCertificateImproveSection';
 import { ObjectiveValueImproveSectionView } from './ObjectiveValueImproveSection';
-import { publishedTerrainOf, TerrainImproveSection } from './TerrainImproveSection';
+import { TerrainImproveSection } from './TerrainImproveSection';
 import type { ObjectiveValueImproveState } from './useObjectiveValueImprove';
 
 /** Η σειρά της λίστας = η σειρά στην οθόνη. Τα κοινόχρηστα πρώτα: μία απάντηση, και φαίνεται δίπλα στην τιμή. */
@@ -98,6 +98,12 @@ function objectiveValueStatus({ zone }: ObjectiveValueImproveState): ImproveSect
   return { kind: 'objectiveValue', bounds, openQuestions };
 }
 
+/** Το ανάγλυφο: φορτώνει όσο διαβάζεται η δημόσια αγγελία· αλλιώς «δημοσιεύεται» = ό,τι βλέπει ο αγοραστής (Α7). */
+function terrainStatus(publicListing: PublicListingLookup): ImproveSectionStatus {
+  const slot = mediaSlotStatus('terrain', publicListing);
+  return slot.kind === 'loading' ? { kind: 'loading' } : { kind: 'terrain', published: slot.kind === 'published' };
+}
+
 export const IMPROVE_SECTIONS: Readonly<Record<ImproveSectionId, ImproveSectionDefinition>> = {
   commonCharges: {
     // Το «τίθεται η ερώτηση;» το έχει ήδη κρίνει η προβολή, με τον ΕΝΑΝ κριτή: κουτί `null` ⇒ καμία ενότητα.
@@ -119,15 +125,13 @@ export const IMPROVE_SECTIONS: Readonly<Record<ImproveSectionId, ImproveSectionD
     },
   },
   terrain: {
-    // ADR-920 Β4.9 · §14.13 — ανάγλυφο σε ακίνητο που κατέχει το οικόπεδό του (γη · μονοκατοικία · βίλα), ο ΕΝΑΣ κριτής
-    // του τύπου. Μετά το ΠΕΑ και πριν την αντικειμενική: για οικόπεδο, το έδαφος είναι το πιο ουσιώδες που λείπει.
-    isApplicable: (listing) => ownsItsGround(listing.type),
+    // ADR-920 Β4.9 · §14.13 — ανάγλυφο σε ακίνητο που κατέχει το οικόπεδό του (γη · μονοκατοικία · βίλα). Μετά το ΠΕΑ
+    // και πριν την αντικειμενική: για οικόπεδο, το έδαφος είναι το πιο ουσιώδες που λείπει.
+    // ADR-866 §2.15 Φ1 — «ισχύει;» και «δημοσιεύεται;» από τον ΕΝΑ καταχωρητή θέσεων μέσων (ίδιος με φόρμα/«Τι λείπει»).
+    isApplicable: (listing) => mediaSlotApplies('terrain', listing.type),
     render: ({ subjects, publicListing }) =>
       createElement(TerrainImproveSection, { subject: subjects.terrain, lookup: publicListing }),
-    status: ({ publicListing }) =>
-      publicListing.state === 'loading'
-        ? { kind: 'loading' }
-        : { kind: 'terrain', published: publishedTerrainOf(publicListing) !== null },
+    status: ({ publicListing }) => terrainStatus(publicListing),
   },
   objectiveValue: {
     // Ποια είδη αποτιμώνται το λέει ο ΕΝΑΣ πίνακας εντύπων· σε ποια διάθεση φαίνεται, ο ΕΝΑΣ πίνακας διαθέσεων

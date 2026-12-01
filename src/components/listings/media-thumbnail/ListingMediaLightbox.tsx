@@ -24,8 +24,9 @@
  *    **ίδιας** ομάδας με κουμπιά και ← / → — η **ΜΙΑ** πλοήγηση των lightbox (`shared/media/lightbox-navigation`).
  *    ⚠️ **Χωρίς σάρωση, επίτηδες**: ο θεατής έχει δικό του zoom/pan με το δάχτυλο (`touch-none`)· σάρωση από πάνω θα
  *    άλλαζε αρχείο όταν ο άνθρωπος μετακινεί μια μεγεθυμένη εικόνα. Τα κουμπιά καλύπτουν την αφή (WCAG 2.5.7).
- *    Τα κουμπιά και ο μετρητής φορτώνουν κι αυτά πίσω από `next/dynamic`, για τον ίδιο λόγο (CHECK 3.34): τα κείμενά
- *    τους είναι στο namespace `listing-detail`. Ο θεατής ξαναστήνεται **ανά αρχείο** (`key`), ώστε zoom και περιστροφή
+ *    Τα κουμπιά και ο μετρητής εισάγονται **στατικά**: μιλούν το κοινό `common-photos`, που είναι στην εκκίνηση, άρα
+ *    δεν κοστίζουν ούτε bytes στο slice ούτε αναμονή (ένα `next/dynamic` εδώ μετρήθηκε ως 3 αδήλωτες αναμονές
+ *    `listing-detail`, CHECK 3.34). Ο θεατής ξαναστήνεται **ανά αρχείο** (`key`), ώστε zoom και περιστροφή
  *    να ξεκινούν από την αρχή· τα κουμπιά **όχι** (εστίαση + live region, ADR-899 §9).
  *    Χωρίς `navigation` ⇒ ένα αρχείο, όπως πριν.
  */
@@ -39,6 +40,7 @@ import { isImageFile } from '@/components/shared/files/utils/file-icons';
 import { fileDisplayUrlOf } from '@/lib/files/file-display-url';
 import type { ProxyImagePreview } from '@/lib/storage/storage-object-url';
 import { useLightboxStepper } from '@/components/shared/media/lightbox-navigation';
+import { LightboxStepControls } from '@/components/shared/media/LightboxStepControls';
 import type { FileRecord } from '@/types/file-record';
 
 import type { ListingMediaSubject } from './listing-media-subject';
@@ -51,12 +53,6 @@ const K = `${NS}:offer.media.thumbnail`;
 /** Ο ΕΝΑΣ θεατής, φορτωμένος όταν ανοίξει ο διάλογος. Οι τύποι των props συνάγονται από το `import()`. */
 const FilePreviewRenderer = dynamic(
   () => import('@/components/shared/files/preview/FilePreviewRenderer').then(m => m.FilePreviewRenderer),
-  { ssr: false },
-);
-
-/** «Προηγ./επόμ.» + «3 / 7» — πίσω από όριο, ώστε το `listing-detail` να μη μπει στο slice της φόρμας. */
-const LightboxStepControls = dynamic(
-  () => import('@/components/shared/media/LightboxStepControls').then(m => m.LightboxStepControls),
   { ssr: false },
 );
 

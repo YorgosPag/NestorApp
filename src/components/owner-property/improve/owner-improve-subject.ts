@@ -105,7 +105,7 @@ function useOwnerEnergyCertificateSubject(property: OwnerProperty): EnergyCertif
  * — μόνο με προσωπική θεματοφυλακή και φάκελο (`ownerPropertyTerrainTarget`, οι ίδιες ερωτήσεις με την πόρτα). Η δημόσια
  * αγγελία του ιδιώτη έχει την ταυτότητα της καταχώρησης (ίδια με τον σύνδεσμο `listingDetailHref(property.id)`).
  */
-function useOwnerTerrainSubject(property: OwnerProperty): TerrainImproveSubject {
+export function useOwnerTerrainSubject(property: OwnerProperty): TerrainImproveSubject {
   const { id, type, dossierId, authorUserId, authorCompanyId } = property;
   return useMemo(
     () => ({

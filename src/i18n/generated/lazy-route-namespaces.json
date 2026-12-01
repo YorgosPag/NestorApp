@@ -1312,6 +1312,25 @@
     "properties-enums",
     "search-results"
   ],
+  "OwnerTerrainMediaSlot": [
+    "common",
+    "common-account",
+    "common-actions",
+    "common-empty-states",
+    "common-navigation",
+    "common-photos",
+    "common-sales",
+    "common-shared",
+    "common-status",
+    "common-validation",
+    "files",
+    "files-media",
+    "listing-detail",
+    "navigation",
+    "navigation-entities",
+    "objective-value",
+    "properties-enums"
+  ],
   "PhotoCaptionDialog": [
     "common",
     "common-account",

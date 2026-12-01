@@ -52,6 +52,7 @@ function renderEditor() {
     <OwnerListingSectionEditor
       sectionId="offers"
       property={validOwnerProperty()}
+      publicListing={{ state: 'absent' }}
       sectionLabel={(id) => id}
       onOpenSection={jest.fn()}
     />,

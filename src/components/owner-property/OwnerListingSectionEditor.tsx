@@ -21,9 +21,11 @@ import { DraftFormShell } from '@/components/shared/forms/DraftFormShell';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { ownerPropertyFormFrom } from '@/lib/owner-property/owner-property-form-values';
 import { useReportUnsavedEdits, useUnsavedEditsSaver } from '@/providers/DirtyFormProvider';
+import type { PublicListingLookup } from '@/services/realtime/hooks/public-listings-source';
 import type { OwnerProperty } from '@/types/owner-property';
 
 import { OwnerListingConflictDialog } from './form/OwnerListingConflictDialog';
+import { OwnerListingMediaSlots } from './form/OwnerListingMediaSlots';
 import {
   OwnerListingSectionFields,
   sectionsWithIssues,
@@ -36,6 +38,8 @@ const K = 'property-market:offer.sectionEdit';
 interface SectionEditorProps {
   readonly sectionId: OwnerListingEditSectionId;
   readonly property: OwnerProperty;
+  /** Η δημόσια αγγελία, ζωντανά — από τη σελίδα (μία ανάγνωση), για τις θέσεις μέσων με δικές τους πόρτες. */
+  readonly publicListing: PublicListingLookup;
   /** Η ετικέτα μιας ενότητας — από το ΙΔΙΟ μητρώο με τη λίστα, ώστε το κουμπί να λέει ό,τι λέει η λίστα. */
   readonly sectionLabel: (sectionId: OwnerListingEditSectionId) => string;
   readonly onOpenSection: (sectionId: OwnerListingEditSectionId) => void;
@@ -172,12 +176,18 @@ export function OwnerListingSectionEditor(props: SectionEditorProps): React.Reac
   }, []);
 
   return (
-    <SectionForm
-      key={`${props.sectionId}:${shown}`}
-      {...props}
-      justSaved={justSaved}
-      onDirtyChange={handleDirtyChange}
-      onSaved={() => setJustSaved(true)}
-    />
+    <>
+      <SectionForm
+        key={`${props.sectionId}:${shown}`}
+        {...props}
+        justSaved={justSaved}
+        onDirtyChange={handleDirtyChange}
+        onSaved={() => setJustSaved(true)}
+      />
+      {/* ADR-866 §2.15 Φ2 — ανάγλυφο και περιήγηση γράφονται από δικές τους πόρτες: ΕΞΩ από τη φόρμα της ενότητας. */}
+      {props.sectionId === 'photos' && (
+        <OwnerListingMediaSlots property={props.property} publicListing={props.publicListing} />
+      )}
+    </>
   );
 }

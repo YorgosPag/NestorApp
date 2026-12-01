@@ -119,7 +119,7 @@ describe('Δ4 — lightbox με πάνελ', () => {
     await userEvent.keyboard('{ArrowLeft}');
     expect(onNavigate.mock.calls).toEqual([[1]]);
     // Ανενεργό στο άκρο αλλά ΕΣΤΙΑΣΙΜΟ: `aria-disabled`, όχι `disabled` — το `disabled` πετούσε την εστίαση (ADR-899 §9 θέμα 4).
-    const previous = screen.getByRole('button', { name: 'listing-detail:media.capture.previous' });
+    const previous = screen.getByRole('button', { name: 'common-photos:photoPreview.navigation.previous' });
     expect(previous).toHaveAttribute('aria-disabled', 'true');
     expect(previous).not.toBeDisabled();
   });

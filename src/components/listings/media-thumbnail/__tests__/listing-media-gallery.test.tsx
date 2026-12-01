@@ -19,7 +19,7 @@ import type { ListingMediaSubject } from '../listing-media-subject';
 jest.mock('@/i18n/hooks/useTranslation', () => ({
   useTranslation: () => ({
     t: (key: string, params?: Record<string, unknown>) =>
-      params && 'index' in params ? `${key}:${String(params.index)}/${String(params.total)}` : key,
+      params && 'current' in params ? `${key}:${String(params.current)}/${String(params.total)}` : key,
   }),
 }));
 
@@ -27,18 +27,14 @@ jest.mock('@/components/shared/files/FileThumbnail', () => ({
   FileThumbnail: function FileThumbnailStub() { return null; },
 }));
 
-/** Τα δύο όρια `next/dynamic` του θεατή: ο renderer ⇒ στέλεχος· τα κουμπιά ⇒ τα ΑΛΗΘΙΝΑ (ελέγχονται). */
+/** Το όριο `next/dynamic` του θεατή: ο renderer ⇒ στέλεχος. Τα κουμπιά είναι στατικά, άρα τα ΑΛΗΘΙΝΑ (ελέγχονται). */
 jest.mock('next/dynamic', () => () =>
   function DynamicBoundary(props: Record<string, unknown>) {
-    if ('onStep' in props) {
-      const { LightboxStepControls } = jest.requireActual('@/components/shared/media/LightboxStepControls');
-      return <LightboxStepControls {...props} />;
-    }
     return <p data-testid="preview">{String(props.displayName)}</p>;
   });
 
-const NEXT = 'listing-detail:media.capture.next';
-const PREVIOUS = 'listing-detail:media.capture.previous';
+const NEXT = 'common-photos:photoPreview.navigation.next';
+const PREVIOUS = 'common-photos:photoPreview.navigation.previous';
 const OPEN = 'property-market:offer.media.thumbnail.open';
 
 const subjectOf = (name: string): ListingMediaSubject => ({ storagePath: `p/${name}.jpg`, ext: 'jpg', contentType: 'image/jpeg' });
@@ -97,11 +93,11 @@ describe('ListingMediaGallery — καρουζέλ', () => {
 
     fireEvent.click(openButtons()[2]); // photo-2
     expect(shown()).toBe('photo-2');
-    expect(counter()).toBe('listing-detail:media.capture.counter:2/3');
+    expect(counter()).toBe('common-photos:photoPreview.navigation.counter:2/3');
 
     fireEvent.click(screen.getByRole('button', { name: NEXT }));
     expect(shown()).toBe('photo-3');
-    expect(counter()).toBe('listing-detail:media.capture.counter:3/3');
+    expect(counter()).toBe('common-photos:photoPreview.navigation.counter:3/3');
     expect(screen.getByRole('button', { name: NEXT }).getAttribute('aria-disabled')).toBe('true');
 
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'ArrowRight' });
@@ -116,7 +112,7 @@ describe('ListingMediaGallery — καρουζέλ', () => {
     render(<ListingMediaGallery><List rows={ROWS} /></ListingMediaGallery>);
 
     fireEvent.click(openButtons()[0]); // plan-a
-    expect(counter()).toBe('listing-detail:media.capture.counter:1/2');
+    expect(counter()).toBe('common-photos:photoPreview.navigation.counter:1/2');
     fireEvent.click(screen.getByRole('button', { name: NEXT }));
     expect(shown()).toBe('plan-b');
     expect(screen.getByRole('button', { name: PREVIOUS }).getAttribute('aria-disabled')).toBeNull();

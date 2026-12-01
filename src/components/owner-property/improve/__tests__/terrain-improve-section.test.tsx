@@ -5,7 +5,9 @@
  *       με την ίδια προβολή που διαβάζει ο αγοραστής
  *   Κ2  ο κάτοχος: πόρτα του φακέλου όταν υπάρχει φάκελος · `null` χωρίς — η αγγελία είναι η ίδια ταυτότητα
  *   Κ3  η ενότητα δίνει στο πάνελ την κάρτα που δημοσιεύεται ΤΩΡΑ (ζωντανή ανάγνωση της δημόσιας αγγελίας, από τη σελίδα)
- *   Κ4  η σύνοψη της λίστας ενοτήτων (ADR-946) λέει «δημοσιεύεται» με τον ΙΔΙΟ αναγνώστη (`publishedTerrainOf`)
+ *   Κ4  η σύνοψη της λίστας ενοτήτων (ADR-946) λέει «δημοσιεύεται» με τον ΙΔΙΟ κριτή με την ενότητα
+ *       (καταχωρητής θέσεων `listing-media-slots`, ADR-866 §2.15 Φ1)
+ *   Κ5  ανάγλυφο που μάντεψε μηχανή χωρίς έγκριση ΔΕΝ «δημοσιεύεται» — ούτε στη σύνοψη ούτε στο πάνελ (Α7)
  */
 
 import { render, renderHook, screen } from '@testing-library/react';
@@ -93,5 +95,17 @@ describe('TerrainImproveSection', () => {
     expect(terrain(lookupOf({ state: 'found', listing: { terrain: { provenance: 'declared', value: CARD } } })))
       .toStrictEqual({ kind: 'terrain', published: true });
     expect(terrain(lookupOf({ state: 'absent' }))).toStrictEqual({ kind: 'terrain', published: false });
+  });
+
+  it('Κ5 μη εγκεκριμένη μαντεψιά μηχανής ⇒ ούτε σύνοψη ούτε πάνελ τη λένε δημοσιευμένη (Α7)', () => {
+    const guessed = lookupOf({
+      state: 'found',
+      listing: { terrain: { provenance: 'inferred', value: CARD, at: AT, confirmedAt: null } },
+    });
+    expect(IMPROVE_SECTIONS.terrain.status({ publicListing: guessed } as ImproveContext))
+      .toStrictEqual({ kind: 'terrain', published: false });
+    received.length = 0;
+    render(<TerrainImproveSection subject={{ target: null, listingId: 'ownp_a' }} lookup={guessed} />);
+    expect(received.at(-1)?.published).toBeNull();
   });
 });

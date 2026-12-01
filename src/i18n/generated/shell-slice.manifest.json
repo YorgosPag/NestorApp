@@ -1,7 +1,7 @@
 {
   "adr": "ADR-744",
   "artifacts": {
-    "src/i18n/generated/lazy-route-namespaces.json": "c3346791369a7106322fbbb9e4e1f1d2663e69aad420fbf2fee77394d7264ba4",
+    "src/i18n/generated/lazy-route-namespaces.json": "717d0200fc2509c007a6a9c845426d82f7a6aaa324c5bdc3b6602fdc18c8b074",
     "src/i18n/generated/routes/area__id.el.json": "f106788944901e33ca37a741bad7fde9ee19ecf6a4b23b7b13a19e0fb03cbc8e",
     "src/i18n/generated/routes/attendance__check-in__token.el.json": "af686715d4e95402e34557c4f76aee9febb17dad10fe1fd6ec35f36bf58b1d31",
     "src/i18n/generated/routes/auth__action.el.json": "43a49dcb69050c49113a98b2a32eef16dcb6a4ed4f843ee9401ee65ab7ab5c00",
@@ -55,7 +55,7 @@
     "src/i18n/generated/routes/o__workspace__dashboard.el.json": "263a3349d6e3f1e2badbab37f08d81836a102b89054c44e5ffac29cfacafffd0",
     "src/i18n/generated/routes/o__workspace__document-expiry.el.json": "3eaa1ce42c3211de7dfe40f2a4b1b533af075e4b9cd07af0c6768bf6e27be508",
     "src/i18n/generated/routes/o__workspace__listings__mandates.el.json": "f2b0212cf0909081143453962ba0bfec2a47dc8753dc81a009ee34c12579b137",
-    "src/i18n/generated/routes/o__workspace__listings__mandates__new.el.json": "d44f11a30c5cccda66bccdb1eca72325d4050f61e4ebe2357315bb6167ce82aa",
+    "src/i18n/generated/routes/o__workspace__listings__mandates__new.el.json": "f89e63ae1b392e071139e463756440efc8555c1903df587ebe1d6d363f25bbc9",
     "src/i18n/generated/routes/o__workspace__listings__mandates__ownerPropertyId.el.json": "e1c5896ab910b7f5515ef0a3991a4daae3ba7fc776c6291815cfeaddb51e2398",
     "src/i18n/generated/routes/o__workspace__listings__mandates__requests.el.json": "3b685808152db56cfc0ce4d50912bcd6166e986921ebb92e601cbef9936c0a0b",
     "src/i18n/generated/routes/o__workspace__procurement.el.json": "d5d58fa34feb73a2fdfc6e96648fbdedcaa3359341aa24c30ebbed729f489ef3",
@@ -91,8 +91,8 @@
     "src/i18n/generated/routes/o__workspace__settings__brokerage.el.json": "debcbb4f81b54b13b2fd4218a808c207f838bf54216be5fd94a25a0133328d2b",
     "src/i18n/generated/routes/offers.el.json": "9bb55581ec319b22e1ed3f0c129711b788413d1e8ba9a2e0173802e2d5a4e817",
     "src/i18n/generated/routes/offers__mandate__new.el.json": "dc84dd07a782be53464ec354d3118008b440496ef37cecbc4240aff92b68046e",
-    "src/i18n/generated/routes/offers__new.el.json": "fe343acc5601e37e44406adadcfbcd8bb89b2aa6e769e1f4cb097a733bde6e67",
-    "src/i18n/generated/routes/offers__offerId.el.json": "468b256fc04d8a0418ae160cf000d5924641f9483e8d9fa1c5003a05e5fabb79",
+    "src/i18n/generated/routes/offers__new.el.json": "1a8961c22e2595e15e4b1cfb1f1e83d6f72bec508dd332b413b6f7aa0cfd0678",
+    "src/i18n/generated/routes/offers__offerId.el.json": "ba3e44f7e8627c268d7d1cbc69c154cd81b98b577710a65a55a92e2f5477effa",
     "src/i18n/generated/routes/offers__offerId__calendar.el.json": "9a3202cadc030b777130a2bbada041272f02fbf2d4d38dc66a2ba28ebb793c40",
     "src/i18n/generated/routes/offers__offerId__improve.el.json": "b76b2573be1d8434a6223c3f134c0a8ebc4ae57c34a6531b7354df3e8011d7bd",
     "src/i18n/generated/routes/offers__offerId__tour.el.json": "84643b1347f58873468eede91adc022cdbf69f7863d5185d5533355c3e6944d8",
@@ -138,7 +138,7 @@
       "keyConstants": "db6b5eab44ffe652bbc9ca7d3aafb873bdac2ed339eaca29eeb35744177c6be7",
       "languages": "afe30b1f6e4e52b9eee8baf27b28a75ced4d23a86538e022f9e2d9708d2c51af",
       "lazyRouteOpaqueNamespaces": "ea809d3dd5036454f9723797b38acf84a96410a2cf8d926571c41a507acb0063",
-      "lazyRouteRegistries": "5443039cb7579fc39d0ab9247f154b6633b0c94d2430b208b413f19ad4fcd69f",
+      "lazyRouteRegistries": "b07b0d298c6ef71d22ff2dcf965249556f754dff6708b1ea7ed5f2d1ee145127",
       "localesDir": "a7045bc6e57a2ccd3b4834f975b27f55d6b1b2ace4e9df3ac06ebeced4b9590d",
       "outputDir": "3912195b17692b5eaf099bb5accb2bcf870fd0f9f4bd626e02929a8fa741d7ba",
       "routeSlices": "3463fd9666b61d2a3e504b0560c1e2c1bd9a491651a34eb68fd035adda7836af",
@@ -150,7 +150,7 @@
     },
     "lazyRoutes": {
       "compatNamespaces": "d7374cc4cc25adc3ae5ab1e4f74812d0f003be9b57b1ce1a9e39ae68e76de7f5",
-      "registries": "b074d0eebbfa8375b151948f3c535344a54e3655d52ffcacefe0f2768c1f61a5",
+      "registries": "979b67acf70f424dc3563fea70616dc9177f707944c6f9cb348a9764f0b15bca",
       "supportedNamespaces": "b3dec606cde1f3d914e3206109aa7c4447c6c17882103a096a8fe306e756a38f"
     },
     "namespaceBundles": {
@@ -165,7 +165,7 @@
       "scripts/lib/gate-trap.js": "fb3dee19dd96ed85be2b1c2233e0d6e39ee8d39eeafa26be299a17c5ca709b77",
       "scripts/lib/git-index-snapshot.js": "4d7aea351f65ad8b1ecf40ed8e6c2d55991cb260154053bf8908319daad8c7c9",
       "scripts/lib/i18n-namespace-extract.js": "6d98ca31338ee20e8f830df7ab806a0c2eb50a219b9c4412c80881860015baf8",
-      "scripts/lib/i18n-shell-slice/config.js": "e8b4300385c1b2eb551f2d220a1cb094720db65789b3b0d3646ec894fef3c9c4",
+      "scripts/lib/i18n-shell-slice/config.js": "2036540144f6415ff5d031eff9d8412934c97531edcaf76d26524351f3b9d845",
       "scripts/lib/i18n-shell-slice/constant-resolution.js": "48ea41bcc60262e92a0f02c29b6e487af01ef41621b7ed08bcaad7b88d13e48c",
       "scripts/lib/i18n-shell-slice/global-inputs.js": "32900f30571b332116a434afe36f4ec7b2bf71f7b818fa37f8e4ba39b453816d",
       "scripts/lib/i18n-shell-slice/key-extract.js": "302abf827ed96c1595c2facb1a755ed855123418e9d910ee86ccb80e1f73e71c",
@@ -211,7 +211,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "8af846e23bcc6d5f55b52228762d79f55e278b8e93aba45c7d2281d7cfdd5fd1",
+  "inputsSha256": "cea574b0bcbabee3674ce26927452bb6b1eae068fa0881a9f720faa105905118",
   "languages": [
     "el"
   ],
@@ -14351,7 +14351,10 @@
             "buttons.close",
             "buttons.confirm",
             "buttons.delete",
-            "buttons.moveToTrash"
+            "buttons.moveToTrash",
+            "photoPreview.navigation.counter",
+            "photoPreview.navigation.next",
+            "photoPreview.navigation.previous"
           ],
           "prefixes": [],
           "whole": false
@@ -36653,7 +36656,10 @@
             "buttons.close",
             "buttons.confirm",
             "buttons.delete",
-            "buttons.moveToTrash"
+            "buttons.moveToTrash",
+            "photoPreview.navigation.counter",
+            "photoPreview.navigation.next",
+            "photoPreview.navigation.previous"
           ],
           "prefixes": [],
           "whole": false
@@ -37095,7 +37101,10 @@
             "buttons.close",
             "buttons.confirm",
             "buttons.delete",
-            "buttons.moveToTrash"
+            "buttons.moveToTrash",
+            "photoPreview.navigation.counter",
+            "photoPreview.navigation.next",
+            "photoPreview.navigation.previous"
           ],
           "prefixes": [],
           "whole": false
@@ -37462,6 +37471,12 @@
             "offer.media.thumbnail.lightboxDescription",
             "offer.media.thumbnail.open",
             "offer.media.uploading",
+            "offer.mediaSlots.buyerView",
+            "offer.mediaSlots.heading",
+            "offer.mediaSlots.terrain.loading",
+            "offer.mediaSlots.terrain.title",
+            "offer.mediaSlots.tour.manage",
+            "offer.mediaSlots.tour.title",
             "offer.offerKind.exchange",
             "offer.offerKind.help",
             "offer.offerKind.label",
@@ -37552,6 +37567,7 @@
             "offer.form.area.groups",
             "offer.form.placeAccuracyNote",
             "offer.form.placeRelaxed",
+            "offer.mediaSlots.status",
             "offer.offerKind",
             "offer.placeAnswer"
           ],
@@ -41629,7 +41645,7 @@
   ],
   "stats": {
     "matchedKeys": 281,
-    "sliceBytes": 1394595
+    "sliceBytes": 1395815
   },
   "unresolvableKeys": [
     "a11y.addFavorite",

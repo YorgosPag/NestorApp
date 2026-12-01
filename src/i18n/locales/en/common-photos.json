@@ -45,7 +45,8 @@
       "previousAria": "Previous photo ({current}/{total})",
       "next": "Next photo",
       "nextAria": "Next photo ({current}/{total})",
-      "slide": "{current} of {total}"
+      "slide": "{current} of {total}",
+      "counter": "{current} / {total}"
     },
     "zoom": {
       "out": "Zoom out",

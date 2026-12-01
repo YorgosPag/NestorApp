@@ -870,7 +870,7 @@
       },
       "missingCritical": "Missing",
       "photos": {
-        "title": "Photos & floor plans",
+        "title": "Listing media",
         "count": "{count, plural, =0 {No published files} one {# published file} other {# published files}}"
       },
       "basics": {
@@ -1113,6 +1113,24 @@
         "riskDisclosed": "The guest was told the property is for sale and accepted.",
         "accept": "Accept",
         "decline": "Decline"
+      }
+    },
+    "mediaSlots": {
+      "heading": "More media",
+      "terrain": {
+        "title": "Terrain relief",
+        "loading": "Loading terrain relief…"
+      },
+      "tour": {
+        "title": "360° tour",
+        "manage": "Manage tour"
+      },
+      "buyerView": "As the buyer sees it",
+      "status": {
+        "loading": "Checking what is published…",
+        "unpublished": "The listing is not published yet — this will show once it is.",
+        "empty": "Not in the listing yet.",
+        "published": "Published in the listing."
       }
     },
     "tour": {

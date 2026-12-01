@@ -106,7 +106,7 @@ function useOwnerPropertyViewData(property: OwnerProperty, onEdit: () => void) {
   };
   const published = usePublicListing(visibility === 'published' ? property.id : '');
   const projectedListing = projectListingShape(projectable, placeKnowledgeFromOwnerProperty(property, atISO), atISO);
-  return { at: atISO, data, completionSubject: ownerCompletionSubject(projectedListing, published) };
+  return { at: atISO, data, published, completionSubject: ownerCompletionSubject(projectedListing, published) };
 }
 
 /**
@@ -122,7 +122,7 @@ function useOwnerPropertyViewData(property: OwnerProperty, onEdit: () => void) {
 function OwnerPropertyView({ property }: { property: OwnerProperty }): React.ReactElement {
   const { t } = useTranslation([NS]);
   const openSection = React.useRef<(sectionId: OwnerListingEditSectionId) => void>(() => undefined);
-  const { at, data, completionSubject } = useOwnerPropertyViewData(property, () => openSection.current('photos'));
+  const { at, data, published, completionSubject } = useOwnerPropertyViewData(property, () => openSection.current('photos'));
   const sections = useOwnerPropertySectionEntries({
     mandateViews: data.mandateViews,
     stats: data.stats,
@@ -166,6 +166,7 @@ function OwnerPropertyView({ property }: { property: OwnerProperty }): React.Rea
                 key={sectionId}
                 sectionId={sectionId}
                 property={property}
+                publicListing={published}
                 sectionLabel={sectionLabel}
                 onOpenSection={navigation.select}
               />

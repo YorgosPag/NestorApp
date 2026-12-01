@@ -1604,6 +1604,11 @@ renderer προεπισκόπησης είναι το `FilePreviewRenderer`, κ�
 - `shared/media/lightbox-navigation.ts` — το βήμα (`useLightboxStepper`, `clamp` πάνω στο `indexWithin`) και η σάρωση
   (`useLightboxSwipe`). **Χωρίς** i18n, επίτηδες: εισάγεται στατικά από τον θεατή της φόρμας (CHECK 3.34).
 - `shared/media/LightboxStepControls.tsx` — κουμπιά (`aria-disabled` στο άκρο) + `<output aria-live>` «3 / 7».
+  ✏️ *(2026-12-01, διόρθωση)*: μιλά το **κοινό** `common-photos:photoPreview.navigation.*` (ίδιο με `PhotoPreviewModal` ·
+  `SnapGallery` — τα κείμενα «Προηγούμενη/Επόμενη φωτογραφία» **υπήρχαν ήδη** εκεί· +1 κλειδί `counter` «{current} /
+  {total}»). Το `common-photos` είναι στα `CRITICAL_NAMESPACES` ⇒ ο `ListingMediaLightbox` το εισάγει **στατικά**. Με
+  `listing-detail` πίσω από σκέτο `next/dynamic` ο γεννήτορας μετρούσε **3 αδήλωτες αναμονές** (`/offers/new` ·
+  `/offers/[offerId]` · `…/mandates/new`) και αρνιόταν να γράψει· τώρα **0**, χωρίς καμία σφράγιση.
 - Το `PhotoLightbox` τα καταναλώνει· η συμπεριφορά του αμετάβλητη (`photo-lightbox-navigation` + `-sizes`, 7/7).
 
 **Η απόφαση.**
@@ -1639,6 +1644,166 @@ renderer προεπισκόπησης είναι το `FilePreviewRenderer`, κ�
   μικρογραφία **#8** (4 σχέδια + 5η φωτογραφία = η τελευταία που φάνηκε). Σχέδιο ⇒ «1 / 4» (δική του ομάδα).
   Προφόρτωση: στη 9/9 ζητήθηκε η 8η σε `w=2560`· με ← ο θεατής έδειξε **ακριβώς** `…d4e903f5….jpg?w=2560` **χωρίς**
   νέο αίτημα (cache)· το μόνο νέο αίτημα ήταν ο νέος γείτονας (7η, `w=1280`).
+
+### 2.15 📦 Μέσα αγγελίας σε ΕΝΑ σημείο *(2026-12-01 · απόφαση — Φ0, κανένας κώδικας ακόμη · Giorgio: «όπως οι μεγάλοι, χωρίς εκπτώσεις»)*
+
+**Το εύρημα (ζωντανά στο localhost, 2026-12-01).** Ο ιδιώτης **δεν βρίσκει το ανάγλυφο**. Αιτία η **διασπορά**, όχι κώδικας
+που λείπει:
+- Η ενότητα «Φωτογραφίες & κατόψεις» (`/offers/<id>?section=photos`) → «Προσθήκη τοπογραφικού» δημοσιεύει **μόνο εικόνα**
+  (`drawing: 'plot-plan'`, ADR-920 §14.13 Φ3).
+- Το ανάγλυφο ζει **αλλού**: `/offers/<id>/improve?section=terrain`, μικρός σύνδεσμος στο πλαϊνό — και ζητά **ξανά** το ίδιο
+  αρχείο.
+- Το ίδιο DXF ανεβαίνει από **τρεις** πόρτες: `DossierUploadButton` (`OwnerPropertyDossierPanel.tsx`, εικόνα) ·
+  `SurveyFilePicker` (`components/terrain/survey-import/`, ανάγλυφο, `POST /api/owner-properties/[id]/terrain`) ·
+  `PlotDrawingImport` (`components/terrain/plot-outline/`, περίγραμμα, `PUT …/terrain`, ταυτότητα `terrain/plot-drawing`,
+  που ο `dossierDrawingKindOf` δείχνει **και** ως γραμμή «Τοπογραφικό» στη φόρμα).
+- Το «Τι λείπει» **δεν** προτείνει ανάγλυφο: το `OWNER_ENTRY_FOR` (`lib/owner-property/owner-completion-subject.ts`) είναι
+  `Record<FieldKey, …>` και το ανάγλυφο δεν είναι `FieldKey`.
+- Στη «Βελτίωσε» ο ιδιοκτήτης βλέπει μόνο **αριθμούς** (`PublishedTerrainSummary.tsx`)· το ίδιο το ανάγλυφο μόνο στη δημόσια
+  σελίδα.
+
+**Οι μεγάλοι** *(έρευνα web 2026-12-01)*.
+- **Rightmove Plus**: **ένα** βήμα «Media» — φωτογραφίες · κατόψεις (σε δική τους θέση, αλλιώς δεν μπαίνουν στην καρτέλα
+  κατόψεων) · περιηγήσεις · EPC. **Airbnb**: ένα «Photo tour» με τύπους χώρων + «Additional photos».
+- **Ένα αρχείο → παράγωγα μόνο με ρητή εντολή**: Matterport (σάρωση → schematic floor plan κατά παραγγελία) · Land.id (χάρτης
+  → 3D Tour μέσω «Share»). **Κανείς** δεν δημοσιεύει σιωπηλά παράγωγο.
+- **Ιδιωτική προεπισκόπηση**: Zillow 3D Home «Build, but keep private». Για ανάγλυφο/τοπογραφικό **κανένας** δεν δίνει
+  WYSIWYG στον ιδιοκτήτη.
+- **RESO**: `MediaCategory` (Photos · Documents · Floor Plan · Virtual Tour …) ≠ `ImageOf` (`Floor Plan` · `Plat Map` · `Lot` ·
+  `Aerial View`). `Site Plan`/`Survey` **δεν** υπάρχουν· το ανάγλυφο είναι **δική μας** τιμή. LandSearch: χάρτης/έγγραφο ≠
+  φωτογραφία.
+- Idealista · Spitogatos · Zillow Listing Manager: **δεν βρέθηκε** δημόσια τεκμηρίωση της ροής (≠ «δεν υπάρχει»).
+
+**🏆 Πού τους ξεπερνάμε.**
+1. **WYSIWYG ανάγλυφου στον ιδιοκτήτη** — πριν και μετά τη δημοσίευση, με τον **ίδιο** θεατή που βλέπει ο αγοραστής. Κανείς
+   από τους παραπάνω δεν το προσφέρει.
+2. **Ένα αρχείο → παράγωγα με ρητή επιλογή**: το τοπογραφικό DXF που ανέβηκε ως σχέδιο **προτείνει** «Δημιούργησε ανάγλυφο
+   από αυτό» μόνο όταν έχει σημεία Ζ — ίδια προεπισκόπηση, ίδια δήλωση, ίδια πόρτα. Ποτέ σιωπηλά (Matterport/Land.id).
+3. **Κατάσταση θέσης από τη ΔΗΜΟΣΙΑ προβολή** (ό,τι βλέπει ο αγοραστής), όχι από το «ανέβηκε κάτι». Μια θέση που ανέβηκε αλλά
+   δεν δημοσιεύεται το λέει.
+
+**SSoT audit (grep, 2026-12-01).**
+
+| Τι | Πού | Συμπέρασμα |
+|---|---|---|
+| Ενότητες φόρμας | `OWNER_LISTING_EDIT_SECTION_IDS = ['photos','basics','offers','place']` (`components/owner-property/form/owner-listing-edit-sections.tsx`) | το id `photos` μένει (σταθερό URL) |
+| Ενότητες «Βελτίωσε» | `IMPROVE_SECTION_IDS` (`components/owner-property/improve/improve-sections.ts`) — περιέχει `terrain` | χάνει τον uploader (Δ3) |
+| Λεξιλόγια ειδών | `LISTING_MATERIAL_KINDS` · `OWNER_DECLARABLE_MATERIAL_KINDS` (`lib/listings/listing-material.ts`) · `ListingDrawingKind` + `uploadableDrawingsOf` (`lib/listings/listing-drawing-kind.ts`) · `PUBLISHABLE_TABS` (`services/property-dossier/dossier-media-publication.ts`) · `completionMediaCounts` (`lib/listings/listing-completion-slice.ts`) | υπάρχουν· **κανένα** δεν οδηγεί UI |
+| Κριτής «κατέχει οικόπεδο» | `ownsItsGround` (`constants/property-classification.ts`, ADR-920 §14.13 Φ1) | ο **μόνος** κριτής εφαρμογής του ανάγλυφου |
+| Καταχωρητής θέσεων | `listing-media-slot*` | **0 ευρήματα** ⇒ δημιουργείται (Φ1), δεν διπλασιάζεται |
+| Είσοδος ανάγλυφου | `SurveyFileInput = Pick<File,'name'\|'arrayBuffer'>` (`hooks/listings/useTerrainSurveyImport.ts`) → `readSurveyFile` (`lib/terrain/survey-import/survey-file-read.ts`) | δέχεται **μόνο φρέσκο File** |
+| Bytes αρχείου φακέλου στον browser | `unwrappedBlob` (`components/shared/files/media/floorplan-scene-bytes.ts`), ιδιωτικό | **εξαγωγή**, όχι νέος κώδικας (Φ3) |
+| Θεατής | `TerrainViewStage` (`components/listing-detail/terrain/`) · τροφοδοσία ιδιοκτήτη `useOwnerRelief` (`GET …/terrain?view=relief`, ήδη στο `PlotOutlineOnRelief.tsx`) | WYSIWYG **χωρίς νέο θεατή** |
+| Hooks ανάγνωσης αρχείου | `useSurveyFile` (`useTerrainSurveyImport.ts`) · `useDrawingFile` (`usePlotDrawingImport.ts`) — ίδιο μοτίβο | ενοποίηση (Φ5) |
+| Σύνδεσμοι πληρότητας | `resolveSuggestion` σε `OwnerPropertyAside.tsx` **και** `OwnerListingImproveAside.tsx` | **δύο** υλοποιήσεις ⇒ μία (Φ4) |
+| 360° | `app/(me)/offers/[offerId]/tour/page.tsx` → `SpatialTourPanel.tsx` | η σελίδα μένει (Δ2) |
+
+**Η απόφαση** *(Δ1–Δ4 επιβεβαιωμένες από τον Giorgio, 2026-12-01)*.
+- **Δ1** Το ανάγλυφο ζει **μέσα στη φόρμα**, στην ενότητα που μετονομάζεται «**Μέσα αγγελίας**» — όχι στη «Βελτίωσε».
+- **Δ2** Η περιήγηση 360° είναι **κάρτα κατάστασης με σύνδεσμο** μέσα στα «Μέσα αγγελίας»· η σελίδα περιήγησης μένει.
+- **Δ3** Η «Βελτίωσε» **χάνει κάθε ανέβασμα**: κατάσταση + οδηγός προς τη θέση της φόρμας, χωρίς δεύτερο uploader.
+- **Δ4** Το γραφείο (εταιρικός χώρος) έρχεται **μετά** (Φ6), πάνω στις **ίδιες** θέσεις.
+
+**Αρχιτεκτονική.**
+- 🔑 **ΕΝΑΣ καταχωρητής θέσεων** `lib/listings/listing-media-slots.ts` — ολικό `Record<ListingMediaSlotId, …>` (ο
+  μεταγλωττιστής αναγκάζει κάθε νέα θέση να απαντήσει σε όλα), θέσεις `photos · floorPlan · plotPlan · terrain · tour360`.
+  Ανά θέση: **ισχύει;** (πάνω στα υπάρχοντα `ownsItsGround` / `uploadableDrawingsOf` — **κανένας** νέος κριτής) ·
+  **κατάσταση** από τη δημόσια προβολή · **ενέργεια**. Τον διαβάζουν **τρεις** καταναλωτές — φόρμα · «Τι λείπει» ·
+  «Βελτίωσε» — άρα μία απάντηση στο «τι λείπει από τα μέσα αυτής της αγγελίας».
+- Η ενότητα φόρμας κρατά το id `photos` (σταθερά URL `?section=photos`)· αλλάζει μόνο η ετικέτα.
+- Θέση «Ανάγλυφο» = το **υπάρχον** `TerrainSurveyImportPanel` + `TerrainViewStage` του δημοσιευμένου μέσω `useOwnerRelief`.
+- **Ένα αρχείο → παράγωγα** (Φ3): στη γραμμή τοπογραφικού DXF με σημεία Ζ (`scanDxfSurvey`,
+  `lib/terrain/survey-import/dxf-survey-points.ts`) ενέργεια «Δημιούργησε ανάγλυφο από αυτό». Η πόρτα `POST …/terrain`
+  μένει **μία**· η είσοδος «αρχείο φακέλου» γίνεται προσαρμογέας πάνω στο εξαγόμενο `unwrappedBlob` ⇒ `readSurveyFile`.
+- «Τι λείπει» ⇒ «Πρόσθεσε: Ανάγλυφο» **μόνο** όταν `ownsItsGround`· οι δύο `resolveSuggestion` γίνονται **ένας**.
+
+**Φάσεις** *(Plan Mode ανά φάση · SSoT audit πριν από καθεμία · ένα commit ανά φάση μόνο με ρητή εντολή)*.
+
+| Φάση | Τι |
+|---|---|
+| **Φ0** | αυτή η απόφαση (ADR-866 §2.15 + ADR-920 §14.14) |
+| **Φ1** | καταχωρητής `listing-media-slots` — ισχύει · κατάσταση · ενέργεια |
+| **Φ2** | «Φωτογραφίες & κατόψεις» → «Μέσα αγγελίας»: Φωτογραφίες · Κατόψεις · Τοπογραφικό · **Ανάγλυφο** · **Περιήγηση 360°** (κάρτα) |
+| **Φ3** | ένα αρχείο → παράγωγα: «Δημιούργησε ανάγλυφο από αυτό» στη γραμμή τοπογραφικού DXF |
+| **Φ4** | «Βελτίωσε» = κατάσταση + οδηγός· «Τι λείπει» αποκτά «Πρόσθεσε: Ανάγλυφο»· ένας `resolveSuggestion` |
+| **Φ5** | ένας επιλογέας αρχείου αντί για τρεις· το περίγραμμα οικοπέδου γίνεται βήμα μέσα στη θέση «Ανάγλυφο» |
+| **Φ6** | *(αργότερα)* γραφείο (ADR-920 Β4.10, `companyPropertyTerrainTarget` χωρίς καταναλωτή σήμερα) πάνω στις ίδιες θέσεις |
+
+**Δηλωμένα όρια (§2.15)**
+- Μοντέλο 3Δ και βίντεο ιδιώτη: **κανένα UI σήμερα** (`owner-media-publication.ts`) ⇒ εκτός θέσεων μέχρι να αποφασιστεί.
+- Οι πόρτες του 360° (`SpatialTourPanel`) **δεν διαβάστηκαν** στη Φ0· διαβάζονται στο audit της Φ2.
+- `services/upload/utils/public-shelf-kinds.ts` (503 γρ. > 500) — ξεχωριστή εργασία, όχι μέρος αυτής της αλυσίδας.
+- Λεπτομέρειες εδάφους: **ADR-920 §14.14**.
+
+#### Φ1 — ο καταχωρητής θέσεων *(2026-12-01 · κώδικας ✅ · tests ✅ 24/24 · μετάλλαξη 1/1 κόκκινη)*
+
+**`src/lib/listings/listing-media-slots.ts`** (καθαρό, χωρίς React/SDK). `LISTING_MEDIA_SLOT_IDS = photos · floorPlan ·
+plotPlan · terrain · tour360` (σειρά = σειρά οθόνης) · ολικό `LISTING_MEDIA_SLOTS` · `mediaSlotApplies` ·
+`applicableMediaSlots` · `mediaSlotStatus(id, PublicListingLookup)`.
+
+| Θέση | Ισχύει; | Τι βλέπει ο αγοραστής | Είσοδος |
+|---|---|---|---|
+| `photos` | πάντα | `gallery.length` (ίδιο μέτρο με `completionMediaCounts`) | `photo` |
+| `floorPlan` | `uploadableDrawingsOf` ∋ `floor-plan` | `presentedDrawingsOf(…, 'floor-plan')` | `drawing: floor-plan` |
+| `plotPlan` | `uploadableDrawingsOf` ∋ `plot-plan` | `presentedDrawingsOf(…, 'plot-plan')` | `drawing: plot-plan` |
+| `terrain` | `ownsItsGround` | `presentableTerrain` | `terrain-survey` |
+| `tour360` | πάντα (το «ποιος διαχειρίζεται» το κρίνει ο διακομιστής) | `hasListedTour` | `spatial-tour` |
+
+- 🔑 **Κανένας νέος κριτής** — κάθε κελί ρωτά τον υπάρχοντα. Η είσοδος είναι **δεδομένα**, όχι διαδρομή: ο καταναλωτής
+  (ιδιώτης τώρα, γραφείο Φ6) αποφασίζει πού γράφει.
+- 🔑 **Κατάσταση**: `loading` · `unpublished` (καμία δημόσια αγγελία — «δεν ξέρω», **ποτέ** «λείπει», δόγμα του
+  `ownerCompletionSubject`) · `empty` · `published { count }`.
+- ⚠️ **Καμία αντιστοίχιση σε `FieldKey`** (ADR-287): απόφαση της Φ4.
+- **Πρώτος καταναλωτής** (ώστε ο καταχωρητής να μην είναι νεκρός κώδικας, CHECK 3.22): η ενότητα `terrain` του
+  `improve-sections.ts` — `isApplicable` και `status` ρωτούν πλέον τον καταχωρητή.
+- 🔴 **Εύρημα audit — δύο απαντήσεις στο «δημοσιεύεται ανάγλυφο;»**: το `publishedTerrainOf`
+  (`TerrainImproveSection.tsx`) διάβαζε `listing.terrain?.value` **χωρίς** τον κριτή Α7, ενώ η δημόσια καρτέλα και το σήμα
+  ρωτούν `presentableTerrain`. Τώρα ρωτά `presentableTerrain` και δεν εξάγεται πια (μόνος αναγνώστης η ίδια η ενότητα).
+
+**Άγκυρες** (✅ 24/24, 2026-12-01 · μετάλλαξη «χωρίς κριτή Α7» σε καταχωρητή + ενότητα ⇒ **2 κόκκινα**, επαναφορά): `lib/listings/__tests__/listing-media-slots.test.ts` (Σ1 εφαρμογή ανά κλάση + ωμό
+«Μονοκατοικία» · Σ2 `unpublished` ≠ `empty`, τοπογραφικό ≠ κάτοψη · Σ3 Α7 · Σ4 ολικότητα) ·
+`improve/__tests__/terrain-improve-section.test.tsx` Κ5 (μαντεψιά μηχανής ⇒ ούτε σύνοψη ούτε πάνελ).
+
+**Πρόταση εκτός Φ1**: το `completionMediaCounts` μετρά κατόψεις **χωρίς** κριτή Α7 (`answersFloorplanField`), ενώ οι
+καρτέλες ρωτούν `presentedDrawingsOf` ⇒ πιθανή απόκλιση «Τι λείπει» ↔ σελίδα. Εξετάζεται στη Φ4.
+
+#### Φ2 — «Μέσα αγγελίας» *(2026-12-01 · κώδικας ✅ · tests 33/33 ✅ (Φ2 + Lightbox) · `generate:i18n-types` ✅ · γεννήτορας slice: bytes ✅ · σφράγιση απογραφής 129 → 131 + εισδοχής 330 → 331 ✅ εγκρίθηκε από Giorgio 2026-12-01)*
+
+- Η ενότητα `photos` λέγεται πλέον **«Μέσα αγγελίας»** / «Listing media» (`offer.sections.photos.title`)· id και URL
+  (`?section=photos`) μένουν. Φωτογραφίες · κατόψεις · τοπογραφικό = το υπάρχον `OwnerPropertyDossierField`, ανέγγιχτο.
+- Νέο `form/OwnerListingMediaSlots.tsx` κάτω από τη φόρμα, με ομάδα «Περισσότερα μέσα»:
+  - **Ανάγλυφο** (μόνο όπου `mediaSlotApplies('terrain')`): στατικά **μόνο** τίτλος + κατάσταση (`mediaSlotStatus`,
+    λεξιλόγιο της σελίδας). **Όλο το σώμα** = **μία** τεμπέλικη επιφάνεια `OwnerTerrainMediaSlot`
+    (`form/owner-media-slot-surfaces.tsx`, δηλωμένο στο `lazyRouteRegistries` · σώμα `form/OwnerTerrainMediaSlotBody.tsx`
+    · props σε αρχείο ΜΟΝΟ-τύπων `owner-media-slot-surface-props.ts`): ο **ίδιος** `TerrainImproveSection` (κάτοχος:
+    `useOwnerTerrainSubject`, πλέον εξαγόμενο) + «Όπως το βλέπει ο αγοραστής» = η **δημόσια** `ListingTerrainPanel`,
+    μόνο όταν `presentableTerrain` ≠ `null`. Αναμονή: «Φορτώνει το ανάγλυφο…» (`offer.mediaSlots.terrain.loading`).
+  - ⚡ **Γιατί όλο το σώμα πίσω από ΕΝΑ όριο (μετρημένο)**: με στατική ροή η κλειστότητα έφερνε `objective-value` +
+    `TerrainSurveyImportPanel` (`terrain-survey` · `listing-detail`) ⇒ slice της `/offers/[offerId]` **63069 > 49183**
+    bytes (Κ2, ο γεννήτορας αρνήθηκε). Με την επιφάνεια: **καμία** ετυμηγορία bytes. Μία επιφάνεια αντί για δύο (ροή +
+    όψη χωριστά) ⇒ ένα αίτημα και λιγότερα ζεύγη.
+  - 🔑 Η ετικέτα «Όπως το βλέπει ο αγοραστής» περνά **έτοιμη** από το πλαίσιο (`buyerViewLabel`): αν τη μιλούσε το σώμα,
+    η επιφάνεια θα περίμενε το `property-market` ως δικό της ζεύγος — μετρημένο **3 → 2** ζεύγη.
+  - ✅ **Κόστος απογραφής (CHECK 3.34, μετρημένο dry-run, δηλωμένο στο `.i18n-shell-slice.json`)**: `OwnerTerrainMediaSlot` → `listing-detail` · `objective-value`
+    (**+2 ζεύγη**, 129 → 131) και `entry:OwnerTerrainMediaSlot ⟵ TerrainSurveyImportPanel → terrain-survey` (**+1 τριάδα**
+    εισδοχής, 330 → 331 — η **ίδια** που είναι ήδη δηλωμένη στο `/offers/[offerId]/improve`· το πάνελ περιμένει μόνο του
+    τα κείμενά του με `pending`, άρα κανένα ωμό κλειδί). **Απορρίφθηκε** το «όλα σε ένα πακέτο» (χειρόγραφο
+    `namespaces: ['terrain-survey']` στην επιφάνεια): ο γεννήτορας το **αρνείται** («αναμονή αόρατη στο Κ1/Κ2 — η γραμμή
+    παράγεται»). Δηλώθηκε και σφραγίστηκε με γραμμένο `why`, με ρητή έγκριση Giorgio 2026-12-01 («ΝΑΙ ΣΕ ΟΛΑ»): εισδοχή 331 = σφράγιση 331.
+  - **Περιήγηση 360°**: κατάσταση + σύνδεσμος «Διαχείριση περιήγησης» → `offerTourHref` (Δ2).
+- 🔑 **Έξω από το `DraftFormShell`, επίτηδες**: οι δύο θέσεις γράφουν από δικές τους πόρτες, όχι με την «Αποθήκευση» της
+  ενότητας· κουμπί χωρίς `type` μέσα σε `<form>` θα έκανε υποβολή. Τις αποδίδει το `OwnerListingSectionEditor` μόνο στο `photos`.
+- 🔑 **Μία ζωντανή ανάγνωση**: το `usePublicListing` του `OwnerPropertyDetailContent` (ήδη για την πληρότητα) περνά κάτω
+  (`publicListing`)· κανένας δεύτερος listener.
+- Φόρμα **δημιουργίας**: καμία νέα θέση (δεν υπάρχει αποθηκευμένο ακίνητο ⇒ καμία πόρτα).
+- ⚠️ **Όριο**: η σελίδα διαβάζει τη δημόσια αγγελία μόνο όταν είναι στον χάρτη (`visibility === 'published'`)· αλλιώς οι
+  θέσεις λένε «δεν έχει δημοσιευτεί», ενώ η «Βελτίωσε» διαβάζει πάντα. Ίδια σημασιολογία με τον δείκτη πληρότητας.
+- ⚠️ Η «Βελτίωσε» κρατά **ακόμη** το ανάγλυφο (ίδιος component) — αφαιρείται στη Φ4. Τα κείμενα του
+  `TerrainImproveSection` μένουν στο `objective-value` ως τη Φ4/Φ5.
+- Άγκυρα: `form/__tests__/owner-listing-media-slots.test.tsx` (Μ1 θέσεις ανά κλάση · Μ2 «δεν έχει δημοσιευτεί» ≠ «δεν
+  υπάρχει» · Μ3 ίδια ανάγνωση στη ροή · Μ4 όψη αγοραστή μόνο με Α7 · Μ5 σύνδεσμος · **Μ6** το σώμα περνά ΜΟΝΟ από την
+  επιφάνεια, με τα ίδια props — το mock αποδίδει το **πραγματικό** σώμα). `owner-listing-section-editor.test`:
+  +`publicListing` στο fixture. Αποτέλεσμα: 3 σουίτες / **19/19** ✅.
 
 ---
 
@@ -2516,6 +2681,7 @@ mock-άρουν τον μεταφραστή, άρα η δυναμική κλήσ
 | **ADR-787 Ε-3** | επιβεβαίωση: καμία ψευδο-εταιρεία |
 | **ADR-787** «ο ιδιώτης δεν πληρώνει ποτέ» | ✅ **σημειώθηκε εκεί** η εξαίρεση **μόνο για χώρο** (Ε-2β, §5.9.3) |
 | **ADR-916** | **η παράδοση από ΕΤΑΙΡΙΚΗ πώληση** — ο φάκελος του αγοραστή είναι φάκελος **αυτού** του ADR (κανένας δεύτερος)· η μηχανή παράδοσης του ADR-916 θα είναι **και** η μηχανή της Φ4 εδώ (ιδιώτης → ιδιώτης, §5.7) |
+| **ADR-920 §14.14** | το ανάγλυφο στη θέση «Ανάγλυφο» των «Μέσων αγγελίας» (§2.15)· η πόρτα εδάφους μένει μία και αποκτά είσοδο αρχείου φακέλου |
 
 ---
 
@@ -2523,6 +2689,10 @@ mock-άρουν τον μεταφραστή, άρα η δυναμική κλήσ
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-01 | 📦 **Φ2 — τεμπέλικο σώμα «Ανάγλυφο» + κουμπιά καρουζέλ στο κοινό λεξιλόγιο** (§2.15 Φ2 · §2.14): το σώμα της θέσης (ροή + όψη αγοραστή) έγινε **μία** επιφάνεια `OwnerTerrainMediaSlot` (`OwnerTerrainMediaSlotBody.tsx`) — slice `/offers/[offerId]` ξανά κάτω από το ταβάνι (ήταν 63069 > 49183). Η ετικέτα όψης αγοραστή από το πλαίσιο (3 → 2 ζεύγη). `LightboxStepControls` → `common-photos` (εκκίνηση) και στατική εισαγωγή στον `ListingMediaLightbox`: −3 αδήλωτες αναμονές. Tests 33/33 ✅ (Φ2 + 3 σουίτες Lightbox) · `generate:i18n-types` ✅. Σφράγιση +2 ζεύγη (129 → 131) / +1 τριάδα (330 → 331) ✅ με έγκριση Giorgio. ⚠️ Ο γεννήτορας στον δίσκο αρνείται **επίσης** για ξένη δουλειά σε εξέλιξη (`RegistryDocumentGuide.tsx` · `PropertyUpkeepSection.tsx`). |
+| 2026-12-01 | 📦 **Φ2 — «Μέσα αγγελίας»** (§2.15 Φ2): η ενότητα `photos` μετονομάστηκε· νέες θέσεις «Ανάγλυφο» (ίδιος `TerrainImproveSection` + δημόσια `ListingTerrainPanel` ως όψη αγοραστή, lazy) και «Περιήγηση 360°» (κατάσταση + σύνδεσμος), **έξω** από τη φόρμα της ενότητας, με τη μία ζωντανή ανάγνωση της σελίδας. Tests και γεννήτορες i18n δεν έτρεξαν. |
+| 2026-12-01 | 📦 **Φ1 — καταχωρητής θέσεων μέσων** (§2.15 Φ1): νέο `lib/listings/listing-media-slots.ts` (5 θέσεις · ισχύει · κατάσταση από τη δημόσια αγγελία · είσοδος), πάνω στους υπάρχοντες κριτές. Πρώτος καταναλωτής η ενότητα `terrain` της «Βελτίωσε». Εύρημα: το `publishedTerrainOf` παρέκαμπτε τον κριτή Α7 ⇒ τώρα `presentableTerrain`, μη εξαγόμενο. Άγκυρες γραμμένες (`listing-media-slots.test.ts` Σ1–Σ4 · `terrain-improve-section` Κ5) ✅ 24/24 · μετάλλαξη Α7 ⇒ 2 κόκκινα· tsc δεν έτρεξε (N.17). |
+| 2026-12-01 | 📦 **Απόφαση «Μέσα αγγελίας» σε ΕΝΑ σημείο** (§2.15, Φ0 — μόνο τεκμηρίωση): η διασπορά (τρεις πόρτες για το ίδιο DXF · ανάγλυφο στη «Βελτίωσε» · «Τι λείπει» τυφλό) λύνεται με **έναν** καταχωρητή θέσεων `listing-media-slots` που τρέφει φόρμα + «Τι λείπει» + «Βελτίωσε». Δ1–Δ4 επιβεβαιωμένες από τον Giorgio· έρευνα Rightmove · Airbnb · Matterport · Land.id · Zillow · RESO· SSoT audit με grep. Φάσεις Φ1–Φ6. Κανένας κώδικας, κανένα test. Ζεύγος: ADR-920 §14.14. |
 | 2026-12-01 | 🎠 **Καρουζέλ στον θεατή της μεγέθυνσης** (§2.14): η πλοήγηση του `PhotoLightbox` εξήχθη (`lightbox-navigation.ts` + `LightboxStepControls.tsx`) και τη φορά πλέον και ο `ListingMediaLightbox`. Νέο `ListingMediaGallery`: ένας θεατής ανά οθόνη, σειρά από το DOM, ομάδα = `kind`, εστίαση στο κλείσιμο στη μικρογραφία του τελευταίου αρχείου. Πάροχοι σε `OwnerPropertyDossierPanel` + `OwnerPropertyMediaField`. Καμία νέα μετάφραση. Προφόρτωση γειτόνων **από τον θεατή** (`usePreloadAtZoomOne` — ίδιο κουτί, ίδιος τύπος `zoomOneSourceOf`). Άγκυρες `listing-media-gallery.test.tsx` (5) · `preload-at-zoom-one.test.tsx` (2). |
 | 2026-12-01 | 📐 **Ο τίτλος της γραμμής αρχείου δεν κρύβεται πια** (§2.13.3): αιτία ο τίτλος `flex-1` (βάση 0) μέσα σε ένα `flex-wrap` — σε γραμμή 1422px τα σταθερά στοιχεία πήραν 1387px και ο τίτλος 34px (χρειαζόταν 325). Νέο κοινό κέλυφος `OwnerPropertyFileRow` (`<article>`: `<header>` τίτλος `basis-48 grow` + είδος/ανάλυση · `<footer>` ενέργειες) για `OwnerPropertyDossierItem` **και** `OwnerPropertyMediaItem`. Ζωντανά: 845 / 1217px στα 1422px, 0/13 κομμένοι ως τα 700px. Άγκυρα `owner-property-file-row.test.tsx` (3). |
 | 2026-12-01 | 🖼️ **«Ορισμός ως εξώφυλλο» και στα ΣΧΕΔΙΑ** (§2.13.2 όρια): το `FloorplanGallery.tsx` περνά το τρέχον αρχείο στη γραμμή εργαλείων (`file={currentFile}`) — έκλεισε το ⏳ όριο που περίμενε το `f23bb14abd`. |

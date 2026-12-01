@@ -9,6 +9,13 @@
       "openSettings": "Άνοιξε τις ρυθμίσεις μεσιτείας"
     }
   },
+  "common-photos": {
+    "photoPreview": {
+      "navigation": {
+        "counter": "{current} / {total}"
+      }
+    }
+  },
   "properties-enums": {
     "types": {
       "apartment": "Διαμέρισμα",

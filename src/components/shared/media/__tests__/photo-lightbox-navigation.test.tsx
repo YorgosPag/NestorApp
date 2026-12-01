@@ -14,12 +14,12 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { PhotoLightbox, type LightboxPhoto } from '../PhotoLightbox';
 
 jest.mock('@/i18n/hooks/useTranslation', () => ({
-  useTranslation: () => ({ t: (key: string, params?: Record<string, unknown>) => (params ? `${key}:${params.index}/${params.total}` : key) }),
+  useTranslation: () => ({ t: (key: string, params?: Record<string, unknown>) => (params ? `${key}:${params.current}/${params.total}` : key) }),
 }));
 
 const PHOTOS: LightboxPhoto[] = [1, 2, 3].map((n) => ({ key: `k${n}`, src: `/p${n}.webp`, alt: `photo ${n}` }));
-const NEXT = 'listing-detail:media.capture.next';
-const PREVIOUS = 'listing-detail:media.capture.previous';
+const NEXT = 'common-photos:photoPreview.navigation.next';
+const PREVIOUS = 'common-photos:photoPreview.navigation.previous';
 
 function Harness({ start }: { readonly start: number }) {
   const [index, setIndex] = useState<number | null>(start);
@@ -50,7 +50,7 @@ describe('PhotoLightbox — πλοήγηση', () => {
     expect(screen.getByRole('button', { name: NEXT })).toBe(next);
     expect(document.activeElement).toBe(next);
     expect(counter()).toBe(region);
-    expect(region?.textContent).toBe('listing-detail:media.capture.counter:3/3');
+    expect(region?.textContent).toBe('common-photos:photoPreview.navigation.counter:3/3');
   });
 
   it('🔴 Ν2 στο άκρο: aria-disabled, ΟΧΙ disabled — το κουμπί μένει εστιάσιμο', () => {
