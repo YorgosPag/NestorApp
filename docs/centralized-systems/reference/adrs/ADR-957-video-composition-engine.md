@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | 📝 **ΣΧΕΔΙΑΣΜΟΣ** (2026-12-01). Καμία γραμμή κώδικα. Σήμανση: ✅ αποφασισμένο · 🟡 πρόταση, περιμένει έγκριση · ❓ ανοιχτό. |
+| **Status** | 🟢 **Φ1 ΥΛΟΠΟΙΗΜΕΝΗ** (2026-12-01): κοινός κωδικοποιητής MP4 `src/lib/media/video-encoding/` (Mediabunny 1.66.5, εγκατάσταση `e512c9376d`) + το 3D `MP4Exporter.ts` πάνω του· το `mp4-muxer` αφαιρέθηκε (package.json + lockfile + NOTICES). Επόμενο: **Φ2** χρονολόγιο σκηνών (Δ35 · Μ4 · Μ5) · **Φ3** ήχος/υπότιτλοι/preflight. Σήμανση: ✅ αποφασισμένο · 🟡 πρόταση, περιμένει έγκριση · ❓ ανοιχτό. |
 | **Ημερομηνία** | 2026-12-01 |
 | **Γονικό** | **ADR-956** (ομπρέλα «Στούντιο βίντεο & Reels», §10) |
 | **Υλοποιεί** | ADR-956 Δ5 · Δ19 · Δ20α · Δ23 · Δ26 · Δ35 · Δ36 · Δ37 · Δ38 · Δ34 |
@@ -22,7 +22,8 @@
 | Ανάγκη | Υπάρχον | Χρήση στη μηχανή |
 |---|---|---|
 | Κωδικοποίηση MP4 | `src/subapps/dxf-viewer/bim-3d/animation/MP4Exporter.ts` (~228 γρ.): `detectSupportedCodec` (H.264 `avc1.4D401F` → VP9), `exportAnimationMP4`, βρόχος `VideoFrame`, keyframe ανά δευτερόλεπτο, πρόοδος, ακύρωση με `AbortSignal`. Μοναδικός καταναλωτής: `animation-queue-processor.ts:46`. Test: `__tests__/mp4-exporter.test.ts` | **Εξάγεται** το γενικό μέρος σε κοινό στρώμα (§3)· το 3D μένει ως **πηγή καρέ** |
-| Σκληροκωδικοποιημένα | bitrate `5_000_000` σε **δύο** σημεία (γρ. 76 · 145) · ανίχνευση codec σε 1920×1080 μόνο | → config SSoT (`src/config/media-constants.ts`, ήδη στο registry) |
+| Σκληροκωδικοποιημένα | bitrate `5_000_000` σε **δύο** σημεία (γρ. 76 · 145) · ανίχνευση codec σε 1920×1080 μόνο | → config SSoT (`src/config/media-constants.ts`, ήδη στο registry) — ✅ **Φ1**: `VIDEO_ENCODING` (codecPreference · keyFrameIntervalSec · defaultBitrate) |
+| **Κοινός κωδικοποιητής** ✅ Φ1 | `src/lib/media/video-encoding/`: `detectEncodableVideoCodec(probe)` (H.264 → VP9 ανά διάσταση, `getFirstEncodableVideoCodec`) · `encodeCanvasVideo(opts)` (`Output` + `Mp4OutputFormat{fastStart:'in-memory'}` + `BufferTarget` + `CanvasSource`, backpressure από το `add`) · `assertWebCodecsAvailable`. Μοναδική πόρτα του `mediabunny` — φρουρός `video-encoding` στο `.ssot-registry.json` (+ απόδειξη στο `scripts/lib/ssot/pattern-proofs.js`) | Η μηχανή σύνθεσης (Φ2) ζωγραφίζει το καρέ `t` στο canvas και καλεί το `encodeCanvasVideo` |
 | Ανάγνωση/faststart MP4 | `src/lib/media/mp4-boxes.ts` (`inspectMp4` · `planFastStart`) | Επαλήθευση εξόδου (H.264/AAC, `moov` μπροστά) |
 | Καρέ εξωφύλλου | `src/lib/media/video-poster-frame.ts` | Επιλογή εξωφύλλου (ADR-956 §4.2) |
 | Δημόσιος κάδος | `src/services/listings/public-shelf-video-bake.ts` (server-only) | Instagram θέλει δημόσιο URL (αργότερα) |
@@ -173,6 +174,8 @@ src/server/video-render/           ← ουρά παραγωγής στον serv
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-01 | **Φ1 — κοινός κωδικοποιητής MP4** (Μ1 · Μ2 · Μ3 · Μ6 · Μ10). Νέο `src/lib/media/video-encoding/` (`index` · `video-encoding-types` · `video-codec-detection` · `encode-canvas-video` + test). `VIDEO_ENCODING` στο `media-constants.ts`. Το 3D `MP4Exporter.ts` (ADR-366 C.1.c) ξαναγράφτηκε ως πηγή καρέ πάνω στο κοινό στρώμα, με αμετάβλητο δημόσιο API· ο `animation-queue-processor` ανιχνεύει codec στη διάσταση εξαγωγής. Μητρώο: module `video-encoding` (επιβάλλει τον όρο 3 του §4.1: `mediabunny`/`mp4-muxer` μόνο μέσα στον φάκελο) + απόδειξη pattern + γραμμή στο `centralized-systems/README.md`. **Ευρήματα από τον κώδικα του Mediabunny:** (α) `new Quality(n)` με σκέτο αριθμό = **ποιοτικό επίπεδο 0…1**, όχι bitrate ⇒ `new Quality({ bitrate })`· (β) το `canEncodeVideo` απομνημονεύει το αποτέλεσμα ανά ρύθμιση για όλη τη ζωή του module ⇒ τα tests φορτώνουν φρέσκο module (`jest.resetModules`)· (γ) το πακέτο έχει CJS `require` export ⇒ καμία αλλαγή στο `transformIgnorePatterns` του jest. Τα 3 προφίλ του Μ9 **δεν** μπήκαν (bitrate ανά προφίλ μη αποφασισμένο) → Φ2. Η σημείωση VP9 στον χρήστη (Μ10) → χωριστό βήμα. Το `mp4-muxer` αφαιρέθηκε (`pnpm remove -w`): `package.json` + `pnpm-lock.yaml` (μόνο οι γραμμές του `mp4-muxer` και της εξάρτησής του `@types/wicg-file-system-access`· μια παράπλευρη αλλαγή `link:`→`file:` του `@geo-alert/core` που έκανε το pnpm 9.14 **επαναφέρθηκε**, ελεγμένο με `pnpm install --frozen-lockfile`) + `public/third-party/*` (1088 → 1086 στοιχεία). Ο όρος 4 (κείμενο MPL στο NOTICES) ελέγχεται όταν το CI ξανασπείρει το `.third-party-surfaces.json`, τώρα που ο κώδικας εισάγει το πακέτο. |
+| 2026-12-01 | **Εγκατάσταση** `mediabunny@1.66.5` (σταθερή, `pnpm add -w`) + εξάρτηση τύπων `@types/dom-webcodecs@0.1.13` (MIT) · εξαίρεση `mediabunny-mpl` στο `.license-policy.json` με τους 5 όρους του §4.1 · `public/third-party/*` ξαναπαράχθηκαν (commit `e512c9376d`). |
 | 2026-12-01 | §4.1 (Giorgio): η εξαίρεση `mediabunny-mpl` **αφαιρέθηκε** από το `.license-policy.json` και μπαίνει στην εγκατάσταση. Πριν από αυτήν μπλόκαρε το CHECK 3.84 άλλων commits (NOTICES μπαγιάτικο). Η Μ6 μένει σε ισχύ. |
 | 2026-12-01 | Μ10 ✅ (Giorgio): η εφεδρεία VP9-σε-MP4 της εξαγωγής 3D μένει, με σημείωση για τη συμβατότητα με τα social· απορρίφθηκαν η κατάργηση και το `.webm`. |
 | 2026-12-01 | Μ9 ✅ (Giorgio): ίδια μηχανή, κεφάλαια στο σχήμα, 3 προφίλ, παραγωγή ανά κεφάλαιο, μεγάλα στον server, μετά τη Μ7 — §4.5. |

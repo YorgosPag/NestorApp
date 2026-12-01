@@ -1346,4 +1346,19 @@ if (contact.vatNumber === normalized) return 'same';
 const result = vatUniquenessOf(holders);
 function useVatUniqueness(vat, companyId) {}`,
   },
+  // ADR-957 Μ6 / §4.1 όρος 3 — το `mediabunny` (MPL-2.0) εισάγεται ΜΟΝΟ από τον κοινό κωδικοποιητή·
+  // το αποσυρμένο `mp4-muxer` δεν επιστρέφει. Η παγίδα του `shouldSkip`: η ΠΟΡΤΑ του SSoT, πακέτο με
+  // παρόμοιο όνομα, και η απλή αναφορά σε σχόλιο.
+  'video-encoding': {
+    shouldMatch: `import { Output, CanvasSource } from 'mediabunny';
+import { Muxer, ArrayBufferTarget } from "mp4-muxer";
+export { canEncodeVideo } from 'mediabunny';
+const mb = require('mediabunny');
+const legacy = require( "mp4-muxer" );`,
+    shouldSkip: `import { encodeCanvasVideo, detectEncodableVideoCodec } from '@/lib/media/video-encoding';
+import type { EncodableVideoCodec } from '@/lib/media/video-encoding';
+import { thing } from 'mediabunny-extras';
+// mediabunny is imported only inside src/lib/media/video-encoding/
+const label = 'mp4-muxer is retired';`,
+  },
 };

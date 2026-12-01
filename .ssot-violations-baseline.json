@@ -2,9 +2,9 @@
   "_meta": {
     "description": "SSoT centralized-module violations baseline (ratchet, ανά αρχείο ΚΑΙ module)",
     "schema": 2,
-    "generated": "2026-11-27T21:26:07Z",
-    "totalViolations": 118,
-    "totalFiles": 90,
+    "generated": "2026-12-01T21:02:27Z",
+    "totalViolations": 114,
+    "totalFiles": 89,
     "rule": "Κανένα module δεν ανεβαίνει σε κανένα αρχείο. Νέο αρχείο = μηδενική ανοχή.",
     "registry": ".ssot-registry.json",
     "engine": "scripts/lib/ssot/scan.js (ΜΙΑ μηχανή — ADR-749)"
@@ -204,9 +204,6 @@
     },
     "src/subapps/dxf-viewer/services/dxf-firestore.types.ts": {
       "file-display-url": 1
-    },
-    "src/subapps/dxf-viewer/snapping/engines/IntersectionSnapEngine.ts": {
-      "point-hash-grid": 4
     },
     "src/subapps/dxf-viewer/snapping/index.ts": {
       "snap-engine": 1

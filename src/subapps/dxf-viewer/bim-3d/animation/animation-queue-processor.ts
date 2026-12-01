@@ -136,7 +136,12 @@ async function processJob(
 
   let codec: AnimationCodec;
   try {
-    codec = await detectSupportedCodec();
+    // ADR-957 Μ3 — probe the geometry that is actually rendered, not a fixed 1080p.
+    codec = await detectSupportedCodec({
+      width: DEFAULT_RENDER_WIDTH,
+      height: DEFAULT_RENDER_HEIGHT,
+      fps: animationConfig.fps,
+    });
   } catch (err) {
     finalizeFailed(jobId, record.animationName, err, callbacks);
     return;

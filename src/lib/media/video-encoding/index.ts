@@ -1,0 +1,19 @@
+/**
+ * ADR-957 §3 / Μ1 — shared video encoder (SSoT, registry module `video-encoding`).
+ *
+ * The ONLY door to `mediabunny` (ADR-957 §4.1 term 3). Consumers: the 3D animation export
+ * (`dxf-viewer/bim-3d/animation/MP4Exporter.ts`, ADR-366) and, next, the video composer (ADR-957 Φ2).
+ */
+
+export { encodeCanvasVideo } from './encode-canvas-video';
+export {
+  assertWebCodecsAvailable,
+  detectEncodableVideoCodec,
+  isWebCodecsAvailable,
+} from './video-codec-detection';
+export type {
+  EncodableVideoCodec,
+  EncodeCanvasVideoOptions,
+  VideoCodecProbe,
+  VideoFrameCanvas,
+} from './video-encoding-types';

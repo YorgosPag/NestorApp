@@ -1268,6 +1268,17 @@
         "src/config/media-constants.ts"
       ]
     },
+    "video-encoding": {
+      "ssotFile": "src/lib/media/video-encoding/index.ts",
+      "description": "ADR-957 Μ1/Μ6 — the ONE shared MP4 encoder. `mediabunny` (MPL-2.0, N.5 exception `mediabunny-mpl`, term 3) is imported ONLY inside src/lib/media/video-encoding/; every video export (3D animation ADR-366, video composer ADR-957) goes through `encodeCanvasVideo` / `detectEncodableVideoCodec`. The retired `mp4-muxer` must not come back.",
+      "forbiddenPatterns": [
+        "from\\s+['\"](mediabunny|mp4-muxer)['\"]",
+        "require\\(\\s*['\"](mediabunny|mp4-muxer)['\"]"
+      ],
+      "allowlist": [
+        "src/lib/media/video-encoding/"
+      ]
+    },
     "file-upload-config": {
       "ssotFile": "src/config/file-upload-config.ts",
       "description": "Upload limits/configs must use centralized file-upload-config — no inline upload definitions",

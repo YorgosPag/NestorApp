@@ -2,12 +2,15 @@
  * ADR-366 §C.1.c — MP4Exporter tests (input validation + codec detection).
  *
  * Note: full encoder loop testing requires real WebCodecs + GPU context,
- * which is out of scope for vitest/jsdom. These tests cover the parts that
+ * which is out of scope for jest/jsdom. These tests cover the parts that
  * are pure / mockable: feature detection, codec selection, early-exit
  * validation, and the AbortSignal contract.
+ *
+ * ADR-957 Φ1: detection runs through the shared encoder (`@/lib/media/video-encoding`, Mediabunny).
+ * Mediabunny memoises `canEncodeVideo` per config for the module's lifetime ⇒ every test loads a
+ * FRESH module graph (`jest.resetModules`), otherwise the first test's answer leaks into the next.
  */
 
-import { detectSupportedCodec, exportAnimationMP4 } from '../MP4Exporter';
 import type { InterpolatedFrame } from '../animation-types';
 
 interface MockGlobal {
@@ -19,6 +22,14 @@ function getGlobal(): MockGlobal {
   return globalThis as unknown as MockGlobal;
 }
 
+async function loadExporter(): Promise<typeof import('../MP4Exporter')> {
+  return import('../MP4Exporter');
+}
+
+beforeEach(() => {
+  jest.resetModules();
+});
+
 describe('detectSupportedCodec', () => {
   const original = getGlobal().VideoEncoder;
 
@@ -28,6 +39,7 @@ describe('detectSupportedCodec', () => {
 
   it('throws when WebCodecs API is absent', async () => {
     getGlobal().VideoEncoder = undefined;
+    const { detectSupportedCodec } = await loadExporter();
     await expect(detectSupportedCodec()).rejects.toThrow(/WebCodecs/);
   });
 
@@ -38,6 +50,7 @@ describe('detectSupportedCodec', () => {
         config: cfg,
       })),
     };
+    const { detectSupportedCodec } = await loadExporter();
     await expect(detectSupportedCodec()).resolves.toBe('h264');
   });
 
@@ -48,6 +61,7 @@ describe('detectSupportedCodec', () => {
         config: cfg,
       })),
     };
+    const { detectSupportedCodec } = await loadExporter();
     await expect(detectSupportedCodec()).resolves.toBe('vp9');
   });
 
@@ -55,7 +69,16 @@ describe('detectSupportedCodec', () => {
     getGlobal().VideoEncoder = {
       isConfigSupported: jest.fn(async () => ({ supported: false })),
     };
+    const { detectSupportedCodec } = await loadExporter();
     await expect(detectSupportedCodec()).rejects.toThrow(/Neither H\.264 nor VP9/);
+  });
+
+  it('probes the geometry it is given (ADR-957 Μ3)', async () => {
+    const isConfigSupported = jest.fn(async (cfg: { codec: string }) => ({ supported: true, config: cfg }));
+    getGlobal().VideoEncoder = { isConfigSupported };
+    const { detectSupportedCodec } = await loadExporter();
+    await detectSupportedCodec({ width: 1080, height: 1920, fps: 30 });
+    expect(isConfigSupported).toHaveBeenCalledWith(expect.objectContaining({ width: 1080, height: 1920 }));
   });
 });
 
@@ -71,6 +94,7 @@ describe('exportAnimationMP4 — input validation', () => {
   });
 
   it('throws when frames array is empty', async () => {
+    const { exportAnimationMP4 } = await loadExporter();
     await expect(
       exportAnimationMP4({
         scene: {} as never,
@@ -91,6 +115,7 @@ describe('exportAnimationMP4 — input validation', () => {
       fov: 50,
       timeSec: 0,
     };
+    const { exportAnimationMP4 } = await loadExporter();
     await expect(
       exportAnimationMP4({
         scene: {} as never,

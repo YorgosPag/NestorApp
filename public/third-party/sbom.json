@@ -2,11 +2,11 @@
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
   "metadata": {
-    "timestamp": "2026-12-01T20:27:40.049Z",
+    "timestamp": "2026-12-01T20:55:26.257Z",
     "properties": [
       {
         "name": "nestor:inputsFingerprint",
-        "value": "sha256:c9e7d4ced8558762f524e1041fa7dc8c013b6a10e34f7cabaf33941f2ca61fd5"
+        "value": "sha256:66b88c8823a534d62cf0133cc3e7272b81d8bf2c0488455dec3aa817a15133ab"
       }
     ]
   },
@@ -10538,31 +10538,6 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/@types/wicg-file-system-access@2020.9.8",
-      "name": "@types/wicg-file-system-access",
-      "version": "2020.9.8",
-      "purl": "pkg:npm/@types/wicg-file-system-access@2020.9.8",
-      "scope": "optional",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ],
-      "properties": [
-        {
-          "name": "nestor:surface",
-          "value": "unknown"
-        },
-        {
-          "name": "nestor:attribution",
-          "value": "surface-unknown"
-        }
-      ]
-    },
-    {
-      "type": "library",
       "bom-ref": "pkg:npm/@vercel/oidc@3.1.0",
       "name": "@vercel/oidc",
       "version": "3.1.0",
@@ -20017,31 +19992,6 @@
       "name": "module-details-from-path",
       "version": "1.0.4",
       "purl": "pkg:npm/module-details-from-path@1.0.4",
-      "scope": "optional",
-      "licenses": [
-        {
-          "license": {
-            "id": "MIT"
-          }
-        }
-      ],
-      "properties": [
-        {
-          "name": "nestor:surface",
-          "value": "unknown"
-        },
-        {
-          "name": "nestor:attribution",
-          "value": "surface-unknown"
-        }
-      ]
-    },
-    {
-      "type": "library",
-      "bom-ref": "pkg:npm/mp4-muxer@5.2.2",
-      "name": "mp4-muxer",
-      "version": "5.2.2",
-      "purl": "pkg:npm/mp4-muxer@5.2.2",
       "scope": "optional",
       "licenses": [
         {
