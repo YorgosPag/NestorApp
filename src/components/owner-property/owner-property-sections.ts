@@ -16,10 +16,9 @@ import { useTranslation, type Translate } from '@/i18n/hooks/useTranslation';
 import { CLOSED, EXPIRING } from '@/lib/mandate/mandate-standing';
 import type { OwnerMandateView } from '@/lib/mandate/owner-mandate-view';
 
-import { ownerListingSectionEntries, type OwnerListingSectionFacts } from './owner-listing-section-entries';
+import { OWNER_PROPERTY_SECTION_IDS, type OwnerPropertySectionId } from '@/lib/owner-property/owner-property-routes';
 
-const OWNER_PROPERTY_SECTION_IDS = ['overview', 'mandate', 'documents', 'history'] as const;
-type OwnerPropertySectionId = (typeof OWNER_PROPERTY_SECTION_IDS)[number];
+import { ownerListingSectionEntries, type OwnerListingSectionFacts } from './owner-listing-section-entries';
 
 export function isOwnerPropertySection(id: string): id is OwnerPropertySectionId {
   return (OWNER_PROPERTY_SECTION_IDS as readonly string[]).includes(id);

@@ -107,7 +107,7 @@ async function deliverDeliveryReminder(db: Firestore, subject: ReminderSubject):
   ]);
   const dueOn = issuanceDeliveryOf(record)?.dueOn ?? null;
   const facts = {
-    officeName, propertyLabel: registry.properties[assignment.propertyId]?.name ?? null, documentKind: assignment.documentKind,
+    host: { kind: 'office' as const, name: officeName }, propertyLabel: registry.properties[assignment.propertyId]?.name ?? null, documentKind: assignment.documentKind,
     professionalName: registry.people[professionalReferenceOf(record.professional)]?.name ?? null, credential: record.credential, note: null,
   };
   return deliverInvitationEmail({

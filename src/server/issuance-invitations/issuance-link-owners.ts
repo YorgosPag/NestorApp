@@ -28,20 +28,22 @@ import { readOwnedContactDocs } from '@/server/lib/owned-contact-docs';
 import type { IssuanceLinkOwnerVat, IssuanceLinkOwnerView } from '@/types/issuance-invitation';
 
 import type { ResolvedLink } from './issuance-invitation-answer';
+import type { OfficeLinkContext } from './issuance-link-context';
 
 const logger = createModuleLogger('issuance-link-owners');
 
 /** Ιδιοκτήτης → τρέχον ΑΦΜ (`null` = η επαφή δεν έχει). `null` όλο = δεν διαβάστηκαν τώρα. */
-async function currentOwnerVats(db: Firestore, link: ResolvedLink): Promise<ReadonlyMap<string, string | null> | null> {
-  const ids = [...new Set(link.label.ownerContactIds ?? [])];
+/** §45.15 — οι ιδιοκτήτες είναι επαφές **γραφείου**: μόνο πλαίσιο γραφείου (ADR-945 §8 Δ4β). */
+async function currentOwnerVats(db: Firestore, context: OfficeLinkContext): Promise<ReadonlyMap<string, string | null> | null> {
+  const ids = [...new Set(context.label.ownerContactIds ?? [])];
   try {
-    const docs = await readOwnedContactDocs(db, link.invitation.companyId, ids);
+    const docs = await readOwnedContactDocs(db, context.office.companyId, ids);
     return new Map(ids.map((id) => {
       const data = docs.get(id);
       return [id, data ? extractContactVatNumber(data) : null] as const;
     }));
   } catch (error) {
-    logger.warn('Οι ιδιοκτήτες του συνδέσμου δεν διαβάστηκαν', { invitationId: link.invitation.id, error });
+    logger.warn('Οι ιδιοκτήτες του συνδέσμου δεν διαβάστηκαν', { invitationId: context.office.id, error });
     return null;
   }
 }
@@ -52,12 +54,12 @@ function vatViewOf(vat: string | null, self: boolean): IssuanceLinkOwnerVat {
 }
 
 /** Η όψη: κάθε ιδιοκτήτης με όνομα (του μητρώου) και ΑΦΜ — ολόκληρο μόνο για τον ίδιο τον παραλήπτη. */
-export async function linkOwnersOf(db: Firestore, link: ResolvedLink): Promise<readonly IssuanceLinkOwnerView[] | null> {
-  const vats = await currentOwnerVats(db, link);
+export async function linkOwnersOf(db: Firestore, context: OfficeLinkContext): Promise<readonly IssuanceLinkOwnerView[] | null> {
+  const vats = await currentOwnerVats(db, context);
   if (vats === null) return null;
   return [...vats].map(([contactId, vat]) => {
-    const self = contactId === link.invitation.contactId;
-    return { contactId, name: link.registry.people[contactId]?.name ?? null, self, vat: vatViewOf(vat, self) };
+    const self = contactId === context.office.contactId;
+    return { contactId, name: context.names[contactId] ?? null, self, vat: vatViewOf(vat, self) };
   });
 }
 
@@ -72,7 +74,10 @@ export type OwnerAttestationResolution =
  */
 export async function resolveOwnerAttestation(db: Firestore, link: ResolvedLink, answer: IssuanceLinkAnswerBody): Promise<OwnerAttestationResolution> {
   if (answer.answer !== 'approve' || answer.ownerAttestation === null) return { kind: 'ok', attestation: null };
-  const vats = await currentOwnerVats(db, link);
+  // Τεκμήριο ιδιοκτητών χωρίς γραφείο δεν κρίνεται: ο σύνδεσμος ιδιώτη δεν εγκρίνει ποτέ (`ledgerAdmits`) — η απόφαση
+  // απορρίπτεται ρητά από το `linkAnswerActionOf` (κανένας υπεύθυνος-επαφή ⇒ `answer-mismatch`).
+  if (link.context.kind !== 'office') return { kind: 'ok', attestation: null };
+  const vats = await currentOwnerVats(db, link.context);
   if (vats === null) return { kind: 'unavailable' };
   const attestation = ownerAttestationOf(answer.ownerAttestation, vats);
   return typeof attestation === 'string' ? { kind: 'refused', refusal: attestation } : { kind: 'ok', attestation };

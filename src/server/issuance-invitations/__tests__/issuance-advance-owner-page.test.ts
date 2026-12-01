@@ -139,7 +139,7 @@ describe('ADR-943 Φ5β Ζ-1/Ζ-2 — ο σύνδεσμος προκαταβολ
     expect(result).toMatchObject({ ok: true, delivery: 'accepted', accessCode: null });
     const [link] = advanceLinks();
     const decision = assignment().decision as { at: string; invitationId: string };
-    expect(link).toMatchObject({ state: 'pending', contactId: 'cont_a', purpose: { kind: 'advance', decidedAt: decision.at, codeHolderId: decision.invitationId } });
+    expect(link).toMatchObject({ state: 'pending', recipient: { kind: 'contact', contactId: 'cont_a' }, purpose: { kind: 'advance', decidedAt: decision.at, codeHolderId: decision.invitationId } });
     const message = lastOfKind(ADVANCE_LINK);
     expect(message?.to).toBe('alfa@example.test');
     const token = tokenIn(message);

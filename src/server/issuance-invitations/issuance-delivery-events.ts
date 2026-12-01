@@ -30,11 +30,12 @@ import { createModuleLogger } from '@/lib/telemetry';
 import { readDocumentRegistry } from '@/services/document-registry/document-registry.service';
 import { recordIssuanceObservation } from '@/services/document-registry/issuance-assignments.server';
 import type { EmailDeliveryEvent, EmailDeliveryKind } from '@/types/email-delivery';
-import type { IssuanceInvitation } from '@/types/issuance-invitation';
+import type { OwnedIssuanceInvitation } from '@/types/issuance-invitation';
 
-import { announceIssuanceAnswer } from './issuance-answer-notifier';
+import { announceIssuanceAnswer, issuanceNoticeHostOf } from './issuance-answer-notifier';
 import { parseIssuanceDeliveryRef } from './issuance-delivery-ref';
-import { issuanceInvitationsCollection, parseIssuanceInvitation } from './issuance-invitation-kind';
+import { invitationLedgerOf, issuanceInvitationsCollection, officeIssuanceInvitationOf, parseOwnedIssuanceInvitation } from './issuance-invitation-kind';
+import { readIssuanceLinkContext } from './issuance-link-context';
 
 const logger = createModuleLogger('issuance-delivery-events');
 
@@ -48,13 +49,14 @@ const OBSERVED: Readonly<Record<EmailDeliveryKind, ObservedDeliveryOutcome | nul
 
 export type IssuanceDeliveryEventOutcome = 'recorded' | 'unchanged' | 'stale' | 'ignored';
 
-async function readInvitation(db: Firestore, invitationId: string): Promise<IssuanceInvitation | null> {
+/** ADR-945 §8.4 Φ2α — **και οι δύο όψεις**: το email του ιδιώτη επιστρέφει όπως του γραφείου. */
+async function readInvitation(db: Firestore, invitationId: string): Promise<OwnedIssuanceInvitation | null> {
   const snapshot = await issuanceInvitationsCollection(db).doc(invitationId).get();
-  return snapshot.exists ? parseIssuanceInvitation(snapshot.data(), invitationId) : null;
+  return snapshot.exists ? parseOwnedIssuanceInvitation(snapshot.data(), invitationId) : null;
 }
 
 /** Ο παραλήπτης του γεγονότος **είναι** αυτός του συνδέσμου; — για τον συνιδιοκτήτη η διεύθυνση δεν αποθηκεύεται (ποτέ cc). */
-function addressMatches(invitation: IssuanceInvitation, slot: DeliverySlot, recipient: string): boolean {
+function addressMatches(invitation: OwnedIssuanceInvitation, slot: DeliverySlot, recipient: string): boolean {
   return slot.kind !== 'recipient' || normaliseChannelEmail(invitation.inviteeEmail) === normaliseChannelEmail(recipient);
 }
 
@@ -66,15 +68,37 @@ export class IssuanceDeliveryNotReportedError extends Error {
   }
 }
 
+interface BounceNames {
+  readonly propertyName: string | null;
+  readonly respondentName: string | null;
+}
+
+/**
+ * Τα ονόματα της ειδοποίησης επιστροφής. Γραφείο: από το μητρώο, όπως πάντα — **και** όταν η ανάθεση δεν διαβάζεται πια
+ * (το όνομα δεν εξαρτάται από αυτήν). Ιδιώτης: από τον ΕΝΑ αναγνώστη πλαισίου (`readIssuanceLinkContext`), που ξανακρίνει
+ * τον κάτοχο· κανένα πλαίσιο ⇒ ειδοποίηση χωρίς ονόματα, ποτέ σιωπή.
+ */
+async function bounceNamesOf(db: Firestore, invitation: OwnedIssuanceInvitation, now: Date): Promise<BounceNames> {
+  const office = officeIssuanceInvitationOf(invitation);
+  if (office !== null) {
+    const registry = await readDocumentRegistry(db, office.companyId, now);
+    return {
+      propertyName: registry.properties[office.propertyId]?.name ?? null,
+      respondentName: registry.people[office.contactId]?.name ?? null,
+    };
+  }
+  const context = await readIssuanceLinkContext(db, invitation, now);
+  return { propertyName: context?.property.name ?? null, respondentName: context?.recipientName ?? null };
+}
+
 /** «Το email προς τον παραλήπτη επέστρεψε» — μία φορά (ντετερμινιστικό `eventId`), στους ίδιους με την απάντηση. */
-async function announceBounce(db: Firestore, invitation: IssuanceInvitation, record: IssuanceAssignmentRecord): Promise<void> {
-  const registry = await readDocumentRegistry(db, invitation.companyId, new Date());
+async function announceBounce(db: Firestore, invitation: OwnedIssuanceInvitation, record: IssuanceAssignmentRecord): Promise<void> {
+  const names = await bounceNamesOf(db, invitation, new Date());
   const sentBy = messageOf(record, invitation.id)?.byUid;
   const results = await announceIssuanceAnswer({
-    companyId: invitation.companyId, assignmentId: invitation.assignmentId, invitationId: invitation.id, answer: 'delivery-failed',
+    host: issuanceNoticeHostOf(invitation), assignmentId: invitation.assignmentId, invitationId: invitation.id, answer: 'delivery-failed',
     recipientUids: [record.proposedByUid, ...(sentBy === undefined ? [] : [sentBy])],
-    propertyName: registry.properties[invitation.propertyId]?.name ?? null,
-    respondentName: registry.people[invitation.contactId]?.name ?? null,
+    ...names,
   });
   // Εδώ, αντίθετα από την απάντηση, **υπάρχει** δεύτερη ευκαιρία: ο πάροχος ξαναστέλνει, και τα ήδη σταλμένα απορρίπτονται.
   if (results.includes('failed')) throw new Error(`Return notice for ${invitation.id} was not sent to all recipients`);
@@ -90,7 +114,8 @@ export async function applyIssuanceDeliveryEvent(db: Firestore, event: EmailDeli
     logger.warn('Γεγονός παράδοσης χωρίς αντίστοιχο σύνδεσμο ανάθεσης — αγνοήθηκε', { invitationId: parsed.invitationId, kind: event.kind });
     return 'ignored';
   }
-  const target = { companyId: invitation.companyId, propertyId: invitation.propertyId, documentKind: invitation.documentKind, invitationId: invitation.id };
+  // ADR-945 §8.4 Φ2α — το βιβλίο το λέει η πρόσκληση (γραφείο ή ιδιώτης)· ο ΙΔΙΟΣ γραφέας τηλεμετρίας με την παράδοση.
+  const target = { ledger: invitationLedgerOf(invitation), propertyId: invitation.propertyId, documentKind: invitation.documentKind, invitationId: invitation.id };
   const observed = await recordIssuanceObservation(db, target, parsed.slot, outcome);
   if (observed.kind === 'not-reported') throw new IssuanceDeliveryNotReportedError(invitation.id);
   if (observed.kind === 'stale') return 'stale';

@@ -41,7 +41,7 @@ import {
   type InvitationEmailLine,
 } from './invitation-email-shared';
 import { ADVANCE_LINK_EMAIL_TEXTS, type AdvanceLinkMoment } from './issuance-advance-link-email-texts';
-import { ISSUANCE_EMAIL_TEXTS, type IssuanceEmailWording } from './issuance-invitation-email-texts';
+import { ISSUANCE_EMAIL_TEXTS, type IssuanceEmailWording, type IssuanceHostVoice } from './issuance-invitation-email-texts';
 
 /** Οι ονομασίες, ανά γλώσσα, από τα **ίδια** locale της οθόνης. */
 const LABELS: Readonly<Record<HumanLanguage, BundleTranslate>> = {
@@ -55,9 +55,17 @@ const DECLINE_BUTTON_KEYS = {
   professional: 'document-request:professional.decline',
 } as const;
 
+/**
+ * ADR-945 §8.4 Φ2β — **ποιος ζητά**: το γραφείο (§27) ή ο ιδιώτης στη δική του απευθείας ανάθεση. `name` = `null` ⇒ η
+ * ανώνυμη φράση του είδους του. Ο ιδιώτης δεν είναι γραφείο: ποτέ «γραφείο χωρίς όνομα» στο μήνυμά του.
+ */
+export type IssuanceEmailHost =
+  | { readonly kind: 'office'; readonly name: string | null }
+  | { readonly kind: 'owner'; readonly name: string | null };
+
 /** Ό,τι λέει **κάθε** μήνυμα της ανάθεσης — διαβασμένο από τον διακομιστή, ποτέ από το αίτημα. */
 export interface IssuanceEmailFacts {
-  readonly officeName: string | null;
+  readonly host: IssuanceEmailHost;
   readonly propertyLabel: string | null;
   readonly documentKind: DocumentKind;
   readonly professionalName: string | null;
@@ -111,20 +119,38 @@ export interface IssuanceSpaceLink {
 interface Named {
   readonly language: HumanLanguage;
   readonly w: IssuanceEmailWording;
+  /** Το όνομα του οικοδεσπότη (γραφείο ή ιδιώτης), ή η ανώνυμη φράση του είδους του. */
   readonly office: string;
+  /** Τα λόγια που ονομάζουν τον οικοδεσπότη — ο ΕΝΑΣ τόπος της επιλογής γραφείου/ιδιώτη. */
+  readonly voice: IssuanceHostVoice;
   readonly property: string;
   readonly document: string;
   readonly professional: string;
+}
+
+/** Η φωνή του γραφείου — από τα **υπάρχοντα** πεδία του, καμία δεύτερη διατύπωση. */
+function officeVoiceOf(w: IssuanceEmailWording): IssuanceHostVoice {
+  return {
+    professionalIntro: w.professional.intro,
+    professionalFootnote: w.professional.footnote,
+    noteLabel: w.noteLabel,
+    accessCode: w.accessCode,
+    reminderAccessCodeHowTo: w.reminder.accessCodeHowTo,
+    reminderStop: w.reminder.stop,
+    receiptNotYou: w.receipt.notYou,
+  };
 }
 
 function namedOf(input: IssuanceEmailInput): Named {
   const language = resolveHumanLanguage(input.language);
   const w = ISSUANCE_EMAIL_TEXTS[language];
   const { facts } = input;
+  const owner = facts.host.kind === 'owner';
   return {
     language,
     w,
-    office: facts.officeName?.trim() || w.unnamedOffice,
+    office: facts.host.name?.trim() || (owner ? w.ownerHost.unnamed : w.unnamedOffice),
+    voice: owner ? w.ownerHost : officeVoiceOf(w),
     property: facts.propertyLabel?.trim() || w.unnamedProperty,
     document: LABELS[language](DOCUMENT_KIND_LABEL_KEYS[facts.documentKind]),
     professional: facts.professionalName?.trim() || w.unnamedPerson,
@@ -137,13 +163,13 @@ function lineOf(phrase: (...values: string[]) => string, values: readonly string
 }
 
 function noteLine(named: Named, note: string | null): InvitationEmailLine[] {
-  return note === null ? [] : [invitationDetailLine(named.w.noteLabel, note)];
+  return note === null ? [] : [invitationDetailLine(named.voice.noteLabel, note)];
 }
 
 /** §29 — η γραμμή «πώς παίρνω τον κωδικό», τελευταία πριν το κουμπί. §31: στην υπενθύμιση «αυτόν που σας είπε το γραφείο». */
 function accessCodeLines(named: Named, accessCode: boolean, reminder: IssuanceEmailReminder): InvitationEmailLine[] {
   if (!accessCode) return [];
-  return [invitationDetailLine(named.w.accessCode.label, reminder === null ? named.w.accessCode.howTo : named.w.reminder.accessCodeHowTo)];
+  return [invitationDetailLine(named.w.accessCode.label, reminder === null ? named.voice.accessCode.howTo : named.voice.reminderAccessCodeHowTo)];
 }
 
 type LinkEmailKind = keyof typeof DECLINE_BUTTON_KEYS;
@@ -157,7 +183,7 @@ function reminderLead(named: Named, reminder: IssuanceEmailReminder): Invitation
 function reminderStop(named: Named, kind: LinkEmailKind, reminder: IssuanceEmailReminder): InvitationEmailLine[] {
   if (reminder === null) return [];
   const button = LABELS[named.language](DECLINE_BUTTON_KEYS[kind]);
-  return [invitationDetailLine(named.w.reminder.stopLabel, named.w.reminder.stop(button))];
+  return [invitationDetailLine(named.w.reminder.stopLabel, named.voice.reminderStop(button))];
 }
 
 /** §31 — θέμα και επικεφαλίδα: η υπενθύμιση **λέει** ότι είναι υπενθύμιση, από το θέμα κιόλας. */
@@ -167,7 +193,7 @@ function framingOf(named: Named, kind: LinkEmailKind, subject: string, heading: 
 
 /** Η γραμμή προώθησης του σκελετού — με κωδικό, «όποιος τον έχει απαντά» θα ήταν ψέμα. */
 function coreOf<T extends { readonly boundToAddress: (onlyHtml: string) => string }>(named: Named, wording: T, accessCode: boolean): T {
-  return accessCode ? { ...wording, boundToAddress: named.w.accessCode.boundToAddress } : wording;
+  return accessCode ? { ...wording, boundToAddress: named.voice.accessCode.boundToAddress } : wording;
 }
 
 function approvalDetails(named: Named, input: Extract<IssuanceEmailInput, { kind: 'approval' }>): InvitationEmailLine[] {
@@ -198,7 +224,7 @@ function receiptEmail(named: Named, input: Extract<IssuanceEmailInput, { kind: '
     invitationDetailLine(w.receipt.recordedAtLabel, formatOperatorDateTime(input.answeredAt, language)),
     invitationDetailLine(w.receipt.verifiedLabel, input.verifiedBy === 'access-code' ? w.receipt.verifiedByCode : w.receipt.verifiedByLink),
     ...(input.comment === null ? [] : [invitationDetailLine(w.receipt.commentLabel, input.comment)]),
-    invitationDetailLine(w.receipt.notYouLabel, w.receipt.notYou(office)),
+    invitationDetailLine(w.receipt.notYouLabel, named.voice.receiptNotYou(office)),
   ];
   const framing = { language, subject: w.receipt.subject(document, property), heading: w.receipt.heading, intro: lineOf(w.receipt.intro[input.answer], [document, property, professional]) };
   if (input.advancePayment !== null) {
@@ -307,7 +333,7 @@ export function buildIssuanceEmail(input: IssuanceEmailInput): ConfirmationEmail
   }
   return composeInvitationEmail({
     language, ...framingOf(named, 'professional', w.professional.subject(document, property), w.professional.heading, input.reminder),
-    intro: lineOf(w.professional.intro, [office, document, property]),
+    intro: lineOf(named.voice.professionalIntro, [office, document, property]),
     details: [
       ...reminderLead(named, input.reminder),
       ...noteLine(named, input.facts.note),
@@ -315,6 +341,6 @@ export function buildIssuanceEmail(input: IssuanceEmailInput): ConfirmationEmail
       ...accessCodeLines(named, input.accessCode, input.reminder),
       ...reminderStop(named, 'professional', input.reminder),
     ],
-    link: input.link, core: coreOf(named, w.professional, input.accessCode),
+    link: input.link, core: coreOf(named, { ...w.professional, footnote: named.voice.professionalFootnote }, input.accessCode),
   });
 }

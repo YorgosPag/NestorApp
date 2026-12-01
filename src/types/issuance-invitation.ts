@@ -18,22 +18,49 @@ import type { QuoteTerms } from '@/lib/document-validity/issuance-quote';
 import type { CheckoutLaunch, InvoiceCheckoutAttemptResponse, OnlinePaymentMethod } from '@/subapps/accounting/types/online-payment';
 import type { IssuanceAudience } from '@/lib/document-validity/issuance-request';
 import type { InvitationRecordCore, StoredAccessCode } from '@/types/invitation-core';
+import type { CustodyScope } from '@/lib/workspace/custody-scope';
 
-export interface IssuanceInvitation extends InvitationRecordCore {
-  /** Το γραφείο που έστειλε — μισθωτής της ανάθεσης. */
-  readonly companyId: string;
+/** Ό,τι έχει κάθε σύνδεσμος ανάθεσης πέρα από το **βιβλίο** και τον **παραλήπτη** του. */
+export interface IssuanceInvitationBody extends InvitationRecordCore {
   readonly propertyId: string;
   readonly documentKind: DocumentKind;
-  /** Η ΜΙΑ ανάθεση (γραφείο, ακίνητο, είδος) στην οποία απαντά ο σύνδεσμος. */
+  /** Η ΜΙΑ ανάθεση (βιβλίο, ακίνητο, είδος) στην οποία απαντά ο σύνδεσμος. */
   readonly assignmentId: string;
   /** Ο υπεύθυνος ιδιοκτήτης (έγκριση) ή ο επαγγελματίας (απάντηση) — κρίνεται από **εδώ**, ποτέ από το αίτημα. */
   readonly audience: IssuanceAudience;
-  /** Η επαφή του γραφείου στην οποία στάλθηκε. */
-  readonly contactId: string;
   /** §29 — ο κωδικός του δεύτερου καναλιού (HMAC + μετρητής)· `null` = ο σύνδεσμος αρκεί. */
   readonly accessCode: StoredAccessCode | null;
   /** ADR-943 Φ5β — **τι ζητά** ο σύνδεσμος: απάντηση (§28) ή τη σελίδα της προκαταβολής (Ζ-1). */
   readonly purpose: IssuanceLinkPurpose;
+}
+
+/**
+ * ADR-945 §8 Δ4β — **σε ποιον** στάλθηκε ο σύνδεσμος: επαφή του γραφείου, ή επαγγελματίας από τα «οι επαγγελματίες μου»
+ * του ιδιώτη (`owner_professionals`). Ίδιο λεξιλόγιο με την ένωση `IssuanceProfessional` (`contact` · `invitee`).
+ */
+export type IssuanceInvitationRecipient =
+  | { readonly kind: 'contact'; readonly contactId: string }
+  | { readonly kind: 'invitee'; readonly inviteeId: string };
+
+/**
+ * ADR-945 §8 Δ4β — ο σύνδεσμος **με το βιβλίο του**: γραφείο `{ companyId }` ή ιδιώτης `{ userId }` (`CustodyScope`).
+ * Το ίδιο δόγμα με την ανάθεση (`OwnedIssuanceAssignment`): στον δίσκο ο κάτοχος είναι **επίπεδο** πεδίο (`custodyOnly`).
+ */
+export interface OwnedIssuanceInvitation extends IssuanceInvitationBody {
+  readonly owner: CustodyScope;
+  readonly recipient: IssuanceInvitationRecipient;
+}
+
+/**
+ * Ο σύνδεσμος **όπως τον βλέπει ένα γραφείο** — ό,τι ίσχυε πάντα (`companyId` · `contactId`).
+ * 🔒 Σύνδεσμος ιδιώτη **δεν** γίνεται ποτέ `IssuanceInvitation` (`parseIssuanceInvitation` ⇒ `null`): κάθε διαδρομή
+ *    μόνο-γραφείου (προκαταβολή · συνιδιοκτήτες · γέφυρα §39) μένει δομικά τυφλή στο προσωπικό βιβλίο (ADR-787 Ε-3 §3).
+ */
+export interface IssuanceInvitation extends IssuanceInvitationBody {
+  /** Το γραφείο που έστειλε — μισθωτής της ανάθεσης. */
+  readonly companyId: string;
+  /** Η επαφή του γραφείου στην οποία στάλθηκε. */
+  readonly contactId: string;
 }
 
 /**

@@ -192,7 +192,9 @@ describe('ADR-915 §28 — αποστολή για έγκριση', () => {
     const result = await sendIssuanceMessage(db(), OFFICE, body(), NOW);
     expect(result).toEqual({ ok: true, stage: 'quoted', delivery: { recipient: 'accepted', coOwners: { cont_b: 'accepted' } }, accessCode: null });
     const [invitation] = invitations();
-    expect(invitation).toMatchObject({ state: 'pending', audience: 'owner', contactId: 'cont_a', inviteeEmail: 'alfa@example.test', companyId: COMPANY });
+    // ADR-945 §8 Δ4β — ο δίσκος κρατά τον παραλήπτη ως ένωση και τον κάτοχο επίπεδο· κανένα σκέτο `contactId`.
+    expect(invitation).toMatchObject({ state: 'pending', audience: 'owner', recipient: { kind: 'contact', contactId: 'cont_a' }, inviteeEmail: 'alfa@example.test', companyId: COMPANY });
+    expect(invitation).not.toHaveProperty('contactId');
     expect(assignment()).toMatchObject({
       approvalRequest: { invitationId: invitation?.id, ownerContactId: 'cont_a', delivery: { recipient: 'accepted', coOwners: { cont_b: 'accepted' } } },
     });

@@ -369,6 +369,14 @@ export const FIRESTORE_RULES_COVERAGE: readonly CollectionCoverage[] = [
     ...denyAllMatrix(),
   },
   {
+    // ADR-945 §8 Δ4β — «οι επαγγελματίες μου» ενός ιδιώτη. `deny_all`: εγγραφή από πελάτη θα άλλαζε το email ενός ήδη
+    // προσκεκλημένου επαγγελματία (ο επόμενος σύνδεσμος σε ξένο γραμματοκιβώτιο). Η σουίτα σπέρνει εγγραφή του ΙΔΙΟΥ ιδιώτη.
+    collection: 'owner_professionals',
+    pattern: 'deny_all',
+    testFile: 'tests/firestore-rules/suites/owner-professionals.rules.test.ts',
+    ...denyAllMatrix(),
+  },
+  {
     // ADR-947 Δ3 — το αμετάβλητο στιγμιότυπο αντικειμενικής αξίας. `deny_all`: εγγραφή από πελάτη θα πάγωνε ποσό που δεν
     // έβγαλε η μηχανή του server· ανάγνωση θα παρέκαμπτε τον έλεγχο αποτυπώματος. Η σουίτα σπέρνει έγγραφο του ΙΔΙΟΥ γραφείου.
     collection: 'objective_value_snapshots',

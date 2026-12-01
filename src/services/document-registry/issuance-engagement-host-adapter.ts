@@ -141,7 +141,7 @@ async function announceSpace(db: Firestore, invitation: IssuanceEngagementInvita
     contactNameOf(db, invitation.hostCompanyId, invitation.contactId),
   ]);
   await announceIssuanceAnswer({
-    companyId: invitation.hostCompanyId, assignmentId: assignment.id, invitationId: invitation.id, answer: event,
+    host: { kind: 'office', companyId: invitation.hostCompanyId }, assignmentId: assignment.id, invitationId: invitation.id, answer: event,
     recipientUids: [assignment.proposedByUid, ...(sentBy === undefined ? [] : [sentBy])], propertyName, respondentName,
   });
 }

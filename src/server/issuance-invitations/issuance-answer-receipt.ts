@@ -21,10 +21,11 @@ import type { LinkVerification } from '@/lib/document-validity/issuance-assignme
 import type { IssuanceLinkAnswer } from '@/lib/document-validity/issuance-request';
 import { deliverInvitationEmail, type InvitationNoticeOutcome } from '@/server/invitations/invitation-notice';
 import { buildIssuanceEmail, type IssuanceEmailFacts, type IssuanceSpaceLink } from '@/services/email-templates/issuance-invitation-email';
-import type { IssuanceInvitation } from '@/types/issuance-invitation';
+import type { IssuanceInvitationBody } from '@/types/issuance-invitation';
 
 export interface IssuanceAnswerReceipt {
-  readonly invitation: IssuanceInvitation;
+  /** ADR-945 §8 Δ4β — κάθε βιβλίο: η απόδειξη ζητά μόνο id · διεύθυνση · αποστολέα. */
+  readonly invitation: IssuanceInvitationBody;
   readonly facts: IssuanceEmailFacts;
   readonly answer: IssuanceLinkAnswer;
   /** Το σχόλιο του ίδιου του αποδέκτη — του το επιστρέφουμε όπως καταγράφηκε. */

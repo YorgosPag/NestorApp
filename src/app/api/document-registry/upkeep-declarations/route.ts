@@ -9,7 +9,8 @@
  *   - ίδια απόφαση ξανά ⇒ `unchanged`, καμία εγγραφή, κανένα ίχνος· σύνορο ιδεμποτίας ADR-872 μέσα στο σύνορο
  *
  * GET ?propertyId=… → `{ items, canDecide, assignment }` (§36 · §37 · §47.1: `assignment` = ο δρόμος ανάθεσης του
- *   κατόχου, `company` | `personal`) — η ενότητα **ενός** ακινήτου: ο ΙΔΙΟΣ `upkeepItemsOf` με το
+ *   κατόχου, `company` | `personal`) · `directIssuance` (ADR-945 §8.4 Φ2β: οι ανοιχτές απευθείας αναθέσεις του ιδιώτη
+ *   στον δικό του επαγγελματία, στάδιο + μπάλα· `none` για εταιρεία · `unknown` όταν κάτι δεν διαβάστηκε) — η ενότητα **ενός** ακινήτου: ο ΙΔΙΟΣ `upkeepItemsOf` με το
  *   μητρώο, πάνω στον ΙΔΙΟ κριτή υποκειμένου με το PUT. Το `canDecide` το κρίνει ο server με τον ΙΔΙΟ κανόνα που θα κρίνει
  *   το PUT (πρότυπο Google Drive `file.capabilities`): ο πελάτης δεν μαντεύει ποτέ αν θα του επιτραπεί.
  *
@@ -68,7 +69,12 @@ async function propertyUpkeepHandler(request: NextRequest, actor: ApiActor) {
   if (parsed.error) return parsed.error;
   const reading = await readPropertyUpkeep(getAdminFirestore(), listingActorOf(actor), parsed.data.propertyId);
   if (reading.kind !== 'ready') throw refused(reading.kind, 'Property upkeep unavailable');
-  return apiSuccess({ items: reading.items, canDecide: await mayDecide(actor), assignment: reading.assignment });
+  return apiSuccess({
+    items: reading.items,
+    canDecide: await mayDecide(actor),
+    assignment: reading.assignment,
+    directIssuance: reading.directIssuance,
+  });
 }
 
 async function upkeepDeclarationHandler(request: NextRequest, actor: ApiActor) {

@@ -167,7 +167,8 @@ describe('ADR-864 Φ1β — Β5: βιβλίο `custody` και προβολές 
       .filter(([, spec]) => spec.ledger === 'custody')
       .map(([type]) => type);
     // ADR-866 Φ1.1 — ο φάκελος του ακινήτου είναι η δεύτερη οντότητα προσωπικού βιβλίου.
-    expect(custody).toEqual(['owner_property', 'property_dossier']);
+    // ADR-945 Δ4β — «οι επαγγελματίες μου» του ιδιώτη είναι η τρίτη.
+    expect(custody).toEqual(['owner_property', 'property_dossier', 'owner_professional']);
     for (const type of custody) expect(RECORDABLE_ENTITY_TYPES.has(type)).toBe(false);
     // Παρονομαστής: οι εταιρικές μένουν εγγράψιμες όπως πριν.
     expect([...RECORDABLE_ENTITY_TYPES].sort()).toEqual(

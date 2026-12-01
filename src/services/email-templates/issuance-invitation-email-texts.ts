@@ -23,7 +23,24 @@ interface LinkWording extends InvitationEmailCoreWording {
   readonly expiresLabel: string;
 }
 
+/**
+ * ADR-945 §8.4 Φ2β — **η φωνή του οικοδεσπότη**: όσα λόγια ονομάζουν αυτόν που ζητά (γραφείο ή ιδιώτης) στα μηνύματα
+ * που μπορεί να στείλει **και** ο ιδιώτης (αίτημα προς επαγγελματία · υπενθύμιση · απόδειξη). Του γραφείου τα συνθέτει
+ * ο συνθέτης από τα **υπάρχοντα** πεδία (κανένα δεύτερο αντίγραφο)· του ιδιώτη ζουν στο `ownerHost`.
+ */
+export interface IssuanceHostVoice {
+  readonly professionalIntro: (host: string, document: string, property: string) => string;
+  readonly professionalFootnote: string;
+  readonly noteLabel: string;
+  readonly accessCode: { readonly howTo: string; readonly boundToAddress: (onlyHtml: string) => string };
+  readonly reminderAccessCodeHowTo: string;
+  readonly reminderStop: (button: string) => string;
+  readonly receiptNotYou: (host: string) => string;
+}
+
 export interface IssuanceEmailWording {
+  /** ADR-945 §8.4 Φ2β — ο ιδιώτης ως οικοδεσπότης (απευθείας ανάθεση στον δικό του επαγγελματία). */
+  readonly ownerHost: IssuanceHostVoice & { readonly unnamed: string };
   readonly approval: LinkWording & {
     readonly intro: (office: string, professional: string, document: string, property: string) => string;
     readonly professionalLabel: string;
@@ -123,6 +140,24 @@ export interface IssuanceEmailWording {
 /** ⚠️ `Record<HumanLanguage, …>`, ποτέ `Partial` — νέα γλώσσα δεν μεταγλωττίζεται χωρίς τα λόγια της. */
 export const ISSUANCE_EMAIL_TEXTS: Readonly<Record<HumanLanguage, IssuanceEmailWording>> = {
   el: {
+    ownerHost: {
+      unnamed: 'Ο ιδιοκτήτης του ακινήτου',
+      professionalIntro: (owner, document, property) =>
+        `${owner} σας ζητά προσφορά για την έκδοση του εγγράφου «${document}» για το ακίνητο ${property}. `
+        + 'Σας επέλεξε απευθείας ο ιδιοκτήτης· η ανάθεση γίνεται μόνο αν εγκρίνει την τιμή σας.',
+      professionalFootnote:
+        'Λαμβάνετε αυτό το μήνυμα επειδή ο ιδιοκτήτης του ακινήτου σάς δήλωσε ως τον επαγγελματία του. '
+        + 'Η απάντηση δεν δημιουργεί λογαριασμό και δεν δίνει πρόσβαση σε άλλα στοιχεία.',
+      noteLabel: 'Σημείωση του ιδιοκτήτη',
+      accessCode: {
+        howTo: 'Θα σας ζητηθεί 6ψήφιος κωδικός, που σας λέει ο ιδιοκτήτης τηλεφωνικά. Δεν στέλνεται ποτέ με email.',
+        boundToAddress: (onlyHtml) =>
+          `Ο σύνδεσμος είναι προσωπικός και ισχύει ${onlyHtml} για αυτό το αίτημα, μαζί με τον κωδικό που σας είπε ο ιδιοκτήτης — μην τον προωθήσετε.`,
+      },
+      reminderAccessCodeHowTo: 'Χρησιμοποιήστε τον κωδικό που σας είπε ο ιδιοκτήτης. Αν τον χάσατε, ζητήστε του να ξαναστείλει το αίτημα.',
+      reminderStop: (button) => `Πατήστε «${button}» στον σύνδεσμο ή ενημερώστε τον ιδιοκτήτη — οι υπενθυμίσεις σταματούν αμέσως.`,
+      receiptNotYou: (owner) => `Επικοινωνήστε αμέσως με όποιον σας έστειλε το αίτημα (${owner}).`,
+    },
     approval: {
       subject: (document, property) => `Η απόφασή σας: ${document} — ${property}`,
       heading: 'Χρειάζεται η απόφασή σας',
@@ -273,6 +308,24 @@ export const ISSUANCE_EMAIL_TEXTS: Readonly<Record<HumanLanguage, IssuanceEmailW
     unnamedPerson: 'επαγγελματία',
   },
   en: {
+    ownerHost: {
+      unnamed: 'The property owner',
+      professionalIntro: (owner, document, property) =>
+        `${owner} asks you for a quote to issue the document “${document}” for the property ${property}. `
+        + 'The owner chose you directly; the assignment is made only if they approve your price.',
+      professionalFootnote:
+        'You are receiving this because the property owner named you as their professional. '
+        + 'Answering does not create an account and gives no access to any other data.',
+      noteLabel: 'Note from the owner',
+      accessCode: {
+        howTo: 'You will be asked for a 6-digit code, which the owner tells you by phone. It is never sent by email.',
+        boundToAddress: (onlyHtml) =>
+          `This link is personal and works ${onlyHtml} for this request, together with the code the owner gave you — do not forward it.`,
+      },
+      reminderAccessCodeHowTo: 'Use the code the owner gave you. If you lost it, ask them to send the request again.',
+      reminderStop: (button) => `Choose “${button}” on the link or tell the owner — the reminders stop right away.`,
+      receiptNotYou: (owner) => `Contact the person who sent you the request (${owner}) right away.`,
+    },
     approval: {
       subject: (document, property) => `Your decision: ${document} — ${property}`,
       heading: 'Your decision is needed',

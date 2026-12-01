@@ -52,14 +52,12 @@ import {
   withIssuanceReminderSent,
   withIssuanceRemindersRetired,
 } from '@/lib/document-validity/issuance-reminder';
-import { isOwnedByCompany } from '@/lib/auth/tenant-ownership';
 import { createModuleLogger } from '@/lib/telemetry';
 import { custodyOnly, isOwnedByCustody, type CustodyScope } from '@/lib/workspace/custody-scope';
 import { DOCUMENT_REGISTRY_CAPS, type RegistryPropertyScope } from './document-registry.types';
 import { recordIssuanceAudit, type IssuanceTransition } from './issuance-assignment-audit.server';
 import { ledgerAssignmentIdOf, ledgerOwnerOf, ledgerRequestOf, type IssuanceLedger } from './issuance-ledger';
 import {
-  issuanceAssignmentIdOf,
   issuanceRecordOf,
   parseIssuanceAssignment,
   parseOwnedIssuanceAssignment,
@@ -143,7 +141,7 @@ export type IssuanceWriteOutcome =
 /** Το σχήμα του δίσκου: ο κάτοχος ως **επίπεδο** πεδίο (`companyId` ή `userId`, ποτέ και τα δύο). */
 type StoredIssuanceAssignment = Omit<OwnedIssuanceAssignment, 'owner'> & CustodyScope;
 
-function storedOf(write: IssuanceWrite, id: string, record: IssuanceAssignmentRecord): StoredIssuanceAssignment {
+function storedOf(write: Omit<IssuanceWrite, 'action'>, id: string, record: IssuanceAssignmentRecord): StoredIssuanceAssignment {
   return {
     ...record,
     id,
@@ -154,10 +152,6 @@ function storedOf(write: IssuanceWrite, id: string, record: IssuanceAssignmentRe
     documentKind: write.documentKind,
     updatedAt: write.nowIso,
   };
-}
-
-function assignmentRefOf(db: Firestore, companyId: string, propertyId: string, kind: DocumentKind): DocumentReference {
-  return assignmentsCollection(db).doc(issuanceAssignmentIdOf(companyId, propertyId, kind));
 }
 
 /** Ωμό έγγραφο ⇒ η ανάθεση **αυτού** του κατόχου — ξένη ή χαλασμένη ≡ καμία. Ο ΕΝΑΣ κανόνας, μέσα και έξω από συναλλαγή. */
@@ -177,6 +171,15 @@ async function readInTx(tx: Transaction, ref: DocumentReference, owner: CustodyS
  */
 export function readLedgerIssuanceInTx(tx: Transaction, db: Firestore, ledger: IssuanceLedger, propertyId: string, kind: DocumentKind): Promise<IssuanceAssignmentRecord | null> {
   return readInTx(tx, assignmentsCollection(db).doc(ledgerAssignmentIdOf(ledger, propertyId, kind)), ledgerOwnerOf(ledger));
+}
+
+/**
+ * ADR-945 §8 Δ4β — η ίδια ανάγνωση **εκτός** συναλλαγής (όψη του συνδέσμου ιδιώτη): ίδια διεύθυνση, ίδιος κάτοχος, ίδιος
+ * κανόνας. Η απάντηση ξανακρίνεται μέσα στη συναλλαγή του γραφέα — εδώ μόνο ό,τι θα δει ο άνθρωπος.
+ */
+export async function readLedgerIssuance(db: Firestore, ledger: IssuanceLedger, propertyId: string, kind: DocumentKind): Promise<IssuanceAssignmentRecord | null> {
+  const snapshot = await assignmentsCollection(db).doc(ledgerAssignmentIdOf(ledger, propertyId, kind)).get();
+  return ownedIssuanceRecordOf(snapshot.data(), ledgerOwnerOf(ledger));
 }
 
 /**
@@ -208,28 +211,65 @@ function actorOf(writer: IssuanceWriter, nowIso: string): IssuanceActor {
 }
 
 /**
- * **Η ΜΙΑ κρίση-και-γραφή** κάθε πράξης ανάθεσης: ανάγνωση → CAS → **ο ίδιος** μειωτής. Τη χρησιμοποιούν η πράξη του
- * γραφείου, η αποστολή με σύνδεσμο (μαζί με την πρόσκληση, στην ίδια συναλλαγή) και η απάντηση από σύνδεσμο.
+ * ADR-945 §8.4 Φ2β — **ακολουθία** πράξεων στην ΙΔΙΑ ανάθεση και την ΙΔΙΑ συναλλαγή (π.χ. ο ιδιώτης: `propose` → `notify`).
+ * Μέσα σε συναλλαγή η δεύτερη ανάγνωση δεν βλέπει την πρώτη εγγραφή — άρα **μία** ανάγνωση, ο ίδιος μειωτής βήμα-βήμα,
+ * **μία** εγγραφή. Η CAS κρίνεται μία φορά, στην αρχή: ό,τι είδε ο άνθρωπος πριν πατήσει.
  */
-export async function stageIssuanceAction(tx: Transaction, db: Firestore, write: IssuanceWrite): Promise<StagedIssuanceWrite> {
+export type IssuanceSequenceWrite = Omit<IssuanceWrite, 'action'> & {
+  readonly actions: readonly [IssuanceAction, ...IssuanceAction[]];
+};
+
+type SequenceReduction =
+  | { readonly ok: true; readonly record: IssuanceAssignmentRecord; readonly steps: readonly IssuanceTransition[] }
+  | { readonly ok: false; readonly refusal: IssuanceRefusalReason };
+
+/** Ο μειωτής, βήμα-βήμα — κάθε βήμα που άλλαξε κάτι γίνεται **μία** μετάβαση του ιστορικού. Η πρώτη άρνηση σταματά τα πάντα. */
+function reduceSequence(write: IssuanceSequenceWrite, previous: IssuanceAssignmentRecord | null): SequenceReduction {
+  const steps: IssuanceTransition[] = [];
+  let current = previous;
+  let record: IssuanceAssignmentRecord | null = null;
+  for (const action of write.actions) {
+    const reduced = reduceIssuance(write.documentKind, current, write.latestIssuedOn, action, actorOf(write.writer, write.nowIso));
+    if (!reduced.ok) return reduced;
+    // §45 Φ3 — νέα προθεσμία (έγκριση · ορισμός · αλλαγή) ⇒ νέο πρόγραμμα υπενθυμίσεων, στην ΙΔΙΑ εγγραφή (proactive).
+    record = reduced.changed ? withDeliveryReminderPlan(reduced.record, write.nowIso) : reduced.record;
+    if (reduced.changed) {
+      // Το ΠΡΑΓΜΑΤΙΚΟ στάδιο (και κλειστό: `ownerRejected` · `cancelled`) — όχι το ορατό, που για κλειστό είναι `null`.
+      const previousStage = visibleIssuanceStage(issuanceStateOf(current, write.latestIssuedOn));
+      steps.push({ previous: current, next: record, previousStage, nextStage: issuanceStageOf(record) });
+    }
+    current = record;
+  }
+  // Η ακολουθία έχει τουλάχιστον μία πράξη (ο τύπος το εγγυάται) ⇒ το `record` υπάρχει.
+  return record === null ? { ok: false, refusal: 'transition-refused' } : { ok: true, record, steps };
+}
+
+/** Η ακολουθία, έτοιμη να γραφτεί — ο ΕΝΑΣ δρόμος· η μία πράξη είναι η ακολουθία του ενός. */
+export async function stageIssuanceActions(tx: Transaction, db: Firestore, write: IssuanceSequenceWrite): Promise<StagedIssuanceWrite> {
   const ref = assignmentsCollection(db).doc(ledgerAssignmentIdOf(write.ledger, write.property.id, write.documentKind));
   const previous = await readInTx(tx, ref, ledgerOwnerOf(write.ledger));
   const previousStage = visibleIssuanceStage(issuanceStateOf(previous, write.latestIssuedOn));
   if (!casHolds(write.writer, previousStage)) return { outcome: { ok: false, refusal: 'stale' }, ...NOTHING_TO_WRITE };
-  const reduced = reduceIssuance(write.documentKind, previous, write.latestIssuedOn, write.action, actorOf(write.writer, write.nowIso));
+  const reduced = reduceSequence(write, previous);
   if (!reduced.ok) return { outcome: reduced, ...NOTHING_TO_WRITE };
-  // §45 Φ3 — νέα προθεσμία (έγκριση · ορισμός · αλλαγή) ⇒ νέο πρόγραμμα υπενθυμίσεων, στην ΙΔΙΑ εγγραφή (proactive).
-  const record = reduced.changed ? withDeliveryReminderPlan(reduced.record, write.nowIso) : reduced.record;
-  // Το ΠΡΑΓΜΑΤΙΚΟ στάδιο (και κλειστό: `ownerRejected` · `cancelled`) — όχι το ορατό, που για κλειστό είναι `null`.
-  const nextStage = issuanceStageOf(record);
-  const outcome: IssuanceWriteOutcome = { ok: true, outcome: reduced.changed ? 'changed' : 'unchanged', stage: nextStage, record };
-  if (!reduced.changed) return { outcome, ...NOTHING_TO_WRITE };
-  const transition: IssuanceTransition = { previous, next: record, previousStage, nextStage };
+  const { record, steps } = reduced;
+  const changed = steps.length > 0;
+  const outcome: IssuanceWriteOutcome = { ok: true, outcome: changed ? 'changed' : 'unchanged', stage: issuanceStageOf(record), record };
+  if (!changed) return { outcome, ...NOTHING_TO_WRITE };
   return {
     outcome,
     commit: () => { tx.set(ref, storedOf(write, ref.id, record)); },
-    audit: () => recordIssuanceAudit(write, transition),
+    audit: async () => { for (const step of steps) await recordIssuanceAudit(write, step); },
   };
+}
+
+/**
+ * **Η ΜΙΑ κρίση-και-γραφή** κάθε πράξης ανάθεσης: ανάγνωση → CAS → **ο ίδιος** μειωτής. Τη χρησιμοποιούν η πράξη του
+ * γραφείου, η αποστολή με σύνδεσμο (μαζί με την πρόσκληση, στην ίδια συναλλαγή) και η απάντηση από σύνδεσμο.
+ */
+export function stageIssuanceAction(tx: Transaction, db: Firestore, write: IssuanceWrite): Promise<StagedIssuanceWrite> {
+  const { action, ...rest } = write;
+  return stageIssuanceActions(tx, db, { ...rest, actions: [action] });
 }
 
 /**
@@ -266,18 +306,41 @@ export interface IssuanceMessageTarget extends IssuanceAssignmentTarget {
  * τον μειωτή και **δεν** γράφει ιστορικό: δεν αλλάζει στάδιο ούτε μπάλα. `update` ⇒ `null` = τίποτα να γραφτεί. Πετά σε βλάβη.
  */
 async function updateMessageTelemetry(db: Firestore, target: IssuanceAssignmentTarget, update: (record: IssuanceAssignmentRecord) => IssuanceAssignmentRecord | null): Promise<boolean> {
+  return transactTelemetry(db, target, false, (record) => {
+    const next = update(record);
+    return { next, result: next !== null };
+  });
+}
+
+/** Τι αποφάσισε η κρίση πάνω στο φρέσκο έγγραφο: τι γράφεται (`null` = τίποτα) και τι επιστρέφεται στον καλούντα. */
+interface TelemetryDecision<T> {
+  readonly next: IssuanceAssignmentRecord | null;
+  readonly result: T;
+}
+
+/**
+ * ADR-945 §8.4 Φ2α — η ΜΙΑ συναλλαγή τηλεμετρίας, **ανά βιβλίο**: διαβάζει την ανάθεση του κατόχου του `target` (ξένη ή
+ * χαλασμένη ⇒ `absent`), κρίνει πάνω στο φρέσκο έγγραφο και γράφει στο σχήμα του δίσκου. Ο webhook (§30) και η παράδοση /
+ * οι υπενθυμίσεις (§28 · §31) περνούν από **εδώ** — πριν, ο webhook είχε δικό του δρόμο, δεμένο στο γραφείο.
+ */
+async function transactTelemetry<T>(
+  db: Firestore,
+  target: IssuanceAssignmentTarget,
+  absent: T,
+  decide: (record: IssuanceAssignmentRecord) => TelemetryDecision<T>,
+): Promise<T> {
   const ref = assignmentsCollection(db).doc(ledgerAssignmentIdOf(target.ledger, target.propertyId, target.documentKind));
   const owner = ledgerOwnerOf(target.ledger);
   return db.runTransaction(async (tx) => {
     const stored = parseOwnedIssuanceAssignment((await tx.get(ref)).data());
-    if (stored === null || !isOwnedByCustody(custodyOnly(stored.owner), owner)) return false;
-    const next = update(issuanceRecordOf(stored));
-    if (next === null) return false;
+    if (stored === null || !isOwnedByCustody(custodyOnly(stored.owner), owner)) return absent;
+    const { next, result } = decide(issuanceRecordOf(stored));
+    if (next === null) return result;
     // Το σχήμα του δίσκου (`StoredIssuanceAssignment`): ο κάτοχος ως επίπεδο πεδίο, όπως τον γράφει ο γραφέας.
     const { owner: storedOwner, ...identity } = stored;
     const document: StoredIssuanceAssignment = { ...identity, ...next, ...custodyOnly(storedOwner) };
     tx.set(ref, document);
-    return true;
+    return result;
   });
 }
 
@@ -353,29 +416,36 @@ export function recordDeliveryReminder(db: Firestore, target: IssuanceAssignment
 const REMINDER_DUE_FIELDS = ['approvalRequest.reminders.dueAt', 'notice.reminders.dueAt'] as const;
 const DELIVERY_REMINDER_DUE_FIELDS = ['deliveryReminders.dueAt'] as const;
 
-export interface DueAssignments {
-  readonly assignments: readonly DocumentIssuanceAssignment[];
+export interface DueAssignments<A extends { readonly id: string } = DocumentIssuanceAssignment> {
+  readonly assignments: readonly A[];
   readonly truncated: boolean;
 }
 
 /**
- * **Ποιες αναθέσεις οφείλουν υπενθύμιση μηνύματος** (§31) — σε **όλα** τα γραφεία: η σάρωση είναι του συστήματος, όχι
- * χρήστη. Κάθε έγγραφο κρίνεται ξανά με το **δικό** του `companyId` από τον καλούντα. Φραγμένο ανά πεδίο (`limit`).
+ * **Ποιες αναθέσεις οφείλουν υπενθύμιση μηνύματος** (§31) — σε **όλα** τα βιβλία: η σάρωση είναι του συστήματος, όχι
+ * χρήστη. ADR-945 §8.4 Φ2α — **με τον κάτοχό τους** (γραφείο ή ιδιώτης): η όψη γραφείου έκανε τις αναθέσεις του ιδιώτη
+ * «μη αναγνώσιμες». Κάθε έγγραφο κρίνεται ξανά με τον **δικό** του κάτοχο από τον καλούντα. Φραγμένο ανά πεδίο (`limit`).
  */
-export function readDueIssuanceReminders(db: Firestore, nowIso: string, limit: number): Promise<DueAssignments> {
-  return readAssignmentsDueBy(db, REMINDER_DUE_FIELDS, nowIso, limit);
+export function readDueIssuanceReminders(db: Firestore, nowIso: string, limit: number): Promise<DueAssignments<OwnedIssuanceAssignment>> {
+  return readAssignmentsDueBy(db, REMINDER_DUE_FIELDS, nowIso, limit, parseOwnedIssuanceAssignment);
 }
 
-/** **Ποιες αναθέσεις οφείλουν υπενθύμιση παράδοσης** (§45 Φ3) — ίδιο σχήμα με τη §31. */
+/** **Ποιες αναθέσεις οφείλουν υπενθύμιση παράδοσης** (§45 Φ3) — ίδιο σχήμα με τη §31· όψη γραφείου, αμετάβλητη. */
 export function readDueDeliveryReminders(db: Firestore, nowIso: string, limit: number): Promise<DueAssignments> {
-  return readAssignmentsDueBy(db, DELIVERY_REMINDER_DUE_FIELDS, nowIso, limit);
+  return readAssignmentsDueBy(db, DELIVERY_REMINDER_DUE_FIELDS, nowIso, limit, parseIssuanceAssignment);
 }
 
-async function readAssignmentsDueBy(db: Firestore, fields: readonly string[], nowIso: string, limit: number): Promise<DueAssignments> {
+async function readAssignmentsDueBy<A extends { readonly id: string }>(
+  db: Firestore,
+  fields: readonly string[],
+  nowIso: string,
+  limit: number,
+  parse: (raw: unknown) => A | null,
+): Promise<DueAssignments<A>> {
   const snapshots = await Promise.all(fields.map((field) => assignmentsCollection(db).where(field, '<=', nowIso).limit(limit).get()));
-  const byId = new Map<string, DocumentIssuanceAssignment>();
+  const byId = new Map<string, A>();
   for (const doc of snapshots.flatMap((snapshot) => snapshot.docs)) {
-    const assignment = parseIssuanceAssignment(doc.data());
+    const assignment = parse(doc.data());
     if (assignment === null) logger.warn('Μη αναγνώσιμη ανάθεση έκδοσης στη σάρωση υπενθυμίσεων', { assignmentId: doc.id });
     else byId.set(assignment.id, assignment);
   }
@@ -400,23 +470,19 @@ function slotValueOf(record: IssuanceAssignmentRecord, invitationId: string, slo
  * το ίδιο γεγονός δεύτερη φορά ⇒ `previous === next`, καμία εγγραφή. ⚠️ **Πετά** σε βλάβη βάσης: ο webhook απαντά 5xx και
  * ο πάροχος ξαναστέλνει — αντίθετα από το `recordIssuanceDelivery`, εδώ η επανάληψη **είναι** η θεραπεία.
  */
-export async function recordIssuanceObservation(
+export function recordIssuanceObservation(
   db: Firestore,
-  target: { readonly companyId: string; readonly propertyId: string; readonly documentKind: DocumentKind; readonly invitationId: string },
+  target: IssuanceMessageTarget,
   slot: DeliverySlot,
   outcome: ObservedDeliveryOutcome,
 ): Promise<IssuanceObservationOutcome> {
-  const ref = assignmentRefOf(db, target.companyId, target.propertyId, target.documentKind);
-  return db.runTransaction(async (tx): Promise<IssuanceObservationOutcome> => {
-    const stored = parseIssuanceAssignment((await tx.get(ref)).data());
-    if (stored === null || !isOwnedByCompany(stored, target.companyId)) return { kind: 'stale' };
-    const record = issuanceRecordOf(stored);
-    if (messageOf(record, target.invitationId) === null) return { kind: 'stale' };
+  const stale: IssuanceObservationOutcome = { kind: 'stale' };
+  return transactTelemetry(db, target, stale, (record): TelemetryDecision<IssuanceObservationOutcome> => {
+    if (messageOf(record, target.invitationId) === null) return { next: null, result: stale };
     const next = withObservedDelivery(record, target.invitationId, slot, outcome);
-    if (next === null) return { kind: 'not-reported' };
+    if (next === null) return { next: null, result: { kind: 'not-reported' } };
     const previous = slotValueOf(record, target.invitationId, slot);
     const after = slotValueOf(next, target.invitationId, slot) ?? outcome;
-    if (previous !== after) tx.set(ref, { ...stored, ...next });
-    return { kind: 'recorded', previous, next: after, record: next };
+    return { next: previous === after ? null : next, result: { kind: 'recorded', previous, next: after, record: next } };
   });
 }

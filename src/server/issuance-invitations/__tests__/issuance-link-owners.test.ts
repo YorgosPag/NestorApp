@@ -9,6 +9,7 @@ import type { IssuanceLinkAnswerBody } from '@/lib/document-validity/issuance-re
 import { readOwnedContactDocs } from '@/server/lib/owned-contact-docs';
 
 import type { ResolvedLink } from '../issuance-invitation-answer';
+import type { OfficeLinkContext } from '../issuance-link-context';
 import { linkOwnersOf, resolveOwnerAttestation } from '../issuance-link-owners';
 
 jest.mock('server-only', () => ({}));
@@ -19,11 +20,13 @@ const read = readOwnedContactDocs as jest.MockedFunction<typeof readOwnedContact
 const DB = {} as Firestore;
 
 /** Ο παραλήπτης (`cont_self`) + συνιδιοκτήτης με ΑΦΜ + συνιδιοκτήτης χωρίς επαφή. */
-const LINK = {
-  invitation: { id: 'diin_1', companyId: 'comp_1', contactId: 'cont_self' },
+const CONTEXT = {
+  kind: 'office',
+  office: { id: 'diin_1', companyId: 'comp_1', contactId: 'cont_self' },
   label: { ownerContactIds: ['cont_self', 'cont_co', 'cont_gone'] },
-  registry: { people: { cont_self: { name: 'Άλφα' }, cont_co: { name: 'Βήτα' } } },
-} as unknown as ResolvedLink;
+  names: { cont_self: 'Άλφα', cont_co: 'Βήτα' },
+} as unknown as OfficeLinkContext;
+const LINK = { invitation: { id: 'diin_1' }, context: CONTEXT } as unknown as ResolvedLink;
 
 const DOCS = new Map([
   ['cont_self', { vatNumber: '090000045' }],
@@ -38,7 +41,7 @@ beforeEach(() => read.mockReset());
 describe('ADR-915 §45.15 — linkOwnersOf', () => {
   it('🔴 ολόκληρο ΑΦΜ ΜΟΝΟ για τον ίδιο· τρίτος = τελευταία ψηφία· χωρίς επαφή = «κανένα ΑΦΜ»', async () => {
     read.mockResolvedValue(DOCS);
-    const owners = await linkOwnersOf(DB, LINK);
+    const owners = await linkOwnersOf(DB, CONTEXT);
     expect(owners).toEqual([
       { contactId: 'cont_self', name: 'Άλφα', self: true, vat: { kind: 'full', value: '090000045' } },
       { contactId: 'cont_co', name: 'Βήτα', self: false, vat: { kind: 'masked', tail: '666' } },
@@ -50,7 +53,7 @@ describe('ADR-915 §45.15 — linkOwnersOf', () => {
 
   it('αποτυχία ανάγνωσης ⇒ `null` («δεν διαβάστηκαν»), ποτέ κενή λίστα', async () => {
     read.mockRejectedValue(new Error('down'));
-    expect(await linkOwnersOf(DB, LINK)).toBeNull();
+    expect(await linkOwnersOf(DB, CONTEXT)).toBeNull();
   });
 });
 

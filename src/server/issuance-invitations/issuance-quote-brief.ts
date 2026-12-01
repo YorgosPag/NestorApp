@@ -75,7 +75,8 @@ async function ownerPropertyBrief(db: Firestore, target: BriefTarget): Promise<I
 }
 
 interface BriefTarget {
-  readonly companyId: string;
+  /** ADR-945 §8 Δ4β — `null` = σύνδεσμος ιδιώτη: κανένα γραφείο, ο κριτής θεματοφυλακής κρίνει τον ίδιο τον ιδιώτη. */
+  readonly companyId: string | null;
   readonly propertyId: string;
   readonly scope: RegistryPropertyScope;
   /** Ο άνθρωπος του γραφείου που έστειλε το αίτημα — ο «ποιος» της θεματοφυλακής. */
@@ -84,5 +85,7 @@ interface BriefTarget {
 
 /** **Ο φάκελος προσφοράς** του ακινήτου — δύο σχήματα εγγράφου, μία απάντηση. */
 export async function readIssuanceQuoteBrief(db: Firestore, target: BriefTarget): Promise<IssuanceQuoteBrief> {
-  return target.scope === 'property' ? unitBrief(db, target.companyId, target.propertyId) : ownerPropertyBrief(db, target);
+  if (target.scope === 'owner-property') return ownerPropertyBrief(db, target);
+  // Ακίνητο εταιρείας χωρίς γραφείο δεν υπάρχει (ο ιδιώτης δεν έχει χαρτοφυλάκιο εταιρείας) ⇒ κενός φάκελος, ποτέ μαντεψιά.
+  return target.companyId === null ? EMPTY_BRIEF : unitBrief(db, target.companyId, target.propertyId);
 }

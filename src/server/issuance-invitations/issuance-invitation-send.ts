@@ -2,7 +2,7 @@ import 'server-only';
 
 /**
  * @fileoverview ADR-915 §28 Η-Β4 · Η-Β7 · Η-Β8 — **προεπισκόπηση και αποστολή** του μηνύματος ανάθεσης, με ΕΝΑ πάτημα.
- * @related issuance-invitation-draft.ts (το πρόχειρο) · services/document-registry/issuance-assignments.server.ts (ο γραφέας) ·
+ * @related issuance-invitation-draft.ts (το πρόχειρο) · issuance-invitation-staging.ts (η κοινή σταδιοποίηση, ADR-945 §8.4 Φ2β) · services/document-registry/issuance-assignments.server.ts (ο γραφέας) ·
  *   server/invitations/* (ο πυρήνας) · services/email-templates/issuance-invitation-email.ts (ο συνθέτης)
  * @module server/issuance-invitations/issuance-invitation-send
  *
@@ -20,33 +20,22 @@ import 'server-only';
 import type { Firestore } from 'firebase-admin/firestore';
 
 import type { IssuanceAction, IssuanceStage } from '@/lib/document-validity/issuance-assignment';
-import type { DeliverySlot, IssuanceDelivery, IssuanceDeliveryOutcome } from '@/lib/document-validity/issuance-delivery';
+import type { IssuanceDelivery } from '@/lib/document-validity/issuance-delivery';
 import { documentRequestLocation, DOCUMENT_REQUEST_PATH } from '@/lib/document-validity/document-request-link';
 import type { IssuanceSendBody } from '@/lib/document-validity/issuance-request';
 import { publicUrl } from '@/lib/http/public-origin';
 import { createModuleLogger } from '@/lib/telemetry';
-import { stageInvitationWithSupersede } from '@/server/invitations/invitation-lifecycle';
-import { deliverInvitationEmail, type InvitationNoticeOutcome } from '@/server/invitations/invitation-notice';
 import { defaultInvitationExpiryMs } from '@/server/invitations/invitation-token';
-import {
-  recordIssuanceDelivery,
-  stageIssuanceAction,
-  type IssuanceWriteOutcome,
-} from '@/services/document-registry/issuance-assignments.server';
+import { recordIssuanceDelivery, type IssuanceWriteOutcome } from '@/services/document-registry/issuance-assignments.server';
 import { officeLedger } from '@/services/document-registry/issuance-ledger';
 import { buildIssuanceEmail } from '@/services/email-templates/issuance-invitation-email';
 import type { IssuanceInvitation, IssuancePreview } from '@/types/issuance-invitation';
 
-import { issuanceDeliveryCorrelation } from './issuance-delivery-ref';
-import { draftIssuanceMessage, type DraftPerson, type DraftRefusal, type IssuanceSendDraft } from './issuance-invitation-draft';
-import { issuanceInvitationsCollection, liveIssuanceInvitationsQuery, mintIssuanceInvitation } from './issuance-invitation-kind';
+import { draftIssuanceMessage, type DraftRefusal, type IssuanceSendDraft } from './issuance-invitation-draft';
+import { mintOfficeIssuanceInvitation, type StoredIssuanceInvitation } from './issuance-invitation-kind';
+import { deliverIssuanceEmail, linkVerificationOf, stageIssuanceInvitation } from './issuance-invitation-staging';
 
 const logger = createModuleLogger('issuance-invitation-send');
-
-/** Το λεξιλόγιο του αποστολέα **είναι** το λεξιλόγιο που αποθηκεύεται — καμία μετάφραση στη μέση. */
-function deliveryOutcomeOf(outcome: InvitationNoticeOutcome): IssuanceDeliveryOutcome {
-  return outcome satisfies IssuanceDeliveryOutcome;
-}
 
 export interface IssuanceSender {
   readonly companyId: string;
@@ -102,62 +91,43 @@ export async function previewIssuanceMessage(db: Firestore, sender: IssuanceSend
 }
 
 function actionOf(draft: IssuanceSendDraft, invitation: IssuanceInvitation, note: string | null): IssuanceAction {
-  // §29 — το αίτημα γράφει τι **ζητά**· ο μειωτής αρνείται αργότερα απάντηση που δεν το απέδειξε.
-  const verification = invitation.accessCode === null ? 'link' : 'access-code';
+  const verification = linkVerificationOf(invitation);
   return draft.audience === 'owner'
     ? { kind: 'request-approval', invitationId: invitation.id, ownerContactId: draft.recipient.contactId, note, verification }
     : { kind: 'notify', channel: 'email', invitationId: invitation.id, note, verification };
 }
 
 /** Ανάθεση + πρόσκληση σε **μία** συναλλαγή — ή καμία από τις δύο. */
-async function commitSend(db: Firestore, sender: IssuanceSender, body: IssuanceSendBody, draft: IssuanceSendDraft, invitation: IssuanceInvitation) {
+async function commitSend(db: Firestore, sender: IssuanceSender, body: IssuanceSendBody, draft: IssuanceSendDraft, minted: { readonly invitation: IssuanceInvitation; readonly stored: StoredIssuanceInvitation }) {
+  const { invitation } = minted;
   const staged = await db.runTransaction(async (tx) => {
-    const assignment = await stageIssuanceAction(tx, db, {
-      ledger: officeLedger(sender.companyId),
-      writer: { kind: 'office', uid: sender.uid, name: sender.name, expectedStage: body.expectedStage },
-      property: draft.property,
-      documentKind: body.documentKind,
-      latestIssuedOn: draft.latestIssuedOn,
-      action: actionOf(draft, invitation, body.note),
-      names: draft.names,
-      nowIso: invitation.createdAt,
+    const next = await stageIssuanceInvitation(tx, db, {
+      assignment: {
+        ledger: officeLedger(sender.companyId),
+        writer: { kind: 'office', uid: sender.uid, name: sender.name, expectedStage: body.expectedStage },
+        property: draft.property,
+        documentKind: body.documentKind,
+        latestIssuedOn: draft.latestIssuedOn,
+        actions: [actionOf(draft, invitation, body.note)],
+        names: draft.names,
+        nowIso: invitation.createdAt,
+      },
+      stored: minted.stored,
     });
-    if (!assignment.outcome.ok) return assignment;
-    const live = await stageInvitationWithSupersede(tx, {
-      collection: issuanceInvitationsCollection(db),
-      invitation,
-      liveQuery: liveIssuanceInvitationsQuery(db, draft.assignmentId, draft.audience),
-      actorUid: sender.uid,
-      nowValue: invitation.createdAt,
-    });
-    assignment.commit();
-    live.commit();
-    return assignment;
+    next.commit();
+    return next;
   });
   await staged.audit();
   return staged.outcome;
-}
-
-async function deliverTo(person: DraftPerson & { readonly email: string }, invitation: IssuanceInvitation, compose: (language: unknown) => ReturnType<typeof buildIssuanceEmail> | null, slot: DeliverySlot) {
-  const outcome = await deliverInvitationEmail({
-    invitationId: invitation.id,
-    kind: slot.kind === 'recipient' ? 'document-issuance' : 'document-issuance-notice',
-    inviteeEmail: person.email,
-    inviterUid: invitation.invitedByUid,
-    // §30 — τα γεγονότα του παρόχου (delivered · bounced) γυρίζουν στο ΙΔΙΟ μήνυμα, στη ΣΩΣΤΗ θέση.
-    correlation: issuanceDeliveryCorrelation(invitation.id, slot),
-    compose: async (language) => compose(language),
-  });
-  return deliveryOutcomeOf(outcome);
 }
 
 /** Τα email — **μετά** το commit· κάθε συνιδιοκτήτης χωριστά. Ποτέ δεν πετά. */
 async function deliverAll(draft: IssuanceSendDraft, invitation: IssuanceInvitation, token: string): Promise<IssuanceDelivery> {
   const link = publicUrl(documentRequestLocation(token));
   const withCode = invitation.accessCode !== null;
-  const recipient = await deliverTo(draft.recipient, invitation, (language) => (link === null ? null : recipientEmailOf(draft, language, link, invitation.expiresAt, withCode)), { kind: 'recipient' });
+  const recipient = await deliverIssuanceEmail(draft.recipient.email, invitation, (language) => (link === null ? null : recipientEmailOf(draft, language, link, invitation.expiresAt, withCode)), { kind: 'recipient' });
   const coOwners = await Promise.all(draft.informed.flatMap((person) => (person.email === null ? [] : [
-    deliverTo({ ...person, email: person.email }, invitation, (language) => coOwnerEmailOf(draft, language), { kind: 'co-owner', contactId: person.contactId })
+    deliverIssuanceEmail(person.email, invitation, (language) => coOwnerEmailOf(draft, language), { kind: 'co-owner', contactId: person.contactId })
       .then((outcome) => [person.contactId, outcome] as const),
   ])));
   return { recipient, coOwners: Object.fromEntries(coOwners) };
@@ -168,9 +138,9 @@ export async function sendIssuanceMessage(db: Firestore, sender: IssuanceSender,
   const drafted = await draftIssuanceMessage(db, sender.companyId, body, now);
   if (!drafted.ok) return drafted;
   const { draft } = drafted;
-  let minted: Awaited<ReturnType<typeof mintIssuanceInvitation>>;
+  let minted: Awaited<ReturnType<typeof mintOfficeIssuanceInvitation>>;
   try {
-    minted = await mintIssuanceInvitation({
+    minted = await mintOfficeIssuanceInvitation({
       companyId: sender.companyId, propertyId: body.propertyId, documentKind: body.documentKind, assignmentId: draft.assignmentId,
       audience: draft.audience, contactId: draft.recipient.contactId, email: draft.recipient.email, actorUid: sender.uid, nowValue: now.toISOString(),
       requireAccessCode: body.requireAccessCode,
@@ -179,7 +149,7 @@ export async function sendIssuanceMessage(db: Firestore, sender: IssuanceSender,
     logger.error('Λείπει το μυστικό των συνδέσμων ανάθεσης — ΔΕΝ στάλθηκε τίποτα');
     return { ok: false, refusal: 'secret-missing' };
   }
-  const outcome = await commitSend(db, sender, body, draft, minted.invitation);
+  const outcome = await commitSend(db, sender, body, draft, minted);
   if (!outcome.ok) return outcome;
   const delivery = await deliverAll(draft, minted.invitation, minted.token);
   // §31 — οι υπενθυμίσεις ξεκινούν στην ίδια εγγραφή με την παράδοση, και μόνο αν το μήνυμα έφυγε (ο γραφέας το κρίνει).

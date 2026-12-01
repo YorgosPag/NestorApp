@@ -9,7 +9,6 @@ import 'server-only';
 
 import type { Firestore } from 'firebase-admin/firestore';
 
-import { issuanceSigningDayOf } from '@/lib/document-validity/document-registry-view';
 import type { IssuanceAssignmentRecord } from '@/lib/document-validity/issuance-assignment';
 import { isLegacyIssuance } from '@/lib/document-validity/issuance-stage';
 import { quoteTotalsOf, type IssuanceQuote } from '@/lib/document-validity/issuance-quote';
@@ -42,14 +41,17 @@ export function quoteViewOf(quote: IssuanceQuote, signingDay: string | null): Is
 
 /** Τα §42 πεδία της όψης: βήμα · φάκελος (μόνο επαγγελματίας) · προσφορά + (§45.15) ιδιοκτήτες (μόνο υπεύθυνος). */
 export async function quoteFacetsOf(db: Firestore, link: ResolvedLink) {
-  const { invitation, record, label, registry } = link;
+  const { invitation, context } = link;
+  const { record } = context;
   const step = linkStepOf(invitation.audience, record);
+  // ADR-945 §8 Δ4β — ο «ποιος» της θεματοφυλακής: το γραφείο του αποστολέα, ή κανένα γραφείο (ο ιδιώτης ο ίδιος).
+  const companyId = context.kind === 'office' ? context.office.companyId : null;
   const brief = step === 'give-quote'
-    ? await readIssuanceQuoteBrief(db, { companyId: invitation.companyId, propertyId: invitation.propertyId, scope: label.scope, actorUid: invitation.invitedByUid })
+    ? await readIssuanceQuoteBrief(db, { companyId, propertyId: invitation.propertyId, scope: context.property.scope, actorUid: invitation.invitedByUid })
     : null;
-  // §45 — από το ΙΔΙΟ μητρώο που ήδη διαβάστηκε για τον σύνδεσμο (καμία δεύτερη ανάγνωση).
-  const signingDay = issuanceSigningDayOf(registry.rows, invitation.propertyId, invitation.documentKind, registry.asOf);
-  const quote = step === 'approve-quote' && record.quote !== null ? quoteViewOf(record.quote, signingDay) : null;
-  const owners = step === 'approve-quote' ? await linkOwnersOf(db, link) : null;
+  // §45 — από το πλαίσιο που ήδη διαβάστηκε για τον σύνδεσμο (καμία δεύτερη ανάγνωση).
+  const quote = step === 'approve-quote' && record.quote !== null ? quoteViewOf(record.quote, context.signingDay) : null;
+  // §45.15 — οι ιδιοκτήτες είναι επαφές **γραφείου**· σύνδεσμος έγκρισης υπάρχει μόνο εκεί (`ledgerAdmits`).
+  const owners = step === 'approve-quote' && context.kind === 'office' ? await linkOwnersOf(db, context) : null;
   return { step, brief, quote, owners } as const;
 }

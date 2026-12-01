@@ -121,3 +121,10 @@ export const ISSUANCE_AUDIT_FIELDS: Readonly<Record<DocumentKind, IssuanceAuditF
     ...moneyFieldsOf('electricalInstallationIssuance'),
   },
 };
+
+/**
+ * ADR-945 Δ4β — στην καρτέλα **του επαγγελματία του ιδιώτη** (`owner_professional`) κάθε γραμμή ανάθεσης λέει **για ποιο
+ * ακίνητο**: τιμή το id, ετικέτα το όνομα της στιγμής. Το στάδιο γράφεται στο **ίδιο** πεδίο ανά είδος με το ακίνητο
+ * (`IssuanceAuditFields.stage`), άρα με το ίδιο λεξιλόγιο — μία πράξη, δύο καρτέλες, ένα λεξιλόγιο.
+ */
+export const ISSUANCE_PROFESSIONAL_PROPERTY_FIELD = 'issuanceProperty';

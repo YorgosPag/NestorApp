@@ -5,6 +5,8 @@
  *
  * 🔑 Στάδιο (τιμή καταλόγου) και επαγγελματίας (επαφή + όνομα της στιγμής), σε πεδίο **ανά είδος** — το ΠΕΑ και η
  *    ταυτότητα του ίδιου ακινήτου δεν μπερδεύονται. Γράφεται **μόνο** ό,τι άλλαξε, **μετά** τη συναλλαγή.
+ * 🔑 ADR-945 Δ4β — όταν ο επαγγελματίας είναι **του ιδιώτη** (`invitee`), η αλλαγή σταδίου γράφεται **και** στη δική του
+ *    καρτέλα (`owner_professional`), με το ακίνητο ως πεδίο: μία πράξη, δύο καρτέλες, όπως Odoo chatter / HubSpot timeline.
  */
 
 import 'server-only';
@@ -14,11 +16,11 @@ import type { IssuanceAssignmentRecord, IssuanceStage } from '@/lib/document-val
 import { agreedQuoteOf, quoteTotalsOf } from '@/lib/document-validity/issuance-quote';
 import { majorFromMinor, MONEY_MINOR_DECIMALS } from '@/lib/money/money';
 // §45.21 — η δήλωση των πεδίων ζει σε κοινό module: τη διαβάζει και η γραμμή Ιστορικού για να φορτώσει τα λεξιλόγια.
-import { ISSUANCE_AUDIT_FIELDS, type IssuanceAuditFields } from '@/lib/document-validity/issuance-audit-fields';
+import { ISSUANCE_AUDIT_FIELDS, ISSUANCE_PROFESSIONAL_PROPERTY_FIELD, type IssuanceAuditFields } from '@/lib/document-validity/issuance-audit-fields';
 import { lastAnsweredDeliveryChangeOf, pendingDeliveryChangeOf } from '@/lib/document-validity/issuance-delivery-change';
 import { issuanceDeliveryOf } from '@/lib/document-validity/issuance-delivery-due';
 import { currentInspectionContactOf } from '@/lib/document-validity/issuance-inspection-contact';
-import { professionalReferenceOf } from '@/lib/document-validity/issuance-professional';
+import { professionalInviteeIdOf, professionalReferenceOf } from '@/lib/document-validity/issuance-professional';
 import { custodyOnly } from '@/lib/workspace/custody-scope';
 import { EntityAuditService } from '@/services/entity-audit.service';
 import type { IssuanceWrite, IssuanceWriter } from './issuance-assignments.server';
@@ -135,9 +137,54 @@ function performerOf(writer: IssuanceWriter): string {
   }
 }
 
-export async function recordIssuanceAudit(write: IssuanceWrite, transition: IssuanceTransition): Promise<void> {
+/** Μια γραμμή στην καρτέλα ενός επαγγελματία του ιδιώτη: το στάδιο της ανάθεσης **του** (`null` = δεν είναι πια δική του). */
+interface InviteeStageRow {
+  readonly inviteeId: string;
+  readonly oldValue: IssuanceStage | null;
+  readonly newValue: IssuanceStage | null;
+}
+
+/**
+ * ADR-945 Δ4β — ποιοι επαγγελματίες του ιδιώτη αφορά η μετάβαση: ο τωρινός (όταν άλλαξε το στάδιο ή μόλις ανέλαβε) και ο
+ * προηγούμενος όταν **αντικαταστάθηκε** (`στάδιο → —`). Επαφή γραφείου ή βιτρίνα ⇒ καμία γραμμή εδώ.
+ */
+function inviteeStageRowsOf(t: IssuanceTransition): readonly InviteeStageRow[] {
+  const before = t.previous === null ? null : professionalInviteeIdOf(t.previous.professional);
+  const after = professionalInviteeIdOf(t.next.professional);
+  const rows: InviteeStageRow[] = [];
+  if (after !== null && (before !== after || t.previousStage !== t.nextStage)) {
+    rows.push({ inviteeId: after, oldValue: before === after ? t.previousStage : null, newValue: t.nextStage });
+  }
+  if (before !== null && before !== after) rows.push({ inviteeId: before, oldValue: t.previousStage, newValue: null });
+  return rows;
+}
+
+/**
+ * ADR-945 Δ4β — **η ίδια πράξη, και στην καρτέλα του επαγγελματία** (πρακτική Odoo chatter · HubSpot timeline: το συμβάν
+ * φαίνεται και στις δύο εγγραφές). Μόνο σε προσωπικό βιβλίο — εκεί ζουν τα «οι επαγγελματίες μου»· ποτέ σε βιβλίο γραφείου.
+ */
+async function recordInviteeAudit(write: Omit<IssuanceWrite, 'action'>, fields: IssuanceAuditFields, transition: IssuanceTransition): Promise<void> {
+  const ledger = custodyOnly(ledgerOwnerOf(write.ledger));
+  if (ledger.userId === undefined) return;
+  await Promise.all(inviteeStageRowsOf(transition).map((row) => EntityAuditService.recordChange({
+    entityType: 'owner_professional',
+    entityId: row.inviteeId,
+    entityName: write.names[professionalReferenceOf({ kind: 'invitee', inviteeId: row.inviteeId })] ?? null,
+    action: 'updated',
+    changes: [
+      { field: fields.stage, oldValue: row.oldValue, newValue: row.newValue },
+      { field: ISSUANCE_PROFESSIONAL_PROPERTY_FIELD, oldValue: null, newValue: write.property.id, newValueLabel: write.property.name },
+    ],
+    performedBy: performerOf(write.writer),
+    performedByName: write.writer.name,
+    ...ledger,
+  })));
+}
+
+export async function recordIssuanceAudit(write: Omit<IssuanceWrite, 'action'>, transition: IssuanceTransition): Promise<void> {
   const fields = ISSUANCE_AUDIT_FIELDS[write.documentKind];
   if (fields === null) return;
+  await recordInviteeAudit(write, fields, transition);
   const changes = auditChangesOf(fields, transition, write.names);
   if (changes.length === 0) return;
   await EntityAuditService.recordChange({

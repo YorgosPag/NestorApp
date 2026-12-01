@@ -22,12 +22,14 @@ import 'server-only';
 import type { Firestore } from 'firebase-admin/firestore';
 
 import { resolvedPropertyClassOf } from '@/constants/property-classification';
+import type { OwnerDirectIssuanceReading } from '@/lib/document-validity/issuance-owner-direct-request';
 import { upkeepItemsOf, type UpkeepItem, type UpkeepSubject } from '@/lib/document-validity/property-upkeep';
 import { isRetired } from '@/lib/firestore/trashed-status';
 import type { ListingActor } from '@/lib/owner-property/listing-custody';
 import { custodyKindOfScope, type CustodyKind, type CustodyScope } from '@/lib/workspace/custody-scope';
 import { readAdministeredOwnerProperty } from './registry-owner-properties.server';
 import { readCompanyProperties, type RegistryProperty } from './registry-properties.server';
+import { readOwnerDirectIssuance } from './owner-direct-issuance.server';
 import { readPropertyUpkeepDeclarations } from './upkeep-declarations.server';
 
 /** Κλάση + ωμή φάση του ακινήτου — ό,τι χρειάζεται η πρόταση. Η φάση κανονικοποιείται στον πυρήνα, όχι εδώ. */
@@ -74,7 +76,8 @@ export type PropertyUpkeepReading =
    * `capabilities`, όπως το `canDecide`). `company` ⇒ η φόρμα ανάθεσης του μητρώου (γνωστοί · οποιαδήποτε επαφή)·
    * `personal` ⇒ ο ιδιώτης δεν έχει βιβλίο επαφών (ADR-945 Δ4). Μόνο το **είδος** στο σύρμα, ποτέ `userId`.
    */
-  | { readonly kind: 'ready'; readonly items: readonly UpkeepItem[]; readonly assignment: CustodyKind }
+  /** ADR-945 §8.4 Φ2β — `directIssuance`: οι ανοιχτές απευθείας αναθέσεις του ιδιώτη (στάδιο + μπάλα)· `none` για εταιρεία. */
+  | { readonly kind: 'ready'; readonly items: readonly UpkeepItem[]; readonly assignment: CustodyKind; readonly directIssuance: OwnerDirectIssuanceReading }
   | { readonly kind: 'absent' }
   | { readonly kind: 'retired' };
 
@@ -86,9 +89,11 @@ export async function readPropertyUpkeep(db: Firestore, actor: ListingActor, pro
   const subject = await readUpkeepSubject(db, actor, propertyId);
   if (subject.kind !== 'subject') return subject;
   const declarations = await readPropertyUpkeepDeclarations(db, subject.owner, propertyId);
+  const items = upkeepItemsOf([upkeepSubjectOf(subject.property)], declarations);
   return {
     kind: 'ready',
-    items: upkeepItemsOf([upkeepSubjectOf(subject.property)], declarations),
+    items,
     assignment: custodyKindOfScope(subject.owner),
+    directIssuance: await readOwnerDirectIssuance(db, subject, items.map((item) => item.documentKind)),
   };
 }

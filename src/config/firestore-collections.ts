@@ -1093,6 +1093,9 @@ export const COLLECTIONS = {
   // ADR-915 §28 — οι ΣΥΝΔΕΣΜΟΙ ΧΩΡΙΣ ΛΟΓΑΡΙΑΣΜΟ της ανάθεσης (έγκριση υπευθύνου · απάντηση επαγγελματία), πάνω στον
   // κοινό πυρήνα προσκλήσεων (ADR-853 §20). Deny-all, μόνο server· στη βάση μόνο το `sha256` του nonce.
   DOCUMENT_ISSUANCE_INVITATIONS: process.env.NEXT_PUBLIC_DOCUMENT_ISSUANCE_INVITATIONS_COLLECTION || 'document_issuance_invitations',
+  // ADR-945 §8 Δ4β — «ΟΙ ΕΠΑΓΓΕΛΜΑΤΙΕΣ ΜΟΥ» ενός ιδιώτη (επαγγελματίας εκτός Nestor, με email): ΕΝΑΣ ανά (κάτοχος,
+  // κανονικοποιημένο email), ντετερμινιστικό ⇒ ιδεμποτές upsert. Deny-all, μόνο server· ιστορικό στο προσωπικό βιβλίο.
+  OWNER_PROFESSIONALS: process.env.NEXT_PUBLIC_OWNER_PROFESSIONALS_COLLECTION || 'owner_professionals',
   // ADR-947 Δ3 — το ΑΜΕΤΑΒΛΗΤΟ ΣΤΙΓΜΙΟΤΥΠΟ αντικειμενικής αξίας (βαθμίδες 2 και 3): αυτάρκες αντίγραφο εισόδων · ζώνης ·
   // μηχανής · αποτελέσματος, με digest. ΕΝΑ ανά (εκδότης, περιεχόμενο), ντετερμινιστικό· `create()`, ποτέ update. Deny-all, μόνο server.
   OBJECTIVE_VALUE_SNAPSHOTS: process.env.NEXT_PUBLIC_OBJECTIVE_VALUE_SNAPSHOTS_COLLECTION || 'objective_value_snapshots',

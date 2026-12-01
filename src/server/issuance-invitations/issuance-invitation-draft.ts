@@ -160,7 +160,7 @@ function assemble(input: AssembleInput): IssuanceSendDraft {
     coOwners: input.coOwners,
     informed: input.informed,
     facts: {
-      officeName: trimmedStringOrNull(input.officeName),
+      host: { kind: 'office', name: trimmedStringOrNull(input.officeName) },
       propertyLabel: label.name,
       documentKind: body.documentKind,
       professionalName: people.get(professionalReferenceOf(record.professional))?.name ?? null,

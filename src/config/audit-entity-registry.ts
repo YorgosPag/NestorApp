@@ -202,6 +202,13 @@ export const AUDIT_ENTITIES = {
    * `property-dossier-write.service.ts` (ίχνος μέσω `recordTrackedEntityWrite`).
    */
   property_dossier: { collectionKey: 'PROPERTY_DOSSIERS', scope: 'top-level', writer: 'server-direct', ledger: 'custody', renamePropagation: false, backup: true },
+  /**
+   * 🧑‍🔧 ADR-945 Δ4β — **«οι επαγγελματίες μου»** του ιδιώτη, η τρίτη οντότητα βιβλίου `'custody'` (ο κάτοχος = `ownerUid`).
+   * Δική του καρτέλα όπως η επαφή στο Odoo (chatter) / HubSpot (timeline): τα στοιχεία του (`recordOwnerProfessionalWrite`)
+   * **και** κάθε αλλαγή σταδίου ανάθεσης που τον αφορά (`recordIssuanceAudit`) — η ίδια πράξη φαίνεται και στο ακίνητο.
+   * `renamePropagation: false` — κανένα αρχείο δεν ονομάζεται από το όνομά του.
+   */
+  owner_professional: { collectionKey: 'OWNER_PROFESSIONALS', scope: 'top-level', writer: 'server-direct', ledger: 'custody', renamePropagation: false, backup: true },
 
   /**
    * 🤝 ADR-916 §5.2 — **η παράδοση φακέλου από πώληση**. Βιβλίο `'company'` = ο μισθωτής-πωλητής (η παράδοση

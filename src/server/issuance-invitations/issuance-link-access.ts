@@ -17,9 +17,9 @@ import type { Firestore } from 'firebase-admin/firestore';
 
 import type { LinkVerification } from '@/lib/document-validity/issuance-assignment';
 import { ACCESS_CODE_MAX_FAILURES, normaliseAccessCode, stageAccessCodeAttempt } from '@/server/invitations/invitation-access-code';
-import type { IssuanceInvitation, IssuanceLinkGateView } from '@/types/issuance-invitation';
+import type { IssuanceInvitationBody, IssuanceLinkGateView } from '@/types/issuance-invitation';
 
-import { ISSUANCE_INVITE_SECRET_ENV, isIssuanceLinkLocked, issuanceInvitationsCollection, parseIssuanceInvitation } from './issuance-invitation-kind';
+import { ISSUANCE_INVITE_SECRET_ENV, isIssuanceLinkLocked, issuanceInvitationsCollection, parseOwnedIssuanceInvitation } from './issuance-invitation-kind';
 
 export type AccessCodeRefusal = 'code-required' | 'code-wrong' | 'code-locked';
 
@@ -28,7 +28,7 @@ export type IssuanceAccessCheck =
   /** `remaining` = προσπάθειες που μένουν (η σελίδα τις λέει)· `lockedNow` = **αυτή** η προσπάθεια κλείδωσε. */
   | { readonly ok: false; readonly refusal: AccessCodeRefusal; readonly remaining: number; readonly lockedNow: boolean };
 
-function attemptsLeft(invitation: IssuanceInvitation): number {
+function attemptsLeft(invitation: Pick<IssuanceInvitationBody, 'accessCode'>): number {
   const code = invitation.accessCode;
   return code === null || code.lockedAt !== null ? 0 : ACCESS_CODE_MAX_FAILURES - code.failures;
 }
@@ -37,7 +37,7 @@ function attemptsLeft(invitation: IssuanceInvitation): number {
  * **Η κρίση του κωδικού.** Χωρίς κωδικό στον σύνδεσμο ⇒ `link` (§28). Κωδικός που λείπει ⇒ `code-required` **χωρίς** να
  * χρεωθεί προσπάθεια. Αλλιώς μία προσπάθεια, σε συναλλαγή (`stageAccessCodeAttempt`).
  */
-export async function checkIssuanceAccessCode(db: Firestore, invitation: IssuanceInvitation, attempt: string | null, nowIso: string): Promise<IssuanceAccessCheck> {
+export async function checkIssuanceAccessCode(db: Firestore, invitation: IssuanceInvitationBody, attempt: string | null, nowIso: string): Promise<IssuanceAccessCheck> {
   if (invitation.accessCode === null) return { ok: true, verifiedBy: 'link' };
   if (isIssuanceLinkLocked(invitation)) return { ok: false, refusal: 'code-locked', remaining: 0, lockedNow: false };
   if (attempt === null || normaliseAccessCode(attempt) === '') {
@@ -49,7 +49,8 @@ export async function checkIssuanceAccessCode(db: Firestore, invitation: Issuanc
     invitationId: invitation.id,
     attempt,
     nowIso,
-    readStored: (raw) => parseIssuanceInvitation(raw, invitation.id)?.accessCode ?? null,
+    // ADR-945 §8 Δ4β — και οι δύο όψεις: ο κωδικός του συνδέσμου ιδιώτη κρίνεται με τον ΙΔΙΟ μετρητή.
+    readStored: (raw) => parseOwnedIssuanceInvitation(raw, invitation.id)?.accessCode ?? null,
   }));
   if (result.kind === 'ok') return { ok: true, verifiedBy: 'access-code' };
   if (result.kind === 'wrong') return { ok: false, refusal: 'code-wrong', remaining: result.remaining, lockedNow: false };
@@ -57,6 +58,6 @@ export async function checkIssuanceAccessCode(db: Firestore, invitation: Issuanc
 }
 
 /** **Ό,τι φαίνεται πριν τον κωδικό** — σε ποιον απευθύνεται και ποιο γραφείο· τίποτα για ακίνητο, έγγραφο ή επαγγελματία. */
-export function issuanceGateViewOf(invitation: IssuanceInvitation, recipientName: string | null, officeName: string | null): IssuanceLinkGateView {
+export function issuanceGateViewOf(invitation: IssuanceInvitationBody, recipientName: string | null, officeName: string | null): IssuanceLinkGateView {
   return { audience: invitation.audience, recipientName, officeName, attemptsLeft: attemptsLeft(invitation) };
 }

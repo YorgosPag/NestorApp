@@ -34,7 +34,7 @@ import { showcaseIssuanceCredential } from '@/lib/document-validity/issuance-sho
 import type { ListingActor } from '@/lib/owner-property/listing-custody';
 import { lookupAgencyProfile } from '@/services/mandate/agency-profile.service';
 import { readLedgerIssuanceInTx, stageIssuanceAction, type IssuanceWrite, type StagedIssuanceWrite } from './issuance-assignments.server';
-import { subjectLatestIssuedOn, type IssuanceSubject } from './issuance-latest-issued.server';
+import type { IssuanceSubject } from './issuance-latest-issued.server';
 import type { IssuanceLedger } from './issuance-ledger';
 import { bidIdOf } from './issuance-request-schema';
 import {
@@ -44,7 +44,7 @@ import {
   writeIssuanceRequestInTx,
   type IssuanceRequestTarget,
 } from './issuance-requests.server';
-import { readUpkeepSubject } from './upkeep-subject.server';
+import { resolvePersonalIssuanceSubject } from './personal-issuance-subject.server';
 
 /** Ποιος πράττει — ο ιδιώτης στο δικό του βιβλίο, με όνομα για το ιστορικό. */
 export interface IssuanceRequestActor extends ListingActor {
@@ -65,13 +65,11 @@ interface ResolvedRequest {
 }
 
 async function resolveRequest(db: Firestore, actor: ListingActor, propertyId: string, documentKind: DocumentKind, now: Date): Promise<ResolvedRequest | Refused> {
-  const subject = await readUpkeepSubject(db, actor, propertyId);
-  if (subject.kind !== 'subject') return refused(subject.kind);
-  if (subject.owner.userId === undefined) return refused('office-ledger');
-  const issuance = await subjectLatestIssuedOn(db, subject, documentKind, now);
-  if (issuance.kind === 'unknown') return refused('unavailable');
-  if (issuance.kind === 'not-assignable') return refused('not-assignable');
-  return { subject, target: { owner: subject.owner, propertyId, documentKind }, latestIssuedOn: issuance.latestIssuedOn };
+  // ADR-945 §8.4 Φ2β — ο ΕΝΑΣ κριτής υποκειμένου του βιβλίου ιδιώτη, κοινός με την απευθείας ανάθεση.
+  const resolved = await resolvePersonalIssuanceSubject(db, actor, propertyId, documentKind, now);
+  if (!resolved.ok) return refused(resolved.refusal);
+  const { subject, owner, latestIssuedOn } = resolved;
+  return { subject, target: { owner, propertyId, documentKind }, latestIssuedOn };
 }
 
 /** Το αίτημα και οι προσφορές του — ο ΙΔΙΟΣ κριτής με την πράξη (GET ⇔ PUT δεν διαφωνούν ποτέ). */

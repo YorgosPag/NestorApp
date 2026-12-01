@@ -17,7 +17,7 @@
  * @module config/audit-direct-written-fields
  */
 
-import { ISSUANCE_AUDIT_FIELDS } from '@/lib/document-validity/issuance-audit-fields';
+import { ISSUANCE_AUDIT_FIELDS, ISSUANCE_PROFESSIONAL_PROPERTY_FIELD } from '@/lib/document-validity/issuance-audit-fields';
 import { UPKEEP_AUDIT_FIELDS } from '@/lib/document-validity/upkeep-audit-fields';
 import { DOSSIER_ACCESS_AUDIT_FIELDS } from '@/lib/property-dossier/dossier-audit-fields';
 
@@ -35,10 +35,20 @@ const PROPERTY_DIRECT_FIELDS: readonly string[] = [...fieldNamesOf(ISSUANCE_AUDI
 /** ADR-916 Φ-Ε1 — η πρόσβαση στον φάκελο (`dossier-access-audit.ts`): πρόσκληση · κατάσταση · εύρος · ανοίγματα. */
 const PROPERTY_DOSSIER_DIRECT_FIELDS: readonly string[] = fieldNamesOf(DOSSIER_ACCESS_AUDIT_FIELDS);
 
+/**
+ * ADR-945 Δ4β — η καρτέλα του επαγγελματία του ιδιώτη (`recordIssuanceAudit` → `recordInviteeAudit`): το στάδιο ανά είδος
+ * (το ΙΔΙΟ πεδίο με το ακίνητο, άρα το ίδιο λεξιλόγιο) + για ποιο ακίνητο.
+ */
+const OWNER_PROFESSIONAL_DIRECT_FIELDS: readonly string[] = [
+  ...Object.values(ISSUANCE_AUDIT_FIELDS).flatMap((fields) => (fields === null ? [] : [fields.stage])),
+  ISSUANCE_PROFESSIONAL_PROPERTY_FIELD,
+];
+
 const DIRECT_WRITTEN_FIELDS: Readonly<Record<string, readonly string[]>> = {
   property: PROPERTY_DIRECT_FIELDS,
   owner_property: PROPERTY_DIRECT_FIELDS,
   property_dossier: PROPERTY_DOSSIER_DIRECT_FIELDS,
+  owner_professional: OWNER_PROFESSIONAL_DIRECT_FIELDS,
 };
 
 /** Τα απευθείας γραμμένα πεδία ενός τύπου οντότητας (κενό αν δεν έχει) — μόνο own-property, ποτέ `constructor`. */

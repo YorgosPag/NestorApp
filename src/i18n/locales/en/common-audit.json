@@ -694,6 +694,7 @@
       },
       "documentObligorLead": "Responsible owner for property documents",
       "energyCertificateIssuanceStage": "EPC issuance assignment — stage",
+      "issuanceProperty": "Issuance assignment — property",
       "energyCertificateIssuer": "EPC issuance assignment — professional",
       "buildingIdentityIssuanceStage": "Building identity assignment — stage",
       "buildingIdentityIssuer": "Building identity assignment — professional",

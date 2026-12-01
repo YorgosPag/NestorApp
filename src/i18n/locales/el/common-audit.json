@@ -694,6 +694,7 @@
       },
       "documentObligorLead": "Υπεύθυνος εγγράφων ακινήτου",
       "energyCertificateIssuanceStage": "Ανάθεση έκδοσης ΠΕΑ — στάδιο",
+      "issuanceProperty": "Ανάθεση έκδοσης — ακίνητο",
       "energyCertificateIssuer": "Ανάθεση έκδοσης ΠΕΑ — επαγγελματίας",
       "buildingIdentityIssuanceStage": "Ανάθεση ταυτότητας κτιρίου — στάδιο",
       "buildingIdentityIssuer": "Ανάθεση ταυτότητας κτιρίου — επαγγελματίας",

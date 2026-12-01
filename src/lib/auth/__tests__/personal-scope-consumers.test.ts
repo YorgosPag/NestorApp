@@ -456,6 +456,16 @@ const DECLARED: ReadonlyArray<{ readonly route: string; readonly why: string }> 
       + 'userId === uid· ξένο ≡ 404. Το βιβλίο (CustodyScope) έρχεται από τον κριτή, ποτέ από το αίτημα, και η Φ1 '
       + 'αρνείται βιβλίο γραφείου (office-ledger). Ο οργανισμός κρατά το properties:properties:update μέσω του ΕΝΟΣ PDP.',
   },
+  {
+    route: 'src/app/api/document-registry/issuance-assignments/owner-direct/route.ts',
+    why:
+      'ADR-945 §8.4 Φ2β — Ο ΙΔΙΩΤΗΣ ΑΝΑΘΕΤΕΙ ΤΗΝ ΕΚΔΟΣΗ ΣΤΟΝ ΔΙΚΟ ΤΟΥ ΕΠΑΓΓΕΛΜΑΤΙΑ (όνομα + email, εκτός Nestor). Ο '
+      + 'κριτής είναι ο ΙΔΙΟΣ με το αίτημα προσφορών (resolvePersonalIssuanceSubject → readUpkeepSubject → '
+      + 'mayAdminister(custodyOf(...)), CHECK 3.56): μόνο ακίνητο προσωπικής θεματοφυλακής· ξένο ≡ 404· ακίνητο εταιρείας ⇒ '
+      + 'office-ledger. Το βιβλίο (owned-direct) και ο κάτοχος έρχονται από τον κριτή, ποτέ από το σώμα· ο επαγγελματίας '
+      + 'γράφεται στα «οι επαγγελματίες μου» ΤΟΥ ΚΑΤΟΧΟΥ (ντετερμινιστικό id ανά κάτοχο + email). Ο οργανισμός κρατά το '
+      + 'properties:properties:update μέσω του ΕΝΟΣ PDP.',
+  },
   // ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
   // 2026-11-18 (ADR-945 Φ1β) — οι 28 παρακάτω καλούσαν ήδη το περιτύλιγμα ΧΩΡΙΣ δήλωση (η Κ2 ήταν κόκκινη πριν από
   // την Φ1β). Κάθε λόγος γράφτηκε από ΑΝΑΓΝΩΣΗ της διαδρομής και του κριτή της (route → service → writer), όχι από
@@ -688,6 +698,11 @@ const DOOR_CONSUMERS: Readonly<Record<string, readonly string[]>> = {
     'src/app/api/files/[fileId]/capture-facts/route.ts',
     // 🎯 ADR-880 — GET: πρόταση σημείου εστίασης πριν τη δημοσίευση· ίδια αλυσίδα `loadOwnedFileBytes`, ίδιο 404.
     'src/app/api/files/[fileId]/focal-point/route.ts',
+    // 📏 ADR-340 §3.13 · ADR-897 §3.12 (`5df1e7f2a4`) — GET: γεγονότα κλίμακας σελίδας PDF (δεν αποθηκεύει)· POST: δήλωση
+    //    κλίμακας με CAS. Ίδια αλυσίδα κατοχής με τη λήψη (`loadOwnedFileBytes` / `loadOwnedFileRecord`): προσωπικό ⇒
+    //    `personalFileResource` (`userId == uid`) και ρίζα Storage του ίδιου uid· κάθε άρνηση το ΙΔΙΟ 404.
+    //    Δηλώθηκε 2026-12-01 με εντολή Giorgio (ADR-945 Φ2β: η άγκυρα Κ4 κοκκίνιζε με αδήλωτο καταναλωτή).
+    'src/app/api/files/[fileId]/measurement-scale/route.ts',
     // 📐 ADR-922 — POST: εικόνα δημοσίευσης DXF. Ίδια αλυσίδα `loadOwnedFileBytes`· γράφει μόνο στο δοχείο του καλούντος.
     'src/app/api/files/[fileId]/publish-raster/route.ts',
     // 🗂️ ADR-866 2β.3β — οι **εκδόσεις** του προσωπικού αρχείου (Ε-Φ0-1: εκδόσεις ΝΑΙ, φάσεις ΟΧΙ).
@@ -860,7 +875,10 @@ describe('ADR-817 §5 — το κλειστό σύνολο των διαδρομ
     //    κριτή της. +1 η `document-registry/issuance-requests` (ADR-945 §7.5, δηλωμένη) ⇒ **77** = όλες δηλωμένες.
     // 78η-79η: ο τόπος του ιδιώτη (ADR-817 §12) — **δηλωμένες**: `places/lookup` (GET) + `places/resolve` (POST),
     //    ήταν 401 `missing_claims` (μετρημένο live 2026-11-19). 77 + 2 = **79**.
-    expect(actualConsumers().length).toBe(79);
+    // 🔴 Μετρημένο 2026-12-01 (ADR-945 §8.4 Φ2β, `git grep` όπως το `actualConsumers`): το δέντρο είχε ήδη **80**, όχι 79 —
+    //    +1 χωρίς ενημέρωση αυτού του αριθμού, που ΔΕΝ αποδόθηκε εδώ (ο λόγος της ανήκει σε όποιον την έγραψε).
+    //    +1 η `document-registry/issuance-assignments/owner-direct` (δηλωμένη, μετρά από το `git add`) ⇒ **81**.
+    expect(actualConsumers().length).toBe(81);
   });
 
   it('Π2 — Ο ΠΑΡΟΝΟΜΑΣΤΗΣ ΤΗΣ ΠΡΟΕΠΙΛΟΓΗΣ: η συντριπτική πλειοψηφία μένει εταιρική', () => {

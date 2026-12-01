@@ -8,11 +8,13 @@ import 'server-only';
  *
  * | Γεγονός | Προς | Προσγείωση |
  * |---|---|---|
- * | `properties.documentIssuanceAnswered` | όποιος **πρότεινε** + όποιος **έστειλε** (χωρίς διπλά) | «Λήξεις εγγράφων», στον χώρο του γραφείου |
+ * | `properties.documentIssuanceAnswered` | όποιος **πρότεινε** + όποιος **έστειλε** (χωρίς διπλά) | γραφείο: «Λήξεις εγγράφων», στον χώρο του · ιδιώτης: «Έγγραφα» της καταχώρησής του, στον προσωπικό χώρο |
  *
  * 🔑 `eventId` = (ανάθεση, σύνδεσμος, παραλήπτης) — ντετερμινιστικό: μία απάντηση ανά σύνδεσμο (μίας χρήσης), άρα μία
  *    ειδοποίηση ανά άνθρωπο· επανάληψη μετά από σφάλμα ⇒ ο orchestrator την απορρίπτει ως διπλότυπη.
  * 🔑 Ο τίτλος ονομάζει το **ακίνητο**, όχι το έγγραφο: η ετικέτα εγγράφου είναι μεταφράσιμη, το αποθηκευμένο κείμενο όχι.
+ * 🔑 ADR-945 §8.4 Φ2α — **ο οικοδεσπότης** (`IssuanceNoticeHost`) αποφασίζει χώρο, μισθωτή και προσγείωση, στο ΕΝΑ σημείο
+ *    (`landingOf`). Ο ιδιώτης είναι ο μισθωτής του εαυτού του (`tenantId = uid`, ιδίωμα `dossier-engagement-notifier`).
  * ⚠️ **Δεν πετά ποτέ**: η απάντηση έχει ήδη καταγραφεί· μια χαμένη ειδοποίηση δεν την ακυρώνει.
  */
 
@@ -22,9 +24,11 @@ import elShared from '@/i18n/locales/el/common-shared.json';
 import { documentExpiryHref } from '@/lib/document-validity/document-registry-view';
 import type { IssuanceLinkAnswer } from '@/lib/document-validity/issuance-request';
 import { viewDestination } from '@/lib/notifications/notification-destination';
+import { offerSectionHref } from '@/lib/owner-property/owner-property-routes';
 import { createModuleLogger } from '@/lib/telemetry';
 import { dispatchNotification } from '@/server/notifications/notification-orchestrator';
-import { orgWorkspace } from '@/types/workspace-membership';
+import type { OwnedIssuanceInvitation } from '@/types/issuance-invitation';
+import { orgWorkspace, personalWorkspace, workspaceTenantId, type WorkspaceRef } from '@/types/workspace-membership';
 
 const logger = createModuleLogger('issuance-answer-notifier');
 const FEATURE = 'document-issuance';
@@ -86,8 +90,34 @@ const EVENT_ID_SUFFIX: Readonly<Partial<Record<IssuanceLinkEvent, string>>> = {
   'space-pending': ':space-pending',
 };
 
+/**
+ * ADR-945 §8.4 Φ2α — **ποιος ζήτησε** την έκδοση, άρα πού μαθαίνει ότι απάντησαν: το γραφείο, ή ο ιδιώτης για το ακίνητό
+ * του (`propertyId` = η καταχώρησή του, `ownp_*` — το ίδιο id με το υποκείμενο της ανάθεσης).
+ */
+export type IssuanceNoticeHost =
+  | { readonly kind: 'office'; readonly companyId: string }
+  | { readonly kind: 'owner'; readonly userId: string; readonly propertyId: string };
+
+/** Ο οικοδεσπότης ενός συνδέσμου — από τον κάτοχο του βιβλίου του (`invitationLedgerOf`), ο ΕΝΑΣ κανόνας για κάθε καλούντα. */
+export function issuanceNoticeHostOf(invitation: Pick<OwnedIssuanceInvitation, 'owner' | 'propertyId'>): IssuanceNoticeHost {
+  const { owner } = invitation;
+  return owner.companyId !== undefined
+    ? { kind: 'office', companyId: owner.companyId }
+    : { kind: 'owner', userId: owner.userId, propertyId: invitation.propertyId };
+}
+
+/**
+ * Χώρος + προσγείωση ανά οικοδεσπότη — ο ΕΝΑΣ τόπος της απόφασης. Ιδιώτης ⇒ η ενότητα «Έγγραφα» της καταχώρησής του, όπου
+ * ζουν οι υποχρεώσεις και οι εκδόσεις (ADR-946)· το όνομα το ελέγχει ο τύπος `OwnerPropertySectionId`.
+ */
+function landingOf(host: IssuanceNoticeHost): { readonly workspace: WorkspaceRef; readonly href: string } {
+  return host.kind === 'office'
+    ? { workspace: orgWorkspace(host.companyId), href: documentExpiryHref() }
+    : { workspace: personalWorkspace(host.userId), href: offerSectionHref(host.propertyId, 'documents') };
+}
+
 export interface IssuanceAnswerNotice {
-  readonly companyId: string;
+  readonly host: IssuanceNoticeHost;
   readonly assignmentId: string;
   readonly invitationId: string;
   readonly answer: IssuanceLinkEvent;
@@ -121,14 +151,15 @@ function copyOf(notice: IssuanceAnswerNotice) {
 
 async function announceTo(notice: IssuanceAnswerNotice, recipientUid: string): Promise<'sent' | 'skipped' | 'failed'> {
   const eventId = issuanceAnswerEventId(notice.assignmentId, notice.invitationId, recipientUid, notice.answer);
+  const { workspace, href } = landingOf(notice.host);
   try {
     const result = await dispatchNotification({
       eventType: NOTIFICATION_EVENT_TYPES.PROPERTIES_DOCUMENT_ISSUANCE_ANSWERED,
       recipientId: recipientUid,
-      tenantId: notice.companyId,
+      tenantId: workspaceTenantId(workspace),
       ...copyOf(notice),
       eventId,
-      ...viewDestination(documentExpiryHref(), orgWorkspace(notice.companyId)),
+      ...viewDestination(href, workspace),
       source: { service: SOURCE_SERVICES.PROPERTIES, feature: FEATURE, env: getCurrentEnvironment() },
     });
     return result.skipped ? 'skipped' : 'sent';
@@ -138,7 +169,7 @@ async function announceTo(notice: IssuanceAnswerNotice, recipientUid: string): P
   }
 }
 
-/** Μία ειδοποίηση ανά άνθρωπο του γραφείου — ποτέ δύο στον ίδιο. */
+/** Μία ειδοποίηση ανά άνθρωπο του οικοδεσπότη — ποτέ δύο στον ίδιο. */
 export async function announceIssuanceAnswer(notice: IssuanceAnswerNotice): Promise<readonly ('sent' | 'skipped' | 'failed')[]> {
   return Promise.all([...new Set(notice.recipientUids)].map((uid) => announceTo(notice, uid)));
 }

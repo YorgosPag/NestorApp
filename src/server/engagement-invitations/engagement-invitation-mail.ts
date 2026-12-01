@@ -72,7 +72,8 @@ async function composeIssuance(db: Firestore, invitation: IssuanceEngagementInvi
     contactNameOf(db, invitation.hostCompanyId, invitation.contactId),
   ]);
   const facts = {
-    officeName: description.hostName,
+    // §39 — ο χώρος της ανάθεσης είναι χώρος **γραφείου** (ADR-945 §8.4: ο ιδιώτης δεν έχει γέφυρα ως τη Φ4).
+    host: { kind: 'office' as const, name: description.hostName },
     propertyLabel: description.propertyLabel,
     documentKind: invitation.documentKind,
     professionalName,

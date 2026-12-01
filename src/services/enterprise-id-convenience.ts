@@ -162,6 +162,8 @@ export const generateDeterministicDocumentIssuanceRequestId = (seed: string) =>
   enterpriseIdService.generateDeterministicDocumentIssuanceRequestId(seed);
 export const generateDeterministicDocumentIssuanceBidId = (seed: string) =>
   enterpriseIdService.generateDeterministicDocumentIssuanceBidId(seed);
+export const generateDeterministicOwnerProfessionalId = (seed: string) =>
+  enterpriseIdService.generateDeterministicOwnerProfessionalId(seed);
 export const generateDeterministicProjectBudgetLineId = (seed: string) =>
   enterpriseIdService.generateDeterministicProjectBudgetLineId(seed);
 export const generateDeterministicExpenseJournalEntryId = (seed: string) =>

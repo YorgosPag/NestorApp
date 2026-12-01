@@ -1598,6 +1598,23 @@ const PROPERTY_DOSSIER_TRACKED_FIELDS_RAW: Record<string, string> = {
 export const PROPERTY_DOSSIER_TRACKED_FIELDS: Record<string, TrackedFieldDef> =
   mergeDefs(PROPERTY_DOSSIER_TRACKED_FIELDS_RAW, {});
 
+/**
+ * 🧑‍🔧 ADR-945 Δ4β — `owner_professional`: ο επαγγελματίας του ιδιώτη («οι επαγγελματίες μου»).
+ *
+ * 🔑 Ό,τι δηλώνει ο άνθρωπος (`OwnerProfessionalInput`: όνομα · email · τηλέφωνο). Το email δεν αλλάζει ποτέ (είναι η
+ * ταυτότητα), άρα φαίνεται **μόνο** στη γέννηση. ⚠️ Η διεκδίκηση από γραφείο (`claimedCompanyId`, Φ4) **δεν** είναι πεδίο
+ * εδώ: θα γραφτεί ως **δική της** πράξη, με ποιος → ποιον, όπως η μεταβίβαση φακέλου.
+ */
+const OWNER_PROFESSIONAL_TRACKED_FIELDS_RAW: Record<string, string> = {
+  name: 'name',
+  email: 'email',
+  phone: 'phone',
+};
+
+/** Owner-professional audit registry — `field → TrackedFieldDef` (ADR-945 Δ4β). */
+export const OWNER_PROFESSIONAL_TRACKED_FIELDS: Record<string, TrackedFieldDef> =
+  mergeDefs(OWNER_PROFESSIONAL_TRACKED_FIELDS_RAW, {});
+
 /** Ο παραλήπτης μιας παράδοσης ως τιμή ιστορικού — το uid που δέθηκε (ADR-916 Φ-Β)· ποτέ ωμό JSON. */
 function formatAuditHandoverRecipient(value: unknown): string | null {
   if (typeof value !== 'object' || value === null) return null;
@@ -1823,6 +1840,9 @@ export function getTrackedFieldsForEntityAuditType(
     // ADR-866 Φ1.1 — η δεύτερη οντότητα βιβλίου `custody`.
     case 'property_dossier':
       return PROPERTY_DOSSIER_TRACKED_FIELDS;
+    // ADR-945 Δ4β — η τρίτη οντότητα βιβλίου `custody`.
+    case 'owner_professional':
+      return OWNER_PROFESSIONAL_TRACKED_FIELDS;
     // ADR-916 §5.2 — η παράδοση φακέλου από πώληση (βιβλίο `company`).
     case 'property_handover':
       return PROPERTY_HANDOVER_TRACKED_FIELDS;

@@ -22,9 +22,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 
 import {
   currentLinkAudience,
-  issuanceKeyOf,
   issuanceStateOf,
-  type IssuanceAssignmentRecord,
   type IssuanceStage,
   type LinkVerification,
 } from '@/lib/document-validity/issuance-assignment';
@@ -36,31 +34,34 @@ import {
   type IssuanceLinkAnswerBody,
 } from '@/lib/document-validity/issuance-request';
 import { nowISO } from '@/lib/date-local';
-import { trimmedStringOrNull } from '@/lib/type-guards';
-import { readWorkspaceName } from '@/lib/workspace/workspace-catalog';
 import { createModuleLogger } from '@/lib/telemetry';
 import { redeemInvitationByLink, type InvitationLinkKind } from '@/server/invitations/invitation-link-redeem';
 import { markInvitationOpenedAt } from '@/server/invitations/invitation-lifecycle';
 import { readInvitationByToken } from '@/server/invitations/invitation-redeem';
-import { readDocumentRegistry } from '@/services/document-registry/document-registry.service';
-import type { DocumentRegistryResponse, RegistryPropertyLabel } from '@/services/document-registry/document-registry.types';
 import { stageIssuanceAction, type StagedIssuanceWrite } from '@/services/document-registry/issuance-assignments.server';
-import { officeLedger } from '@/services/document-registry/issuance-ledger';
 import type { IssuanceEmailFacts, IssuanceSpaceLink } from '@/services/email-templates/issuance-invitation-email';
 import type { InvitationCoreRefusal, InvitationDocumentCore } from '@/types/invitation-core';
 import type {
   IssuanceAdvancePaymentView,
-  IssuanceInvitation,
   IssuanceLinkLanding,
   IssuanceLinkRefusal,
   IssuanceLinkView,
   IssuanceSpaceView,
+  OwnedIssuanceInvitation,
 } from '@/types/issuance-invitation';
 
 import { advancePaymentLinkOf, viewIssuanceAdvance } from './issuance-advance-checkout';
-import { announceIssuanceAnswer, type IssuanceLinkEvent } from './issuance-answer-notifier';
+import { announceIssuanceAnswer, issuanceNoticeHostOf, type IssuanceLinkEvent } from './issuance-answer-notifier';
 import { sendIssuanceAnswerReceipt } from './issuance-answer-receipt';
-import { ISSUANCE_INVITATION_LOCATOR, isAdvanceLink, isIssuanceLinkLocked, issuanceInvitationsCollection, parseIssuanceInvitation } from './issuance-invitation-kind';
+import {
+  ISSUANCE_INVITATION_LOCATOR,
+  invitationLedgerOf,
+  isAdvanceLink,
+  isIssuanceLinkLocked,
+  issuanceInvitationsCollection,
+  parseOwnedIssuanceInvitation,
+} from './issuance-invitation-kind';
+import { readIssuanceLinkContext, type IssuanceLinkContext } from './issuance-link-context';
 import { checkIssuanceAccessCode, issuanceGateViewOf, type IssuanceAccessCheck } from './issuance-link-access';
 import { resolveOwnerAttestation } from './issuance-link-owners';
 import { quoteFacetsOf } from './issuance-link-view';
@@ -89,38 +90,38 @@ type LinkUnavailable = 'secret-missing' | 'invitation-corrupt';
 /** Μια άρνηση προς τη σελίδα — `remaining` μόνο στις αρνήσεις κωδικού (§29: «απομένουν Ν προσπάθειες»). */
 export type LinkRefused = { readonly kind: 'refused'; readonly reason: LinkRefusal; readonly remaining?: number };
 
+/**
+ * Ο σύνδεσμος **με το πλαίσιό του** (ADR-945 §8 Δ4β): η πρόσκληση με το βιβλίο της, και ό,τι διάβασε ο ΕΝΑΣ αναγνώστης
+ * πλαισίου (`issuance-link-context.ts`). Οι διαδρομές μόνο-γραφείου ζητούν `context.kind === 'office'`.
+ */
 export interface ResolvedLink {
-  readonly invitation: IssuanceInvitation;
-  readonly registry: DocumentRegistryResponse;
-  readonly label: RegistryPropertyLabel;
-  readonly record: IssuanceAssignmentRecord;
-  readonly latestIssuedOn: string | null;
+  readonly invitation: OwnedIssuanceInvitation;
+  readonly context: IssuanceLinkContext;
 }
 
 export type Resolution = { readonly ok: true; readonly link: ResolvedLink } | { readonly ok: false; readonly refusal: LinkRefusal } | { readonly ok: false; readonly unavailable: LinkUnavailable };
 
 /** Ισχύει ακόμη; — τρέχων σύνδεσμος, σωστό στάδιο, και (για έγκριση) ο ίδιος υπεύθυνος. */
-function stillCurrent(invitation: IssuanceInvitation, label: RegistryPropertyLabel, record: IssuanceAssignmentRecord | null, latestIssuedOn: string | null): IssuanceLinkRefusal | null {
-  const state = issuanceStateOf(record, latestIssuedOn);
+function stillCurrent(invitation: OwnedIssuanceInvitation, context: IssuanceLinkContext): IssuanceLinkRefusal | null {
+  const state = issuanceStateOf(context.record, context.latestIssuedOn);
   if (state.kind !== 'open' || currentLinkAudience(state.record, invitation.id) !== invitation.audience) return 'superseded';
   if (state.stage !== ANSWERABLE_FROM[invitation.audience]) return 'superseded';
   if (invitation.audience !== 'owner') return null;
-  const lead = label.obligorLead;
-  return lead?.kind === 'designated' && lead.contactId === invitation.contactId ? null : 'lead-changed';
+  // Σύνδεσμος έγκρισης υπάρχει μόνο στο βιβλίο γραφείου (ADR-945 §8 Δ4β, `ledgerAdmits`) — αλλού ≡ κανένας υπεύθυνος.
+  if (context.kind !== 'office') return 'lead-changed';
+  const lead = context.label.obligorLead;
+  return lead?.kind === 'designated' && lead.contactId === context.office.contactId ? null : 'lead-changed';
 }
 
 /**
  * Σύνδεσμος → η ανάθεση **όπως τη βλέπει η οθόνη του γραφείου** (ο ίδιος αναγνώστης) — και αν ο σύνδεσμος ισχύει ακόμη.
  * §31: η **ίδια** κρίση αποφασίζει και αν αξίζει υπενθύμιση — καμία υπενθύμιση για σύνδεσμο που η σελίδα θα αρνιόταν.
  */
-export async function resolveIssuanceInvitation(db: Firestore, invitation: IssuanceInvitation, now: Date): Promise<Resolution> {
-  const registry = await readDocumentRegistry(db, invitation.companyId, now);
-  const issuance = registry.issuance[issuanceKeyOf(invitation.propertyId, invitation.documentKind)];
-  const label = registry.properties[invitation.propertyId];
-  if (!registry.issuanceKnown || issuance === undefined || label === undefined) return { ok: false, refusal: 'superseded' };
-  const refusal = stillCurrent(invitation, label, issuance.record, issuance.latestIssuedOn);
-  if (refusal !== null || issuance.record === null) return { ok: false, refusal: refusal ?? 'superseded' };
-  return { ok: true, link: { invitation, registry, label, record: issuance.record, latestIssuedOn: issuance.latestIssuedOn } };
+export async function resolveIssuanceInvitation(db: Firestore, invitation: OwnedIssuanceInvitation, now: Date): Promise<Resolution> {
+  const context = await readIssuanceLinkContext(db, invitation, now);
+  if (context === null) return { ok: false, refusal: 'superseded' };
+  const refusal = stillCurrent(invitation, context);
+  return refusal === null ? { ok: true, link: { invitation, context } } : { ok: false, refusal };
 }
 
 /**
@@ -135,7 +136,7 @@ async function resolveLink(db: Firestore, token: string, now: Date): Promise<Res
   const found = await readInvitationByToken(db, ISSUANCE_INVITATION_LOCATOR, { token, nowValue: now.toISOString(), recipientEmail: null });
   if (found.kind === 'secret-missing') return { ok: false, unavailable: 'secret-missing' };
   if (found.kind === 'refused') return found.reason === 'already-used' ? { ok: false, toAdvance: 'answered' } : { ok: false, refusal: found.reason };
-  const invitation = parseIssuanceInvitation(found.stored, found.invitationId);
+  const invitation = parseOwnedIssuanceInvitation(found.stored, found.invitationId);
   if (invitation === null) return { ok: false, unavailable: 'invitation-corrupt' };
   if (isAdvanceLink(invitation)) return { ok: false, toAdvance: 'advance' };
   return resolveIssuanceInvitation(db, invitation, now);
@@ -146,27 +147,33 @@ function failureOf(resolved: Exclude<Resolution, { ok: true }>): LinkRefused | {
   return 'refusal' in resolved ? { kind: 'refused', reason: resolved.refusal } : { kind: 'unavailable' };
 }
 
-export function officeNameOf(link: ResolvedLink): Promise<string | null> {
-  return readWorkspaceName(link.invitation.companyId).then(trimmedStringOrNull, () => null);
+/**
+ * Το όνομα του **γραφείου** που ζητά — `null` για σύνδεσμο ιδιώτη: το πεδίο λέει «γραφείο», και ο ιδιώτης δεν είναι
+ * γραφείο. Το email έχει ήδη `host: office | owner` (`issuanceEmailFactsOf`, Φ2β)· η όψη της σελίδας ακολουθεί στη Φ3 (ADR-945 §8.4).
+ */
+function officeNameOf(link: ResolvedLink): string | null {
+  return link.context.kind === 'office' ? link.context.hostName : null;
 }
 
-function recipientNameOf(link: ResolvedLink): string | null {
-  return link.registry.people[link.invitation.contactId]?.name ?? null;
+/** Το όνομα του επαγγελματία της ανάθεσης, από τα ονόματα του πλαισίου. */
+function professionalNameOf(context: IssuanceLinkContext): string | null {
+  return context.names[professionalReferenceOf(context.record.professional)] ?? null;
 }
 
 async function viewOf(db: Firestore, link: ResolvedLink): Promise<IssuanceLinkView> {
-  const { invitation, registry, record } = link;
-  const [officeName, facets] = await Promise.all([officeNameOf(link), quoteFacetsOf(db, link)]);
+  const { invitation, context } = link;
+  const { record } = context;
+  const facets = await quoteFacetsOf(db, link);
   const request = invitation.audience === 'owner' ? record.approvalRequest : record.notice;
   return {
     ...facets,
     audience: invitation.audience,
-    recipientName: recipientNameOf(link),
-    officeName,
-    propertyLabel: link.label.name,
+    recipientName: context.recipientName,
+    officeName: officeNameOf(link),
+    propertyLabel: context.property.name,
     documentKind: invitation.documentKind,
     professional: invitation.audience === 'owner'
-      ? { name: registry.people[professionalReferenceOf(record.professional)]?.name ?? null, ...record.credential }
+      ? { name: professionalNameOf(context), ...record.credential }
       : null,
     note: request?.note ?? null,
     expiresAt: invitation.expiresAt,
@@ -190,20 +197,25 @@ export async function viewIssuanceLink(db: Firestore, token: string, now: Date):
   const ref = issuanceInvitationsCollection(db).doc(link.invitation.id);
   const landing: IssuanceLinkLanding = link.invitation.accessCode === null
     ? { access: 'open', view: await viewOf(db, link) }
-    : { access: 'code-required', gate: issuanceGateViewOf(link.invitation, recipientNameOf(link), await officeNameOf(link)) };
+    : { access: 'code-required', gate: issuanceGateViewOf(link.invitation, link.context.recipientName, officeNameOf(link)) };
   return { kind: 'view', landing, markOpened: () => markInvitationOpenedAt(db, ref, nowISO()) };
 }
 
 function recipientUidsOf(link: ResolvedLink): readonly string[] {
-  const sentBy = link.invitation.audience === 'owner' ? link.record.approvalRequest?.byUid : link.record.notice?.byUid;
-  return [link.record.proposedByUid, ...(sentBy === undefined ? [] : [sentBy])];
+  const { record } = link.context;
+  const sentBy = link.invitation.audience === 'owner' ? record.approvalRequest?.byUid : record.notice?.byUid;
+  return [record.proposedByUid, ...(sentBy === undefined ? [] : [sentBy])];
 }
 
-/** Η ειδοποίηση του γραφείου — απάντηση, ή κλείδωμα του κωδικού (§29, πρακτική Adobe Sign). Μετά το commit, ποτέ δεν πετά. */
-async function announceToOffice(link: ResolvedLink, event: IssuanceLinkEvent): Promise<void> {
+/**
+ * Η ειδοποίηση του **οικοδεσπότη** — απάντηση, ή κλείδωμα του κωδικού (§29, πρακτική Adobe Sign). Μετά το commit, ποτέ δεν
+ * πετά. ADR-945 §8.4 Φ2α — γραφείο **ή** ιδιώτης: χώρο και προσγείωση τα αποφασίζει ο notifier από τον κάτοχο του βιβλίου.
+ */
+async function announceToHost(link: ResolvedLink, event: IssuanceLinkEvent): Promise<void> {
+  const { context, invitation } = link;
   await announceIssuanceAnswer({
-    companyId: link.invitation.companyId, assignmentId: link.invitation.assignmentId, invitationId: link.invitation.id,
-    answer: event, recipientUids: recipientUidsOf(link), propertyName: link.label.name, respondentName: recipientNameOf(link),
+    host: issuanceNoticeHostOf(invitation), assignmentId: invitation.assignmentId, invitationId: invitation.id,
+    answer: event, recipientUids: recipientUidsOf(link), propertyName: context.property.name, respondentName: context.recipientName,
   });
 }
 
@@ -211,11 +223,12 @@ async function announceToOffice(link: ResolvedLink, event: IssuanceLinkEvent): P
  * Τα στοιχεία ενός email της ανάθεσης — από τον **ίδιο** αναγνώστη με την όψη, ποτέ από το αίτημα του πελάτη. `note` = η
  * σημείωση του γραφείου (υπενθύμιση §31: η **ίδια** με το αρχικό μήνυμα) ή `null` (απόδειξη §30).
  */
-export async function issuanceEmailFactsOf(link: ResolvedLink, note: string | null): Promise<IssuanceEmailFacts> {
-  const { invitation, registry, record } = link;
+export function issuanceEmailFactsOf(link: ResolvedLink, note: string | null): IssuanceEmailFacts {
+  const { invitation, context } = link;
   return {
-    officeName: await officeNameOf(link), propertyLabel: link.label.name, documentKind: invitation.documentKind,
-    professionalName: registry.people[professionalReferenceOf(record.professional)]?.name ?? null, credential: record.credential, note,
+    // ADR-945 §8.4 Φ2β — ο οικοδεσπότης του μηνύματος είναι το είδος του πλαισίου (γραφείο · ιδιώτης), ποτέ «γραφείο χωρίς όνομα».
+    host: { kind: context.kind, name: context.hostName }, propertyLabel: context.property.name, documentKind: invitation.documentKind,
+    professionalName: professionalNameOf(context), credential: context.record.credential, note,
   };
 }
 
@@ -225,7 +238,7 @@ async function sendReceipt(
   outcome: { readonly verifiedBy: LinkVerification; readonly answeredAt: string; readonly space: IssuanceSpaceOutcome; readonly advancePayment: IssuanceSpaceLink | null },
 ): Promise<void> {
   await sendIssuanceAnswerReceipt({
-    invitation: link.invitation, facts: await issuanceEmailFactsOf(link, null), answer: answer.answer, comment: answer.note,
+    invitation: link.invitation, facts: issuanceEmailFactsOf(link, null), answer: answer.answer, comment: answer.note,
     verifiedBy: outcome.verifiedBy, answeredAt: outcome.answeredAt, space: issuanceSpaceLinkOf(outcome.space),
     advancePayment: outcome.advancePayment,
   });
@@ -236,8 +249,9 @@ async function sendReceipt(
  * ιδιοκτήτη) δεν ανοίγει χώρο. Οι αναγνώσεις γίνονται εδώ, **πριν** από τη συναλλαγή της σφράγισης.
  */
 async function spacePlanOf(db: Firestore, link: ResolvedLink, answer: IssuanceLinkAnswerBody, now: Date): Promise<IssuanceSpacePlan | null> {
-  if (answer.answer !== 'accept') return null;
-  const { invitation, record } = link;
+  // ADR-945 §8 Δ4β — η γέφυρα §39 είναι χώρος **γραφείου**· στο βιβλίο ιδιώτη ⇒ κανένας χώρος (`none`) ως τη Φ4.
+  if (answer.answer !== 'accept' || link.context.kind !== 'office') return null;
+  const { office: invitation, record } = link.context;
   return planIssuanceSpace(db, {
     companyId: invitation.companyId, propertyId: invitation.propertyId, assignmentId: invitation.assignmentId,
     documentKind: invitation.documentKind, contactId: invitation.contactId, inviteeEmail: invitation.inviteeEmail,
@@ -257,7 +271,7 @@ async function guardAccess(db: Firestore, link: ResolvedLink, attempt: string | 
   const check = await checkIssuanceAccessCode(db, link.invitation, attempt, nowIso);
   if (!check.ok && check.lockedNow) {
     logger.warn('Ο σύνδεσμος ανάθεσης κλείδωσε μετά από επαναλαμβανόμενους λάθος κωδικούς', { invitationId: link.invitation.id });
-    await announceToOffice(link, 'code-locked');
+    await announceToHost(link, 'code-locked');
   }
   return check;
 }
@@ -312,23 +326,27 @@ function linkKind(
     /** §45.15 — το τεκμήριο ιδιοκτητών, κριμένο **πριν** από τη συναλλαγή. */
     readonly ownerAttestation: IssuanceOwnerAttestation | null;
   },
-): InvitationLinkKind<InvitationDocumentCore, IssuanceInvitation, LinkRefusal, LinkUnavailable, StagedAnswer> {
+): InvitationLinkKind<InvitationDocumentCore, OwnedIssuanceInvitation, LinkRefusal, LinkUnavailable, StagedAnswer> {
   const { verifiedBy, nowIso, ownerAttestation } = verification;
+  const { context } = link;
   return {
     ...ISSUANCE_INVITATION_LOCATOR,
     secretMissing: 'secret-missing',
-    recordOf: (stored) => parseIssuanceInvitation(stored, link.invitation.id),
+    recordOf: (stored) => parseOwnedIssuanceInvitation(stored, link.invitation.id),
     async onResolve(tx, { record: invitation }) {
       // §29 — δεύτερος φραγμός, μέσα στη συναλλαγή: κλείδωμα ανάμεσα στον έλεγχο και τη σφράγιση ⇒ καμία απάντηση.
       if (isIssuanceLinkLocked(invitation)) return { kind: 'refused', reason: 'code-locked' };
+      // ADR-945 §8 Δ4β — απόφαση μόνο από σύνδεσμο γραφείου (υπεύθυνος-επαφή)· στο βιβλίο ιδιώτη ⇒ `null` ⇒ άρνηση.
+      const action = linkAnswerActionOf(answer, context.kind === 'office' ? context.office.contactId : null, ownerAttestation);
+      if (action === null) return { kind: 'refused', reason: 'answer-mismatch' };
       const staged = await stageIssuanceAction(tx, db, {
-        ledger: officeLedger(invitation.companyId),
-        writer: { kind: 'link', invitationId: invitation.id, name: link.registry.people[invitation.contactId]?.name ?? null, verifiedBy },
-        property: { id: invitation.propertyId, scope: link.label.scope, name: link.label.name },
+        ledger: invitationLedgerOf(invitation),
+        writer: { kind: 'link', invitationId: invitation.id, name: context.recipientName, verifiedBy },
+        property: context.property,
         documentKind: invitation.documentKind,
-        latestIssuedOn: link.latestIssuedOn,
-        action: linkAnswerActionOf(answer, invitation.contactId, ownerAttestation),
-        names: Object.fromEntries(Object.entries(link.registry.people).map(([id, person]) => [id, person.name])),
+        latestIssuedOn: context.latestIssuedOn,
+        action,
+        names: context.names,
         nowIso,
       });
       // Ο μειωτής αρνήθηκε (παλιός σύνδεσμος · άλλο στάδιο) ⇒ η πρόσκληση μένει `pending`, **καμία** γραφή.
@@ -345,7 +363,9 @@ function linkKind(
 /** §42 — η έγκριση της προσφοράς από τον ίδιο τον υπεύθυνο ⇒ πρόσκληση στον χώρο, στο όνομα του αποστολέα του συνδέσμου. */
 async function engageOnApproval(db: Firestore, link: ResolvedLink, staged: StagedIssuanceWrite, now: Date): Promise<void> {
   if (!staged.outcome.ok || staged.outcome.stage !== 'accepted' || link.invitation.audience !== 'owner') return;
-  const { invitation } = link;
+  // Έγκριση υπευθύνου υπάρχει μόνο στο βιβλίο γραφείου (`ledgerAdmits`)· ο χώρος είναι χώρος γραφείου.
+  if (link.context.kind !== 'office') return;
+  const invitation = link.context.office;
   await engageApprovedProfessional(
     db,
     { companyId: invitation.companyId, uid: invitation.invitedByUid, name: null },
@@ -390,11 +410,14 @@ export async function answerIssuanceLink(db: Firestore, token: string, answer: I
   // Δύο αποδέκτες, μία πράξη: το γραφείο μαθαίνει την απάντηση· η διεύθυνση του συνδέσμου παίρνει την απόδειξη (§30)
   // — με τον σύνδεσμο εισόδου στον χώρο όταν το «Αναλαμβάνω» τον άνοιξε (§39).
   await Promise.all([
-    announceToOffice(link, answer.answer),
+    announceToHost(link, answer.answer),
     sendReceipt(link, answer, {
       verifiedBy: check.verifiedBy, answeredAt: now.toISOString(), space: outcome.effect.space,
       // ADR-943 §5.9 — έγκριση με προκαταβολή ⇒ η απόδειξη φέρει τον σύνδεσμο πληρωμής (ο ίδιος σύνδεσμος).
-      advancePayment: outcome.effect.staged.outcome.ok ? advancePaymentLinkOf(token, link.invitation, outcome.effect.staged.outcome.record) : null,
+      // ADR-945 §8 Δ4β — καμία προκαταβολή στο βιβλίο ιδιώτη (κανένας πάροχος πληρωμής ιδιώτη).
+      advancePayment: outcome.effect.staged.outcome.ok && link.context.kind === 'office'
+        ? advancePaymentLinkOf(token, link.context.office, outcome.effect.staged.outcome.record)
+        : null,
     }),
   ]);
   return { kind: 'answered', answer: answer.answer, space: issuanceSpaceViewOf(outcome.effect.space) };

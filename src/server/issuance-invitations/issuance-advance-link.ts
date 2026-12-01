@@ -35,8 +35,8 @@ import type { IssuanceInvitation } from '@/types/issuance-invitation';
 
 import { readIssuancePeople } from './issuance-invitation-draft';
 import {
-  isAdvanceLink, issuanceInvitationsCollection, liveIssuanceInvitationsQuery, mintIssuanceInvitation, parseIssuanceInvitation,
-  type MintedIssuanceInvitation,
+  isAdvanceLink, issuanceInvitationsCollection, liveIssuanceInvitationsQuery, mintOfficeIssuanceInvitation, parseIssuanceInvitation,
+  type MintedIssuanceInvitation, type OfficeIssuanceInvitationDraft,
 } from './issuance-invitation-kind';
 
 const logger = createModuleLogger('issuance-advance-link');
@@ -98,7 +98,7 @@ function codeHolderIdOf(decision: IssuanceDecision, live: readonly IssuanceInvit
 }
 
 /** Ζητά ο σύνδεσμος κωδικό; — από τον κάτοχο (ανάγνωση), αφού γράφτηκε. Αδιάβαστος κάτοχος ⇒ «ναι» (το email δεν ψεύδεται). */
-async function requiresCode(db: Firestore, minted: MintedIssuanceInvitation): Promise<boolean> {
+async function requiresCode(db: Firestore, minted: MintedIssuanceInvitation<IssuanceInvitation>): Promise<boolean> {
   const purpose = minted.invitation.purpose;
   if (minted.accessCode !== null) return true;
   if (purpose.kind !== 'advance' || purpose.codeHolderId === null) return false;
@@ -107,17 +107,17 @@ async function requiresCode(db: Firestore, minted: MintedIssuanceInvitation): Pr
 }
 
 /** Γράψε τον νέο σύνδεσμο και ανακάλεσε τους παλαιότερους πέρα από το όριο — ατομικά. */
-async function writeAdvanceLink(db: Firestore, request: AdvanceLinkRequest, draft: Omit<Parameters<typeof mintIssuanceInvitation>[0], 'purpose'>, decision: IssuanceDecision): Promise<MintedIssuanceInvitation> {
+async function writeAdvanceLink(db: Firestore, request: AdvanceLinkRequest, draft: Omit<OfficeIssuanceInvitationDraft, 'purpose'>, decision: IssuanceDecision): Promise<MintedIssuanceInvitation<IssuanceInvitation>> {
   const collection = issuanceInvitationsCollection(db);
   const liveQuery = liveIssuanceInvitationsQuery(db, request.context.assignment.id, 'owner');
   return db.runTransaction(async (tx) => {
     const live = liveAdvanceLinksOf((await tx.get(liveQuery)).docs, decision.at);
     const codeHolderId = codeHolderIdOf(decision, live);
-    const minted = await mintIssuanceInvitation({ ...draft, purpose: { kind: 'advance', decidedAt: decision.at, codeHolderId } });
+    const minted = await mintOfficeIssuanceInvitation({ ...draft, purpose: { kind: 'advance', decidedAt: decision.at, codeHolderId } });
     for (const old of live.slice(ADVANCE_POLICY.liveLinksCap - 1)) {
       tx.update(collection.doc(old.id), { state: 'revoked', resolvedAt: draft.nowValue, resolvedByUid: draft.actorUid });
     }
-    tx.set(collection.doc(minted.invitation.id), minted.invitation);
+    tx.set(collection.doc(minted.invitation.id), minted.stored);
     return minted;
   });
 }
@@ -125,14 +125,14 @@ async function writeAdvanceLink(db: Firestore, request: AdvanceLinkRequest, draf
 async function factsOf(request: AdvanceLinkRequest): Promise<IssuanceEmailFacts> {
   const { context, record } = request;
   return {
-    officeName: await readWorkspaceName(context.assignment.companyId).then(trimmedStringOrNull, () => null),
+    host: { kind: 'office', name: await readWorkspaceName(context.assignment.companyId).then(trimmedStringOrNull, () => null) },
     propertyLabel: context.label.name, documentKind: context.assignment.documentKind,
     professionalName: context.registry.people[professionalReferenceOf(record.professional)]?.name ?? null, credential: record.credential, note: null,
   };
 }
 
 /** Το email — **μετά** την εγγραφή· ποτέ δεν πετά. */
-async function deliver(db: Firestore, request: AdvanceLinkRequest, minted: MintedIssuanceInvitation): Promise<InvitationNoticeOutcome> {
+async function deliver(db: Firestore, request: AdvanceLinkRequest, minted: MintedIssuanceInvitation<IssuanceInvitation>): Promise<InvitationNoticeOutcome> {
   const state = advanceStateOf(request.record);
   const link = publicUrl(documentRequestLocation(minted.token));
   const [facts, accessCode] = await Promise.all([factsOf(request), requiresCode(db, minted)]);
@@ -158,7 +158,7 @@ export async function issueAdvanceLink(db: Firestore, request: AdvanceLinkReques
   const owner = (await readIssuancePeople(db, context.assignment.companyId, [ownerContactId])).get(ownerContactId);
   if (owner === undefined || owner.email === null) return { ok: false, refusal: 'no-email' };
   const { assignment } = context;
-  let minted: MintedIssuanceInvitation;
+  let minted: MintedIssuanceInvitation<IssuanceInvitation>;
   try {
     minted = await writeAdvanceLink(db, request, {
       companyId: assignment.companyId, propertyId: assignment.propertyId, documentKind: assignment.documentKind, assignmentId: assignment.id,

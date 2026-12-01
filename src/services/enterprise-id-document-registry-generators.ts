@@ -57,6 +57,14 @@ export abstract class DocumentRegistryIdGenerators extends AreaMarketIdGenerator
   }
 
   /**
+   * ADR-945 §8 Δ4β — **ΕΝΑΣ** επαγγελματίας ανά (ιδιώτης, κανονικοποιημένο email) στα «οι επαγγελματίες μου»: ξανά το ίδιο
+   * email ⇒ ίδιο έγγραφο (upsert) ⇒ δύο ταυτόχρονες αναθέσεις στον ίδιο άνθρωπο δεν γεννούν ποτέ δύο εγγραφές.
+   */
+  generateDeterministicOwnerProfessionalId(seed: string): string {
+    return this.mintDeterministicV4Id(P.OWNER_PROFESSIONAL, seed);
+  }
+
+  /**
    * ADR-915 §28 — ο **σύνδεσμος** της ανάθεσης (έγκριση ιδιοκτήτη · απάντηση επαγγελματία). Τυχαίο, όχι ντετερμινιστικό:
    * επαναποστολή = **νέο** id, και η ανάθεση θυμάται ποιο είναι το τρέχον (ο παλιός πεθαίνει από κατασκευή).
    */

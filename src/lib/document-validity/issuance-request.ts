@@ -49,7 +49,8 @@ const target = {
 };
 
 /** Κείμενο προαιρετικό: κενό ⇒ `null` (ένα άδειο πεδίο φόρμας δεν είναι σημείωση). */
-const optionalText = (max: number) => z.string().trim().max(max).nullable().transform((value) => (value === '' ? null : value));
+/** Προαιρετικό κείμενο ανθρώπου: trim · όριο · κενό ⇒ `null`. ADR-945 §8.4 Φ2β — το ίδιο και στο σύρμα του ιδιώτη. */
+export const optionalText = (max: number) => z.string().trim().max(max).nullable().transform((value) => (value === '' ? null : value));
 
 /** Κείμενο υποχρεωτικό (αιτιολογία): κενό ⇒ άρνηση στο σύνορο, όχι στον μειωτή. */
 export const requiredText = (max: number) => z.string().trim().min(1).max(max);
@@ -291,11 +292,13 @@ export const LINK_ANSWER_AUDIENCE: Readonly<Record<IssuanceLinkAnswer, IssuanceA
  * Η απάντηση του συνδέσμου → η πράξη του **ίδιου** μειωτή. Ο υπεύθυνος είναι αυτός **στον οποίο στάλθηκε** το αίτημα
  * (ο μειωτής το ξανακρίνει)· `channel: null` = αποφασίζει ο ίδιος, όχι καταγραφή. `ownerAttestation` = το τεκμήριο
  * **ήδη κριμένο** από τον διακομιστή (§45.15) — ποτέ το ωμό σώμα του πελάτη.
+ * ADR-945 §8 Δ4β — `ownerContactId: null` = σύνδεσμος **χωρίς** υπεύθυνο-επαφή (βιβλίο ιδιώτη: αποφασίζει ο ίδιος, Δ3) ⇒
+ * απόφαση από τον σύνδεσμο **δεν** υπάρχει (`null`), ποτέ απόφαση με εφευρεμένο υπεύθυνο.
  */
-export function linkAnswerActionOf(answer: IssuanceLinkAnswerBody, ownerContactId: string, ownerAttestation: IssuanceOwnerAttestation | null): IssuanceAction {
+export function linkAnswerActionOf(answer: IssuanceLinkAnswerBody, ownerContactId: string | null, ownerAttestation: IssuanceOwnerAttestation | null): IssuanceAction | null {
   switch (answer.answer) {
     case 'approve':
-    case 'reject': return {
+    case 'reject': return ownerContactId === null ? null : {
       kind: 'decide',
       outcome: answer.answer === 'approve' ? 'approved' : 'rejected',
       channel: null,

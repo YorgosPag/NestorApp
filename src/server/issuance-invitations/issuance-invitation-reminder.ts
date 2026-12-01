@@ -28,6 +28,7 @@ import { documentRequestLocation } from '@/lib/document-validity/document-reques
 import { insideReminderHours, issuanceReminderVerdict, type IssuanceReminders } from '@/lib/document-validity/issuance-reminder';
 import { publicUrl } from '@/lib/http/public-origin';
 import { createModuleLogger } from '@/lib/telemetry';
+import { custodyOnly, isOwnedByCustody } from '@/lib/workspace/custody-scope';
 import { deliverInvitationEmail, type InvitationNoticeOutcome } from '@/server/invitations/invitation-notice';
 import { zonedParts } from '@/server/notifications/email-delivery-clock';
 import {
@@ -35,18 +36,18 @@ import {
   recordIssuanceReminder,
   type IssuanceMessageTarget,
 } from '@/services/document-registry/issuance-assignments.server';
-import { officeLedger } from '@/services/document-registry/issuance-ledger';
-import type { DocumentIssuanceAssignment } from '@/services/document-registry/issuance-assignment-schema';
+import { assignmentLedgerOf } from '@/services/document-registry/issuance-ledger';
+import type { OwnedIssuanceAssignment } from '@/services/document-registry/issuance-assignment-schema';
 import { buildIssuanceEmail } from '@/services/email-templates/issuance-invitation-email';
 import { DEFAULT_NOTIFICATION_TIMEZONE } from '@/services/user-notification-settings/user-notification-settings.types';
-import type { IssuanceInvitation } from '@/types/issuance-invitation';
+import type { OwnedIssuanceInvitation } from '@/types/issuance-invitation';
 
 import { issuanceDeliveryCorrelation } from './issuance-delivery-ref';
 import { issuanceEmailFactsOf, resolveIssuanceInvitation, type ResolvedLink } from './issuance-invitation-answer';
 import {
   isIssuanceLinkLocked,
   issuanceInvitationsCollection,
-  parseIssuanceInvitation,
+  parseOwnedIssuanceInvitation,
   reissueIssuanceInvitationLink,
 } from './issuance-invitation-kind';
 
@@ -71,7 +72,7 @@ type Settled = 'reminded' | 'retired' | 'waiting' | 'failed';
 type DueMessage = (IssuanceApprovalRequest | IssuanceNotice) & { readonly invitationId: string; readonly reminders: IssuanceReminders & { readonly dueAt: string } };
 
 /** Τα μηνύματα της ανάθεσης που **οφείλουν** υπενθύμιση — το πολύ δύο (αίτημα έγκρισης · μήνυμα στον επαγγελματία). */
-function dueMessagesOf(assignment: DocumentIssuanceAssignment, nowIso: string): readonly DueMessage[] {
+function dueMessagesOf(assignment: OwnedIssuanceAssignment, nowIso: string): readonly DueMessage[] {
   return [assignment.approvalRequest, assignment.notice].flatMap((message): DueMessage[] => {
     const dueAt = message?.reminders?.dueAt ?? null;
     if (message === null || message.invitationId === null || message.reminders === null || dueAt === null) return [];
@@ -79,15 +80,18 @@ function dueMessagesOf(assignment: DocumentIssuanceAssignment, nowIso: string): 
   });
 }
 
-/** Η πρόσκληση του μηνύματος — **μόνο** αν ανήκει σε αυτή την ανάθεση και αυτό το γραφείο (ξένο ≡ ανύπαρκτο). */
-async function invitationOf(db: Firestore, assignment: DocumentIssuanceAssignment, invitationId: string): Promise<IssuanceInvitation | null> {
-  const invitation = parseIssuanceInvitation((await issuanceInvitationsCollection(db).doc(invitationId).get()).data(), invitationId);
-  const ours = invitation !== null && invitation.companyId === assignment.companyId && invitation.assignmentId === assignment.id;
+/**
+ * Η πρόσκληση του μηνύματος — **μόνο** αν ανήκει σε αυτή την ανάθεση και στον **ίδιο κάτοχο** (ξένο ≡ ανύπαρκτο).
+ * ADR-945 §8.4 Φ2α — ο κάτοχος κρίνεται με τον ΙΔΙΟ κανόνα θεματοφυλακής με τον γραφέα, για γραφείο **και** ιδιώτη.
+ */
+async function invitationOf(db: Firestore, assignment: OwnedIssuanceAssignment, invitationId: string): Promise<OwnedIssuanceInvitation | null> {
+  const invitation = parseOwnedIssuanceInvitation((await issuanceInvitationsCollection(db).doc(invitationId).get()).data(), invitationId);
+  const ours = invitation !== null && invitation.assignmentId === assignment.id && isOwnedByCustody(custodyOnly(invitation.owner), assignment.owner);
   return ours ? invitation : null;
 }
 
 /** Ισχύει ο σύνδεσμος; — η **ίδια** κρίση με τη σελίδα, συν ό,τι η σελίδα κρίνει από το token (κατάσταση · κλείδωμα). */
-async function openLinkOf(db: Firestore, invitation: IssuanceInvitation | null, now: Date): Promise<ResolvedLink | null> {
+async function openLinkOf(db: Firestore, invitation: OwnedIssuanceInvitation | null, now: Date): Promise<ResolvedLink | null> {
   if (invitation === null || invitation.state !== 'pending' || isIssuanceLinkLocked(invitation)) return null;
   const resolved = await resolveIssuanceInvitation(db, invitation, now);
   return resolved.ok ? resolved.link : null;
@@ -97,7 +101,7 @@ async function openLinkOf(db: Firestore, invitation: IssuanceInvitation | null, 
 async function deliverReminder(link: ResolvedLink, message: DueMessage, token: string): Promise<InvitationNoticeOutcome> {
   const { invitation } = link;
   const url = publicUrl(documentRequestLocation(token));
-  const facts = await issuanceEmailFactsOf(link, message.note);
+  const facts = issuanceEmailFactsOf(link, message.note);
   const common = { facts, expiresAt: invitation.expiresAt, accessCode: invitation.accessCode !== null, reminder: { firstSentAt: message.at } };
   return deliverInvitationEmail({
     invitationId: invitation.id,
@@ -115,9 +119,15 @@ async function deliverReminder(link: ResolvedLink, message: DueMessage, token: s
 }
 
 /** Ένα μήνυμα: κρίση → απόσυρση, αναμονή ή υπενθύμιση. Πετά μόνο σε βλάβη βάσης (η σάρωση το μετρά). */
-async function settle(db: Firestore, assignment: DocumentIssuanceAssignment, message: DueMessage, now: Date): Promise<Settled> {
+async function settle(db: Firestore, assignment: OwnedIssuanceAssignment, message: DueMessage, now: Date): Promise<Settled> {
   const nowIso = now.toISOString();
-  const target: IssuanceMessageTarget = { ledger: officeLedger(assignment.companyId), propertyId: assignment.propertyId, documentKind: assignment.documentKind, invitationId: message.invitationId };
+  // ADR-945 §8.4 Φ2α — το βιβλίο το λέει το ίδιο το έγγραφο (γραφείο ή ιδιώτης)· ασυνεπές ⇒ καμία εγγραφή σε μαντεμένη διεύθυνση.
+  const ledger = assignmentLedgerOf(assignment);
+  if (ledger === null) {
+    logger.error('Ανάθεση με ασυνεπές αίτημα/κύκλο στη σάρωση υπενθυμίσεων — παραλείφθηκε', { assignmentId: assignment.id });
+    return 'failed';
+  }
+  const target: IssuanceMessageTarget = { ledger, propertyId: assignment.propertyId, documentKind: assignment.documentKind, invitationId: message.invitationId };
   const retire = async (): Promise<Settled> => { await recordIssuanceReminder(db, target, { kind: 'retired', dueAt: message.reminders.dueAt }); return 'retired'; };
   const invitation = await invitationOf(db, assignment, message.invitationId);
   const link = await openLinkOf(db, invitation, now);

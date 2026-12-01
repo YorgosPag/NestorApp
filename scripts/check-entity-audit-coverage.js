@@ -82,6 +82,9 @@ const TRACKED_COLLECTION_KEYS = new Set([
   // ADR-866 Φ1.1 — ο φάκελος του ακινήτου (audit entityType: 'property_dossier', βιβλίο 'custody').
   // Κάθε γραφή περνά από το property-dossier-write.service.ts (ίχνος μετά το commit).
   'PROPERTY_DOSSIERS',
+  // ADR-945 Δ4β — «οι επαγγελματίες μου» του ιδιώτη (audit entityType: 'owner_professional', βιβλίο 'custody').
+  // Ο ΕΝΑΣ γραφέας `stageOwnerProfessionalUpsert` ζει στο ίδιο αρχείο με τον καταγραφέα του (`recordOwnerProfessionalWrite`).
+  'OWNER_PROFESSIONALS',
   // ADR-916 §5.2 — η παράδοση φακέλου από πώληση (audit entityType: 'property_handover', βιβλίο 'company').
   // Κάθε γραφή περνά από το property-handover-write.service.ts (ίχνος μετά το commit).
   'PROPERTY_HANDOVERS',

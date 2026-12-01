@@ -22,7 +22,7 @@ function build(overrides: Partial<ReminderInput> = {}) {
     kind: 'delivery-reminder',
     language: 'el',
     facts: {
-      officeName: 'Γραφείο Συνθετικό', propertyLabel: 'Διαμέρισμα Α1', documentKind: 'energy-certificate',
+      host: { kind: 'office', name: 'Γραφείο Συνθετικό' }, propertyLabel: 'Διαμέρισμα Α1', documentKind: 'energy-certificate',
       professionalName: 'Επιθεωρητής Συνθετικός', credential: { qualification: 'energy-inspector-registered', registryNumber: 'ΥΠΕΝ-1' }, note: null,
     },
     moment: 'overdue',
@@ -69,7 +69,7 @@ describe('ADR-915 §45 Φ3 — η στιγμή αλλάζει θέμα και ε
 
 describe('ADR-915 §45 — μία τελεία στο τέλος πρότασης (ζωντανό εύρημα 2026-11-16: «95 τ.μ..»)', () => {
   const facts = (propertyLabel: string): ReminderInput['facts'] => ({
-    officeName: 'Γραφείο Συνθετικό', propertyLabel, documentKind: 'energy-certificate',
+    host: { kind: 'office', name: 'Γραφείο Συνθετικό' }, propertyLabel, documentKind: 'energy-certificate',
     professionalName: 'Επιθεωρητής Συνθετικός', credential: { qualification: 'energy-inspector-registered', registryNumber: 'ΥΠΕΝ-1' }, note: null,
   });
 

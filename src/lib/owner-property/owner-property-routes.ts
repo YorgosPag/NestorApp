@@ -87,6 +87,24 @@ export function offerThreadHref(ownerPropertyId: string, threadId: string) {
   );
 }
 
+/**
+ * ADR-946 — **οι ενότητες της σελίδας ακινήτου ιδιοκτήτη**, με τη σειρά τους. Ζουν εδώ, στις διευθύνσεις, ώστε το μητρώο
+ * ενοτήτων (`components/owner-property/owner-property-sections.ts`) και όποιος στέλνει βαθύ σύνδεσμο (ειδοποιήσεις,
+ * ADR-945 §8.4) να λένε το ΙΔΙΟ όνομα — ποτέ ένα δεύτερο αντίγραφο του `'documents'`.
+ */
+export const OWNER_PROPERTY_SECTION_IDS = ['overview', 'mandate', 'documents', 'history'] as const;
+export type OwnerPropertySectionId = (typeof OWNER_PROPERTY_SECTION_IDS)[number];
+
+/**
+ * ADR-945 §8.4 Φ2α — η σελίδα της καταχώρησης, ανοιχτή **σε συγκεκριμένη ενότητα** (η παράμετρος `section` του
+ * `SectionListDetail`, ADR-946) — ίδιο σχήμα με το `offerImproveSectionHref`. Προορισμός ειδοποιήσεων προς τον ιδιοκτήτη.
+ */
+export function offerSectionHref(ownerPropertyId: string, sectionId: OwnerPropertySectionId) {
+  return typedHref(
+    `${OFFER_DETAIL_ROUTE_BASE}/${encodeURIComponent(ownerPropertyId)}?section=${encodeURIComponent(sectionId)}`,
+  );
+}
+
 /** ADR-835 §20 — το **ημερολόγιο κρατήσεων** μιας καταχώρησης βραχυχρόνιας μίσθωσης. */
 export function offerStayCalendarHref(ownerPropertyId: string) {
   return typedHref(`${OFFER_DETAIL_ROUTE_BASE}/${encodeURIComponent(ownerPropertyId)}/calendar`);
