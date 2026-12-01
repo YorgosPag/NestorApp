@@ -236,6 +236,24 @@
       "evidence": ["pnpm licenses list --prod (2026-09-16): @resvg/resvg-js@2.6.2 = MPL-2.0"]
     },
     {
+      "id": "mediabunny-mpl",
+      "packages": ["mediabunny@1.66.5"],
+      "license": "MPL-2.0",
+      "category": "reciprocal",
+      "reason": "ADR-957 Μ6 · ADR-956 Δ26 — muxer MP4 του κοινού κωδικοποιητή βίντεο (WebCodecs). Αντικαθιστά το αποσυρμένο mp4-muxer. Φορτώνεται στον browser (εξαγωγή/προεπισκόπηση) ⇒ διανέμεται ως εκτελέσιμη μορφή.",
+      "owner": "giorgio",
+      "conditions": [
+        "1. μόνο το πακέτο mediabunny — όχι γενική έγκριση της MPL-2.0",
+        "2. αναλλοίωτο: ποτέ patch, fork ή αντιγραφή αρχείων του στον κώδικά μας· χρειάζεται αλλαγή ⇒ αίτημα στον συγγραφέα ή νέα απόφαση Giorgio",
+        "3. εισάγεται ΜΟΝΟ από το src/lib/media/video-encoding/ (πίσω από τη διεπαφή του ADR-957 §3)",
+        "4. το κείμενο της άδειας και η πηγή του (github.com/Vanilagy/mediabunny) συνοδεύουν τη διανομή — CHECK 3.84, ADR-863",
+        "5. νέα έκδοση ⇒ νέος έλεγχος άδειας της έκδοσης και των εξαρτήσεών της (N.5)· η εξαίρεση είναι καρφωμένη στην 1.66.5"
+      ],
+      "approvedOn": "2026-12-01",
+      "scope": "prod",
+      "evidence": ["npm registry (2026-12-01): mediabunny@1.66.5 license = MPL-2.0 · εξαρτήσεις @types/dom-webcodecs@0.1.13 = MIT · @types/dom-mediacapture-transform = MIT", "ADR-957 §4.1 · Μ6"]
+    },
+    {
       "id": "web-ifc-mpl",
       "packages": ["web-ifc"],
       "license": "MPL-2.0",

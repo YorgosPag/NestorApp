@@ -2,11 +2,11 @@
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
   "metadata": {
-    "timestamp": "2026-11-30T08:46:52.091Z",
+    "timestamp": "2026-12-01T20:27:40.049Z",
     "properties": [
       {
         "name": "nestor:inputsFingerprint",
-        "value": "sha256:a48fa7b896485aff05eb3e5c2626d2b49ee49e300ce438f049b744cee4fab684"
+        "value": "sha256:c9e7d4ced8558762f524e1041fa7dc8c013b6a10e34f7cabaf33941f2ca61fd5"
       }
     ]
   },
@@ -9492,6 +9492,56 @@
       "name": "@types/d3-timer",
       "version": "3.0.2",
       "purl": "pkg:npm/@types/d3-timer@3.0.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "nestor:surface",
+          "value": "unknown"
+        },
+        {
+          "name": "nestor:attribution",
+          "value": "surface-unknown"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@types/dom-mediacapture-transform@0.1.12",
+      "name": "@types/dom-mediacapture-transform",
+      "version": "0.1.12",
+      "purl": "pkg:npm/@types/dom-mediacapture-transform@0.1.12",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "nestor:surface",
+          "value": "unknown"
+        },
+        {
+          "name": "nestor:attribution",
+          "value": "surface-unknown"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@types/dom-webcodecs@0.1.13",
+      "name": "@types/dom-webcodecs",
+      "version": "0.1.13",
+      "purl": "pkg:npm/@types/dom-webcodecs@0.1.13",
       "scope": "optional",
       "licenses": [
         {
@@ -19547,6 +19597,31 @@
         {
           "license": {
             "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "nestor:surface",
+          "value": "unknown"
+        },
+        {
+          "name": "nestor:attribution",
+          "value": "surface-unknown"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/mediabunny@1.66.5",
+      "name": "mediabunny",
+      "version": "1.66.5",
+      "purl": "pkg:npm/mediabunny@1.66.5",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "MPL-2.0"
           }
         }
       ],
