@@ -73,11 +73,39 @@ const LINK_ACTIONS: ReadonlySet<IssuanceActionKind> = new Set(['decide', 'respon
 /** §45.20 Φ6γ — τι κάνει **η συμμετοχή** του μηχανικού: μόνο αίτημα· και αυτό **μόνο** εκείνη (ποτέ γραφείο ή σύνδεσμος). */
 const ENGAGEMENT_ACTIONS: ReadonlySet<IssuanceActionKind> = new Set(['request-delivery-change']);
 
-/** ADR-945 Δ3 — τι κάνει **ο ιδιώτης** στο δικό του βιβλίο: πρόταση (κρίνεται χωριστά), απόφαση, ακύρωση. */
-const OWNER_ACTIONS: ReadonlySet<IssuanceActionKind> = new Set(['decide', 'cancel']);
+/**
+ * ADR-945 Δ3 / Δ4β — τι κάνει **ο ιδιώτης** στο δικό του βιβλίο: πρόταση (κρίνεται χωριστά), απόφαση, ακύρωση, και
+ * ο σύνδεσμος προς τον **δικό του** επαγγελματία (`notify` — η στενή κρίση «μόνο invitee, μόνο email με σύνδεσμο» ζει
+ * στον μειωτή, `ownerMayNotify`, όπως το `isPlatformBidTo` για το μέλος βιτρίνας).
+ */
+const OWNER_ACTIONS: ReadonlySet<IssuanceActionKind> = new Set(['decide', 'cancel', 'notify']);
 
 /** ADR-945 Φ3α — τι κάνει **το μέλος του γραφείου βιτρίνας**: ό,τι ο σύνδεσμος για τον επαγγελματία, χωρίς απόφαση. */
 const WORKSPACE_MEMBER_ACTIONS: ReadonlySet<IssuanceActionKind> = new Set(['respond', 'quote']);
+
+/**
+ * ADR-945 Δ4 / Δ4β — **ποιον μπορεί να ονομάσει ποιος** σε πρόταση: ο ιδιώτης βιτρίνα ή τον δικό του επαγγελματία,
+ * ποτέ επαφή (δεν έχει βιβλίο επαφών)· το γραφείο ποτέ «επαγγελματία του ιδιώτη» (ζει στα «οι επαγγελματίες μου»
+ * **ενός** κατόχου).
+ */
+export function proposerMayName(actor: Extract<IssuanceActor, { kind: 'owner' | 'office' }>, professional: IssuanceProfessional): boolean {
+  return actor.kind === 'owner' ? professional.kind !== 'contact' : professional.kind !== 'invitee';
+}
+
+/**
+ * ADR-945 Δ4β — **ο ιδιώτης ειδοποιεί μόνο τον δικό του επαγγελματία, και μόνο με σύνδεσμο**. Η βιτρίνα του `/pro`
+ * ειδοποιείται ήδη από την πλατφόρμα στην πρόταση (`nestor-inbox`)· επαφή βιβλίου ο ιδιώτης δεν έχει. Και «τον πήρα
+ * τηλέφωνο» χωρίς σύνδεσμο δεν είναι ειδοποίηση εδώ: ο επαγγελματίας του ιδιώτη απαντά **μόνο** με τον σύνδεσμο (δεν
+ * υπάρχει γραφείο να καταγράψει την απάντησή του), άρα ενημέρωση χωρίς σύνδεσμο θα πάγωνε την ανάθεση στο `sent`.
+ * Είναι κρίση **«ποιος»**: ο μειωτής την κάνει αμέσως μετά το {@link actorMayAct}, **πριν** από το «από ποιο στάδιο».
+ * `professional === null` (καμία ανάθεση ακόμη) ⇒ `false`.
+ */
+export function ownerMayNotify(
+  professional: IssuanceProfessional | null,
+  action: Extract<IssuanceAction, { kind: 'notify' }>,
+): boolean {
+  return professional?.kind === 'invitee' && action.channel === 'email' && action.invitationId !== null;
+}
 
 /** «Ποιος» πριν από «από πού»: κάθε actor κάνει μόνο τις δικές του πράξεις, σε **κανένα** στάδιο τις ξένες. */
 export function actorMayAct(actor: IssuanceActor, kind: IssuanceActionKind): boolean {
@@ -157,8 +185,13 @@ export const PLATFORM_NOTICE_CHANNEL = 'nestor-inbox' as const;
  * πλατφόρμα, στην ίδια πράξη (Thumbtack: το αίτημα του πελάτη **είναι** η ειδοποίηση). Χωρίς σύνδεσμο, χωρίς κωδικό· η
  * ειδοποίηση (in-app + email) φεύγει **μετά** τη συναλλαγή. Η πρόταση του γραφείου μένει `proposed`, όπως πάντα.
  */
-export function platformNoticeOf(actor: Extract<IssuanceActor, { kind: 'owner' | 'office' }>): IssuanceNotice | null {
-  if (actor.kind !== 'owner') return null;
+export function platformNoticeOf(
+  actor: Extract<IssuanceActor, { kind: 'owner' | 'office' }>,
+  professional: IssuanceProfessional,
+): IssuanceNotice | null {
+  // ADR-945 Δ4β — μόνο η **βιτρίνα** έχει εισερχόμενα στην πλατφόρμα· ο επαγγελματίας του ιδιώτη μαθαίνει από τον
+  // σύνδεσμο §28 (`notify`, email), άρα η πρότασή του μένει `proposed` μέχρι να φύγει ο σύνδεσμος.
+  if (actor.kind !== 'owner' || professional.kind !== 'workspace') return null;
   return { channel: PLATFORM_NOTICE_CHANNEL, at: actor.nowIso, byUid: actor.uid, invitationId: null, verification: null, note: null, delivery: null, reminders: null };
 }
 

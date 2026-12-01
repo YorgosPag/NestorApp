@@ -30,7 +30,7 @@ import { documentKindSpec, type DocumentKind } from '@/config/document-validity/
 import { conveyanceToday } from '@/lib/conveyance/conveyance-calendar';
 
 import {
-  PLATFORM_NOTICE_CHANNEL, actorMayAct, decisionBasisOf, platformNoticeOf, quoteSubmissionOf, responseBasisOf,
+  PLATFORM_NOTICE_CHANNEL, actorMayAct, decisionBasisOf, ownerMayNotify, platformNoticeOf, proposerMayName, quoteSubmissionOf, responseBasisOf,
   type InstructionChannel, type IssuanceActor, type IssuanceDecisionBasis, type IssuanceResponseBasis, type LinkVerification,
 } from './issuance-actor';
 import { advanceCollectedMinor, advanceStateOf, isAdvanceTermsValid, type AdvanceEvent } from './issuance-advance';
@@ -297,7 +297,7 @@ function proposed(action: Extract<IssuanceAction, { kind: 'propose' }>, actor: E
     proposedByUid: uid,
     approvalRequest: null,
     decision: null,
-    notice: platformNoticeOf(actor),
+    notice: platformNoticeOf(actor, action.professional),
     response: null,
     quote: null,
     receipt: null,
@@ -411,7 +411,7 @@ function advanced(record: IssuanceAssignmentRecord, stage: IssuanceStage, action
       ? requestedDeliveryChange(record, action, actor)
       : { ok: false, refusal: 'actor-refused' };
   }
-  // Ο ιδιώτης φτάνει εδώ μόνο για ακύρωση (`OWNER_ACTIONS`).
+  // Ο ιδιώτης φτάνει εδώ μόνο για ακύρωση ή για τον σύνδεσμο προς τον **δικό του** επαγγελματία (`OWNER_ACTIONS`, Δ4β).
   if (actor.kind !== 'office' && actor.kind !== 'owner') return { ok: false, refusal: 'actor-refused' };
   if (action.kind === 'record-receipt') return receipted(record, action, actor.uid, actor.nowIso);
   if (action.kind === 'schedule-delivery') return rescheduled(record, action, actor.uid, actor.nowIso);
@@ -475,8 +475,9 @@ export function reduceIssuance(
   const state = issuanceStateOf(current, latestIssuedOn);
   if (action.kind === 'propose') {
     if (actor.kind !== 'office' && actor.kind !== 'owner') return { ok: false, refusal: 'actor-refused' };
-    // ADR-945 Δ4: ο ιδιώτης δεν έχει βιβλίο επαφών — προσκαλεί **μόνο** γραφείο βιτρίνας (το κανάλι του είναι η πλατφόρμα).
-    if (actor.kind === 'owner' && action.professional.kind !== 'workspace') return { ok: false, refusal: 'actor-refused' };
+    // ADR-945 Δ4 / Δ4β: ο ιδιώτης δεν έχει βιβλίο επαφών — προσκαλεί γραφείο βιτρίνας (κανάλι: η πλατφόρμα) ή τον
+    // **δικό του** επαγγελματία (κανάλι: ο σύνδεσμος §28). Το γραφείο, αντίστροφα, δεν έχει «επαγγελματίες του ιδιώτη».
+    if (!proposerMayName(actor, action.professional)) return { ok: false, refusal: 'actor-refused' };
     if (!qualifiesFor(kind, action.credential.qualification)) return { ok: false, refusal: 'unqualified' };
     if (sameProposal(state, action) && current !== null) return { ok: true, record: current, changed: false };
     if (!canProposeIssuance(state)) return { ok: false, refusal: 'transition-refused' };
@@ -486,6 +487,7 @@ export function reduceIssuance(
   if (isIssuanceAdvanceAction(action)) return reduceIssuanceAdvance(current, action, actor); // ADR-943
   // «Ποιος» πριν από «από πού»: ο σύνδεσμος δεν κάνει πράξη του γραφείου, η συμμετοχή μόνο αίτημα — σε **κανένα** στάδιο.
   if (!actorMayAct(actor, action.kind)) return { ok: false, refusal: 'actor-refused' };
+  if (actor.kind === 'owner' && action.kind === 'notify' && !ownerMayNotify(current?.professional ?? null, action)) return { ok: false, refusal: 'actor-refused' };
   if (state.kind !== 'open' || !ALLOWED_FROM[action.kind].includes(state.stage)) {
     return { ok: false, refusal: 'transition-refused' };
   }

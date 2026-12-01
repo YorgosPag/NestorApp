@@ -68,10 +68,14 @@ export interface DocumentIssuanceAssignment extends IssuanceAssignmentIdentity {
 }
 
 const nonEmpty = z.string().min(1);
-/** ADR-945 Δ4 — ο επαγγελματίας ως ένωση· τα έγγραφα πριν από το ADR-945 έχουν μόνο `professionalContactId`. */
+/**
+ * ADR-945 Δ4 / Δ4β — ο επαγγελματίας ως ένωση· τα έγγραφα πριν από το ADR-945 έχουν μόνο `professionalContactId`.
+ * Το `invitee` (επαγγελματίας του ιδιώτη) είναι **προσθήκη**: κανένα παλιό έγγραφο δεν το έχει, άρα καμία μετανάστευση.
+ */
 export const professionalSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal(ISSUANCE_PROFESSIONAL_KINDS[0]), contactId: nonEmpty }),
   z.object({ kind: z.literal(ISSUANCE_PROFESSIONAL_KINDS[1]), companyId: nonEmpty }),
+  z.object({ kind: z.literal(ISSUANCE_PROFESSIONAL_KINDS[2]), inviteeId: nonEmpty }),
 ]);
 const note = z.string().max(ISSUANCE_NOTE_MAX).nullable();
 const delivery = z.enum(ISSUANCE_DELIVERY_OUTCOMES);
