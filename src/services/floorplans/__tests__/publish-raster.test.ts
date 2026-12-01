@@ -20,6 +20,7 @@ import {
   needsPublishRaster,
   publishRasterFrameOf,
   publishRasterExcludedOf,
+  publishRasterSurveySpotHeightsOf,
   PUBLISH_RASTER_METHOD,
   type PublishRaster,
 } from '../publish-raster';
@@ -164,5 +165,22 @@ describe('ADR-922 §3.13 — ο κλάδος PDF', () => {
   it('`protected` — η αιτία ταξιδεύει ως έχει στην οθόνη', () => {
     const protectedPdf: PublishRaster = { status: 'failed', failure: 'protected', failedAt: AT, method: PUBLISH_RASTER_METHOD.pdf };
     expect(publishRasterProgressOf({ ext: 'pdf', publishRaster: protectedPdf })).toEqual({ state: 'failed', failure: 'protected' });
+  });
+});
+
+describe('publishRasterSurveySpotHeightsOf — 🏔️ «δεν ξέρουμε» ≠ «κανένα» (ADR-866 §2.15 Φ3)', () => {
+  it('τρέχουσα μέθοδος ⇒ ο μετρητής, και στην επιτυχία και στην αποτυχία', () => {
+    expect(publishRasterSurveySpotHeightsOf({ ext: 'dxf', publishRaster: { ...READY, surveySpotHeights: 42 } })).toBe(42);
+    expect(publishRasterSurveySpotHeightsOf({ ext: 'dxf', publishRaster: { ...FAILED, surveySpotHeights: 7 } })).toBe(7);
+  });
+
+  it('τρέχουσα μέθοδος χωρίς πεδίο ⇒ 0 (μετρήθηκε)', () => {
+    expect(publishRasterSurveySpotHeightsOf({ ext: 'dxf', publishRaster: READY })).toBe(0);
+  });
+
+  it('δεν ζητήθηκε · παλιότερη μέθοδος · PDF ⇒ null (δεν ξέρουμε ακόμη)', () => {
+    expect(publishRasterSurveySpotHeightsOf({ ext: 'dxf' })).toBeNull();
+    expect(publishRasterSurveySpotHeightsOf({ ext: 'dxf', publishRaster: { ...READY, method: DXF_PUBLISH_RASTER_METHOD - 1, surveySpotHeights: 9 } })).toBeNull();
+    expect(publishRasterSurveySpotHeightsOf({ ext: 'pdf', publishRaster: { ...READY, method: PUBLISH_RASTER_METHOD.pdf } })).toBeNull();
   });
 });

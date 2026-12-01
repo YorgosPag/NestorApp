@@ -38,6 +38,7 @@ import { FILE_COLLECTION } from '@/lib/files/file-custody';
 import type { PublishRasterPdfFacts } from '@/lib/files/pdf-page-measure-facts';
 import type { SourceFrame } from '@/lib/listings/capture-spot-frame';
 import { createModuleLogger } from '@/lib/telemetry';
+import { countSurveySpotHeights } from '@/lib/terrain/survey-import/survey-spot-evidence';
 import type { CustodyKind } from '@/lib/workspace/custody-scope';
 import { fileRecordBucket } from '@/server/files/file-record-bucket';
 import { parseDxfScene } from '@/app/api/floorplans/process/floorplan-process.service';
@@ -185,11 +186,24 @@ interface RenderJob {
   readonly viewDigest?: string;
 }
 
+/**
+ * 🏔️ ADR-866 §2.15 Φ3 — **τα υψόμετρα του ΙΔΙΟΥ DXF**, με τον ΕΝΑ αναγνώστη τοπογραφικού (ίδιο με τη θέση «Ανάγλυφο»).
+ * Μόνο DXF· γράφεται και στην επιτυχία και στην αποτυχία (DXF μόνο με σημεία δεν αφήνει μελάνι). Ο αναγνώστης δεν πετά.
+ */
+async function surveyEvidenceOf(job: RenderJob, bytes: Buffer): Promise<{ readonly surveySpotHeights?: number }> {
+  if (job.kind !== 'dxf') return {};
+  const fileName = job.storagePath.split('/').pop() ?? job.storagePath;
+  return { surveySpotHeights: await countSurveySpotHeights(fileName, new Uint8Array(bytes)) };
+}
+
 /** Απόδοση → PNG δίπλα στο πρωτότυπο → έκβαση. `failed` ΜΟΝΟ για τα bytes· κάθε άλλη βλάβη πετά. */
 async function renderAndStore(bucket: ReturnType<typeof fileRecordBucket>, job: RenderJob): Promise<PublishRaster> {
   const method = PUBLISH_RASTER_METHOD[job.kind];
+  // Μία αποσυμπίεση για απόδοση ΚΑΙ μέτρηση (`inflatedDxfBytes` σε ήδη ανοιγμένα bytes = καμία πράξη).
+  const bytes = job.kind === 'dxf' ? inflatedDxfBytes(job.bytes) : job.bytes;
+  const evidence = await surveyEvidenceOf(job, bytes);
   try {
-    const { png, width, height, excludedOutliers, sourcePages, sourceFrame, pdfFacts } = await renderPublishRaster(job.kind, job.bytes, job.units);
+    const { png, width, height, excludedOutliers, sourcePages, sourceFrame, pdfFacts } = await renderPublishRaster(job.kind, bytes, job.units);
     await bucket.file(fileCompanionPath(job.storagePath, 'dxfPublishRaster')).save(png, {
       contentType: 'image/png',
       resumable: false,
@@ -211,10 +225,11 @@ async function renderAndStore(bucket: ReturnType<typeof fileRecordBucket>, job: 
       // 📐 ADR-340 §3.13 — μέγεθος σελίδας + ενσωματωμένες κλίμακες: ο πελάτης βαθμονομεί χωρίς δεύτερη ανάλυση του PDF.
       ...(pdfFacts ? pdfFacts : {}),
       ...(job.viewDigest !== undefined ? { viewDigest: job.viewDigest } : {}),
+      ...evidence,
     };
   } catch (cause) {
     if (!(cause instanceof PublishRasterContentError)) throw cause;
     logger.warn('Publish raster: the drawing does not render', { fileId: job.fileId, kind: job.kind, failure: cause.failure, error: cause.message });
-    return { status: 'failed', failure: cause.failure, failedAt: nowISO(), method };
+    return { status: 'failed', failure: cause.failure, failedAt: nowISO(), method, ...evidence };
   }
 }

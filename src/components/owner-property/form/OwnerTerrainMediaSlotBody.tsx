@@ -35,7 +35,8 @@ export function OwnerTerrainMediaSlotBody({
   const shown = publicListing.state === 'found' ? presentableTerrain(publicListing.listing) : null;
   return (
     <>
-      <TerrainImproveSection subject={subject} lookup={publicListing} />
+      {/* 🏔️ Φ3 — δέχεται «Δημιούργησε ανάγλυφο από αυτό» από τις γραμμές του ΙΔΙΟΥ φακέλου. */}
+      <TerrainImproveSection subject={subject} lookup={publicListing} sourceRequestKey={property.dossierId ?? null} />
       {shown !== null && (
         <details className="flex flex-col gap-2">
           <summary className="cursor-pointer text-sm font-medium">{buyerViewLabel}</summary>

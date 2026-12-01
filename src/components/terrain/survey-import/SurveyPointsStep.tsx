@@ -9,6 +9,7 @@
  *
  * 🔑 **Καμία σιωπηλή αποτυχία** (εκεί όπου ο Civil 3D σιωπά): μονάδα που λείπει, στήλες χωρίς Χ/Ψ, γραμμές που δεν έγιναν
  *   σημεία, αντιφατικά υψόμετρα — όλα λέγονται, με αριθμό που ο άνθρωπος βρίσκει στο αρχείο του.
+ * 🔑 **DXF: ποια layers είναι υψόμετρα** (ADR-920 §14.15) — πρόταση με λόγο, επιβεβαίωση του ανθρώπου (`SurveyLayerPicker`).
  * 🔑 **Η ετυμηγορία είναι της ΠΟΡΤΑΣ** (`prepareSurveyUpload`, ίδιος κώδικας με τον server): ό,τι λέει «όχι» εδώ, θα το
  *   έλεγε και ο διακομιστής — με το ίδιο μήνυμα από τον ίδιο κατάλογο.
  */
@@ -20,17 +21,33 @@ import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { formatList, formatNumber } from '@/lib/intl-formatting';
 import { TERRAIN_REFUSAL_MESSAGE_LIMITS } from '@/lib/terrain/publication/terrain-publication-contract';
 import { skippedRowsSummaryOf } from '@/lib/terrain/survey-import/skipped-rows-summary';
+import { surveyLayerCensusOf } from '@/lib/terrain/survey-import/survey-layers';
 import { hasPositionMapping } from '@/lib/terrain/survey-import/topo-column-mapping';
 
 import { SurveyColumnMapTable } from './SurveyColumnMapTable';
+import { SurveyLayerPicker } from './SurveyLayerPicker';
 import { SurveyUnitSelect } from './SurveyUnitSelect';
 
 const NS = 'terrain-survey';
 
 type Survey = Pick<
   TerrainSurveyImportApi,
-  'read' | 'mapping' | 'unit' | 'unitDecision' | 'points' | 'preparation' | 'setRole' | 'applyPreset' | 'setUnit'
+  'read' | 'mapping' | 'unit' | 'unitDecision' | 'dxf' | 'points' | 'preparation' | 'setRole' | 'applyPreset' | 'setUnit' | 'setLayer'
+  | 'setPrefix' | 'setIncludeOutliers'
 >;
+
+/** DXF: τα layers υψομέτρων (ADR-920 §14.15) και, όταν το αρχείο δεν τη λέει, η μονάδα. */
+function DxfReading({ survey, disabled }: { readonly survey: Survey; readonly disabled: boolean }) {
+  const { read, dxf, unit, unitDecision, setLayer, setPrefix, setIncludeOutliers, setUnit } = survey;
+  const census = React.useMemo(() => (read?.road === 'dxf' ? surveyLayerCensusOf(read.scan) : []), [read]);
+  return (
+    <>
+      <SurveyLayerPicker census={census} choice={dxf} disabled={disabled} onLayer={setLayer}
+        onPrefix={setPrefix} onIncludeOutliers={setIncludeOutliers} />
+      {unitDecision?.kind === 'to-confirm' && <SurveyUnitSelect unit={unit} disabled={disabled} onUnit={setUnit} />}
+    </>
+  );
+}
 
 /** Η σειρά των στηλών: από πού την προτείναμε (ADR-920 §13.10 Α)· σιωπά για επικεφαλίδες και όταν ο άνθρωπος την άλλαξε. */
 function MappingNote({ survey }: { readonly survey: Survey }) {
@@ -93,7 +110,7 @@ function PointsFacts({ survey }: { readonly survey: Survey }) {
 }
 
 export function SurveyPointsStep({ survey, disabled = false }: { readonly survey: Survey; readonly disabled?: boolean }) {
-  const { read, mapping, unit, unitDecision, setRole, applyPreset, setUnit } = survey;
+  const { read, mapping, unit, setRole, applyPreset, setUnit } = survey;
   if (read === null || read.road === 'refused') return null;
   return (
     <section className="flex flex-col gap-3">
@@ -109,7 +126,7 @@ export function SurveyPointsStep({ survey, disabled = false }: { readonly survey
           onUnit={setUnit}
         />
       ) : (
-        unitDecision?.kind === 'to-confirm' && <SurveyUnitSelect unit={unit} disabled={disabled} onUnit={setUnit} />
+        <DxfReading survey={survey} disabled={disabled} />
       )}
       <MappingNote survey={survey} />
       <UnitNote survey={survey} />

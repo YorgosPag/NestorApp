@@ -7,14 +7,16 @@
  *   Μ4  όψη αγοραστή ΜΟΝΟ όταν δημοσιεύεται ανάγλυφο που φτάνει στον αγοραστή (Α7)
  *   Μ5  ο σύνδεσμος της περιήγησης = `offerTourHref` · καμία θέση μέσα σε `<form>`
  *   Μ6  το σώμα της θέσης «Ανάγλυφο» (ροή + όψη αγοραστή) περνά από την ΕΝΑ τεμπέλικη επιφάνεια, με τα ίδια props
+ *   Μ7  Φ3: η θέση «Ανάγλυφο» δηλώνει παραλήπτη για τον φάκελό της (μόνο όπου ισχύει) και η ροή παραλαμβάνει από αυτόν
  */
 
-import { render, screen, within } from '@testing-library/react';
+import { render, renderHook, screen, within } from '@testing-library/react';
 import '@testing-library/jest-dom';
 import React from 'react';
 
 import { validOwnerProperty } from '@/lib/owner-property/__tests__/owner-property-fixtures';
 import { offerTourHref } from '@/lib/owner-property/owner-property-routes';
+import { useHasTerrainReceiver } from '@/components/terrain/survey-import/terrain-source-request';
 import type { PublicListingLookup } from '@/services/realtime/hooks/public-listings-source';
 
 jest.mock('@/i18n/hooks/useTranslation', () => ({ useTranslation: () => ({ t: (key: string) => key, isNamespaceReady: true }) }));
@@ -23,9 +25,11 @@ jest.mock('@/lib/workspace/navigation', () => ({
 }));
 
 const sectionLookups: PublicListingLookup[] = [];
+const sectionSourceKeys: (string | null | undefined)[] = [];
 jest.mock('@/components/owner-property/improve/TerrainImproveSection', () => ({
-  TerrainImproveSection: ({ lookup }: { lookup: PublicListingLookup }) => {
+  TerrainImproveSection: ({ lookup, sourceRequestKey }: { lookup: PublicListingLookup; sourceRequestKey?: string | null }) => {
     sectionLookups.push(lookup);
+    sectionSourceKeys.push(sourceRequestKey);
     return <p>terrain-flow</p>;
   },
 }));
@@ -112,5 +116,22 @@ describe('OwnerListingMediaSlots', () => {
     const { container } = render(<OwnerListingMediaSlots property={property} publicListing={{ state: 'absent' }} />);
     expect(screen.getByRole('link', { name: `${K}.tour.manage` })).toHaveAttribute('href', offerTourHref(property.id));
     expect(container.querySelector('form')).toBeNull();
+  });
+});
+
+describe('Μ7 — Φ3: παραλήπτης «Δημιούργησε ανάγλυφο από αυτό»', () => {
+  it('μονοκατοικία ⇒ η θέση δηλώνει παραλήπτη για ΤΟΝ φάκελό της και η ροή παραλαμβάνει από αυτόν', () => {
+    const has = renderHook(() => useHasTerrainReceiver('dos_1'));
+    const view = renderSlots('detached_house', { state: 'absent' });
+    expect(has.result.current).toBe(true);
+    expect(sectionSourceKeys.at(-1)).toBe('dos_1');
+    view.unmount();
+    expect(has.result.current).toBe(false);
+  });
+
+  it('διαμέρισμα ⇒ καμία θέση «Ανάγλυφο», κανένας παραλήπτης (άρα κανένα κουμπί στη γραμμή)', () => {
+    const has = renderHook(() => useHasTerrainReceiver('dos_1'));
+    renderSlots('apartment', { state: 'absent' });
+    expect(has.result.current).toBe(false);
   });
 });

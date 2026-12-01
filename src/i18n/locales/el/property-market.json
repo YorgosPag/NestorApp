@@ -765,6 +765,8 @@
         "addPhotos": "Προσθήκη φωτογραφιών",
         "addFloorplan": "Προσθήκη κάτοψης",
         "addTopographic": "Προσθήκη τοπογραφικού",
+        "reliefFromDrawing": "Δημιούργησε ανάγλυφο από αυτό",
+        "reliefFromDrawingHint": "{count, plural, one {Το σχέδιο έχει # υψόμετρο.} other {Το σχέδιο έχει # υψόμετρα.}}",
         "uploading": "Ανεβαίνει το {fileName}…",
         "kindPhoto": "Φωτογραφία",
         "kindFloorplan": "Κάτοψη",

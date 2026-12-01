@@ -57,6 +57,9 @@ export type PublishRasterFailure = (typeof PUBLISH_RASTER_FAILURES)[number];
  * | dxf | 2 | **το μελάνι** (`publish-ink-bounds`) — και τα FROZEN layers μένουν κρυφά |
  * | dxf | 3 | **+ κείμενα**: αληθινά περιγράμματα γλύφων με τις όψεις του καμβά (ADR-922 §5.1) — μέχρι τότε κανένα κείμενο |
  * | dxf | 4 | **ό,τι ο καμβάς, από τον ΙΔΙΟ πυρήνα** (ADR-922 §3.14): ισοϋψείς `lwpolyline` · διαστάσεις με τον αριθμό τους · περίγραμμα εδάφους · έλλειψη/spline/ορθογώνιο |
+ * | dxf | 5 | ίδια pixels **+ τεκμήριο υψομέτρων** στο manifest: `surveySpotHeights` (ADR-866 §2.15 Φ3 — «Δημιούργησε ανάγλυφο από αυτό») |
+ * | dxf | 6 | ίδια pixels · `surveySpotHeights` **μόνο στα layers υψομέτρων και μόνο αν περνά τον κριτή της πόρτας** (ADR-920 §14.15) — το 5 μετρούσε κάθε αριθμητικό TEXT (ΚΑΕΚ ⇒ φουσκωμένο πλήθος, αρνημένη πόρτα) |
+ * | dxf | 7 | ίδια pixels · `surveySpotHeights` με **σωστή ανάγνωση ετικέτας**: πρόθεμα + ΕΝΑ αριθμητικό σώμα (`spot-label`, ADR-920 §14.15) — το 6 ένωνε όλα τα ψηφία (`Ηκρ.=95.78` ⇒ 9.578) |
  * | pdf | 1 | σελίδα 1, χρώμα ως έχει, **κομμένη στο μελάνι** (λευκά περιθώρια έξω) — ⚠️ το περιθώριο έβγαινε ΠΑΝΩ από το ταβάνι (3129px) |
  * | pdf | 2 | ίδια, με μακριά πλευρά **≤ 3000px μαζί με το περιθώριο** |
  * | pdf | 3 | ίδια pixels **+ γεγονότα μέτρησης** στο manifest: `pageSizePt` · `embeddedScales` (ADR-340 §3.13) |
@@ -69,7 +72,7 @@ export type PublishRasterFailure = (typeof PUBLISH_RASTER_FAILURES)[number];
  *   (Γιατί όχι «λείπει το πεδίο ⇒ ξαναπόδωσε», όπως το `sourceFrame`: το pdf-lib μπορεί νόμιμα να μη διαβάζει ένα PDF που
  *   αποδίδεται — τότε το πεδίο θα έλειπε για πάντα και η απόδοση θα ξαναζητούνταν σε κάθε κλήση.)
  */
-export const PUBLISH_RASTER_METHOD: Readonly<Record<PublishRasterKind, number>> = { dxf: 4, pdf: 3 };
+export const PUBLISH_RASTER_METHOD: Readonly<Record<PublishRasterKind, number>> = { dxf: 7, pdf: 3 };
 
 /** Η καταγεγραμμένη κατάσταση του παραγώγου — πεδίο `publishRaster` της εγγραφής αρχείου. */
 export type PublishRaster =
@@ -112,6 +115,13 @@ export type PublishRaster =
        * αλλάζει η όψη — {@link needsPublishRaster} δεν το κοιτά ποτέ· αλλάζει μόνο με νέα έκδοση / νέα δημοσίευση.
        */
       readonly viewDigest?: string;
+      /**
+       * 🏔️ ADR-866 §2.15 Φ3 (μόνο DXF, μέθοδος ≥ 5) — πόσα υψόμετρα θα δημοσίευε από το **ίδιο** αρχείο η θέση «Ανάγλυφο»
+       * (`countSurveySpotHeights`: ίδιος αναγνώστης, πρόταση layers υψομέτρων, κριτής της πόρτας — ADR-920 §14.15, `dxf 7`).
+       * `> 0` ⇒ η γραμμή του φακέλου προσφέρει «Δημιούργησε ανάγλυφο από αυτό». Ανάγνωση
+       * **μόνο** μέσω {@link publishRasterSurveySpotHeightsOf}.
+       */
+      readonly surveySpotHeights?: number;
     }
   | {
       readonly status: 'failed';
@@ -119,6 +129,10 @@ export type PublishRaster =
       readonly failedAt: string;
       /** {@link PUBLISH_RASTER_METHOD} της απόπειρας· απούσα = 1. Νεότερη μέθοδος ⇒ νέα απόπειρα. */
       readonly method?: number;
+      /**
+       * 🏔️ Και στην αποτυχία: DXF **μόνο με σημεία** δεν αφήνει μελάνι (`empty-drawing`), αλλά τα υψόμετρά του υπάρχουν.
+       */
+      readonly surveySpotHeights?: number;
     };
 
 /** Ό,τι χρειάζεται η κρίση από ένα `FileRecord` — τίποτα παραπάνω. */
@@ -229,4 +243,15 @@ export function publishRasterExcludedOf(file: PublishRasterCandidate): number {
 /** Πόσες σελίδες έχει το πρωτότυπο μιας **έτοιμης** εικόνας (ADR-922 §3.13) — `1` για DXF, μονοσέλιδο ή μη έτοιμο. */
 export function publishRasterSourcePagesOf(file: PublishRasterCandidate): number {
   return readyStateOf(file)?.sourcePages ?? 1;
+}
+
+/**
+ * 🏔️ **Πόσα υψόμετρα έχει αυτό το σχέδιο;** (ADR-866 §2.15 Φ3) — `null` = **δεν ξέρουμε ακόμη** (μη DXF · δεν ζητήθηκε ·
+ * παλιότερη μέθοδος, που `needsPublishRaster` ξαναζητά μόνη της). Ποτέ `0` για το «δεν ξέρω»: η γραμμή θα έκρυβε για
+ * πάντα μια ενέργεια που ίσως ισχύει, ή θα υποσχόταν μία που δεν ισχύει.
+ */
+export function publishRasterSurveySpotHeightsOf(file: PublishRasterCandidate): number | null {
+  const state = file.publishRaster;
+  if (publishRasterKindOf(file) !== 'dxf' || state === undefined || !isCurrentMethod('dxf', state)) return null;
+  return state.surveySpotHeights ?? 0;
 }

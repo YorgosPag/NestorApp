@@ -53,6 +53,7 @@ import { usePublishRasterRequests } from '@/hooks/owner-property/usePublishRaste
 import { OwnerPropertyDossierItem } from './OwnerPropertyDossierItem';
 import { useDossierFocalPointSlot } from './use-dossier-focal-point-slot';
 import { useDossierCaptionSlot } from './use-dossier-caption-slot';
+import { useDossierReliefSlot } from './use-dossier-relief-slot';
 import { OwnerPropertyDossierCaptureSpots } from './OwnerPropertyDossierCaptureSpots';
 import { OwnerPropertyDossierSections } from './OwnerPropertyDossierSections';
 import { ListingMediaGallery } from '@/components/listings/media-thumbnail/ListingMediaGallery';
@@ -162,6 +163,7 @@ export function OwnerPropertyDossierPanel({
 
   const focalPointSlot = useDossierFocalPointSlot();
   const captionSlot = useDossierCaptionSlot();
+  const reliefSlot = useDossierReliefSlot(dossier.id);
 
   function handleMakeFirst(fileId: string): void {
     declare(withDeclaredFirst(declaredFileIds(form.getValues('publishedFileIds')), fileId));
@@ -182,6 +184,7 @@ export function OwnerPropertyDossierPanel({
   function rowOf(file: FileRecord, tab: PublishableDossierTab | null): React.ReactElement {
     const deliverable = dossierMediaMaterial(dossier, file) !== null;
     const isPublished = publishedIds.has(file.id);
+    const drawingKind = dossierDrawingKindOf(dossier.type, file);
     return (
       <OwnerPropertyDossierItem
         key={file.id}
@@ -190,7 +193,7 @@ export function OwnerPropertyDossierPanel({
         file={file}
         focalPoint={focalPoints.get(file.id) ?? null}
         tab={tab}
-        drawingKind={dossierDrawingKindOf(dossier.type, file)}
+        drawingKind={drawingKind}
         deliverable={deliverable}
         rasterProgress={deliverable || tab !== 'floorplan' ? null : publishRasterProgressOf(file)}
         rasterExcluded={tab === 'floorplan' ? publishRasterExcludedOf(file) : 0}
@@ -203,6 +206,7 @@ export function OwnerPropertyDossierPanel({
         focalPointSlot={focalPointSlot(file, tab)}
         captionSlot={captionSlot(file, tab)}
         captureSpotSlot={captureSpotSlotOf(file, tab, isPublished)}
+        reliefSlot={tab === 'floorplan' ? reliefSlot(file, drawingKind) : null}
       />
     );
   }

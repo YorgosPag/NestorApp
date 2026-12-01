@@ -55,7 +55,7 @@
     "src/i18n/generated/routes/o__workspace__dashboard.el.json": "263a3349d6e3f1e2badbab37f08d81836a102b89054c44e5ffac29cfacafffd0",
     "src/i18n/generated/routes/o__workspace__document-expiry.el.json": "b6c8eee6ebb464cdb01be887bd66c30e56c19e27a701abd6dc537ae2d761cdf8",
     "src/i18n/generated/routes/o__workspace__listings__mandates.el.json": "f2b0212cf0909081143453962ba0bfec2a47dc8753dc81a009ee34c12579b137",
-    "src/i18n/generated/routes/o__workspace__listings__mandates__new.el.json": "f89e63ae1b392e071139e463756440efc8555c1903df587ebe1d6d363f25bbc9",
+    "src/i18n/generated/routes/o__workspace__listings__mandates__new.el.json": "4e4ea445ace7919eacf0630d09e0ad6167c7630079fba2df89add9deffa8d206",
     "src/i18n/generated/routes/o__workspace__listings__mandates__ownerPropertyId.el.json": "e1c5896ab910b7f5515ef0a3991a4daae3ba7fc776c6291815cfeaddb51e2398",
     "src/i18n/generated/routes/o__workspace__listings__mandates__requests.el.json": "3b685808152db56cfc0ce4d50912bcd6166e986921ebb92e601cbef9936c0a0b",
     "src/i18n/generated/routes/o__workspace__procurement.el.json": "d5d58fa34feb73a2fdfc6e96648fbdedcaa3359341aa24c30ebbed729f489ef3",
@@ -91,8 +91,8 @@
     "src/i18n/generated/routes/o__workspace__settings__brokerage.el.json": "debcbb4f81b54b13b2fd4218a808c207f838bf54216be5fd94a25a0133328d2b",
     "src/i18n/generated/routes/offers.el.json": "9bb55581ec319b22e1ed3f0c129711b788413d1e8ba9a2e0173802e2d5a4e817",
     "src/i18n/generated/routes/offers__mandate__new.el.json": "dc84dd07a782be53464ec354d3118008b440496ef37cecbc4240aff92b68046e",
-    "src/i18n/generated/routes/offers__new.el.json": "1a8961c22e2595e15e4b1cfb1f1e83d6f72bec508dd332b413b6f7aa0cfd0678",
-    "src/i18n/generated/routes/offers__offerId.el.json": "ba3e44f7e8627c268d7d1cbc69c154cd81b98b577710a65a55a92e2f5477effa",
+    "src/i18n/generated/routes/offers__new.el.json": "dbec5d4a99c61722dd602f7bfa106e47a475e1df5048d19bb2ea330169c6d366",
+    "src/i18n/generated/routes/offers__offerId.el.json": "14ab5e4e380824e6e70a326d0eb58a644ce62579973aee7da53badd3f605e89b",
     "src/i18n/generated/routes/offers__offerId__calendar.el.json": "9a3202cadc030b777130a2bbada041272f02fbf2d4d38dc66a2ba28ebb793c40",
     "src/i18n/generated/routes/offers__offerId__improve.el.json": "b76b2573be1d8434a6223c3f134c0a8ebc4ae57c34a6531b7354df3e8011d7bd",
     "src/i18n/generated/routes/offers__offerId__tour.el.json": "84643b1347f58873468eede91adc022cdbf69f7863d5185d5533355c3e6944d8",
@@ -211,7 +211,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "33af9eccc630b60ff812c9c8171312aad33cb70f178ef646246c6e26200585a8",
+  "inputsSha256": "a0e487f7fc2302d6f110526b58be8be8daae8211402e8553e4494bc24760684e",
   "languages": [
     "el"
   ],
@@ -14596,6 +14596,8 @@
             "offer.media.dossier.rasterLeadPage",
             "offer.media.dossier.rasterPreparing",
             "offer.media.dossier.rasterProtected",
+            "offer.media.dossier.reliefFromDrawing",
+            "offer.media.dossier.reliefFromDrawingHint",
             "offer.media.dossier.untitled",
             "offer.media.dossier.uploading",
             "offer.media.empty",
@@ -36882,6 +36884,8 @@
             "offer.media.dossier.rasterLeadPage",
             "offer.media.dossier.rasterPreparing",
             "offer.media.dossier.rasterProtected",
+            "offer.media.dossier.reliefFromDrawing",
+            "offer.media.dossier.reliefFromDrawingHint",
             "offer.media.dossier.untitled",
             "offer.media.dossier.uploading",
             "offer.media.empty",
@@ -37451,6 +37455,8 @@
             "offer.media.dossier.rasterLeadPage",
             "offer.media.dossier.rasterPreparing",
             "offer.media.dossier.rasterProtected",
+            "offer.media.dossier.reliefFromDrawing",
+            "offer.media.dossier.reliefFromDrawingHint",
             "offer.media.dossier.untitled",
             "offer.media.dossier.uploading",
             "offer.media.empty",
@@ -41646,7 +41652,7 @@
   ],
   "stats": {
     "matchedKeys": 281,
-    "sliceBytes": 1395940
+    "sliceBytes": 1396699
   },
   "unresolvableKeys": [
     "a11y.addFavorite",

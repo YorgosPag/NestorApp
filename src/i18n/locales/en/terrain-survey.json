@@ -67,6 +67,35 @@
     "coincident": "{count, plural, one {# position was measured twice with the same elevation — one was kept} other {# positions were measured twice with the same elevation — one was kept}}",
     "conflicting": "{count, plural, one {# position has two different elevations — marked on the map; check it with the surveyor} other {# positions have two different elevations — marked on the map; check them with the surveyor}}"
   },
+  "layers": {
+    "title": "Elevation layers",
+    "hint": "Only the ticked layers are read. We suggested them from their name and content; change them if needed.",
+    "caption": "Drawing layers with numbers that may be elevations",
+    "columns": {
+      "layer": "Layer",
+      "spots": "Elevations",
+      "range": "Range (drawing units)",
+      "reason": "Why"
+    },
+    "evidence": {
+      "name-elevation": "Suggested: the name says elevations",
+      "surveyed-z": "Suggested: points with a surveyed elevation (Z)",
+      "name-foreign": "Left out: the name says title, scale, title block or plot numbers",
+      "integer-labels": "Left out: whole numbers only, no decimal point — they look like numbering, not elevations",
+      "none": "No hint from the name"
+    },
+    "outliers": {
+      "inLayer": "{count, plural, one {# outlier: {values}} other {# outliers: {values}}}",
+      "keep": "{count, plural, one {Keep the # outlying elevation too (left out because it looks like a typing error, e.g. a missing decimal point)} other {Keep the # outlying elevations too (left out because they look like typing errors, e.g. a missing decimal point)}}"
+    },
+    "noneSelected": "No layer is selected — tick the ones that hold elevations.",
+    "prefixes": {
+      "title": "Label families",
+      "hint": "Elevation labels are written with a prefix (e.g. “Ηκρ.=” for a kerb, “Η=” for ground). All count by default; untick any you do not want published.",
+      "bare": "no prefix",
+      "item": "{prefix} · {count, plural, one {# elevation} other {# elevations}}"
+    }
+  },
   "buyer": {
     "heading": "What buyers will see",
     "intro": "The same figures that will be published, from the same computation. Your points and your file are never published — only the map and the statistics."

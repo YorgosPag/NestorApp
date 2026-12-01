@@ -11,8 +11,9 @@
  */
 
 import type { DxfSceneData, FileRecord } from '@/types/file-record';
-import pako from 'pako';
-import { classifyScenePayloadHead, isGzipHead, SCENE_PAYLOAD_HEAD_BYTES } from '@/lib/dxf-scene/scene-payload-kind';
+import { classifyScenePayloadHead, SCENE_PAYLOAD_HEAD_BYTES } from '@/lib/dxf-scene/scene-payload-kind';
+// Τα bytes χωρίς το gzip (ADR-922 §3.10) — ο ΕΝΑΣ αποσυμπιεστής, κοινός με τον αναγνώστη τοπογραφικού.
+import { unwrappedBlob } from '@/lib/files/gzip-unwrapped-blob';
 import { toDxfSceneData } from '@/services/floorplans/dxf-scene-data-projection';
 
 /** Τα bytes δεν είναι ούτε σκηνή ούτε DXF (ή είναι JSON χωρίς `entities`). */
@@ -47,16 +48,6 @@ async function parseDxfBlob(blob: Blob, request: SceneBytesRequest): Promise<Dxf
   if (!result.success || !result.scene) throw new Error(result.error || 'Parse failed');
   // N.0.2/N.18 — ΜΙΑ προβολή SceneModel → DxfSceneData, κοινή με τον FloorplanProcessor και το server route.
   return toDxfSceneData(result.scene);
-}
-
-/**
- * **Τα bytes χωρίς το περιτύλιγμα** — το πρωτότυπο DXF (και η σκηνή `gzip-json`) αποθηκεύονται gzip χωρίς
- * `Content-Encoding`, οπότε φτάνουν συμπιεσμένα (ADR-922 §3.10). Χωρίς αυτό κρίνονταν `unknown` ⇒ «σφάλμα σκηνής»
- * μέχρι να τελειώσει η επεξεργασία στον server.
- */
-async function unwrappedBlob(blob: Blob): Promise<Blob> {
-  if (!isGzipHead(new Uint8Array(await blob.slice(0, 2).arrayBuffer()))) return blob;
-  return new Blob([pako.ungzip(new Uint8Array(await blob.arrayBuffer()))]);
 }
 
 /** **Κατέβασε τα bytes και δώσε τη σκηνή** — η μορφή από το περιεχόμενο. Πετά σε HTTP σφάλμα ή άγνωστη μορφή. */

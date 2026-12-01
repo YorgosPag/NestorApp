@@ -38,6 +38,7 @@ jest.mock('@/server/files/file-record-bucket', () => ({
 import { ensurePublishRaster } from '../publish-raster.service';
 import { PUBLISH_RASTER_METHOD } from '../publish-raster';
 import { PublishRasterContentError } from '../publish-raster-error';
+import { SURVEY_SURFACE, surveyDxfText } from '@/lib/terrain/survey-import/__tests__/survey-spot-fixture';
 
 const DXF_PUBLISH_RASTER_METHOD = PUBLISH_RASTER_METHOD.dxf;
 
@@ -159,6 +160,39 @@ describe('ensurePublishRaster — DXF', () => {
     mockDownload.mockRejectedValueOnce(new Error('network'));
     await expect(ensurePublishRaster(db, target())).rejects.toThrow('network');
     expect(update).not.toHaveBeenCalled();
+  });
+});
+
+describe('ensurePublishRaster — 🏔️ τεκμήριο υψομέτρων (ADR-866 §2.15 Φ3 · ADR-920 §14.15, dxf 7)', () => {
+  // Επιφάνεια που περνά τον κριτή: από το dxf 6 το τεκμήριο μετρά μόνο ό,τι θα δημοσιευόταν (κοινό fixture).
+  const SURVEY_DXF = Buffer.from(surveyDxfText(SURVEY_SURFACE));
+
+  it('ready — τα υψόμετρα του ΙΔΙΟΥ αρχείου γράφονται στο manifest', async () => {
+    const { db } = firestore();
+    const state = await ensurePublishRaster(db, target(), SURVEY_DXF);
+    expect(state).toEqual(expect.objectContaining({ status: 'ready', surveySpotHeights: 4 }));
+  });
+
+  it('συμπιεσμένο — μετριούνται τα ΑΠΟΣΥΜΠΙΕΣΜΕΝΑ bytes', async () => {
+    const { db } = firestore();
+    const state = await ensurePublishRaster(db, target(), gzipSync(SURVEY_DXF));
+    expect(state).toEqual(expect.objectContaining({ surveySpotHeights: 4 }));
+  });
+
+  it('failed — DXF μόνο με σημεία δεν αφήνει μελάνι, αλλά τα υψόμετρα καταγράφονται', async () => {
+    const { db } = firestore();
+    mockRasterize.mockReturnValueOnce({
+      png: Buffer.from(''), width: 1, height: 1, svgStats: { renderedEntities: 0, skippedEntities: 2 },
+      framing: { bounds: null, inkedEntities: 0, excludedOutliers: 0 },
+    });
+    const state = await ensurePublishRaster(db, target(), SURVEY_DXF);
+    expect(state).toEqual(expect.objectContaining({ status: 'failed', failure: 'empty-drawing', surveySpotHeights: 4 }));
+  });
+
+  it('σχέδιο χωρίς υψόμετρα ⇒ 0 (μετρημένο «όχι», ≠ «δεν ξέρουμε»)', async () => {
+    const { db } = firestore();
+    const state = await ensurePublishRaster(db, target());
+    expect(state).toEqual(expect.objectContaining({ status: 'ready', surveySpotHeights: 0 }));
   });
 });
 

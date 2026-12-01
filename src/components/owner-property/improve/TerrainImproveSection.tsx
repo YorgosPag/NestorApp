@@ -55,10 +55,15 @@ function plotAreaHintOf(lookup: PublicListingLookup): number | null {
   return lookup.state === 'found' && isLandProperty(lookup.listing.type) ? lookup.listing.areaSqm : null;
 }
 
-export function TerrainImproveSection({ subject, lookup }: {
+export function TerrainImproveSection({ subject, lookup, sourceRequestKey = null }: {
   readonly subject: TerrainImproveSubject;
   /** Η δημόσια αγγελία, ζωντανά — από τη σελίδα (`usePublicListing(subject.listingId)`). */
   readonly lookup: PublicListingLookup;
+  /**
+   * 🏔️ ADR-866 §2.15 Φ3 — ο φάκελος από τον οποίο δέχεται «Δημιούργησε ανάγλυφο από αυτό» (`terrain-source-request`).
+   * Μόνο η θέση «Ανάγλυφο» της φόρμας το δίνει· η «Βελτίωσε» δεν έχει γραμμές φακέλου.
+   */
+  readonly sourceRequestKey?: string | null;
 }) {
   const { t } = useTranslation([NS]);
   const published = publishedTerrainOf(lookup);
@@ -71,7 +76,7 @@ export function TerrainImproveSection({ subject, lookup }: {
         {built ? t(`${NS}:improve.sections.terrain.leadBuilt`) : t(`${NS}:improve.sections.terrain.lead`)}
       </p>
       <TerrainSurveyImportPanel target={subject.target} published={published} pending={<TerrainPanelPending />}
-        listingAreaM2={plotAreaHintOf(lookup)} />
+        listingAreaM2={plotAreaHintOf(lookup)} sourceRequestKey={sourceRequestKey} />
     </>
   );
 }

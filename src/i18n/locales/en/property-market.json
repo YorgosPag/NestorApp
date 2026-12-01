@@ -765,6 +765,8 @@
         "addPhotos": "Add photos",
         "addFloorplan": "Add floor plan",
         "addTopographic": "Add survey plan",
+        "reliefFromDrawing": "Create terrain relief from this",
+        "reliefFromDrawingHint": "{count, plural, one {The drawing has # spot height.} other {The drawing has # spot heights.}}",
         "uploading": "Uploading {fileName}…",
         "kindPhoto": "Photo",
         "kindFloorplan": "Floor plan",

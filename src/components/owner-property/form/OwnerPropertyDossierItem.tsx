@@ -97,6 +97,8 @@ interface OwnerPropertyDossierItemProps {
   readonly captionSlot?: React.ReactNode;
   /** 📍 ADR-897 §3.9 — η θέση λήψης της φωτογραφίας (ορίστηκε · δεν ορίστηκε · γιατί δεν φαίνεται). */
   readonly captureSpotSlot?: React.ReactNode;
+  /** 🏔️ ADR-866 §2.15 Φ3 — «Δημιούργησε ανάγλυφο από αυτό», όταν η γραμμή είναι τοπογραφικό DXF με υψόμετρα. */
+  readonly reliefSlot?: React.ReactNode;
 }
 
 export function OwnerPropertyDossierItem({
@@ -118,6 +120,7 @@ export function OwnerPropertyDossierItem({
   focalPointSlot,
   captionSlot,
   captureSpotSlot,
+  reliefSlot,
 }: OwnerPropertyDossierItemProps): React.ReactElement {
   const { t } = useTranslation([NS]);
   // 🔒 Τα bytes **μόνο** από τον φρουρούμενο proxy του κατόχου — ποτέ από τη μόνιμη άδεια· το DXF δείχνει την
@@ -158,6 +161,7 @@ export function OwnerPropertyDossierItem({
       {focalPointSlot}
       {captionSlot}
       {captureSpotSlot}
+      {reliefSlot}
 
       {published && !isLead && (
         <button

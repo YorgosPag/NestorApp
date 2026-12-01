@@ -21,11 +21,13 @@
 import React from 'react';
 
 import { COLOR_BRIDGE } from '@/design-system/color-bridge';
+import { holdInViewWhileSettling } from '@/lib/dom/hold-in-view-while-settling';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { mediaSlotApplies, mediaSlotStatus, type ListingMediaSlotStatus } from '@/lib/listings/listing-media-slots';
 import { offerTourHref } from '@/lib/owner-property/owner-property-routes';
 import { cn } from '@/lib/utils';
 import { Link } from '@/lib/workspace/navigation';
+import { onTerrainSourceRequest, useTerrainSourceReceiver } from '@/components/terrain/survey-import/terrain-source-request';
 import { LazyOwnerTerrainMediaSlot } from './owner-media-slot-surfaces';
 // Ένα σχήμα props για πλαίσιο και σώμα — ο ίδιος ιδιοκτήτης, η ίδια ζωντανή ανάγνωση.
 import type { OwnerTerrainMediaSlotProps as MediaSlotsProps } from './owner-media-slot-surface-props';
@@ -44,15 +46,17 @@ function SlotStatus({ status }: { readonly status: ListingMediaSlotStatus }) {
 }
 
 /** Μία θέση: τίτλος · κατάσταση · περιεχόμενο. */
-function MediaSlot({ slotId, title, status, children }: {
+function MediaSlot({ slotId, title, status, anchorRef, children }: {
   readonly slotId: string;
   readonly title: string;
   readonly status: ListingMediaSlotStatus;
+  /** Για τη θέση που «έρχεται μπροστά» όταν της στέλνεται αρχείο (Φ3). */
+  readonly anchorRef?: React.Ref<HTMLElement>;
   readonly children: React.ReactNode;
 }) {
   const headingId = `media-slot-${slotId}-heading`;
   return (
-    <section aria-labelledby={headingId} data-media-slot={slotId} className="flex flex-col gap-3 rounded-lg border p-4">
+    <section ref={anchorRef} aria-labelledby={headingId} data-media-slot={slotId} className="flex flex-col gap-3 rounded-lg border p-4">
       <header className="flex flex-col gap-1">
         <h4 id={headingId} className="m-0 text-base font-semibold">{title}</h4>
         <SlotStatus status={status} />
@@ -62,10 +66,44 @@ function MediaSlot({ slotId, title, status, children }: {
   );
 }
 
+/**
+ * 🏔️ ADR-866 §2.15 Φ3 — η θέση **δηλώνει ότι παραλαμβάνει** αρχεία του φακέλου της (μόνο τότε η γραμμή του τοπογραφικού
+ * DXF δείχνει «Δημιούργησε ανάγλυφο από αυτό»), και σε κάθε νέο αίτημα **έρχεται μπροστά** — ο άνθρωπος βλέπει πού πήγε
+ * το αρχείο. Την παραλαβή την κάνει το σώμα (τεμπέλικο)· εδώ μόνο δήλωση + κύλιση, χωρίς το λεξιλόγιο της ροής.
+ */
+function useTerrainSlotReceiver(dossierId: string | null): React.RefObject<HTMLElement | null> {
+  const anchor = React.useRef<HTMLElement | null>(null);
+  useTerrainSourceReceiver(dossierId);
+  // Τη στιγμή του πατήματος, όχι σε effect: το σώμα-παιδί παραλαμβάνει (και σβήνει) το αίτημα στο ίδιο καρέ.
+  // 🔴 Μία κύλιση ΔΕΝ αρκεί (μετρημένο 2026-12-01): στο κλικ η σελίδα κυλά ως 324px, η θέση είναι στα 1188px, και ψηλώνει
+  //    ΜΕΤΑ με την ανάγνωση (~3,7 s) ⇒ η θέση κρατιέται μπροστά όσο μεγαλώνει και όσο κάτι μέσα της φορτώνει, ώσπου να
+  //    κινηθεί ο άνθρωπος.
+  React.useEffect(() => {
+    if (dossierId === null) return undefined;
+    let stopHolding: (() => void) | null = null;
+    const unsubscribe = onTerrainSourceRequest(dossierId, () => {
+      const slot = anchor.current;
+      if (slot === null) return;
+      stopHolding?.();
+      stopHolding = holdInViewWhileSettling(slot, () => slot.scrollIntoView({ behavior: 'smooth', block: 'start' }), {
+        // Ανάγνωση αρχείου · προεπισκόπηση: ήδη δηλώνουν `aria-busy` (SurveyFilePicker · TerrainPreview).
+        isBusy: () => slot.querySelector('[aria-busy="true"]') !== null,
+      });
+    });
+    return () => {
+      unsubscribe();
+      stopHolding?.();
+    };
+  }, [dossierId]);
+  return anchor;
+}
+
 function TerrainSlot({ property, publicListing }: MediaSlotsProps) {
   const { t } = useTranslation(['property-market']);
+  const anchor = useTerrainSlotReceiver(property.dossierId ?? null);
   return (
-    <MediaSlot slotId="terrain" title={t(`${K}.terrain.title`)} status={mediaSlotStatus('terrain', publicListing)}>
+    <MediaSlot slotId="terrain" title={t(`${K}.terrain.title`)} status={mediaSlotStatus('terrain', publicListing)}
+      anchorRef={anchor}>
       <LazyOwnerTerrainMediaSlot property={property} publicListing={publicListing} buyerViewLabel={t(`${K}.buyerView`)} />
     </MediaSlot>
   );
