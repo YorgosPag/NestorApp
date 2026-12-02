@@ -17,6 +17,7 @@
 
 import React from 'react';
 
+import { PropertyHoverPreview } from '@/components/properties/preview/PropertyHoverPreview';
 import { TOUCH_TARGET_MIN } from '@/design-system/touch-target';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { listingDetailHref } from '@/lib/listings/listing-routes';
@@ -53,14 +54,30 @@ export function registryProcessKeyOf(process: RequirementProcessRef): string {
 export interface RegistryPropertyLinkProps extends LinkLookProps {
   readonly propertyId: string;
   readonly names: Names;
+  /**
+   * Κάρτα προεπισκόπησης του ακινήτου στο hover/focus (εξώφυλλο · τύπος · εμβαδόν · όροφος). **Μόνο** όπου ο σύνδεσμος
+   * **είναι** το ακίνητο (το όνομά του) — όχι όπου δείχνει διαδικασία που απλώς ζει στο ακίνητο («Μεταβίβαση»), όπου μια
+   * κάρτα ακινήτου θα απαντούσε σε ερώτηση που δεν έκανε κανείς.
+   */
+  readonly preview?: boolean;
 }
 
-/** Σύνδεσμος προς το ακίνητο της γραμμής — εταιρείας ή ιδιώτη υπό εντολή. */
-export function RegistryPropertyLink({ propertyId, names, className, children }: RegistryPropertyLinkProps): React.ReactElement {
+/** Ο σύνδεσμος χωρίς προεπισκόπηση — ο κανόνας διεύθυνσης (`scope` του διακομιστή). */
+function PropertyLinkOf({ propertyId, names, className, children }: Omit<RegistryPropertyLinkProps, 'preview'>): React.ReactElement {
   if (names.properties[propertyId]?.scope === 'owner-property') {
     return <Link href={mandateDetailHref(propertyId)} className={className}>{children}</Link>;
   }
   return <Link href={ENTITY_ROUTES.properties.withId(propertyId)} className={className}>{children}</Link>;
+}
+
+/** Σύνδεσμος προς το ακίνητο της γραμμής — εταιρείας ή ιδιώτη υπό εντολή. */
+export function RegistryPropertyLink({ preview = false, ...link }: RegistryPropertyLinkProps): React.ReactElement {
+  if (!preview) return <PropertyLinkOf {...link} />;
+  return (
+    <PropertyHoverPreview propertyId={link.propertyId}>
+      <PropertyLinkOf {...link} />
+    </PropertyHoverPreview>
+  );
 }
 
 /**

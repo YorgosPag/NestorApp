@@ -48,7 +48,7 @@ export function RegistryPropertyValue({ propertyId, names }: RegistryPropertyVal
   if (propertyId === null) return <dd className="m-0 text-sm text-muted-foreground">{t(REGISTRY_KEYS.propertyNone)}</dd>;
   const name = registryPropertyNameOf(t, propertyId, names);
   const nameLink = (
-    <RegistryPropertyLink propertyId={propertyId} names={names} className={`text-foreground ${REGISTRY_LINK_CLASS}`}>{name}</RegistryPropertyLink>
+    <RegistryPropertyLink propertyId={propertyId} names={names} className={`text-foreground ${REGISTRY_LINK_CLASS}`} preview>{name}</RegistryPropertyLink>
   );
   // Τα έγγραφα της εντολής ζουν στη σελίδα της — ένας σύνδεσμος, όχι δύο προς τον ίδιο προορισμό.
   if (names.properties[propertyId]?.scope === 'owner-property') return <dd className="m-0 text-sm">{nameLink}</dd>;

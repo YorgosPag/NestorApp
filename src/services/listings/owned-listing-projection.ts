@@ -47,7 +47,15 @@ export interface OwnedProjectionInput {
 }
 
 export type OwnedProjectionLookup =
-  | ({ readonly kind: 'found'; readonly source: PlaceSource } & OwnedProjectionInput)
+  | ({
+      readonly kind: 'found';
+      readonly source: PlaceSource;
+      /**
+       * Το έγγραφο του ιδιώτη, ήδη διαβασμένο από τον κριτή κηδεμονίας — `null` για ακίνητο γραφείου. Υπάρχει ώστε
+       * όποιος χρειάζεται πεδίο εκτός προβολής (π.χ. τη μικρογραφία της προεπισκόπησης) να **μην** το ξαναδιαβάσει.
+       */
+      readonly ownerProperty: OwnerProperty | null;
+    } & OwnedProjectionInput)
   | { readonly kind: 'absent' };
 
 /** Ακίνητο γραφείου, όπως κάθεται στο έγγραφο — όσα χρειάζεται η αλυσίδα κτίριο → έργο. */
@@ -84,13 +92,13 @@ async function readOwnerProjection(
   db: AdminFirestore,
   propertyId: string,
   actor: { readonly uid: string; readonly companyId: string | null },
-): Promise<OwnedProjectionInput | null> {
+): Promise<{ readonly input: OwnedProjectionInput; readonly property: OwnerProperty } | null> {
   const snap = await db.collection(COLLECTIONS.OWNER_PROPERTIES).doc(propertyId).get();
   // 🔴 ΤΟ ΣΥΝΟΡΟ (ADR-842 §7.6.12): η ταυτότητα δένεται μία φορά, στον αναγνώστη.
   const property = ownerPropertyFromDocument(snap.data(), propertyId);
   // Ο ιδιωτικός χώρος ΔΕΝ διευρύνεται (`personal` ⇒ `userId === uid`)· ο εταιρικός κλάδος απαιτεί μισθωτή και στις δύο πλευρές.
   if (property === null || !mayAdminister(custodyOf(property), actor)) return null;
-  return ownerPropertyProjectionOf(property, nowISO());
+  return { input: ownerPropertyProjectionOf(property, nowISO()), property };
 }
 
 /** Το ακίνητο του **γραφείου** — έλεγχος μισθωτή σε ανάγνωση εγγράφου (καμία πύλη ερωτήματος δεν τον επιβάλλει εδώ). */
@@ -118,10 +126,12 @@ export async function lookupOwnedProjection(
   companyId: string | null,
 ): Promise<OwnedProjectionLookup> {
   const personal = await readOwnerProjection(db, propertyId, { uid, companyId });
-  if (personal !== null) return { kind: 'found', source: 'owner-property', ...personal };
+  if (personal !== null) {
+    return { kind: 'found', source: 'owner-property', ownerProperty: personal.property, ...personal.input };
+  }
   if (companyId === null) return ABSENT;
   const company = await readCompanyProjection(db, propertyId, companyId);
-  return company === null ? ABSENT : { kind: 'found', source: 'company-property', ...company };
+  return company === null ? ABSENT : { kind: 'found', source: 'company-property', ownerProperty: null, ...company };
 }
 
 /**

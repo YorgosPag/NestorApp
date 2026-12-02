@@ -37,6 +37,7 @@ import { formatDateKey, formatList } from '@/lib/intl-formatting';
 import { ENTITY_ROUTES } from '@/lib/routes/entityRoutes';
 import { Link } from '@/lib/workspace/navigation';
 import type { DocumentRegistryResponse } from '@/services/document-registry/document-registry.types';
+import { ListingMapSnapshotProvider } from '@/components/listing-map-snapshot/ListingMapSnapshotProvider';
 import { IssuanceAssignmentProvider } from '@/components/document-registry/issuance-assignment-context';
 import { ObligorDesignationProvider } from '@/components/document-registry/obligor-designation-context';
 import { RegistryDocSheet } from '@/components/document-registry/RegistryDocSheet';
@@ -114,18 +115,22 @@ function ReadyBody(props: ReadyBodyProps): React.ReactElement {
   const empty = registry.rows.length === 0 && registry.upkeep.length === 0;
   return (
     // Οι πάροχοι τυλίγουν ΚΑΙ το πάνελ: οι πράξεις της κάρτας (υπεύθυνος · ανάθεση) ζουν πλέον εκεί.
-    <ObligorDesignationProvider value={actions}>
-      <IssuanceAssignmentProvider value={issuanceActions}>
-        <TruncatedNotice registry={registry} />
-        <RegistryTally tally={registry.tally} view={address.tab === 'all' ? address.view : 'all'} onSelect={address.selectView} />
-        {empty ? (
-          <EmptyState />
-        ) : (
-          <RegistryTabs registry={registry} address={address} upkeep={upkeep} canDecide={actions.canDesignate} />
-        )}
-        <RegistryDocSheet registry={registry} doc={address.doc} onClose={address.closeDoc} />
-      </IssuanceAssignmentProvider>
-    </ObligorDesignationProvider>
+    // 🗺️ Ο χάρτης θέσης της κάρτας προεπισκόπησης ακινήτου χωρίς φωτογραφία (ADR-777 §8.80): ο κρυφός χάρτης ανεβαίνει
+    //    ΜΟΝΟ στο πρώτο αίτημα (δυναμική εισαγωγή), και τα στιγμιότυπα μένουν για όλη τη σελίδα.
+    <ListingMapSnapshotProvider>
+      <ObligorDesignationProvider value={actions}>
+        <IssuanceAssignmentProvider value={issuanceActions}>
+          <TruncatedNotice registry={registry} />
+          <RegistryTally tally={registry.tally} view={address.tab === 'all' ? address.view : 'all'} onSelect={address.selectView} />
+          {empty ? (
+            <EmptyState />
+          ) : (
+            <RegistryTabs registry={registry} address={address} upkeep={upkeep} canDecide={actions.canDesignate} />
+          )}
+          <RegistryDocSheet registry={registry} doc={address.doc} onClose={address.closeDoc} />
+        </IssuanceAssignmentProvider>
+      </ObligorDesignationProvider>
+    </ListingMapSnapshotProvider>
   );
 }
 

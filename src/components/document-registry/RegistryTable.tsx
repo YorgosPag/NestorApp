@@ -75,7 +75,7 @@ function PropertyText({ row, registry }: Omit<RowProps, 'onOpen'>): React.ReactE
   const name = registryPropertyNameOf(t, propertyId, registry);
   if (propertyId === null || name === null) return <span className="text-muted-foreground">{t(REGISTRY_KEYS.propertyNone)}</span>;
   return (
-    <RegistryPropertyLink propertyId={propertyId} names={registry} className={`text-foreground ${REGISTRY_LINK_CLASS}`}>
+    <RegistryPropertyLink propertyId={propertyId} names={registry} className={`text-foreground ${REGISTRY_LINK_CLASS}`} preview>
       {name}
     </RegistryPropertyLink>
   );

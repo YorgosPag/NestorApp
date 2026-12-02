@@ -1947,6 +1947,7 @@ tabpanel · **πλήρως εντός** viewport · **78** δείγματα · �
 
 ## Changelog
 
+- **2026-12-02** — **Ο πυρήνας του §21.10 εξήχθη σε `use-top-layer-floating.ts`** (ADR-958, N.0.2): θέση floating-ui (κενό 4 px · περιθώριο παραθύρου 8 px · κάτω όριο ύψους 120 px) + προαγωγή στο top layer. Δεύτερος καταναλωτής: η κάρτα προεπισκόπησης στο hover (`HoverPreview`). Η συμπεριφορά του `AnchoredPopover` είναι **αυτούσια**: ίδιες σταθερές, ίδια σειρά middleware, ίδιο `useDismiss` χωρίς Escape.
 - **2026-09-25** — 🔴 **Ο κανόνας του §21.10 ήταν σωστός στην πηγή και ΛΑΘΟΣ στο CSS που στελνόταν** (ADR-797 §Φ.Ρ.1).
   Ζούσε σε `@layer utilities`· το Tailwind v3 διάβασε το `if (!container)` του κώδικα JS ως important modifier και
   παρήγαγε `:where(.\!container, [class*="container"], header, main, section) { overflow-x: clip !important }` (και

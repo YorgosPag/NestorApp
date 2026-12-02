@@ -1097,5 +1097,9 @@
     "title": "Buildings Without Units",
     "hint": "There are buildings that have no units yet.",
     "add": "New Unit"
+  },
+  "preview": {
+    "failed": "The property preview could not be loaded.",
+    "coverAlt": "Property photo: {title}"
   }
 }

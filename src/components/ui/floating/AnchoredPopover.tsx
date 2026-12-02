@@ -71,37 +71,15 @@
  * @see docs/centralized-systems/reference/adrs/ADR-750-table-cell-borders.md §21.10
  */
 
-import React, { useCallback, useLayoutEffect, useState } from 'react';
-import {
-  useFloating,
-  autoUpdate,
-  offset,
-  flip,
-  shift,
-  size,
-  useDismiss,
-  useInteractions,
-  FloatingPortal,
-  type Placement,
-} from '@floating-ui/react';
+import React from 'react';
+import { useDismiss, useInteractions, FloatingPortal, type Placement } from '@floating-ui/react';
 import { cn } from '@/lib/utils';
 import type { ExplicitAccessibleName } from '@/lib/a11y/accessible-name';
+import { useTopLayerFloating } from './use-top-layer-floating';
 import styles from './AnchoredPopover.module.css';
 
-/** Το κενό ανάμεσα στην άγκυρα και το popup — ίδιο με το «ξεκομμένο» της mini μπάρας. */
-const ANCHOR_GAP_PX = 4;
-
-/** Ελάχιστη απόσταση από κάθε χείλος του παραθύρου, για `flip` / `shift` / `size`. */
-const VIEWPORT_PADDING_PX = 8;
-
-/**
- * Κάτω όριο ύψους πριν το `size()` παραδοθεί.
- *
- * Χωρίς αυτό, σε πολύ χαμηλό παράθυρο το `max-height` μπορεί να πέσει σε λίγα pixel και το
- * popup να γίνει μια γραμμή με scrollbar — τεχνικά «ορατό», πρακτικά άχρηστο. Με το όριο,
- * προτιμούμε μια μικρή επικάλυψη της άγκυρας από ένα popup που δεν διαβάζεται.
- */
-const MIN_USABLE_HEIGHT_PX = 120;
+// 🔑 Η θέση (κενό · περιθώριο παραθύρου · κάτω όριο ύψους) και η προαγωγή στο top layer ζουν στον ΕΝΑ πυρήνα
+//    `use-top-layer-floating.ts` — κοινός με την κάρτα προεπισκόπησης στο hover (`HoverPreview`).
 
 /**
  * **Το όνομα του αναδυόμενου — υποχρεωτικό από τον ΤΥΠΟ, όχι από σύσταση** (ADR-598 G11).
@@ -142,16 +120,6 @@ interface AnchoredPopoverOwnProps
 
 export type AnchoredPopoverProps = AnchoredPopoverOwnProps & AnchoredPopoverName;
 
-/**
- * Υποστηρίζει αυτός ο browser το Popover API;
- *
- * Ελέγχεται στο **ίδιο το στοιχείο** και όχι στο `HTMLElement.prototype`: είναι η μόνη μορφή
- * που είναι σωστή και σε jsdom, όπου το prototype μπορεί να έχει μπαλωθεί μερικώς.
- */
-function supportsTopLayer(element: HTMLElement): boolean {
-  return typeof (element as HTMLElement & { showPopover?: unknown }).showPopover === 'function';
-}
-
 export function AnchoredPopover({
   open,
   onOpenChange,
@@ -163,57 +131,12 @@ export function AnchoredPopover({
   children,
   ...rest
 }: AnchoredPopoverProps): React.ReactElement | null {
-  const [floatingEl, setFloatingEl] = useState<HTMLDivElement | null>(null);
-
-  const { refs, floatingStyles, context, isPositioned } = useFloating({
+  const { setFloating, floatingStyles, context, isPositioned } = useTopLayerFloating({
     open,
     onOpenChange,
+    anchor,
     placement,
-    // `fixed` και όχι `absolute`: το popup ζει στο top layer / στο `body`, όπου δεν υπάρχει
-    // πρόγονος με θέση για να μετρηθεί σχετικά — και ο trigger ζει σε `position: fixed` πάνελ.
-    strategy: 'fixed',
-    elements: { reference: anchor },
-    whileElementsMounted: autoUpdate,
-    middleware: [
-      offset(ANCHOR_GAP_PX),
-      flip({ padding: VIEWPORT_PADDING_PX }),
-      shift({ padding: VIEWPORT_PADDING_PX }),
-      size({
-        padding: VIEWPORT_PADDING_PX,
-        apply({ availableHeight, elements }) {
-          // Γεωμετρία από χειρονομία/παράθυρο — η μοναδική νόμιμη εγγραφή στυλ (όπως στο
-          // `FloatingPanel`), και η μόνη που δεν εκφράζεται με κλάση.
-          elements.floating.style.maxHeight =
-            `${Math.max(MIN_USABLE_HEIGHT_PX, availableHeight)}px`;
-        },
-      }),
-    ],
   });
-
-  const setFloating = useCallback(
-    (node: HTMLDivElement | null) => {
-      refs.setFloating(node);
-      setFloatingEl(node);
-    },
-    [refs],
-  );
-
-  /**
-   * Η προαγωγή στο **top layer**. Από εδώ και πέρα κανένα `overflow`, κανένα `z-index` και
-   * κανένα stacking context προγόνου δεν μπορεί να αγγίξει αυτό το στοιχείο.
-   *
-   * `useLayoutEffect` ώστε να συμβεί **πριν** το βάψιμο: με `useEffect` το popup θα υπήρχε για
-   * ένα καρέ ως κοινό παιδί του portal — δηλαδή θα ψαλιδιζόταν, θα φαινόταν να αναβοσβήνει.
-   */
-  useLayoutEffect(() => {
-    if (floatingEl === null || !supportsTopLayer(floatingEl)) return;
-    floatingEl.setAttribute('popover', 'manual');
-    floatingEl.showPopover();
-    return () => {
-      // Το `hidePopover` πετά αν το στοιχείο έχει ήδη αποσυνδεθεί από το document.
-      if (floatingEl.isConnected) floatingEl.hidePopover();
-    };
-  }, [floatingEl]);
 
   const dismiss = useDismiss(context, {
     enabled: dismissOnOutsidePress,
