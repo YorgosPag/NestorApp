@@ -76,6 +76,8 @@ export interface UpdateRenderJobInput {
   readonly lastSampleCount?: number;
   readonly lastWaypointIndex?: number;
   readonly outputAssetId?: string;
+  /** ADR-957 §3.9 — ο codec της απόδοσης, γράφεται μαζί με το `done`. */
+  readonly codec?: AnimationCodec;
   readonly errorMessage?: string;
 }
 
@@ -210,6 +212,7 @@ export const BimAnimationsService = {
     if (patch.lastSampleCount !== undefined) updates['lastSampleCount'] = patch.lastSampleCount;
     if (patch.lastWaypointIndex !== undefined) updates['lastWaypointIndex'] = patch.lastWaypointIndex;
     if (patch.outputAssetId !== undefined) updates['outputAssetId'] = patch.outputAssetId;
+    if (patch.codec !== undefined) updates['codec'] = patch.codec;
     if (patch.errorMessage !== undefined) updates['errorMessage'] = patch.errorMessage;
     await updateDoc(jobRef, updates);
   },

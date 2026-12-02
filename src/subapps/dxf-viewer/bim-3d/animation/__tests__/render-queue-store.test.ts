@@ -221,6 +221,53 @@ describe('RenderQueueStore — hydrateFromFirestore', () => {
     ]);
     expect(selectJobById('rnj_old')(useRenderQueueStore.getState())?.fileId).toBeNull();
   });
+
+  // ADR-957 §3.9 (Μ10) — ο codec είναι PERSISTED: η σημείωση συμβατότητας επιβιώνει την επαναφόρτωση.
+  it('the codec arrives from Firestore into an empty store (reload)', () => {
+    useRenderQueueStore.getState().hydrateFromFirestore([
+      makeDoc({ id: 'rnj_vp9', status: 'done', progress: 100, codec: 'vp9' }),
+    ]);
+    expect(selectJobById('rnj_vp9')(useRenderQueueStore.getState())?.codec).toBe('vp9');
+  });
+
+  it('a job without a persisted codec stays «unknown» (null), never H.264 by default', () => {
+    useRenderQueueStore.getState().hydrateFromFirestore([
+      makeDoc({ id: 'rnj_legacy', status: 'done', progress: 100 }),
+    ]);
+    expect(selectJobById('rnj_legacy')(useRenderQueueStore.getState())?.codec).toBeNull();
+  });
+
+  it('a codec that differs from the local one is NOT swallowed by the equality guard', () => {
+    enqueueFixture();
+    useRenderQueueStore.getState().setJobStatus('rnj_bim_test1', 'done');
+    useRenderQueueStore.getState().setJobProgress('rnj_bim_test1', 240, 100);
+    useRenderQueueStore.getState().hydrateFromFirestore([
+      makeDoc({ id: 'rnj_bim_test1', status: 'done', progress: 100, codec: 'vp9' }),
+    ]);
+    expect(selectJobById('rnj_bim_test1')(useRenderQueueStore.getState())?.codec).toBe('vp9');
+  });
+});
+
+describe('RenderQueueStore — codec of the render (ADR-957 §3.9)', () => {
+  beforeEach(freshStore);
+
+  it('a new job has no codec until it is rendered', () => {
+    enqueueFixture();
+    expect(selectJobById('rnj_bim_test1')(useRenderQueueStore.getState())?.codec).toBeNull();
+  });
+
+  it('«done» carries the codec', () => {
+    enqueueFixture();
+    useRenderQueueStore.getState().setJobStatus('rnj_bim_test1', 'done', { fileId: 'file_x', codec: 'vp9' });
+    expect(selectJobById('rnj_bim_test1')(useRenderQueueStore.getState())?.codec).toBe('vp9');
+  });
+
+  it('retry forgets the codec — the next render detects again', () => {
+    enqueueFixture();
+    useRenderQueueStore.getState().setJobStatus('rnj_bim_test1', 'done', { codec: 'vp9' });
+    useRenderQueueStore.getState().retry('rnj_bim_test1');
+    expect(selectJobById('rnj_bim_test1')(useRenderQueueStore.getState())?.codec).toBeNull();
+  });
 });
 
 describe('RenderQueueStore — abort controller registry', () => {

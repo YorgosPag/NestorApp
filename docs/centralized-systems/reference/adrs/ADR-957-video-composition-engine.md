@@ -231,6 +231,57 @@ Storage.
 **Άγκυρα**: `render-queue-store.test.ts` › «active-job lease», 5 περιπτώσεις (κράτημα · πρόωρη έξοδος · σφάλμα · ακύρωση ·
 compare-and-release).
 
+### 3.9 Μ10 — σημείωση συμβατότητας VP9 στον χρήστη (2026-12-02, Giorgio: 1α · 2α · 3α, σε φάσεις)
+
+**Πρόβλημα**: όταν ο browser δεν κωδικοποιεί H.264, η απόδοση πέφτει σε VP9-σε-MP4 (§3.1, Μ10) **σιωπηλά**. Ο codec αποφασιζόταν
+στο `renderBlob` και χανόταν: δεν έμπαινε ούτε στη δουλειά της ουράς ούτε στο αρχείο του έργου.
+
+**Τι ξέρουμε για τις συνέπειες, από επίσημες πηγές και από τον κώδικα:**
+- **Μέσα στον Νέστορα**: ο κριτής βίντεο αγγελίας (`lib/media/mp4-boxes.ts:200`, ADR-907) δέχεται **μόνο** H.264 (`avc1`/`avc3`)·
+  ένα VP9 παίρνει `unsupported-video-codec` ⇒ δεν γίνεται βίντεο αγγελίας. Αυτή είναι η πιο βέβαιη συνέπεια.
+- **Instagram** (Graph API, προδιαγραφή Reels): H.264 ή HEVC. **YouTube** (συνιστώμενη κωδικοποίηση): H.264 High Profile. Κανένας
+  από τους δύο **δεν αναφέρει** το VP9 στο ανέβασμα· κανένας δεν λέει ότι το **απορρίπτει** ⇒ η διατύπωση είναι «προτείνουν H.264»,
+  ποτέ «απορρίπτεται».
+- Το αρχείο έχει ήδη το `moov` στην αρχή (`encode-canvas-video.ts`, `fastStart: 'in-memory'`), όπως ζητούν και οι δύο.
+
+**Πώς το δείχνουν οι μεγάλοι** (έρευνα 2026-12-02, πηγές στο §6): το Cinema 4D Render Queue κρατά λίγες καταστάσεις και βάζει τις
+προειδοποιήσεις σε log ανά δουλειά, **όχι** στη γραμμή. Το ArchiCAD Publisher βάζει κίτρινο τρίγωνο **πάνω στο στοιχείο**, με
+λεπτομέρεια κατ' απαίτηση. Το YouTube κρατά την επιφύλαξη **πάνω στο ίδιο το βίντεο**. Polaris / Primer / Carbon: η προειδοποίηση
+μένει στη θέση της και λέει **το επόμενο βήμα**· το toast είναι μόνο για παροδικά. Το DaVinci Resolve δείχνει στήλη «Video Codec»
+στη λίστα του Media Pool. **Κανένας** από όσους ελέγχθηκαν δεν προειδοποιεί **πριν** ξοδευτεί χρόνος απόδοσης.
+
+**Τρία επίπεδα, σε φάσεις (ένα commit η καθεμία):**
+1. ✅ **Σημείωση στη γραμμή της δουλειάς** (Φάση 1, παρακάτω).
+2. ⏳ **Υπόδειξη πριν την απόδοση**: ο codec είναι ιδιότητα του **browser**, όχι της δουλειάς ⇒ ανίχνευση μία φορά όταν ανοίγει η
+   «Εξαγωγή», σταθερή ήρεμη υπόδειξη κάτω από το κουμπί, χωρίς διάλογο· το αποτέλεσμα ταξιδεύει στο `RenderRun` (μία κλήση
+   `detectSupportedCodec`). Αλλάζει τη σειρά που απέρριψε το §3.8 — το «γιατί τώρα» γράφεται με την υλοποίηση.
+3. ⏳ **Codec στο αρχείο του έργου**: ο υπάρχων αναγνώστης `lib/media/mp4-boxes.ts` (χωρίς βιβλιοθήκη) επεκτείνεται να
+   **επιστρέφει** τον codec, και η **περιγραφή** («τι είναι») χωρίζεται από την **αποδοχή** («τι δεχόμαστε για αγγελία»)· ο server
+   μετρά **κάθε** βίντεο σε γενικό πεδίο του `FileRecord` (`measuredKeys()`, ίδιο δόγμα με `imageDimensions`). Απορρίφθηκαν: η
+   βιβλιοθήκη `mp4box` (BSD-3· θα ήταν διπλότυπο του `mp4-boxes`) και η εγγραφή του codec από τον client (παραβιάζει το «μετρά ο server»).
+
+**Φάση 1 — τι έγινε:**
+- `RenderJobDoc.codec?` (persisted) · `UpdateRenderJobInput.codec` · `JobRecord.codec: AnimationCodec | null` · `StatusExtras.codec`.
+- Το `renderBlob` επιστρέφει `{ blob, codec }` και το `completeJob` γράφει τον codec **στην ίδια εγγραφή** με το `done` (Firestore
+  και store) ⇒ η σημείωση δεν μπορεί να φτάσει χωρίς την ολοκλήρωση.
+- Hydrate: ο codec **έρχεται από το Firestore** (`d.codec ?? existing?.codec ?? null`) και μπαίνει στον φρουρό ισότητας, ώστε μια
+  διαφορά μόνο στον codec να μην καταπίνεται. Το `retry` τον ξεχνά (η επόμενη απόδοση ξανανιχνεύει).
+- ⚠️ **Κενό που προϋπήρχε (βρέθηκε στη ζωντανή επαλήθευση)**: το `hydrateFromFirestore` **δεν το καλεί κανείς** στην παραγωγή
+  (μόνο τα tests) και το `BimAnimationsService.subscribeRenderJobs` δεν έχει καταναλωτή ⇒ η ουρά είναι **μόνο της συνεδρίας**· μετά
+  από επαναφόρτωση είναι άδεια. Ο codec **είναι** στο Firestore (επαληθευμένο: `codec: "vp9"` μαζί με το `done`), και το hydrate
+  τον φέρνει όταν καλεστεί — αλλά η σημείωση φαίνεται μετά από επαναφόρτωση μόνο όταν συνδεθεί η συνδρομή. Χωριστή εργασία, μετά από
+  απόφαση Giorgio.
+- Παλιά δουλειά χωρίς codec ⇒ `null` = «δεν ξέρουμε», **ποτέ** «H.264 εξ ορισμού».
+- Νέο `render-codec-notice.ts`: η **ΜΙΑ** απάντηση «θέλει σημείωση αυτός ο codec;» (τη ρωτά και η υπόδειξη της Φάσης 2).
+- `RenderQueuePanel`: το «Ολοκληρώθηκε» μένει πράσινο· από κάτω γραμμή τόνου προειδοποίησης με εικονίδιο **και** κείμενο
+  («VP9 · περιορισμένη συμβατότητα»), πλήρης εξήγηση με το επόμενο βήμα στο tooltip **και** σε `sr-only` για αναγνώστες οθόνης.
+  Ίδιο σχήμα με τη γραμμή αποτυχίας.
+- Κανόνες Firestore: **καμία αλλαγή** — το `update` του `render_jobs` δεν περιορίζει κλειδιά.
+
+**Άγκυρες**: `render-codec-notice.test.ts` (VP9 ⇒ σημείωση · H.264 ⇒ καμία · άγνωστο ⇒ καμία) · `render-queue-store.test.ts`
+(codec από Firestore σε άδειο store · παλιά δουλειά ⇒ `null` · ο φρουρός ισότητας δεν καταπίνει τον codec · `done` τον κρατά ·
+`retry` τον ξεχνά).
+
 ## 4. Ευρήματα έρευνας (2026-12-01)
 
 ### 4.1 Ο muxer — ✅ ΑΠΟΦΑΣΙΣΤΗΚΕ: Mediabunny (Μ6, Giorgio 2026-12-01)
@@ -338,11 +389,13 @@ compare-and-release).
 - mp4-muxer → Mediabunny: github.com/Vanilagy/mp4-muxer · github.com/Vanilagy/mediabunny · vanilagy.github.io/mp4-muxer/MIGRATION-GUIDE.html
 - Playwright/Chromium codecs: playwright.dev/docs/browsers · groups.google.com/a/chromium.org/g/media-dev/c/WzBq6R0s68Y · github.com/zhushen12580/webtape
 - C2PA: docs.rs/crate/c2pa · opensource.contentauthenticity.org/docs/c2pa-node · opensource.contentauthenticity.org/docs/sdk-repos/c2pa-js/
+- §3.9 (σημείωση VP9): help.maxon.net/c4d/2026/en-us/Content/html/43084.html · help.graphisoft.com/AC/27/INT/_AC27_Help/070_Documentation/070_Documentation-120.htm · help.autodesk.com/cloudhelp/2014/ENU/Revit/files/GUID-4C146013-B50C-484C-B547-DAC36CDCD392.htm · carbondesignsystem.com/patterns/notification-pattern · atlassian.design/components/section-message · polaris-react.shopify.com/components/feedback-indicators/banner · primer.style/components/banner · support.google.com/youtube/answer/57407 · support.google.com/youtube/answer/1722171 · developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media · support.google.com/drive/answer/2423694 · w3.org/TR/webcodecs-avc-codec-registration · developer.mozilla.org/docs/Web/API/VideoEncoder/isConfigSupported_static. **Ανεπιβεβαίωτα**: καταστάσεις ουράς του DaVinci Resolve · αν το Google Drive δείχνει codec · συμβατότητα VP9-σε-MP4 γενικά.
 
 ## 7. Changelog
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-02 | **Μ10 Φάση 1 — σημείωση συμβατότητας VP9 στη γραμμή της δουλειάς** (§3.9). Ο codec γίνεται πεδίο της δουλειάς (`RenderJobDoc.codec` · `JobRecord.codec` · `UpdateRenderJobInput.codec`) και γράφεται μαζί με το `done`· το hydrate τον φέρνει από το Firestore (⚠️ το hydrate δεν έχει ακόμη καλούντα στην παραγωγή — §3.9). Ζωντανή επαλήθευση: VP9 (προσομοίωση) ⇒ σημείωση + tooltip, `codec: "vp9"` στο Firestore· H.264 ⇒ καμία σημείωση. Νέο `render-codec-notice.ts` (SSoT «θέλει σημείωση;»). `RenderQueuePanel`: γραμμή προειδοποίησης με εικονίδιο + κείμενο + tooltip (el+en `bim3d.json` › `animation.queue.codecNotice`). Άγκυρες: `render-codec-notice.test.ts` + 6 περιπτώσεις στο `render-queue-store.test.ts`. Έρευνα 2 γύρων (§6). Φάσεις 2 (υπόδειξη πριν την απόδοση) και 3 (codec στο `FileRecord` μέσω `mp4-boxes`) εκκρεμούν. |
 | 2026-12-02 | **Φ1 — η ενεργή δουλειά της ουράς είναι μίσθωση** (§3.8). Διορθώθηκε το σφάλμα που προϋπήρχε: οι πρόωρες έξοδοι του `processJob` (codec · `no-frames`) άφηναν κολλημένο το `activeJobId`, οπότε η ουρά σταματούσε και η σίγαση του §3.6 δεν έληγε. Νέο `withActiveRenderJob` στο `RenderQueueStore.ts`: πιάνει τη θέση, καταχωρίζει τον `AbortController` και απελευθερώνει και τα δύο στο `finally`, με compare-and-release. Το `processJob` έσπασε σε `preflightJob` · `runClaimedJob` · `renderBlob` · `createProgressReporter` · `completeJob`, καθένα ≤ 40 γραμμές. Η σκηνή διαβάζεται τη στιγμή της κωδικοποίησης (`viewport-missing` αντί για `unknown`). Άγκυρα: 5 περιπτώσεις στο `render-queue-store.test.ts`. |
 | 2026-12-02 | **Φ1 — η απόδοση γίνεται αρχείο του έργου** (§3.7). Νέα: `bim-3d/animation/render-project-file.ts` (πάνω στο `uploadEntityFile`) · `lib/media/video-encoding/estimate-output-bytes.ts` · 4 tests (`render-project-file` · `estimate-output-bytes` · `project-video-storage-ceiling` + Ε1–Ε5 στη σουίτα emulator). `animation-queue-processor.ts`: έλεγχος μεγέθους πριν/μετά, `outputAssetId = fileId`, `userId`/`userName` στο πλαίσιο. `RenderQueueStore`: `blobUrl`/`storagePath` → `fileId`. `RenderQueuePanel`: λήψη μέσω `useFileDownload` (`?fileId=`). `render-failure.ts`: `output-too-large` · `upload-failed` · `RenderPublishError` · `renderFailureI18nParams` (el+en `bim3d.json`). `VIDEO_ENCODING`: `projectVideoMaxBytes` (2 GiB) · `containerOverhead`. `storage.rules`: σκέλος `isProjectVideoUpload()`· εγγραφή στο `bim_animation_renders` κλειστή. Αφαιρέθηκε το `buildBimAnimationRenderPath`. Έρευνα: Autodesk Docs/Drive 5 TB ανά αρχείο. |
 | 2026-12-02 | **Φ1 — σιωπή μετρήσεων απόδοσης όσο τρέχει απόδοση βίντεο** (§3.6). Νέο `offline-render-probe.ts`· το `PerformanceCollector.tick` δεν τροφοδοτεί κανέναν καταναλωτή (ειδοποίηση FPS · baseline/παλινδρόμηση · τηλεμετρία) όσο `RenderQueueStore.activeJobId !== null`, και μηδενίζει τα παράθυρα. Tests 23/23 · επαληθευμένο στον browser (HUD σταθερό όσο αποδίδει). |

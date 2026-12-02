@@ -172,6 +172,11 @@ export interface RenderJobDoc {
    * **διαδρομή Storage** (`companies/…/bim_animations/…/renders/…`) — ποτέ μην το περάσεις ως `fileId` χωρίς έλεγχο.
    */
   readonly outputAssetId?: string;
+  /**
+   * ADR-957 §3.9 (Μ10) — ο codec με τον οποίο **κωδικοποιήθηκε** η απόδοση, γραμμένος μαζί με το `done`.
+   * Απόν ⇒ δουλειά πριν από την αλλαγή («δεν ξέρουμε»), ποτέ «H.264 εξ ορισμού».
+   */
+  readonly codec?: AnimationCodec;
   readonly errorMessage?: string;
   readonly createdAt: Timestamp;
   readonly updatedAt: Timestamp;

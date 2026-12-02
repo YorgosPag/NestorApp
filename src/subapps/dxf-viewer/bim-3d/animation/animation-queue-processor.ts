@@ -44,6 +44,7 @@ import { buildWaypointPath } from './core/WaypointPathBuilder';
 import { resumeFrameIndex, serializeCheckpoint } from './render-checkpoint';
 import { publishRenderAsProjectFile, type RenderUploader } from './render-project-file';
 import type { ThreeJsSceneManager } from '../scene/ThreeJsSceneManager';
+import type { AnimationCodec } from './animation-types';
 import { DXF_TIMING } from '../../config/dxf-timing';
 import { createModuleLogger } from '@/lib/telemetry';
 import {
@@ -166,16 +167,16 @@ async function runClaimedJob(run: RenderRun, signal: AbortSignal): Promise<void>
   useRenderQueueStore.getState().setJobStatus(jobId, 'rendering');
   callbacks?.onRenderStarted?.(record.animationName);
   try {
-    const blob = await renderBlob(run, signal);
-    if (blob === null) return;
+    const rendered = await renderBlob(run, signal);
+    if (rendered === null) return;
     const fileId = await publishRender({
-      blob,
+      blob: rendered.blob,
       companyId: run.companyId,
       projectId: run.projectId,
       uploader: run.uploader,
       animationName: record.animationName,
     });
-    await completeJob(run, fileId);
+    await completeJob(run, fileId, rendered.codec);
   } catch (err) {
     if (isAbortError(err)) {
       handleCancelledResumable(jobId, record, callbacks);
@@ -185,8 +186,14 @@ async function runClaimedJob(run: RenderRun, signal: AbortSignal): Promise<void>
   }
 }
 
+/** Το αποτέλεσμα της απόδοσης: τα bytes **και** ο codec με τον οποίο γράφτηκαν (ADR-957 §3.9). */
+interface RenderedVideo {
+  readonly blob: Blob;
+  readonly codec: AnimationCodec;
+}
+
 /** Codec → σημείο συνέχισης → καρέ → ταβάνι → κωδικοποίηση. `null` = η αποτυχία έχει ήδη δηλωθεί. */
-async function renderBlob(run: RenderRun, signal: AbortSignal): Promise<Blob | null> {
+async function renderBlob(run: RenderRun, signal: AbortSignal): Promise<RenderedVideo | null> {
   const { jobId, record, config, callbacks } = run;
   // ADR-957 Μ3 — probe the geometry that is actually rendered, not a fixed 1080p.
   const codec = await detectSupportedCodec({ width: DEFAULT_RENDER_WIDTH, height: DEFAULT_RENDER_HEIGHT, fps: config.fps });
@@ -205,7 +212,7 @@ async function renderBlob(run: RenderRun, signal: AbortSignal): Promise<Blob | n
     finalizeFailed(jobId, record.animationName, 'viewport-missing', callbacks);
     return null;
   }
-  return exportAnimationMP4({
+  const blob = await exportAnimationMP4({
     scene: manager.scene,
     frames,
     fps: config.fps,
@@ -216,6 +223,7 @@ async function renderBlob(run: RenderRun, signal: AbortSignal): Promise<Blob | n
     signal,
     onProgress: createProgressReporter(run),
   });
+  return { blob, codec };
 }
 
 /** Πρόοδος στην ουρά σε κάθε καρέ· στο Firestore το πολύ μία φορά ανά `PROGRESS_PERSIST_INTERVAL_MS`. */
@@ -234,13 +242,15 @@ function createProgressReporter(run: RenderRun): (frameIndex: number, total: num
   };
 }
 
-async function completeJob(run: RenderRun, fileId: string): Promise<void> {
+/** «done» + codec στην ΙΔΙΑ εγγραφή: η σημείωση συμβατότητας δεν μπορεί να φτάσει χωρίς την ολοκλήρωση (ADR-957 §3.9). */
+async function completeJob(run: RenderRun, fileId: string, codec: AnimationCodec): Promise<void> {
   await BimAnimationsService.updateRenderJob(run.record.animationId, run.jobId, {
     status: 'done',
     progress: 100,
     outputAssetId: fileId,
+    codec,
   });
-  useRenderQueueStore.getState().setJobStatus(run.jobId, 'done', { fileId });
+  useRenderQueueStore.getState().setJobStatus(run.jobId, 'done', { fileId, codec });
   run.callbacks?.onRenderCompleted?.(run.record.animationName, fileId);
 }
 

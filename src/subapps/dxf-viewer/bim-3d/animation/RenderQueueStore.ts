@@ -20,7 +20,7 @@
 
 import { create } from 'zustand';
 import { devtools, subscribeWithSelector } from 'zustand/middleware';
-import type { RenderJobDoc, RenderJobStatus } from './animation-types';
+import type { AnimationCodec, RenderJobDoc, RenderJobStatus } from './animation-types';
 import { setOfflineRenderProbe } from '../performance/offline-render-probe';
 
 export interface JobRecord {
@@ -34,6 +34,11 @@ export interface JobRecord {
   readonly startedAt: number | null;
   /** Το `FileRecord` του έργου που έγινε η απόδοση (ADR-957 §3.7) — η λήψη περνά από `?fileId=`. */
   readonly fileId: string | null;
+  /**
+   * ADR-957 §3.9 (Μ10) — ο codec της απόδοσης. **Persisted** (`RenderJobDoc.codec`), όχι runtime: η σημείωση
+   * συμβατότητας πρέπει να επιβιώνει την επαναφόρτωση. `null` = δεν ξέρουμε (δεν αποδόθηκε ακόμη · παλιά δουλειά).
+   */
+  readonly codec: AnimationCodec | null;
   readonly errorMessage: string | null;
 }
 
@@ -45,6 +50,7 @@ export type EnqueueInput = Pick<
 export type StatusExtras = {
   readonly errorMessage?: string;
   readonly fileId?: string;
+  readonly codec?: AnimationCodec;
 };
 
 interface RenderQueueState {
@@ -141,6 +147,7 @@ function makeJobRecord(input: EnqueueInput): JobRecord {
     currentFrame: 0,
     startedAt: null,
     fileId: null,
+    codec: null,
     errorMessage: null,
   };
 }
@@ -190,6 +197,7 @@ export const useRenderQueueStore = create<RenderQueueStore>()(
           }
           if (extras?.errorMessage !== undefined) patch.errorMessage = extras.errorMessage;
           if (extras?.fileId !== undefined) patch.fileId = extras.fileId;
+          if (extras?.codec !== undefined) patch.codec = extras.codec;
           return { ...s, jobs: patchJob(s.jobs, jobId, patch) };
         }),
 
@@ -208,7 +216,8 @@ export const useRenderQueueStore = create<RenderQueueStore>()(
         releaseAbortController(jobId);
         set((s) => ({
           ...s,
-          jobs: patchJob(s.jobs, jobId, { status: 'queued', errorMessage: null }),
+          // Ο codec ανήκει στην απόδοση που έγινε· η επανάληψη ξανανιχνεύει (ADR-957 §3.9).
+          jobs: patchJob(s.jobs, jobId, { status: 'queued', errorMessage: null, codec: null }),
         }));
       },
 
@@ -240,7 +249,8 @@ export const useRenderQueueStore = create<RenderQueueStore>()(
               return (
                 local.jobId === d.id &&
                 local.status === d.status &&
-                Math.round(local.progress) === Math.round(d.progress)
+                Math.round(local.progress) === Math.round(d.progress) &&
+                (d.codec === undefined || local.codec === d.codec)
               );
             });
           if (sameShape) return s;
@@ -259,6 +269,8 @@ export const useRenderQueueStore = create<RenderQueueStore>()(
               startedAt: existing?.startedAt ?? null,
               // ⚠️ ΟΧΙ `d.outputAssetId`: πριν το ADR-957 §3.7 κρατούσε διαδρομή Storage, όχι `fileId`.
               fileId: existing?.fileId ?? null,
+              // ADR-957 §3.9 — ο codec ΕΡΧΕΤΑΙ από το Firestore (persisted), αλλιώς η σημείωση χάνεται στο reload.
+              codec: d.codec ?? existing?.codec ?? null,
               errorMessage: existing?.errorMessage ?? d.errorMessage ?? null,
             };
           });

@@ -18,6 +18,7 @@
 
 import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
+import { AlertTriangle } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useFileDownload } from '@/components/shared/files/hooks/useFileDownload';
 import {
@@ -27,6 +28,7 @@ import {
 } from './RenderQueueStore';
 import type { RenderJobStatus } from './animation-types';
 import { renderFailureI18nKey, renderFailureI18nParams } from './render-failure';
+import { codecCompatibilityNotice, type CodecCompatibilityNotice } from './render-codec-notice';
 
 export function RenderQueuePanel(): JSX.Element {
   const { t } = useTranslation('bim3d');
@@ -116,6 +118,8 @@ function RenderJobRow({ job }: { job: JobRecord }): JSX.Element {
         </>
       )}
 
+      {job.status === 'done' && <CodecNotice job={job} />}
+
       {job.status === 'failed' && job.errorMessage && (
         <Tooltip>
           <TooltipTrigger asChild>
@@ -149,6 +153,39 @@ function RenderJobRow({ job }: { job: JobRecord }): JSX.Element {
         )}
       </div>
     </li>
+  );
+}
+
+/** Τα κλειδιά κάθε σημείωσης — ρητά, ώστε οι πύλες i18n να τα βλέπουν (κανένα κλειδί από συνένωση). */
+const CODEC_NOTICE_KEYS: Record<CodecCompatibilityNotice, { readonly label: string; readonly detail: string }> = {
+  'vp9-limited': {
+    label: 'animation.queue.codecNotice.vp9Limited.label',
+    detail: 'animation.queue.codecNotice.vp9Limited.detail',
+  },
+};
+
+/**
+ * ADR-957 §3.9 (Μ10) — μόνιμη σημείωση συμβατότητας κάτω από μια ολοκληρωμένη δουλειά. Το «Ολοκληρώθηκε» μένει
+ * πράσινο (η απόδοση πέτυχε)· η σημείωση είναι τόνου προειδοποίησης, με εικονίδιο **και** κείμενο — όχι μόνο χρώμα.
+ * Σύντομη γραμμή + πλήρης εξήγηση με το επόμενο βήμα στο tooltip (ίδιο σχήμα με τη γραμμή αποτυχίας).
+ */
+function CodecNotice({ job }: { job: JobRecord }): JSX.Element | null {
+  const { t } = useTranslation('bim3d');
+  const notice = codecCompatibilityNotice(job.codec);
+  if (notice === null) return null;
+  const keys = CODEC_NOTICE_KEYS[notice];
+  const detail = t(keys.detail);
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <p className="m-0 flex min-w-0 items-center gap-1 text-[10px] text-[hsl(var(--text-warning))]" role="note">
+          <AlertTriangle className="h-3 w-3 shrink-0" aria-hidden="true" />
+          <span className="truncate">{t(keys.label)}</span>
+          <span className="sr-only">{detail}</span>
+        </p>
+      </TooltipTrigger>
+      <TooltipContent className="max-w-xs">{detail}</TooltipContent>
+    </Tooltip>
   );
 }
 

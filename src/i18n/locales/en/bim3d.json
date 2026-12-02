@@ -884,6 +884,12 @@
         "cancelled": "Cancelled",
         "cancelledResumable": "Cancelled — resumable"
       },
+      "codecNotice": {
+        "vp9Limited": {
+          "label": "VP9 · limited compatibility",
+          "detail": "Saved as VP9 because this browser cannot encode H.264. It cannot be used as a listing video, and Instagram and YouTube recommend H.264. For H.264, export from Chrome or Edge."
+        }
+      },
       "error": {
         "viewport-missing": "The 3D view is not open — open it and try again",
         "company-missing": "Your account's company could not be found",
