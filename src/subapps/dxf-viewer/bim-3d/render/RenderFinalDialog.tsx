@@ -17,6 +17,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+// ADR-770 §19 — «ένα από Ν»: ο ΕΝΑΣ ρόλος επιλογής (ήταν χειρόγραφο `text-primary` ≡ `--card` στο σκοτεινό ⇒ αόρατη επιλογή).
+import { SegmentedControl, SegmentedControlItem } from '@/components/ui/segmented-control';
 import {
   type FinalRenderConfig,
   type RenderPreset,
@@ -140,28 +142,11 @@ export function RenderFinalDialog({
             <legend className="text-sm font-medium text-foreground">
               {t('render.presets.label')}
             </legend>
-            <div className="grid grid-cols-2 gap-2">
+            <SegmentedControl value={preset} onValueChange={setPreset} aria-label={t('render.presets.label')}>
               {PRESET_KEYS.map((p) => (
-                <label
-                  key={p}
-                  className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm transition-colors
-                    ${preset === p
-                      ? 'border-primary bg-primary/10 text-primary'
-                      : 'border-border hover:bg-muted'
-                    }`}
-                >
-                  <input
-                    type="radio"
-                    name="preset"
-                    value={p}
-                    checked={preset === p}
-                    onChange={() => setPreset(p)}
-                    className="sr-only"
-                  />
-                  <span>{t(`render.presets.${p}`)}</span>
-                </label>
+                <SegmentedControlItem key={p} value={p}>{t(`render.presets.${p}`)}</SegmentedControlItem>
               ))}
-            </div>
+            </SegmentedControl>
           </fieldset>
 
           {/* Resolution */}
@@ -169,28 +154,13 @@ export function RenderFinalDialog({
             <legend className="text-sm font-medium text-foreground">
               {t('render.resolution.label')}
             </legend>
-            <div className="grid grid-cols-2 gap-2">
+            <SegmentedControl value={resPreset} onValueChange={setResPreset} aria-label={t('render.resolution.label')}>
               {RESOLUTION_KEYS.map((r) => (
-                <label
-                  key={r}
-                  className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm transition-colors
-                    ${resPreset === r
-                      ? 'border-primary bg-primary/10 text-primary'
-                      : 'border-border hover:bg-muted'
-                    }`}
-                >
-                  <input
-                    type="radio"
-                    name="resolution"
-                    value={r}
-                    checked={resPreset === r}
-                    onChange={() => setResPreset(r)}
-                    className="sr-only"
-                  />
-                  <span>{r === 'custom' ? t('render.resolution.custom') : t(`render.resolution.${r}`)}</span>
-                </label>
+                <SegmentedControlItem key={r} value={r}>
+                  {r === 'custom' ? t('render.resolution.custom') : t(`render.resolution.${r}`)}
+                </SegmentedControlItem>
               ))}
-            </div>
+            </SegmentedControl>
             {resPreset === 'custom' && (
               <div className="flex gap-3">
                 <label className="flex flex-1 flex-col gap-1 text-xs text-muted-foreground">
@@ -224,28 +194,11 @@ export function RenderFinalDialog({
             <legend className="text-sm font-medium text-foreground">
               {t('render.format.label')}
             </legend>
-            <div className="flex gap-2">
+            <SegmentedControl value={format} onValueChange={setFormat} aria-label={t('render.format.label')}>
               {FORMAT_KEYS.map((f) => (
-                <label
-                  key={f}
-                  className={`flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm transition-colors
-                    ${format === f
-                      ? 'border-primary bg-primary/10 text-primary'
-                      : 'border-border hover:bg-muted'
-                    }`}
-                >
-                  <input
-                    type="radio"
-                    name="format"
-                    value={f}
-                    checked={format === f}
-                    onChange={() => setFormat(f)}
-                    className="sr-only"
-                  />
-                  <span>{t(`render.format.${f}`)}</span>
-                </label>
+                <SegmentedControlItem key={f} value={f}>{t(`render.format.${f}`)}</SegmentedControlItem>
               ))}
-            </div>
+            </SegmentedControl>
           </fieldset>
 
           {/* Destination */}

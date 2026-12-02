@@ -121,7 +121,6 @@ const WRITE_ALLOWED_COLLECTIONS = new Set([
   'bim_materials',
   'bim_settings',
   'bim_3d_preferences',
-  'bim_renders',
   'bim_dimensions_3d',
   'bim_comments',
   'bim_performance_telemetry',

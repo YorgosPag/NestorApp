@@ -39,7 +39,8 @@ describe('ταβάνι βίντεο έργου — storage.rules ⇔ VIDEO_ENCOD
   });
 
   it('το σκέλος είναι καλωδιωμένο στο `allow write` της κανονικής διαδρομής', () => {
-    expect(RULES).toMatch(/allow write: if isAuthenticated\(\)[\s\S]*?\|\| isProjectVideoUpload\(\)\);/);
+    // Το σκέλος της στατικής απόδοσης (ADR-957 §3.10) μπήκε δίπλα του στην ίδια διάζευξη.
+    expect(RULES).toMatch(/allow write: if isAuthenticated\(\)[^;]*?\|\| isProjectVideoUpload\(\)[^;]*\);/);
   });
 
   it('η παλιά διαδρομή των αποδόσεων ΑΦΑΙΡΕΘΗΚΕ (expand/contract ολοκληρώθηκε) ⇒ default-deny', () => {

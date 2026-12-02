@@ -285,6 +285,57 @@ compare-and-release).
 (codec από Firestore σε άδειο store · παλιά δουλειά ⇒ `null` · ο φρουρός ισότητας δεν καταπίνει τον codec · `done` τον κρατά ·
 `retry` τον ξεχνά).
 
+### 3.10 Η ΣΤΑΤΙΚΗ απόδοση γίνεται αρχείο του ΕΡΓΟΥ — ίδια κλάση με το §3.7 (2026-12-02, Giorgio: «ναι σε όλα»)
+
+**Πρόβλημα** (μετρημένο, όχι υπόθεση): το `render-output-writer.ts` (ADR-366 §B.4) έκανε σκέτο `uploadBytes` στη διαδρομή
+φωτογραφιών του έργου **και** `setDoc` σε δεύτερη συλλογή `bim_renders`. Η συλλογή **δεν είχε κανόνα** στο `firestore.rules`
+⇒ default-deny (`firestore.rules:35`) ⇒ το `setDoc` απορριπτόταν, το `catch` κατέβαζε την εικόνα, και ο χρήστης έβλεπε μόνο
+`console.warn`. Επαλήθευση: `bim_renders` = **0 έγγραφα** στην παραγωγή· Storage: σε **κανένα** από τα 6 έργα των 4 εταιρειών
+δεν υπάρχει φάκελος `photos/` ⇒ **κανένα ορφανό**, καμία μεταφορά. Η «αποθήκευση στο έργο» δεν πέτυχε ποτέ.
+
+**Έρευνα** (Enscape · Twinmotion · Autodesk Rendering/ACC · Archicad · Cinema 4D Picture Viewer · V-Ray VFB · Drive/Figma):
+κανένας δεν κάνει την απόδοση **αρχείο του έργου** — είναι αρχείο δίσκου (Enscape, Archicad), ιστορικό που χάνεται με τη συνεδρία
+(Cinema 4D), ή ξεχωριστή γκαλερί (Autodesk Rendering: χωρίς καταγραφή ρυθμίσεων). Η εικόνα **δεν κουβαλά τη συνταγή της**· η
+αναπαραγωγή ζει στη σκηνή (Twinmotion/Enscape δένουν ρυθμίσεις με την όψη). Το Drive κρατά σταθερή ταυτότητα + εκδόσεις.
+
+**Απόφαση — Φ1 (✅ υλοποιήθηκε)**:
+- **ΕΝΑΣ πυρήνας για βίντεο ΚΑΙ εικόνα**: το `bim-3d/animation/render-project-file.ts` γενικεύτηκε — `PROJECT_RENDER_DESTINATIONS`
+  (`video` → `videos`/`'video'` · `still` → `photos`/`'photo'`, ίδια ζεύγη με το `PROJECT_MEDIA` της καρτέλας) ·
+  `projectRenderFileSpec(kind, target, title?)` · `publishProjectRenderFile`. Το API της κίνησης (`renderFileSpec` ·
+  `publishRenderAsProjectFile`) μένει ίδιο, πάνω στον πυρήνα ⇒ ο `animation-queue-processor` δεν αγγίχτηκε.
+- ⚠️ **Στις «Φωτογραφίες» κρίνει η ΚΑΤΗΓΟΡΙΑ, όχι ο σκοπός** (εύρημα test): το `'photo'` είναι μετα-σκοπός (`META_TAB_PURPOSES`)
+  ⇒ η καρτέλα δέχεται κάθε σκοπό μέσα στο `photos`. Η μετάλλαξη που κρύβει την εικόνα είναι η κατηγορία — εκεί η άγκυρα.
+- **Ο writer** περνά από τον αγωγό (`uploadEntityFile`: pending → resumable → μικρογραφία → ready) και επιστρέφει
+  **ονομασμένο** αποτέλεσμα: `RenderOutputResult` = `written { savedDisk, project }` | `export-failed`, με
+  `ProjectSaveState` = `not-requested` · `saved` · `company-missing` · `output-too-large` · `upload-failed`.
+  **Η απόδοση δεν χάνεται ποτέ**: ό,τι δεν έγινε αρχείο του έργου κατεβαίνει — μία φορά, όχι δύο.
+- **Μήνυμα στον άνθρωπο** (ήταν `console.warn`): νέο καθαρό `render-output-notice.ts` → `render.completion.*`
+  (el+en `bim3d.json`· νέα `companyMissing` · `outputTooLarge` με `{limit}` από τη σταθερά · `exportFailed`), ειδοποίηση από το
+  `use-bim3d-render-controls.ts` (το `BimViewport3DInner.tsx` είναι ήδη 500 γραμμές). Το `companyId ?? ''` έγινε `null` ⇒
+  `company-missing` αντί για κενό κάτοχο που θα αποτύγχανε ανώνυμα στους κανόνες.
+- **Ταβάνι**: το γενικό 50 MB έκοβε ένα PNG 8K. Νέο `RENDER_STILL.projectStillMaxBytes` (**2 GiB**, παράγεται από τη μεγαλύτερη
+  εικόνα του διαλόγου: 16384² RGBA = 1 GiB ακατέργαστο, και PNG θορυβώδους περιεχομένου μπορεί να το ξεπεράσει) ⇔ σκέλος
+  `isProjectRenderStillUpload()` του `canonical_no_project` (μόνο έργο · `photos` · `image/(png|jpeg)`, προσθετικό). Άγκυρα κειμένου
+  `bim-3d/render/__tests__/project-render-still-storage-ceiling.test.ts` + Ζ1–Ζ6 στη σουίτα emulator. Πάνω από το ταβάνι ⇒
+  **κανένα** ανέβασμα, `output-too-large` + λήψη.
+- **Αφαιρέθηκαν**: `COLLECTIONS.BIM_RENDERS` · πρόθεμα `bimrnd` + `generateBimRenderId` (class + convenience) · `'bim_renders'` στη
+  λίστα του mcp-server. Το `'bim-render'` του spatial-tour (ADR-884, πηγή λήψης 360°) είναι **άλλη** έννοια — έμεινε.
+
+**Ανάπτυξη**: το σκέλος Storage θέλει `firebase deploy --only storage`. Μέχρι τότε περνούν εικόνες έως 50 MB· οι μεγαλύτερες
+αποτυγχάνουν ειλικρινά (`upload-failed` + λήψη).
+
+**Επόμενες φάσεις — πέρα από τους μεγάλους** (εγκρίθηκαν, σειρά εξάρτησης):
+- **Φ2 — η συνταγή στο αρχείο**: `FileRecord.renderRecipe` γίνεται ένωση με διακριτικό (κάτοψη ADR-909 · απόδοση 3D)· οι αποθηκευμένες
+  κατόψεις **χωρίς** `kind` διαβάζονται ως κάτοψη. Κάμερα = `Camera3DPose` (ADR-400, ίδιο σχήμα με το `restoreCameraView`) +
+  ανάλυση · SPP · preset · μορφή · αποθορυβοποίηση · αποκοπή.
+- **Φ3 — από ποια έκδοση του μοντέλου**: `sourceRevisions` (ADR-845 Ο-25). **Ο πελάτης λέει ΠΟΙΑ αρχεία σκηνής, ο server γράφει
+  ΣΕ ΠΟΙΟ revision** (`readSourceRevisions`) — ποτέ revision από τον πελάτη.
+- **Φ4 — η εικόνα περιγράφει τον εαυτό της**: η συνταγή και μέσα στο PNG (`iTXt`) — δεν βρέθηκε σε κανέναν από τους ερευνηθέντες.
+- **Φ5 — στη γκαλερί**: «μπαγιάτικη» μέσω `modelFreshness` + «Ξαναπόδωσε από εδώ».
+
+**Άγκυρες Φ1**: `render-project-file.test.ts` (8) · `render-output-writer.test.ts` (8) · `render-output-notice.test.ts` · 
+`project-render-still-storage-ceiling.test.ts` · `project-video-storage-ceiling.test.ts` (η διάζευξη του `allow write` μεγάλωσε).
+
 ### 3.11 Η ουρά αποδόσεων ανήκει στο ΕΡΓΟ — επιβιώνει το reload, και κάθε δουλειά είναι ΜΙΣΘΩΣΗ (2026-12-02, Giorgio: «ναι, πριν τις Φάσεις 2/3»)
 
 **Πρόβλημα** (§3.9 ⚠️): η ουρά ζούσε μόνο όσο η καρτέλα — `hydrateFromFirestore` χωρίς καλούντα, `subscribeRenderJobs` χωρίς
@@ -469,6 +520,7 @@ browser · άμεσος θάνατος μετά το reload · παρατηρη�
 | Ημερομηνία | Αλλαγή |
 |---|---|
 | 2026-12-02 | **§3.11 — η ουρά αποδόσεων ανήκει στο έργο και επιβιώνει το reload· κάθε δουλειά είναι μίσθωση.** Νέα: `render-job-lease.ts` (Web Locks για τον ίδιο browser + heartbeat για άλλη συσκευή, fencing token) · `render-queue-sync.ts` (`subscribeByProject` + `subscribeRenderJobs`, reaper, heartbeat) · `render-queue-reconcile.ts` (καθαρή συμφιλίωση) · `render-queue-commands.ts` (επανάληψη/αφαίρεση/καθαρισμός και στο Firestore). `RenderJobDoc`: `spec` · `leaseToken` · `leaseDevice` · `heartbeatAt`· `BimAnimationsService`: `getRenderJob` · `updateRenderJobFenced` · `requeueRenderJob` · `reapRenderJob` (το ΕΝΑ `renderJobUpdates`). `JobRecord.lease`· `hydrateFromFirestore(snapshot)`· ο processor πιάνει μόνο `queued`+`mine`, αποδίδει το στιγμιότυπο, γράφει κάθε τελική κατάσταση fenced (και την αποτυχία, που πριν δεν γραφόταν). 🔴 **Υπάρχον σφάλμα διορθώθηκε**: η «συνέχεια» έβγαζε βίντεο χωρίς αρχή ⇒ πάντα από το καρέ 0, ετικέτα «Διακόπηκε». `animationConfigOf` · `renderFrameCount` (SSoT, το `selectAnimationConfig` τα ζητά). `DXF_TIMING.persist.RENDER_LEASE_HEARTBEAT/TTL`. el+en `bim3d.json`. Κανόνες Firestore/Storage, `video-encoding/*`, `withActiveRenderJob`: ανέγγιχτα. |
+| 2026-12-02 | **§3.10 Φ1 — η στατική απόδοση 3D γίνεται φωτογραφία του έργου.** Η «αποθήκευση στο έργο» δεν πέτυχε ποτέ (`bim_renders` χωρίς κανόνα Firestore ⇒ default-deny· 0 έγγραφα, 0 ορφανά στο Storage). `render-project-file.ts` γενικεύτηκε σε βίντεο+εικόνα (`PROJECT_RENDER_DESTINATIONS` · `projectRenderFileSpec` · `publishProjectRenderFile`, το API της κίνησης αμετάβλητο). `render-output-writer.ts` ξαναγράφτηκε πάνω στον αγωγό, με `RenderOutputResult`/`ProjectSaveState` και εφεδρεία λήψης. Νέο `render-output-notice.ts` + ειδοποίηση στο `use-bim3d-render-controls.ts` (el+en `render.completion.*`, `render.destination.project`· `src/types/i18n.ts` ξαναπαράχθηκε). `start-final-render.ts` · `ThreeJsSceneManager.ts`: τύποι `FinalRenderTarget`/`FinalRenderResult`. `RENDER_STILL.projectStillMaxBytes` (2 GiB) ⇔ `isProjectRenderStillUpload()` στο `storage.rules`. Αφαιρέθηκαν `BIM_RENDERS` · `bimrnd`/`generateBimRenderId` · `'bim_renders'` (mcp-server). Tests: 4 jest αρχεία (34/34 ✅) + Ζ1–Ζ6 στη σουίτα emulator (**δεν** έτρεξε τοπικά: δεν υπάρχει Firebase CLI — τρέχει στο CI). Έρευνα 7 προϊόντων. Φ2–Φ5 εγκρίθηκαν. |
 | 2026-12-02 | **Φ1 — expand/contract της παλιάς διαδρομής ολοκληρώθηκε** (§3.7). Σβήστηκαν τα 5 δοκιμαστικά MP4 του `bim_animations/…/renders/` (`gcloud storage rm`, Giorgio) · αφαιρέθηκε το μπλοκ `bim_animation_renders` από το `storage.rules` και η γραμμή του από το `coverage-manifest.ts` ⇒ default-deny · η άγκυρα `project-video-storage-ceiling.test.ts` απαιτεί να μην ξαναεμφανιστεί. |
 | 2026-12-02 | **Μ10 Φάση 1 — σημείωση συμβατότητας VP9 στη γραμμή της δουλειάς** (§3.9). Ο codec γίνεται πεδίο της δουλειάς (`RenderJobDoc.codec` · `JobRecord.codec` · `UpdateRenderJobInput.codec`) και γράφεται μαζί με το `done`· το hydrate τον φέρνει από το Firestore (⚠️ το hydrate δεν έχει ακόμη καλούντα στην παραγωγή — §3.9). Ζωντανή επαλήθευση: VP9 (προσομοίωση) ⇒ σημείωση + tooltip, `codec: "vp9"` στο Firestore· H.264 ⇒ καμία σημείωση. Νέο `render-codec-notice.ts` (SSoT «θέλει σημείωση;»). `RenderQueuePanel`: γραμμή προειδοποίησης με εικονίδιο + κείμενο + tooltip (el+en `bim3d.json` › `animation.queue.codecNotice`). Άγκυρες: `render-codec-notice.test.ts` + 6 περιπτώσεις στο `render-queue-store.test.ts`. Έρευνα 2 γύρων (§6). Φάσεις 2 (υπόδειξη πριν την απόδοση) και 3 (codec στο `FileRecord` μέσω `mp4-boxes`) εκκρεμούν. |
 | 2026-12-02 | **Φ1 — η ενεργή δουλειά της ουράς είναι μίσθωση** (§3.8). Διορθώθηκε το σφάλμα που προϋπήρχε: οι πρόωρες έξοδοι του `processJob` (codec · `no-frames`) άφηναν κολλημένο το `activeJobId`, οπότε η ουρά σταματούσε και η σίγαση του §3.6 δεν έληγε. Νέο `withActiveRenderJob` στο `RenderQueueStore.ts`: πιάνει τη θέση, καταχωρίζει τον `AbortController` και απελευθερώνει και τα δύο στο `finally`, με compare-and-release. Το `processJob` έσπασε σε `preflightJob` · `runClaimedJob` · `renderBlob` · `createProgressReporter` · `completeJob`, καθένα ≤ 40 γραμμές. Η σκηνή διαβάζεται τη στιγμή της κωδικοποίησης (`viewport-missing` αντί για `unknown`). Άγκυρα: 5 περιπτώσεις στο `render-queue-store.test.ts`. |

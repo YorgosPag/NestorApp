@@ -28,7 +28,7 @@ import type { DxfScene } from '../../canvas-v2/dxf-canvas/dxf-types';
 import type { ViewportCamera } from '../viewport/viewport-types';
 import type { ViewCubeEngine } from '../viewport/view-cube/view-cube';
 import { type FinalRenderConfig } from '../stores/ViewMode3DStore';
-import { startFinalRender as runFinalRender } from './start-final-render';
+import { startFinalRender as runFinalRender, type FinalRenderResult, type FinalRenderTarget } from './start-final-render';
 import type { CanonicalViewService } from '../viewport/CanonicalViewService';
 import type { CanonicalViewId, ProjectionMode } from '../viewport/viewport-types';
 import type { AnimationManager } from '../viewport/animation-manager';
@@ -434,12 +434,12 @@ export class ThreeJsSceneManager {
 
   startFinalRender(
     config: FinalRenderConfig,
-    renderContext: { projectId: string; companyId: string; userId: string },
+    target: FinalRenderTarget,
     onProgress: (pct: number) => void,
-    onComplete: (result: { savedDisk: boolean; savedProject: boolean; uploadError: boolean }) => void,
+    onComplete: (result: FinalRenderResult) => void,
   ): void {
     if (this.disposed) return;
-    runFinalRender(this.pathTracerRenderer, this.renderer.domElement, config, renderContext, onProgress, onComplete);
+    runFinalRender(this.pathTracerRenderer, this.renderer.domElement, config, target, onProgress, onComplete);
   }
 
   cancelFinalRender(): void { if (!this.disposed) this.pathTracerRenderer.cancelFinal(); }

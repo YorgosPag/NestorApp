@@ -9,8 +9,8 @@
  * Rule: read requires `isAuthenticated() && (belongsToCompany(companyId) || isSuperAdmin())`
  *       write requires `isAuthenticated() && (belongsToCompany(companyId) || isSuperAdmin())
  *                       && (isValidFileSize() || isListingVideoUpload() || isCatalogAssetUpload() || isCatalogImportUpload()
- *                           || isProjectVideoUpload())`
- *                       — ADR-907 §10 · ADR-923 §5.10.3 · §5.5.1 · ADR-957 §3.7
+ *                           || isProjectVideoUpload() || isProjectRenderStillUpload())`
+ *                       — ADR-907 §10 · ADR-923 §5.10.3 · §5.5.1 · ADR-957 §3.7 · §3.10
  *       delete requires `isAuthenticated() && (belongsToCompany(companyId) || isSuperAdmin())`
  *
  * Note: write rule here adds an explicit `isAuthenticated()` check at the top
@@ -223,6 +223,41 @@ describe('canonical-path-no-project.storage — company_scoped_no_project patter
     it('Ε5 το σκέλος ΔΕΝ ανοίγει ξένο χώρο ούτε ανώνυμο', async () => {
       await assertFails(upload(projectPath('project', 'videos', 'x'), OVER_GENERAL_CAP, 'video/mp4', 'cross_tenant_user'));
       await assertFails(upload(projectPath('project', 'videos', 'a'), OVER_GENERAL_CAP, 'video/mp4', 'anonymous'));
+    });
+  });
+
+  // ADR-957 §3.10 — η στατική απόδοση 3D ως φωτογραφία ΕΡΓΟΥ (`isProjectRenderStillUpload`), ΠΡΟΣΘΕΤΙΚΑ. Το ταβάνι των
+  // 2 GiB (`<=`) το φυλάει η άγκυρα κειμένου `project-render-still-storage-ceiling.test.ts`. Εδώ: καλωδίωση.
+  describe('🔴 Ζ — ταβάνι μεγέθους της στατικής απόδοσης έργου (ADR-957 §3.10)', () => {
+    const stillPath = (entityType: string, category: string, suffix: string): string =>
+      `companies/${COMPANY_ID}/entities/${entityType}/proj_test` +
+      `/domains/construction/categories/${category}/files/file_${suffix}.png`;
+    const upload = (path: string, size: number, contentType = 'image/png', persona: StoragePersona = 'same_tenant_user') =>
+      getStorageContext(env, persona).storage().ref(path).put(PAYLOAD.subarray(0, size), { contentType });
+
+    it('🔑 Ζ1 PNG έργου πάνω από 50 MB ανεβαίνει — ο λόγος ύπαρξης του σκέλους (απόδοση 8K)', async () => {
+      await assertSucceeds(upload(stillPath('project', 'photos', 'png'), OVER_GENERAL_CAP));
+    });
+
+    it('Ζ2 …και JPEG', async () => {
+      await assertSucceeds(upload(stillPath('project', 'photos', 'jpg'), OVER_GENERAL_CAP, 'image/jpeg'));
+    });
+
+    it('Ζ3 …ΜΟΝΟ PNG/JPEG — webp πάνω από 50 MB κόβεται', async () => {
+      await assertFails(upload(stillPath('project', 'photos', 'webp'), OVER_GENERAL_CAP, 'image/webp'));
+    });
+
+    it('Ζ4 …ΜΟΝΟ στην κατηγορία photos — PNG πάνω από 50 MB στα έγγραφα του έργου κόβεται', async () => {
+      await assertFails(upload(stillPath('project', 'documents', 'doc'), OVER_GENERAL_CAP));
+    });
+
+    it('Ζ5 …ΜΟΝΟ για έργο — PNG πάνω από 50 MB σε κτίριο κόβεται', async () => {
+      await assertFails(upload(stillPath('building', 'photos', 'bld'), OVER_GENERAL_CAP));
+    });
+
+    it('Ζ6 το σκέλος ΔΕΝ ανοίγει ξένο χώρο ούτε ανώνυμο', async () => {
+      await assertFails(upload(stillPath('project', 'photos', 'x'), OVER_GENERAL_CAP, 'image/png', 'cross_tenant_user'));
+      await assertFails(upload(stillPath('project', 'photos', 'a'), OVER_GENERAL_CAP, 'image/png', 'anonymous'));
     });
   });
 });

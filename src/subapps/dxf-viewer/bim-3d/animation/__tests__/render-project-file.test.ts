@@ -12,7 +12,7 @@ jest.mock('@/services/filesystem/upload-entity-file', () => ({
   uploadEntityFile: (...args: unknown[]) => uploadEntityFile(...args),
 }));
 
-import { publishRenderAsProjectFile, renderFileSpec } from '../render-project-file';
+import { projectRenderFileSpec, publishProjectRenderFile, publishRenderAsProjectFile, renderFileSpec } from '../render-project-file';
 
 const INPUT = {
   companyId: 'co_1',
@@ -65,5 +65,46 @@ describe('publishRenderAsProjectFile', () => {
   it('η αποτυχία του αγωγού φτάνει στον καλούντα (εκείνος τη μεταφράζει σε `upload-failed`)', async () => {
     uploadEntityFile.mockRejectedValue(new Error('storage/unauthorized'));
     await expect(publishRenderAsProjectFile({ ...INPUT, blob: new Blob([]) })).rejects.toThrow('storage/unauthorized');
+  });
+});
+
+// ADR-957 §3.10 — η στατική απόδοση: ΙΔΙΟΣ πυρήνας, θέση της καρτέλας «Φωτογραφίες».
+// Μετάλλαξη που πρέπει να πιάσει: δικός σκοπός (`bim-render`) ⇒ αόρατη στην καρτέλα· κατηγορία videos για εικόνα.
+describe('projectRenderFileSpec — η στατική απόδοση', () => {
+  const TARGET = { companyId: 'co_1', projectId: 'proj_1', uploader: { userId: 'uid_1', displayName: 'Giorgio' } } as const;
+
+  it('🔑 έργο · κατασκευή · φωτογραφίες · σκοπός της καρτέλας · χωρίς τίτλο (το όνομα το δίνει ο builder)', () => {
+    expect(projectRenderFileSpec('still', TARGET)).toEqual({
+      custody: { companyId: 'co_1' },
+      projectId: 'proj_1',
+      entityType: 'project',
+      entityId: 'proj_1',
+      domain: 'construction',
+      category: 'photos',
+      purpose: 'photo',
+      createdBy: 'uid_1',
+      uploaderName: 'Giorgio',
+    });
+  });
+
+  it('🔑 η εικόνα ΦΑΙΝΕΤΑΙ στην καρτέλα «Φωτογραφίες» — εκεί κρίνει η ΚΑΤΗΓΟΡΙΑ, όχι ο σκοπός', () => {
+    // `'photo'` είναι μετα-σκοπός (`META_TAB_PURPOSES`): η καρτέλα δέχεται κάθε σκοπό μέσα στην κατηγορία `photos`.
+    // Άρα η μετάλλαξη που κρύβει την εικόνα είναι η ΚΑΤΗΓΟΡΙΑ (`category={kind}` στο `ProjectMediaTab`).
+    const spec = projectRenderFileSpec('still', TARGET);
+    expect(buildPurposeFilter('photo')({ purpose: spec.purpose })).toBe(true);
+    expect(spec.category).toBe('photos');
+  });
+
+  it('το βίντεο της κίνησης είναι το ΙΔΙΟ spec με τίτλο το όνομα της κίνησης', () => {
+    expect(renderFileSpec(INPUT)).toEqual(projectRenderFileSpec('video', INPUT, INPUT.animationName));
+  });
+
+  it('publishProjectRenderFile ανεβάζει το αρχείο ως έχει μέσω του ΕΝΟΣ αγωγού', async () => {
+    uploadEntityFile.mockReset();
+    uploadEntityFile.mockResolvedValue({ fileId: 'file_still_1', displayName: 'x' });
+    const file = new File([new Uint8Array([137, 80, 78, 71])], 'render_1920x1080.png', { type: 'image/png' });
+
+    await expect(publishProjectRenderFile('still', TARGET, file)).resolves.toBe('file_still_1');
+    expect(uploadEntityFile).toHaveBeenCalledWith(projectRenderFileSpec('still', TARGET), file);
   });
 });

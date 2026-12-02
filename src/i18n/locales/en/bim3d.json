@@ -258,7 +258,7 @@
     "destination": {
       "label": "Save to",
       "disk": "My computer",
-      "project": "Project assets (collaborators)"
+      "project": "To the project photos (visible to the team)"
     },
     "advanced": {
       "expander": "Advanced",
@@ -287,9 +287,12 @@
     },
     "completion": {
       "savedDisk": "Saved to disk",
-      "savedProject": "Saved to project assets",
-      "savedBoth": "Saved locally and to project",
-      "uploadError": "Upload failed — saved locally only"
+      "savedProject": "The image was saved to the project photos",
+      "savedBoth": "The image was saved to your computer and to the project photos",
+      "companyMissing": "Your account does not belong to a company — the image was downloaded to your computer",
+      "outputTooLarge": "The image exceeds the project file limit ({limit}) — it was downloaded to your computer",
+      "uploadError": "The image was not saved to the project — it was downloaded to your computer",
+      "exportFailed": "The render finished, but the image could not be created — try a lower resolution"
     }
   },
   "section": {

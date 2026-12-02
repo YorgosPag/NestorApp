@@ -38,3 +38,16 @@ export const VIDEO_ENCODING = {
   containerOverhead: 1.05,
   projectVideoMaxBytes: 2048 * 1024 * 1024,
 } as const;
+
+/**
+ * ADR-366 C.1 · ADR-957 §3.10 — the still (image) render of the 3D path tracer, saved as a project file.
+ *
+ * - `projectStillMaxBytes`: the ceiling of a project render image — **equal** to the
+ *   `isProjectRenderStillUpload()` leg of `storage.rules` (anchor `project-render-still-storage-ceiling.test.ts`).
+ *   Derived from the largest image the dialog can ask for, not chosen: 16384 × 16384 RGBA = 1 GiB raw, and a PNG
+ *   of noisy photoreal content can exceed its raw size (filter byte per row + deflate blocks). The general 50 MB
+ *   ceiling cut an 8K PNG — the render was lost to "upload failed". A safety ceiling, not a product limit.
+ */
+export const RENDER_STILL = {
+  projectStillMaxBytes: 2048 * 1024 * 1024,
+} as const;

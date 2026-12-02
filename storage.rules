@@ -205,11 +205,22 @@ service firebase.storage {
                && request.resource.size <= 2048 * 1024 * 1024;
       }
 
+      // 🖼️ ADR-957 §3.10 · ADR-366 C.1 — η στατική απόδοση 3D (path tracer) γίνεται φωτογραφία του ΕΡΓΟΥ.
+      // Ίδιο ιδίωμα με το βίντεο έργου, προσθετικό: το γενικό ταβάνι των 50 MB έκοβε ένα PNG 8K.
+      // Ταβάνι = `RENDER_STILL.projectStillMaxBytes` (`media-constants.ts`), ΙΣΟ με εκείνο, άγκυρα
+      // `project-render-still-storage-ceiling.test.ts`. Μόνο PNG/JPEG — όσα γράφει ο writer της απόδοσης.
+      function isProjectRenderStillUpload() {
+        return entityType == 'project'
+               && category == 'photos'
+               && request.resource.contentType.matches('image/(png|jpeg)')
+               && request.resource.size <= 2048 * 1024 * 1024;
+      }
+
       // ✍️ WRITE: Company-scoped + size validation
       // 🏢 ENTERPRISE: Multi-tenant isolation
       allow write: if isAuthenticated()
                    && (belongsToCompany(companyId) || isSuperAdmin())
-                   && (isValidFileSize() || isListingVideoUpload() || isCatalogAssetUpload() || isCatalogImportUpload() || isProjectVideoUpload());
+                   && (isValidFileSize() || isListingVideoUpload() || isCatalogAssetUpload() || isCatalogImportUpload() || isProjectVideoUpload() || isProjectRenderStillUpload());
 
       // 🗑️ DELETE: Company-scoped access
       allow delete: if isAuthenticated() && (belongsToCompany(companyId) || isSuperAdmin());
