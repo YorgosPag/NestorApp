@@ -15,6 +15,7 @@
  */
 import i18next from 'i18next';
 import type { Level } from './config';
+import type { DxfSaveContext } from '../../services/dxf-firestore.types';
 import { provisionLevelForBinding, type LevelProvisioner } from './level-provision';
 
 /**
@@ -171,4 +172,43 @@ export function resolveSubscriptionBuildingScope(
  */
 export function resolveActiveProjectId(levels: readonly Level[] | null | undefined): string | null {
   return levels?.find((l) => l.projectId)?.projectId ?? null;
+}
+
+/** Από πού βρέθηκε το έργο του viewer — η αποτυχία εξηγεί τον εαυτό της (`none`). */
+export type ActiveProjectSource = 'save-context' | 'current-level' | 'sibling-level' | 'none';
+
+export interface ActiveProjectScope {
+  readonly projectId: string | null;
+  readonly source: ActiveProjectSource;
+}
+
+export interface ActiveProjectScopeInput {
+  readonly saveContext?: Pick<DxfSaveContext, 'projectId'> | null;
+  readonly levels?: readonly Level[] | null;
+  readonly currentLevelId?: string | null;
+}
+
+/**
+ * SSoT — **σε ποιο έργο δουλεύουμε;** (ADR-957 §3.4). Το έργο το ορίζει το **ανοιχτό έγγραφο**,
+ * όπως στο Revit (`Document.ProjectInformation`) — ΠΟΤΕ η τελευταία επιλογή του διαλόγου
+ * (`ProjectHierarchyContext`, κατάσταση του wizard) ούτε το breadcrumb (`NavigationContext`, DISPLAY-ONLY).
+ *
+ * Τρία σκαλιά, με αυτή τη σειρά:
+ * 1. `saveContext` του φορτωμένου αρχείου·
+ * 2. το `projectId` του **ανοιχτού** επιπέδου·
+ * 3. αδελφό επίπεδο ({@link resolveActiveProjectId}, ADR-650 M10 — η Θεμελίωση δεν έχει δικό της).
+ */
+export function resolveActiveProjectScope(input: ActiveProjectScopeInput): ActiveProjectScope {
+  const fromSave = input.saveContext?.projectId;
+  if (fromSave) return { projectId: fromSave, source: 'save-context' };
+
+  const current = input.currentLevelId
+    ? input.levels?.find((l) => l.id === input.currentLevelId)
+    : undefined;
+  if (current?.projectId) return { projectId: current.projectId, source: 'current-level' };
+
+  const sibling = resolveActiveProjectId(input.levels);
+  if (sibling) return { projectId: sibling, source: 'sibling-level' };
+
+  return { projectId: null, source: 'none' };
 }

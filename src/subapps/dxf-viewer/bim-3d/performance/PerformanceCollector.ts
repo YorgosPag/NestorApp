@@ -22,6 +22,7 @@ import { createRegressionDetector } from './regression-detector';
 import { regressionAlertBus } from './regression-alert-bus';
 import { autoSubmitFpsThreshold } from './auto-submit-fps-threshold';
 import { autoSubmitStore } from './auto-submit-store';
+import { isOfflineRenderActive } from './offline-render-probe';
 import { telemetryBatcher } from '../telemetry/telemetry-batcher';
 import { DXF_TIMING } from '../../config/dxf-timing';
 import { UnifiedFrameScheduler } from '../../rendering/core/UnifiedFrameScheduler';
@@ -91,12 +92,14 @@ export class PerformanceCollector {
    *      not to impose on every viewer session (see ADR-366 changelog 2026-11-03).
    *   3. The full snapshot (scene traversal) is built only when consumed: the
    *      HUD, telemetry opt-in, or a prompt that just opened (frozen into it).
+   *   0. While an offline (MP4) render runs, NOTHING is measured (ADR-957 §3.6).
    */
   private readonly tick = (): void => {
     const hud = usePerformanceHUDStore.getState();
     // The 3D collector observes 3D only — a slow 2D plan must never produce a
     // report carrying a 3D screenshot.
     if (hud.renderMode === '2d') return;
+    if (this.suspendDuringOfflineRender()) return;
 
     // WALL-CLOCK, not performance.now(): baseline samples, regression cooldown
     // and the decline cooldown are persisted in LocalStorage and compared with
@@ -118,6 +121,19 @@ export class PerformanceCollector {
     // C.7.Q3 — anonymous telemetry batcher (no-op unless opted in).
     telemetryBatcher.observe(snapshot, hud.renderMode, now);
   };
+
+  /**
+   * ADR-957 §3.6 — while the MP4 encoder drives the canvas, the fps is the
+   * encoder's pace, not interactive performance: no consumer may see it. The
+   * windows are reset (not paused) so no low reading taken during the render
+   * counts as evidence after it ends.
+   */
+  private suspendDuringOfflineRender(): boolean {
+    if (!isOfflineRenderActive()) return false;
+    autoSubmitFpsThreshold.reset();
+    this.regressionDetector.reset();
+    return true;
+  }
 
   /** Q5 — baseline always records while the HUD is on; alerts follow the user toggle. */
   private observeRegression(

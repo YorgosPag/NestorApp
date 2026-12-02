@@ -18,6 +18,7 @@ import type React from 'react';
 import type { TFunction } from 'i18next';
 import type { NotificationContextValue } from '@/types/notifications';
 import type { LevelsHookReturn } from '../systems/levels/useLevels';
+import { resolveActiveProjectScope } from '../systems/levels/level-floor-resolution';
 import type { FloatingPanelHandle } from '../ui/FloatingPanelContainer';
 import type { FirebaseAuthUser } from '@/auth/types/auth.types';
 import { EventBus } from '../systems/events/EventBus';
@@ -385,7 +386,7 @@ export function dispatchDxfSpecialAction(action: string, deps: DxfSpecialActionD
   if (action === 'animation.save' || action === 'animation.export') {
     const userId = user?.uid;
     const companyId = user?.companyId ?? levelManager.saveContext?.companyId ?? '';
-    const projectId = levelManager.saveContext?.projectId ?? '';
+    const projectId = resolveActiveProjectScope(levelManager).projectId ?? ''; // ADR-957 §3.4
     if (!userId || !companyId || !projectId) {
       notifications.error(t('animation.notification.exportContextMissing'));
       return true;
@@ -403,7 +404,7 @@ export function dispatchDxfSpecialAction(action: string, deps: DxfSpecialActionD
   // EventBus and performs the export+download lifecycle.
   if (action === 'export-ifc') {
     EventBus.emit('bim:ifc-export-requested', {
-      projectId: levelManager.saveContext?.projectId,
+      projectId: resolveActiveProjectScope(levelManager).projectId ?? undefined, // ADR-957 §3.4
       buildingIds: levelManager.saveContext?.buildingId
         ? [levelManager.saveContext.buildingId]
         : undefined,

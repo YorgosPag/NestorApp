@@ -5,7 +5,7 @@
  * frame-profile option list for the ADR-676 Phase 3 PILOT ribbon widget.
  *
  * Wires the same scope SSoT as `useOpeningMaterialCatalog` (`useAuth`
- * companyId/userId + the dxf-viewer `saveContext.projectId` idiom) into
+ * companyId/userId + `useActiveProjectScope`, ADR-957 §3.4) into
  * `useOpeningFrameProfileLibrary`, whose sole job is to load the user's
  * saved presets into `useOpeningFrameProfileStore` — the non-React read path
  * the resolver/bridge already consume via `opening-frame-profile-lookup.ts`.
@@ -24,7 +24,7 @@
 import { useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/auth/hooks/useAuth';
-import { useLevelsOptional } from '../../../systems/levels/useLevels';
+import { useActiveProjectScope } from '../../../systems/levels/hooks/useActiveProjectScope';
 import { useOpeningFrameProfileLibrary } from './useOpeningFrameProfileLibrary';
 import { useOpeningFrameProfileStore } from '../../../bim/family-types/opening-frame-profile-store';
 import { FRAME_PROFILE_CATALOG } from '../../../bim/family-types/opening-frame-profile-catalog';
@@ -54,10 +54,9 @@ const BUILTIN_IDS: ReadonlySet<string> = new Set(FRAME_PROFILE_CATALOG.map((p) =
 export function useFrameProfileCatalog(): FrameProfileCatalogProvider {
   const { t } = useTranslation('dxf-viewer-shell');
   const { user } = useAuth();
-  const levels = useLevelsOptional();
   const companyId = user?.companyId ?? undefined;
   const userId = user?.uid ?? undefined;
-  const projectId = levels?.saveContext?.projectId ?? undefined;
+  const projectId = useActiveProjectScope().projectId ?? undefined; // ADR-957 §3.4 — έργο του ανοιχτού εγγράφου
 
   // Ensures the user's saved presets are loaded into the store (the resolver
   // and bridge read them via the merge-lookup SSoT, not via this hook).

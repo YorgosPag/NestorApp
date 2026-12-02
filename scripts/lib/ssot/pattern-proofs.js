@@ -24,6 +24,19 @@
 'use strict';
 
 module.exports = {
+  // ADR-957 §3.4 — το έργο του viewer = το έργο του ΑΝΟΙΧΤΟΥ εγγράφου (`useActiveProjectScope`). Το `shouldMatch` είναι
+  // αυτούσιες γραμμές από τα 8 σημεία που διάβαζαν τον ΔΙΑΛΟΓΟ επιλογής ως «τρέχον έργο». Οι παγίδες του `shouldSkip`
+  // είναι οι ΝΟΜΙΜΕΣ μορφές: το hook, ο ίδιος ο provider/διάλογος, και άλλα πεδία της ιεραρχίας (κτήρια).
+  'viewer-project-scope': {
+    shouldMatch: `  const projectId = projectIdProp ?? hierarchy?.selectedProject?.id ?? null;
+  const projectId = hierarchy?.selectedProject?.id ?? '';
+  const titleBlockProjectId = useProjectHierarchyOptional()?.selectedProject?.id;`,
+    shouldSkip: `import { useActiveProjectScope } from '../../systems/levels/hooks/useActiveProjectScope';
+  const projectId = useActiveProjectScope().projectId ?? '';
+        selectedProject: prev.selectedProject?.id === payload.projectId
+    if (projectId) selectProject(projectId);
+    const hierarchyBuildings = hierarchy?.selectedProject?.buildings ?? [];`,
+  },
   // ADR-929 §6.9 #20 — ΕΝΑΣ union-find (`src/lib/algorithms/disjoint-sets.ts`). Το `shouldMatch` είναι αυτούσιες γραμμές
   // από τα 8 τοπικά αντίγραφα που καταργήθηκαν (θεμελιώσεις/MEP · κελιά φύλλου · τοίχοι · analytical · ανοίγματα).
   // Οι παγίδες του `shouldSkip` είναι οι ΝΟΜΙΜΕΣ μορφές: χρήση του SSoT, γονέας δέντρου BFS, `Array.find`.

@@ -5,7 +5,7 @@
  * provider (ADR-672 §8 follow-up Β).
  *
  * Wires the existing scope SSoT (`useAuth` companyId/userId + the dxf-viewer
- * `saveContext.projectId` idiom, mirror of stair/topography persistence) into
+ * `useActiveProjectScope` — the open document's project, ADR-957 §3.4) into
  * the existing `useMaterialLibrary` subscription, then maps the resulting
  * `BimMaterial[]` onto the catalog seam via `createOpeningMaterialCatalog`. The
  * `EditOpeningTypeDialog` cells thus list the company/project `bmat_*` materials
@@ -20,7 +20,7 @@
 
 import { useMemo } from 'react';
 import { useAuth } from '@/auth/hooks/useAuth';
-import { useLevelsOptional } from '../../../systems/levels/useLevels';
+import { useActiveProjectScope } from '../../../systems/levels/hooks/useActiveProjectScope';
 import { useMaterialLibrary } from '../../panels/materials/hooks/useMaterialLibrary';
 import {
   createOpeningMaterialCatalog,
@@ -31,10 +31,9 @@ import {
 
 export function useOpeningMaterialCatalog(): OpeningMaterialCatalogProvider {
   const { user } = useAuth();
-  const levels = useLevelsOptional();
   const companyId = user?.companyId ?? undefined;
   const userId = user?.uid ?? undefined;
-  const projectId = levels?.saveContext?.projectId ?? undefined;
+  const projectId = useActiveProjectScope().projectId ?? undefined; // ADR-957 §3.4 — έργο του ανοιχτού εγγράφου
 
   const { materials } = useMaterialLibrary({ companyId, userId, projectId });
 

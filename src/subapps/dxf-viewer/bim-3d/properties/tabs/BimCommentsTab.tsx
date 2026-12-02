@@ -9,8 +9,7 @@
 import { useTranslation } from 'react-i18next';
 import { MessageSquare } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { useAuth } from '@/auth/hooks/useAuth';
-import { useProjectHierarchyOptional } from '../../../contexts/ProjectHierarchyContext';
+import { useBimCommentScope } from '../../comments/use-bim-comment-scope';
 import {
   useBimCommentsStore,
   selectCommentsByEntityId,
@@ -24,10 +23,7 @@ interface BimCommentsTabProps {
 
 export function BimCommentsTab({ bimId }: BimCommentsTabProps) {
   const { t } = useTranslation('bim3d');
-  const { user } = useAuth();
-  const hierarchy = useProjectHierarchyOptional();
-  const projectId = hierarchy?.selectedProject?.id ?? '';
-  const companyId = user?.companyId ?? '';
+  const { user, projectId, companyId } = useBimCommentScope(); // ADR-957 §3.4
 
   const comments = useBimCommentsStore((s) => s.comments);
   const openPanel = useBimCommentsStore((s) => s.openPanel);

@@ -28,7 +28,7 @@ import type { DxfViewerCallbacksReturn } from './useDxfViewerCallbacks';
 // longer re-renders on click-selection).
 import { useUniversalSelectionStable, usePrimarySelectedId } from '../systems/selection';
 import { useDxfViewerRibbon } from './useDxfViewerRibbon';
-import { resolveActiveProjectId } from '../systems/levels/level-floor-resolution';
+import { resolveActiveProjectScope } from '../systems/levels/level-floor-resolution';
 import { RibbonRoot } from '../ui/ribbon/components/RibbonRoot';
 import { RibbonContextualTabScope } from './RibbonContextualTabScope';
 import { WallPersistenceHost } from './WallPersistenceHost';
@@ -155,11 +155,8 @@ export function DxfViewerTopBar({
   // survey was never saved. Any linked sibling level (e.g. the ground floor) carries
   // the same wizard-set projectId (ADR-309), available from load — a stable scope on
   // EVERY storey with no `null→value` flip (which used to trigger a per-project reset).
-  const projectId =
-    levelManager.saveContext?.projectId
-    ?? currentLevel?.projectId
-    ?? resolveActiveProjectId(levelManager.levels)
-    ?? undefined;
+  // ADR-957 §3.4 — η αλυσίδα ζει ΜΙΑ φορά στο `resolveActiveProjectScope` (ήταν αντιγραμμένη εδώ).
+  const projectId = resolveActiveProjectScope(levelManager).projectId ?? undefined;
   const floorMeta = useFloorMetadata(floorId ?? null);
   const buildingId =
     levelManager.saveContext?.buildingId

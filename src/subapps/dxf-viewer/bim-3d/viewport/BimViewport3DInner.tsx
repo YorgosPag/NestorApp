@@ -4,7 +4,7 @@ import { useEffect, useRef, useSyncExternalStore, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useAuth } from '@/auth/hooks/useAuth';
-import { useProjectHierarchyOptional } from '../../contexts/ProjectHierarchyContext';
+import { useActiveProjectScope } from '../../systems/levels/hooks/useActiveProjectScope';
 import { ThreeJsSceneManager } from '../scene/ThreeJsSceneManager';
 // ADR-453 — register the live manager so the print engine can snapshot the 3D view.
 import { setActiveSceneManager } from '../scene/active-scene-manager-registry';
@@ -70,7 +70,7 @@ import { attachCamera3DPersistence } from './camera3d-persistence-wiring';
 // Default behavior (no props) = legacy /dxf/viewer path (canvas-layer-stack-3d-leaf).
 
 export interface BimViewport3DProps {
-  /** Override hierarchy projectId — required for render uploads. Falls back to ProjectHierarchyContext. */
+  /** Override projectId — required for render uploads. Falls back to the open document's project (ADR-957 §3.4). */
   projectId?: string | null;
   /** Read-only mode: hides render button, dialog, progress overlay. Floors/Lighting/Quality panel stays visible. */
   readOnly?: boolean;
@@ -100,8 +100,8 @@ export function BimViewport3DInner({ projectId: projectIdProp, readOnly = false,
   const [canvasEl, setCanvasEl] = useState<HTMLCanvasElement | null>(null);
   const [renderDialogOpen, setRenderDialogOpen] = useState(false);
   const { user } = useAuth();
-  const hierarchy = useProjectHierarchyOptional();
-  const projectId = projectIdProp ?? hierarchy?.selectedProject?.id ?? null;
+  const activeProject = useActiveProjectScope(); // ADR-957 §3.4 — το έργο του ΑΝΟΙΧΤΟΥ εγγράφου, όχι του διαλόγου
+  const projectId = projectIdProp ?? activeProject.projectId;
   const externalEntitiesMode = bimEntities !== undefined;
 
   // ADR-369 Q2.2 — feed buildings + floors to store whenever project changes.

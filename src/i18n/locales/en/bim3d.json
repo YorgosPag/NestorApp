@@ -885,7 +885,9 @@
         "cancelledResumable": "Cancelled — resumable"
       },
       "error": {
-        "context-missing": "No open project or 3D view was found",
+        "viewport-missing": "The 3D view is not open — open it and try again",
+        "company-missing": "Your account's company could not be found",
+        "project-missing": "The open drawing does not belong to any project — link the level to a project floor",
         "no-waypoints": "At least two waypoints are needed",
         "no-frames": "The path produced no frames",
         "webcodecs-unavailable": "This browser does not support video encoding",

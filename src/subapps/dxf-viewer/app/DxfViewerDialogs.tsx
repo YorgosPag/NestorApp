@@ -23,6 +23,7 @@ import { USE_AI_DRAWING_ASSISTANT } from '../config/feature-flags';
 import { useLevels } from '../systems/levels';
 import { useSelectedEntityIds } from '../systems/selection';
 import { useActiveBuildingId } from '../systems/levels/hooks/useActiveBuildingId';
+import { resolveActiveProjectScope } from '../systems/levels/level-floor-resolution';
 import { EventBus } from '../systems/events/EventBus';
 // 🛡️ ADR-714 §2.9 — η ΜΙΑ πόρτα εισαγωγής: επίπεδο του επιλεγμένου ορόφου, ποτέ το ανοιχτό.
 import { useViewerImportComplete } from '../ui/components/level-panel-hooks';
@@ -85,7 +86,7 @@ export function DxfViewerDialogs(props: DxfViewerDialogsProps): React.JSX.Elemen
     findReplaceOpen, setFindReplaceOpen, symbolPickerOpen, setSymbolPickerOpen,
   } = props;
 
-  const projectId = levelManager.saveContext?.projectId ?? undefined;
+  const projectId = resolveActiveProjectScope(levelManager).projectId ?? undefined; // ADR-957 §3.4
   const floorplanId = levelManager.fileRecordId ?? undefined;
   // Ενεργό buildingId (SSoT hook, ίδια πηγή με το LevelPanel) — για το Floor
   // Management modal που ανοίγει την καρτέλα «Όροφοι» μέσα στον viewer.
@@ -312,7 +313,7 @@ export function DxfViewerDialogs(props: DxfViewerDialogsProps): React.JSX.Elemen
       <React.Suspense fallback={hiddenFallback}><SlabDetailHost levelManager={levelManager} /></React.Suspense>
       {/* ADR-723 — «Διαχειριστής Στρώσεων» ως modeless palette (View tab ή Ctrl+L).
           Μένει ανοιχτή ΕΝΩ ο χρήστης δουλεύει στον καμβά — δεν είναι dialog. */}
-      <React.Suspense fallback={hiddenFallback}><AdminLayerManagerPalette projectId={levelManager.saveContext?.projectId ?? null} /></React.Suspense>
+      <React.Suspense fallback={hiddenFallback}><AdminLayerManagerPalette projectId={projectId ?? null} /></React.Suspense>
       {/* ADR-736 Φ4 — μητρώο συνημμένων· modeless, ανοίγει από Insert > Εξωτερικές Αναφορές. */}
       <React.Suspense fallback={hiddenFallback}><ExternalReferencesPalette /></React.Suspense>
       {/* ADR-745 Φ3β — η πινακίδα του τοπογράφου ως πρόταση σύνδεσης. Modeless: η βάση αλλάζει

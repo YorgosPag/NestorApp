@@ -583,6 +583,13 @@ technologismiki (Ν.4495/2017), xyz.gr/geodimetro.gr/greenbuilding.gr/cityengine
 
 ## Changelog
 
+- **2026-12-02 (v48)** — **§M10 (Εύρημα #2): η `resolveActiveProjectId` γίνεται το 3ο σκαλί του ΕΝΟΣ κατόχου
+  `resolveActiveProjectScope`** (ADR-957 §3.4). Η αλυσίδα `saveContext → ανοιχτό level → αδελφό level` ήταν
+  αντιγραμμένη σε 3 σημεία (`DxfViewerTopBar` · `ImportedMeshImportDialog` · `TopoGeoReferenceSection`) και ~8 ακόμη
+  διάβαζαν **μόνο** το `saveContext` — δηλαδή είχαν ακόμη το κενό της Θεμελίωσης που λύθηκε εδώ. Όλα ρωτούν πλέον τον
+  κάτοχο (ή το hook `useActiveProjectScope`), που επιστρέφει και **προέλευση** (`sibling-level` όταν δανείζεται από αδελφό).
+  Η συμπεριφορά της τοπογραφίας μένει ίδια· νέο: το σκαλί «ανοιχτό level» πριν από τον αδελφό.
+
 - **2026-11-29 (v47)** — **§M10g: αναβάθμιση μορφής στο άνοιγμα (Revit «upgrade on open» / Figma file-format migration).** Blob αποθηκευμένο με **ψημένα** παράγωγα τοπογραφίας (παλιά μορφή) ξαναγράφεται **μία** φορά στη σημερινή από τον ΙΔΙΟ executor (`execute-scene-save`, με CAS πηγής ADR-714 §2.9 · wipe guard · cross-floor): νέα προέλευση `format-upgrade` στο `scene-write-origin` (προγραμματίζει auto-save) · `systems/levels/level-scene-format-upgrade.ts` (`blobNeedsFormatUpgrade` = `isDerivedTopoProduct` πάνω στο **φορτωμένο** blob · μία αίτηση ανά (αρχείο, revision) · καμία αν το blob είναι ήδη καθαρό · κανένα undo) · ο loader τη ζητά **μετά** την απελευθέρωση του φρουρού φόρτωσης και μόνο αν το επίπεδο δεν άλλαξε στο μεταξύ. **Ζωντανά, 1ος Όροφος `file_5eb60a3d`**: ΠΡΙΝ rev 12 · `entityCount` 57 · 26905 B · md5 `grxZjdyDLoqhGfmfSHVhdg==` → ΜΕΤΑ rev **13** · **49** · 20507 B · md5 `z37vkjARm6p+8dw6+3uRVw==` · ΜΙΑ εγγραφή (`POST /api/cad-files` version 13, `created:false`). ⛔ Κανένα script επανεγγραφής blob.
 - **2026-11-29 (v46)** — **§M10g: ΜΙΑ δήλωση των layers παραγώγων τοπογραφίας (`TOPO_DERIVED_LAYERS`).** Τα ονόματα
   των 4 layers (MAJOR · MINOR · LABEL · SURFACE) ζούσαν σε **τρεις** χειρόγραφες λίστες: το `LAYER_SPECS` του

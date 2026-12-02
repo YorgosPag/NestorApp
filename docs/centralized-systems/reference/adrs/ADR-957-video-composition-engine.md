@@ -95,6 +95,72 @@ src/server/video-render/           ← ουρά παραγωγής στον serv
 σφάλμα μέσα στην κωδικοποίηση τυλίγεται σε `encoder-failed` (το αρχικό στο `cause`). Ο χρήστης **δεν** βλέπει ποτέ ωμό μήνυμα
 browser (π.χ. «Cannot call 'encode' on a closed codec») — ο καλών μεταφράζει τον κωδικό.
 
+### 3.4 Το έργο της εξαγωγής = το έργο του ανοιχτού εγγράφου (2026-12-02)
+
+**Σύμπτωμα**: κάθε εξαγωγή 3D αποτύγχανε αμέσως («Δεν βρέθηκε ανοιχτό έργο ή προβολή 3D»), για κάθε χρήστη, εκτός αν
+είχε ανοίξει πρώτα το `SimpleProjectDialog`.
+
+**Αιτία (μετρημένη)**: το 3D έπαιρνε το `projectId` από το `ProjectHierarchyContext.selectedProject` — δηλαδή από την
+κατάσταση του **διαλόγου** επιλογής (wizard εισαγωγής), που είναι κενή μέχρι να ανοίξει ο διάλογος. Δεν υπήρχαν «δύο
+providers»: το «εξωτερικό» με τα έργα ήταν το γενικό `NavigationContext` (breadcrumb), που ο τύπος του δηλώνει
+**DISPLAY-ONLY — όχι για business logic**. Το ίδιο το έγγραφο ήξερε το έργο: κάθε `dxf_viewer_levels` έχει `projectId`
+(επαληθεύτηκε στο Firestore για το επίπεδο της δοκιμής). Το ίδιο λάθος είχαν **8** σημεία (εξαγωγή + κτήρια/όροφοι 3D μέσω
+`useBuildingFloors3DSync`, σχόλια ×2, υλικά πολυγώνου, εκτύπωση, HUD επιδόσεων, πινακίδα, `BimPropertiesShell`), και ~10
+ακόμη διάβαζαν μόνο το `saveContext` (λανθάνον κενό Θεμελίωσης, ADR-650 M10) — τρεις τρόποι για την ίδια ερώτηση.
+
+**Απόφαση** (πρότυπο Revit `Document.ProjectInformation` / Figma / Google Docs: το πλαίσιο το ορίζει το ανοιχτό έγγραφο):
+- **Ένας κάτοχος**: `resolveActiveProjectScope({ saveContext, levels, currentLevelId })` στο
+  `systems/levels/level-floor-resolution.ts` → `{ projectId, source }` με `source` ∈ `save-context · current-level ·
+  sibling-level · none`. Το 3ο σκαλί είναι η υπάρχουσα `resolveActiveProjectId` (ADR-650 M10). Hook:
+  `systems/levels/hooks/useActiveProjectScope.ts` (δίδυμο του `useActiveBuildingId`)· εκτός `LevelsSystem` (ADR-371
+  read-only) ⇒ `none` και ο καταναλωτής περνά το δικό του prop.
+- **Όλοι οι καταναλωτές** του viewer ρωτούν αυτόν. Εξαίρεση **σκόπιμη**: `useSceneState` (γέννηση εγγράφου — γράφει το
+  πλαίσιο του ίδιου του αρχείου).
+- Ο `ProjectHierarchyContext` μένει μόνο για τον διάλογο/wizard (και breadcrumb/όροφοι που τον χρησιμοποιούν ήδη).
+- **Ένας κωδικός ανά αιτία** (`render-failure.ts`): `context-missing` → `viewport-missing · company-missing ·
+  project-missing` (`missingContextCode`, σειρά = σειρά διόρθωσης). Η ουρά είναι in-memory ⇒ καμία μετάβαση τιμών.
+- **Φρουρός**: module `viewer-project-scope` στο `.ssot-registry.json` (CHECK 3.7) — μπλοκάρει νέα ανάγνωση του
+  `selectedProject?.id` του διαλόγου ως «τρέχον έργο»· απόδειξη pattern στο `scripts/lib/ssot/pattern-proofs.js`.
+
+**Εκτός εμβέλειας**: ο διάλογος να ανοίγει προεπιλεγμένος στο έργο του εγγράφου· το fallback του `useBuildingFloors3DSync`
+σε `selectedProject.buildings` και τα `DxfBreadcrumb`/`LevelFloorLink` (κτήριο/όροφος από τον διάλογο).
+
+### 3.5 Η «Λήψη MP4» κατεβάζει, δεν πλοηγεί (2026-12-02)
+
+**Σύμπτωμα** (δοκιμή browser, handoff-6 §2.1): μετά την εξαγωγή η καρτέλα έφυγε από την εφαρμογή και άνοιξε το MP4.
+**Αιτία** (κώδικας): το κουμπί του `RenderQueuePanel` είναι `<a href={blobUrl} download>`, αλλά το `blobUrl` **δεν** είναι
+blob — είναι το `getDownloadURL` του Storage, δηλαδή **άλλο domain**, όπου οι browsers αγνοούν το `download`.
+
+**Λύση**: η κεφαλίδα λήψης ζει **πάνω στο ίδιο το αντικείμενο** (πρακτική GCS/S3) — το `uploadRenderBlob` γράφει
+`contentDisposition: attachmentDisposition("<κίνηση>.mp4")` (SSoT `src/lib/http/content-disposition.ts`, RFC 6266 + 5987,
+ελληνικά ονόματα χωρίς απώλειες). Το CDN σερβίρει `attachment` ⇒ ο browser αποθηκεύει και η σελίδα μένει· ροή χωρίς proxy,
+χωρίς όριο μεγέθους/χρόνου του server, και ισχύει και μετά από επαναφόρτωση. Οι κανόνες Storage (`bim_animation_renders`)
+ελέγχουν μόνο μέγεθος και `contentType` ⇒ δεκτό.
+
+**Απορρίφθηκε**: `useFileDownload` (module `file-download`) — χωρίς `FileRecord` πέφτει στην είσοδο `?url=` του
+`/api/download`, δηλωμένη κληρονομιά («⛔ όχι νέο σημείο κλήσης», `file-mutation-gateway.ts`), που επιπλέον φορτώνει όλο το
+αρχείο στη μνήμη του server με `maxDuration = 30`.
+
+**Όρια**: το όνομα παγώνει στο ανέβασμα (μετονομασία της κίνησης δεν το αλλάζει)· όσα MP4 ανέβηκαν πριν από την αλλαγή
+δεν έχουν την κεφαλίδα. **Επόμενο (ανοιχτό)**: το render ως `FileRecord` του έργου ⇒ λήψη από την είσοδο `?fileId=`.
+
+### 3.6 Σιωπή των μετρήσεων απόδοσης όσο τρέχει απόδοση βίντεο (2026-12-02)
+
+**Πρόβλημα** (κώδικας): το `PerformanceCollector.tick` (3D) τροφοδοτεί τρεις καταναλωτές — ειδοποίηση χαμηλών FPS, baseline +
+ανιχνευτή παλινδρόμησης, ανώνυμη τηλεμετρία — και **κανείς** δεν ήξερε ότι ο κωδικοποιητής οδηγεί τον καμβά. Τα FPS εκείνη
+την ώρα είναι ο ρυθμός του κωδικοποιητή, όχι διαδραστική απόδοση ⇒ ψευδής συναγερμός + μολυσμένα δείγματα.
+
+**Λύση** (Blender / Cinema 4D: τα στατιστικά του viewport αναστέλλονται στην τελική απόδοση · ίδια σημασιολογία με τον κανόνα
+της κρυφής καρτέλας): νέο `bim-3d/performance/offline-render-probe.ts` (ενέσιμος probe, προεπιλογή `false`). Όσο απαντά `true`,
+το tick **δεν μετρά τίποτα** και μηδενίζει τα παράθυρα (`autoSubmitFpsThreshold.reset()` · `regressionDetector.reset()`), ώστε
+καμία μέτρηση της απόδοσης να μη μετρήσει μετά. Την αλήθεια την κατέχει η ουρά (`RenderQueueStore.activeJobId !== null`), που
+συνδέει τον probe κατά τη φόρτωση — καμία εισαγωγή animation από το performance (πρότυπο `setTelemetryOptInProbe`).
+
+**Tests**: `performance/__tests__/PerformanceCollector.offline-render.test.ts` · νέο `describe` στο
+`animation/__tests__/render-queue-store.test.ts` — 23/23 πράσινα· μετάλλαξη (αφαίρεση της σιωπής) ⇒ 2/4 κόκκινα.
+**Επαληθευμένο στον browser**: HUD ανοιχτό, δείγμα κάθε 500 ms — όσο αποδίδονταν τα 240 καρέ (~39″) οι τιμές του HUD
+**δεν άλλαξαν ούτε μία φορά**· μετά το τέλος η μέτρηση ξανάρχισε αμέσως.
+
 ## 4. Ευρήματα έρευνας (2026-12-01)
 
 ### 4.1 Ο muxer — ✅ ΑΠΟΦΑΣΙΣΤΗΚΕ: Mediabunny (Μ6, Giorgio 2026-12-01)
@@ -206,6 +272,9 @@ browser (π.χ. «Cannot call 'encode' on a closed codec») — ο καλών μ
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-02 | **Φ1 — σιωπή μετρήσεων απόδοσης όσο τρέχει απόδοση βίντεο** (§3.6). Νέο `offline-render-probe.ts`· το `PerformanceCollector.tick` δεν τροφοδοτεί κανέναν καταναλωτή (ειδοποίηση FPS · baseline/παλινδρόμηση · τηλεμετρία) όσο `RenderQueueStore.activeJobId !== null`, και μηδενίζει τα παράθυρα. Tests 23/23 · επαληθευμένο στον browser (HUD σταθερό όσο αποδίδει). |
+| 2026-12-02 | **Φ1 — η «Λήψη MP4» κατεβάζει, δεν πλοηγεί** (§3.5). `animation-queue-processor.ts`: το `uploadRenderBlob` γράφει `contentDisposition` (`attachmentDisposition`, SSoT `lib/http/content-disposition`) στα μεταδεδομένα του αντικειμένου. Απορρίφθηκε το `useFileDownload` (είσοδος `?url=` = κληρονομιά). |
+| 2026-12-02 | **Φ1 — το έργο της εξαγωγής = το έργο του ανοιχτού εγγράφου** (§3.4). Νέα: `resolveActiveProjectScope` (`level-floor-resolution.ts`) · `hooks/useActiveProjectScope.ts` · `__tests__/render-failure.test.ts` · `bim-3d/comments/use-bim-comment-scope.ts` (κοινό πλαίσιο χρήστη/εταιρείας/έργου της λίστας και της καρτέλας σχολίων — το `jscpd:diff` έπιασε τα δύο ως δίδυμα)· tests του resolver στο `resolve-active-project-id.test.ts`. Μεταφέρθηκαν 8 καταναλωτές από τον διάλογο (`BimViewport3DInner` · `CommentListPanel` · `BimCommentsTab` · `PolygonMaterialPanel` · `PrintHost` · `UnifiedPerformanceHudLeaf` · `useSpecialTools-placement-tools` · `BimPropertiesShell`) και 11 από `saveContext`/αντίγραφα της αλυσίδας (`DxfViewerTopBar` · `DxfViewerContent` · `DxfViewerDialogs` · `dxf-special-actions` · `ImportedMeshImportDialog` · `TopoGeoReferenceSection` · `useMesh3dImport` · `useFrameProfileCatalog` · `useOpeningMaterialCatalog` · `opening-frame-profile-library-widget`). `render-failure.ts`: 3 κωδικοί αντί για `context-missing` (el+en `bim3d.json`, `src/types/i18n.ts` ξαναπαράχθηκε). Μητρώο: module `viewer-project-scope` + απόδειξη pattern. |
 | 2026-12-02 | **Φ1 — ανθεκτικός κωδικοποιητής** (§3.1–§3.3). Νέα: `canvas-frame-readback.ts` · `encoder-step-guard.ts` · `video-encoding-errors.ts` + 2 tests. `encode-canvas-video.ts`: `CanvasSource` → `VideoSampleSource` με καρέ από ανάγνωση στη CPU, φρουρός σε κάθε βήμα, `cancel()` με προθεσμία, τυποποιημένα σφάλματα. `video-codec-detection.ts`: `VideoEncodingError` αντί για ωμό `Error` (τα `video-codec-detection.test.ts` και `mp4-exporter.test.ts` ελέγχουν πλέον `code`, όχι κείμενο). `VIDEO_ENCODING` + `hardwareAcceleration` · `stallTimeoutMs` · `cancelTimeoutMs`. Καταναλωτής 3D: η ουρά αποθηκεύει **κωδικό** αποτυχίας (`render-failure.ts`) και το panel και το toast τον μεταφράζουν (`animation.queue.error.*`, el+en) — ADR-366. Αιτία μετρημένη σε AMD HD 5450 (`HANDOFFS/2026-12-02_ADR-957_video-encoder_handoff-4.md` §1). Εκτός εμβέλειας: ανάκαμψη του 3D μετά από απώλεια WebGL (ξεχωριστή εργασία). |
 | 2026-12-01 | **Φ1 — κοινός κωδικοποιητής MP4** (Μ1 · Μ2 · Μ3 · Μ6 · Μ10). Νέο `src/lib/media/video-encoding/` (`index` · `video-encoding-types` · `video-codec-detection` · `encode-canvas-video` + test). `VIDEO_ENCODING` στο `media-constants.ts`. Το 3D `MP4Exporter.ts` (ADR-366 C.1.c) ξαναγράφτηκε ως πηγή καρέ πάνω στο κοινό στρώμα, με αμετάβλητο δημόσιο API· ο `animation-queue-processor` ανιχνεύει codec στη διάσταση εξαγωγής. Μητρώο: module `video-encoding` (επιβάλλει τον όρο 3 του §4.1: `mediabunny`/`mp4-muxer` μόνο μέσα στον φάκελο) + απόδειξη pattern + γραμμή στο `centralized-systems/README.md`. **Ευρήματα από τον κώδικα του Mediabunny:** (α) `new Quality(n)` με σκέτο αριθμό = **ποιοτικό επίπεδο 0…1**, όχι bitrate ⇒ `new Quality({ bitrate })`· (β) το `canEncodeVideo` απομνημονεύει το αποτέλεσμα ανά ρύθμιση για όλη τη ζωή του module ⇒ τα tests φορτώνουν φρέσκο module (`jest.resetModules`)· (γ) το πακέτο έχει CJS `require` export ⇒ καμία αλλαγή στο `transformIgnorePatterns` του jest. Τα 3 προφίλ του Μ9 **δεν** μπήκαν (bitrate ανά προφίλ μη αποφασισμένο) → Φ2. Η σημείωση VP9 στον χρήστη (Μ10) → χωριστό βήμα. Το `mp4-muxer` αφαιρέθηκε (`pnpm remove -w`): `package.json` + `pnpm-lock.yaml` (μόνο οι γραμμές του `mp4-muxer` και της εξάρτησής του `@types/wicg-file-system-access`· μια παράπλευρη αλλαγή `link:`→`file:` του `@geo-alert/core` που έκανε το pnpm 9.14 **επαναφέρθηκε**, ελεγμένο με `pnpm install --frozen-lockfile`) + `public/third-party/*` (1088 → 1086 στοιχεία). Ο όρος 4 (κείμενο MPL στο NOTICES) ελέγχεται όταν το CI ξανασπείρει το `.third-party-surfaces.json`, τώρα που ο κώδικας εισάγει το πακέτο. |
 | 2026-12-01 | **Εγκατάσταση** `mediabunny@1.66.5` (σταθερή, `pnpm add -w`) + εξάρτηση τύπων `@types/dom-webcodecs@0.1.13` (MIT) · εξαίρεση `mediabunny-mpl` στο `.license-policy.json` με τους 5 όρους του §4.1 · `public/third-party/*` ξαναπαράχθηκαν (commit `e512c9376d`). |

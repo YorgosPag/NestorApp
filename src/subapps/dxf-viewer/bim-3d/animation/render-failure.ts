@@ -9,7 +9,10 @@
 import { isVideoEncodingError, VIDEO_ENCODING_ERROR_CODES } from '@/lib/media/video-encoding';
 
 export const RENDER_FAILURE_CODES = [
-  'context-missing',
+  // ADR-957 §3.4 — ήταν ΕΝΑΣ κωδικός (`context-missing`) για τρεις αιτίες.
+  'viewport-missing',
+  'company-missing',
+  'project-missing',
   'no-waypoints',
   'no-frames',
   ...VIDEO_ENCODING_ERROR_CODES,
@@ -20,6 +23,18 @@ export type RenderFailureCode = (typeof RENDER_FAILURE_CODES)[number];
 
 export function isRenderFailureCode(value: string): value is RenderFailureCode {
   return (RENDER_FAILURE_CODES as ReadonlyArray<string>).includes(value);
+}
+
+export type MissingContextCode = Extract<RenderFailureCode, 'viewport-missing' | 'company-missing' | 'project-missing'>;
+
+/**
+ * Ποιο κομμάτι του πλαισίου λείπει, όταν **κάτι** λείπει (ADR-957 §3.4). Σειρά = σειρά διόρθωσης:
+ * χωρίς προβολή 3D δεν έχει νόημα να ρωτήσεις για έργο· ό,τι απομένει είναι το έργο.
+ */
+export function missingContextCode(hasViewport: boolean, hasCompany: boolean): MissingContextCode {
+  if (!hasViewport) return 'viewport-missing';
+  if (!hasCompany) return 'company-missing';
+  return 'project-missing';
 }
 
 /** Typed encoder failures keep their code; anything else is `unknown`. */

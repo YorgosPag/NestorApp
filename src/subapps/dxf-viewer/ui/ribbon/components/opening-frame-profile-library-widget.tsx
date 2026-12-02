@@ -34,7 +34,7 @@ import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { useAuth } from '@/auth/hooks/useAuth';
 import { useEscapeHandler, ESC_PRIORITY } from '../../../systems/escape-bus';
-import { useLevelsOptional } from '../../../systems/levels/useLevels';
+import { useActiveProjectScope } from '../../../systems/levels/hooks/useActiveProjectScope';
 import { useOpeningFamilyTypeController } from '../hooks/useOpeningFamilyTypeController';
 import { useOpeningFrameProfileLibrary } from '../hooks/useOpeningFrameProfileLibrary';
 import { resolveOpeningFrameProfile } from '../../../bim/family-types/resolve-opening-frame-profile';
@@ -51,10 +51,9 @@ type PendingOrigin = 'user' | 'derived' | null;
 export function OpeningFrameProfileLibraryWidget(): React.JSX.Element | null {
   const { t } = useTranslation('dxf-viewer-shell');
   const { user } = useAuth();
-  const levels = useLevelsOptional();
   const companyId = user?.companyId ?? undefined;
   const userId = user?.uid ?? undefined;
-  const projectId = levels?.saveContext?.projectId ?? undefined;
+  const projectId = useActiveProjectScope().projectId ?? undefined; // ADR-957 §3.4 — έργο του ανοιχτού εγγράφου
 
   const { opening, currentType } = useOpeningFamilyTypeController();
   // Mounting the hook here (in addition to `useFrameProfileCatalog`) keeps the

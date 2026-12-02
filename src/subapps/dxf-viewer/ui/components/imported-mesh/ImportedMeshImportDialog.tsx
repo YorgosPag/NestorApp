@@ -31,7 +31,7 @@ import {
 import { Checkbox } from '@/components/ui/checkbox';
 import { useAuth } from '@/auth/hooks/useAuth';
 import { useLevels } from '../../../systems/levels';
-import { resolveActiveProjectId } from '../../../systems/levels/level-floor-resolution';
+import { resolveActiveProjectScope } from '../../../systems/levels/level-floor-resolution';
 import { useNotifications } from '../../../../../providers/NotificationProvider';
 import type { GltfObjectRecord } from '../../../io/mesh3d-roundtrip/gltf-scene-parse';
 import { importGltfMeshes, isImportableNode } from '../../../io/mesh3d-roundtrip/import-gltf-meshes';
@@ -119,10 +119,10 @@ export function ImportedMeshImportDialog({
   // ADR-683 §project-scope — το `saveContext.projectId` υπάρχει ΜΟΝΟ όταν το ενεργό επίπεδο έχει
   // φορτώσει σκηνή από persisted file record (`useLevelSceneLoader`). Σε floor-derived ή ειδικά
   // επίπεδα (π.χ. Θεμελίωση) που δεν πέρασαν από τον import wizard, είναι κενό → «Δεν βρέθηκε ενεργό
-  // έργο», παρότι το έργο υπάρχει. Fallback στον durable SSoT `resolveActiveProjectId` (ADR-650 M10):
+  // έργο», παρότι το έργο υπάρχει. ADR-957 §3.4 — η αλυσίδα (saveContext → ανοιχτό → αδελφό level, ADR-650 M10):
   // το projectId ενός αδελφού linked level — ίδιο για ΟΛΟ το κτήριο, διαθέσιμο από το load. Mirror
   // της λύσης του topo survey scope· κανένας δεύτερος resolver.
-  const projectId = levels.saveContext?.projectId ?? resolveActiveProjectId(levels.levels) ?? '';
+  const projectId = resolveActiveProjectScope(levels).projectId ?? '';
   const companyId = user?.companyId ?? '';
 
   // ADR-691 — τα embedded υλικά του μοντέλου προάγονται σε υλικά της βιβλιοθήκης. Default ΟΝ: η κοινή

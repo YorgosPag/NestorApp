@@ -51,7 +51,8 @@ import type { ThreeJsSceneManager } from '../scene/ThreeJsSceneManager';
 import type { AnimationCodec } from './animation-types';
 import { DXF_TIMING } from '../../config/dxf-timing';
 import { createModuleLogger } from '@/lib/telemetry';
-import { toRenderFailureCode, type RenderFailureCode } from './render-failure';
+import { attachmentDisposition } from '@/lib/http/content-disposition';
+import { missingContextCode, toRenderFailureCode, type RenderFailureCode } from './render-failure';
 
 const logger = createModuleLogger('AnimationQueueProcessor');
 
@@ -120,7 +121,8 @@ async function processJob(
 
   const { managerRef, companyId, projectId, callbacks } = ctxRef.current;
   if (!managerRef.current || !companyId || !projectId) {
-    finalizeFailed(jobId, record.animationName, 'context-missing', callbacks);
+    // ADR-957 §3.4 — ένας κωδικός ανά αιτία: «λείπει κάτι» δεν λέει ΤΙ να διορθώσει ο χρήστης.
+    finalizeFailed(jobId, record.animationName, missingContextCode(managerRef.current !== null, Boolean(companyId)), callbacks);
     return;
   }
 
@@ -189,6 +191,7 @@ async function processJob(
       companyId,
       animationId: record.animationId,
       jobId,
+      downloadFilename: `${record.animationName}.mp4`,
     });
 
     await BimAnimationsService.updateRenderJob(record.animationId, jobId, {
@@ -223,6 +226,8 @@ interface UploadInput {
   readonly companyId: string;
   readonly animationId: string;
   readonly jobId: string;
+  /** Το όνομα που θα προτείνει ο browser στη «Λήψη MP4» (ADR-957 §3.5). */
+  readonly downloadFilename: string;
 }
 
 async function uploadRenderBlob(input: UploadInput): Promise<{
@@ -236,7 +241,13 @@ async function uploadRenderBlob(input: UploadInput): Promise<{
     ext: 'mp4',
   });
   const fileRef = makeStorageRef(storage, storagePath);
-  await uploadBytes(fileRef, input.blob, { contentType: 'video/mp4' });
+  // ADR-957 §3.5 — το `getDownloadURL` είναι ΑΛΛΟΥ domain: εκεί ο browser αγνοεί το `<a download>` και
+  // ΑΝΟΙΓΕΙ το βίντεο στην ίδια καρτέλα (ο χρήστης φεύγει από την εφαρμογή). Η κεφαλίδα λήψης ζει
+  // πάνω στο ΙΔΙΟ το αντικείμενο (πρακτική GCS/S3): σερβίρεται από το CDN ως `attachment`, χωρίς proxy.
+  await uploadBytes(fileRef, input.blob, {
+    contentType: 'video/mp4',
+    contentDisposition: attachmentDisposition(input.downloadFilename),
+  });
   const downloadUrl = await getDownloadURL(fileRef);
   return { storagePath, downloadUrl };
 }

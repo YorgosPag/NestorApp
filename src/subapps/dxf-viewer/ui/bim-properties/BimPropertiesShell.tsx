@@ -18,7 +18,7 @@
  *
  * Pure derivation από το reactive `currentScene` (ADR-040 micro-leaf — καμία
  * επιπλέον subscription). bimType/bimId SSoT = `scene.entity`. companyId/projectId
- * με το ίδιο pattern που χρησιμοποιούσε το card (useAuth + ProjectHierarchy).
+ * από useAuth + useActiveProjectScope (ADR-957 §3.4 — το έργο του ανοιχτού εγγράφου).
  * Per-type last-active-sub-tab persistence: reuse `last-active-tab-tracker`.
  */
 
@@ -26,7 +26,7 @@ import React from 'react';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { useAuth } from '@/auth/hooks/useAuth';
-import { useProjectHierarchyOptional } from '../../contexts/ProjectHierarchyContext';
+import { useActiveProjectScope } from '../../systems/levels/hooks/useActiveProjectScope';
 import { isBimEntity } from '../../types/entities';
 import { usePrimarySelectedId } from '../../systems/selection';
 import { useResolvedSelectedEntity } from '../../hooks/selection/useResolvedSelectedEntity';
@@ -70,9 +70,9 @@ export function BimPropertiesShell(
   const primarySelectedId = usePrimarySelectedId();
   const { t } = useTranslation('dxf-viewer-shell');
   const { user } = useAuth();
-  const hierarchy = useProjectHierarchyOptional();
+  const activeProject = useActiveProjectScope(); // ADR-957 §3.4 — έργο του ανοιχτού εγγράφου
   const companyId = user?.companyId ?? '';
-  const projectId = props.projectId ?? hierarchy?.selectedProject?.id ?? '';
+  const projectId = props.projectId ?? activeProject.projectId ?? '';
 
   // ADR-484 — κοινός SSoT resolver (active scene + cross-level foundation fallback)
   // ώστε ένα cross-level πέδιλο να ανοίγει τις υπο-καρτέλες (Παράμετροι/ΒΚΕ/…).

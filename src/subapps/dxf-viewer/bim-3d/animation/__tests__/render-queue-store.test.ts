@@ -17,6 +17,7 @@ import {
   useRenderQueueStore,
 } from '../RenderQueueStore';
 import type { RenderJobDoc } from '../animation-types';
+import { isOfflineRenderActive } from '../../performance/offline-render-probe';
 import type { Timestamp } from 'firebase/firestore';
 
 const TS = { seconds: 0, nanoseconds: 0 } as unknown as Timestamp;
@@ -236,5 +237,18 @@ describe('RenderQueueStore — abort controller registry', () => {
     registerAbortController('rnj_bim_test1', ac);
     releaseAbortController('rnj_bim_test1');
     expect(getAbortSignal('rnj_bim_test1')).toBeNull();
+  });
+});
+
+describe('RenderQueueStore — offline render probe (ADR-957 §3.6)', () => {
+  beforeEach(freshStore);
+
+  it('answers «rendering» exactly while a job is active', () => {
+    expect(isOfflineRenderActive()).toBe(false);
+    enqueueFixture();
+    useRenderQueueStore.getState().setActiveJob('rnj_bim_test1');
+    expect(isOfflineRenderActive()).toBe(true);
+    useRenderQueueStore.getState().setActiveJob(null);
+    expect(isOfflineRenderActive()).toBe(false);
   });
 });

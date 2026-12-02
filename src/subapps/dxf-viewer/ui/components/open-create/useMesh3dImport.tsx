@@ -26,6 +26,7 @@ import { useRef, useCallback, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from '@/i18n';
 import { useAuth } from '@/auth/hooks/useAuth';
 import { useLevels } from '../../../systems/levels';
+import { resolveActiveProjectScope } from '../../../systems/levels/level-floor-resolution';
 import { useNotifications } from '../../../../../providers/NotificationProvider';
 import { useMaterialLibrary } from '../../panels/materials/hooks/useMaterialLibrary';
 import {
@@ -197,7 +198,7 @@ export function useMesh3dImport(): Mesh3dImport {
   const { materials, save, update, remove } = useMaterialLibrary({
     companyId,
     userId: user?.uid ?? undefined,
-    projectId: levels.saveContext?.projectId ?? undefined,
+    projectId: resolveActiveProjectScope(levels).projectId ?? undefined, // ADR-957 §3.4
   });
   const resolveKnownId = useMemo(() => buildKnownMaterialResolver(materials), [materials]);
 

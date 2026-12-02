@@ -44,7 +44,7 @@ import { addFurnitureToScene } from '../../bim/furniture/add-furniture-to-scene'
 import { addGenericSolidToScene } from '../../bim/entities/generic-solid/add-generic-solid-to-scene';
 import { addBlockToScene } from '../../bim/block-library/add-block-to-scene';
 import { addEntourageToScene } from '../../bim/entourage/add-entourage-to-scene';
-import { useProjectHierarchyOptional } from '../../contexts/ProjectHierarchyContext';
+import { useActiveProjectScope } from '../../systems/levels/hooks/useActiveProjectScope';
 import { addFloorplanSymbolToScene } from '../../bim/floorplan-symbols/add-floorplan-symbol-to-scene';
 import { addElectricalPanelToScene } from '../../bim/electrical-panels/add-electrical-panel-to-scene';
 import { addMepManifoldToScene } from '../../bim/mep-manifolds/add-mep-manifold-to-scene';
@@ -212,9 +212,9 @@ export function useSpecialToolsPlacementTools(
 
   // ADR-651 Φάση Β — ΠΙΝΑΚΙΔΑ: single-click τοποθέτηση του λυμένου title-block ως BlockEntity
   // (ίδιο undoable append+broadcast με το block library). Το ενεργό έργο τροφοδοτεί το
-  // zero-config auto-fill· εκτός ProjectHierarchyProvider (ADR-371 read-only preview) το tool
-  // δουλεύει κανονικά με κενά πεδία έργου.
-  const titleBlockProjectId = useProjectHierarchyOptional()?.selectedProject?.id;
+  // zero-config auto-fill (ADR-957 §3.4 — το έργο του ανοιχτού εγγράφου)· εκτός LevelsSystem (ADR-371
+  // read-only preview) το tool δουλεύει κανονικά με κενά πεδία έργου.
+  const titleBlockProjectId = useActiveProjectScope().projectId ?? undefined;
   const titleBlockTool = useTitleBlockTool({
     currentLevelId: levelManager.currentLevelId || '0',
     projectId: titleBlockProjectId,

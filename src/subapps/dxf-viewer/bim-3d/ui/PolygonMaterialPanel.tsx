@@ -39,7 +39,7 @@ import type {
   UpdateBimMaterialPatch,
 } from '../../bim/types/bim-material-types';
 import { useLevelsOptional } from '../../systems/levels/useLevels';
-import { useProjectHierarchyOptional } from '../../contexts/ProjectHierarchyContext';
+import { useActiveProjectScope } from '../../systems/levels/hooks/useActiveProjectScope';
 import { usePolygonMode3DStore, type PolygonTargetLayer } from '../stores/PolygonMode3DStore';
 import type { FaceAppearance } from '../../bim/types/face-appearance-types';
 import { applyFaceAppearanceToFaces } from './apply-face-appearance';
@@ -82,11 +82,10 @@ export function PolygonMaterialPanel() {
   const levels = useLevelsOptional();
   // ADR-679 Φ2b — user material library (bmat_*) for the BODY layer's textured swatches.
   // Called UNCONDITIONALLY (React hook rules) — mirrors MaterialsLibraryPanel's companyId/
-  // userId wiring; projectId comes from the same hierarchy context BimViewport3D itself reads.
+  // userId wiring; projectId = the open document's project, same SSoT BimViewport3D reads (ADR-957 §3.4).
   const { user } = useAuth();
   const companyResult = useCompanyId();
-  const hierarchy = useProjectHierarchyOptional();
-  const projectId = hierarchy?.selectedProject?.id ?? undefined;
+  const projectId = useActiveProjectScope().projectId ?? undefined;
   // ADR-687 Φ1 — same library hook as MaterialsLibraryPanel; here we also drive
   // create (save/update) so «＋ Νέο Υλικό» authors a material straight from the bar.
   const { materials: libraryMaterials, save, update } = useMaterialLibrary({

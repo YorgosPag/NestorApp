@@ -19,8 +19,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { useAuth } from '@/auth/hooks/useAuth';
-import { useProjectHierarchyOptional } from '../../contexts/ProjectHierarchyContext';
+import { useBimCommentScope } from './use-bim-comment-scope';
 import {
   useBimCommentsStore,
   selectFilteredComments,
@@ -38,10 +37,7 @@ const STATUS_FILTERS: readonly StatusFilter[] = ['all', 'open', 'in_review', 're
 
 export function CommentListPanel() {
   const { t } = useTranslation('bim3d');
-  const { user } = useAuth();
-  const hierarchy = useProjectHierarchyOptional();
-  const projectId = hierarchy?.selectedProject?.id ?? '';
-  const companyId = user?.companyId ?? '';
+  const { user, projectId, companyId } = useBimCommentScope(); // ADR-957 §3.4
 
   const comments = useBimCommentsStore((s) => s.comments);
   const filters = useBimCommentsStore((s) => s.filters);

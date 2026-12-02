@@ -26,7 +26,7 @@ import { useTranslation } from 'react-i18next';
 
 import { useEventGatedDialog } from './dialog-hosts/useEventGatedDialog';
 import { useLevels } from '../systems/levels';
-import { useProjectHierarchyOptional } from '../contexts/ProjectHierarchyContext';
+import { useActiveProjectScope } from '../systems/levels/hooks/useActiveProjectScope';
 import { useCurrentSceneModel } from '../ui/text-toolbar/hooks/useCurrentSceneModel';
 import { nowISO } from '@/lib/date-local';
 import { runPrint, runPrintSet, type PrintDeps, type PrintRequest } from '../print';
@@ -61,8 +61,7 @@ function PrintBody({ onClose }: { readonly onClose: () => void }): React.JSX.Ele
   const { i18n } = useTranslation();
   const scene = useCurrentSceneModel();
   const { currentLevelId, levels, getLevelScene, updateLevelContext } = useLevels();
-  const hierarchy = useProjectHierarchyOptional();
-  const projectId = hierarchy?.selectedProject?.id;
+  const projectId = useActiveProjectScope().projectId ?? undefined; // ADR-957 §3.4
 
   // ADR-651 Φάση Ζ — το σετ φύλλων παράγεται από τα levels που έχουν φορτωμένο scene
   // (ίδιο μοτίβο με το ExportHost). Ταξινομημένα σταθερά (`Level.order`) ⇒ ντετερμινιστική

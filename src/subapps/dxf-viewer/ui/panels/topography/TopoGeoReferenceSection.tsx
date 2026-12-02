@@ -18,7 +18,7 @@ import * as React from 'react';
 import { useTranslation } from '@/i18n';
 import type { Point2D } from '../../../rendering/types/Types';
 import { useLevels } from '../../../systems/levels';
-import { resolveActiveProjectId } from '../../../systems/levels/level-floor-resolution';
+import { resolveActiveProjectScope } from '../../../systems/levels/level-floor-resolution';
 import { toolStateStore, useActiveTool } from '../../../stores/ToolStateStore';
 import { getTopoState } from '../../../systems/topography/TopoPointStore';
 import {
@@ -74,7 +74,7 @@ export function TopoGeoReferenceSection(): React.JSX.Element {
   /** ADR-650 §M10e v24 — the matcher is a few hundred ms of blocking work· see `onAutoMatch`. */
   const [matching, setMatching] = React.useState(false);
 
-  const projectId = saveContext?.projectId ?? resolveActiveProjectId(levels) ?? null;
+  const projectId = resolveActiveProjectScope({ saveContext, levels, currentLevelId }).projectId; // ADR-957 §3.4
 
   const onEgsa = React.useCallback((slot: GeoRefPickSlot, axis: 'x' | 'y', value: string) => {
     setEgsa((prev) => {

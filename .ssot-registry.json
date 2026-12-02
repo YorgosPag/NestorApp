@@ -5890,6 +5890,22 @@
         "src/server/lib/contact-vat-holders.server.ts"
       ],
       "tier": 3
+    },
+    "viewer-project-scope": {
+      "ssotFile": "src/subapps/dxf-viewer/systems/levels/hooks/useActiveProjectScope.ts",
+      "description": "ADR-957 §3.4 — το έργο του DXF viewer = το έργο του ΑΝΟΙΧΤΟΥ εγγράφου (saveContext → ανοιχτό level → αδελφό level), ΕΝΑΣ κάτοχος: resolveActiveProjectScope (systems/levels/level-floor-resolution.ts) + useActiveProjectScope. Απαγορεύεται η ανάγνωση του selectedProject?.id του ProjectHierarchyContext ως «τρέχον έργο»: είναι η κατάσταση του ΔΙΑΛΟΓΟΥ επιλογής (wizard εισαγωγής), κενή μέχρι να ανοίξει ο διάλογος — έτσι κάθε εξαγωγή 3D αποτύγχανε με «δεν βρέθηκε έργο» και 8 σημεία (εξαγωγή, κτήρια/όροφοι 3D, σχόλια, υλικά, εκτύπωση, HUD, πινακίδα) έβλεπαν κενό έργο. Ούτε το breadcrumb (NavigationContext) — DISPLAY-ONLY κατά το συμβόλαιό του.",
+      "forbiddenPatterns": [
+        "hierarchy\\??\\.selectedProject\\??\\.id\\b",
+        "useProjectHierarchy(Optional)?\\(\\)\\??\\.selectedProject\\b"
+      ],
+      "allowlist": [
+        "src/subapps/dxf-viewer/contexts/ProjectHierarchyContext.tsx",
+        "src/subapps/dxf-viewer/components/SimpleProjectDialog.tsx",
+        "src/subapps/dxf-viewer/debug/panels/HierarchyDebugPanel.tsx",
+        "src/subapps/dxf-viewer/systems/levels/hooks/useActiveProjectScope.ts",
+        "src/subapps/dxf-viewer/systems/levels/level-floor-resolution.ts"
+      ],
+      "tier": 3
     }
   }
 }

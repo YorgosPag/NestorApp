@@ -21,6 +21,7 @@
 import { create } from 'zustand';
 import { devtools, subscribeWithSelector } from 'zustand/middleware';
 import type { RenderJobDoc, RenderJobStatus } from './animation-types';
+import { setOfflineRenderProbe } from '../performance/offline-render-probe';
 
 export interface JobRecord {
   readonly jobId: string;
@@ -276,3 +277,8 @@ export const useRenderQueueStore = create<RenderQueueStore>()(
     { name: 'RenderQueueStore' }
   )
 );
+
+// ADR-957 §3.6 — the queue owns the «offline render running» truth; the 3D
+// PerformanceCollector suspends its measurements while it holds. Wired here so
+// the performance module never imports the animation module.
+setOfflineRenderProbe(() => useRenderQueueStore.getState().activeJobId !== null);

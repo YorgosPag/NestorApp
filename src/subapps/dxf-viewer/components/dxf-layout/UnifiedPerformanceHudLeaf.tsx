@@ -13,13 +13,13 @@
  *   - '2d'  → the live dxf Canvas2D (via getCanvas2D)
  *   - 3D    → the three.js renderer canvas (active-scene-manager registry, ADR-453)
  *
- * ADR-040: only low-freq subscriptions (mode + hierarchy) — the HUD itself is a
+ * ADR-040: only low-freq subscriptions (mode + project scope) — the HUD itself is a
  * 1-subscriber micro-leaf, and so is PerformanceAlertsLeaf (auto-submit phase).
  * No auth here any more: the diagnostics route takes uid/companyId from the
  * verified token (withAuth), never from client-supplied props.
  */
 
-import { useProjectHierarchyOptional } from '../../contexts/ProjectHierarchyContext';
+import { useActiveProjectScope } from '../../systems/levels/hooks/useActiveProjectScope';
 import { PerformanceHUD } from '../../bim-3d/performance/PerformanceHUD';
 import { PerformanceAlertsLeaf } from '../../bim-3d/performance/PerformanceAlertsLeaf';
 import { usePerformanceModeBridge } from '../../bim-3d/performance/usePerformanceModeBridge';
@@ -32,8 +32,7 @@ interface UnifiedPerformanceHudLeafProps {
 
 export function UnifiedPerformanceHudLeaf({ getCanvas2D }: UnifiedPerformanceHudLeafProps) {
   const mode = usePerformanceModeBridge();
-  const hierarchy = useProjectHierarchyOptional();
-  const projectId = hierarchy?.selectedProject?.id ?? null;
+  const { projectId } = useActiveProjectScope(); // ADR-957 §3.4 — low-freq (levels), όχι store υψηλής συχνότητας
 
   const canvas = mode === '2d'
     ? getCanvas2D()

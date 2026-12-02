@@ -24,6 +24,7 @@ import { useOverlayStore } from '../overlays/overlay-store';
 // / DxfViewerDialogs) that subscribe themselves.
 import { SelectedEntitiesStore, useSelectionLevelReset } from '../systems/selection';
 import { useLevelManager } from '../systems/levels/useLevels';
+import { useActiveProjectScope } from '../systems/levels/hooks/useActiveProjectScope';
 import { useBimRenderSettingsSync } from '../state/hooks/useBimRenderSettingsSync'; // ADR-375 B.2 — per-level BIM render settings
 import { useStructuralSettingsSync } from '../state/hooks/useStructuralSettingsSync'; // ADR-456 2b — building-level structural code
 // ADR-396 P7 — sync per-level thermal envelope spec into the store
@@ -163,6 +164,7 @@ export const DxfViewerContent = React.memo<DxfViewerAppProps>((props) => {
   // Stores and managers
   const overlayStore = useOverlayStore();
   const levelManager = useLevelManager();
+  const { projectId: activeProjectId } = useActiveProjectScope(); // ADR-957 §3.4 — έργο του ανοιχτού εγγράφου
   // ADR-442 / ADR-345 §5.4 — Revit-grade: ξεκινώντας εργαλείο οδηγών αποεπιλέγει την
   // τρέχουσα οντότητα, ώστε το priority cascade του useActiveContextualTrigger να μη
   // μένει κλειδωμένο στο tab της επιλογής (fromSelection > tool) και να αναδυθεί το tab
@@ -388,7 +390,7 @@ export const DxfViewerContent = React.memo<DxfViewerAppProps>((props) => {
             currentScene={currentScene}
             activeTool={activeTool}
             onSceneImported={handleFileImportWithEncoding}
-            projectId={levelManager.saveContext?.projectId ?? undefined}
+            projectId={activeProjectId ?? undefined}
             floorplanId={levelManager.fileRecordId ?? undefined}
             drawerOpen={ui.sidebarOpen}
             onDrawerOpenChange={ui.setSidebarOpen}
@@ -454,7 +456,7 @@ export const DxfViewerContent = React.memo<DxfViewerAppProps>((props) => {
           showPeoplePlanPanel={showPeoplePlanPanel}
           showVehiclesPlanPanel={showVehiclesPlanPanel}
           showPlantsPlanPanel={showPlantsPlanPanel}
-          projectId={levelManager.saveContext?.projectId ?? undefined}
+          projectId={activeProjectId ?? undefined}
           handleAction={wrappedHandleAction}
           activeTool={activeTool}
           overlayMode={overlayMode}
