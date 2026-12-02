@@ -8,8 +8,9 @@
  *
  * Rule: read requires `isAuthenticated() && (belongsToCompany(companyId) || isSuperAdmin())`
  *       write requires `isAuthenticated() && (belongsToCompany(companyId) || isSuperAdmin())
- *                       && (isValidFileSize() || isListingVideoUpload() || isCatalogAssetUpload() || isCatalogImportUpload())`
- *                       — ADR-907 §10 · ADR-923 §5.10.3 · §5.5.1
+ *                       && (isValidFileSize() || isListingVideoUpload() || isCatalogAssetUpload() || isCatalogImportUpload()
+ *                           || isProjectVideoUpload())`
+ *                       — ADR-907 §10 · ADR-923 §5.10.3 · §5.5.1 · ADR-957 §3.7
  *       delete requires `isAuthenticated() && (belongsToCompany(companyId) || isSuperAdmin())`
  *
  * Note: write rule here adds an explicit `isAuthenticated()` check at the top
@@ -191,6 +192,37 @@ describe('canonical-path-no-project.storage — company_scoped_no_project patter
     it('Δ3 το σκέλος ΔΕΝ ανοίγει ξένο χώρο ούτε ανώνυμο', async () => {
       await assertFails(upload(importPath('catalog_import_batch', 'x'), OVER_GENERAL_CAP, 'cross_tenant_user'));
       await assertFails(upload(importPath('catalog_import_batch', 'a'), OVER_GENERAL_CAP, 'anonymous'));
+    });
+  });
+
+  // ADR-957 §3.7 — το βίντεο ΕΡΓΟΥ (`isProjectVideoUpload`), ΠΡΟΣΘΕΤΙΚΑ. Το ταβάνι των 2 GiB (`<=`) το φυλάει η άγκυρα
+  // κειμένου `project-video-storage-ceiling.test.ts` απέναντι στο `VIDEO_ENCODING.projectVideoMaxBytes`. Εδώ: καλωδίωση.
+  describe('🔴 Ε — ταβάνι μεγέθους του βίντεο έργου (ADR-957 §3.7)', () => {
+    const projectPath = (entityType: string, category: string, suffix: string): string =>
+      `companies/${COMPANY_ID}/entities/${entityType}/proj_test` +
+      `/domains/construction/categories/${category}/files/file_${suffix}.mp4`;
+    const upload = (path: string, size: number, contentType = 'video/mp4', persona: StoragePersona = 'same_tenant_user') =>
+      getStorageContext(env, persona).storage().ref(path).put(PAYLOAD.subarray(0, size), { contentType });
+
+    it('🔑 Ε1 MP4 έργου πάνω από 50 MB ανεβαίνει — ο λόγος ύπαρξης του σκέλους', async () => {
+      await assertSucceeds(upload(projectPath('project', 'videos', 'big'), OVER_GENERAL_CAP));
+    });
+
+    it('Ε2 …ΜΟΝΟ video/mp4 — webm πάνω από 50 MB κόβεται', async () => {
+      await assertFails(upload(projectPath('project', 'videos', 'webm'), OVER_GENERAL_CAP, 'video/webm'));
+    });
+
+    it('Ε3 …ΜΟΝΟ στην κατηγορία videos — MP4 πάνω από 50 MB στις φωτογραφίες του έργου κόβεται', async () => {
+      await assertFails(upload(projectPath('project', 'photos', 'big'), OVER_GENERAL_CAP));
+    });
+
+    it('Ε4 …ΜΟΝΟ για έργο — MP4 πάνω από 50 MB σε κτίριο κόβεται', async () => {
+      await assertFails(upload(projectPath('building', 'videos', 'big'), OVER_GENERAL_CAP));
+    });
+
+    it('Ε5 το σκέλος ΔΕΝ ανοίγει ξένο χώρο ούτε ανώνυμο', async () => {
+      await assertFails(upload(projectPath('project', 'videos', 'x'), OVER_GENERAL_CAP, 'video/mp4', 'cross_tenant_user'));
+      await assertFails(upload(projectPath('project', 'videos', 'a'), OVER_GENERAL_CAP, 'video/mp4', 'anonymous'));
     });
   });
 });

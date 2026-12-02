@@ -586,8 +586,8 @@ export const STORAGE_RULES_PENDING: readonly string[] = [
   // ADR-327 P5 vendor-portal quote uploads (Admin SDK writes only, authenticated company-scoped reads).
   // Test suite to be added in follow-up: tests/storage-rules/suites/vendor-portal-quotes.storage.test.ts
   '/companies/{companyId}/quotes/{quoteId}/{fileName}',
-  // ADR-366 §C.1.c BIM animation MP4 renders (company-scoped, client-side writes capped at 500 MB).
-  // Test suite to be added in follow-up: tests/storage-rules/suites/bim-animation-renders.storage.test.ts
+  // ADR-366 §C.1.c BIM animation MP4 renders — LEGACY since ADR-957 §3.7 (write closed; read/delete
+  // only until the old MP4s are purged, then the whole block goes). Renders are project FileRecords now.
   '/companies/{companyId}/bim_animations/{animationId}/renders/{fileName}',
   // ADR-366 Group B custom HDRI environments (company-scoped, .hdr/.exr ≤ 50 MB).
   // Test suite to be added in follow-up: tests/storage-rules/suites/bim-environments.storage.test.ts

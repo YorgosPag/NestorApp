@@ -14,7 +14,7 @@
  *
  * Firestore hydration (`hydrateFromFirestore`) keeps the local snapshot in
  * sync with persisted RenderJobDoc shape so cross-tab visibility eventually
- * reflects the same queue — runtime-only fields (blobUrl, startedAt) are
+ * reflects the same queue — runtime-only fields (fileId, startedAt) are
  * preserved across updates.
  */
 
@@ -32,8 +32,8 @@ export interface JobRecord {
   readonly totalFrames: number;
   readonly currentFrame: number;
   readonly startedAt: number | null;
-  readonly blobUrl: string | null;
-  readonly storagePath: string | null;
+  /** Το `FileRecord` του έργου που έγινε η απόδοση (ADR-957 §3.7) — η λήψη περνά από `?fileId=`. */
+  readonly fileId: string | null;
   readonly errorMessage: string | null;
 }
 
@@ -44,8 +44,7 @@ export type EnqueueInput = Pick<
 
 export type StatusExtras = {
   readonly errorMessage?: string;
-  readonly blobUrl?: string;
-  readonly storagePath?: string;
+  readonly fileId?: string;
 };
 
 interface RenderQueueState {
@@ -141,8 +140,7 @@ function makeJobRecord(input: EnqueueInput): JobRecord {
     totalFrames: input.totalFrames,
     currentFrame: 0,
     startedAt: null,
-    blobUrl: null,
-    storagePath: null,
+    fileId: null,
     errorMessage: null,
   };
 }
@@ -191,8 +189,7 @@ export const useRenderQueueStore = create<RenderQueueStore>()(
             patch.startedAt = Date.now();
           }
           if (extras?.errorMessage !== undefined) patch.errorMessage = extras.errorMessage;
-          if (extras?.blobUrl !== undefined) patch.blobUrl = extras.blobUrl;
-          if (extras?.storagePath !== undefined) patch.storagePath = extras.storagePath;
+          if (extras?.fileId !== undefined) patch.fileId = extras.fileId;
           return { ...s, jobs: patchJob(s.jobs, jobId, patch) };
         }),
 
@@ -260,8 +257,8 @@ export const useRenderQueueStore = create<RenderQueueStore>()(
               totalFrames: existing?.totalFrames ?? 0,
               currentFrame: existing?.currentFrame ?? Math.floor(d.lastSampleCount ?? 0),
               startedAt: existing?.startedAt ?? null,
-              blobUrl: existing?.blobUrl ?? null,
-              storagePath: existing?.storagePath ?? null,
+              // ⚠️ ΟΧΙ `d.outputAssetId`: πριν το ADR-957 §3.7 κρατούσε διαδρομή Storage, όχι `fileId`.
+              fileId: existing?.fileId ?? null,
               errorMessage: existing?.errorMessage ?? d.errorMessage ?? null,
             };
           });
@@ -277,6 +274,36 @@ export const useRenderQueueStore = create<RenderQueueStore>()(
     { name: 'RenderQueueStore' }
   )
 );
+
+// ---------------------------------------------------------------------------
+// Active-job lease (ADR-957 §3.8)
+// ---------------------------------------------------------------------------
+
+/**
+ * ADR-957 §3.8 — **the ONE way to hold the active-job slot.** Claims `activeJobId`, registers the job's
+ * `AbortController`, runs `work`, and releases BOTH in `finally` — on success, failure, abort, or ANY early
+ * `return` inside `work`. The slot is what the processor's `tryClaim` waits on and what the §3.6 metric
+ * silence reads, so a leaked slot stops the whole queue and mutes the HUD for the rest of the session
+ * (the defect this replaces: two early exits between `setActiveJob(jobId)` and the `try` of `processJob`).
+ *
+ * Compare-and-release: `cancel` / `removeJob` / `reset` may already have cleared the slot, and it is
+ * never this lease's business to clear a slot it no longer owns.
+ */
+export async function withActiveRenderJob<T>(
+  jobId: string,
+  work: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  const controller = new AbortController();
+  registerAbortController(jobId, controller);
+  useRenderQueueStore.getState().setActiveJob(jobId);
+  try {
+    return await work(controller.signal);
+  } finally {
+    releaseAbortController(jobId);
+    const queue = useRenderQueueStore.getState();
+    if (queue.activeJobId === jobId) queue.setActiveJob(null);
+  }
+}
 
 // ADR-957 §3.6 — the queue owns the «offline render running» truth; the 3D
 // PerformanceCollector suspends its measurements while it holds. Wired here so

@@ -20,6 +20,13 @@ export const getAvatarPlaceholderUrl = (initials: string) => {
  *   `VideoEncoder` never errors (state stays `configured`), only a deadline catches it. The first `add`
  *   includes encoder initialisation on a slow machine, hence the generous value.
  * - `cancelTimeoutMs`: releasing a stalled encoder must not block the caller either.
+ * - `containerOverhead`: MP4 boxes + key-frame spikes above the nominal rate — the margin of
+ *   `estimateEncodedBytes` (ADR-957 §3.7). An estimate, never a promise: the real size is checked again.
+ * - `projectVideoMaxBytes`: the ceiling of a project video (ADR-957 §3.7) — **equal** to the
+ *   `isProjectVideoUpload()` leg of `storage.rules` (anchor `project-video-storage-ceiling.test.ts`).
+ *   A safety ceiling, not a product limit (Autodesk Docs / Google Drive: 5 TB per file — the real
+ *   control there is the organisation quota): a browser render holds the whole MP4 as one Blob,
+ *   so what it can hold is the bound; longer renders belong to the server queue (Δ38).
  */
 export const VIDEO_ENCODING = {
   codecPreference: ['avc', 'vp9'],
@@ -28,4 +35,6 @@ export const VIDEO_ENCODING = {
   hardwareAcceleration: 'prefer-software',
   stallTimeoutMs: 15_000,
   cancelTimeoutMs: 3_000,
+  containerOverhead: 1.05,
+  projectVideoMaxBytes: 2048 * 1024 * 1024,
 } as const;

@@ -195,11 +195,21 @@ service firebase.storage {
                && request.resource.size <= 200 * 1024 * 1024;
       }
 
+      // 🎬 ADR-957 §3.7 — το βίντεο ΕΡΓΟΥ (καρτέλα «Βίντεο», και η απόδοση κίνησης 3D που γίνεται αρχείο του έργου).
+      // Ίδιο ιδίωμα με το βίντεο αγγελίας, προσθετικό. Ταβάνι = `VIDEO_ENCODING.projectVideoMaxBytes` (`media-constants.ts`),
+      // ΙΣΟ με εκείνο, άγκυρα `project-video-storage-ceiling.test.ts`. Ταβάνι ασφαλείας, όχι όριο προϊόντος.
+      function isProjectVideoUpload() {
+        return entityType == 'project'
+               && category == 'videos'
+               && request.resource.contentType == 'video/mp4'
+               && request.resource.size <= 2048 * 1024 * 1024;
+      }
+
       // ✍️ WRITE: Company-scoped + size validation
       // 🏢 ENTERPRISE: Multi-tenant isolation
       allow write: if isAuthenticated()
                    && (belongsToCompany(companyId) || isSuperAdmin())
-                   && (isValidFileSize() || isListingVideoUpload() || isCatalogAssetUpload() || isCatalogImportUpload());
+                   && (isValidFileSize() || isListingVideoUpload() || isCatalogAssetUpload() || isCatalogImportUpload() || isProjectVideoUpload());
 
       // 🗑️ DELETE: Company-scoped access
       allow delete: if isAuthenticated() && (belongsToCompany(companyId) || isSuperAdmin());
@@ -228,19 +238,16 @@ service firebase.storage {
     // =========================================================================
     // Path: /companies/{companyId}/bim_animations/{animationId}/renders/{fileName}
     //
-    // Final MP4 outputs from the in-browser animation renderer. Written from
-    // the client (no server route) so authenticated company members can upload
-    // their own renders directly. Size capped at 500 MB to accommodate
-    // 1080p H.264 animations up to ~10 minutes; tighter caps can land later
-    // if storage growth becomes a concern.
+    // ⏳ LEGACY (ADR-957 §3.7, expand/contract): η απόδοση κίνησης είναι πλέον αρχείο του
+    // ΕΡΓΟΥ (`FileRecord`, κανονική διαδρομή, σκέλος `isProjectVideoUpload()`). Εδώ δεν γράφει
+    // κανείς πια ⇒ η εγγραφή κλείνει· ανάγνωση και διαγραφή μένουν ΜΟΝΟ ώσπου να καθαριστούν
+    // τα παλιά MP4 της διαδρομής — τότε αφαιρείται όλο το μπλοκ.
     // =========================================================================
 
     // @pathId: bim_animation_renders
     match /companies/{companyId}/bim_animations/{animationId}/renders/{fileName} {
       allow read: if isAuthenticated() && (belongsToCompany(companyId) || isSuperAdmin());
-      allow write: if (belongsToCompany(companyId) || isSuperAdmin())
-                   && request.resource.size < 500 * 1024 * 1024
-                   && request.resource.contentType in ['video/mp4', 'video/webm'];
+      allow write: if false;
       allow delete: if (belongsToCompany(companyId) || isSuperAdmin());
     }
 

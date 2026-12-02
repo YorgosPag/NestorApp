@@ -19,13 +19,14 @@
 import { useSyncExternalStore } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { useFileDownload } from '@/components/shared/files/hooks/useFileDownload';
 import {
   selectAllJobs,
   useRenderQueueStore,
   type JobRecord,
 } from './RenderQueueStore';
 import type { RenderJobStatus } from './animation-types';
-import { renderFailureI18nKey } from './render-failure';
+import { renderFailureI18nKey, renderFailureI18nParams } from './render-failure';
 
 export function RenderQueuePanel(): JSX.Element {
   const { t } = useTranslation('bim3d');
@@ -74,10 +75,13 @@ export function RenderQueuePanel(): JSX.Element {
 }
 
 function RenderJobRow({ job }: { job: JobRecord }): JSX.Element {
-  const { t } = useTranslation('bim3d');
+  const { t, i18n } = useTranslation('bim3d');
   const cancel = useRenderQueueStore((s) => s.cancel);
   const retry = useRenderQueueStore((s) => s.retry);
   const remove = useRenderQueueStore((s) => s.removeJob);
+  // ADR-957 §3.7 — η απόδοση είναι αρχείο του έργου: λήψη από τον ΕΝΑ δρόμο (`/api/download?fileId=`, φρουρός κατόχου).
+  const { handleDownload } = useFileDownload();
+  const failureMessage = t(renderFailureI18nKey(job.errorMessage), renderFailureI18nParams(i18n.language));
 
   return (
     <li className="flex flex-col gap-1 rounded border border-white/10 bg-white/[0.03] px-2 py-1.5">
@@ -116,10 +120,10 @@ function RenderJobRow({ job }: { job: JobRecord }): JSX.Element {
         <Tooltip>
           <TooltipTrigger asChild>
             <p className="m-0 truncate text-[10px] text-[hsl(var(--text-error))]">
-              {t(renderFailureI18nKey(job.errorMessage))}
+              {failureMessage}
             </p>
           </TooltipTrigger>
-          <TooltipContent>{t(renderFailureI18nKey(job.errorMessage))}</TooltipContent>
+          <TooltipContent>{failureMessage}</TooltipContent>
         </Tooltip>
       )}
 
@@ -130,14 +134,15 @@ function RenderJobRow({ job }: { job: JobRecord }): JSX.Element {
         {(job.status === 'failed' || job.status === 'cancelled-resumable') && (
           <ActionButton onClick={() => retry(job.jobId)} label={t('animation.queue.retry')} variant="primary" />
         )}
-        {job.status === 'done' && job.blobUrl && (
-          <a
-            href={job.blobUrl}
-            download={`${job.animationName}.mp4`}
-            className="rounded bg-primary/80 px-2 py-0.5 text-[10px] font-medium text-white transition-colors hover:bg-primary"
-          >
-            {t('animation.queue.download')}
-          </a>
+        {job.status === 'done' && job.fileId && (
+          <ActionButton
+            onClick={() => {
+              const fileId = job.fileId;
+              if (fileId) void handleDownload({ id: fileId, displayName: job.animationName, ext: 'mp4', custody: 'company' });
+            }}
+            label={t('animation.queue.download')}
+            variant="primary"
+          />
         )}
         {(job.status === 'done' || job.status === 'failed' || job.status === 'cancelled') && (
           <ActionButton onClick={() => remove(job.jobId)} label={t('animation.queue.remove')} variant="muted" />

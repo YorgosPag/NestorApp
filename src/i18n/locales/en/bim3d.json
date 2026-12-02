@@ -894,6 +894,8 @@
         "no-encodable-codec": "This browser cannot encode H.264 or VP9 at this resolution",
         "encoder-stalled": "The video encoder stopped responding — please try again",
         "encoder-failed": "Video encoding failed",
+        "output-too-large": "The animation is too large for a project video (limit {limit}) — shorten it or lower the frames per second",
+        "upload-failed": "The render finished but could not be saved to the project files — please try again",
         "unknown": "The render failed"
       }
     },

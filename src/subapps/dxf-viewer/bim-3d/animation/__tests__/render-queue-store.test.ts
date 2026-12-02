@@ -15,6 +15,7 @@ import {
   selectNextQueuedJob,
   selectQueuedJobs,
   useRenderQueueStore,
+  withActiveRenderJob,
 } from '../RenderQueueStore';
 import type { RenderJobDoc } from '../animation-types';
 import { isOfflineRenderActive } from '../../performance/offline-render-probe';
@@ -126,16 +127,13 @@ describe('RenderQueueStore — FSM transitions', () => {
     expect(job?.errorMessage).toBeNull();
   });
 
-  it('setJobStatus done stores blobUrl + storagePath extras', () => {
+  it('setJobStatus done stores the project fileId (ADR-957 §3.7)', () => {
     enqueueFixture();
-    useRenderQueueStore.getState().setJobStatus('rnj_bim_test1', 'done', {
-      blobUrl: 'https://storage.example/x.mp4',
-      storagePath: 'companies/co1/bim_animations/a/renders/x.mp4',
-    });
+    expect(selectJobById('rnj_bim_test1')(useRenderQueueStore.getState())?.fileId).toBeNull();
+    useRenderQueueStore.getState().setJobStatus('rnj_bim_test1', 'done', { fileId: 'file_render_1' });
     const job = selectJobById('rnj_bim_test1')(useRenderQueueStore.getState());
     expect(job?.status).toBe('done');
-    expect(job?.blobUrl).toBe('https://storage.example/x.mp4');
-    expect(job?.storagePath).toBe('companies/co1/bim_animations/a/renders/x.mp4');
+    expect(job?.fileId).toBe('file_render_1');
   });
 });
 
@@ -206,17 +204,22 @@ describe('RenderQueueStore — hydrateFromFirestore', () => {
     expect(useRenderQueueStore.getState().jobs).toBe(before); // same reference
   });
 
-  it('preserves local runtime fields (blobUrl) across hydration', () => {
+  it('preserves local runtime fields (fileId) across hydration', () => {
     enqueueFixture();
-    useRenderQueueStore.getState().setJobStatus('rnj_bim_test1', 'done', {
-      blobUrl: 'blob:local',
-    });
+    useRenderQueueStore.getState().setJobStatus('rnj_bim_test1', 'done', { fileId: 'file_local' });
     useRenderQueueStore.getState().hydrateFromFirestore([
       makeDoc({ id: 'rnj_bim_test1', status: 'done', progress: 100 }),
     ]);
     expect(
-      selectJobById('rnj_bim_test1')(useRenderQueueStore.getState())?.blobUrl,
-    ).toBe('blob:local');
+      selectJobById('rnj_bim_test1')(useRenderQueueStore.getState())?.fileId,
+    ).toBe('file_local');
+  });
+
+  it('⚠️ a legacy outputAssetId (Storage path) is NEVER taken as a fileId', () => {
+    useRenderQueueStore.getState().hydrateFromFirestore([
+      makeDoc({ id: 'rnj_old', status: 'done', progress: 100, outputAssetId: 'companies/co1/bim_animations/a/renders/x.mp4' }),
+    ]);
+    expect(selectJobById('rnj_old')(useRenderQueueStore.getState())?.fileId).toBeNull();
   });
 });
 
@@ -250,5 +253,68 @@ describe('RenderQueueStore — offline render probe (ADR-957 §3.6)', () => {
     expect(isOfflineRenderActive()).toBe(true);
     useRenderQueueStore.getState().setActiveJob(null);
     expect(isOfflineRenderActive()).toBe(false);
+  });
+});
+
+describe('RenderQueueStore — active-job lease (ADR-957 §3.8)', () => {
+  beforeEach(() => {
+    freshStore();
+    releaseAbortController('rnj_bim_test1');
+  });
+
+  it('holds the slot + controller exactly while the work runs', async () => {
+    enqueueFixture();
+    let seenSignal: AbortSignal | null = null;
+    await withActiveRenderJob('rnj_bim_test1', async (signal) => {
+      expect(useRenderQueueStore.getState().activeJobId).toBe('rnj_bim_test1');
+      expect(isOfflineRenderActive()).toBe(true);
+      expect(getAbortSignal('rnj_bim_test1')).toBe(signal);
+      seenSignal = signal;
+    });
+    expect(seenSignal).not.toBeNull();
+    expect(useRenderQueueStore.getState().activeJobId).toBeNull();
+    expect(getAbortSignal('rnj_bim_test1')).toBeNull();
+    expect(isOfflineRenderActive()).toBe(false);
+  });
+
+  it('⚠️ releases on an EARLY RETURN — the codec / no-frames exits that froze the queue', async () => {
+    enqueueFixture();
+    const result = await withActiveRenderJob('rnj_bim_test1', async () => {
+      useRenderQueueStore.getState().setJobStatus('rnj_bim_test1', 'failed', { errorMessage: 'no-frames' });
+      return 'returned-early';
+    });
+    expect(result).toBe('returned-early');
+    expect(useRenderQueueStore.getState().activeJobId).toBeNull();
+    expect(selectNextQueuedJob(useRenderQueueStore.getState())).toBeNull();
+    enqueueFixture('rnj_bim_test2');
+    expect(selectNextQueuedJob(useRenderQueueStore.getState())?.jobId).toBe('rnj_bim_test2');
+  });
+
+  it('releases on a THROW and rethrows the same error', async () => {
+    enqueueFixture();
+    const boom = new Error('codec probe failed');
+    await expect(
+      withActiveRenderJob('rnj_bim_test1', async () => { throw boom; }),
+    ).rejects.toBe(boom);
+    expect(useRenderQueueStore.getState().activeJobId).toBeNull();
+    expect(getAbortSignal('rnj_bim_test1')).toBeNull();
+  });
+
+  it('cancel() aborts the lease signal', async () => {
+    enqueueFixture();
+    await withActiveRenderJob('rnj_bim_test1', async (signal) => {
+      useRenderQueueStore.getState().cancel('rnj_bim_test1');
+      expect(signal.aborted).toBe(true);
+    });
+    expect(useRenderQueueStore.getState().activeJobId).toBeNull();
+  });
+
+  it('compare-and-release: never clears a slot another job now holds', async () => {
+    enqueueFixture();
+    enqueueFixture('rnj_bim_test2');
+    await withActiveRenderJob('rnj_bim_test1', async () => {
+      useRenderQueueStore.getState().setActiveJob('rnj_bim_test2');
+    });
+    expect(useRenderQueueStore.getState().activeJobId).toBe('rnj_bim_test2');
   });
 });

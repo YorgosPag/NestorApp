@@ -167,6 +167,10 @@ export interface RenderJobDoc {
   readonly progress: number;
   readonly lastSampleCount?: number;
   readonly lastWaypointIndex?: number;
+  /**
+   * ADR-957 §3.7 — το `fileId` του `FileRecord` του έργου. ⚠️ Δουλειές πριν από την αλλαγή κρατούν εδώ
+   * **διαδρομή Storage** (`companies/…/bim_animations/…/renders/…`) — ποτέ μην το περάσεις ως `fileId` χωρίς έλεγχο.
+   */
   readonly outputAssetId?: string;
   readonly errorMessage?: string;
   readonly createdAt: Timestamp;

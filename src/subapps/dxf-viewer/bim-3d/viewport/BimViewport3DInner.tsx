@@ -38,7 +38,7 @@ import { FocusIndicator3D } from '../accessibility/FocusIndicator3D'; import { A
 import { CropRegionOverlay } from '../render/crop-region/CropRegionOverlay';
 import { useCropRegionTool } from '../render/crop-region/useCropRegionTool';
 import { useBimEntityProxyAccessibility } from '../accessibility/use-bim-entity-proxy-accessibility';
-import { useAnimationQueueProcessor } from '../animation/animation-queue-processor'; import { renderFailureI18nKey } from '../animation/render-failure'; import { useWaypointDragInteraction } from '../animation/use-waypoint-drag-interaction';
+import { useAnimationQueueProcessor } from '../animation/animation-queue-processor'; import { renderFailureI18nKey, renderFailureI18nParams } from '../animation/render-failure'; import { useWaypointDragInteraction } from '../animation/use-waypoint-drag-interaction';
 import { useBim3DEditInteraction } from '../animation/use-bim3d-edit-interaction'; import { useBim3DDxfEditInteraction } from '../animation/use-bim3d-dxf-edit-interaction';
 import { useBim3DPlacementAndPickHooks } from './use-bim3d-placement-and-pick-hooks';
 import { BimViewport3DProjectedOverlays } from './BimViewport3DProjectedOverlays';
@@ -90,7 +90,7 @@ export interface BimViewport3DProps {
 }
 
 export function BimViewport3DInner({ projectId: projectIdProp, readOnly = false, bimEntities, dxfScene, visible, onClose }: BimViewport3DProps = {}) {
-  const { t } = useTranslation('bim3d');
+  const { t, i18n } = useTranslation('bim3d');
   const containerRef = useRef<HTMLDivElement>(null);
   const managerRef = useRef<ThreeJsSceneManager | null>(null);
   const errorRef = useRef<string | null>(null);
@@ -321,13 +321,14 @@ export function BimViewport3DInner({ projectId: projectIdProp, readOnly = false,
     managerRef,
     companyId: user?.companyId ?? null,
     projectId: projectId ?? null,
+    userId: user?.uid ?? null, userName: user?.displayName ?? undefined, // ADR-957 §3.7 — δημιουργός του αρχείου έργου
     callbacks: {
       onRenderStarted: (name) =>
         notifications.info(t('animation.notification.renderStarted', { name })),
       onRenderCompleted: (name) =>
         notifications.success(t('animation.notification.renderCompleted', { name })),
       onRenderFailed: (name, code) =>
-        notifications.error(t('animation.notification.renderFailed', { name, reason: t(renderFailureI18nKey(code)) })),
+        notifications.error(t('animation.notification.renderFailed', { name, reason: t(renderFailureI18nKey(code), renderFailureI18nParams(i18n.language)) })),
       onRenderCancelled: (name) =>
         notifications.info(t('animation.notification.renderCancelled', { name })),
     },

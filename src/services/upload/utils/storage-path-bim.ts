@@ -3,32 +3,14 @@
  *
  * Εξήχθησαν από το `storage-path.ts` (N.7.1 — 500 γρ./αρχείο, 2026-07-13): εκεί μένει η
  * canonical entity/domain/category ιεραρχία (`buildStoragePath` + validation + parse), εδώ
- * τα «μονοσκοπα» paths που ΔΕΝ ανήκουν σε αυτήν: BIM animation renders, HDRI περιβάλλοντα,
+ * τα «μονοσκοπα» paths που ΔΕΝ ανήκουν σε αυτήν: HDRI περιβάλλοντα,
  * material thumbnails/textures και η γεωμετρία της βιβλιοθήκης block (ADR-652).
  *
  * Re-exported από το `storage-path.ts` → οι υπάρχοντες importers δεν αλλάζουν.
  */
 
-/**
- * Builds the storage path for a BIM animation MP4/WebM render output.
- *
- * Path scheme: `companies/{companyId}/bim_animations/{animationId}/renders/{jobId}.{ext}`
- *
- * Used by ADR-366 §C.1.c render queue processor. This is a single-purpose path
- * (not part of the canonical entity/domain/category hierarchy) so it lives here
- * as the centralized SSoT instead of in `buildStoragePath()`.
- *
- * @param params Render path components
- * @returns Storage path string ready for `makeStorageRef()`
- */
-export function buildBimAnimationRenderPath(params: {
-  companyId: string;
-  animationId: string;
-  jobId: string;
-  ext: 'mp4' | 'webm';
-}): string {
-  return `companies/${params.companyId}/bim_animations/${params.animationId}/renders/${params.jobId}.${params.ext}`;
-}
+// ADR-957 §3.7 — το `buildBimAnimationRenderPath` (`companies/{c}/bim_animations/{a}/renders/{job}.mp4`) ΑΦΑΙΡΕΘΗΚΕ:
+// η απόδοση κίνησης είναι πλέον `FileRecord` του έργου στην κανονική διαδρομή (`buildStoragePath`).
 
 /**
  * Builds the storage path for a custom BIM HDRI environment asset.
@@ -36,8 +18,7 @@ export function buildBimAnimationRenderPath(params: {
  * Path scheme: `companies/{companyId}/bim_environments/{envId}.{ext}`
  *
  * Used by ADR-366 Group B custom HDRI upload. Single-purpose path
- * (Storage-only, no Firestore metadata) — lives here alongside the
- * animation render path SSoT.
+ * (Storage-only, no Firestore metadata).
  */
 export function buildBimEnvironmentHdriPath(params: {
   companyId: string;

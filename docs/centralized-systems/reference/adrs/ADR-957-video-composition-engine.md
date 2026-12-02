@@ -142,7 +142,8 @@ blob — είναι το `getDownloadURL` του Storage, δηλαδή **άλλ�
 αρχείο στη μνήμη του server με `maxDuration = 30`.
 
 **Όρια**: το όνομα παγώνει στο ανέβασμα (μετονομασία της κίνησης δεν το αλλάζει)· όσα MP4 ανέβηκαν πριν από την αλλαγή
-δεν έχουν την κεφαλίδα. **Επόμενο (ανοιχτό)**: το render ως `FileRecord` του έργου ⇒ λήψη από την είσοδο `?fileId=`.
+δεν έχουν την κεφαλίδα. ~~Επόμενο (ανοιχτό)~~ → **ΛΥΘΗΚΕ στο §3.7**: η απόδοση είναι `FileRecord` του έργου, η λήψη
+περνά από `?fileId=` και η κεφαλίδα του §3.5 δεν γράφεται πια (το `/api/download` βάζει μόνο του `Content-Disposition`).
 
 ### 3.6 Σιωπή των μετρήσεων απόδοσης όσο τρέχει απόδοση βίντεο (2026-12-02)
 
@@ -160,6 +161,75 @@ blob — είναι το `getDownloadURL` του Storage, δηλαδή **άλλ�
 `animation/__tests__/render-queue-store.test.ts` — 23/23 πράσινα· μετάλλαξη (αφαίρεση της σιωπής) ⇒ 2/4 κόκκινα.
 **Επαληθευμένο στον browser**: HUD ανοιχτό, δείγμα κάθε 500 ms — όσο αποδίδονταν τα 240 καρέ (~39″) οι τιμές του HUD
 **δεν άλλαξαν ούτε μία φορά**· μετά το τέλος η μέτρηση ξανάρχισε αμέσως.
+
+### 3.7 Η απόδοση γίνεται αρχείο του ΕΡΓΟΥ (`FileRecord`) (2026-12-02)
+
+**Πρόβλημα** (κώδικας): το MP4 ανέβαινε με σκέτο `uploadBytes` στη διαδρομή `companies/{c}/bim_animations/{a}/renders/{job}.mp4`
+**χωρίς `FileRecord`** ⇒ δεν φαινόταν στα αρχεία του έργου, χωρίς εξώφυλλο/ιστορικό/κάδο/κοινή χρήση, λήψη με `<a href>` σε ξένο
+domain, και χανόταν μετά από επαναφόρτωση (το `blobUrl` ζούσε μόνο στη μνήμη).
+
+**Απόφαση** (Giorgio, «α»): το αρχείο ζει στην **καρτέλα «Βίντεο» του έργου** — πρακτική Autodesk Docs / Google Drive / BIMcloud:
+τα παραγόμενα του έργου μπαίνουν στον φάκελο του έργου. Νέο `bim-3d/animation/render-project-file.ts`
+(`publishRenderAsProjectFile` + `renderFileSpec`) πάνω στον **ΕΝΑ** αγωγό `uploadEntityFile` (`services/filesystem/upload-entity-file.ts`:
+pending → resumable → εξώφυλλο βίντεο → ready) με `entityType: project` · `domain: construction` · `category: videos` ·
+`purpose: 'video'` · κάτοχος η εταιρεία · `customTitle` = όνομα κίνησης. Λήψη: `useFileDownload` με `id` ⇒ `/api/download?fileId=`
+(φρουρός κατόχου στον server). Η δουλειά απόδοσης κρατά `outputAssetId = fileId`.
+
+⚠️ **Ο σκοπός ΠΡΕΠΕΙ να είναι `'video'`** (εύρημα κώδικα): η καρτέλα φιλτράρει με `buildPurposeFilter('video')`
+(`lib/files/file-purpose-filter.ts`) και το `'video'` δεν είναι meta-σκοπός ⇒ με δικό του σκοπό (`bim-animation-render`) το αρχείο
+θα ήταν **αόρατο**. Το «ποια κίνηση το γέννησε» το λέει η δουλειά, όχι ο σκοπός. Άγκυρα: `render-project-file.test.ts`.
+
+**Ταβάνι μεγέθους** — έρευνα: Autodesk Docs **5 TB** ανά αρχείο, Google Drive **5 TB** ανά αρχείο· ο πραγματικός έλεγχος εκεί είναι η
+**ποσόστωση του οργανισμού**. Άρα το όριο στους κανόνες είναι **ταβάνι ασφαλείας, όχι όριο προϊόντος**. Το πραγματικό όριο μιας
+απόδοσης στον browser είναι ό,τι χωρά ως ένα Blob στη μνήμη· τα μεγαλύτερα ανήκουν στην ουρά του server (Δ38). Ταβάνι
+**2 GiB** (~53′ στα 1080p/5 Mbit/s): `VIDEO_ENCODING.projectVideoMaxBytes` ⇔ σκέλος `isProjectVideoUpload()` του
+`canonical_no_project` (μόνο έργο · `videos` · `video/mp4`, προσθετικό — πριν ίσχυε το γενικό 50 MB, δηλαδή κίνηση >~80″ θα
+απορριπτόταν). Άγκυρα κειμένου `lib/media/video-encoding/__tests__/project-video-storage-ceiling.test.ts` + περιπτώσεις Ε1–Ε5
+στη σουίτα emulator `canonical-path-no-project.storage.test.ts`.
+
+**Πέρα από τους μεγάλους — κρίση ΠΡΙΝ την απόδοση**: ο ρυθμός bit είναι σταθερός ⇒ το μέγεθος είναι γνωστό από τη διάρκεια.
+Νέο `estimateEncodedBytes` (`lib/media/video-encoding/estimate-output-bytes.ts`, γενικό για κάθε έξοδο του κοινού κωδικοποιητή,
+περιθώριο `VIDEO_ENCODING.containerOverhead = 1.05`): έξοδος που δεν χωρά κόβεται με `output-too-large` **πριν** ξοδευτούν λεπτά
+απόδοσης, και ξανά πάνω στο πραγματικό `blob.size` (η εκτίμηση δεν είναι υπόσχεση). Αποτυχία ανεβάσματος ⇒ δικός της κωδικός
+`upload-failed` (όχι `unknown`): ο χρήστης μαθαίνει ότι η απόδοση έγινε αλλά δεν αποθηκεύτηκε. Και οι δύο μέσω `RenderPublishError`
+στο `render-failure.ts`· το όριο στο μήνυμα έρχεται από τη σταθερά (`renderFailureI18nParams` + `formatFileSize`), ποτέ γραμμένο στο locale.
+
+**Παλιά διαδρομή — expand/contract**: η εγγραφή στο `bim_animation_renders` **έκλεισε** (`allow write: if false`)· ανάγνωση και
+διαγραφή μένουν ώσπου να καθαριστούν τα παλιά MP4, μετά φεύγει όλο το μπλοκ. Το `buildBimAnimationRenderPath` αφαιρέθηκε (κανείς
+δεν το καλούσε). Το `hydrateFromFirestore` **δεν** διαβάζει το `outputAssetId` ως `fileId`: οι παλιές δουλειές κρατούν εκεί διαδρομή
+Storage.
+
+**Ανάπτυξη**: οι κανόνες Storage **δεν** φεύγουν με το push (Netcup) — θέλουν `firebase deploy --only storage`. Μέχρι τότε περνούν
+μόνο βίντεο έως 50 MB· τα μεγαλύτερα αποτυγχάνουν ειλικρινά με `upload-failed`.
+
+### 3.8 Η ενεργή δουλειά της ουράς είναι ΜΙΣΘΩΣΗ (2026-12-02)
+
+**Σφάλμα που προϋπήρχε** (εντοπίστηκε στο §3.7): στο `processJob` οι πρόωρες έξοδοι **μετά** το `setActiveJob(jobId)` (αποτυχία
+ανίχνευσης codec · `no-frames`) γίνονταν **έξω** από το `try/finally`. Έτσι το `activeJobId` έμενε κολλημένο: το `tryClaim` δεν έπαιρνε
+ποτέ την επόμενη δουλειά, η σίγαση του §3.6 δεν έληγε μέχρι το τέλος της συνεδρίας και ο `AbortController` έμενε στον χάρτη.
+
+**Λύση: η θέση κρατιέται μόνο μέσα από μίσθωση** (scoped guard, ίδιο σχήμα με `withClaimsWriteLease` / `withBrowserLock` του έργου).
+- `withActiveRenderJob(jobId, work)` στο `RenderQueueStore.ts`, δίπλα στη θέση και στον χάρτη `abortControllers` που προστατεύει.
+- Πιάνει τη θέση, καταχωρίζει τον controller, εκτελεί το `work(signal)` και απελευθερώνει **και τα δύο** στο `finally`: σε επιτυχία,
+  σφάλμα, ακύρωση ή **οποιοδήποτε** `return` του σώματος.
+- Η απελευθέρωση είναι **compare-and-release**: τα `cancel` / `removeJob` / `reset` ίσως καθάρισαν ήδη τη θέση, και η μίσθωση δεν
+  καθαρίζει ποτέ θέση που δεν της ανήκει πια.
+
+**Το `processJob` σπάει σε στάδια** (καθένα ≤ 40 γραμμές, N.7.1):
+- `preflightJob`: **πριν** τη μίσθωση. Οι έλεγχοι πλαισίου και σημείων που δεν περνούν αποτυγχάνουν χωρίς να πιάσουν τη θέση.
+- `runClaimedJob`: το σώμα της μίσθωσης, με **ένα** σημείο αποτυχίας.
+- `renderBlob`: codec → σημείο συνέχισης → καρέ → ταβάνι → κωδικοποίηση.
+- `createProgressReporter` · `completeJob`.
+
+**Μικρή διόρθωση μαζί**: η σκηνή διαβάζεται από τον `managerRef` **τη στιγμή της κωδικοποίησης**, μετά τις αναμονές (ανίχνευση ·
+σημείο συνέχισης). Αν η προβολή 3D έκλεισε στο μεταξύ, το αποτέλεσμα είναι `viewport-missing` αντί για `TypeError` → `unknown`.
+
+**Απορρίφθηκαν:**
+- Μεταφορά των εξόδων μέσα στο υπάρχον `try`: η προστασία θα εξαρτιόταν από την προσοχή του επόμενου που γράφει έξοδο.
+- Μεταφορά της ανίχνευσης codec πριν τη μίσθωση: αλλάζει τη σειρά καταστάσεων του UI (`queued` → `failed` χωρίς `rendering`).
+
+**Άγκυρα**: `render-queue-store.test.ts` › «active-job lease», 5 περιπτώσεις (κράτημα · πρόωρη έξοδος · σφάλμα · ακύρωση ·
+compare-and-release).
 
 ## 4. Ευρήματα έρευνας (2026-12-01)
 
@@ -264,6 +334,7 @@ blob — είναι το `getDownloadURL` του Storage, δηλαδή **άλλ�
 
 ## 6. Πηγές έρευνας
 
+- §3.7 (όρια αρχείων): help.autodesk.com/cloudhelp/ENU/Docs-About-ACC/files/Product_Limitations.html · support.google.com/drive/answer/37603 · support.google.com/a/answer/172541 · dev.epicgames.com/documentation/twinmotion/export-settings-for-videos-in-twinmotion
 - mp4-muxer → Mediabunny: github.com/Vanilagy/mp4-muxer · github.com/Vanilagy/mediabunny · vanilagy.github.io/mp4-muxer/MIGRATION-GUIDE.html
 - Playwright/Chromium codecs: playwright.dev/docs/browsers · groups.google.com/a/chromium.org/g/media-dev/c/WzBq6R0s68Y · github.com/zhushen12580/webtape
 - C2PA: docs.rs/crate/c2pa · opensource.contentauthenticity.org/docs/c2pa-node · opensource.contentauthenticity.org/docs/sdk-repos/c2pa-js/
@@ -272,6 +343,8 @@ blob — είναι το `getDownloadURL` του Storage, δηλαδή **άλλ�
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-02 | **Φ1 — η ενεργή δουλειά της ουράς είναι μίσθωση** (§3.8). Διορθώθηκε το σφάλμα που προϋπήρχε: οι πρόωρες έξοδοι του `processJob` (codec · `no-frames`) άφηναν κολλημένο το `activeJobId`, οπότε η ουρά σταματούσε και η σίγαση του §3.6 δεν έληγε. Νέο `withActiveRenderJob` στο `RenderQueueStore.ts`: πιάνει τη θέση, καταχωρίζει τον `AbortController` και απελευθερώνει και τα δύο στο `finally`, με compare-and-release. Το `processJob` έσπασε σε `preflightJob` · `runClaimedJob` · `renderBlob` · `createProgressReporter` · `completeJob`, καθένα ≤ 40 γραμμές. Η σκηνή διαβάζεται τη στιγμή της κωδικοποίησης (`viewport-missing` αντί για `unknown`). Άγκυρα: 5 περιπτώσεις στο `render-queue-store.test.ts`. |
+| 2026-12-02 | **Φ1 — η απόδοση γίνεται αρχείο του έργου** (§3.7). Νέα: `bim-3d/animation/render-project-file.ts` (πάνω στο `uploadEntityFile`) · `lib/media/video-encoding/estimate-output-bytes.ts` · 4 tests (`render-project-file` · `estimate-output-bytes` · `project-video-storage-ceiling` + Ε1–Ε5 στη σουίτα emulator). `animation-queue-processor.ts`: έλεγχος μεγέθους πριν/μετά, `outputAssetId = fileId`, `userId`/`userName` στο πλαίσιο. `RenderQueueStore`: `blobUrl`/`storagePath` → `fileId`. `RenderQueuePanel`: λήψη μέσω `useFileDownload` (`?fileId=`). `render-failure.ts`: `output-too-large` · `upload-failed` · `RenderPublishError` · `renderFailureI18nParams` (el+en `bim3d.json`). `VIDEO_ENCODING`: `projectVideoMaxBytes` (2 GiB) · `containerOverhead`. `storage.rules`: σκέλος `isProjectVideoUpload()`· εγγραφή στο `bim_animation_renders` κλειστή. Αφαιρέθηκε το `buildBimAnimationRenderPath`. Έρευνα: Autodesk Docs/Drive 5 TB ανά αρχείο. |
 | 2026-12-02 | **Φ1 — σιωπή μετρήσεων απόδοσης όσο τρέχει απόδοση βίντεο** (§3.6). Νέο `offline-render-probe.ts`· το `PerformanceCollector.tick` δεν τροφοδοτεί κανέναν καταναλωτή (ειδοποίηση FPS · baseline/παλινδρόμηση · τηλεμετρία) όσο `RenderQueueStore.activeJobId !== null`, και μηδενίζει τα παράθυρα. Tests 23/23 · επαληθευμένο στον browser (HUD σταθερό όσο αποδίδει). |
 | 2026-12-02 | **Φ1 — η «Λήψη MP4» κατεβάζει, δεν πλοηγεί** (§3.5). `animation-queue-processor.ts`: το `uploadRenderBlob` γράφει `contentDisposition` (`attachmentDisposition`, SSoT `lib/http/content-disposition`) στα μεταδεδομένα του αντικειμένου. Απορρίφθηκε το `useFileDownload` (είσοδος `?url=` = κληρονομιά). |
 | 2026-12-02 | **Φ1 — το έργο της εξαγωγής = το έργο του ανοιχτού εγγράφου** (§3.4). Νέα: `resolveActiveProjectScope` (`level-floor-resolution.ts`) · `hooks/useActiveProjectScope.ts` · `__tests__/render-failure.test.ts` · `bim-3d/comments/use-bim-comment-scope.ts` (κοινό πλαίσιο χρήστη/εταιρείας/έργου της λίστας και της καρτέλας σχολίων — το `jscpd:diff` έπιασε τα δύο ως δίδυμα)· tests του resolver στο `resolve-active-project-id.test.ts`. Μεταφέρθηκαν 8 καταναλωτές από τον διάλογο (`BimViewport3DInner` · `CommentListPanel` · `BimCommentsTab` · `PolygonMaterialPanel` · `PrintHost` · `UnifiedPerformanceHudLeaf` · `useSpecialTools-placement-tools` · `BimPropertiesShell`) και 11 από `saveContext`/αντίγραφα της αλυσίδας (`DxfViewerTopBar` · `DxfViewerContent` · `DxfViewerDialogs` · `dxf-special-actions` · `ImportedMeshImportDialog` · `TopoGeoReferenceSection` · `useMesh3dImport` · `useFrameProfileCatalog` · `useOpeningMaterialCatalog` · `opening-frame-profile-library-widget`). `render-failure.ts`: 3 κωδικοί αντί για `context-missing` (el+en `bim3d.json`, `src/types/i18n.ts` ξαναπαράχθηκε). Μητρώο: module `viewer-project-scope` + απόδειξη pattern. |

@@ -6,6 +6,7 @@
  */
 
 export { encodeCanvasVideo } from './encode-canvas-video';
+export { estimateEncodedBytes, type EncodedBytesEstimateInput } from './estimate-output-bytes';
 export {
   assertWebCodecsAvailable,
   detectEncodableVideoCodec,
