@@ -61,7 +61,8 @@ export const isoDay = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 export const vatRatePercentSchema = z.number().refine(
   (rate): rate is GreekVatRatePercent => (GREEK_VAT_RATE_PERCENTS as readonly number[]).includes(rate),
 );
-const quoteRevision = z.number().int().min(1);
+/** §42 — η αναθεώρηση της προσφοράς που είδε όποιος αποφασίζει (κοινή με την απευθείας ανάθεση του ιδιώτη). */
+export const quoteRevisionSchema = z.number().int().min(1);
 /** §45 Φ2 — «παράδοση σε N εργάσιμες από την έγκριση» — κοινό με το σχήμα του δίσκου. */
 export const deliveryBusinessDaysSchema = z.number().int().min(QUOTE_DELIVERY_BUSINESS_DAYS.min).max(QUOTE_DELIVERY_BUSINESS_DAYS.max);
 const positiveMinor = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
@@ -124,7 +125,7 @@ export const issuanceAssignmentBody = z.discriminatedUnion('action', [
     note: optionalText(ISSUANCE_NOTE_MAX),
     expectedOwnerContactId: z.string().trim().min(1),
     /** §42 — η αναθεώρηση της προσφοράς που **είδε** ο άνθρωπος. */
-    quoteRevision,
+    quoteRevision: quoteRevisionSchema,
   }),
   z.object({ action: z.literal('notify'), ...target, channel: z.enum(NOTICE_CHANNELS) }),
   z.object({ action: z.literal('respond'), ...target, outcome: z.enum(['accepted', 'declined']) }),
@@ -243,8 +244,8 @@ export const issuanceLinkAnswerBody = z.discriminatedUnion('answer', [
    * §42 — ο υπεύθυνος κρίνει **την αναθεώρηση που είδε**. §45.15 — μαζί, ό,τι βεβαιώνει για τους ιδιοκτήτες· `null` =
    * η σελίδα δεν έδειξε ιδιοκτήτες (δεν διαβάστηκαν · παλιά σελίδα).
    */
-  z.object({ answer: z.literal('approve'), ...linkAnswerCommon, quoteRevision, ownerAttestation: ownerAttestationBody.nullable().default(null) }),
-  z.object({ answer: z.literal('reject'), ...linkAnswerCommon, quoteRevision }),
+  z.object({ answer: z.literal('approve'), ...linkAnswerCommon, quoteRevision: quoteRevisionSchema, ownerAttestation: ownerAttestationBody.nullable().default(null) }),
+  z.object({ answer: z.literal('reject'), ...linkAnswerCommon, quoteRevision: quoteRevisionSchema }),
   z.object({ answer: z.literal('accept'), ...linkAnswerCommon }),
   z.object({ answer: z.literal('decline'), ...linkAnswerCommon }),
   z.object({ answer: z.literal('quote'), ...linkAnswerCommon, terms: quoteTermsBody }),

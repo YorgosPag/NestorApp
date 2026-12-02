@@ -41,4 +41,10 @@ export const RegistrySurfaces = defineLazySurfaces({
     load: () => import('@/components/document-registry/RegistryDocumentGuide').then((mod) => ({ default: mod.RegistryDocumentGuide })),
     fallback: RegistryDocCardLoading,
   },
+  /** ADR-945 §8.4 Φ3α — η απευθείας ανάθεση του ιδιώτη (κατάσταση · φόρμα · διάλογοι): μόνο στο chunk, όχι στο slice.
+   *  Φορτώνεται **μόνο** όταν η κάρτα έχει κάτι να πει (`OwnerDirectIssuanceSlot`). */
+  OwnerDirectIssuanceCard: {
+    load: () => import('@/components/document-registry/OwnerDirectIssuanceCard').then((mod) => ({ default: mod.OwnerDirectIssuanceCard })),
+    fallback: RegistryDocCardLoading,
+  },
 });

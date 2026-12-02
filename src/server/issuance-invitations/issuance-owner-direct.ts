@@ -3,7 +3,7 @@ import 'server-only';
 /**
  * @fileoverview ADR-945 §8.4 Φ2β — **η απευθείας ανάθεση του ιδιώτη στον δικό του επαγγελματία** (Δ4β): ο ιδιώτης δίνει
  *   όνομα + email ενός επαγγελματία εκτός Nestor, και ο επαγγελματίας παίρνει τον σύνδεσμο του §28 για να απαντήσει ή να
- *   δώσει προσφορά (§42). Και η ακύρωση.
+ *   δώσει προσφορά (§42). Η απόφαση του ιδιώτη για την προσφορά (§8.4 Φ3α) και η ακύρωση.
  * @related lib/document-validity/issuance-owner-direct-request.ts (σύρμα · αρνήσεις) ·
  *   issuance-invitation-staging.ts (η κοινή σταδιοποίηση με το γραφείο) · server/owner-professionals/* (ο ΕΝΑΣ γραφέας) ·
  *   services/document-registry/personal-issuance-subject.server.ts (ο ΕΝΑΣ κριτής υποκειμένου) ·
@@ -24,7 +24,8 @@ import 'server-only';
 import type { Firestore } from 'firebase-admin/firestore';
 
 import { documentRequestLocation } from '@/lib/document-validity/document-request-link';
-import type { IssuanceAction, IssuanceStage } from '@/lib/document-validity/issuance-assignment';
+import { ownerSelfDecision } from '@/lib/document-validity/issuance-actor';
+import type { IssuanceAction, IssuanceAssignmentRecord, IssuanceStage } from '@/lib/document-validity/issuance-assignment';
 import type { IssuanceDelivery } from '@/lib/document-validity/issuance-delivery';
 import type { OwnerDirectAssignmentBody, OwnerDirectRefusal } from '@/lib/document-validity/issuance-owner-direct-request';
 import { professionalReferenceOf, type IssuanceProfessional } from '@/lib/document-validity/issuance-professional';
@@ -33,6 +34,7 @@ import { createModuleLogger } from '@/lib/telemetry';
 import {
   ownerProfessionalIdOf, recordOwnerProfessionalWrite, stageOwnerProfessionalUpsert, type OwnerProfessional,
 } from '@/server/owner-professionals/owner-professionals.server';
+import { readVerifiedAccountEmail } from '@/server/auth/account-email';
 import { resolveUserDisplayName } from '@/services/entity-audit.service';
 import { recordIssuanceDelivery, writeIssuanceAction, type IssuanceWriteOutcome } from '@/services/document-registry/issuance-assignments.server';
 import { ledgerAssignmentIdOf, ownedDirectLedger, type IssuanceLedger } from '@/services/document-registry/issuance-ledger';
@@ -40,6 +42,7 @@ import type { IssuanceRequestActor } from '@/services/document-registry/issuance
 import { resolvePersonalIssuanceSubject, type PersonalIssuanceSubject } from '@/services/document-registry/personal-issuance-subject.server';
 import { buildIssuanceEmail } from '@/services/email-templates/issuance-invitation-email';
 
+import { sendIssuanceDecisionNotice } from './issuance-decision-notice';
 import { InadmissibleIssuanceInvitationError, mintIssuanceInvitation, type MintedIssuanceInvitation } from './issuance-invitation-kind';
 import { deliverIssuanceEmail, linkVerificationOf, stageIssuanceInvitation } from './issuance-invitation-staging';
 
@@ -47,6 +50,7 @@ const logger = createModuleLogger('issuance-owner-direct');
 
 type AssignBody = Extract<OwnerDirectAssignmentBody, { action: 'assign' }>;
 type CancelBody = Extract<OwnerDirectAssignmentBody, { action: 'cancel' }>;
+type DecideBody = Extract<OwnerDirectAssignmentBody, { action: 'decide' }>;
 
 export type OwnerDirectResult =
   /** `accessCode` (§29): ο ωμός κωδικός, **μία** φορά, για να τον πει ο ιδιώτης τηλεφωνικά — `null` = δεν ζητήθηκε. */
@@ -175,24 +179,90 @@ async function assign(db: Firestore, actor: IssuanceRequestActor, body: AssignBo
   return { ok: true, outcome: outcome.outcome, stage: outcome.stage, delivery, accessCode: minted.accessCode };
 }
 
-async function cancel(db: Firestore, actor: IssuanceRequestActor, body: CancelBody, resolved: PersonalIssuanceSubject, now: Date): Promise<OwnerDirectResult> {
-  const outcome = await writeIssuanceAction(db, {
+/**
+ * Μία πράξη του ιδιώτη πάνω στην **υπάρχουσα** ανάθεση (ακύρωση · απόφαση για την προσφορά) — ο ΕΝΑΣ γραφέας, writer
+ * `owner` με τη CAS «ό,τι είδε ο άνθρωπος». Κανένας νέος σύνδεσμος· το email της απόφασης το στέλνει ο καλών, μετά.
+ */
+function writeOwnerAction(
+  db: Firestore, actor: IssuanceRequestActor, body: CancelBody | DecideBody, resolved: PersonalIssuanceSubject,
+  expectedStage: IssuanceStage, action: IssuanceAction, now: Date,
+): Promise<IssuanceWriteOutcome> {
+  return writeIssuanceAction(db, {
     ledger: ownedDirectLedger(resolved.owner.userId),
-    writer: { kind: 'owner', uid: actor.uid, name: actor.name, expectedStage: body.expectedStage },
+    writer: { kind: 'owner', uid: actor.uid, name: actor.name, expectedStage },
     property: propertyOf(resolved),
     documentKind: body.documentKind,
     latestIssuedOn: resolved.latestIssuedOn,
-    action: { kind: 'cancel', reason: 'cancelled' },
+    action,
     names: {},
     nowIso: now.toISOString(),
   });
-  if (!outcome.ok) return writeRefusalOf(outcome);
-  return { ok: true, outcome: outcome.outcome, stage: outcome.stage, delivery: null, accessCode: null };
 }
 
-/** **Η πράξη** — ανάθεση ή ακύρωση, πάνω στο υποκείμενο που έκρινε ο ΕΝΑΣ κριτής. */
+/** Η έκβαση του γραφέα → αποτέλεσμα του συρμάτου, με την παράδοση του email που (ίσως) έφυγε. */
+function resultOf(outcome: IssuanceWriteOutcome, delivery: IssuanceDelivery | null): OwnerDirectResult {
+  if (!outcome.ok) return writeRefusalOf(outcome);
+  return { ok: true, outcome: outcome.outcome, stage: outcome.stage, delivery, accessCode: null };
+}
+
+/**
+ * Η έκβαση που ανακοινώνεται στον επαγγελματία: η απόφαση (με τη σημείωσή της) ή η ακύρωση. `shareContact` = ο επαγγελματίας
+ * έχει ανατεθεί (αποδοχή τώρα, ή ακύρωση **μετά** την αποδοχή) ⇒ παίρνει την επιβεβαιωμένη διεύθυνση του ιδιώτη — πρακτική
+ * Thumbtack/Airbnb: η επαφή αποκαλύπτεται με την πρόσληψη, ποτέ πριν. Απόρριψη ή ακύρωση πριν την αποδοχή ⇒ τίποτα.
+ */
+interface Closure {
+  readonly kind: 'decision' | 'cancelled';
+  readonly note: string | null;
+  readonly shareContact: boolean;
+}
+
+/** Το email της έκβασης στον επαγγελματία — μετά το commit, ποτέ δεν πετά. Οικοδεσπότης ο ιδιώτης, με το όνομά του. */
+async function deliverClosure(
+  db: Firestore, documentKind: DecideBody['documentKind'], resolved: PersonalIssuanceSubject, record: IssuanceAssignmentRecord, closure: Closure,
+): Promise<IssuanceDelivery | null> {
+  const { userId } = resolved.owner;
+  const [hostName, hostEmail] = await Promise.all([
+    resolveUserDisplayName(userId, null),
+    closure.shareContact ? readVerifiedAccountEmail(userId) : Promise.resolve(null),
+  ]);
+  const recipient = await sendIssuanceDecisionNotice(db, {
+    record,
+    closure: closure.kind,
+    hostEmail,
+    facts: {
+      host: { kind: 'owner', name: hostName }, propertyLabel: resolved.subject.property.name, documentKind,
+      professionalName: null, credential: record.credential, note: closure.note,
+    },
+  });
+  return recipient === null ? null : { recipient, coOwners: {} };
+}
+
+/**
+ * Η ακύρωση — και, αν γράφτηκε (`changed`), **το email της** (Thumbtack/Upwork «ο πελάτης ακύρωσε»): όποιος έλαβε
+ * «αποδέχτηκε» ή περιμένει απάντηση δεν μένει να δουλεύει για ανάθεση που δεν ισχύει. Επανάληψη ⇒ `unchanged` ⇒ κανένα.
+ */
+async function cancel(db: Firestore, actor: IssuanceRequestActor, body: CancelBody, resolved: PersonalIssuanceSubject, now: Date): Promise<OwnerDirectResult> {
+  const outcome = await writeOwnerAction(db, actor, body, resolved, body.expectedStage, { kind: 'cancel', reason: 'cancelled' }, now);
+  const closure: Closure = { kind: 'cancelled', note: null, shareContact: body.expectedStage === 'accepted' };
+  const delivery = outcome.ok && outcome.outcome === 'changed' ? await deliverClosure(db, body.documentKind, resolved, outcome.record, closure) : null;
+  return resultOf(outcome, delivery);
+}
+
+/**
+ * §42 — η απόφαση επιτρέπεται **μόνο** από `quoted` (`ALLOWED_FROM`)· αυτή είναι και η CAS του σταδίου. 🔑 Email **μόνο**
+ * όταν γράφτηκε κάτι (`changed`): δεύτερο κλικ / επανάληψη ⇒ `unchanged` ⇒ κανένα δεύτερο μήνυμα.
+ */
+async function decide(db: Firestore, actor: IssuanceRequestActor, body: DecideBody, resolved: PersonalIssuanceSubject, now: Date): Promise<OwnerDirectResult> {
+  const outcome = await writeOwnerAction(db, actor, body, resolved, 'quoted', ownerSelfDecision(body.outcome, body.quoteRevision, body.note), now);
+  const closure: Closure = { kind: 'decision', note: body.note, shareContact: body.outcome === 'approved' };
+  const delivery = outcome.ok && outcome.outcome === 'changed' ? await deliverClosure(db, body.documentKind, resolved, outcome.record, closure) : null;
+  return resultOf(outcome, delivery);
+}
+
+/** **Η πράξη** — ανάθεση · απόφαση για την προσφορά · ακύρωση, πάνω στο υποκείμενο που έκρινε ο ΕΝΑΣ κριτής. */
 export async function actOnOwnerDirectAssignment(db: Firestore, actor: IssuanceRequestActor, body: OwnerDirectAssignmentBody, now: Date): Promise<OwnerDirectResult> {
   const resolved = await resolveSubject(db, actor, body, now);
   if (typeof resolved === 'string') return refused(resolved);
-  return body.action === 'assign' ? assign(db, actor, body, resolved, now) : cancel(db, actor, body, resolved, now);
+  if (body.action === 'assign') return assign(db, actor, body, resolved, now);
+  return body.action === 'decide' ? decide(db, actor, body, resolved, now) : cancel(db, actor, body, resolved, now);
 }

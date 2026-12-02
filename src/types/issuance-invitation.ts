@@ -75,6 +75,15 @@ export type IssuanceLinkPurpose =
   | { readonly kind: 'advance'; readonly decidedAt: string; readonly codeHolderId: string | null };
 
 /**
+ * ADR-945 §8.4 Φ2β · Φ3α — **ποιος ζητά**: το γραφείο (§27) ή ο ιδιώτης στη δική του απευθείας ανάθεση. `name` = `null`
+ * ⇒ η ανώνυμη φράση του είδους του. Ο ιδιώτης δεν είναι γραφείο: ποτέ «γραφείο χωρίς όνομα». Ο ΕΝΑΣ τύπος για το email
+ * (`IssuanceEmailFacts.host`) **και** τη σελίδα του συνδέσμου (`IssuanceLinkView.host` · `IssuanceLinkGateView.host`).
+ */
+export type IssuanceHost =
+  | { readonly kind: 'office'; readonly name: string | null }
+  | { readonly kind: 'owner'; readonly name: string | null };
+
+/**
  * **Η δημόσια όψη του συνδέσμου** (§28 Η-Β11) — ό,τι χρειάζεται ο άνθρωπος για να αποφασίσει, τίποτα παραπάνω: ονόματα,
  * ποτέ email/τηλέφωνο τρίτων, και ΑΦΜ τρίτων **μόνο** ως τελευταία ψηφία (§45.15, μόνο στον υπεύθυνο). Ο επαγγελματίας
  * **δεν** βλέπει τον ιδιοκτήτη (το έργο του το κανονίζει το γραφείο).
@@ -83,7 +92,8 @@ export interface IssuanceLinkView {
   readonly audience: IssuanceAudience;
   /** «Για: <όνομα>» — η σελίδα λέει σε ποιον απευθύνεται (αντιστάθμιση προώθησης, §28 Η-Β6). */
   readonly recipientName: string | null;
-  readonly officeName: string | null;
+  /** Ποιος ζητά — γραφείο ή ο ίδιος ο ιδιοκτήτης (§8.4 Φ3α). */
+  readonly host: IssuanceHost;
   readonly propertyLabel: string | null;
   readonly documentKind: DocumentKind;
   /** Μόνο για τον ιδιοκτήτη: ποιον προτείνει το γραφείο, με το **δηλωμένο** προσόν. */
@@ -154,13 +164,13 @@ export interface IssuanceQuoteView extends QuoteTerms {
 }
 
 /**
- * **Τι δείχνει ο σύνδεσμος ΠΡΙΝ από τον κωδικό** (§29): μόνο σε ποιον απευθύνεται και ποιο γραφείο ζητά — όπως το
+ * **Τι δείχνει ο σύνδεσμος ΠΡΙΝ από τον κωδικό** (§29): μόνο σε ποιον απευθύνεται και ποιος ζητά (γραφείο ή ιδιοκτήτης) — όπως το
  * DocuSign, που κρύβει το έγγραφο μέχρι το access code. Ακίνητο, έγγραφο, επαγγελματίας, σημείωση: μόνο μετά.
  */
 export interface IssuanceLinkGateView {
   readonly audience: IssuanceAudience;
   readonly recipientName: string | null;
-  readonly officeName: string | null;
+  readonly host: IssuanceHost;
   readonly attemptsLeft: number;
 }
 

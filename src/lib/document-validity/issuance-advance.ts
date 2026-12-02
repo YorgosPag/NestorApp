@@ -23,6 +23,7 @@
 import { addDaysToDateKey } from '@/lib/calendar/date-key';
 import { conveyanceToday } from '@/lib/conveyance/conveyance-calendar';
 import { isMinorAmount, type MinorAmount } from '@/lib/money/money';
+import type { IssuanceHost } from '@/types/issuance-invitation';
 
 import { agreedQuoteOf, quoteTotalsOf, type IssuanceReceipt, type QuoteAgreementFacts } from './issuance-quote';
 
@@ -472,4 +473,16 @@ export function finalRemainderMinor(facts: AdvanceFacts): MinorAmount | null {
   const agreed = agreedQuoteOf(facts);
   if (agreed === null) return null;
   return quoteTotalsOf(agreed).totalMinor - advanceCollectedMinor(advanceStateOf(facts));
+}
+
+/**
+ * ADR-943 · ADR-945 §8 Δ4β / §8.4 Φ3α — **ποιος οικοδεσπότης δέχεται προκαταβολή**: μόνο το γραφείο, που κρατά τα χρήματα
+ * μέσω του λογαριασμού πληρωμών του (ADR-943 Κ-3)· ο ιδιώτης δεν έχει πάροχο πληρωμής ⇒ μια προκαταβολή στην προσφορά του θα
+ * ήταν υπόσχεση χωρίς τρόπο πληρωμής. Ολικός χάρτης: νέος οικοδεσπότης δεν μεταγλωττίζεται χωρίς απόφαση. Τη ρωτούν η φόρμα
+ * (κρύβει τα πεδία) **και** ο διακομιστής (αρνείται την απάντηση) — η φόρμα είναι ευκολία, ο διακομιστής η φρουρά.
+ */
+const ADVANCE_HOSTS: Readonly<Record<IssuanceHost['kind'], boolean>> = { office: true, owner: false };
+
+export function hostTakesAdvance(host: IssuanceHost['kind']): boolean {
+  return ADVANCE_HOSTS[host];
 }

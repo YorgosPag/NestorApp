@@ -107,7 +107,7 @@ export type AdvanceLanding =
 async function gateOf(payer: AdvancePayer, holder: IssuanceInvitation): Promise<AdvanceLanding> {
   const recipientName = payer.context.registry.people[payer.invitation.contactId]?.name ?? null;
   const officeName = await readWorkspaceName(payer.invitation.companyId).then(trimmedStringOrNull, () => null);
-  return { kind: 'code-required', gate: issuanceGateViewOf(holder, recipientName, officeName) };
+  return { kind: 'code-required', gate: issuanceGateViewOf(holder, recipientName, { kind: 'office', name: officeName }) };
 }
 
 /**

@@ -22,7 +22,10 @@ import { getCurrentEnvironment, NOTIFICATION_EVENT_TYPES, SOURCE_SERVICES } from
 import { createBundleTranslate } from '@/i18n/bundle-translate';
 import elShared from '@/i18n/locales/el/common-shared.json';
 import { documentExpiryHref } from '@/lib/document-validity/document-registry-view';
+import { quoteTotalsOf, type IssuanceQuote } from '@/lib/document-validity/issuance-quote';
 import type { IssuanceLinkAnswer } from '@/lib/document-validity/issuance-request';
+import { formatCalendarDate } from '@/lib/intl-formatting';
+import { formatMinorIn } from '@/lib/money/money';
 import { viewDestination } from '@/lib/notifications/notification-destination';
 import { offerSectionHref } from '@/lib/owner-property/owner-property-routes';
 import { createModuleLogger } from '@/lib/telemetry';
@@ -33,8 +36,11 @@ import { orgWorkspace, personalWorkspace, workspaceTenantId, type WorkspaceRef }
 const logger = createModuleLogger('issuance-answer-notifier');
 const FEATURE = 'document-issuance';
 
+/** Η γλώσσα του αποθηκευμένου κειμένου — ρητή στον διακομιστή (ADR-835 §23.6). */
+const NOTICE_LOCALE = 'el';
+
 /** Η ελληνική απόδοση για το αποθηκευμένο κείμενο· ο drawer αποδίδει από τα κλειδιά. */
-const noticeT = createBundleTranslate({ 'common-shared': elShared }, 'common-shared', 'el');
+const noticeT = createBundleTranslate({ 'common-shared': elShared }, 'common-shared', NOTICE_LOCALE);
 
 /** 🔑 Κυριολεκτικά κλειδιά (ζουν στο `common-shared`) — έτσι τα βλέπει η άγκυρα προσβασιμότητας τίτλων. */
 /**
@@ -64,8 +70,10 @@ const TITLE_KEYS: Readonly<Record<IssuanceLinkEvent, string>> = {
   'space-pending': 'documentIssuanceAnswered.spacePending',
 };
 
-/** Το σώμα κάθε γεγονότος — με όνομα του αποδέκτη, ή χωρίς (επαφή χωρίς όνομα). */
-const BODY_KEYS: Readonly<Record<IssuanceLinkEvent, { readonly named: string; readonly unnamed: string }>> = {
+type BodyKeys = { readonly named: string; readonly unnamed: string };
+
+/** Το σώμα κάθε γεγονότος — με όνομα του αποδέκτη, ή χωρίς (επαφή χωρίς όνομα). Φωνή γραφείου: «Λήξεις εγγράφων». */
+const OFFICE_BODY_KEYS: Readonly<Record<IssuanceLinkEvent, BodyKeys>> = {
   approve: { named: 'documentIssuanceAnswered.body', unnamed: 'documentIssuanceAnswered.bodyUnnamed' },
   reject: { named: 'documentIssuanceAnswered.body', unnamed: 'documentIssuanceAnswered.bodyUnnamed' },
   accept: { named: 'documentIssuanceAnswered.body', unnamed: 'documentIssuanceAnswered.bodyUnnamed' },
@@ -76,6 +84,39 @@ const BODY_KEYS: Readonly<Record<IssuanceLinkEvent, { readonly named: string; re
   'space-entered': { named: 'documentIssuanceAnswered.spaceEnteredBody', unnamed: 'documentIssuanceAnswered.spaceEnteredBodyUnnamed' },
   'space-declined': { named: 'documentIssuanceAnswered.spaceDeclinedBody', unnamed: 'documentIssuanceAnswered.spaceDeclinedBodyUnnamed' },
   'space-pending': { named: 'documentIssuanceAnswered.spacePendingBody', unnamed: 'documentIssuanceAnswered.spacePendingBodyUnnamed' },
+};
+
+/** Οι λόγοι του ιδιώτη: «τα Έγγραφα του ακινήτου σας», ποτέ οθόνη γραφείου. */
+const OWNER_ANSWERED: BodyKeys = { named: 'documentIssuanceAnswered.ownerBody', unnamed: 'documentIssuanceAnswered.ownerBodyUnnamed' };
+
+/**
+ * ADR-945 §8.4 Φ3α — **η φωνή του σώματος ανά οικοδεσπότη**, δίπλα στην προσγείωση (`landingOf`): ίδια κρίση, ίδιο σημείο.
+ * Ολικός χάρτης ⇒ νέος οικοδεσπότης ή νέο γεγονός δεν μεταγλωττίζεται χωρίς λόγια. Τα γεγονότα του χώρου (§39) δεν
+ * συμβαίνουν στον ιδιώτη (ο invitee του δεν έχει χώρο, Φ4)· το «μπήκε/αρνήθηκε» δεν ονομάζει οθόνη, το «αναμένεται» ναι.
+ */
+const BODY_KEYS: Readonly<Record<IssuanceNoticeHost['kind'], Readonly<Record<IssuanceLinkEvent, BodyKeys>>>> = {
+  office: OFFICE_BODY_KEYS,
+  owner: {
+    approve: OWNER_ANSWERED,
+    reject: OWNER_ANSWERED,
+    accept: OWNER_ANSWERED,
+    decline: OWNER_ANSWERED,
+    quote: OWNER_ANSWERED,
+    'code-locked': { named: 'documentIssuanceAnswered.ownerLockedBody', unnamed: 'documentIssuanceAnswered.ownerLockedBodyUnnamed' },
+    'delivery-failed': { named: 'documentIssuanceAnswered.ownerBouncedBody', unnamed: 'documentIssuanceAnswered.ownerBouncedBodyUnnamed' },
+    'space-entered': OFFICE_BODY_KEYS['space-entered'],
+    'space-declined': OFFICE_BODY_KEYS['space-declined'],
+    'space-pending': { named: 'documentIssuanceAnswered.ownerSpacePendingBody', unnamed: 'documentIssuanceAnswered.ownerSpacePendingBodyUnnamed' },
+  },
+};
+
+/**
+ * ADR-945 §8.4 Φ3α — «Ήρθε προσφορά» **με τη σύνοψή της** (σύνολο · είδος · ισχύς · παράδοση), ανά οικοδεσπότη: ο
+ * άνθρωπος αποφασίζει αν θα ανοίξει την εφαρμογή **από την ίδια την ειδοποίηση** (Upwork «New proposal», Airbnb).
+ */
+const QUOTED_BODY_KEYS: Readonly<Record<IssuanceNoticeHost['kind'], BodyKeys>> = {
+  office: { named: 'documentIssuanceAnswered.quotedBody', unnamed: 'documentIssuanceAnswered.quotedBodyUnnamed' },
+  owner: { named: 'documentIssuanceAnswered.ownerQuotedBody', unnamed: 'documentIssuanceAnswered.ownerQuotedBodyUnnamed' },
 };
 
 /**
@@ -125,6 +166,11 @@ export interface IssuanceAnswerNotice {
   readonly recipientUids: readonly string[];
   readonly propertyName: string | null;
   readonly respondentName: string | null;
+  /**
+   * ADR-945 §8.4 Φ3α — η προσφορά **όπως γράφτηκε** με αυτή την απάντηση (μετά τον μειωτή, ποτέ η όψη πριν από αυτήν).
+   * Μόνο για `quote`· προαιρετικό ⇒ οι καλούντες άλλων γεγονότων δεν αλλάζουν.
+   */
+  readonly quote?: IssuanceQuote | null;
 }
 
 /** Ντετερμινιστικό: (ανάθεση, σύνδεσμος, παραλήπτης). */
@@ -134,18 +180,49 @@ export function issuanceAnswerEventId(assignmentId: string, invitationId: string
   return `${base}${EVENT_ID_SUFFIX[event] ?? ''}`;
 }
 
+/**
+ * Οι όροι της προσφοράς ως **παράμετροι** του σώματος — ουδέτερες γλώσσας όπου γίνεται: το είδος μένει ωμό (`firm` ·
+ * `indicative`, το μεταφράζει ICU `select` στο κλειδί), η ημέρα ισχύος ωμή `YYYY-MM-DD` (τη μορφοποιεί ο αποδότης του
+ * συρταριού, `localizedParams`), οι εργάσιμες αριθμός για ICU `plural`. Μόνο το ποσό αποδίδεται εδώ (ίδιωμα του
+ * `issuance-advance-notifier`). `null` ⇒ προσφορά πριν από τη Φ2 (χωρίς δέσμευση χρόνου) ⇒ το σημερινό σώμα.
+ */
+function quoteParamsOf(quote: IssuanceQuote): Readonly<Record<string, string>> | null {
+  if (quote.deliveryBusinessDays === null) return null;
+  return {
+    total: formatMinorIn(quoteTotalsOf(quote).totalMinor, NOTICE_LOCALE),
+    basis: quote.basis,
+    validUntil: quote.validUntil,
+    days: String(quote.deliveryBusinessDays),
+  };
+}
+
+/** Το αποθηκευμένο κείμενο (εφεδρεία · push) μένει ελληνικό με μορφοποιημένη ημέρα· οι `bodyParams` την κρατούν ωμή. */
+function storedBodyParams(params: Readonly<Record<string, string>> | undefined): Record<string, string> | undefined {
+  if (params === undefined) return undefined;
+  return params.validUntil ? { ...params, validUntil: formatCalendarDate(params.validUntil, NOTICE_LOCALE) } : { ...params };
+}
+
+/** ADR-945 §8.4 Φ3α — «Ήρθε προσφορά» **με τη σύνοψή της** (γραφείο και ιδιώτης)· κάθε άλλο γεγονός, το σώμα του. */
+function bodyOf(notice: IssuanceAnswerNotice): { readonly key: string; readonly params: Readonly<Record<string, string>> | undefined } {
+  const named = notice.respondentName === null ? null : { name: notice.respondentName };
+  const quoteParams = notice.answer === 'quote' && notice.quote ? quoteParamsOf(notice.quote) : null;
+  const keys = quoteParams === null ? BODY_KEYS[notice.host.kind][notice.answer] : QUOTED_BODY_KEYS[notice.host.kind];
+  const key = named === null ? keys.unnamed : keys.named;
+  const params = quoteParams === null && named === null ? undefined : { ...quoteParams, ...named };
+  return { key, params };
+}
+
 function copyOf(notice: IssuanceAnswerNotice) {
   const titleKey = TITLE_KEYS[notice.answer];
   const titleParams = { title: notice.propertyName ?? notice.assignmentId };
-  const bodyKey = notice.respondentName === null ? BODY_KEYS[notice.answer].unnamed : BODY_KEYS[notice.answer].named;
-  const bodyParams = notice.respondentName === null ? undefined : { name: notice.respondentName };
+  const { key: bodyKey, params: bodyParams } = bodyOf(notice);
   return {
     title: noticeT(titleKey, titleParams),
     titleKey,
     titleParams,
-    body: noticeT(bodyKey, bodyParams),
+    body: noticeT(bodyKey, storedBodyParams(bodyParams)),
     bodyKey,
-    ...(bodyParams ? { bodyParams } : {}),
+    ...(bodyParams ? { bodyParams: { ...bodyParams } } : {}),
   };
 }
 

@@ -160,6 +160,7 @@ ADR-838). Ένας τρίτος, χειρόγραφος κατάλογος θα 
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-02 | **§47.7 — ο ιδιώτης αναθέτει από την κάρτα** (ADR-945 §8.4 Φ3α): `OwnerDirectIssuanceSlot` στο `RegistryUpkeepItem` (έξω από τον πτυσσόμενο οδηγό) · `knownProfessionalStepOf` += `direct-after-confirm` (ίδιος κανόνας §35 Μ3 με το γραφείο) · `qualificationPhraseOf` σε κοινό `issuer-qualifications.ts`. Επαλήθευση 2026-12-02: άγκυρα κάρτας `owner-direct-issuance-card` (8 · μετάλλαξη) · jest 717/717 · browser: «Επιβεβαίωση» ⇒ η κάρτα εμφανίζεται με «Ανάθεση στον δικό μου επαγγελματία» και ο οδηγός αλλάζει σε `direct` ✅ · η κάρτα είναι νέα τεμπέλικη επιφάνεια (σφράγιση slice 133 → 137). |
 | 2026-12-01 | **§47.6 — «Έχετε ήδη επαγγελματία;»** (εντολή Giorgio): ο οδηγός παίρνει τις ενέργειες από τον ΕΝΑ κανόνα (`documentObtainSteps`, ο δεύτερος κανόνας σβήστηκε)· ο server λέει τον δρόμο ανάθεσης (`assignment: CustodyKind`, πρότυπο `capabilities`)· `RegistryKnownProfessionalStep` πριν το «Βρες»: σύνδεσμος βάθους `?doc=` στη ΜΙΑ φόρμα ανάθεσης (γραφείο, μετά την «Επιβεβαίωση») · φράση πριν την επιβεβαίωση · φράση για τον ιδιώτη (ADR-945 Δ4). jest ✅ (14 σουίτες / 152) · browser ιδιώτη ✅ · σφράγιση slice αμετάβλητη. |
 | 2026-12-01 | **§47 — Οδηγός μόνιμης υποχρέωσης: «Τι είναι η ΥΔΕ και πώς την παίρνετε»** (εντολή Giorgio, πρότυπο ΠΚΑ ADR-900 §3.8.1). Έρευνα στις σελίδες του ΔΕΔΔΗΕ. Νέο μητρώο `document-guides.ts` (ενέργειες **παράγωγες** του `issuer`/`publicLookup` · ισχύς ανά κατηγορία από το ισχύον καθεστώς) · κοινό κουτί `DocumentGuideFrame` (το `PkaGuide` πάνω του, ίδια έξοδος) · `RegistryDocumentGuide` · `ExternalServiceButton` · `RegistryFindProfessionalStep` · αποκάλυψη στο `RegistryUpkeepItem` · locales el+en `guide`. 🔴 Εύρημα: το `publicLookup` της ΥΔΕ δεν το έδειχνε καμία οθόνη — τώρα είναι το πρώτο βήμα. Επαλήθευση §47.5: tests ✅ · browser ✅ · τύποι i18n ✅ · ο οδηγός έγινε τεμπέλικη επιφάνεια (CHECK 3.34). |
 | 2026-11-30 | **ADR-900 §3.8.1 — νέα αρχή `ktimatologio` + υπηρεσία `ktimatologio-pka` στο `AUTHORITY_SERVICE_SPECS`** (§24): είσοδος `https://www.gov.gr/el/services/1001557/anartese-ktematologikon-stoikheion` (το ψηφιακό σημείο που δηλώνει το mitos.gov.gr για το ΠΚΑ, HTTP 200)· ετικέτα «Ελληνικό Κτηματολόγιο», διαδρομή στο `nextStep.path.ktimatologio-pka`. Καταναλωτής **εκτός** μητρώου λήξεων: η κάρτα επαλήθευσης κατοχής (`PKA_ISSUANCE_SERVICE`) — η άγκυρα «κάθε υπηρεσία χρησιμοποιείται» τη μετρά πλέον. jest `document-issuers` πράσινο. |
@@ -5418,6 +5419,19 @@ RegistryDocumentGuide, RegistryFindProfessionalStep}.tsx` (νέα) · `document-
 
 **Επόμενο (όχι σε αυτό το βήμα, θέλει δικό του σχέδιο):** στην «Επιβεβαίωση» ο ιδιώτης δηλώνει προαιρετικά **ποιος την
 έβγαλε** ⇒ στην επόμενη λήξη ο οδηγός τον προτείνει πρώτο (Thumbtack «Your Team»).
+
+### 47.7 Ο ιδιώτης αναθέτει από την κάρτα (ADR-945 §8.4 Φ3α, 2026-12-02)
+
+Η φράση «αναθέστε του απευθείας» του §47.6 (ανάθεση **εκτός** εφαρμογής) αντικαταστάθηκε από τη ροή του ADR-945 Δ4β:
+- **Το κουμπί ζει στην κάρτα, όχι στον οδηγό.** Ο οδηγός είναι πτυσσόμενος και **κλείνει** μετά την «Επιβεβαίωση» —
+  ακριβώς τη στιγμή που χρειάζεται η ανάθεση. `OwnerDirectIssuanceSlot` (μέσα στο `RegistryUpkeepItem`, μετά την
+  απόφαση) φορτώνει τεμπέλικα την `OwnerDirectIssuanceCard` (`RegistrySurfaces`, CHECK 3.34) **μόνο** όταν έχει κάτι
+  να πει. Δεδομένα και πράξεις μέσω context (`owner-direct-issuance-context.ts`, ιδίωμα `issuance-assignment-context.ts`):
+  το μητρώο γραφείου δεν έχει πάροχο ⇒ τίποτα.
+- **Ίδιος κανόνας με το γραφείο** (§35 Μ3): ανάθεση μόνο μετά την «Επιβεβαίωση». `knownProfessionalStepOf` για
+  `personal`: `required` ⇒ `direct` (φράση που **ονομάζει** το κουμπί της κάρτας) · αλλιώς `direct-after-confirm`.
+- Η φράση των προσόντων μετακόμισε στο `components/document-registry/issuer-qualifications.ts` (`qualificationPhraseOf`),
+  κοινό για οδηγό · κάρτα · τις δύο φόρμες ανάθεσης.
 
 **Αρχεία:** `document-next-step.ts` · `document-guides.ts` · `upkeep-subject.server.ts` · `upkeep-declarations/route.ts` ·
 `document-registry.client.ts` · `usePropertyUpkeep.ts` · `RegistryKnownProfessionalStep.tsx` (νέο) · `RegistryDocumentGuide.tsx` ·

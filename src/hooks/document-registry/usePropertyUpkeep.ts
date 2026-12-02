@@ -16,9 +16,10 @@
 import { useCallback, useState } from 'react';
 
 import { useIdentityGatedResource } from '@/hooks/useIdentityGatedResource';
+import type { OwnerDirectIssuanceReading } from '@/lib/document-validity/issuance-owner-direct-request';
 import type { UpkeepItem } from '@/lib/document-validity/property-upkeep';
 import type { CustodyKind } from '@/lib/workspace/custody-scope';
-import { fetchPropertyUpkeep, type PropertyUpkeepLoad } from '@/services/document-registry/document-registry.client';
+import { fetchPropertyUpkeep, type PropertyUpkeepLoad, type PropertyUpkeepReady } from '@/services/document-registry/document-registry.client';
 
 /** Λύθηκε η ταυτότητα και δεν υπάρχει κανείς ⇒ καμία ενότητα (η καρτέλα ούτως ή άλλως δεν φαίνεται). */
 const NOBODY: PropertyUpkeepLoad = { kind: 'unavailable' };
@@ -27,7 +28,14 @@ export type PropertyUpkeepView =
   | { readonly state: 'loading' }
   | { readonly state: 'unavailable' }
   | { readonly state: 'failed' }
-  | { readonly state: 'ready'; readonly items: readonly UpkeepItem[]; readonly canDecide: boolean; readonly assignment: CustodyKind };
+  | {
+    readonly state: 'ready';
+    readonly items: readonly UpkeepItem[];
+    readonly canDecide: boolean;
+    readonly assignment: CustodyKind;
+    /** ADR-945 §8.4 Φ3α — οι απευθείας αναθέσεις του ιδιώτη· ανανεώνονται μαζί με τα στοιχεία. */
+    readonly directIssuance: OwnerDirectIssuanceReading;
+  };
 
 export interface PropertyUpkeepApi {
   readonly view: PropertyUpkeepView;
@@ -35,16 +43,17 @@ export interface PropertyUpkeepApi {
   readonly revalidate: () => Promise<void>;
 }
 
+/** Η νεότερη ανάγνωση, **δεμένη** στη φόρτωση πάνω στην οποία ήρθε (αλλαγή ακινήτου ⇒ ποτέ τα παλιά). */
 interface Fresher {
   readonly base: PropertyUpkeepLoad;
-  readonly items: readonly UpkeepItem[];
+  readonly next: Pick<PropertyUpkeepReady, 'items' | 'directIssuance'>;
 }
 
 function viewOf(loaded: PropertyUpkeepLoad | null, fresher: Fresher | null): PropertyUpkeepView {
   if (loaded === null) return { state: 'loading' };
   if (loaded.kind !== 'ready') return { state: loaded.kind };
-  const items = fresher !== null && fresher.base === loaded ? fresher.items : loaded.items;
-  return { state: 'ready', items, canDecide: loaded.canDecide, assignment: loaded.assignment };
+  const { items, directIssuance } = fresher !== null && fresher.base === loaded ? fresher.next : loaded;
+  return { state: 'ready', items, canDecide: loaded.canDecide, assignment: loaded.assignment, directIssuance };
 }
 
 export function usePropertyUpkeep(propertyId: string): PropertyUpkeepApi {
@@ -56,7 +65,7 @@ export function usePropertyUpkeep(propertyId: string): PropertyUpkeepApi {
     if (loaded === null || loaded.kind !== 'ready') return;
     const next = await fetcher();
     // Αποτυχημένη ανανέωση ⇒ κρατά τα προηγούμενα (ποτέ κενή ενότητα από βλάβη δικτύου).
-    if (next.kind === 'ready') setFresher({ base: loaded, items: next.items });
+    if (next.kind === 'ready') setFresher({ base: loaded, next: { items: next.items, directIssuance: next.directIssuance } });
   }, [fetcher, loaded]);
 
   return { view: viewOf(loaded, fresher), revalidate };

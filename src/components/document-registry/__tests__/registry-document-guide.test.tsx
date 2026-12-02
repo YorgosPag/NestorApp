@@ -65,7 +65,8 @@ describe('μητρώο οδηγών — όλα παράγωγα του κατα�
   it('§47.1 — η μορφή του γνωστού επαγγελματία: ο δρόμος του server × η απόφαση', () => {
     expect(knownProfessionalStepOf('company', 'required')).toBe('assign-link');
     expect(knownProfessionalStepOf('company', null)).toBe('after-confirm');
-    expect(knownProfessionalStepOf('personal', null)).toBe('direct');
+    // ADR-945 §8.4 Φ3α — ίδιος κανόνας με το γραφείο: ανάθεση μόνο μετά την «Επιβεβαίωση» (§35 Μ3).
+    expect(knownProfessionalStepOf('personal', null)).toBe('direct-after-confirm');
     expect(knownProfessionalStepOf('personal', 'required')).toBe('direct');
     expect(knownProfessionalStepOf('company', 'not-required')).toBeNull();
     expect(knownProfessionalStepOf('personal', 'not-required')).toBeNull();
@@ -148,8 +149,14 @@ describe('απόδοση — το ΙΔΙΟ κουτί με το ΠΚΑ, με σ�
     expect(screen.getByText(knownLine(KNOWN_PROFESSIONAL_KEYS.assignHint))).toBeInTheDocument();
   });
 
-  it('§47.1 ιδιώτης (ADR-945 Δ4: χωρίς βιβλίο επαφών) ⇒ η αλήθεια σε μία φράση, κανένα ψεύτικο κουμπί ανάθεσης', () => {
+  it('§47.1 ιδιώτης ΠΡΙΝ την επιβεβαίωση (ADR-945 §8.4 Φ3α) ⇒ «πατήστε Επιβεβαίωση», κανένα κουμπί προς κενό', () => {
     show({ propertyId: 'ownp_1', assignment: 'personal', decision: null });
+    expect(screen.getByText(knownLine(KNOWN_PROFESSIONAL_KEYS.directAfterConfirm))).toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: KNOWN_PROFESSIONAL_KEYS.assign })).toBeNull();
+  });
+
+  it('§47.1 ιδιώτης ΜΕΤΑ την επιβεβαίωση ⇒ μία φράση που ονομάζει το κουμπί της κάρτας — όχι δεύτερο κουμπί στον οδηγό', () => {
+    show({ propertyId: 'ownp_1', assignment: 'personal', decision: 'required' });
     expect(screen.getByText(knownLine(KNOWN_PROFESSIONAL_KEYS.direct))).toBeInTheDocument();
     expect(screen.queryByRole('link', { name: KNOWN_PROFESSIONAL_KEYS.assign })).toBeNull();
   });

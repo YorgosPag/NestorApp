@@ -1,6 +1,6 @@
 # ADR-945 — Ο ιδιώτης ιδιοκτήτης αναθέτει μόνος του την έκδοση εγγράφου (ΠΕΑ κ.ά.) από τον προσωπικό χώρο
 
-**Κατάσταση:** ✅ ΕΓΚΡΙΘΗΚΕ ο σχεδιασμός (2026-11-18, §6) · Φ1 σχέδιο ✅ (§7) · Φ1α κώδικας ✅ (tsc/jest ⏳) · Φ1β ⏳ · **§8 Δ4β εγκρίθηκε (2026-12-01): Φ1 κώδικας ✅ (jest ✅ 322/322) · Φ2–Φ4 ⏳**
+**Κατάσταση:** ✅ ΕΓΚΡΙΘΗΚΕ ο σχεδιασμός (2026-11-18, §6) · Φ1 σχέδιο ✅ (§7) · Φ1α κώδικας ✅ (tsc/jest ⏳) · Φ1β ⏳ · **§8 Δ4β εγκρίθηκε (2026-12-01): Φ1 κώδικας ✅ (jest ✅ 322/322) · Φ2α+Φ2β ✅ · Φ3α κώδικας ✅ (jest ✅ 717/717 · browser μερικώς · 3 ευρήματα φωνής ⏳) · Φ2γ · Φ3β · Φ4 ⏳**
 **Σχετικά:** ADR-915 §27 · §37 · §39 · §40 · §42 · ADR-942 §7.2 · ADR-943 · ADR-862 §5.3.11 · ADR-916 Φ-Ε1 · ADR-787 Ε-3 §3 · ADR-817
 
 ## 1. Πρόβλημα (εύρημα E2E 2026-11-18, επαληθευμένο στον κώδικα)
@@ -470,8 +470,99 @@
   - ✅ **Jest (2026-12-01, με έγκριση Giorgio)**: 53 σουίτες (`issuance-*` · `upkeep-declarations-route` · `personal-scope-consumers` · `owner-property-sections` · `audit-entity-collection-map` · `audit-value-vocabularies` · `audit-field-descriptor`) ⇒ **1210/1213**. Νέα άγκυρα `issuance-owner-direct-assign.test.ts` (11/11: ξένο ⇒ `absent` · `retired` · CAS ⇒ τίποτα · ξένο έγγραφο επαγγελματία ⇒ τίποτα · email μετά το commit · ιδεμποτία · ιστορικό σε δύο καρτέλες · αντικατάσταση · βιβλίο γραφείου), μετάλλαξη **2/2** (χωρίς `recordInviteeAudit` ⇒ 3 κόκκινα · χωρίς τον φρουρό «μόνο αν γράφτηκε η ανάθεση» ⇒ το CAS κόκκινο).
     - 🔴 Τα 3 κόκκινα, όλα στο `personal-scope-consumers.test.ts`: **Κ3 + Π (80 ≠ 81)** = το νέο route `owner-direct` είναι **untracked** και η άγκυρα μετρά με `git grep` ⇒ πρασινίζουν με το `git add`. **Κ4** = το `files/[fileId]/measurement-scale/route.ts` (ξένο, `5df1e7f2a4`, ADR-340) καλεί `withFileCustodyAuth` χωρίς δήλωση — **όχι** δικό μας, δεν αγγίχθηκε.
     - Παρατήρηση: μετά από `cancelled` ο μειωτής **δεν** δέχεται νέο `propose` στην ίδια ανάθεση (υπάρχουσα συμπεριφορά, δεν άλλαξε).
-- **Φ3 — UI ⏳**: εξαγωγή κοινού κορμού από `RegistryIssuanceProposeForm` · κουμπί στο `RegistryKnownProfessionalStep` ·
-  στάδιο + «σε ποιον η μπάλα» · i18n el/en.
+- **Φ3 — UI**: δύο υποφάσεις (σχέδιο εγκρίθηκε 2026-12-02, Plan Mode): **Φ3α** ανάθεση + κατάσταση στην κάρτα · **Φ3β**
+  «Οι επαγγελματίες μου» (λίστα στη φόρμα με `rankIssuanceProfessionals` · σελίδα `(me)` με ιστορικό ADR-195) ⏳.
+- **Φ3α — πρόοδος (2026-12-02, χωρίς commit · χωρίς tests, εντολή Giorgio)**:
+  - **Εύρημα που άλλαξε το εύρος**: στο `quoted` η μπάλα είναι του ιδιώτη (`OWNER_BALL`), ο actor `owner` έχει `decide`
+    και ο μειωτής το δέχεται — αλλά το route `owner-direct` έδινε μόνο `assign`/`cancel` ⇒ «Σειρά σας» χωρίς κουμπί.
+    ✅ Σύρμα += `decide` (`outcome` · `quoteRevision` · `note`), πράξη από `quoted` μόνο. Ένας κατασκευαστής της απόφασης
+    του ιδιώτη, `ownerSelfDecision` (`issuance-actor.ts`), τον χρησιμοποιεί και η νικήτρια του αιτήματος προσφορών.
+    Η ακύρωση και η απόφαση περνούν από τον ΕΝΑ γραφέα `writeOwnerAction` (`issuance-owner-direct.ts`).
+  - ✅ **Όψη** `OwnerDirectIssuanceView` += `record` (όπως το `IssuanceBidView`) + `professional: {name,email,phone} | null`
+    από τον ΕΝΑ αναγνώστη «οι επαγγελματίες μου» (`readOwnerProfessional`, μία ανάγνωση ανά ανοιχτή ανάθεση).
+  - ✅ **Σελίδα συνδέσμου**: έγραφε «Γραφείο: —» στην πρόσκληση ιδιώτη. `IssuanceLinkView.officeName` /
+    `IssuanceLinkGateView.officeName` → `host: IssuanceHost` (`types/issuance-invitation.ts`), ο ΕΝΑΣ τύπος και για το email
+    (`IssuanceEmailHost = IssuanceHost`). Οι φράσεις που μιλούν για «το γραφείο» (ποιος ζητά · «μην απαντήσετε» · σχόλιο ·
+    «ενημερώθηκε» · αίτημα προσφοράς · πύλη κωδικού) έχουν φωνή ιδιοκτήτη (`document-request:ownerHost.*`), από έναν
+    επιλογέα (`document-request-host-texts.ts`). Η προκαταβολή μένει «γραφείο» (μόνο-γραφείο, Φ2α).
+  - ✅ **Εξαγωγές, όχι αντίγραφα** (CHECK 3.28):
+    - προσόν + ιστορικό ανάθεσης από το `RegistryIssuanceStep.tsx` (413 → 251 γρ.) στο `RegistryIssuanceHistory.tsx`
+      (`IssuanceCredentialLine` · `IssuanceHistoryLines`: σύνδεσμος · παράδοση email · υπενθυμίσεις · προσφορά · απάντηση)·
+    - τα πεδία προσόντος από το `RegistryIssuanceProposeForm.tsx` στο `IssuanceCredentialFields.tsx`·
+    - τα προσόντα του εκδότη και η φράση τους στο `issuer-qualifications.ts` (και ο οδηγός ADR-915 §47).
+  - ✅ **Πελάτης**: `fetchPropertyUpkeep` κρατά το `directIssuance` (πριν το πετούσε) · `saveOwnerDirectIssuance` (μέσω
+    `apiClient` ⇒ `Idempotency-Key` αυτόματα) · `usePropertyUpkeep` ανανεώνει και τις αναθέσεις στο παρασκήνιο ·
+    `useOwnerDirectIssuance` (όχι αισιόδοξα: η ανάθεση στέλνει email — λέει «έφτασε» ή «δεν έφυγε»).
+  - ✅ **Οθόνη** (ADR-915 §47.7): `OwnerDirectIssuanceSlot` στην κάρτα, **έξω** από τον πτυσσόμενο οδηγό (κλείνει μετά
+    την «Επιβεβαίωση») · τεμπέλικη `OwnerDirectIssuanceCard`: επαγγελματίας · στάδιο + μπάλα στη φωνή του ιδιώτη
+    (`OWNER_STAGE_KEYS`/`OWNER_BALL_KEYS`) · ιστορικό · «Αποδοχή/Απόρριψη προσφοράς» · «Ακύρωση» (με `ConfirmDialog`) ·
+    «Ανάθεση σε άλλον» στο `declined` · φόρμα `OwnerDirectAssignForm` με τους ΙΔΙΟΥΣ διακόπτες κωδικού §29 / υπενθυμίσεων
+    §31 και την ΙΔΙΑ μία εμφάνιση κωδικού με την αποστολή του γραφείου. Ο διάλογος ζει σε σταθερή θέση της κάρτας: μετά
+    την ανάθεση η κάρτα αλλάζει μορφή, και ο κωδικός θα χανόταν.
+  - ✅ **Φωνή (απόφαση Giorgio 2026-12-02)**: β' **πληθυντικός** παντού προς τον ιδιώτη — και το αίτημα προσφορών
+    (`ownerIssuance.*`: στάδια · μπάλα «Σειρά σας» · επιβεβαιώσεις · αρνήσεις) και ο οδηγός (`nextStep.findProfessional*`).
+  - 🔴 **Εύρημα που διέψευσε το handoff**: ο επαγγελματίας **δεν** έβλεπε την απόφαση στον σύνδεσμο. Η όψη
+    (`issuance-link-view.ts`) δεν διαβάζει `decision`, και μετά την προσφορά ο σύνδεσμος είναι `already-used`
+    (`issuance-invitation-answer.ts`) ⇒ ο επαγγελματίας εκτός Nestor **δεν μάθαινε ποτέ** τι αποφασίστηκε.
+  - ✅ **Email απόφασης (απόφαση Giorgio 2026-12-02 · Thumbtack/Upwork «ο πελάτης αποδέχτηκε την προσφορά σας»)**:
+    `sendIssuanceDecisionNotice` (`server/issuance-invitations/issuance-decision-notice.ts`) — ιδίωμα της απόδειξης §30:
+    **μετά** το commit, ποτέ δεν πετά, **πάντα** στη διεύθυνση της πρόσκλησης (`inviteeEmail` του `notice.invitationId`),
+    **χωρίς κουμπί** (ο σύνδεσμος καταναλώθηκε) και **χωρίς** στοιχεία επικοινωνίας του ιδιώτη, **χωρίς** συσχέτιση
+    παράδοσης (ένα `bounced` του δεν γράφεται πάνω στην παράδοση του αιτήματος). Είδος `decision` στο
+    `buildIssuanceEmail` · λόγια στο `issuance-decision-email-texts.ts` (el+en). Μόνο όταν η εγγραφή έγραψε (`changed`)·
+    η κάρτα λέει «ενημερώσαμε τον επαγγελματία» ή «η απόφαση καταγράφηκε, το email δεν έφυγε» (`decisionNotDelivered`).
+    ⚠️ Όριο: η παράδοση αυτού του email **δεν** γράφεται στο ιστορικό της ανάθεσης (θέλει πεδίο στο σχήμα `decision`).
+  - ✅ **Άγκυρες + μεταλλάξεις (με έγκριση Giorgio)**: `issuance-owner-direct-assign` +5 (αποδοχή/απόρριψη ⇒ ΕΝΑ email
+    μετά το commit · δεύτερη απόφαση ⇒ κανένα · εκτός `quoted` ⇒ κανένα · άλλη αναθεώρηση ⇒ `terms-refused`) — χωρίς την
+    αποστολή ⇒ 3 κόκκινα · `owner-direct-issuance-card` (8, νέο) — κουμπιά απόφασης σε κάθε στάδιο ⇒ κόκκινο· ο φρουρός
+    του slot (αποφυγή περιττής τεμπέλικης φόρτωσης) **δεν** φαίνεται σε σύγχρονο test · `document-request-page` +2
+    (`host: owner`) — επιλογέας φωνής σβηστός ⇒ 2 κόκκινα · `issuance-decision-email` (7, νέο). Jest: **54 σουίτες, 717/717**.
+  - ✅ **Γεννήτορες**: τύποι i18n · shell slice με νέα σφράγιση **133 → 137** (`OwnerDirectIssuanceCard` → conveyance ·
+    document-registry · legality · property-market, ίδια με `RegistryDocCard`· εγκρίθηκε ρητά).
+  - ✅ **Φωνή γραφείου στη ροή του ιδιώτη — τα τρία ευρήματα (εγκρίθηκε 2026-12-02)**. Μία κρίση, δύο επιλογείς — **κανένα**
+    δεύτερο αντίγραφο κειμένου:
+    - **προσόν** (φόρμα + κάρτα): `CREDENTIAL_VOICE_KEYS` (`issuance-labels.ts`), κλειστός χάρτης `Record<IssuanceHost['kind'], …>`
+      (υποσημείωση φόρμας · γραμμή · γραμμή με αριθμό · «είχε δηλώσει») — τα κλειδιά του γραφείου **μετακόμισαν** από τα
+      `ISSUANCE_KEYS`/`PROPOSE_KEYS`, του ιδιώτη στο `issuance.ownerVoice.*` («— δηλωμένο από εσάς»). `IssuanceCredentialFields` και
+      `IssuanceCredentialLine` παίρνουν **υποχρεωτικό** `host` (καμία σιωπηλή προεπιλογή «γραφείο»): `office` στο
+      `RegistryIssuanceProposeForm`/`RegistryIssuanceStep`, `owner` στο `OwnerDirectAssignForm`/`OwnerDirectIssuanceCard`.
+    - **σελίδα συνδέσμου**: η υποσημείωση του φακέλου προσφοράς έγινε πεδίο `briefPrivacy` του ΙΔΙΟΥ
+      `documentRequestHostTexts` (`ownerHost.briefPrivacy`)· το `QuoteBriefFacts` τη δέχεται, δεν τη διαλέγει. Νέα αλήθεια για
+      `host: owner`: «την απόφαση θα τη λάβετε με email… την αυτοψία και την παράδοση τις κανονίζετε απευθείας μαζί του».
+  - ✅ **Έλεγχος browser (2026-12-02, Gmail του Giorgio ως επαγγελματίας)**: προσφορά από τον σύνδεσμο (310 €, δεσμευτική, 5
+    εργάσιμες) → απόδειξη §30 με φωνή ιδιοκτήτη → κάρτα «Ήρθε τιμή — Σειρά σας» + Αποδοχή/Απόρριψη → Αποδοχή → «ενημερώσαμε τον
+    επαγγελματία με email» → email «Georgios Pagonis αποδέχτηκε την προσφορά σας» → «Ανατέθηκε — Σειρά του επαγγελματία» →
+    Ακύρωση → νέα ανάθεση (`expectedStage: null`) → νέο email αιτήματος. Και τα τρία κείμενα φωνής επαληθεύτηκαν στην οθόνη.
+    Κονσόλα χωρίς σφάλματα.
+  - ✅ **Τα ευρήματα του ελέγχου browser (εγκρίθηκαν όλα, 2026-12-02)** — κάθε ένα με άγκυρα **και** μετάλλαξη που την κοκκινίζει:
+    1. **Η ακύρωση δεν είναι πια σιωπηλή** (Thumbtack/Upwork «ο πελάτης ακύρωσε»): ο ΙΔΙΟΣ `sendIssuanceDecisionNotice`, με
+       `closure: 'decision' | 'cancelled'`· email **μόνο** όταν η ακύρωση γράφτηκε (`changed`) — επανάληψη ⇒ κανένα. Τα λόγια:
+       έκβαση `IssuanceClosureOutcome` (+`cancelled`) στο `issuance-decision-email-texts.ts` (θέμα · επικεφαλίδα · υποσημείωση
+       συνδέσμου, όχι «δώσατε προσφορά»). Η κάρτα λέει «ενημερώσαμε» ή `cancelledNotDelivered` (ίδιο ιδίωμα με ανάθεση/απόφαση).
+    2. **Η επαφή αποκαλύπτεται με την πρόσληψη** (Thumbtack/Airbnb): αποδοχή, ή ακύρωση **μετά** την αποδοχή ⇒ το email δίνει
+       την **επιβεβαιωμένη** διεύθυνση του λογαριασμού του ιδιώτη· απόρριψη ή ακύρωση πριν ⇒ ούτε καν διαβάζεται. Νέο κοινό
+       σημείο `server/auth/account-email.ts` (`readVerifiedAccountEmail`: μόνο Auth, μόνο `emailVerified`, ποτέ δεν πετά).
+       Τηλέφωνο **όχι**: ο λογαριασμός δεν έχει πεδίο τηλεφώνου — δεν επινοείται. Χωρίς επιβεβαιωμένη διεύθυνση ⇒ «ο ιδιοκτήτης
+       θα επικοινωνήσει μαζί σας». Η επιβεβαίωση «Αποδοχή της προσφοράς;» λέει ρητά τι δίνεται (διαφάνεια).
+    3. **Σελίδες αποτυχίας**: η άρνηση γεννιέται στον **κοινό** πυρήνα προσκλήσεων πριν διαβαστεί οικοδεσπότης ⇒ φωνή
+       «όποιος σας έστειλε τον σύνδεσμο» (DocuSign «contact the sender») για invalid · expired · used · locked — αληθινή για
+       κάθε οικοδεσπότη, καμία αποκάλυψη, κανένα άγγιγμα ξένου SSoT. Η πύλη κωδικού (όπου ο οικοδεσπότης **είναι** γνωστός):
+       `noCode` στον ΙΔΙΟ `documentRequestHostTexts`.
+    4. **Προκαταβολή μόνο σε γραφείο**: μία κρίση `hostTakesAdvance` (`issuance-advance.ts`, ολικός χάρτης ανά οικοδεσπότη).
+       Τη ρωτούν η φόρμα (`IssuanceQuoteFields` με υποχρεωτικό `host` — κρύβει τα πεδία) **και** ο διακομιστής μέσα στη
+       συναλλαγή της απάντησης (`answer-mismatch`, τίποτα δεν γράφεται) — η φόρμα είναι ευκολία, ο διακομιστής η φρουρά.
+    5. **Η απόφαση στο ιστορικό του ιδιώτη**: `owner-self` ⇒ «Αποδεχτήκατε / Απορρίψατε την προσφορά στις …»
+       (`SELF_DECISION_HISTORY_KEYS`)· η βάση ζει μόνο σε βιβλίο ιδιώτη ⇒ αναγνώστης πάντα ο ίδιος.
+    6. **Ειδοποίηση «Ήρθε προσφορά»** (εύρημα από τα στιγμιότυπα του Giorgio): η προσγείωση ήταν σωστή, το σώμα έλεγε «Λήξεις
+       εγγράφων». Σώματα **ανά οικοδεσπότη** δίπλα στο `landingOf` (`issuance-answer-notifier.ts`, ολικός χάρτης) —
+       `documentIssuanceAnswered.owner*`. Νέα άγκυρα `issuance-answer-notifier.test.ts` (κάθε γεγονός, με και χωρίς όνομα).
+    7. **Το κουμπί της ειδοποίησης πήγε στην παραγωγή** — διάγνωση, **όχι** αλλαγή: τα links των email ειδοποιήσεων
+       αποδίδονται στο άδειασμα της ουράς (`outbound-email-flush.job.ts`, `liveEmailLinks()`) με το origin του μηχανήματος που
+       το τρέχει· dev και παραγωγή μοιράζονται Firestore ⇒ πολύ πιθανόν το άδειασε η παραγωγή (μη αποδεδειγμένο).
+  - ✅ **Επαλήθευση**: jest στις περιοχές που αγγίχτηκαν **99 σουίτες, 1431/1433** — οι 2 αποτυχίες (`upkeep-subject.test.ts`,
+    `directIssuance` λείπει από το αναμενόμενο) **προϋπάρχουν** στο `main` από το `49b679ae22` (Φ2β), αρχεία ανέγγιχτα.
+    Σουίτα shell slice 8/644 πράσινη. Γεννήτορες: τύποι i18n · shell slice (126 artifacts).
+
 - **Φ4 — πέρα από τους μεγάλους ⏳**: ανάκληση + επαναποστολή · ένωση `invitee` → `workspace` στη γέφυρα §39 · πρόσκληση
   για προφίλ `/pro` **μετά** την παράδοση.
 
@@ -479,6 +570,10 @@
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-02 | **§8.4 Φ3α (ευρήματα browser):** email ακύρωσης (ίδιος αποστολέας, `closure`) · επαφή ιδιώτη **μόνο** με την πρόσληψη (`readVerifiedAccountEmail`) · σελίδες αποτυχίας «όποιος σας έστειλε τον σύνδεσμο» + `noCode` ανά οικοδεσπότη · `hostTakesAdvance` (φόρμα + φρουρά διακομιστή) · απόφαση `owner-self` στο ιστορικό · σώματα ειδοποίησης ανά οικοδεσπότη · διάγνωση origin ειδοποιήσεων. |
+| 2026-12-02 | **§8.4 Φ3α (φωνή + browser):** τα τρία ευρήματα «φωνής γραφείου» στη ροή του ιδιώτη μέσα από ΕΝΑΝ χάρτη ανά οικοδεσπότη (`CREDENTIAL_VOICE_KEYS`, υποχρεωτικό `host`) και τον ΙΔΙΟ επιλογέα της σελίδας (`briefPrivacy`) · πλήρης έλεγχος browser προσφορά → αποδοχή → email απόφασης → ακύρωση → νέα ανάθεση · πέντε νέα ανοιχτά ευρήματα (σιωπηλή ακύρωση μετά την αποδοχή κ.ά.). |
+| 2026-12-02 | **§8.4 Φ3α (συνέχεια):** φωνή ιδιώτη σε β' πληθυντικό · **email απόφασης** στον επαγγελματία (`issuance-decision-notice.ts`, είδος `decision` — εύρημα: ο σύνδεσμος ΔΕΝ έδειχνε ποτέ την απόφαση) · κάρτα λέει αν έφτασε · άγκυρες + μεταλλάξεις · jest 717/717 · σφράγιση shell slice 133 → 137 · browser μέχρι τη σελίδα συνδέσμου· 3 ευρήματα φωνής γραφείου ανοιχτά. |
+| 2026-12-02 | **§8.4 Φ3α (σχέδιο εγκρίθηκε, Plan Mode) + κώδικας:** σύρμα `owner-direct` += `decide` (το κενό «Σειρά σας χωρίς κουμπί» στο `quoted`) · `ownerSelfDecision` (κοινό με τη νικήτρια) · όψη += `record` + στοιχεία επαγγελματία · σελίδα συνδέσμου με `host: office \| owner` (τέλος το «Γραφείο: —») · εξαγωγές `RegistryIssuanceHistory` · `IssuanceCredentialFields` · `issuer-qualifications` · κάρτα + φόρμα του ιδιώτη στη μόνιμη υποχρέωση (ADR-915 §47.7). Χωρίς tests (εντολή Giorgio). |
 | 2026-12-01 | **§8.4 Φ2β — ιστορικό του επαγγελματία του ιδιώτη (απόφαση Giorgio):** νέα οντότητα ιστορικού `owner_professional` (βιβλίο `custody`) · `recordOwnerProfessionalWrite` για τα στοιχεία · η αλλαγή σταδίου της ανάθεσης γράφεται και στην καρτέλα του επαγγελματία (`recordInviteeAudit`, πεδίο σταδίου ανά είδος + `issuanceProperty`) · `OWNER_PROFESSIONALS` στο CHECK 3.17 · i18n el/en · άγκυρα Β5.β · νέα άγκυρα `issuance-owner-direct-assign.test.ts` (11/11, μετάλλαξη 2/2). Jest 53 σουίτες 1210/1213 (3 κόκκινα στο `personal-scope-consumers`: 2 πρασινίζουν με το `git add` του route · 1 ξένο, `measurement-scale`). Χωρίς commit. |
 | 2026-12-01 | **§8.4 Φ2β (χωρίς commit · χωρίς tests):** γραφέας ακολουθίας `stageIssuanceActions` (το `stageIssuanceAction` = ακολουθία του ενός) · κοινή σταδιοποίηση αποστολής `issuance-invitation-staging.ts` (γραφείο + ιδιώτης) · email `host: office \| owner` με μία φωνή οικοδεσπότη (`IssuanceHostVoice`, γραφείο αμετάβλητο) · ο ΕΝΑΣ γραφέας `stageOwnerProfessionalUpsert` · κοινός κριτής `resolvePersonalIssuanceSubject` (εξαγωγή από το `issuance-request.service.ts`) · σύρμα + route `PUT …/issuance-assignments/owner-direct` (μία συναλλαγή upsert → propose → notify → πρόσκληση) · GET `upkeep-declarations` += `directIssuance`. Ανοιχτό προς Giorgio: δική καρτέλα ιστορικού για το `owner_professionals`. |
 | 2026-12-01 | **§8.4 Φ2α μέρος 3:** ο webhook (`recordIssuanceObservation`) περνά από τη μία συναλλαγή τηλεμετρίας ανά βιβλίο (`transactTelemetry`) · η σάρωση υπενθυμίσεων διαβάζει αναθέσεις με κάτοχο (`assignmentLedgerOf` · `directLedgerOf`) · ο notifier δέχεται `IssuanceNoticeHost` (γραφείο · ιδιώτης, `offerSectionHref`), οπότε ο ιδιώτης ειδοποιείται για απάντηση, κλείδωμα και επιστροφή email · τα ids ενοτήτων της σελίδας ιδιοκτήτη σε ένα σημείο (`owner-property-routes.ts`) · νέα άγκυρα `issuance-owner-direct-link.test.ts` (μετάλλαξη 2/2). Jest ✅ 46 σουίτες `issuance-*` (580/580), με έγκριση Giorgio· η σουίτα κανόνων `owner_professionals` δεν έτρεξε (λείπει το firebase CLI). |

@@ -12,6 +12,7 @@ import { createElement } from 'react';
 
 import { RegistryDocCard, type RegistryDocCardProps } from '@/components/document-registry/RegistryDocCard';
 import { RegistryDocumentGuide, type RegistryDocumentGuideProps } from '@/components/document-registry/RegistryDocumentGuide';
+import { OwnerDirectIssuanceCard, type OwnerDirectIssuanceCardProps } from '@/components/document-registry/OwnerDirectIssuanceCard';
 
 function SyncRegistryDocCard(props: RegistryDocCardProps) {
   return createElement(RegistryDocCard, props);
@@ -21,7 +22,12 @@ function SyncRegistryDocumentGuide(props: RegistryDocumentGuideProps) {
   return createElement(RegistryDocumentGuide, props);
 }
 
+function SyncOwnerDirectIssuanceCard(props: OwnerDirectIssuanceCardProps) {
+  return createElement(OwnerDirectIssuanceCard, props);
+}
+
 export const RegistrySurfaces = {
   RegistryDocCard: Object.assign(SyncRegistryDocCard, { preload: (): Promise<void> => Promise.resolve() }),
   RegistryDocumentGuide: Object.assign(SyncRegistryDocumentGuide, { preload: (): Promise<void> => Promise.resolve() }),
+  OwnerDirectIssuanceCard: Object.assign(SyncOwnerDirectIssuanceCard, { preload: (): Promise<void> => Promise.resolve() }),
 };

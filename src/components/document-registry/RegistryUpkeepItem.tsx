@@ -12,6 +12,7 @@
  * 🔑 §44 — ο οδηγός του είδους («τι είναι · ποιος · ισχύς · βήματα · ενέργειες») ζει ΕΔΩ: ένα σημείο ⇒ μητρώο, καρτέλα
  *    ακινήτου και σελίδα εντολής τον δείχνουν όλα.
  * 🔑 «Η πρόταση άλλαξε από τότε» (§36): η απόφαση μένει — ο άνθρωπος κρίνει αν θα την αναιρέσει (§35.9).
+ * 🔑 ADR-945 §8.4 Φ3α — η απευθείας ανάθεση του ιδιώτη ζει **εδώ** (μέσω context): μητρώο γραφείου ⇒ κανένας πάροχος ⇒ τίποτα.
  */
 
 import React from 'react';
@@ -28,6 +29,7 @@ import { upkeepItemKeyOf, type UpkeepDeclarationSubmit } from '@/hooks/document-
 import { RegistryPropertyValue } from '@/components/document-registry/RegistryPropertyValue';
 import { RegistryUpkeepDecision } from '@/components/document-registry/RegistryUpkeepDecision';
 import { RegistrySurfaces } from '@/components/document-registry/registry-surfaces';
+import { OwnerDirectIssuanceSlot } from '@/components/document-registry/OwnerDirectIssuanceSlot';
 import { DOCUMENT_GUIDE_KEYS } from '@/components/document-registry/document-guide-labels';
 import {
   CONVEYANCE_NS,
@@ -116,6 +118,8 @@ export function RegistryUpkeepItem({ item, names, declaration, canDecide, assign
       <p className="m-0 text-sm text-muted-foreground">{t(UPKEEP_PROPOSAL_KEYS[item.proposal.reason])}</p>
       <DecisionValue item={item} />
       {proposalChangedSince(item) ? <p className="m-0 text-sm text-muted-foreground">{t(UPKEEP_KEYS.proposalChanged)}</p> : null}
+      {/* ADR-945 §8.4 Φ3α — η απευθείας ανάθεση του ιδιώτη, **έξω** από τον οδηγό (που κλείνει μετά την απόφαση). */}
+      <OwnerDirectIssuanceSlot propertyId={item.propertyId} documentKind={item.documentKind} decision={item.declaration?.decision ?? null} />
       <UpkeepGuide item={item} assignment={assignment} />
       {statute === null ? null : <p className="m-0 text-xs text-muted-foreground">{t(UPKEEP_KEYS.statute, { statute })}</p>}
       {canDecide && declaration !== null ? (

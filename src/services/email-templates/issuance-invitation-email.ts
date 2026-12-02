@@ -30,7 +30,9 @@ import enMarket from '@/i18n/locales/en/property-market.json';
 import type { IssuanceCredential, LinkVerification } from '@/lib/document-validity/issuance-assignment';
 import type { DeliveryReminderMoment } from '@/lib/document-validity/issuance-delivery-reminder';
 import type { IssuanceLinkAnswer } from '@/lib/document-validity/issuance-request';
+import { formatMinorIn } from '@/lib/money/money';
 import { formatOperatorDate, formatOperatorDateTime } from '@/lib/operator-time-format';
+import type { IssuanceHost } from '@/types/issuance-invitation';
 
 import type { ConfirmationEmailResult } from './confirmation-email-shared';
 import {
@@ -41,6 +43,7 @@ import {
   type InvitationEmailLine,
 } from './invitation-email-shared';
 import { ADVANCE_LINK_EMAIL_TEXTS, type AdvanceLinkMoment } from './issuance-advance-link-email-texts';
+import { ISSUANCE_DECISION_EMAIL_TEXTS, type IssuanceClosureOutcome } from './issuance-decision-email-texts';
 import { ISSUANCE_EMAIL_TEXTS, type IssuanceEmailWording, type IssuanceHostVoice } from './issuance-invitation-email-texts';
 
 /** Οι ονομασίες, ανά γλώσσα, από τα **ίδια** locale της οθόνης. */
@@ -55,13 +58,8 @@ const DECLINE_BUTTON_KEYS = {
   professional: 'document-request:professional.decline',
 } as const;
 
-/**
- * ADR-945 §8.4 Φ2β — **ποιος ζητά**: το γραφείο (§27) ή ο ιδιώτης στη δική του απευθείας ανάθεση. `name` = `null` ⇒ η
- * ανώνυμη φράση του είδους του. Ο ιδιώτης δεν είναι γραφείο: ποτέ «γραφείο χωρίς όνομα» στο μήνυμά του.
- */
-export type IssuanceEmailHost =
-  | { readonly kind: 'office'; readonly name: string | null }
-  | { readonly kind: 'owner'; readonly name: string | null };
+/** ADR-945 §8.4 — **ποιος ζητά**: ο ΕΝΑΣ τύπος με τη σελίδα του συνδέσμου (`IssuanceHost`, `types/issuance-invitation.ts`). */
+export type IssuanceEmailHost = IssuanceHost;
 
 /** Ό,τι λέει **κάθε** μήνυμα της ανάθεσης — διαβασμένο από τον διακομιστή, ποτέ από το αίτημα. */
 export interface IssuanceEmailFacts {
@@ -108,6 +106,16 @@ export type IssuanceEmailInput =
   | {
     readonly kind: 'advance-link'; readonly language: unknown; readonly facts: IssuanceEmailFacts; readonly moment: AdvanceLinkMoment;
     readonly amount: string; readonly releaseAt: string | null; readonly expiresAt: string; readonly link: string; readonly accessCode: boolean;
+  }
+  /**
+   * ADR-945 §8.4 Φ3α — **η έκβαση της ανάθεσης** (απόφαση για την προσφορά ή ακύρωση), στον επαγγελματία του συνδέσμου.
+   * `quote` = το σύνολο και η αναθεώρηση που κρίθηκε (`null` σε ακύρωση πριν από προσφορά)· `facts.note` = η σημείωση της
+   * απόφασης· `hostEmail` = η διεύθυνση του οικοδεσπότη **μόνο** όταν ο καλών αποφάσισε να τη δώσει. Χωρίς κουμπί.
+   */
+  | {
+    readonly kind: 'decision'; readonly language: unknown; readonly facts: IssuanceEmailFacts;
+    readonly outcome: IssuanceClosureOutcome; readonly quote: { readonly totalMinor: number; readonly revision: number } | null;
+    readonly hostEmail: string | null;
   };
 
 /** Ο σύνδεσμος εισόδου στον χώρο (απόλυτος, έτοιμος από τον καλούντα) και η λήξη του. */
@@ -308,10 +316,32 @@ function advanceLinkEmail(named: Named, input: Extract<IssuanceEmailInput, { kin
   });
 }
 
+/**
+ * ADR-945 §8.4 Φ3α — **η έκβαση της ανάθεσης**: σύνολο · (αναθεώρηση, αν δεν είναι η αρχική) · σημείωση · (email του
+ * οικοδεσπότη) · «τι γίνεται τώρα». Ενημερωτικό, χωρίς κουμπί — όπως η απόδειξη §30 χωρίς χώρο.
+ */
+function decisionEmail(named: Named, input: Extract<IssuanceEmailInput, { kind: 'decision' }>): ConfirmationEmailResult {
+  const { language, office, property, document } = named;
+  const w = ISSUANCE_DECISION_EMAIL_TEXTS[language];
+  const { outcome, quote, hostEmail } = input;
+  const details = [
+    ...(quote === null ? [] : [invitationDetailLine(w.totalLabel, formatMinorIn(quote.totalMinor, language))]),
+    ...(quote !== null && quote.revision > 1 ? [invitationDetailLine(w.revisionLabel, w.revision(String(quote.revision)))] : []),
+    ...noteLine(named, input.facts.note),
+    ...(hostEmail === null ? [] : [invitationDetailLine(w.contactLabel, hostEmail)]),
+    invitationDetailLine(w.nextLabel, hostEmail === null ? w.next[outcome].withoutContact : w.next[outcome].withContact),
+  ];
+  return composeNoticeEmail({
+    language, subject: w.subject[outcome](office, document, property), heading: w.heading[outcome],
+    intro: lineOf(w.intro[outcome], [office, document, property]), details, footnote: w.footnote[outcome],
+  });
+}
+
 /** **Το μήνυμα, στη γλώσσα του παραλήπτη.** Ο σύνδεσμος έρχεται έτοιμος (απόλυτος) από τον καλούντα. */
 export function buildIssuanceEmail(input: IssuanceEmailInput): ConfirmationEmailResult {
   const named = namedOf(input);
   const { w, language, office, property, document, professional } = named;
+  if (input.kind === 'decision') return decisionEmail(named, input);
   if (input.kind === 'advance-link') return advanceLinkEmail(named, input);
   if (input.kind === 'receipt') return receiptEmail(named, input);
   if (input.kind === 'space') return spaceEmail(named, input);

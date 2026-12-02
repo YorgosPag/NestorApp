@@ -10,6 +10,8 @@
  *     registryNumber, note, requireAccessCode, sendReminders } ⇒ **μία** συναλλαγή: «οι επαγγελματίες μου» (upsert) →
  *     `propose` → σύνδεσμος §28 → `notify`· το email φεύγει μετά το commit. Απόκριση `{ outcome, stage, delivery, accessCode }`
  *     — ο κωδικός §29 **μία** φορά, για να τον πει ο ιδιώτης τηλεφωνικά.
+ *   - `decide` { propertyId, documentKind, outcome: approved|rejected, quoteRevision, note } ⇒ η απόφαση του ιδιώτη για
+ *     την προσφορά που **είδε** (§42 · §8.4 Φ3α)· μόνο από `quoted`, νεότερη αναθεώρηση ⇒ `409 TERMS_REFUSED`.
  *   - `cancel` { propertyId, documentKind, expectedStage } ⇒ κλείνει την ανοιχτή ανάθεση.
  *   CAS: το στάδιο που είδε ο άνθρωπος ⇒ αλλιώς `409 STALE`. Σύνορο ιδεμποτίας ADR-872 μέσα στο `withPersonalOrOrgAuth`
  *   (CHECK 3.92): η αυτόματη επανάληψη του πελάτη δεν στέλνει δεύτερο email.

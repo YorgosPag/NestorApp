@@ -27,6 +27,7 @@ import {
   type LinkVerification,
 } from '@/lib/document-validity/issuance-assignment';
 import type { IssuanceOwnerAttestation } from '@/lib/document-validity/issuance-owner-attestation';
+import type { IssuanceQuote } from '@/lib/document-validity/issuance-quote';
 import {
   LINK_ANSWER_AUDIENCE,
   linkAnswerActionOf,
@@ -43,6 +44,7 @@ import type { IssuanceEmailFacts, IssuanceSpaceLink } from '@/services/email-tem
 import type { InvitationCoreRefusal, InvitationDocumentCore } from '@/types/invitation-core';
 import type {
   IssuanceAdvancePaymentView,
+  IssuanceHost,
   IssuanceLinkLanding,
   IssuanceLinkRefusal,
   IssuanceLinkView,
@@ -51,6 +53,7 @@ import type {
 } from '@/types/issuance-invitation';
 
 import { advancePaymentLinkOf, viewIssuanceAdvance } from './issuance-advance-checkout';
+import { hostTakesAdvance } from '@/lib/document-validity/issuance-advance';
 import { announceIssuanceAnswer, issuanceNoticeHostOf, type IssuanceLinkEvent } from './issuance-answer-notifier';
 import { sendIssuanceAnswerReceipt } from './issuance-answer-receipt';
 import {
@@ -148,11 +151,11 @@ function failureOf(resolved: Exclude<Resolution, { ok: true }>): LinkRefused | {
 }
 
 /**
- * Το όνομα του **γραφείου** που ζητά — `null` για σύνδεσμο ιδιώτη: το πεδίο λέει «γραφείο», και ο ιδιώτης δεν είναι
- * γραφείο. Το email έχει ήδη `host: office | owner` (`issuanceEmailFactsOf`, Φ2β)· η όψη της σελίδας ακολουθεί στη Φ3 (ADR-945 §8.4).
+ * **Ποιος ζητά** — γραφείο ή ο ίδιος ο ιδιοκτήτης, από το είδος του πλαισίου (ADR-945 §8.4 Φ3α). Ίδιος οικοδεσπότης με
+ * το email (`issuanceEmailFactsOf`): η σελίδα και το μήνυμα δεν διαφωνούν ποτέ για το ποιος ζητά.
  */
-function officeNameOf(link: ResolvedLink): string | null {
-  return link.context.kind === 'office' ? link.context.hostName : null;
+function hostOf(link: ResolvedLink): IssuanceHost {
+  return { kind: link.context.kind, name: link.context.hostName };
 }
 
 /** Το όνομα του επαγγελματία της ανάθεσης, από τα ονόματα του πλαισίου. */
@@ -169,7 +172,7 @@ async function viewOf(db: Firestore, link: ResolvedLink): Promise<IssuanceLinkVi
     ...facets,
     audience: invitation.audience,
     recipientName: context.recipientName,
-    officeName: officeNameOf(link),
+    host: hostOf(link),
     propertyLabel: context.property.name,
     documentKind: invitation.documentKind,
     professional: invitation.audience === 'owner'
@@ -197,7 +200,7 @@ export async function viewIssuanceLink(db: Firestore, token: string, now: Date):
   const ref = issuanceInvitationsCollection(db).doc(link.invitation.id);
   const landing: IssuanceLinkLanding = link.invitation.accessCode === null
     ? { access: 'open', view: await viewOf(db, link) }
-    : { access: 'code-required', gate: issuanceGateViewOf(link.invitation, link.context.recipientName, officeNameOf(link)) };
+    : { access: 'code-required', gate: issuanceGateViewOf(link.invitation, link.context.recipientName, hostOf(link)) };
   return { kind: 'view', landing, markOpened: () => markInvitationOpenedAt(db, ref, nowISO()) };
 }
 
@@ -211,11 +214,12 @@ function recipientUidsOf(link: ResolvedLink): readonly string[] {
  * Η ειδοποίηση του **οικοδεσπότη** — απάντηση, ή κλείδωμα του κωδικού (§29, πρακτική Adobe Sign). Μετά το commit, ποτέ δεν
  * πετά. ADR-945 §8.4 Φ2α — γραφείο **ή** ιδιώτης: χώρο και προσγείωση τα αποφασίζει ο notifier από τον κάτοχο του βιβλίου.
  */
-async function announceToHost(link: ResolvedLink, event: IssuanceLinkEvent): Promise<void> {
+async function announceToHost(link: ResolvedLink, event: IssuanceLinkEvent, quote: IssuanceQuote | null = null): Promise<void> {
   const { context, invitation } = link;
   await announceIssuanceAnswer({
     host: issuanceNoticeHostOf(invitation), assignmentId: invitation.assignmentId, invitationId: invitation.id,
     answer: event, recipientUids: recipientUidsOf(link), propertyName: context.property.name, respondentName: context.recipientName,
+    quote,
   });
 }
 
@@ -339,6 +343,8 @@ function linkKind(
       // ADR-945 §8 Δ4β — απόφαση μόνο από σύνδεσμο γραφείου (υπεύθυνος-επαφή)· στο βιβλίο ιδιώτη ⇒ `null` ⇒ άρνηση.
       const action = linkAnswerActionOf(answer, context.kind === 'office' ? context.office.contactId : null, ownerAttestation);
       if (action === null) return { kind: 'refused', reason: 'answer-mismatch' };
+      // §8.4 Φ3α — προκαταβολή μόνο σε οικοδεσπότη που μπορεί να την εισπράξει (η φόρμα την κρύβει· εδώ η φρουρά).
+      if (action.kind === 'quote' && action.terms.advance !== null && !hostTakesAdvance(context.kind)) return { kind: 'refused', reason: 'answer-mismatch' };
       const staged = await stageIssuanceAction(tx, db, {
         ledger: invitationLedgerOf(invitation),
         writer: { kind: 'link', invitationId: invitation.id, name: context.recipientName, verifiedBy },
@@ -410,7 +416,8 @@ export async function answerIssuanceLink(db: Firestore, token: string, answer: I
   // Δύο αποδέκτες, μία πράξη: το γραφείο μαθαίνει την απάντηση· η διεύθυνση του συνδέσμου παίρνει την απόδειξη (§30)
   // — με τον σύνδεσμο εισόδου στον χώρο όταν το «Αναλαμβάνω» τον άνοιξε (§39).
   await Promise.all([
-    announceToHost(link, answer.answer),
+    // ADR-945 §8.4 Φ3α — η σύνοψη της προσφοράς από ό,τι **γράφτηκε** (μετά τον μειωτή), ποτέ από την όψη πριν από αυτό.
+    announceToHost(link, answer.answer, outcome.effect.staged.outcome.ok ? outcome.effect.staged.outcome.record.quote : null),
     sendReceipt(link, answer, {
       verifiedBy: check.verifiedBy, answeredAt: now.toISOString(), space: outcome.effect.space,
       // ADR-943 §5.9 — έγκριση με προκαταβολή ⇒ η απόδειξη φέρει τον σύνδεσμο πληρωμής (ο ίδιος σύνδεσμος).

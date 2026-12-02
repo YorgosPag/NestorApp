@@ -30,6 +30,8 @@ export const KNOWN_PROFESSIONAL_KEYS = {
   assignHint: `${K}known.assignHint`,
   afterConfirm: `${K}known.afterConfirm`,
   direct: `${K}known.direct`,
+  /** ADR-945 §8.4 Φ3α — ιδιώτης πριν από την «Επιβεβαίωση»: η ανάθεση γίνεται από την κάρτα μετά. */
+  directAfterConfirm: `${K}known.directAfterConfirm`,
 } as const;
 
 /** Τα κείμενα ενός είδους — τι είναι, βήματα με τη σειρά του πολίτη, κόστος, πότε χρειάζεται νέο πριν τη λήξη. */

@@ -239,6 +239,12 @@
     "credentialWithNumber": "{qualification} · registry no. {number} — declared by the office",
     "credentialBySelf": "{registry} · registry no. {number} — declared by the professional",
     "credentialOfficeDiffers": "(the office had declared: {number})",
+    "ownerVoice": {
+      "declared": "You declare the qualification — the app does not verify it. Only the qualifications the law allows for this document are listed.",
+      "credential": "{qualification} — declared by you",
+      "credentialWithNumber": "{qualification} · registry no. {number} — declared by you",
+      "hostDiffers": "(you had declared: {number})"
+    },
     "verifyRegistry": "Check in the registry",
     "ballInCourt": "Ball in court: {party}",
     "proposedOn": "Proposed on {date}",
@@ -426,10 +432,12 @@
       "bounced": "The email bounced — check the contact’s address and send again.",
       "complained": "The recipient marked it as spam — contact them by phone.",
       "reminderSent": "Reminder sent on {date}",
-      "reminderNext": "Next reminder: {date}"
+      "reminderNext": "Next reminder: {date}",
+      "selfApproved": "You accepted the quote on {date}",
+      "selfRejected": "You rejected the quote on {date}"
     },
     "quote": {
-      "line": "Quote: {total} · {basis} · valid until {date}",
+      "line": "Quote on {at}: {total} · {basis} · valid until {date}",
       "revisedLine": "Revised after the site visit: {total} (originally {previous})",
       "receiptLine": "Receipt: MARK {mark} · {date}",
       "title": "Record quote",
@@ -990,7 +998,8 @@
       "assign": "Assign to a professional you know",
       "assignHint": "To a professional you already work with or any of your contacts, with the qualification the law requires: {qualification}.",
       "afterConfirm": "Already have your own professional ({qualification})? Press “{confirm}” and assign them from the document's row in the registry, without going through the directory.",
-      "direct": "Already have your own professional ({qualification})? You don't need the directory: hire them directly and, once they give you the document, press “{confirm}”."
+      "direct": "Already have your own professional ({qualification})? You don't need the directory: press “{assign}” on this card and we will send them a link.",
+      "directAfterConfirm": "Already have your own professional ({qualification})? Press “{confirm}” and you can assign them from this card, without the directory."
     },
     "electrical-installation": {
       "heading": "What the ΥΔΕ is and how to get it",
@@ -1004,6 +1013,45 @@
         "sign": "The electrician signs it digitally and files it with HEDNO; you, as the owner, also sign it digitally through gov.gr.",
         "track": "Keep the signed file in your property's folder and press “{confirm}” here, so the ΥΔΕ joins the documents being tracked."
       }
+    }
+  },
+  "ownerDirect": {
+    "assign": "Assign to my own professional",
+    "assignHint": "To a professional you already know, with the qualification the law requires: {qualification}. We send them a link to give a quote and take it on — no account needed.",
+    "reassign": "Assign to another professional",
+    "dialogTitle": "Assign to my own professional",
+    "dialogDescription": "Enter their details. They will receive an email with a link to send you a quote; you approve the price.",
+    "nameLabel": "Full name or company name",
+    "emailLabel": "Email",
+    "emailHint": "The link will be sent there.",
+    "phoneLabel": "Phone (optional)",
+    "noteLabel": "Note to the professional (optional)",
+    "submit": "Send",
+    "cancel": "Cancel",
+    "sending": "Sending…",
+    "sent": "The link was sent to the professional.",
+    "notDelivered": "The assignment was recorded, but the email did not go out. Check the address and assign again.",
+    "heading": "Your assignment",
+    "professional": "Professional",
+    "professionalUnreadable": "The professional's details could not be read right now.",
+    "unknown": "The assignment status could not be read right now. Refresh the page shortly.",
+    "approveQuote": "Accept quote",
+    "rejectQuote": "Reject quote",
+    "cancelAssignment": "Cancel assignment",
+    "saving": "Saving…",
+    "approved": "You accepted the quote; we let the professional know by email.",
+    "rejected": "You rejected the quote; we let the professional know by email.",
+    "decisionNotDelivered": "Your decision was recorded, but the email to the professional did not go out. Please let them know yourself.",
+    "cancelled": "The assignment was cancelled; we let the professional know by email.",
+    "cancelledNotDelivered": "The assignment was cancelled, but the email to the professional did not go out. Please let them know yourself.",
+    "confirm": {
+      "approveTitle": "Accept the quote?",
+      "approveDescription": "Accepting assigns the work at this price. The professional is told by email and receives your account's verified email address, so you can arrange the site visit.",
+      "rejectTitle": "Reject the quote?",
+      "rejectDescription": "The professional will see that you did not approve the price. You can then assign someone else.",
+      "cancelTitle": "Cancel the assignment?",
+      "cancelDescription": "The professional's link stops working and we let them know by email. You can assign again afterwards.",
+      "keep": "Back"
     }
   }
 }

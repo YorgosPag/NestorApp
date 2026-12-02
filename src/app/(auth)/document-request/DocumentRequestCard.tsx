@@ -7,7 +7,8 @@
  *   server/issuance-invitations/issuance-invitation-answer.ts
  * @module app/(auth)/document-request/DocumentRequestCard
  *
- * 🔑 **Πρώτα ποιος και τι, μετά το κουμπί** (anti-phishing, ίδια σειρά με το email): γραφείο · ακίνητο · έγγραφο ·
+ * 🔑 **Πρώτα ποιος και τι, μετά το κουμπί** (anti-phishing, ίδια σειρά με το email): γραφείο ή ιδιοκτήτης (ADR-945
+ *    §8.4 Φ3α, `documentRequestHostTexts`) · ακίνητο · έγγραφο ·
  *    επαγγελματίας με **δηλωμένο** προσόν και σύνδεσμο ελέγχου μητρώου.
  * 🔑 **«Για: <όνομα>»** — η σελίδα λέει σε ποιον απευθύνεται και ζητά από όποιον δεν είναι αυτός να **μην** απαντήσει
  *    (αντιστάθμιση προώθησης, §28 Η-Β6).
@@ -42,19 +43,20 @@ import { emptyOwnersDraft, ownerAttestationFromDraft, type OwnersDraft } from '.
 import { DocumentRequestOwners } from './DocumentRequestOwners';
 import { QuoteBriefFacts, QuoteFacts } from './DocumentRequestQuote';
 import { answerDocumentRequest, type DocumentRequestFailure } from './document-request-api';
+import { documentRequestHostTexts, type DocumentRequestHostTexts } from './document-request-host-texts';
 
 type Translate = ReturnType<typeof useTranslation>['t'];
 
 
 /** Τα λόγια ανά βήμα — κάθε κλειδί κυριολεκτικό (CHECK 3.34 τα λύνει στατικά). */
-function stepTexts(t: Translate, view: IssuanceLinkView) {
+function stepTexts(t: Translate, view: IssuanceLinkView, host: DocumentRequestHostTexts) {
   switch (view.step) {
     case 'approve-quote': return {
       heading: t('document-request:owner.heading'), intro: t('document-request:owner.quoteIntro'),
       yes: t('document-request:owner.approveQuote'), no: t('document-request:owner.rejectQuote'),
     };
     case 'give-quote': return {
-      heading: t('document-request:professional.quoteHeading'), intro: t('document-request:professional.quoteIntro'),
+      heading: t('document-request:professional.quoteHeading'), intro: host.quoteIntro,
       yes: t('document-request:professional.submitQuote'), no: t('document-request:professional.noQuote'),
     };
     case 'legacy-accept': return {
@@ -93,16 +95,16 @@ function ProfessionalFacts({ professional }: { readonly professional: NonNullabl
   );
 }
 
-function RequestFacts({ view }: { readonly view: IssuanceLinkView }) {
+function RequestFacts({ view, host }: { readonly view: IssuanceLinkView; readonly host: DocumentRequestHostTexts }) {
   const { t } = useTranslation(['document-request', 'conveyance', 'legality']);
   return (
     <dl className="m-0 grid grid-cols-1 gap-x-4 gap-y-1">
-      <Fact term={t('document-request:facts.office')}>{view.officeName ?? t('document-request:facts.unnamed')}</Fact>
+      <Fact term={host.term}>{view.host.name ?? t('document-request:facts.unnamed')}</Fact>
       <Fact term={t('document-request:facts.property')}>{view.propertyLabel ?? t('document-request:facts.unnamed')}</Fact>
       <Fact term={t('document-request:facts.document')}>{t(DOCUMENT_KIND_LABEL_KEYS[view.documentKind])}</Fact>
       {view.professional === null ? null : <ProfessionalFacts professional={view.professional} />}
       {view.quote === null ? null : <QuoteFacts quote={view.quote} />}
-      {view.note === null ? null : <Fact term={t('document-request:facts.note')}>{view.note}</Fact>}
+      {view.note === null ? null : <Fact term={host.note}>{view.note}</Fact>}
       <Fact term={t('document-request:facts.expires')}>{formatDate(view.expiresAt)}</Fact>
     </dl>
   );
@@ -172,7 +174,8 @@ export function DocumentRequestCard({ token, view, accessCode }: { readonly toke
   const [owners, setOwners] = useState<OwnersDraft>(() => emptyOwnersDraft());
   const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const noteId = useId();
-  const texts = stepTexts(t, view);
+  const host = documentRequestHostTexts(t, view.host);
+  const texts = stepTexts(t, view, host);
   const answer = async (body: IssuanceLinkAnswerBody | null) => {
     if (body === null) return;
     setPhase({ kind: 'sending' });
@@ -184,7 +187,7 @@ export function DocumentRequestCard({ token, view, accessCode }: { readonly toke
     return (
       <AuthCardSection gap={2} role="status">
         <h1 className="m-0 text-lg font-semibold text-card-foreground">{doneText(t, phase.answer)}</h1>
-        <p className="m-0 text-sm text-muted-foreground">{t('document-request:done.officeTold')}</p>
+        <p className="m-0 text-sm text-muted-foreground">{host.told}</p>
         <SpaceNextStep space={phase.space} />
         {/* ADR-943 §5.9 — έγκριση με προκαταβολή ⇒ η πληρωμή της, με τον ΙΔΙΟ σύνδεσμο (η όψη ξαναφορτώνεται ως «advance»). */}
         {phase.answer === 'approve' && view.quote?.advance ? (
@@ -203,19 +206,19 @@ export function DocumentRequestCard({ token, view, accessCode }: { readonly toke
       <header className="flex flex-col gap-1">
         <h1 className="m-0 text-lg font-semibold text-card-foreground">{texts.heading}</h1>
         <p className="m-0 text-sm text-card-foreground">{t('document-request:page.for', { name: view.recipientName ?? t('document-request:facts.unnamed') })}</p>
-        <p className="m-0 text-xs text-muted-foreground">{t('document-request:page.notYou')}</p>
+        <p className="m-0 text-xs text-muted-foreground">{host.notYou}</p>
       </header>
       <p className="m-0 text-sm text-card-foreground">{texts.intro}</p>
-      <RequestFacts view={view} />
+      <RequestFacts view={view} host={host} />
       {view.quote?.advance ? <IssuanceAdvanceSchedule terms={view.quote.advance} /> : null}
-      {view.brief === null ? null : <QuoteBriefFacts brief={view.brief} />}
-      {view.step === 'give-quote' ? <IssuanceQuoteFields draft={draft} onChange={setDraft} disabled={sending} /> : null}
+      {view.brief === null ? null : <QuoteBriefFacts brief={view.brief} privacy={host.briefPrivacy} />}
+      {view.step === 'give-quote' ? <IssuanceQuoteFields host={view.host.kind} draft={draft} onChange={setDraft} disabled={sending} /> : null}
       {view.owners !== null && view.owners.length > 0 ? (
         <DocumentRequestOwners owners={view.owners} draft={owners} onChange={setOwners} disabled={sending} complete={yesBody !== null} />
       ) : null}
-      <Label htmlFor={noteId} className="text-sm font-medium">{t('document-request:page.noteLabel')}</Label>
+      <Label htmlFor={noteId} className="text-sm font-medium">{host.noteLabel}</Label>
       <Textarea id={noteId} value={note} maxLength={ISSUANCE_NOTE_MAX} onChange={(event) => setNote(event.target.value)} disabled={sending} />
-      <p className="m-0 text-xs text-muted-foreground">{t('document-request:page.recordedOnly')}</p>
+      <p className="m-0 text-xs text-muted-foreground">{host.recordedOnly}</p>
       <footer className="flex flex-wrap gap-2">
         {/* ADR-770 §18.6: `variant="default"` = `bg-primary` ≡ `--card` στο σκοτεινό ⇒ το «ναι» δεν ξεχώριζε (ADR-915 §29.1). */}
         <Button type="button" variant="outline" className={COLOR_BRIDGE.action.primary} onClick={() => { void answer(yesBody); }} disabled={sending || yesBody === null}>{texts.yes}</Button>

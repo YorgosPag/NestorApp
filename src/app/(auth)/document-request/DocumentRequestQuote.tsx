@@ -32,7 +32,7 @@ function energyText(t: ReturnType<typeof useTranslation>['t'], brief: IssuanceQu
 }
 
 /** Ο φάκελος προσφοράς — κάθε πεδίο που λείπει λέγεται «δεν έχει δηλωθεί», ποτέ δεν μαντεύεται. */
-export function QuoteBriefFacts({ brief }: { readonly brief: IssuanceQuoteBrief }) {
+export function QuoteBriefFacts({ brief, privacy }: { readonly brief: IssuanceQuoteBrief; readonly privacy: string }) {
   const { t } = useTranslation(['document-request']);
   const unknown = t('document-request:brief.unknown');
   return (
@@ -46,7 +46,7 @@ export function QuoteBriefFacts({ brief }: { readonly brief: IssuanceQuoteBrief 
         <Fact term={t('document-request:brief.year')}>{brief.constructionYear === null ? unknown : String(brief.constructionYear)}</Fact>
         <Fact term={t('document-request:brief.energy')}>{energyText(t, brief)}</Fact>
       </dl>
-      <p className="m-0 text-xs text-muted-foreground">{t('document-request:brief.privacy')}</p>
+      <p className="m-0 text-xs text-muted-foreground">{privacy}</p>
     </section>
   );
 }

@@ -4,6 +4,8 @@
  *   μία απάντηση με `Idempotency-Key` · κάθε άρνηση με όνομα. Ψεύτικο μόνο το δίκτυο.
  */
 
+import elRequest from '@/i18n/locales/el/document-request.json';
+import enRequest from '@/i18n/locales/en/document-request.json';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import React from 'react';
@@ -17,7 +19,7 @@ jest.mock('@/i18n/hooks/useTranslation', () => ({
 }));
 
 const VIEW = {
-  audience: 'owner', recipientName: 'Άλφα Συνθετικός', officeName: 'Γραφείο Άλφα', propertyLabel: 'Διαμέρισμα Α1',
+  audience: 'owner', recipientName: 'Άλφα Συνθετικός', host: { kind: 'office', name: 'Γραφείο Άλφα' }, propertyLabel: 'Διαμέρισμα Α1',
   documentKind: 'energy-certificate',
   professional: { name: 'Επιθεωρητής Συνθετικός', qualification: 'energy-inspector-registered', registryNumber: 'ΥΠΕΝ-7' },
   note: null, expiresAt: '2026-10-24T09:00:00.000Z',
@@ -177,7 +179,7 @@ describe('ADR-915 §28 — /document-request', () => {
 });
 
 describe('ADR-915 §29 — /document-request με κωδικό πρόσβασης', () => {
-  const GATE = { access: 'code-required', gate: { audience: 'owner', recipientName: 'Άλφα Συνθετικός', officeName: 'Γραφείο Άλφα', attemptsLeft: 5 } };
+  const GATE = { access: 'code-required', gate: { audience: 'owner', recipientName: 'Άλφα Συνθετικός', host: { kind: 'office', name: 'Γραφείο Άλφα' }, attemptsLeft: 5 } };
   const unlockWith = (code: string) => (body: { accessCode: string }) => (body.accessCode === code
     ? respond(200, { success: true, data: { view: VIEW } })
     : respond(403, { success: false, error: 'code-wrong', remaining: 4 }));
@@ -293,4 +295,56 @@ describe('ADR-915 §45.15 — οι ιδιοκτήτες στη σελίδα έγ
     await userEvent.setup().click(await screen.findByRole('button', { name: 'document-request:owner.approveQuote' }));
     expect(await screen.findByText('document-request:failure.ownersChanged.title')).toBeTruthy();
   });
+});
+
+describe('ADR-945 §8.4 Φ3α — σελίδα συνδέσμου όταν ζητά ο ΙΔΙΟΣ ο ιδιοκτήτης (`host: owner`)', () => {
+  const OWNER_HOST = { kind: 'owner', name: 'Ιδιώτης Συνθετικός' };
+
+  it('ο επαγγελματίας διαβάζει «Ιδιοκτήτης: <όνομα>» και τη φωνή του ιδιοκτήτη — ΠΟΤΕ «Γραφείο: —»', async () => {
+    mockNetwork(respond(200, { success: true, data: { access: 'open', view: { ...PROFESSIONAL_VIEW, host: OWNER_HOST } } }));
+    render(<DocumentRequestGate />);
+    expect(await screen.findByRole('button', { name: 'document-request:professional.submitQuote' })).toBeTruthy();
+    expect(screen.getByText('document-request:ownerHost.term')).toBeTruthy();
+    expect(screen.getByText('Ιδιώτης Συνθετικός')).toBeTruthy();
+    expect(screen.getByText('document-request:ownerHost.quoteIntro')).toBeTruthy();
+    expect(screen.queryByText('document-request:facts.office')).toBeNull();
+    expect(screen.queryByText('document-request:professional.quoteIntro')).toBeNull();
+  });
+
+  it('φόρμα προσφοράς: ΚΑΜΙΑ προκαταβολή όταν ζητά ο ιδιοκτήτης — μόνο όταν ζητά γραφείο (`hostTakesAdvance`)', async () => {
+    mockNetwork(respond(200, { success: true, data: { access: 'open', view: { ...PROFESSIONAL_VIEW, host: OWNER_HOST } } }));
+    const owner = render(<DocumentRequestGate />);
+    expect(await screen.findByRole('button', { name: 'document-request:professional.submitQuote' })).toBeTruthy();
+    expect(screen.queryByText('document-registry:issuance.advance.legend')).toBeNull();
+    expect(screen.getByText('document-request:ownerHost.briefPrivacy')).toBeTruthy();
+    expect(screen.queryByText('document-request:brief.privacy')).toBeNull();
+    owner.unmount();
+    mockNetwork(respond(200, { success: true, data: { access: 'open', view: PROFESSIONAL_VIEW } }));
+    render(<DocumentRequestGate />);
+    expect(await screen.findByText('document-registry:issuance.advance.legend')).toBeTruthy();
+    expect(screen.getByText('document-request:brief.privacy')).toBeTruthy();
+  });
+
+  it('πύλη κωδικού: «σας τον είπε ο ιδιοκτήτης», με το όνομά του — όχι «το γραφείο»', async () => {
+    const gate = { access: 'code-required', gate: { audience: 'professional', recipientName: 'Επιθεωρητής Συνθετικός', host: OWNER_HOST, attemptsLeft: 5 } };
+    mockNetwork(respond(200, { success: true, data: gate }));
+    render(<DocumentRequestGate />);
+    expect(await screen.findByText(`document-request:ownerHost.codeIntro ${JSON.stringify({ owner: 'Ιδιώτης Συνθετικός' })}`)).toBeTruthy();
+    expect(screen.queryByText(/document-request:code\.intro/)).toBeNull();
+    expect(screen.getByText('document-request:ownerHost.noCode')).toBeTruthy();
+    expect(screen.queryByText('document-request:code.noCode')).toBeNull();
+  });
+
+  /**
+   * Οι σελίδες αποτυχίας γεννιούνται πριν διαβαστεί ο οικοδεσπότης ⇒ μιλούν για «όποιον σας έστειλε τον σύνδεσμο»
+   * (DocuSign: «contact the sender»). Όσες φτάνουν σε σύνδεσμο ιδιώτη δεν λένε ποτέ «γραφείο» — σε καμία γλώσσα.
+   */
+  it.each([['el', elRequest, /γραφεί/i], ['en', enRequest, /office/i]] as const)(
+    'σελίδες αποτυχίας που φτάνουν σε ιδιώτη (%s) ⇒ καμία «φωνή γραφείου»',
+    (_lang, locale, office) => {
+      for (const reason of ['invalid', 'expired', 'used', 'locked', 'superseded'] as const) {
+        expect(locale.failure[reason].body).not.toMatch(office);
+      }
+    },
+  );
 });

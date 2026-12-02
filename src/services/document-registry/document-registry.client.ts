@@ -21,6 +21,8 @@ import type { CustodyKind } from '@/lib/workspace/custody-scope';
 import type { IssuanceAssignmentBody, IssuanceSendBody } from '@/lib/document-validity/issuance-request';
 import type { IssuanceBiddingResponse, IssuanceRequestBody } from '@/lib/document-validity/issuance-bidding-request';
 import type { IssuanceDelivery } from '@/lib/document-validity/issuance-delivery';
+import type { IssuanceStage } from '@/lib/document-validity/issuance-stage';
+import type { OwnerDirectAssignmentInput, OwnerDirectIssuanceReading } from '@/lib/document-validity/issuance-owner-direct-request';
 import type { IssuanceOpenItemsResponse } from '@/lib/document-validity/issuance-open-item';
 import type { IssuancePreview } from '@/types/issuance-invitation';
 import type { DocumentKind } from '@/config/document-validity/document-validity';
@@ -107,6 +109,8 @@ export interface PropertyUpkeepReady {
   readonly canDecide: boolean;
   /** §47.1 — ο δρόμος ανάθεσης του κατόχου: `company` ⇒ φόρμα του μητρώου · `personal` ⇒ ADR-945 (χωρίς βιβλίο επαφών). */
   readonly assignment: CustodyKind;
+  /** ADR-945 §8.4 Φ3α — οι ανοιχτές απευθείας αναθέσεις του ιδιώτη στον δικό του επαγγελματία (`none` = βιβλίο γραφείου). */
+  readonly directIssuance: OwnerDirectIssuanceReading;
 }
 
 export type PropertyUpkeepLoad =
@@ -118,8 +122,8 @@ export type PropertyUpkeepLoad =
 export async function fetchPropertyUpkeep(propertyId: string): Promise<PropertyUpkeepLoad> {
   try {
     const url = `${UPKEEP_DECLARATIONS_URL}?propertyId=${encodeURIComponent(propertyId)}`;
-    const { items, canDecide, assignment } = await apiClient.get<PropertyUpkeepReady>(url);
-    return { kind: 'ready', items, canDecide, assignment };
+    const { items, canDecide, assignment, directIssuance } = await apiClient.get<PropertyUpkeepReady>(url);
+    return { kind: 'ready', items, canDecide, assignment, directIssuance };
   } catch (cause) {
     logActionFailure('Οι μόνιμες υποχρεώσεις του ακινήτου δεν φορτώθηκαν', cause, { propertyId });
     return isClientRefusal(cause) ? { kind: 'unavailable' } : { kind: 'failed' };
@@ -140,6 +144,29 @@ export const ISSUANCE_ASSIGNMENTS_URL = `${DOCUMENT_REGISTRY_URL}/issuance-assig
 /** **Μία πράξη** στην ανάθεση (πρόταση · απόφαση · ενημέρωση · απάντηση · ακύρωση). */
 export async function saveIssuanceAction(request: IssuanceAssignmentBody): Promise<ObligorDesignationSave> {
   return putRegistryAction(ISSUANCE_ASSIGNMENTS_URL, request, 'Η πράξη ανάθεσης δεν αποθηκεύτηκε', { action: request.action });
+}
+
+/** ADR-945 §8.4 — η απευθείας ανάθεση του ιδιώτη στον δικό του επαγγελματία: ΕΝΑ σημείο για τη διαδρομή. */
+export const OWNER_DIRECT_ISSUANCE_URL = `${ISSUANCE_ASSIGNMENTS_URL}/owner-direct`;
+
+/** Η απάντηση της πράξης — `accessCode` (§29) **μία** φορά, μόνο στην ανάθεση που τον ζήτησε. */
+export interface OwnerDirectSaved {
+  readonly outcome: 'changed' | 'unchanged';
+  readonly stage: IssuanceStage;
+  readonly delivery: IssuanceDelivery | null;
+  readonly accessCode: string | null;
+}
+
+/**
+ * **Μία πράξη** του ιδιώτη (ανάθεση · απόφαση για την προσφορά · ακύρωση) — ο διακομιστής κρίνει με CAS. Ο
+ * `apiClient` βάζει μόνος του το `Idempotency-Key` (ADR-872): η αυτόματη επανάληψη δεν στέλνει δεύτερο email.
+ */
+export async function saveOwnerDirectIssuance(body: OwnerDirectAssignmentInput): Promise<IssuanceMessageResult<OwnerDirectSaved>> {
+  try {
+    return { kind: 'ok', data: await apiClient.put<OwnerDirectSaved>(OWNER_DIRECT_ISSUANCE_URL, body) };
+  } catch (cause) {
+    return { kind: 'failed', code: logActionFailure('Η απευθείας ανάθεση δεν αποθηκεύτηκε', cause, { action: body.action, documentKind: body.documentKind }) };
+  }
 }
 
 /** ADR-945 §7.5 — το αίτημα προσφορών έκδοσης του ιδιώτη: ΕΝΑ σημείο για τη διαδρομή. */

@@ -29,6 +29,7 @@ import {
   type IssuanceRequestRecord,
 } from '@/lib/document-validity/issuance-bidding';
 import type { IssuanceBiddingView, IssuanceRequestBody, IssuanceRequestServiceRefusal } from '@/lib/document-validity/issuance-bidding-request';
+import { ownerSelfDecision } from '@/lib/document-validity/issuance-actor';
 import { professionalReferenceOf, type IssuanceProfessional } from '@/lib/document-validity/issuance-professional';
 import { showcaseIssuanceCredential } from '@/lib/document-validity/issuance-showcase-credential';
 import type { ListingActor } from '@/lib/owner-property/listing-custody';
@@ -189,9 +190,9 @@ async function stageClosings(tx: Transaction, db: Firestore, ctx: BidWriteContex
 
 type ClosingBody = Extract<IssuanceRequestBody, { action: 'award' | 'cancel' }>;
 
-/** Η απόφαση στη νικήτρια — `owner-self`: κανένα κανάλι καταγραφής, κανένας υπεύθυνος-επαφή (ADR-945 Δ3). */
+/** Η απόφαση στη νικήτρια — `owner-self` (ADR-945 Δ3), από τον ΕΝΑ κατασκευαστή. */
 function winnerDecision(body: Extract<IssuanceRequestBody, { action: 'award' }>): IssuanceAction {
-  return { kind: 'decide', outcome: 'approved', channel: null, note: null, ownerContactId: null, quoteRevision: body.quoteRevision, ownerAttestation: null };
+  return ownerSelfDecision('approved', body.quoteRevision, null);
 }
 
 /** Ανάθεση **ή** ακύρωση: αίτημα + (νικήτρια) + κλείσιμο των άλλων, σε ΜΙΑ συναλλαγή. */

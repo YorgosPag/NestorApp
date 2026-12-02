@@ -1065,7 +1065,19 @@
     "spaceDeclinedBodyUnnamed": "The professional declined the collaboration space. The assignment stays accepted; communication happens outside the app.",
     "spacePending": "Waiting for entry to the assignment space — “{title}”",
     "spacePendingBody": "{name} accepted, but has not entered the assignment space yet. You can send a new entry link from “Document expiry”.",
-    "spacePendingBodyUnnamed": "The professional accepted, but has not entered the assignment space yet. You can send a new entry link from “Document expiry”."
+    "spacePendingBodyUnnamed": "The professional accepted, but has not entered the assignment space yet. You can send a new entry link from “Document expiry”.",
+    "ownerBody": "{name} replied through the link. See your property's «Documents» for the next step.",
+    "ownerBodyUnnamed": "A reply came through the link. See your property's «Documents» for the next step.",
+    "ownerLockedBody": "A wrong code was entered 5 times on the link sent to {name}. If it was not them, someone else has the link; cancel and assign again from your property's «Documents».",
+    "ownerLockedBodyUnnamed": "A wrong code was entered 5 times on the link. Cancel and assign again from your property's «Documents».",
+    "ownerBouncedBody": "The email with the link to {name} was not delivered. Check their address and assign again from your property's «Documents».",
+    "ownerBouncedBodyUnnamed": "The email with the link was not delivered. Check the address and assign again from your property's «Documents».",
+    "ownerSpacePendingBody": "{name} took on the work but has not entered the assignment space yet.",
+    "ownerSpacePendingBodyUnnamed": "The professional took on the work but has not entered the assignment space yet.",
+    "quotedBody": "Quote from {name}: {total} · {basis, select, firm {firm} other {indicative}} · valid until {validUntil} · {days, plural, one {delivery in # business day} other {delivery in # business days}} after approval. Open «Document expiry» to approve or reject it.",
+    "quotedBodyUnnamed": "New quote: {total} · {basis, select, firm {firm} other {indicative}} · valid until {validUntil} · {days, plural, one {delivery in # business day} other {delivery in # business days}} after approval. Open «Document expiry» to approve or reject it.",
+    "ownerQuotedBody": "Quote from {name}: {total} · {basis, select, firm {firm} other {indicative}} · valid until {validUntil} · {days, plural, one {delivery in # business day} other {delivery in # business days}} after approval. See your property's «Documents» to approve or reject it.",
+    "ownerQuotedBodyUnnamed": "New quote: {total} · {basis, select, firm {firm} other {indicative}} · valid until {validUntil} · {days, plural, one {delivery in # business day} other {delivery in # business days}} after approval. See your property's «Documents» to approve or reject it."
   },
   "handoverInvitationAnswered": {
     "accepted": "The buyer accepted the handover — “{title}”",

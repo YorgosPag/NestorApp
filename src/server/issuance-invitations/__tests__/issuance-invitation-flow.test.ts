@@ -245,7 +245,7 @@ describe('ADR-915 §28 — ο σύνδεσμος, από την πλευρά τ�
     expect(view.kind).toBe('view');
     if (view.kind !== 'view') return;
     expect(view.landing).toMatchObject({ access: 'open', view: {
-      audience: 'owner', recipientName: 'Άλφα Συνθετικός', officeName: 'Γραφείο Άλφα', documentKind: 'energy-certificate',
+      audience: 'owner', recipientName: 'Άλφα Συνθετικός', host: { kind: 'office', name: 'Γραφείο Άλφα' }, documentKind: 'energy-certificate',
       professional: { name: 'Επιθεωρητής Συνθετικός', qualification: 'energy-inspector-registered', registryNumber: 'ΥΠΕΝ-7' },
       note: 'Παρακαλούμε μέχρι την Παρασκευή.',
       step: 'approve-quote', brief: null,
@@ -410,7 +410,7 @@ describe('ADR-915 §29 — κωδικός πρόσβασης σε δεύτερο
     const view = await viewIssuanceLink(db(), token, LATER);
     expect(view).toMatchObject({ kind: 'view', landing: { access: 'code-required' } });
     if (view.kind !== 'view' || view.landing.access !== 'code-required') return;
-    expect(view.landing.gate).toEqual({ audience: 'owner', recipientName: 'Άλφα Συνθετικός', officeName: 'Γραφείο Άλφα', attemptsLeft: 5 });
+    expect(view.landing.gate).toEqual({ audience: 'owner', recipientName: 'Άλφα Συνθετικός', host: { kind: 'office', name: 'Γραφείο Άλφα' }, attemptsLeft: 5 });
     expect(storedCode().failures).toBe(0);
   });
 

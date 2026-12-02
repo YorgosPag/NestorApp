@@ -18,6 +18,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { conveyanceToday } from '@/lib/conveyance/conveyance-calendar';
+import { hostTakesAdvance } from '@/lib/document-validity/issuance-advance';
 import { formatMinor } from '@/lib/money/money';
 import {
   QUOTE_BASES,
@@ -28,6 +29,7 @@ import {
   type QuoteScopeItem,
 } from '@/lib/document-validity/issuance-quote';
 import { GREEK_STANDARD_VAT_RATE, GREEK_VAT_RATE_PERCENTS } from '@/subapps/accounting/services/config/vat-rates';
+import type { IssuanceHost } from '@/types/issuance-invitation';
 
 import { ChoiceField } from './IssuanceChoiceField';
 import { IssuanceAdvanceFields } from './IssuanceAdvanceFields';
@@ -62,12 +64,17 @@ function totalMinorOf(draft: QuoteDraft): number | null {
 }
 
 export interface IssuanceQuoteFieldsProps {
+  /**
+   * Ποιος ζητά την προσφορά — αποφασίζει αν υπάρχει προκαταβολή (`hostTakesAdvance`, §8.4 Φ3α). Υποχρεωτικό: καμία σιωπηλή
+   * προεπιλογή «γραφείο».
+   */
+  readonly host: IssuanceHost['kind'];
   readonly draft: QuoteDraft;
   readonly onChange: (next: QuoteDraft) => void;
   readonly disabled?: boolean;
 }
 
-export function IssuanceQuoteFields({ draft, onChange, disabled = false }: IssuanceQuoteFieldsProps): React.ReactElement {
+export function IssuanceQuoteFields({ host, draft, onChange, disabled = false }: IssuanceQuoteFieldsProps): React.ReactElement {
   const { t } = useTranslation(['document-registry']);
   const amountId = useId();
   const validId = useId();
@@ -119,7 +126,9 @@ export function IssuanceQuoteFields({ draft, onChange, disabled = false }: Issua
       </fieldset>
       <QuoteTotalsLine draft={draft} />
       {/* ADR-943 Κ-3 — η προκαταβολή είναι μέρος των όρων: εγκρίνεται μαζί με τιμή και πρόσωπο. */}
-      <IssuanceAdvanceFields advance={draft.advance} totalMinor={totalMinorOf(draft)} onChange={(advance) => set({ advance })} />
+      {hostTakesAdvance(host) ? (
+        <IssuanceAdvanceFields advance={draft.advance} totalMinor={totalMinorOf(draft)} onChange={(advance) => set({ advance })} />
+      ) : null}
       <p className="m-0 text-xs text-muted-foreground">{t('document-registry:issuance.quoteForm.oneTruth')}</p>
     </fieldset>
   );

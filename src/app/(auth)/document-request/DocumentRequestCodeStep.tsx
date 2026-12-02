@@ -25,6 +25,7 @@ import type { IssuanceLinkGateView, IssuanceLinkUnlocked } from '@/types/issuanc
 
 import { DocumentRequestFailureState } from './DocumentRequestFailureState';
 import { unlockDocumentRequest, type DocumentRequestFailure } from './document-request-api';
+import { documentRequestCodeIntro, documentRequestHostTexts } from './document-request-host-texts';
 
 /** Πόσα ψηφία ζητά ο διακομιστής (`ACCESS_CODE_DIGITS`) — εδώ μόνο ως όριο πληκτρολόγησης, η κρίση είναι του διακομιστή. */
 const CODE_LENGTH = 6;
@@ -73,15 +74,16 @@ export function DocumentRequestCodeStep({ token, gate, onUnlocked }: CodeStepPro
   if (phase.kind === 'failed') return <DocumentRequestFailureState failure={phase.failure} />;
   const checking = phase.kind === 'checking';
   const remaining = remainingAfterWrong;
+  const host = documentRequestHostTexts(t, gate.host);
   return (
     <AuthCardSection gap={4}>
       <header className="flex flex-col gap-1">
         <h1 className="m-0 text-lg font-semibold text-card-foreground">{t('document-request:code.heading')}</h1>
         <p className="m-0 text-sm text-card-foreground">{t('document-request:page.for', { name: gate.recipientName ?? t('document-request:facts.unnamed') })}</p>
-        <p className="m-0 text-xs text-muted-foreground">{t('document-request:page.notYou')}</p>
+        <p className="m-0 text-xs text-muted-foreground">{host.notYou}</p>
       </header>
       <p className="m-0 text-sm text-card-foreground">
-        {gate.officeName === null ? t('document-request:code.introUnnamed') : t('document-request:code.intro', { office: gate.officeName })}
+        {documentRequestCodeIntro(t, gate.host)}
       </p>
       <form className="flex flex-col gap-2" onSubmit={(event) => { void submit(event); }} noValidate>
         <Label htmlFor={codeId} className="text-sm font-medium">{t('document-request:code.label')}</Label>
@@ -104,7 +106,7 @@ export function DocumentRequestCodeStep({ token, gate, onUnlocked }: CodeStepPro
           </Button>
         </footer>
       </form>
-      <p className="m-0 text-xs text-muted-foreground">{t('document-request:code.noCode')}</p>
+      <p className="m-0 text-xs text-muted-foreground">{host.noCode}</p>
     </AuthCardSection>
   );
 }

@@ -11,7 +11,8 @@
  *    που επιτρέπει ο νόμος) ζει ΜΟΝΟ στο πλαϊνό πάνελ του μητρώου. Εδώ ένας **σύνδεσμος βάθους** στο κλειδί υποκειμένου
  *    (`?doc=<ακίνητο:είδος>`), που το πάνελ ήδη λύνει στην τρέχουσα γραμμή — ίδιος δρόμος με τις ειδοποιήσεις.
  * 🔑 **Ο δρόμος τον λέει ο server** (`assignment`, πρότυπο Google Drive `capabilities`): `company` ⇒ το μητρώο του
- *    γραφείου· `personal` ⇒ ο ιδιώτης δεν έχει βιβλίο επαφών (ADR-945 Δ4) ⇒ η αλήθεια σε μία φράση, κανένα ψεύτικο κουμπί.
+ *    γραφείου· `personal` ⇒ ADR-945 §8.4 Φ3α: «Ανάθεση στον δικό μου επαγγελματία» στην **κάρτα** της υποχρέωσης
+ *    (`OwnerDirectIssuanceSlot`) — εδώ μία φράση που την ονομάζει, όχι δεύτερο κουμπί.
  * 🔑 Πριν την «Επιβεβαίωση» δεν υπάρχει γραμμή να ανατεθεί (§35 Μ3) ⇒ λέμε **πώς** θα γίνει, όχι κουμπί που ανοίγει κενό.
  * ⚠️ Εσωτερικός σύνδεσμος ⇒ **μόνο** από το σύνορο πλοήγησης (CHECK 3.61). Κυριολεκτικά κλειδιά (CHECK 3.34).
  */
@@ -28,9 +29,13 @@ import type { CustodyKind } from '@/lib/workspace/custody-scope';
 import { Link } from '@/lib/workspace/navigation';
 import { PROPERTY_MARKET_NS, REGISTRY_NS } from '@/components/document-registry/document-registry-labels';
 import { KNOWN_PROFESSIONAL_KEYS } from '@/components/document-registry/document-guide-labels';
+import { OWNER_DIRECT_KEYS } from '@/components/document-registry/owner-direct-labels';
 
-/** Η μορφή του «γνωστού επαγγελματία» — κλειστό σύνολο, `null` = καμία (δεν χρειάζεται · άγνωστος δρόμος). */
-export type KnownProfessionalStep = 'assign-link' | 'after-confirm' | 'direct';
+/**
+ * Η μορφή του «γνωστού επαγγελματία» — κλειστό σύνολο, `null` = καμία (δεν χρειάζεται · άγνωστος δρόμος).
+ * ADR-945 §8.4 Φ3α — ιδιώτης: `direct` (η κάρτα έχει ήδη το κουμπί) · `direct-after-confirm` (πρώτα η «Επιβεβαίωση»).
+ */
+export type KnownProfessionalStep = 'assign-link' | 'after-confirm' | 'direct' | 'direct-after-confirm';
 
 /**
  * Ποια μορφή — καθαρή κρίση. `assignment: null` = επιφάνεια χωρίς ακίνητο (συρτάρι δημιουργίας) · `not-required` =
@@ -38,7 +43,8 @@ export type KnownProfessionalStep = 'assign-link' | 'after-confirm' | 'direct';
  */
 export function knownProfessionalStepOf(assignment: CustodyKind | null, decision: UpkeepDecision | null): KnownProfessionalStep | null {
   if (assignment === null || decision === 'not-required') return null;
-  if (assignment === 'personal') return 'direct';
+  // Ίδιος κανόνας και για τους δύο δρόμους: ανάθεση **μόνο** μετά την «Επιβεβαίωση» (§35 Μ3).
+  if (assignment === 'personal') return decision === 'required' ? 'direct' : 'direct-after-confirm';
   return decision === 'required' ? 'assign-link' : 'after-confirm';
 }
 
@@ -58,13 +64,21 @@ export function KnownProfessionalStep(props: KnownProfessionalStepProps): React.
   const { t } = useTranslation([REGISTRY_NS, PROPERTY_MARKET_NS]);
   const step = knownProfessionalStepOf(assignment, decision);
   if (step === null) return null;
-  if (step !== 'assign-link') {
+  if (step === 'direct' || step === 'direct-after-confirm') {
+    // ADR-945 §8.4 Φ3α — το κουμπί ζει στην κάρτα (`OwnerDirectIssuanceSlot`), **έξω** από αυτόν τον πτυσσόμενο οδηγό.
     // ⚠️ Τριαδικός ΜΕΣΑ στο `t(…)`: ο στατικός επιλυτής των κλειδιών λύνει μόνο αυτή τη μορφή.
     return (
       <li>
         <p className="m-0 text-sm text-foreground">
-          {t(step === 'direct' ? KNOWN_PROFESSIONAL_KEYS.direct : KNOWN_PROFESSIONAL_KEYS.afterConfirm, { qualification, confirm: confirmLabel })}
+          {t(step === 'direct' ? KNOWN_PROFESSIONAL_KEYS.direct : KNOWN_PROFESSIONAL_KEYS.directAfterConfirm, { qualification, confirm: confirmLabel, assign: t(OWNER_DIRECT_KEYS.assign) })}
         </p>
+      </li>
+    );
+  }
+  if (step === 'after-confirm') {
+    return (
+      <li>
+        <p className="m-0 text-sm text-foreground">{t(KNOWN_PROFESSIONAL_KEYS.afterConfirm, { qualification, confirm: confirmLabel })}</p>
       </li>
     );
   }

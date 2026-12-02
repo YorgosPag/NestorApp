@@ -24,9 +24,7 @@ import {
   type DocumentGuideAction,
   type GuidedDocumentKind,
 } from '@/config/document-validity/document-guides';
-import { documentKindSpec } from '@/config/document-validity/document-validity';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
-import { formatList } from '@/lib/intl-formatting';
 import type { UpkeepDecision } from '@/lib/document-validity/property-upkeep';
 import type { CustodyKind } from '@/lib/workspace/custody-scope';
 import { DocumentGuideFrame, type DocumentGuideFact } from '@/components/document-registry/DocumentGuideFrame';
@@ -37,9 +35,9 @@ import {
   CLASSIFICATION_LABEL_KEYS,
   ISSUER_KEYS,
   PROPERTY_MARKET_NS,
-  qualificationText,
   REGISTRY_NS,
 } from '@/components/document-registry/document-registry-labels';
+import { qualificationPhraseOf } from '@/components/document-registry/issuer-qualifications';
 import { DOCUMENT_GUIDE_KEYS, DOCUMENT_GUIDE_TEXT_KEYS } from '@/components/document-registry/document-guide-labels';
 
 const NAMESPACES = [REGISTRY_NS, PROPERTY_MARKET_NS];
@@ -47,16 +45,9 @@ const MONTHS_PER_YEAR = 12;
 
 type Translate = ReturnType<typeof useTranslation>['t'];
 
-/** Τα προσόντα που υπογράφουν (any-of) ως φράση — `null` όταν εκδίδει αρχή. ΜΙΑ φράση για «Εκδίδει» **και** §47.1. */
-function qualificationPhrase(t: Translate, kind: GuidedDocumentKind): string | null {
-  const { issuer } = documentKindSpec(kind);
-  if (issuer.kind !== 'professional') return null;
-  return formatList(issuer.qualifications.map((q) => qualificationText(t, q)), 'disjunction');
-}
-
 /** «Εκδίδει» — τα προσόντα του καταλόγου (any-of). */
 function issuerFact(t: Translate, kind: GuidedDocumentKind): DocumentGuideFact | null {
-  const qualification = qualificationPhrase(t, kind);
+  const qualification = qualificationPhraseOf(t, kind);
   return qualification === null ? null : { term: t(ISSUER_KEYS.heading), value: qualification };
 }
 
@@ -120,7 +111,7 @@ function GuideAction({ action, kind, subject, confirmLabel }: GuideActionProps) 
         <KnownProfessionalStep
           kind={action.documentKind}
           {...subject}
-          qualification={qualificationPhrase(t, kind) ?? ''}
+          qualification={qualificationPhraseOf(t, kind) ?? ''}
           confirmLabel={confirmLabel}
         />
       );

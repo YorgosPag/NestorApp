@@ -174,6 +174,15 @@ export function decisionBasisOf(request: IssuanceApprovalRequest | null, action:
 }
 
 /**
+ * ADR-945 Δ3 — **η απόφαση του ίδιου του ιδιώτη** για την προσφορά που είδε: κανένα κανάλι καταγραφής, κανένας
+ * υπεύθυνος-επαφή (η μόνη μορφή που δέχεται το {@link decisionBasisOf} για τον actor `owner`). Ο ΕΝΑΣ κατασκευαστής για
+ * το αίτημα προσφορών (νικήτρια) **και** την απευθείας ανάθεση (§8.4 Φ3α).
+ */
+export function ownerSelfDecision(outcome: DecideAction['outcome'], quoteRevision: number, note: string | null): DecideAction {
+  return { kind: 'decide', outcome, channel: null, note, ownerContactId: null, quoteRevision, ownerAttestation: null };
+}
+
+/**
  * ADR-945 Φ3α — **το κανάλι της πλατφόρμας**: το αίτημα του ιδιώτη έφτασε στα εισερχόμενα του γραφείου βιτρίνας (in-app +
  * ειδοποίηση), όχι με email-σύνδεσμο σε επαφή. Δεν το καταγράφει ποτέ άνθρωπος του γραφείου (δεν είναι στο μενού του
  * `NOTICE_CHANNELS`)· το γράφει **μόνο** ο μειωτής, στην πρόταση του ιδιώτη (Δ3: η πρόταση **είναι** η αποστολή).

@@ -17,7 +17,7 @@ import type { Firestore } from 'firebase-admin/firestore';
 
 import type { LinkVerification } from '@/lib/document-validity/issuance-assignment';
 import { ACCESS_CODE_MAX_FAILURES, normaliseAccessCode, stageAccessCodeAttempt } from '@/server/invitations/invitation-access-code';
-import type { IssuanceInvitationBody, IssuanceLinkGateView } from '@/types/issuance-invitation';
+import type { IssuanceHost, IssuanceInvitationBody, IssuanceLinkGateView } from '@/types/issuance-invitation';
 
 import { ISSUANCE_INVITE_SECRET_ENV, isIssuanceLinkLocked, issuanceInvitationsCollection, parseOwnedIssuanceInvitation } from './issuance-invitation-kind';
 
@@ -58,6 +58,6 @@ export async function checkIssuanceAccessCode(db: Firestore, invitation: Issuanc
 }
 
 /** **Ό,τι φαίνεται πριν τον κωδικό** — σε ποιον απευθύνεται και ποιο γραφείο· τίποτα για ακίνητο, έγγραφο ή επαγγελματία. */
-export function issuanceGateViewOf(invitation: IssuanceInvitationBody, recipientName: string | null, officeName: string | null): IssuanceLinkGateView {
-  return { audience: invitation.audience, recipientName, officeName, attemptsLeft: attemptsLeft(invitation) };
+export function issuanceGateViewOf(invitation: IssuanceInvitationBody, recipientName: string | null, host: IssuanceHost): IssuanceLinkGateView {
+  return { audience: invitation.audience, recipientName, host, attemptsLeft: attemptsLeft(invitation) };
 }

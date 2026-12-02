@@ -11,14 +11,15 @@
  *
  * 🔑 **Το πλάτος το κατέχει η κάρτα — με ΟΝΟΜΑ** (ADR-797): το `(auth)/layout.tsx` κεντράρει και δεν δηλώνει `measure`.
  * ⚠️ Το `gap` είναι **κλειστό σύνολο** και όχι ελεύθερο `className`: οι τέσσερις οθόνες είχαν 3 · 4 · 5 — μηδέν οπτική αλλαγή
- * στη μετακόμιση, και καμία πόρτα για πέμπτη χειρόγραφη τιμή.
+ * στη μετακόμιση, και καμία πόρτα για πέμπτη χειρόγραφη τιμή. Το `2` μπήκε στο σύνολο (ADR-945 §8.4 Φ3α): οι μικρές κάρτες
+ * κατάστασης του `document-request` (φόρτωση · αποτυχία · αποτέλεσμα) το ζητούσαν ήδη, και χωρίς κλειδί έπαιρναν **κανένα** κενό.
  */
 
 import React from 'react';
 
 import { useLayoutClasses } from '@/hooks/useLayoutClasses';
 
-const GAP_CLASSES = { 3: 'gap-3', 4: 'gap-4', 5: 'gap-5' } as const;
+const GAP_CLASSES = { 2: 'gap-2', 3: 'gap-3', 4: 'gap-4', 5: 'gap-5' } as const;
 
 export type AuthCardGap = keyof typeof GAP_CLASSES;
 

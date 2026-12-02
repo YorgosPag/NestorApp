@@ -1,7 +1,7 @@
 {
   "adr": "ADR-744",
   "artifacts": {
-    "src/i18n/generated/lazy-route-namespaces.json": "745fe9c6534851d40ac0d1b0e47a667a0d5ac033c73f3d14fcf170b5710f8184",
+    "src/i18n/generated/lazy-route-namespaces.json": "544948eac4602b7046fa1f386c242f957dd8e9a831fb7e15cd6247dea34d98ee",
     "src/i18n/generated/routes/area__id.el.json": "f106788944901e33ca37a741bad7fde9ee19ecf6a4b23b7b13a19e0fb03cbc8e",
     "src/i18n/generated/routes/attendance__check-in__token.el.json": "af686715d4e95402e34557c4f76aee9febb17dad10fe1fd6ec35f36bf58b1d31",
     "src/i18n/generated/routes/auth__action.el.json": "43a49dcb69050c49113a98b2a32eef16dcb6a4ed4f843ee9401ee65ab7ab5c00",
@@ -14,7 +14,7 @@
     "src/i18n/generated/routes/demands.el.json": "f15243c6529ea9be6b0a1a4d181ff19e7c5866fcc9953aa98635f63969f3d9e2",
     "src/i18n/generated/routes/demands__demandId.el.json": "4c206917e9429edff64b6d64d393521e17a6718fda664c1a7ca51d289f16a27a",
     "src/i18n/generated/routes/demands__new.el.json": "f85744543c4c75526818bd08771e4729c8a79fd26d564a081d9dc8eeb660a3ed",
-    "src/i18n/generated/routes/document-request.el.json": "e0032fbada3df61400e5bd93f23ec9ab9c3a6d537d650ea8b5aa98af39c84317",
+    "src/i18n/generated/routes/document-request.el.json": "7446b06f7edf571a89f7767adcd006aca4313ad573dbbf0527425ca4561429b0",
     "src/i18n/generated/routes/dossiers.el.json": "3b60c708244b90058a464268b96faf8f4e849674d2772c398730460e70729403",
     "src/i18n/generated/routes/dossiers__dossierId.el.json": "4bc633fff60b3b6e918f6038bdb4a2966f5e0a884b11ca9c6c6a2383a605d967",
     "src/i18n/generated/routes/email__preferences__token.el.json": "95ad8b3c951ab6fa8db90e0701424325016f2c62a6600aa576ee80197a6c35ad",
@@ -53,7 +53,7 @@
     "src/i18n/generated/routes/o__workspace__catalog__publications.el.json": "522d5a8395f4f26444efd2fa4f2af2e1d05cdbce53c073803878031a9b179e34",
     "src/i18n/generated/routes/o__workspace__catalog__settings.el.json": "00fba314228b05783107c4262e3203c4cf2da9ba681b0c97cc61d37d45203ff8",
     "src/i18n/generated/routes/o__workspace__dashboard.el.json": "263a3349d6e3f1e2badbab37f08d81836a102b89054c44e5ffac29cfacafffd0",
-    "src/i18n/generated/routes/o__workspace__document-expiry.el.json": "b6c8eee6ebb464cdb01be887bd66c30e56c19e27a701abd6dc537ae2d761cdf8",
+    "src/i18n/generated/routes/o__workspace__document-expiry.el.json": "c662cf660c1077b8606325000c3424c5526ee1aa4e1a094dbe047322c3efc2d4",
     "src/i18n/generated/routes/o__workspace__listings__mandates.el.json": "f2b0212cf0909081143453962ba0bfec2a47dc8753dc81a009ee34c12579b137",
     "src/i18n/generated/routes/o__workspace__listings__mandates__new.el.json": "4e4ea445ace7919eacf0630d09e0ad6167c7630079fba2df89add9deffa8d206",
     "src/i18n/generated/routes/o__workspace__listings__mandates__ownerPropertyId.el.json": "e1c5896ab910b7f5515ef0a3991a4daae3ba7fc776c6291815cfeaddb51e2398",
@@ -150,7 +150,7 @@
     },
     "lazyRoutes": {
       "compatNamespaces": "d7374cc4cc25adc3ae5ab1e4f74812d0f003be9b57b1ce1a9e39ae68e76de7f5",
-      "registries": "0c0d9517b150fc029df5b6785a0b93956661f98707f302e9fac031ecbf55f3a7",
+      "registries": "4b0056687305d3a107a2e2d64509d2f36799822fe200b8d8c5574ecd09c45ce6",
       "supportedNamespaces": "b3dec606cde1f3d914e3206109aa7c4447c6c17882103a096a8fe306e756a38f"
     },
     "namespaceBundles": {
@@ -211,7 +211,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "976e7567aaf05f56881af38600ad56629a455ea5680ea64f7a3cded8da41011f",
+  "inputsSha256": "ef57f7f2fcc6f72dd1d57b2754cf9b3e015ce898f5e4f773940786278d84d879",
   "languages": [
     "el"
   ],
@@ -2329,6 +2329,17 @@
             "owner.heading",
             "owner.quoteIntro",
             "owner.rejectQuote",
+            "ownerHost.briefPrivacy",
+            "ownerHost.codeIntro",
+            "ownerHost.codeIntroUnnamed",
+            "ownerHost.noCode",
+            "ownerHost.notYou",
+            "ownerHost.note",
+            "ownerHost.noteLabel",
+            "ownerHost.quoteIntro",
+            "ownerHost.recordedOnly",
+            "ownerHost.term",
+            "ownerHost.told",
             "owners.confirm",
             "owners.confirmNoVat",
             "owners.correct",
@@ -41652,7 +41663,7 @@
   ],
   "stats": {
     "matchedKeys": 281,
-    "sliceBytes": 1396766
+    "sliceBytes": 1398752
   },
   "unresolvableKeys": [
     "a11y.addFavorite",

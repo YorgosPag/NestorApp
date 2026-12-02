@@ -4,7 +4,7 @@
  * @fileoverview ADR-915 §27 — η **φόρμα** της «Ανάθεσης σε επαγγελματία»: το γραφείο ΠΡΟΤΕΙΝΕΙ — πρώτα όσους ήδη ξέρει,
  *   με το **γιατί**, ή οποιαδήποτε επαφή του, με δηλωμένο προσόν που **επιτρέπει ο νόμος** για αυτό το έγγραφο.
  *   Φορτώνεται με `next/dynamic` όταν ανοίξει ο διάλογος (όριο του route slice, CHECK 3.34).
- * @related lib/document-validity/issuance-assignment.ts (`rankIssuanceCandidates` · `qualifiesFor`) ·
+ * @related lib/document-validity/issuance-candidates.ts (`rankIssuanceCandidates`) · IssuanceCredentialFields.tsx (το προσόν) ·
  *   RegistryIssuanceDialogs.tsx (το κέλυφος) · components/contacts/relationships/ContactSearchManager.tsx (η αναζήτηση)
  * @module components/document-registry/RegistryIssuanceProposeForm
  *
@@ -20,30 +20,26 @@ import React, { useId, useState } from 'react';
 
 import type { ContactSummary } from '@/components/ui/enterprise-contact-dropdown';
 import { DialogActionFooter } from '@/components/ui/dialog-action-footer';
-import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { ISSUER_QUALIFICATION_SPECS, type IssuerQualification } from '@/config/document-validity/document-issuers';
-import { documentKindSpec, type DocumentKind } from '@/config/document-validity/document-validity';
+import type { IssuerQualification } from '@/config/document-validity/document-issuers';
+import type { DocumentKind } from '@/config/document-validity/document-validity';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { conveyanceToday } from '@/lib/conveyance/conveyance-calendar';
-import { REGISTRY_NUMBER_MAX } from '@/lib/document-validity/issuance-assignment';
 import type { CandidateReason, IssuanceCandidate } from '@/lib/document-validity/issuance-candidates';
 import { formatDateKey } from '@/lib/intl-formatting';
-import { isOneOf } from '@/lib/type-guards';
 import { useIssuanceAssignmentActions } from '@/components/document-registry/issuance-assignment-context';
 import { issuanceTargetOf, type RegistryIssuanceView } from '@/components/document-registry/registry-issuance';
 import {
   CONVEYANCE_NS,
   DOCUMENT_KIND_LABEL_KEYS,
   LEGALITY_NS,
-  PROPERTY_MARKET_NS,
-  qualificationText,
   REGISTRY_NS,
 } from '@/components/document-registry/document-registry-labels';
 import { ISSUANCE_KEYS, PROPOSE_KEYS } from '@/components/document-registry/issuance-labels';
 import { InspectorFitLine } from '@/components/document-registry/RegistryInspectorFitLine';
+import { IssuanceCredentialFields } from '@/components/document-registry/IssuanceCredentialFields';
+import { onlyQualificationOf } from '@/components/document-registry/issuer-qualifications';
 
 type Translate = ReturnType<typeof useTranslation>['t'];
 
@@ -58,11 +54,6 @@ const ContactSearchManager = dynamic(
 
 /** Η τιμή του «Άλλη επαφή» στο radio — καμία επαφή δεν μοιάζει με αυτήν (`cont_*`). */
 const OTHER = 'other';
-
-function qualificationsOf(kind: DocumentKind): readonly IssuerQualification[] {
-  const { issuer } = documentKindSpec(kind);
-  return issuer.kind === 'professional' ? issuer.qualifications : [];
-}
 
 function reasonText(t: Translate, reason: CandidateReason): string {
   if (reason.kind === 'same-property') return t(PROPOSE_KEYS.sameProperty, { document: t(DOCUMENT_KIND_LABEL_KEYS[reason.documentKind]) });
@@ -107,40 +98,6 @@ function CandidateList({ kind, candidates, fit, names, selected, onSelect }: Can
   );
 }
 
-interface CredentialFieldsProps {
-  readonly kind: DocumentKind;
-  readonly qualification: IssuerQualification | null;
-  readonly onQualification: (value: IssuerQualification) => void;
-  readonly registryNumber: string;
-  readonly onRegistryNumber: (value: string) => void;
-}
-
-function CredentialFields({ kind, qualification, onQualification, registryNumber, onRegistryNumber }: CredentialFieldsProps): React.ReactElement {
-  const { t } = useTranslation([REGISTRY_NS, PROPERTY_MARKET_NS]);
-  const options = qualificationsOf(kind);
-  const numberId = useId();
-  const needsNumber = qualification !== null && ISSUER_QUALIFICATION_SPECS[qualification].kind === 'licence';
-  return (
-    <>
-      <Label className="text-sm font-medium">{t(PROPOSE_KEYS.qualificationLabel)}</Label>
-      <Select value={qualification ?? undefined} onValueChange={(next) => { if (isOneOf(options, next)) onQualification(next); }}>
-        <SelectTrigger aria-label={t(PROPOSE_KEYS.qualificationLabel)}>
-          <SelectValue placeholder={t(PROPOSE_KEYS.qualificationPlaceholder)} />
-        </SelectTrigger>
-        <SelectContent>
-          {options.map((option) => <SelectItem key={option} value={option}>{qualificationText(t, option)}</SelectItem>)}
-        </SelectContent>
-      </Select>
-      {needsNumber ? (
-        <>
-          <Label htmlFor={numberId} className="text-sm font-medium">{t(PROPOSE_KEYS.registryNumberLabel)}</Label>
-          <Input id={numberId} value={registryNumber} maxLength={REGISTRY_NUMBER_MAX} onChange={(event) => onRegistryNumber(event.target.value)} />
-        </>
-      ) : null}
-      <p className="m-0 text-xs text-muted-foreground">{t(PROPOSE_KEYS.declared)}</p>
-    </>
-  );
-}
 
 interface ProposeFormProps {
   readonly view: RegistryIssuanceView;
@@ -151,7 +108,7 @@ interface ProposeFormProps {
 /** Η αρχική τιμή: ο πρώτος γνωστός (με το προσόν του, αν επαρκεί) ή «Άλλη επαφή»· ένα μόνο νόμιμο προσόν ⇒ ήδη επιλεγμένο. */
 function useProposeState(view: RegistryIssuanceView) {
   const first = view.candidates[0];
-  const only = qualificationsOf(view.kind).length === 1 ? qualificationsOf(view.kind)[0] : null;
+  const only = onlyQualificationOf(view.kind);
   const [selected, setSelected] = useState<string>(first?.contactId ?? OTHER);
   const [other, setOther] = useState<ContactSummary | null>(null);
   const [qualification, setQualification] = useState<IssuerQualification | null>(first?.credential?.qualification ?? only);
@@ -188,8 +145,8 @@ export function ProposeForm({ view, names, close }: ProposeFormProps): React.Rea
       {state.selected === OTHER ? (
         <ContactSearchManager selectedContactId="" onContactSelect={state.setOther} placeholder={t(PROPOSE_KEYS.searchPlaceholder)} label="" />
       ) : null}
-      <CredentialFields
-        kind={view.kind} qualification={state.qualification} onQualification={state.setQualification}
+      <IssuanceCredentialFields
+        host="office" kind={view.kind} qualification={state.qualification} onQualification={state.setQualification}
         registryNumber={state.registryNumber} onRegistryNumber={state.setRegistryNumber}
       />
       <DialogActionFooter

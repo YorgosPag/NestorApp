@@ -45,7 +45,7 @@ export function QuoteRecordForm({ view, close }: FormProps): React.ReactElement 
   };
   return (
     <>
-      <IssuanceQuoteFields draft={draft} onChange={setDraft} />
+      <IssuanceQuoteFields host="office" draft={draft} onChange={setDraft} />
       <Label htmlFor={noteId} className="text-sm font-medium">{t(QUOTE_KEYS.noteLabel)}</Label>
       <Textarea id={noteId} value={note} maxLength={ISSUANCE_NOTE_MAX} onChange={(event) => setNote(event.target.value)} />
       <DialogActionFooter

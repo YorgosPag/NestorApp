@@ -10,11 +10,13 @@
 import type {
   BallInCourtParty,
   InstructionChannel,
+  IssuanceDecision,
   IssuanceStage,
   NoticeChannel,
 } from '@/lib/document-validity/issuance-assignment';
 import type { IssuanceDeliveryOutcome } from '@/lib/document-validity/issuance-delivery';
 import type { IssuanceSpaceStatus } from '@/lib/document-validity/issuance-space';
+import type { IssuanceHost } from '@/types/issuance-invitation';
 
 const K = 'document-registry:';
 
@@ -26,11 +28,8 @@ export const ISSUANCE_KEYS = {
   unavailable: `${K}issuance.unavailable`,
   professional: `${K}issuance.professional`,
   professionalUnavailable: `${K}issuance.professionalUnavailable`,
-  credential: `${K}issuance.credential`,
-  credentialWithNumber: `${K}issuance.credentialWithNumber`,
-  // §39.8 — η δήλωση του ίδιου του επαγγελματία (μπήκε στον χώρο) · του γραφείου μόνο όταν διαφέρει.
+  // §39.8 — η δήλωση του ίδιου του επαγγελματία (μπήκε στον χώρο)· του οικοδεσπότη → `CREDENTIAL_VOICE_KEYS`.
   credentialBySelf: `${K}issuance.credentialBySelf`,
-  credentialOfficeDiffers: `${K}issuance.credentialOfficeDiffers`,
   verifyRegistry: `${K}issuance.verifyRegistry`,
   ballInCourt: `${K}issuance.ballInCourt`,
   proposedOn: `${K}issuance.proposedOn`,
@@ -45,6 +44,33 @@ export const ISSUANCE_KEYS = {
   declined: `${K}issuance.action.declined`,
   cancel: `${K}issuance.action.cancel`,
 } as const;
+
+/**
+ * ADR-945 §8.4 Φ3α — **ποιος δήλωσε το προσόν**, στη φωνή του οικοδεσπότη της ανάθεσης: «το γραφείο» (§27) ή «εσείς»
+ * (ο ιδιώτης στη δική του απευθείας ανάθεση). Ο ΕΝΑΣ χάρτης για τη φόρμα (`IssuanceCredentialFields`) **και** τη γραμμή
+ * της κάρτας (`IssuanceCredentialLine`). Ολικός στο `IssuanceHost['kind']`: νέος οικοδεσπότης δεν μεταγλωττίζεται χωρίς λόγια.
+ */
+export const CREDENTIAL_VOICE_KEYS: Readonly<Record<IssuanceHost['kind'], {
+  /** Η υποσημείωση της φόρμας: «το δηλώνει … — η εφαρμογή δεν το επαληθεύει». */
+  readonly declared: string;
+  readonly credential: string;
+  readonly credentialWithNumber: string;
+  /** §39.8 — η δήλωση του οικοδεσπότη, όταν διαφέρει από του ίδιου του επαγγελματία. */
+  readonly hostDiffers: string;
+}>> = {
+  office: {
+    declared: `${K}issuance.propose.declared`,
+    credential: `${K}issuance.credential`,
+    credentialWithNumber: `${K}issuance.credentialWithNumber`,
+    hostDiffers: `${K}issuance.credentialOfficeDiffers`,
+  },
+  owner: {
+    declared: `${K}issuance.ownerVoice.declared`,
+    credential: `${K}issuance.ownerVoice.credential`,
+    credentialWithNumber: `${K}issuance.ownerVoice.credentialWithNumber`,
+    hostDiffers: `${K}issuance.ownerVoice.hostDiffers`,
+  },
+};
 
 export const ISSUANCE_STAGE_KEYS: Readonly<Record<IssuanceStage, string>> = {
   proposed: `${K}issuance.stage.proposed`,
@@ -103,7 +129,6 @@ export const PROPOSE_KEYS = {
   qualificationLabel: `${K}issuance.propose.qualificationLabel`,
   qualificationPlaceholder: `${K}issuance.propose.qualificationPlaceholder`,
   registryNumberLabel: `${K}issuance.propose.registryNumberLabel`,
-  declared: `${K}issuance.propose.declared`,
   submit: `${K}issuance.propose.submit`,
   cancel: `${K}issuance.propose.cancel`,
 } as const;
@@ -268,6 +293,16 @@ export const LINK_HISTORY_KEYS = {
   reminderSent: `${K}issuance.history.reminderSent`,
   reminderNext: `${K}issuance.history.reminderNext`,
 } as const;
+
+/**
+ * ADR-945 §8.4 Φ3α — **η απόφαση του ιδιώτη στο δικό του ιστορικό** (`owner-self`): «Αποδεχτήκατε / Απορρίψατε την
+ * προσφορά». Η βάση `owner-self` ζει **μόνο** σε βιβλίο ιδιώτη ⇒ αναγνώστης της είναι πάντα ο ίδιος ⇒ β' πληθυντικός.
+ * Ολικός στο `IssuanceDecision['outcome']`.
+ */
+export const SELF_DECISION_HISTORY_KEYS: Readonly<Record<IssuanceDecision['outcome'], string>> = {
+  approved: `${K}issuance.history.selfApproved`,
+  rejected: `${K}issuance.history.selfRejected`,
+};
 
 /**
  * §30 — **τι λέει το ιστορικό για την παράδοση στον παραλήπτη**, ανά τιμή του κλειστού λεξιλογίου. `null` = τίποτα πέρα

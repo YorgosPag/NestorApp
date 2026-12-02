@@ -65,7 +65,7 @@
   "failure": {
     "invalid": {
       "title": "This link is not recognised",
-      "body": "Open the link exactly as it arrived in your email, or ask the office for a new one."
+      "body": "Open the link exactly as it arrived in your email, or ask whoever sent it for a new one."
     },
     "missing": {
       "title": "The link is missing",
@@ -73,11 +73,11 @@
     },
     "expired": {
       "title": "The link has expired",
-      "body": "This link is no longer valid. Ask the office to send you a new one."
+      "body": "This link is no longer valid. Ask whoever sent it for a new one."
     },
     "used": {
       "title": "You have already answered",
-      "body": "Your answer has been recorded. To change it, contact the office."
+      "body": "Your answer has been recorded. To change it, contact whoever sent you the link."
     },
     "superseded": {
       "title": "This link is no longer valid",
@@ -93,7 +93,7 @@
     },
     "locked": {
       "title": "This link is locked",
-      "body": "A wrong code was entered too many times. For your security the link no longer accepts an answer; the office has been told and can send you a new one."
+      "body": "A wrong code was entered too many times. For your security the link no longer accepts an answer; whoever sent it has been told and can send you a new one."
     },
     "ownersChanged": {
       "title": "The owners of the property changed",
@@ -189,5 +189,18 @@
       "closed": "The objection window closed in the meantime.",
       "failed": "The objection was not recorded. Please try again."
     }
+  },
+  "ownerHost": {
+    "term": "Owner",
+    "notYou": "If this is not you, do not answer — let the owner know.",
+    "noteLabel": "Comment to the owner (optional)",
+    "recordedOnly": "Your answer is recorded and the owner is informed. No account is created and nothing is signed on your behalf.",
+    "note": "Note from the owner",
+    "told": "The owner has been informed. You can close this page.",
+    "quoteIntro": "The property owner asks you for a quote to issue the document. The assignment is made only if they approve your price.",
+    "codeIntro": "For your security: {owner} gave you a 6-digit code by phone. Enter it to see the request.",
+    "codeIntroUnnamed": "For your security, the owner gave you a 6-digit code by phone. Enter it to see the request.",
+    "briefPrivacy": "You will receive the owner's decision by email at this address. If they accept your quote, you arrange the site visit and delivery directly with them.",
+    "noCode": "No code? Call the owner — it is never sent by email."
   }
 }
