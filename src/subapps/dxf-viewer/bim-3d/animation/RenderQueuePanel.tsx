@@ -21,6 +21,7 @@ import { useTranslation } from 'react-i18next';
 import { AlertTriangle } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { useFileDownload } from '@/components/shared/files/hooks/useFileDownload';
+import { useAuth } from '@/auth/hooks/useAuth';
 import {
   selectAllJobs,
   useRenderQueueStore,
@@ -29,6 +30,7 @@ import {
 import type { RenderJobStatus } from './animation-types';
 import { renderFailureI18nKey, renderFailureI18nParams } from './render-failure';
 import { codecCompatibilityNotice, type CodecCompatibilityNotice } from './render-codec-notice';
+import { clearCompletedRenderJobs, removeRenderJob, retryRenderJob } from './render-queue-commands';
 
 export function RenderQueuePanel(): JSX.Element {
   const { t } = useTranslation('bim3d');
@@ -37,7 +39,6 @@ export function RenderQueuePanel(): JSX.Element {
     () => selectAllJobs(useRenderQueueStore.getState()),
     () => selectAllJobs(useRenderQueueStore.getState()),
   );
-  const clearCompleted = useRenderQueueStore((s) => s.clearCompleted);
 
   const hasCompleted = jobs.some(
     (j) => j.status === 'done' || j.status === 'failed' || j.status === 'cancelled',
@@ -55,7 +56,7 @@ export function RenderQueuePanel(): JSX.Element {
         {hasCompleted && (
           <button
             type="button"
-            onClick={() => clearCompleted()}
+            onClick={() => clearCompletedRenderJobs()}
             className="rounded px-1.5 py-0.5 text-[10px] text-white/60 transition-colors hover:bg-white/10 hover:text-white/90"
           >
             {t('animation.queue.clearCompleted')}
@@ -79,8 +80,9 @@ export function RenderQueuePanel(): JSX.Element {
 function RenderJobRow({ job }: { job: JobRecord }): JSX.Element {
   const { t, i18n } = useTranslation('bim3d');
   const cancel = useRenderQueueStore((s) => s.cancel);
-  const retry = useRenderQueueStore((s) => s.retry);
-  const remove = useRenderQueueStore((s) => s.removeJob);
+  const { user } = useAuth();
+  // ADR-957 §3.11 — δουλειά που κρατά ΑΛΛΗ καρτέλα/συσκευή: μόνο ανάγνωση (πρόοδος ναι, ενέργειες όχι).
+  const actionable = job.lease !== 'elsewhere';
   // ADR-957 §3.7 — η απόδοση είναι αρχείο του έργου: λήψη από τον ΕΝΑ δρόμο (`/api/download?fileId=`, φρουρός κατόχου).
   const { handleDownload } = useFileDownload();
   const failureMessage = t(renderFailureI18nKey(job.errorMessage), renderFailureI18nParams(i18n.language));
@@ -96,7 +98,7 @@ function RenderJobRow({ job }: { job: JobRecord }): JSX.Element {
           </TooltipTrigger>
           <TooltipContent>{job.animationName}</TooltipContent>
         </Tooltip>
-        <StatusBadge status={job.status} />
+        <StatusBadge job={job} />
       </div>
 
       {job.status === 'rendering' && (
@@ -132,11 +134,11 @@ function RenderJobRow({ job }: { job: JobRecord }): JSX.Element {
       )}
 
       <div className="flex items-center gap-1.5">
-        {job.status === 'rendering' && (
+        {job.status === 'rendering' && job.lease === 'mine' && (
           <ActionButton onClick={() => cancel(job.jobId)} label={t('animation.queue.cancel')} />
         )}
-        {(job.status === 'failed' || job.status === 'cancelled-resumable') && (
-          <ActionButton onClick={() => retry(job.jobId)} label={t('animation.queue.retry')} variant="primary" />
+        {actionable && user && (job.status === 'failed' || job.status === 'cancelled-resumable') && (
+          <ActionButton onClick={() => void retryRenderJob(job.jobId, user.uid)} label={t('animation.queue.retry')} variant="primary" />
         )}
         {job.status === 'done' && job.fileId && (
           <ActionButton
@@ -148,8 +150,8 @@ function RenderJobRow({ job }: { job: JobRecord }): JSX.Element {
             variant="primary"
           />
         )}
-        {(job.status === 'done' || job.status === 'failed' || job.status === 'cancelled') && (
-          <ActionButton onClick={() => remove(job.jobId)} label={t('animation.queue.remove')} variant="muted" />
+        {actionable && (job.status === 'done' || job.status === 'failed' || job.status === 'cancelled') && (
+          <ActionButton onClick={() => removeRenderJob(job.jobId)} label={t('animation.queue.remove')} variant="muted" />
         )}
       </div>
     </li>
@@ -211,15 +213,19 @@ function ActionButton(props: {
   );
 }
 
-function StatusBadge({ status }: { status: RenderJobStatus }): JSX.Element {
+function StatusBadge({ job }: { job: JobRecord }): JSX.Element {
   const { t } = useTranslation('bim3d');
-  const palette = STATUS_PALETTE[status];
+  // ADR-957 §3.11 — ξένη κράτηση: «σε άλλη καρτέλα ή συσκευή», με την παλέτα της απόδοσης σε εξέλιξη.
+  const elsewhere = job.lease === 'elsewhere';
+  const palette = elsewhere ? STATUS_PALETTE.rendering : STATUS_PALETTE[job.status];
   return (
     <span
       className={`shrink-0 rounded px-1.5 py-0.5 text-[10px] font-semibold ${palette}`}
       role="status"
     >
-      {t(`animation.queue.status.${statusKey(status)}`)}
+      {elsewhere
+        ? t('animation.queue.status.renderingElsewhere')
+        : t(`animation.queue.status.${statusKey(job.status)}`)}
     </span>
   );
 }

@@ -30,6 +30,7 @@ import type {
   BimAnimationDoc,
   Waypoint,
 } from './animation-types';
+import { animationConfigOf } from './animation-types';
 
 interface AnimationState extends Omit<AnimationConfig, 'waypoints'> {
   /** Mutable inside Immer drafts; selectors return the same reference. */
@@ -242,14 +243,7 @@ export const useAnimationStore = create<AnimationStore>()(
 );
 
 /** Selectors — keep components from re-rendering on unrelated state changes. */
-export const selectAnimationConfig = (s: AnimationStore): AnimationConfig => ({
-  waypoints: s.waypoints,
-  durationSec: s.durationSec,
-  fps: s.fps,
-  axis: s.axis,
-  direction: s.direction,
-  splitTracks: s.splitTracks,
-});
+export const selectAnimationConfig = (s: AnimationStore): AnimationConfig => animationConfigOf(s);
 
 export const selectActiveWaypoint = (s: AnimationStore): Waypoint | null => {
   if (s.activeWaypointIndex === null) return null;

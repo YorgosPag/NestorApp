@@ -12,15 +12,14 @@
  * Map — never inside the Zustand state. The processor wires the controller
  * into the encoder loop; cancel() flips status + signals abort.
  *
- * Firestore hydration (`hydrateFromFirestore`) keeps the local snapshot in
- * sync with persisted RenderJobDoc shape so cross-tab visibility eventually
- * reflects the same queue — runtime-only fields (fileId, startedAt) are
- * preserved across updates.
+ * Firestore hydration (`hydrateFromFirestore`, ADR-957 §3.11) = `reconcileRenderQueue`: η ουρά επιβιώνει το
+ * reload και βλέπει τις δουλειές άλλων καρτελών/συσκευών· η δουλειά που κρατά ΑΥΤΗ η καρτέλα μένει τοπική αρχή.
  */
 
 import { create } from 'zustand';
 import { devtools, subscribeWithSelector } from 'zustand/middleware';
-import type { AnimationCodec, RenderJobDoc, RenderJobStatus } from './animation-types';
+import type { AnimationCodec, RenderJobLease, RenderJobStatus } from './animation-types';
+import { reconcileRenderQueue, type RenderQueueSnapshot } from './render-queue-reconcile';
 import { setOfflineRenderProbe } from '../performance/offline-render-probe';
 
 export interface JobRecord {
@@ -40,6 +39,11 @@ export interface JobRecord {
    */
   readonly codec: AnimationCodec | null;
   readonly errorMessage: string | null;
+  /**
+   * ADR-957 §3.11 — ποιος κρατά τη δουλειά. Ο processor πιάνει ΜΟΝΟ `queued` + `'mine'`· το `'elsewhere'`
+   * (άλλη καρτέλα/συσκευή) είναι μόνο ανάγνωση.
+   */
+  readonly lease: RenderJobLease;
 }
 
 export type EnqueueInput = Pick<
@@ -63,11 +67,12 @@ interface RenderQueueActions {
   setJobProgress(jobId: string, currentFrame: number, progress: number): void;
   setJobStatus(jobId: string, status: RenderJobStatus, extras?: StatusExtras): void;
   setActiveJob(jobId: string | null): void;
+  setJobLease(jobId: string, lease: RenderJobLease): void;
   cancel(jobId: string): void;
   retry(jobId: string): void;
   removeJob(jobId: string): void;
   clearCompleted(): void;
-  hydrateFromFirestore(jobs: ReadonlyArray<RenderJobDoc>): void;
+  hydrateFromFirestore(snapshot: RenderQueueSnapshot): void;
   reset(): void;
 }
 
@@ -149,6 +154,8 @@ function makeJobRecord(input: EnqueueInput): JobRecord {
     fileId: null,
     codec: null,
     errorMessage: null,
+    // Μόνο ο κάτοχος βάζει δουλειά στην ουρά: η δουλειά γεννιέται ήδη κρατημένη (ADR-957 §3.11).
+    lease: 'mine',
   };
 }
 
@@ -176,8 +183,10 @@ export const useRenderQueueStore = create<RenderQueueStore>()(
       enqueue: (input) =>
         set((s) => {
           const existing = s.jobs.find((j) => j.jobId === input.jobId);
-          if (existing) return s;
-          return { ...s, jobs: [...s.jobs, makeJobRecord(input)] };
+          if (!existing) return { ...s, jobs: [...s.jobs, makeJobRecord(input)] };
+          if (existing.lease === 'mine') return s;
+          // ADR-957 §3.11 — το στιγμιότυπο του Firestore έφτασε ΠΡΙΝ την εγγραφή στην ουρά: η δουλειά είναι δική μας.
+          return { ...s, jobs: patchJob(s.jobs, input.jobId, { lease: 'mine' }) };
         }),
 
       setJobProgress: (jobId, currentFrame, progress) =>
@@ -202,6 +211,8 @@ export const useRenderQueueStore = create<RenderQueueStore>()(
         }),
 
       setActiveJob: (jobId) => set((s) => ({ ...s, activeJobId: jobId })),
+
+      setJobLease: (jobId, lease) => set((s) => ({ ...s, jobs: patchJob(s.jobs, jobId, { lease }) })),
 
       cancel: (jobId) => {
         abortJob(jobId);
@@ -239,42 +250,10 @@ export const useRenderQueueStore = create<RenderQueueStore>()(
         set((s) => ({ ...s, jobs: s.jobs.filter((j) => !removableIds.has(j.jobId)) }));
       },
 
-      hydrateFromFirestore: (docs) =>
+      hydrateFromFirestore: (snapshot) =>
         set((s) => {
-          const sameShape =
-            s.jobs.length === docs.length &&
-            docs.every((d, i) => {
-              const local = s.jobs[i];
-              if (!local) return false;
-              return (
-                local.jobId === d.id &&
-                local.status === d.status &&
-                Math.round(local.progress) === Math.round(d.progress) &&
-                (d.codec === undefined || local.codec === d.codec)
-              );
-            });
-          if (sameShape) return s;
-
-          const byId = new Map(s.jobs.map((j) => [j.jobId, j] as const));
-          const nextJobs: JobRecord[] = docs.map((d) => {
-            const existing = byId.get(d.id);
-            return {
-              jobId: d.id,
-              animationId: d.animationId,
-              animationName: existing?.animationName ?? d.id,
-              status: d.status,
-              progress: d.progress,
-              totalFrames: existing?.totalFrames ?? 0,
-              currentFrame: existing?.currentFrame ?? Math.floor(d.lastSampleCount ?? 0),
-              startedAt: existing?.startedAt ?? null,
-              // ⚠️ ΟΧΙ `d.outputAssetId`: πριν το ADR-957 §3.7 κρατούσε διαδρομή Storage, όχι `fileId`.
-              fileId: existing?.fileId ?? null,
-              // ADR-957 §3.9 — ο codec ΕΡΧΕΤΑΙ από το Firestore (persisted), αλλιώς η σημείωση χάνεται στο reload.
-              codec: d.codec ?? existing?.codec ?? null,
-              errorMessage: existing?.errorMessage ?? d.errorMessage ?? null,
-            };
-          });
-          return { ...s, jobs: nextJobs };
+          const jobs = reconcileRenderQueue(s.jobs, snapshot);
+          return jobs === s.jobs ? s : { ...s, jobs };
         }),
 
       reset: () => {

@@ -17,6 +17,8 @@ import type { TFunction } from 'i18next';
 import { useAnimationStore, selectAnimationConfig } from './AnimationStore';
 import { useRenderQueueStore } from './RenderQueueStore';
 import { BimAnimationsService } from '../services/bim-animations.service';
+import { renderFrameCount, type RenderJobSpec } from './animation-types';
+import { bindLease, endLease, openLease } from './render-job-lease';
 
 export interface AnimationActionDeps {
   readonly userId: string;
@@ -109,32 +111,42 @@ export async function handleAnimationExport(deps: AnimationActionDeps): Promise<
   const animationId = await ensureAnimationSaved({ deps });
   if (!animationId) return;
 
-  const animationName = buildDefaultName(deps.t);
-  const totalFrames = Math.max(2, Math.round(config.durationSec * config.fps));
-
-  let jobId: string;
-  try {
-    jobId = await BimAnimationsService.createRenderJob({
-      animationId,
-      companyId: deps.companyId,
-    });
-  } catch (err) {
-    deps.notifications.error(
-      deps.t('animation.notification.renderFailed', {
-        name: animationName,
-        reason: err instanceof Error ? err.message : String(err),
-      }),
-    );
-    return;
-  }
-
+  const spec: RenderJobSpec = { config, animationName: buildDefaultName(deps.t), totalFrames: renderFrameCount(config) };
+  const jobId = await createLeasedRenderJob(deps, animationId, spec);
+  if (!jobId) return;
   useRenderQueueStore.getState().enqueue({
     jobId,
     animationId,
-    animationName,
-    totalFrames,
+    animationName: spec.animationName,
+    totalFrames: spec.totalFrames,
   });
   deps.notifications.success(
-    deps.t('animation.notification.renderStarted', { name: animationName }),
+    deps.t('animation.notification.renderStarted', { name: spec.animationName }),
   );
+}
+
+/**
+ * ADR-957 §3.11 — η δουλειά γεννιέται ΚΡΑΤΗΜΕΝΗ (κλειδαριά ΠΡΙΝ την εγγραφή, ώστε κανένας παρατηρητής να μη
+ * δει ποτέ την κράτηση χωρίς κλειδαριά) και με στιγμιότυπο της ρύθμισης. `null` = η αποτυχία δηλώθηκε.
+ */
+async function createLeasedRenderJob(
+  deps: AnimationActionDeps,
+  animationId: string,
+  spec: RenderJobSpec,
+): Promise<string | null> {
+  const lease = await openLease(deps.userId);
+  try {
+    const jobId = await BimAnimationsService.createRenderJob({ animationId, companyId: deps.companyId, spec, lease });
+    bindLease(lease.token, jobId);
+    return jobId;
+  } catch (err) {
+    endLease(lease.token);
+    deps.notifications.error(
+      deps.t('animation.notification.renderFailed', {
+        name: spec.animationName,
+        reason: err instanceof Error ? err.message : String(err),
+      }),
+    );
+    return null;
+  }
 }

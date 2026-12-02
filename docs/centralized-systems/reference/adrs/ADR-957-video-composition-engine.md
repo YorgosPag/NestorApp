@@ -272,8 +272,8 @@ compare-and-release).
 - ⚠️ **Κενό που προϋπήρχε (βρέθηκε στη ζωντανή επαλήθευση)**: το `hydrateFromFirestore` **δεν το καλεί κανείς** στην παραγωγή
   (μόνο τα tests) και το `BimAnimationsService.subscribeRenderJobs` δεν έχει καταναλωτή ⇒ η ουρά είναι **μόνο της συνεδρίας**· μετά
   από επαναφόρτωση είναι άδεια. Ο codec **είναι** στο Firestore (επαληθευμένο: `codec: "vp9"` μαζί με το `done`), και το hydrate
-  τον φέρνει όταν καλεστεί — αλλά η σημείωση φαίνεται μετά από επαναφόρτωση μόνο όταν συνδεθεί η συνδρομή. Χωριστή εργασία, μετά από
-  απόφαση Giorgio.
+  τον φέρνει όταν καλεστεί — αλλά η σημείωση φαίνεται μετά από επαναφόρτωση μόνο όταν συνδεθεί η συνδρομή. ✅ **Κλειστό — §3.11** (2026-12-02):
+  η ουρά συγχρονίζεται με το Firestore, με μίσθωση ανά δουλειά.
 - Παλιά δουλειά χωρίς codec ⇒ `null` = «δεν ξέρουμε», **ποτέ** «H.264 εξ ορισμού».
 - Νέο `render-codec-notice.ts`: η **ΜΙΑ** απάντηση «θέλει σημείωση αυτός ο codec;» (τη ρωτά και η υπόδειξη της Φάσης 2).
 - `RenderQueuePanel`: το «Ολοκληρώθηκε» μένει πράσινο· από κάτω γραμμή τόνου προειδοποίησης με εικονίδιο **και** κείμενο
@@ -284,6 +284,75 @@ compare-and-release).
 **Άγκυρες**: `render-codec-notice.test.ts` (VP9 ⇒ σημείωση · H.264 ⇒ καμία · άγνωστο ⇒ καμία) · `render-queue-store.test.ts`
 (codec από Firestore σε άδειο store · παλιά δουλειά ⇒ `null` · ο φρουρός ισότητας δεν καταπίνει τον codec · `done` τον κρατά ·
 `retry` τον ξεχνά).
+
+### 3.11 Η ουρά αποδόσεων ανήκει στο ΕΡΓΟ — επιβιώνει το reload, και κάθε δουλειά είναι ΜΙΣΘΩΣΗ (2026-12-02, Giorgio: «ναι, πριν τις Φάσεις 2/3»)
+
+**Πρόβλημα** (§3.9 ⚠️): η ουρά ζούσε μόνο όσο η καρτέλα — `hydrateFromFirestore` χωρίς καλούντα, `subscribeRenderJobs` χωρίς
+καταναλωτή. Ο έλεγχος SSoT έδειξε ότι η σκέτη σύνδεση της συνδρομής θα έφερνε **έξι** σφάλματα: (1) ορφανές δουλειές
+(`queued`/`rendering` νεκρής καρτέλας) θα ξεκινούσαν μόνες τους μέσω του `tryClaim`· (2) ο processor απέδιδε τη ρύθμιση του
+**φορτωμένου** `AnimationStore`, όχι της δουλειάς ⇒ επανάληψη = λάθος κίνηση· (3) το `finalizeFailed` δεν έγραφε στο Firestore
+⇒ «`rendering` για πάντα»· (4) `removeJob`/`clearCompleted` δεν έσβηναν το έγγραφο ⇒ η συνδρομή θα τα ξανάφερνε· (5) η δουλειά
+δεν κρατούσε όνομα/καρέ (το hydrate έδειχνε το id)· (6) το hydrate **αντικαθιστούσε** τη λίστα αντί να συμφιλιώνει.
+
+**🔴 Υπάρχον σφάλμα που βρέθηκε (main, πριν από αυτή την αλλαγή)**: η «συνέχεια από σημείο ελέγχου» έβγαζε **βίντεο χωρίς αρχή**.
+Τα καρέ μιας διακοπής ζουν μόνο στη μνήμη (`encode-canvas-video.ts`, `BufferTarget`)· η επανάληψη μιας `cancelled-resumable`
+δουλειάς κωδικοποιούσε τα καρέ N…τέλος σε **νέο** MP4. Διόρθωση (Giorgio: «όπως οι μεγάλοι παίκτες»): η απόδοση ξεκινά
+**πάντα από το καρέ 0** (Resolve · AME) — το `resolveStartFrame` αφαιρέθηκε, το `startFrameIndex` δεν περνά πια. Η ετικέτα
+«Ακυρώθηκε — συνεχίσιμη» έγινε «**Διακόπηκε**» (η τιμή `cancelled-resumable` μένει: είναι στο Firestore και στο enum των κανόνων).
+⏳ **Αληθινή συνέχεια** (κωδικοποιημένα κομμάτια σε OPFS, συνέχεια από το τελευταίο keyframe): θέλει το `src/lib/media/video-encoding/*`,
+που είναι **κλειστό** σε αυτή τη γραμμή εργασίας ⇒ χωριστή εργασία, με έγκριση του ιδιοκτήτη και του Giorgio.
+
+**Τι κάνουν οι μεγάλοι** (έρευνα 2026-12-02, §6): DaVinci Resolve / Adobe Media Encoder — η δουλειά κρατά **στιγμιότυπο** των
+ρυθμίσεων τη στιγμή που μπαίνει στην ουρά· μετά από crash δεν ξεκινά μόνη της (αναφορές φόρουμ, όχι επίσημη τεκμηρίωση). Cloud
+Tasks / Pub/Sub / Fowler «Lease» — **μίσθωση με heartbeat και fencing token**· όποιος δει ληγμένη μίσθωση την «θερίζει».
+Firebase: υποσυλλογή όταν τα ερωτήματα είναι ανά γονέα, collection-group όταν διασχίζουν γονείς.
+
+**Απόφαση:**
+1. **Στιγμιότυπο προδιαγραφής** `RenderJobDoc.spec = { config, animationName, totalFrames }`, γραμμένο ΜΙΑ φορά στη δημιουργία
+   (`createLeasedRenderJob` στο `animation-action-handlers.ts`). Ο processor αποδίδει **αυτό** (`resolveRenderConfig`)· παλιά δουλειά
+   χωρίς στιγμιότυπο ⇒ η κίνηση **όπως είναι αποθηκευμένη** (`getAnimation`), ποτέ η κίνηση που είναι ανοιχτή στην οθόνη.
+2. **Μίσθωση** (`render-job-lease.ts`): `leaseToken` (fencing, νέο σε κάθε κράτηση, `generateOpaqueToken`) · `leaseDevice` (= το id
+   της ενεργής σύνδεσης, `sessionService.getCurrentSessionId` — υπάρχον SSoT, κοινό σε όλες τις καρτέλες, επιβιώνει το reload) ·
+   `heartbeatAt` (`serverTimestamp`). Η δουλειά **γεννιέται κρατημένη**· η «Επανάληψη» κρατά με συναλλαγή (`requeueRenderJob`, μόνο
+   από τελική κατάσταση ⇒ δύο καρτέλες δεν την αποδίδουν δύο φορές). Κάθε εγγραφή του κατόχου που αλλάζει κατάσταση είναι **fenced**
+   (`updateRenderJobFenced`): `rendering` πριν το πρώτο καρέ (χαμένη κράτηση ⇒ καμία απόδοση), `done`/`failed`/`cancelled-resumable`
+   στο τέλος — **και μετά** λήγει η κράτηση (αλλιώς ένας παρατηρητής θα έβλεπε νεκρό κάτοχο σε έγγραφο που λέει ακόμη `rendering`).
+3. **Ζωντάνια — βελτίωση πάνω στους μεγάλους** (Giorgio: «Web Locks + heartbeat»):
+   - **Ίδιος browser → Web Locks API.** Ο κάτοχος κρατά κλειδαριά με όνομα το token **πριν** γράψει την κράτηση· ο browser την
+     ελευθερώνει αμέσως όταν η καρτέλα κλείσει ή καταρρεύσει. «Διακόπηκε» **αμέσως** μετά το reload, και **ποτέ** ψευδώς — ενώ ένα
+     σκέτο heartbeat ή θα έχανε κρυμμένη ζωντανή καρτέλα (ο Chrome φρενάρει τους χρονομετρητές της έως 1/λεπτό) ή θα αργούσε λεπτά.
+     ⚠️ Το σύνολο κλειδαριών ρωτιέται **φρέσκο** μετά από κάθε στιγμιότυπο, ποτέ από μνήμη: μια παλιά απάντηση θα «θέριζε» δουλειά
+     που μόλις γεννήθηκε.
+   - **Άλλη συσκευή → heartbeat** (`RENDER_LEASE_HEARTBEAT` 5″), κριμένο με **παρατηρημένη αλλαγή στο ΤΟΠΙΚΟ ρολόι** — όχι σύγκριση
+     ρολογιών, άρα ανεπηρέαστο από απόκλιση ρολογιού. Σιωπή > `RENDER_LEASE_TTL` (2′ ≥ 2× το φρένο κρυφής καρτέλας) ⇒ νεκρός·
+     heartbeat παλιότερο από TTL + 10′ ⇒ νεκρός χωρίς αναμονή.
+   - Νεκρός ⇒ η οθόνη δείχνει **αμέσως** «Διακόπηκε» και ο reaper (`reapRenderJob`) γράφει `cancelled-resumable` με συναλλαγή,
+     **μόνο αν το token δεν άλλαξε** (ιδεμποτές, ασφαλές για πολλούς παρατηρητές).
+4. **Συγχρονισμός** (`render-queue-sync.ts`, μέσα από το `useAnimationQueueProcessor` — το `BimViewport3DInner.tsx` είναι ακριβώς
+   500 γραμμές): `subscribeByProject` + `subscribeRenderJobs` ανά κίνηση — οι **υπάρχουσες** συνδρομές. **Όχι collection-group**: το
+   repo το απαγορεύει ρητά στον πελάτη (`firestore.rules`: `workspace_members`, `engagements` — ADR-787 Ε-5 §4 #1), και θα ήθελε
+   κανόνα + δείκτη + deploy, ενώ οι παλιές δουλειές (χωρίς `projectId`) δεν θα φαίνονταν. Συμφιλίωση σε **καθαρή** συνάρτηση
+   (`render-queue-reconcile.ts`): η δουλειά που κρατά αυτή η καρτέλα μένει τοπική αρχή (πρόοδος ανά καρέ)· κάθε άλλη από το Firestore·
+   ξένη δουλειά **ποτέ** `lease: 'mine'` ⇒ ο processor (`status === 'queued' && lease === 'mine'`) δεν μπορεί να την πιάσει.
+   `fileId` μόνο αν το `outputAssetId` είναι ταυτότητα `FileRecord` (`isEnterpriseIdOfPrefix`).
+5. **Εντολές χρήστη** (`render-queue-commands.ts`): «Επανάληψη» · «Αφαίρεση» · «Καθαρισμός» αλλάζουν πρώτα την οθόνη (αισιόδοξα) και
+   μετά το Firestore. Το store μένει χωρίς I/O.
+6. **UI**: ξένη κράτηση ⇒ σήμα «Σε άλλη καρτέλα ή συσκευή» με την πρόοδο του Firestore, **χωρίς** ενέργειες (el+en
+   `animation.queue.status.renderingElsewhere`).
+
+**Όροι του ιδιοκτήτη (§3.8) τηρήθηκαν**: `withActiveRenderJob` και οι 5 άγκυρές του **ανέγγιχτα** — η κράτηση στο Firestore γίνεται
+μέσα στο σώμα της μίσθωσης (`startRendering`). `storage.rules` · `firestore.rules` · `src/lib/media/video-encoding/*`: **καμία
+αλλαγή** (ο κανόνας `update` του `render_jobs` δεν περιορίζει κλειδιά).
+
+**Γνωστά όρια**: (α) πρόοδος (`progress`/`lastSampleCount`) γράφεται **χωρίς** fencing — ένας κάτοχος που έχασε την κράτηση μπορεί
+να γράψει πρόοδο έως ένα heartbeat (5″)· η **κατάσταση** δεν αλλάζει ποτέ χωρίς fencing. (β) Κάτοχος που έχασε την κράτηση την ώρα
+του ανεβάσματος: το αρχείο του έργου υπάρχει, αλλά το `done` απορρίπτεται (fencing) — καταγράφεται `warn`. (γ) Παλιά δουλειά χωρίς
+στιγμιότυπο, της οποίας η κίνηση σβήστηκε ⇒ αποτυγχάνει με `no-waypoints` (κανένα στιγμιότυπο για να αποδοθεί).
+
+**Άγκυρες**: `render-queue-reconcile.test.ts` (νεκρός ⇒ «Διακόπηκε» · ζωντανός αλλού ⇒ μόνο ανάγνωση · ξένη δουλειά ποτέ «δική μας» ·
+η δική μας κερδίζει · όνομα/καρέ από στιγμιότυπο ή κίνηση · σειρά · ίδια αναφορά) · `render-job-lease.test.ts` (κλειδαριά ίδιου
+browser · άμεσος θάνατος μετά το reload · παρατηρημένη σιωπή άλλης συσκευής · κανένα ρολόι · χωρίς Web Locks) ·
+`render-queue-store.test.ts` (hydrate με κρίσεις · `enqueue` αναβαθμίζει δουλειά που ήρθε πρώτα από το Firestore · έξοδος από έργο).
 
 ## 4. Ευρήματα έρευνας (2026-12-01)
 
@@ -393,11 +462,13 @@ compare-and-release).
 - Playwright/Chromium codecs: playwright.dev/docs/browsers · groups.google.com/a/chromium.org/g/media-dev/c/WzBq6R0s68Y · github.com/zhushen12580/webtape
 - C2PA: docs.rs/crate/c2pa · opensource.contentauthenticity.org/docs/c2pa-node · opensource.contentauthenticity.org/docs/sdk-repos/c2pa-js/
 - §3.9 (σημείωση VP9): help.maxon.net/c4d/2026/en-us/Content/html/43084.html · help.graphisoft.com/AC/27/INT/_AC27_Help/070_Documentation/070_Documentation-120.htm · help.autodesk.com/cloudhelp/2014/ENU/Revit/files/GUID-4C146013-B50C-484C-B547-DAC36CDCD392.htm · carbondesignsystem.com/patterns/notification-pattern · atlassian.design/components/section-message · polaris-react.shopify.com/components/feedback-indicators/banner · primer.style/components/banner · support.google.com/youtube/answer/57407 · support.google.com/youtube/answer/1722171 · developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media · support.google.com/drive/answer/2423694 · w3.org/TR/webcodecs-avc-codec-registration · developer.mozilla.org/docs/Web/API/VideoEncoder/isConfigSupported_static. **Ανεπιβεβαίωτα**: καταστάσεις ουράς του DaVinci Resolve · αν το Google Drive δείχνει codec · συμβατότητα VP9-σε-MP4 γενικά.
+- §3.11 (ουρά στο έργο · μίσθωση): firebase.googleblog.com/2019/06 (υποσυλλογή vs collection-group) · martinfowler.com/articles/patterns-of-distributed-systems/lease.html · martinfowler.com/articles/patterns-of-distributed-systems/time-bound-lease.html · hackernoon.com/building-distributed-leases-with-consensus-heartbeats-and-fencing-tokens · webdock.io/en/docs/how-guides/programming-guides/handling-worker-crashes-with-heartbeat-based-leases · forum.blackmagicdesign.com/viewtopic.php?p=665266 · community.adobe.com/bug-reports-510/ame-beta-crash-recovery-905074. **Ανεπιβεβαίωτα**: η ακριβής συμπεριφορά της ουράς του Resolve μετά από crash (μόνο φόρουμ) · το φρένο χρονομετρητών κρυφής καρτέλας του Chrome (1/λεπτό) είναι από γνώση του πράκτορα, όχι από πηγή αυτής της έρευνας.
 
 ## 7. Changelog
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-02 | **§3.11 — η ουρά αποδόσεων ανήκει στο έργο και επιβιώνει το reload· κάθε δουλειά είναι μίσθωση.** Νέα: `render-job-lease.ts` (Web Locks για τον ίδιο browser + heartbeat για άλλη συσκευή, fencing token) · `render-queue-sync.ts` (`subscribeByProject` + `subscribeRenderJobs`, reaper, heartbeat) · `render-queue-reconcile.ts` (καθαρή συμφιλίωση) · `render-queue-commands.ts` (επανάληψη/αφαίρεση/καθαρισμός και στο Firestore). `RenderJobDoc`: `spec` · `leaseToken` · `leaseDevice` · `heartbeatAt`· `BimAnimationsService`: `getRenderJob` · `updateRenderJobFenced` · `requeueRenderJob` · `reapRenderJob` (το ΕΝΑ `renderJobUpdates`). `JobRecord.lease`· `hydrateFromFirestore(snapshot)`· ο processor πιάνει μόνο `queued`+`mine`, αποδίδει το στιγμιότυπο, γράφει κάθε τελική κατάσταση fenced (και την αποτυχία, που πριν δεν γραφόταν). 🔴 **Υπάρχον σφάλμα διορθώθηκε**: η «συνέχεια» έβγαζε βίντεο χωρίς αρχή ⇒ πάντα από το καρέ 0, ετικέτα «Διακόπηκε». `animationConfigOf` · `renderFrameCount` (SSoT, το `selectAnimationConfig` τα ζητά). `DXF_TIMING.persist.RENDER_LEASE_HEARTBEAT/TTL`. el+en `bim3d.json`. Κανόνες Firestore/Storage, `video-encoding/*`, `withActiveRenderJob`: ανέγγιχτα. |
 | 2026-12-02 | **Φ1 — expand/contract της παλιάς διαδρομής ολοκληρώθηκε** (§3.7). Σβήστηκαν τα 5 δοκιμαστικά MP4 του `bim_animations/…/renders/` (`gcloud storage rm`, Giorgio) · αφαιρέθηκε το μπλοκ `bim_animation_renders` από το `storage.rules` και η γραμμή του από το `coverage-manifest.ts` ⇒ default-deny · η άγκυρα `project-video-storage-ceiling.test.ts` απαιτεί να μην ξαναεμφανιστεί. |
 | 2026-12-02 | **Μ10 Φάση 1 — σημείωση συμβατότητας VP9 στη γραμμή της δουλειάς** (§3.9). Ο codec γίνεται πεδίο της δουλειάς (`RenderJobDoc.codec` · `JobRecord.codec` · `UpdateRenderJobInput.codec`) και γράφεται μαζί με το `done`· το hydrate τον φέρνει από το Firestore (⚠️ το hydrate δεν έχει ακόμη καλούντα στην παραγωγή — §3.9). Ζωντανή επαλήθευση: VP9 (προσομοίωση) ⇒ σημείωση + tooltip, `codec: "vp9"` στο Firestore· H.264 ⇒ καμία σημείωση. Νέο `render-codec-notice.ts` (SSoT «θέλει σημείωση;»). `RenderQueuePanel`: γραμμή προειδοποίησης με εικονίδιο + κείμενο + tooltip (el+en `bim3d.json` › `animation.queue.codecNotice`). Άγκυρες: `render-codec-notice.test.ts` + 6 περιπτώσεις στο `render-queue-store.test.ts`. Έρευνα 2 γύρων (§6). Φάσεις 2 (υπόδειξη πριν την απόδοση) και 3 (codec στο `FileRecord` μέσω `mp4-boxes`) εκκρεμούν. |
 | 2026-12-02 | **Φ1 — η ενεργή δουλειά της ουράς είναι μίσθωση** (§3.8). Διορθώθηκε το σφάλμα που προϋπήρχε: οι πρόωρες έξοδοι του `processJob` (codec · `no-frames`) άφηναν κολλημένο το `activeJobId`, οπότε η ουρά σταματούσε και η σίγαση του §3.6 δεν έληγε. Νέο `withActiveRenderJob` στο `RenderQueueStore.ts`: πιάνει τη θέση, καταχωρίζει τον `AbortController` και απελευθερώνει και τα δύο στο `finally`, με compare-and-release. Το `processJob` έσπασε σε `preflightJob` · `runClaimedJob` · `renderBlob` · `createProgressReporter` · `completeJob`, καθένα ≤ 40 γραμμές. Η σκηνή διαβάζεται τη στιγμή της κωδικοποίησης (`viewport-missing` αντί για `unknown`). Άγκυρα: 5 περιπτώσεις στο `render-queue-store.test.ts`. |

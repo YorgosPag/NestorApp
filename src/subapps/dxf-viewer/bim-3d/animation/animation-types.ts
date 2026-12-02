@@ -159,6 +159,37 @@ export type RenderJobStatus =
   | 'cancelled'
   | 'cancelled-resumable';
 
+/**
+ * ADR-957 §3.11 — η προδιαγραφή της απόδοσης, **στιγμιότυπο** τη στιγμή που η δουλειά μπαίνει στην ουρά (πρότυπο
+ * DaVinci Resolve / Adobe Media Encoder): αλλαγή της κίνησης μετά ΔΕΝ αλλάζει τη δουλειά. Μόνο έτσι η συνέχεια από
+ * σημείο ελέγχου είναι ασφαλής — τα καρέ πριν και μετά τη διακοπή βγαίνουν από την ΙΔΙΑ ρύθμιση.
+ */
+export interface RenderJobSpec {
+  readonly config: AnimationConfig;
+  readonly animationName: string;
+  readonly totalFrames: number;
+}
+
+/** Τα καρέ μιας απόδοσης — ο ΕΝΑΣ τύπος (ουρά, στιγμιότυπο προδιαγραφής, παλιές δουλειές χωρίς στιγμιότυπο). */
+export function renderFrameCount(config: Pick<AnimationConfig, 'durationSec' | 'fps'>): number {
+  return Math.max(2, Math.round(config.durationSec * config.fps));
+}
+
+/** Η ρύθμιση μιας αποθηκευμένης κίνησης — για δουλειές πριν από το στιγμιότυπο προδιαγραφής (ADR-957 §3.11). */
+export function animationConfigOf(doc: AnimationConfig): AnimationConfig {
+  return {
+    waypoints: doc.waypoints,
+    durationSec: doc.durationSec,
+    fps: doc.fps,
+    axis: doc.axis,
+    direction: doc.direction,
+    splitTracks: doc.splitTracks,
+  };
+}
+
+/** ADR-957 §3.11 — ποιος κρατά τη μίσθωση μιας δουλειάς, όπως τη βλέπει ΑΥΤΗ η καρτέλα. */
+export type RenderJobLease = 'mine' | 'elsewhere' | 'none';
+
 export interface RenderJobDoc {
   readonly id: string;
   readonly animationId: string;
@@ -178,6 +209,14 @@ export interface RenderJobDoc {
    */
   readonly codec?: AnimationCodec;
   readonly errorMessage?: string;
+  /** ADR-957 §3.11 — απόν ⇒ δουλειά πριν από την αλλαγή: επανάληψη από το έγγραφο της κίνησης, από καρέ 0. */
+  readonly spec?: RenderJobSpec;
+  /** ADR-957 §3.11 — fencing token της τρέχουσας κράτησης· νέο σε κάθε κράτηση, γράφει ΜΟΝΟ όποιος το κρατά. */
+  readonly leaseToken?: string;
+  /** ADR-957 §3.11 — η συσκευή (browser) του κατόχου = το id της ενεργής σύνδεσης (`sessionService`). */
+  readonly leaseDevice?: string;
+  /** ADR-957 §3.11 — `serverTimestamp` του τελευταίου heartbeat· `null` όσο εκκρεμεί η εγγραφή. */
+  readonly heartbeatAt?: Timestamp | null;
   readonly createdAt: Timestamp;
   readonly updatedAt: Timestamp;
 }

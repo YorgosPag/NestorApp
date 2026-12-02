@@ -882,7 +882,8 @@
         "done": "Done",
         "failed": "Failed",
         "cancelled": "Cancelled",
-        "cancelledResumable": "Cancelled — resumable"
+        "cancelledResumable": "Interrupted",
+        "renderingElsewhere": "In another tab or device"
       },
       "codecNotice": {
         "vp9Limited": {

@@ -882,7 +882,8 @@
         "done": "Ολοκληρώθηκε",
         "failed": "Απέτυχε",
         "cancelled": "Ακυρώθηκε",
-        "cancelledResumable": "Ακυρώθηκε — συνεχίσιμη"
+        "cancelledResumable": "Διακόπηκε",
+        "renderingElsewhere": "Σε άλλη καρτέλα ή συσκευή"
       },
       "codecNotice": {
         "vp9Limited": {

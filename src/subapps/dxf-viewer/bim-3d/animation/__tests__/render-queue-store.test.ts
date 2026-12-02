@@ -18,10 +18,12 @@ import {
   withActiveRenderJob,
 } from '../RenderQueueStore';
 import type { RenderJobDoc } from '../animation-types';
+import type { LeaseVerdict } from '../render-job-lease';
+import { generateFileId } from '@/services/enterprise-id.service';
 import { isOfflineRenderActive } from '../../performance/offline-render-probe';
 import type { Timestamp } from 'firebase/firestore';
 
-const TS = { seconds: 0, nanoseconds: 0 } as unknown as Timestamp;
+const TS = { seconds: 0, nanoseconds: 0, toMillis: () => 0 } as unknown as Timestamp;
 
 function freshStore(): void {
   useRenderQueueStore.getState().reset();
@@ -171,7 +173,7 @@ describe('RenderQueueStore — selectors', () => {
   });
 });
 
-describe('RenderQueueStore — hydrateFromFirestore', () => {
+describe('RenderQueueStore — hydrateFromFirestore (ADR-957 §3.11)', () => {
   beforeEach(freshStore);
 
   function makeDoc(partial: Partial<RenderJobDoc>): RenderJobDoc {
@@ -179,72 +181,85 @@ describe('RenderQueueStore — hydrateFromFirestore', () => {
       id: 'rnj_bim_test1',
       animationId: 'anm_bim_test',
       companyId: 'co_test',
-      status: 'queued',
-      progress: 0,
+      status: 'done',
+      progress: 100,
       createdAt: TS,
       updatedAt: TS,
       ...partial,
     };
   }
 
-  it('hydrates an empty store from Firestore docs', () => {
-    useRenderQueueStore.getState().hydrateFromFirestore([
-      makeDoc({ id: 'rnj_a' }),
-      makeDoc({ id: 'rnj_b', status: 'done', progress: 100 }),
-    ]);
+  function hydrate(docs: RenderJobDoc[], verdicts: ReadonlyMap<string, LeaseVerdict> = new Map()): void {
+    useRenderQueueStore.getState().hydrateFromFirestore({ docs, verdicts, animations: new Map() });
+  }
+
+  it('hydrates an empty store from Firestore docs (reload) — nobody holds them', () => {
+    hydrate([makeDoc({ id: 'rnj_a', status: 'failed', progress: 40 }), makeDoc({ id: 'rnj_b' })]);
     const jobs = useRenderQueueStore.getState().jobs;
-    expect(jobs).toHaveLength(2);
-    expect(jobs[1]!.status).toBe('done');
-    expect(jobs[1]!.progress).toBe(100);
-  });
-
-  it('equality guard skips identical hydration', () => {
-    const before = useRenderQueueStore.getState().jobs;
-    useRenderQueueStore.getState().hydrateFromFirestore([]);
-    expect(useRenderQueueStore.getState().jobs).toBe(before); // same reference
-  });
-
-  it('preserves local runtime fields (fileId) across hydration', () => {
-    enqueueFixture();
-    useRenderQueueStore.getState().setJobStatus('rnj_bim_test1', 'done', { fileId: 'file_local' });
-    useRenderQueueStore.getState().hydrateFromFirestore([
-      makeDoc({ id: 'rnj_bim_test1', status: 'done', progress: 100 }),
+    expect(jobs.map((j) => [j.jobId, j.status, j.lease])).toEqual([
+      ['rnj_a', 'failed', 'none'],
+      ['rnj_b', 'done', 'none'],
     ]);
-    expect(
-      selectJobById('rnj_bim_test1')(useRenderQueueStore.getState())?.fileId,
-    ).toBe('file_local');
+  });
+
+  it('equality guard skips identical hydration (same reference)', () => {
+    hydrate([makeDoc({})]);
+    const before = useRenderQueueStore.getState().jobs;
+    hydrate([makeDoc({})]);
+    expect(useRenderQueueStore.getState().jobs).toBe(before);
+  });
+
+  it('a job held by THIS tab stays the local authority (progress per frame, fileId)', () => {
+    enqueueFixture();
+    useRenderQueueStore.getState().setJobStatus('rnj_bim_test1', 'rendering');
+    useRenderQueueStore.getState().setJobProgress('rnj_bim_test1', 120, 50);
+    hydrate([makeDoc({ status: 'rendering', progress: 10, lastSampleCount: 24 })], new Map([['rnj_bim_test1', 'mine']]));
+    const job = selectJobById('rnj_bim_test1')(useRenderQueueStore.getState());
+    expect([job?.currentFrame, job?.progress, job?.lease]).toEqual([120, 50, 'mine']);
   });
 
   it('⚠️ a legacy outputAssetId (Storage path) is NEVER taken as a fileId', () => {
-    useRenderQueueStore.getState().hydrateFromFirestore([
-      makeDoc({ id: 'rnj_old', status: 'done', progress: 100, outputAssetId: 'companies/co1/bim_animations/a/renders/x.mp4' }),
-    ]);
+    hydrate([makeDoc({ id: 'rnj_old', outputAssetId: 'companies/co1/bim_animations/a/renders/x.mp4' })]);
     expect(selectJobById('rnj_old')(useRenderQueueStore.getState())?.fileId).toBeNull();
+  });
+
+  it('a FileRecord id in outputAssetId becomes the fileId (download after reload)', () => {
+    const fileId = generateFileId();
+    hydrate([makeDoc({ id: 'rnj_new', outputAssetId: fileId })]);
+    expect(selectJobById('rnj_new')(useRenderQueueStore.getState())?.fileId).toBe(fileId);
   });
 
   // ADR-957 §3.9 (Μ10) — ο codec είναι PERSISTED: η σημείωση συμβατότητας επιβιώνει την επαναφόρτωση.
   it('the codec arrives from Firestore into an empty store (reload)', () => {
-    useRenderQueueStore.getState().hydrateFromFirestore([
-      makeDoc({ id: 'rnj_vp9', status: 'done', progress: 100, codec: 'vp9' }),
-    ]);
+    hydrate([makeDoc({ id: 'rnj_vp9', codec: 'vp9' })]);
     expect(selectJobById('rnj_vp9')(useRenderQueueStore.getState())?.codec).toBe('vp9');
   });
 
   it('a job without a persisted codec stays «unknown» (null), never H.264 by default', () => {
-    useRenderQueueStore.getState().hydrateFromFirestore([
-      makeDoc({ id: 'rnj_legacy', status: 'done', progress: 100 }),
-    ]);
+    hydrate([makeDoc({ id: 'rnj_legacy' })]);
     expect(selectJobById('rnj_legacy')(useRenderQueueStore.getState())?.codec).toBeNull();
   });
 
-  it('a codec that differs from the local one is NOT swallowed by the equality guard', () => {
+  it('once this tab releases the job, the Firestore codec is NOT swallowed by the equality guard', () => {
     enqueueFixture();
     useRenderQueueStore.getState().setJobStatus('rnj_bim_test1', 'done');
-    useRenderQueueStore.getState().setJobProgress('rnj_bim_test1', 240, 100);
-    useRenderQueueStore.getState().hydrateFromFirestore([
-      makeDoc({ id: 'rnj_bim_test1', status: 'done', progress: 100, codec: 'vp9' }),
-    ]);
+    useRenderQueueStore.getState().setJobLease('rnj_bim_test1', 'none');
+    hydrate([makeDoc({ codec: 'vp9' })]);
     expect(selectJobById('rnj_bim_test1')(useRenderQueueStore.getState())?.codec).toBe('vp9');
+  });
+
+  it('enqueue upgrades a job whose Firestore snapshot arrived FIRST to «mine»', () => {
+    hydrate([makeDoc({ status: 'queued', progress: 0 })], new Map([['rnj_bim_test1', 'mine']]));
+    expect(selectJobById('rnj_bim_test1')(useRenderQueueStore.getState())?.lease).toBe('none');
+    enqueueFixture();
+    expect(selectJobById('rnj_bim_test1')(useRenderQueueStore.getState())?.lease).toBe('mine');
+  });
+
+  it('leaving the project keeps ONLY the jobs this tab holds', () => {
+    enqueueFixture('rnj_mine');
+    hydrate([makeDoc({ id: 'rnj_other' })]);
+    hydrate([]);
+    expect(useRenderQueueStore.getState().jobs.map((j) => j.jobId)).toEqual(['rnj_mine']);
   });
 });
 

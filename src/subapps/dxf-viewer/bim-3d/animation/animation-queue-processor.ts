@@ -31,20 +31,25 @@
  * active job is in flight, it claims the next FIFO entry.
  *
  * Concurrent jobs = 1 (GPU bound — single WebGL context, single VideoEncoder).
+ *
+ * ADR-957 §3.11 — η ουρά επιβιώνει το reload (`useRenderQueueSync`) και κάθε δουλειά είναι ΜΙΣΘΩΣΗ στο Firestore
+ * (`render-job-lease.ts`): ο processor πιάνει ΜΟΝΟ δουλειές που κρατά αυτή η καρτέλα, αποδίδει το ΣΤΙΓΜΙΟΤΥΠΟ
+ * της δουλειάς (όχι την κίνηση που είναι φορτωμένη τώρα), και γράφει κάθε τελική κατάσταση fenced.
  */
 
 import { useEffect, useRef, type MutableRefObject } from 'react';
 import { VIDEO_ENCODING } from '@/config/media-constants';
 import { estimateEncodedBytes } from '@/lib/media/video-encoding';
-import { useAnimationStore, selectAnimationConfig } from './AnimationStore';
 import { useRenderQueueStore, withActiveRenderJob, type JobRecord } from './RenderQueueStore';
-import { BimAnimationsService } from '../services/bim-animations.service';
+import { BimAnimationsService, type UpdateRenderJobInput } from '../services/bim-animations.service';
 import { detectSupportedCodec, exportAnimationMP4 } from './MP4Exporter';
 import { buildWaypointPath } from './core/WaypointPathBuilder';
-import { resumeFrameIndex, serializeCheckpoint } from './render-checkpoint';
+import { serializeCheckpoint } from './render-checkpoint';
+import { endLease, leaseTokenOfJob } from './render-job-lease';
+import { useRenderQueueSync } from './render-queue-sync';
 import { publishRenderAsProjectFile, type RenderUploader } from './render-project-file';
 import type { ThreeJsSceneManager } from '../scene/ThreeJsSceneManager';
-import type { AnimationCodec } from './animation-types';
+import { animationConfigOf, type AnimationCodec, type AnimationConfig } from './animation-types';
 import { DXF_TIMING } from '../../config/dxf-timing';
 import { createModuleLogger } from '@/lib/telemetry';
 import {
@@ -83,13 +88,15 @@ export function useAnimationQueueProcessor(ctx: QueueProcessorContext): void {
   const ctxRef = useRef(ctx);
   ctxRef.current = ctx;
   const inFlightRef = useRef(false);
+  useRenderQueueSync({ companyId: ctx.companyId, projectId: ctx.projectId, userId: ctx.userId });
 
   useEffect(() => {
     const tryClaim = (): void => {
       if (inFlightRef.current) return;
       const state = useRenderQueueStore.getState();
       if (state.activeJobId !== null) return;
-      const next = state.jobs.find((j) => j.status === 'queued');
+      // ADR-957 §3.11 — ΜΟΝΟ δική μας κράτηση: ξένη/ορφανή δουλειά δεν ξεκινά ποτέ μόνη της.
+      const next = state.jobs.find((j) => j.status === 'queued' && j.lease === 'mine');
       if (!next) return;
       inFlightRef.current = true;
       void processJob(next.jobId, ctxRef).finally(() => {
@@ -104,7 +111,7 @@ export function useAnimationQueueProcessor(ctx: QueueProcessorContext): void {
 
     // React to enqueue / status changes.
     const unsub = useRenderQueueStore.subscribe(
-      (s) => `${s.activeJobId ?? ''}|${s.jobs.length}|${s.jobs.map((j) => j.status).join(',')}`,
+      (s) => `${s.activeJobId ?? ''}|${s.jobs.length}|${s.jobs.map((j) => `${j.status}:${j.lease}`).join(',')}`,
       () => tryClaim(),
     );
     return () => { unsub(); };
@@ -115,17 +122,23 @@ export function useAnimationQueueProcessor(ctx: QueueProcessorContext): void {
 // Job lifecycle
 // ---------------------------------------------------------------------------
 
-type AnimationConfig = ReturnType<typeof selectAnimationConfig>;
+/** Η δουλειά και η κράτησή της — ό,τι χρειάζεται κάθε fenced εγγραφή (ADR-957 §3.11). */
+interface LeasedJob {
+  readonly jobId: string;
+  readonly animationId: string;
+  readonly animationName: string;
+  readonly leaseToken: string;
+}
 
 /** Ό,τι χρειάζεται μια δουλειά που πήρε τη θέση — λύνεται ΜΙΑ φορά, πριν τη μίσθωση (ADR-957 §3.8). */
-interface RenderRun {
-  readonly jobId: string;
+interface RenderRun extends LeasedJob {
   readonly record: JobRecord;
   /** Ο ref, όχι η σκηνή: διαβάζεται τη στιγμή της κωδικοποίησης, μετά τις αναμονές. */
   readonly managerRef: MutableRefObject<ThreeJsSceneManager | null>;
   readonly companyId: string;
   readonly projectId: string;
   readonly uploader: RenderUploader;
+  /** ADR-957 §3.11 — το στιγμιότυπο της δουλειάς, όχι το `AnimationStore`. */
   readonly config: AnimationConfig;
   readonly callbacks?: QueueProcessorCallbacks;
 }
@@ -136,37 +149,60 @@ async function processJob(
 ): Promise<void> {
   const record = useRenderQueueStore.getState().jobs.find((j) => j.jobId === jobId);
   if (!record) return;
-  const run = preflightJob(record, ctxRef.current);
+  const run = await preflightJob(record, ctxRef.current);
   if (!run) return;
   // ADR-957 §3.8 — η ενεργή δουλειά είναι ΜΙΣΘΩΣΗ: καμία έξοδος του σώματος δεν παρακάμπτει την απελευθέρωση.
   await withActiveRenderJob(jobId, (signal) => runClaimedJob(run, signal));
 }
 
 /** ΠΡΙΝ τη μίσθωση: δουλειά που δεν μπορεί να ξεκινήσει αποτυγχάνει χωρίς να πιάσει τη θέση ούτε να σιγάσει μετρήσεις. */
-function preflightJob(record: JobRecord, ctx: QueueProcessorContext): RenderRun | null {
+async function preflightJob(record: JobRecord, ctx: QueueProcessorContext): Promise<RenderRun | null> {
+  const leaseToken = leaseTokenOfJob(record.jobId);
+  if (leaseToken === null) {
+    useRenderQueueStore.getState().setJobLease(record.jobId, 'none');
+    return null;
+  }
+  const job: LeasedJob = { jobId: record.jobId, animationId: record.animationId, animationName: record.animationName, leaseToken };
   const { managerRef, companyId, projectId, userId, userName, callbacks } = ctx;
   if (!managerRef.current || !companyId || !projectId || !userId) {
     // ADR-957 §3.4 — ένας κωδικός ανά αιτία: «λείπει κάτι» δεν λέει ΤΙ να διορθώσει ο χρήστης.
     // Χρήστης και εταιρεία έρχονται από τον ΙΔΙΟ λογαριασμό ⇒ χωρίς χρήστη ο κλάδος είναι `company-missing`.
     const hasAccount = Boolean(companyId) && Boolean(userId);
-    finalizeFailed(record.jobId, record.animationName, missingContextCode(managerRef.current !== null, hasAccount), callbacks);
+    finalizeFailed(job, missingContextCode(managerRef.current !== null, hasAccount), callbacks);
     return null;
   }
-  const config = selectAnimationConfig(useAnimationStore.getState());
-  if (config.waypoints.length < 2) {
-    finalizeFailed(record.jobId, record.animationName, 'no-waypoints', callbacks);
+  let config: AnimationConfig | null;
+  try {
+    config = await resolveRenderConfig(record);
+  } catch (err) {
+    finalizeFailed(job, toRenderFailureCode(err), callbacks, err);
+    return null;
+  }
+  if (!config || config.waypoints.length < 2) {
+    finalizeFailed(job, 'no-waypoints', callbacks);
     return null;
   }
   const uploader: RenderUploader = { userId, displayName: userName };
-  return { jobId: record.jobId, record, managerRef, companyId, projectId, uploader, config, callbacks };
+  return { ...job, record, managerRef, companyId, projectId, uploader, config, callbacks };
+}
+
+/**
+ * ADR-957 §3.11 — ΤΙ αποδίδεται: το στιγμιότυπο της δουλειάς (DaVinci/AME). Δουλειά πριν από το στιγμιότυπο ⇒
+ * η κίνηση όπως είναι αποθηκευμένη τώρα — ποτέ η κίνηση που τυχαίνει να είναι φορτωμένη στην οθόνη.
+ */
+async function resolveRenderConfig(record: JobRecord): Promise<AnimationConfig | null> {
+  const job = await BimAnimationsService.getRenderJob(record.animationId, record.jobId);
+  if (job?.spec) return job.spec.config;
+  const animation = await BimAnimationsService.getAnimation(record.animationId);
+  return animation ? animationConfigOf(animation) : null;
 }
 
 /** Το σώμα της μίσθωσης: απόδοση → αρχείο του έργου → «done». Κάθε αποτυχία καταλήγει σε ΕΝΑ σημείο. */
 async function runClaimedJob(run: RenderRun, signal: AbortSignal): Promise<void> {
-  const { jobId, record, callbacks } = run;
-  useRenderQueueStore.getState().setJobStatus(jobId, 'rendering');
-  callbacks?.onRenderStarted?.(record.animationName);
+  const { record, callbacks } = run;
   try {
+    if (!(await startRendering(run))) return;
+    callbacks?.onRenderStarted?.(record.animationName);
     const rendered = await renderBlob(run, signal);
     if (rendered === null) return;
     const fileId = await publishRender({
@@ -179,11 +215,33 @@ async function runClaimedJob(run: RenderRun, signal: AbortSignal): Promise<void>
     await completeJob(run, fileId, rendered.codec);
   } catch (err) {
     if (isAbortError(err)) {
-      handleCancelledResumable(jobId, record, callbacks);
+      handleCancelledResumable(run, callbacks);
       return;
     }
-    finalizeFailed(jobId, record.animationName, toRenderFailureCode(err), callbacks, err);
+    finalizeFailed(run, toRenderFailureCode(err), callbacks, err);
   }
+}
+
+/**
+ * ADR-957 §3.11 — `rendering` γράφεται FENCED πριν το πρώτο καρέ. `false` = η κράτηση χάθηκε (θερίστηκε, ή την
+ * πήρε άλλη καρτέλα): δεν αποδίδουμε — η ουρά θα δείξει ό,τι λέει το Firestore. Η απόδοση ξεκινά ΠΑΝΤΑ από το
+ * καρέ 0: τα κωδικοποιημένα καρέ μιας διακοπής ζουν μόνο στη μνήμη, άρα «συνέχεια» = βίντεο χωρίς αρχή.
+ */
+async function startRendering(run: RenderRun): Promise<boolean> {
+  const held = await BimAnimationsService.updateRenderJobFenced(run.animationId, run.jobId, run.leaseToken, {
+    status: 'rendering',
+    progress: 0,
+    lastSampleCount: 0,
+  });
+  const queue = useRenderQueueStore.getState();
+  if (!held) {
+    endLease(run.leaseToken);
+    queue.setJobLease(run.jobId, 'none');
+    return false;
+  }
+  queue.setJobProgress(run.jobId, 0, 0);
+  queue.setJobStatus(run.jobId, 'rendering');
+  return true;
 }
 
 /** Το αποτέλεσμα της απόδοσης: τα bytes **και** ο codec με τον οποίο γράφτηκαν (ADR-957 §3.9). */
@@ -192,15 +250,14 @@ interface RenderedVideo {
   readonly codec: AnimationCodec;
 }
 
-/** Codec → σημείο συνέχισης → καρέ → ταβάνι → κωδικοποίηση. `null` = η αποτυχία έχει ήδη δηλωθεί. */
+/** Codec → καρέ → ταβάνι → κωδικοποίηση (πάντα από το καρέ 0). `null` = η αποτυχία έχει ήδη δηλωθεί. */
 async function renderBlob(run: RenderRun, signal: AbortSignal): Promise<RenderedVideo | null> {
-  const { jobId, record, config, callbacks } = run;
+  const { config, callbacks } = run;
   // ADR-957 Μ3 — probe the geometry that is actually rendered, not a fixed 1080p.
   const codec = await detectSupportedCodec({ width: DEFAULT_RENDER_WIDTH, height: DEFAULT_RENDER_HEIGHT, fps: config.fps });
-  const startFrameIndex = await resolveStartFrame(record.animationId, jobId);
   const frames = buildWaypointPath(config.waypoints, config);
   if (frames.length === 0) {
-    finalizeFailed(jobId, record.animationName, 'no-frames', callbacks);
+    finalizeFailed(run, 'no-frames', callbacks);
     return null;
   }
   // ADR-957 §3.7 — κρίνεται ΠΡΙΝ ξεκινήσουν λεπτά απόδοσης: ο ρυθμός bit είναι σταθερός, άρα το μέγεθος γνωστό.
@@ -209,7 +266,7 @@ async function renderBlob(run: RenderRun, signal: AbortSignal): Promise<Rendered
   }
   const manager = run.managerRef.current;
   if (!manager) {
-    finalizeFailed(jobId, record.animationName, 'viewport-missing', callbacks);
+    finalizeFailed(run, 'viewport-missing', callbacks);
     return null;
   }
   const blob = await exportAnimationMP4({
@@ -219,7 +276,6 @@ async function renderBlob(run: RenderRun, signal: AbortSignal): Promise<Rendered
     width: DEFAULT_RENDER_WIDTH,
     height: DEFAULT_RENDER_HEIGHT,
     codec,
-    startFrameIndex,
     signal,
     onProgress: createProgressReporter(run),
   });
@@ -244,14 +300,29 @@ function createProgressReporter(run: RenderRun): (frameIndex: number, total: num
 
 /** «done» + codec στην ΙΔΙΑ εγγραφή: η σημείωση συμβατότητας δεν μπορεί να φτάσει χωρίς την ολοκλήρωση (ADR-957 §3.9). */
 async function completeJob(run: RenderRun, fileId: string, codec: AnimationCodec): Promise<void> {
-  await BimAnimationsService.updateRenderJob(run.record.animationId, run.jobId, {
-    status: 'done',
-    progress: 100,
-    outputAssetId: fileId,
-    codec,
-  });
   useRenderQueueStore.getState().setJobStatus(run.jobId, 'done', { fileId, codec });
+  await persistFinalState(run, { status: 'done', progress: 100, outputAssetId: fileId, codec });
   run.callbacks?.onRenderCompleted?.(run.record.animationName, fileId);
+}
+
+/**
+ * ADR-957 §3.11 — η τελική κατάσταση γράφεται FENCED, και ΜΕΤΑ λήγει η κράτηση: αν έληγε πρώτα, ένας
+ * παρατηρητής θα έβλεπε «νεκρό κάτοχο» πάνω σε έγγραφο που ακόμη λέει `rendering`.
+ */
+async function persistFinalState(job: LeasedJob, patch: UpdateRenderJobInput): Promise<void> {
+  try {
+    const held = await BimAnimationsService.updateRenderJobFenced(job.animationId, job.jobId, job.leaseToken, patch);
+    if (!held) logger.warn('render lease lost before final state', { jobId: job.jobId, status: patch.status });
+  } catch (err) {
+    logger.error('render final state not persisted', {
+      jobId: job.jobId,
+      status: patch.status,
+      reason: err instanceof Error ? err.message : String(err),
+    });
+  } finally {
+    endLease(job.leaseToken);
+    useRenderQueueStore.getState().setJobLease(job.jobId, 'none');
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -279,61 +350,32 @@ async function publishRender(input: Parameters<typeof publishRenderAsProjectFile
 // Helpers
 // ---------------------------------------------------------------------------
 
-async function resolveStartFrame(animationId: string, jobId: string): Promise<number> {
-  try {
-    const animation = await BimAnimationsService.getAnimation(animationId);
-    if (!animation) return 0;
-    // RenderJobDoc lives in subcollection — fetch via reading existing record
-    // from RenderQueueStore (hydrated from Firestore subscription).
-    const job = useRenderQueueStore.getState().jobs.find((j) => j.jobId === jobId);
-    if (!job) return 0;
-    return resumeFrameIndex({
-      id: job.jobId,
-      animationId: job.animationId,
-      companyId: '',
-      status: job.status,
-      progress: job.progress,
-      lastSampleCount: job.currentFrame,
-      createdAt: { seconds: 0, nanoseconds: 0 } as never,
-      updatedAt: { seconds: 0, nanoseconds: 0 } as never,
-    });
-  } catch {
-    return 0;
-  }
-}
-
 function isAbortError(err: unknown): boolean {
   return err instanceof DOMException && err.name === 'AbortError';
 }
 
-function handleCancelledResumable(
-  jobId: string,
-  record: { animationId: string; animationName: string; currentFrame: number },
-  callbacks?: QueueProcessorCallbacks,
-): void {
+function handleCancelledResumable(job: LeasedJob, callbacks?: QueueProcessorCallbacks): void {
   const queue = useRenderQueueStore.getState();
-  const job = queue.jobs.find((j) => j.jobId === jobId);
-  if (!job) return;
-  const checkpoint = serializeCheckpoint({
-    lastFrameIndex: job.currentFrame,
-    lastWaypointIndex: 0,
-  });
-  queue.setJobStatus(jobId, 'cancelled-resumable');
-  void BimAnimationsService.updateRenderJob(record.animationId, jobId, {
-    status: 'cancelled-resumable',
-    ...checkpoint,
-  }).catch(() => { /* silent */ });
-  callbacks?.onRenderCancelled?.(record.animationName);
+  const record = queue.jobs.find((j) => j.jobId === job.jobId);
+  // Αφαιρέθηκε ενώ αποδιδόταν: το έγγραφο σβήνεται από την ίδια εντολή — μένει μόνο να λήξει η κράτηση.
+  if (!record) {
+    void persistFinalState(job, { status: 'cancelled-resumable' });
+    return;
+  }
+  const checkpoint = serializeCheckpoint({ lastFrameIndex: record.currentFrame, lastWaypointIndex: 0 });
+  queue.setJobStatus(job.jobId, 'cancelled-resumable');
+  void persistFinalState(job, { status: 'cancelled-resumable', ...checkpoint });
+  callbacks?.onRenderCancelled?.(job.animationName);
 }
 
 /** Stores the failure CODE (translated by the UI); the raw cause goes to the log only. */
 function finalizeFailed(
-  jobId: string,
-  animationName: string,
+  job: LeasedJob,
   code: RenderFailureCode,
   callbacks?: QueueProcessorCallbacks,
   cause?: unknown,
 ): void {
+  const { jobId, animationName } = job;
   if (cause !== undefined) {
     const root = cause instanceof Error && cause.cause !== undefined ? cause.cause : cause;
     logger.error('render job failed', {
@@ -343,5 +385,7 @@ function finalizeFailed(
     });
   }
   useRenderQueueStore.getState().setJobStatus(jobId, 'failed', { errorMessage: code });
+  // ADR-957 §3.11 — στο Firestore κι αυτό: αλλιώς η δουλειά έμενε `rendering` για πάντα μετά το reload.
+  void persistFinalState(job, { status: 'failed', errorMessage: code });
   callbacks?.onRenderFailed?.(animationName, code);
 }
