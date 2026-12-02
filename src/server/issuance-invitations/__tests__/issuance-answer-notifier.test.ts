@@ -92,6 +92,10 @@ describe('ADR-945 §8.4 Φ3α — «Ήρθε προσφορά» με τη ΣΥΝ
     // Το αποθηκευμένο κείμενο (εφεδρεία · push): ελληνικό, με μορφοποιημένη ημέρα.
     expect(input.body).toContain(total);
     expect(input.body).toContain('δεσμευτική');
+    // 🔴 ADR-945 §8.4 (2026-12-02): το email βγήκε με ωμό `{basis, select, …}` — και το `toContain('δεσμευτική')` ΠΕΡΝΟΥΣΕ,
+    // γιατί η λέξη ζει ΚΑΙ μέσα στο ωμό ICU. Ο έλεγχος που κρίνει είναι: κανένα ανεπίλυτο σκέλος, κανένας ξένος κλάδος.
+    expect(input.body).not.toMatch(/[{}]/);
+    expect(input.body).not.toContain('ενδεικτική');
     expect(input.body).toContain(formatCalendarDate('2027-01-01', 'el'));
     expect(input.body).toContain('5 εργάσιμες');
     expect(input.body).not.toContain('2027-01-01');
@@ -105,6 +109,8 @@ describe('ADR-945 §8.4 Φ3α — «Ήρθε προσφορά» με τη ΣΥΝ
     expect(english).toContain('indicative');
     expect(english).toContain('1 business day');
     expect(english).not.toMatch(/ενδεικτική|δεσμευτική|εργάσιμ/);
+    expect(english).not.toMatch(/[{}]/);
+    expect(english).not.toContain('firm');
   });
 
   it('προσφορά πριν από τη Φ2 (χωρίς εργάσιμες) ή χωρίς προσφορά ⇒ το σημερινό σώμα, καμία χαμένη ειδοποίηση', async () => {

@@ -220,7 +220,7 @@
     },
     "wipeDialog": {
       "title": "Replace floor floorplan",
-      "description": "Importing '{fileName}' will permanently delete: {polygons} drawings, {backgrounds} backgrounds, {files} files. This cannot be undone. Continue?",
+      "description": "Importing “{fileName}” will permanently delete: {polygons} drawings, {backgrounds} backgrounds, {files} files. This cannot be undone. Continue?",
       "heldNotice": "{held} files on this floor are under hold, preservation or declared as records: they stay as they are and are not deleted.",
       "bimWarning": "⚠️ This floor has {bim} BIM elements (walls, columns, openings, etc.) and {boq} auto quantities. Choose whether to keep them or delete them too.",
       "confirm": "Delete and import",

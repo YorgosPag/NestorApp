@@ -2,7 +2,7 @@
  * @jest-environment node
  */
 /**
- * 🗣️ Η ΔΙΑΛΕΚΤΟΣ ΤΟΥ RUNTIME — άγκυρα (ADR-867 changelog 2026-09-22 · CHECK 3.9 κανόνας 2).
+ * 🗣️ Η ΔΙΑΛΕΚΤΟΣ ΤΟΥ RUNTIME — άγκυρα (ADR-867 changelog 2026-09-22 · CHECK 3.9 κανόνες 2+3 · ADR-945 §8.4).
  *
  * Τρία ερωτήματα, το καθένα ΕΚΤΕΛΕΙ κάτι πραγματικό (CHECK 3.54):
  *   Δ — τι λύνει η ΠΡΑΓΜΑΤΙΚΗ μηχανή (i18next + i18next-icu από node_modules): η προϋπόθεση του κανόνα.
@@ -19,6 +19,8 @@ const {
   CLDR_PLURAL_SUFFIXES,
   pluralSuffixOf,
   findPluralSuffixKeys,
+  isEscapedArgumentMessage,
+  findEscapedArguments,
 } = require('../lib/i18n-runtime-dialect');
 
 const REPO = path.join(__dirname, '..', '..');
@@ -60,6 +62,12 @@ describe('Δ — τι ΛΥΝΕΙ η πραγματική μηχανή (η προ
     expect(t('icu', { count: 1 })).toBe('1 αδιάβαστη');
     expect(t('icu', { count: 2 })).toBe('2 αδιάβαστες');
   });
+
+  it('Δ5 — ADR-945 §8.4: απόστροφος πριν από { ⇒ ΩΜΟ {title} στην οθόνη· τα «» αποδίδουν την τιμή', () => {
+    const quoted = engine({ apostrophe: "Η εργασία '{title}' ολοκληρώθηκε", guillemets: 'Η εργασία «{title}» ολοκληρώθηκε' }).t;
+    expect(quoted('apostrophe', { title: 'Σοβάς' })).toBe('Η εργασία {title} ολοκληρώθηκε');
+    expect(quoted('guillemets', { title: 'Σοβάς' })).toBe('Η εργασία «Σοβάς» ολοκληρώθηκε');
+  });
 });
 
 describe('Ρ — το repo μιλά τη διάλεκτο του runtime', () => {
@@ -79,6 +87,25 @@ describe('Ρ — το repo μιλά τη διάλεκτο του runtime', () =>
     // ⛔ MUTATION: βγάλε το `_plural` από τη λίστα ⇒ κόκκινο (3 οικογένειες v3 βρέθηκαν ζωντανές, 2026-09-22).
     expect(findPluralSuffixKeys({ relative: { minutesAgo: 'x', minutesAgo_plural: 'y' } })).toEqual(['relative.minutesAgo_plural']);
     expect(CLDR_PLURAL_SUFFIXES).toEqual(expect.arrayContaining(['_zero', '_one', '_two', '_few', '_many', '_other']));
+  });
+
+  it('Ρ3 — κανένα locale (el, en) δεν έχει παράμετρο που εξουδετέρωσε η απόστροφος (κανόνας 3)', () => {
+    const offenders = ['el', 'en'].flatMap((lang) => {
+      const dir = path.join(REPO, 'src', 'i18n', 'locales', lang);
+      return fs.readdirSync(dir).filter((f) => f.endsWith('.json')).flatMap((file) =>
+        findEscapedArguments(JSON.parse(fs.readFileSync(path.join(dir, file), 'utf8'))).map((k) => `${lang}/${file}:${k}`));
+    });
+    expect(offenders).toEqual([]);
+  });
+
+  it('Ρ4 — ο εντοπισμός: και μέσα σε κλάδο· όχι το σκόπιμο άγκιστρο, όχι η απόστροφος της αγγλικής, όχι το σπασμένο ICU', () => {
+    expect(isEscapedArgumentMessage("The term '{term}' exists")).toBe(true);
+    expect(isEscapedArgumentMessage("{kind, select, a {Ο όρος '{term}'} other {—}}")).toBe(true);
+    expect(isEscapedArgumentMessage('The term “{term}” exists')).toBe(false);
+    expect(isEscapedArgumentMessage("Your property's «{name}»")).toBe(false);
+    expect(isEscapedArgumentMessage("Brace: '{'")).toBe(false);
+    expect(isEscapedArgumentMessage("Broken '{term")).toBe(false);
+    expect(findEscapedArguments({ a: { b: "x '{y}'", c: '«{y}»' } })).toEqual(['a.b']);
   });
 });
 
@@ -104,6 +131,12 @@ describe('Π — η ίδια η πύλη (CHECK 3.9) εκτελείται', () =
     const result = gate({ unread: { threads: 'x', threads_one: 'y' } });
     expect(result.status).toBe(1);
     expect(result.stdout).toContain('unread.threads_one');
+  });
+
+  run('Π3 — απόστροφος γύρω από παράμετρο ⇒ ΜΠΛΟΚ (exit 1), με το όνομα του κλειδιού', () => {
+    const result = gate({ tasks: { completed: "Η εργασία '{title}' ολοκληρώθηκε" } });
+    expect(result.status).toBe(1);
+    expect(result.stdout).toContain('tasks.completed');
   });
 
   run('Π2 — ICU πληθυντικός ⇒ ΠΕΡΝΑ (exit 0)', () => {

@@ -106,10 +106,11 @@ done
 # ── ΚΑΝΟΝΑΣ 2 (ZERO TOL, ADR-867 2026-09-22): κλειδί με επίθημα πληθυντικού (`foo_one` / `foo_other` …) ──
 # Το i18next-icu ΔΕΝ τα λύνει: με βάση δίπλα ⇒ πάντα η βάση («1 αδιάβαστες»), χωρίς βάση ⇒ ωμό κλειδί.
 # Η μία λίστα + η εξήγηση ζουν στο scripts/lib/i18n-runtime-dialect.js — ΜΗΝ τη ξαναγράψεις εδώ σε regex.
+# ── ΚΑΝΟΝΑΣ 3 (ZERO TOL, ADR-945 §8.4 2026-12-02): '{x}' = κυριολεκτικό στο ICU ⇒ ωμό {x} στην οθόνη. Ίδιο module.
 INDEX_FLAG=""
 [[ "$COMMIT_SOURCE_INDEX" -eq 1 ]] && INDEX_FLAG="--index"
 if ! node scripts/lib/i18n-runtime-dialect.js $INDEX_FLAG $FILES; then
-    echo -e "${RED}  ❌ ICU plural: κλειδί με επίθημα _one/_other — ο πληθυντικός γράφεται ΜΕΣΑ στο κλειδί (ICU)${NC}"
+    echo -e "${RED}  ❌ ICU διάλεκτος: επίθημα _one/_other (κανόνας 2) ή απόστροφος που εξουδετέρωσε {παράμετρο} (κανόνας 3)${NC}"
     HAS_BLOCK=1
 fi
 

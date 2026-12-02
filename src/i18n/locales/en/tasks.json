@@ -137,9 +137,9 @@
   },
   "notifications": {
     "reminder": "Task reminder",
-    "overdue": "Task overdue",
-    "assigned": "Task assigned",
-    "completed": "Task completed",
-    "dueSoon": "Task due soon"
+    "overdue": "Task “{title}” is overdue",
+    "assigned": "New task assigned to you: {title}",
+    "completed": "Task “{title}” completed",
+    "dueSoon": "Task “{title}” is due in {time}"
   }
 }

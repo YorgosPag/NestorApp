@@ -37,6 +37,28 @@ describe('createBundleTranslate', () => {
   it('παράμετρος που δεν δόθηκε μένει ορατή', () => {
     expect(formatBundleText('Γεια {name}')).toBe('Γεια {name}');
   });
+
+  it('🔴 ADR-945 §8.4 select: ο κλάδος της τιμής · άγνωστη τιμή ⇒ `other` · ποτέ ωμό ICU', () => {
+    const basis = 'Προσφορά {basis, select, firm {δεσμευτική} other {ενδεικτική}}';
+    expect(formatBundleText(basis, { basis: 'firm' }, 'el')).toBe('Προσφορά δεσμευτική');
+    expect(formatBundleText(basis, { basis: 'indicative' }, 'el')).toBe('Προσφορά ενδεικτική');
+    expect(formatBundleText(basis, { basis: 'κάτι-άλλο' }, 'el')).toBe('Προσφορά ενδεικτική');
+  });
+
+  it('🔑 ΜΙΑ μηχανή με τον client: ένθετο ICU · `=N` στον πληθυντικό · CLDR κατηγορίες', () => {
+    const nested = '{kind, select, sale {{count, plural, =0 {καμία πώληση} one {# πώληση} other {# πωλήσεις}}} other {—}}';
+    expect([0, 1, 7].map((count) => formatBundleText(nested, { kind: 'sale', count }, 'el')))
+      .toEqual(['καμία πώληση', '1 πώληση', '7 πωλήσεις']);
+    expect(formatBundleText(nested, { kind: 'rent', count: 3 }, 'el')).toBe('—');
+  });
+
+  it('παράμετρος που λείπει ΜΕΣΑ σε κλάδο μένει ορατή — το υπόλοιπο μήνυμα αποδίδεται', () => {
+    expect(formatBundleText('{basis, select, firm {Από {name}} other {—}}', { basis: 'firm' }, 'el')).toBe('Από {name}');
+  });
+
+  it('σπασμένο ICU ⇒ το κείμενο ως έχει (καταγράφεται), όχι εξαίρεση', () => {
+    expect(formatBundleText('Γεια {name', { name: 'Νίκο' }, 'el')).toBe('Γεια {name');
+  });
 });
 
 describe('🏆 τα πραγματικά κλειδιά ADR-887 αποδίδονται σε ΚΑΙ ΤΙΣ ΔΥΟ γλώσσες', () => {
@@ -59,6 +81,26 @@ describe('🏆 τα πραγματικά κλειδιά ADR-887 αποδίδον
       expect(rendered).not.toMatch(/[{}]/);
       expect(rendered).toContain('Αγορά · Κορδελιό');
     }
+  });
+
+  it.each([
+    'documentIssuanceAnswered.quotedBody',
+    'documentIssuanceAnswered.quotedBodyUnnamed',
+    'documentIssuanceAnswered.ownerQuotedBody',
+    'documentIssuanceAnswered.ownerQuotedBodyUnnamed',
+  ])('🔴 ADR-945 §8.4 %s — το σώμα του email «Ήρθε προσφορά»: κανένα ωμό `select`/`plural`', (key) => {
+    const quote = { name: 'Ηλεκτρολόγος', total: '223,20 €', basis: 'firm', validUntil: '01/01/2027', days: '5' };
+    const greek = createBundleTranslate({ 'common-shared': elShared }, 'common-shared', 'el')(key, quote);
+    const english = createBundleTranslate({ 'common-shared': enShared }, 'common-shared', 'en')(key, quote);
+    for (const rendered of [greek, english]) {
+      expect(rendered).not.toBe(key);
+      expect(rendered).not.toMatch(/[{}]/);
+    }
+    expect(greek).toContain('δεσμευτική');
+    expect(greek).not.toContain('ενδεικτική');
+    expect(greek).toContain('5 εργάσιμες');
+    expect(english).toContain('firm');
+    expect(english).not.toContain('indicative');
   });
 
   it('ο πληθυντικός «ακόμη» κλίνεται', () => {

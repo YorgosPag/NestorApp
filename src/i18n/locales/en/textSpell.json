@@ -47,7 +47,7 @@
   },
   "deleteDialog": {
     "title": "Delete term",
-    "message": "Are you sure you want to delete the term '{term}'? This cannot be undone.",
+    "message": "Are you sure you want to delete the term “{term}”? This cannot be undone.",
     "confirm": "Delete",
     "cancel": "Cancel"
   },
@@ -58,15 +58,15 @@
     "termHasLeadingOrTrailingWhitespace": "Term cannot start or end with whitespace."
   },
   "errors": {
-    "duplicate": "The term '{term}' already exists in your dictionary.",
+    "duplicate": "The term “{term}” already exists in your dictionary.",
     "forbidden": "You do not have permission to perform this action.",
     "notFound": "Term not found. It may have been deleted by another user.",
     "generic": "An error occurred. Please try again."
   },
   "feedback": {
-    "addedSuccess": "Term '{term}' added to dictionary.",
+    "addedSuccess": "Term “{term}” added to dictionary.",
     "updatedSuccess": "Term updated.",
-    "deletedSuccess": "Term '{term}' deleted."
+    "deletedSuccess": "Term “{term}” deleted."
   },
   "engine": {
     "loadingDictionary": "Loading dictionary…",
