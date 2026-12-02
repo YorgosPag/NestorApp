@@ -24,7 +24,7 @@ const path = require('node:path');
 
 const { PROJECT_ROOT } = require('../lib/jest-partition/jest-configs');
 const { buildCensus } = require('../lib/jest-partition/census');
-const { readWorkflowRunSteps, readWorkflowTriggers } = require('../lib/ci/workflow-meta');
+const { readWorkflowJobs, readWorkflowRunSteps, readWorkflowTriggers } = require('../lib/ci/workflow-meta');
 const { classifyCommand, splitCommands } = require('../lib/anchor-execution/invocations');
 const {
   BLOCKING_COMMAND_STATES,
@@ -330,6 +330,101 @@ describe('Μ — μεταλλάξεις στις εισόδους', () => {
 });
 
 // ════════════════════════════════════════════════════════════════════════════════════
+/*
+  ADR-783 §7.1 — ΤΟ ΜΟΙΡΑΣΜΑ ΓΙΝΕΤΑΙ ΔΕΚΤΟ ΜΟΝΟ ΥΠΟ ΔΙΠΛΗ ΑΠΟΔΕΙΞΗ.
+  Το §7 το είχε απορρίψει γιατί «σπάει τον παρονομαστή» — σωστά. Κάθε Σ αφαιρεί ΕΝΑ σκέλος της
+  απόδειξης και απαιτεί η πύλη να ξαναπεί «δεν το καταλαβαίνω» (`unresolvable-command`).
+*/
+const SHARDED_WORKFLOW = [
+  'name: T2 mini shards',
+  'on:',
+  '  pull_request:',
+  '  push:',
+  '    branches: [main]',
+  'jobs:',
+  '  runtime:',
+  '    runs-on: ubuntu-latest',
+  '    strategy:',
+  '      fail-fast: false',
+  '      matrix:',
+  '        shard: [1, 2]',
+  '    steps:',
+  '      - uses: actions/checkout@v4',
+  '      - name: run',
+  '        run: npx jest --ci --shard=${{ matrix.shard }}/2 --json --outputFile=shard-${{matrix.shard}}.json',
+  '  verdict:',
+  '    needs: runtime',
+  '    if: always()',
+  '    runs-on: ubuntu-latest',
+  '    steps:',
+  '      - name: verdict',
+  '        run: node scripts/verify-jest-shards.js --config jest.config.js --shards 2 --dir shard-results',
+  '',
+].join('\n');
+
+describe('Σ — μοίρασμα με διπλή απόδειξη (ADR-783 §7.1)', () => {
+  const sharded = () => withWorkflow(baseTree(), SHARDED_WORKFLOW);
+  const mutate = (from, to) => {
+    const base = sharded();
+    expect(SHARDED_WORKFLOW).toContain(from);
+    const census = buildExecutionCensus(miniRepo(withWorkflow(base, SHARDED_WORKFLOW.replace(from, to)), { expectDifferentFrom: base }));
+    expect(commandsOf(census)['unresolvable-command']).toBe(1);
+    return census.violations.find((v) => v.state === 'unresolvable-command').detail;
+  };
+
+  it('Σ1 βάση: matrix [1..N] + ετυμηγορία με always() ⇒ ΜΠΛΟΚΑΡΕΙ, ως ολόκληρη η σουίτα', () => {
+    const census = buildExecutionCensus(miniRepo(sharded()));
+    expect(statesOf(census)).toEqual({ 'blocking-unconditional': 2 });
+    expect(commandsOf(census)).toEqual({ 'execution-blocking': 1 });
+    expect(census.violations).toEqual([]);
+  });
+
+  it('Σ2 matrix που ΔΕΝ καλύπτει το N (λείπει κομμάτι) ⇒ unresolvable', () => {
+    expect(mutate('shard: [1, 2]', 'shard: [1]')).toContain('[1..2]');
+  });
+
+  it('Σ3 χωρίς job ετυμηγορίας ⇒ unresolvable (κανείς δεν ελέγχει την ένωση)', () => {
+    const from = SHARDED_WORKFLOW.slice(SHARDED_WORKFLOW.indexOf('  verdict:'));
+    expect(mutate(from, '')).toContain('ετυμηγορίας');
+  });
+
+  it('Σ4 ετυμηγορία ΧΩΡΙΣ `if: always()` ⇒ unresolvable (παραλείπεται όταν ακυρωθεί κομμάτι)', () => {
+    expect(mutate('    if: always()\n', '')).toContain('always()');
+  });
+
+  it('Σ5 δεύτερη διάσταση matrix ⇒ unresolvable (κάθε κομμάτι θα έτρεχε Μ φορές)', () => {
+    expect(mutate('        shard: [1, 2]', "        shard: [1, 2]\n        node: ['20', '22']")).toContain('ΜΟΝΟ');
+  });
+
+  it('Σ6 ετυμηγορία με ΑΛΛΟ πλήθος κομματιών ⇒ unresolvable', () => {
+    expect(mutate('--shards 2', '--shards 3')).toContain('ετυμηγορίας');
+  });
+
+  it('Σ7 ετυμηγορία για ΑΛΛΟ config ⇒ unresolvable', () => {
+    expect(mutate('verify-jest-shards.js --config jest.config.js', 'verify-jest-shards.js --config jest.config.ghost.js')).toContain('ετυμηγορίας');
+  });
+
+  it('Σ8 κυριολεκτικό `--shard=1/2` (χωρίς matrix) ⇒ unresolvable — μένει η παλιά άρνηση', () => {
+    mutate('--shard=${{ matrix.shard }}/2', '--shard=1/2');
+  });
+
+  it('Σ9 η πραγματική μορφή μέσα σε `emulators:exec "pnpm exec jest …"` αναγνωρίζεται', () => {
+    const parsed = classifyCommand(
+      'firebase emulators:exec --only firestore "pnpm exec jest --config jest.config.firestore-rules.js --ci ' +
+        '--shard=${{ matrix.shard }}/4 --json --outputFile=shard-${{matrix.shard}}.json"',
+      {},
+    );
+    expect(parsed).toMatchObject({ kind: 'execution', config: 'jest.config.firestore-rules.js', shard: { key: 'shard', total: 4 } });
+    expect(parsed.patterns).toEqual([]);
+  });
+
+  it('Σ10 η ετυμηγορία ΔΕΝ μετριέται ως εκτελεστής (το όνομα περιέχει «jest»)', () => {
+    expect(classifyCommand('node scripts/verify-jest-shards.js --config jest.config.firestore-rules.js --shards 4 --dir d', {}).kind)
+      .toBe('not-execution');
+  });
+});
+
+// ════════════════════════════════════════════════════════════════════════════════════
 describe('Κ — ιδιότητες της πύλης', () => {
   it('Κ1 ο ταξινομητής αρχείου δεν επιστρέφει ΠΟΤΕ κατάσταση εκτός του κλειστού συνόλου', () => {
     const cases = [
@@ -458,5 +553,12 @@ describe('Π — χειρόγραφα γεγονότα του πραγματικ
     */
     expect(BLOCKING_FILE_STATES).not.toContain(row.state);
     expect(row.detail).toContain('camera-motion-gate.yml');
+  });
+
+  it('Π5 το `firestore-rules.yml` μοιράζεται σε 4 κομμάτια ΚΑΙ η ετυμηγορία κρατά το παλιό όνομα (ADR-783 §7.1)', () => {
+    // Χειρόγραφο επίτηδες: 39/40 runs ακυρώνονταν στο όριο των 8′ με ένα job (μετρημένο 2026-12-02).
+    const jobs = readWorkflowJobs(path.join(WORKFLOW_DIR, 'firestore-rules.yml'));
+    expect(jobs.runtime.matrix).toEqual({ shard: ['1', '2', '3', '4'] });
+    expect(jobs.verdict).toMatchObject({ needs: ['runtime'], if: 'always()', name: '🧪 Jest Suite (Firestore Emulator)' });
   });
 });

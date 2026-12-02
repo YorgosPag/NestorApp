@@ -44,6 +44,13 @@ const SET_CHANGING_FLAGS = [
   '--selectProjects', '--projects', '--lastCommit',
 ];
 
+/**
+ * ADR-783 §7.1 — `--shard=${{ matrix.<κλειδί> }}/<N>`: η μόνη μορφή μοιράσματος που η πύλη μπορεί
+ * να **αποδείξει** (matrix ακριβώς `[1..N]` + ετυμηγορία ένωσης, στο `census.js`). Το `N` είναι
+ * κυριολεκτικό επίτηδες: το `strategy.job-total` μετρά **όλες** τις διαστάσεις, όχι τα κομμάτια.
+ */
+const SHARD_FROM_MATRIX = /--shard=\$\{\{\s*matrix\.([\w-]+)\s*\}\}\/(\d+)(?=\s|$)/;
+
 /** Σημαίες που **δεν** εκτελούν τίποτα — άρα το βήμα δεν είναι εκτελεστής. */
 const NON_EXECUTING_FLAGS = ['--listTests', '--showConfig', '--help', '--version', '--clearCache'];
 
@@ -131,7 +138,13 @@ function executableOf(command) {
  * αρχείων. Γι' αυτό εδώ γίνονται `RegExp` και δοκιμάζονται στην απόλυτη posix διαδρομή —
  * ό,τι ακριβώς κάνει το `SearchSource` του jest σε Linux runner.
  */
-function parseJestArgs(rest) {
+function parseJestArgs(rawRest) {
+  // ADR-783 §7.1 — η ΜΟΝΗ αποδεκτή μορφή μοιράσματος: δείκτης από διάσταση matrix, σύνολο ΚΥΡΙΟΛΕΚΤΙΚΟ.
+  // Εδώ μόνο **αναγνωρίζεται**· αν η ένωση = σύνολο το αποφασίζει το `census.js`, που βλέπει το job.
+  // Κάθε άλλη μορφή (`--shard=1/4`, `job-total`, έκφραση) πέφτει παρακάτω στο `unresolvable`.
+  const shardMatch = rawRest.match(SHARD_FROM_MATRIX);
+  const rest = shardMatch ? rawRest.replace(SHARD_FROM_MATRIX, ' ') : rawRest;
+  const shard = shardMatch ? { key: shardMatch[1], total: Number(shardMatch[2]) } : null;
   const tokens = tokenize(rest);
   const patterns = [];
   let config = null;
@@ -159,7 +172,7 @@ function parseJestArgs(rest) {
       return { kind: 'unresolvable', why: `μη έγκυρο regex διαδρομής «${pattern}»` };
     }
   }
-  return { kind: 'execution', runner: 'jest', config: config ?? 'jest.config.js', patterns: compiled };
+  return { kind: 'execution', runner: 'jest', config: config ?? 'jest.config.js', patterns: compiled, shard };
 }
 
 /** Τα ορίσματα μιας κλήσης playwright — μόνο «τρέχει test;» και με ποιο φίλτρο. */
@@ -209,6 +222,7 @@ module.exports = {
   NON_EXECUTING_FLAGS,
   PACKAGE_VERBS,
   SET_CHANGING_FLAGS,
+  SHARD_FROM_MATRIX,
   classifyCommand,
   expandScripts,
   executableOf,

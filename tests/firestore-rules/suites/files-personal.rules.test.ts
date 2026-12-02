@@ -57,6 +57,7 @@ import {
   buildFinalizeFileRecordUpdate,
   buildPendingFileRecordData,
 } from '@/services/file-record/file-record-core';
+import { SERVER_FILE_LABELS } from '@/services/upload/utils/file-display-labels.server';
 import type { RulesTestEnvironment } from '@firebase/rules-unit-testing';
 
 const COLLECTION = 'files_personal';
@@ -292,6 +293,7 @@ describe('files_personal.rules — το προσωπικό αρχείο το α�
 
     function birth(userId: string) {
       return buildPendingFileRecordData({
+        labels: SERVER_FILE_LABELS,
         userId,
         createdBy: userId,
         entityType: 'property',

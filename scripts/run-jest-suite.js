@@ -48,7 +48,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 
-const { buildCensus } = require('./lib/jest-partition/census');
+const { expectedFilesFor } = require('./lib/jest-partition/census');
 
 const RESULTS_FILE = '.jest-suite-results.json';
 
@@ -66,8 +66,7 @@ const RERUN_CAP = 200;
 
 /** Πόσα αρχεία **οφείλει** να τρέξει το default config, κατά την απογραφή του CHECK 3.47. */
 function expectedFileCount(projectRoot) {
-  const census = buildCensus(projectRoot);
-  return census.byState['jest-owned'].filter((entry) => entry.owners[0].endsWith(DEFAULT_CONFIG)).length;
+  return expectedFilesFor(projectRoot, DEFAULT_CONFIG).length;
 }
 
 /**

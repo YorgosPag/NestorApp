@@ -101,11 +101,28 @@ jobs:
   # Runtime validation — boots Firestore emulator, runs the full jest suite.
   # This is the gate that catches Bug #1-class regressions (rule behavior
   # drift) that static validation cannot detect by design.
+  #
+  # ADR-783 §7.1 — ΜΟΙΡΑΣΜΑ ΜΕ ΔΙΠΛΗ ΑΠΟΔΕΙΞΗ (2026-12-02)
+  # Μετρημένο: 250 σουίτες σειριακά ≈ 15′ σε ένα job με όριο 8′ ⇒ 39/40 runs
+  # ΑΚΥΡΩΜΕΝΑ, ~127/250 σουίτες έτρεχαν ποτέ — μια σπασμένη σουίτα (files-personal)
+  # έζησε απαρατήρητη από τις 29/11. Τώρα 4 κομμάτια, καθένα με δικό του emulator.
+  #   · ΣΤΑΤΙΚΗ απόδειξη — CHECK 3.54 δέχεται το `--shard` ΜΟΝΟ αν το matrix είναι
+  #     ακριβώς [1..N] (καμία άλλη διάσταση) ΚΑΙ υπάρχει το job `verdict` παρακάτω.
+  #   · ΑΠΟΔΕΙΞΗ ΕΚΤΕΛΕΣΗΣ — το `verdict` συγκρίνει ΚΑΤΑ ΤΑΥΤΟΤΗΤΑ την ένωση των
+  #     κομματιών με την απογραφή του CHECK 3.47 (λείπει · διπλό · ξένο · αποτυχία).
+  # ⚠️ ΜΗΝ αλλάξεις το πλήθος σε ένα μόνο σημείο: matrix, `/4` και `--shards 4` μαζί
+  #    (το CHECK 3.54 μπλοκάρει την απόκλιση). ΜΗΝ βάλεις `||` μετά το jest: η κλήση θα
+  #    γινόταν `execution-tolerated`. ΜΗΝ βγάλεις το `if: always()` από το verdict: θα
+  #    παραλειπόταν ακριβώς όταν ακυρώνεται ένα κομμάτι.
   # ---------------------------------------------------------------------------
   runtime:
-    name: 🧪 Jest Suite (Firestore Emulator)
+    name: 🧪 Jest Suite (Firestore Emulator) — κομμάτι ${{ matrix.shard }}/4
     runs-on: ubuntu-latest
     timeout-minutes: 8
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
     env:
       # pnpm store path for cache key stability
       PNPM_STORE_PATH: ~/.local/share/pnpm/store
@@ -145,14 +162,65 @@ jobs:
 
       # `firebase emulators:exec` boots the Firestore emulator, runs the
       # command, and shuts it down on exit. Single-line, deterministic, no
-      # background process bookkeeping. Matches the local
-      # `pnpm test:firestore-rules:emulator` script for dev parity.
-      - name: 🧪 Run Firestore rules jest suite
-        run: pnpm test:firestore-rules:emulator
+      # background process bookkeeping.
+      # 🔑 Η κλήση είναι ΡΗΤΗ εδώ (όχι το `pnpm test:firestore-rules:emulator`): τα ορίσματα
+      # μετά από script πέφτουν στο `firebase`, όχι στο jest — και το CHECK 3.54 πρέπει να
+      # ΔΙΑΒΑΣΕΙ το `--shard`. `pnpm exec jest`: το υποκέλυφος του emulators:exec δεν έχει
+      # το node_modules/.bin στο PATH (ίδιο σχήμα με το firestore-contract.yml).
+      # `${{matrix.shard}}` ΧΩΡΙΣ κενά στο `--outputFile`: με κενά, τα κομμάτια της έκφρασης
+      # θα διαβάζονταν ως μοτίβα διαδρομής από την πύλη.
+      - name: 🧪 Run Firestore rules jest suite (κομμάτι)
+        run: firebase emulators:exec --only firestore "pnpm exec jest --config jest.config.firestore-rules.js --ci --shard=${{ matrix.shard }}/4 --json --outputFile=shard-${{matrix.shard}}.json"
         env:
           CI: 'true'
 
-      - name: ✅ Summary
-        if: success()
-        run: |
-          echo "::notice title=Firestore Rules Runtime::All jest suites passed against live emulator"
+      # Και σε αποτυχία: το JSON ενός κόκκινου κομματιού ΕΙΝΑΙ η απόδειξη για την ετυμηγορία.
+      - name: 📤 Upload shard result
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: rules-shard-${{ matrix.shard }}
+          path: shard-${{ matrix.shard }}.json
+          if-no-files-found: ignore # η απουσία κρίνεται από το verdict (`missing-shard`), με όνομα
+          retention-days: 7
+
+  # ---------------------------------------------------------------------------
+  # Η ΕΤΥΜΗΓΟΡΙΑ — το ΜΟΝΟ σημείο που λέει «όλες οι σουίτες πέρασαν».
+  # Κρατά το ΠΑΛΙΟ όνομα του job ⇒ όποιο required check υπήρχε δείχνει πλέον εδώ.
+  # `if: always()`: τρέχει και όταν ένα κομμάτι απέτυχε ή ακυρώθηκε — τότε ακριβώς χρειάζεται.
+  # ---------------------------------------------------------------------------
+  verdict:
+    name: 🧪 Jest Suite (Firestore Emulator)
+    needs: runtime
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 📥 Checkout
+        uses: actions/checkout@v5
+
+      - name: 📦 Setup pnpm
+        uses: pnpm/action-setup@v5
+        with:
+          version: 9.14.0
+          run_install: false
+
+      - name: 📦 Setup Node
+        uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      # Η απογραφή του CHECK 3.47 διαβάζει τα jest configs με τον matcher ΤΟΥ jest (`jest-util`).
+      - name: 📥 Install dependencies
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: 📥 Download shard results
+        uses: actions/download-artifact@v7
+        with:
+          pattern: rules-shard-*
+          path: shard-results
+          merge-multiple: true
+
+      - name: ⚖️ Ένωση κομματιών = παρονομαστής; (ADR-783 §7.1)
+        run: node scripts/verify-jest-shards.js --config jest.config.firestore-rules.js --shards 4 --dir shard-results

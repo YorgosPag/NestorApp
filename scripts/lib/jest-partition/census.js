@@ -171,6 +171,28 @@ function buildCensus(root = PROJECT_ROOT) {
   };
 }
 
+/**
+ * **Ο ΠΑΡΟΝΟΜΑΣΤΗΣ** ενός εκτελεστή: τα αρχεία που ένα config **οφείλει** να τρέξει, ως
+ * **ταυτότητες** (ταξινομημένες, σχετικές με τη ρίζα, posix) — ποτέ ως σκέτο πλήθος.
+ *
+ * 🔑 Ένα πλήθος δεν πιάνει την **ανταλλαγή**: «έτρεξε το Α δύο φορές και ποτέ το Β» δίνει
+ * σωστό άθροισμα. Η σύγκριση **συνόλων** το πιάνει (μάθημα ADR-749). Το χρειάζονται και ο
+ * εκτελεστής της πλήρους σουίτας (ADR-783 §5.2) και η ετυμηγορία των κομματιών (ADR-783 §7.1):
+ * **μία** απάντηση στο «τι οφείλει να τρέξει», από την **ίδια** απογραφή του CHECK 3.47.
+ *
+ * @param {string} root
+ * @param {string} config το `id` του εκτελεστή, π.χ. `jest.config.firestore-rules.js`
+ * @param {ReturnType<typeof buildCensus>} [census]
+ * @returns {string[]}
+ */
+function expectedFilesFor(root, config, census = buildCensus(root)) {
+  const wanted = toPosix(config).replace(/^\.\//, '');
+  return census.byState['jest-owned']
+    .filter((entry) => entry.owners[0] === wanted)
+    .map((entry) => entry.file)
+    .sort();
+}
+
 module.exports = {
   ALL_STATES,
   LEGITIMATE_STATES,
@@ -178,6 +200,7 @@ module.exports = {
   TEST_SHAPED,
   VIOLATION_STATES,
   buildCensus,
+  expectedFilesFor,
   classify,
   gitIgnoredAmong,
   trackedFiles,

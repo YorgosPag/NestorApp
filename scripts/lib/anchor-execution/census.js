@@ -49,6 +49,7 @@ const path = require('node:path');
 const {
   listDisabledWorkflowFiles,
   listWorkflowFiles,
+  readWorkflowJobs,
   readWorkflowRunSteps,
   readWorkflowTriggers,
 } = require('../ci/workflow-meta');
@@ -110,6 +111,42 @@ function resolveConfig(rawConfig, knownConfigs) {
 }
 
 
+/** Ο επαληθευτής της ένωσης των κομματιών (ADR-783 §7.1) — η ΙΔΙΑ διαδρομή που καλεί το workflow. */
+const SHARD_VERIFIER = /(?:^|\s)node\s+scripts\/verify-jest-shards\.js(?=\s|$)/;
+
+/** `--flag value` ή `--flag=value` μέσα σε μια εντολή· απόν ⇒ `null`. */
+function flagValue(command, flag) {
+  const match = command.match(new RegExp(`${flag}(?:=|\\s+)(\\S+)`));
+  return match ? match[1] : null;
+}
+
+/**
+ * ADR-783 §7.1 — **Η ΣΤΑΤΙΚΗ ΑΠΟΔΕΙΞΗ** ότι μια κλήση `--shard` είναι ολόκληρη η σουίτα.
+ * Δύο σκέλη, και τα δύο υποχρεωτικά — το ένα χωρίς το άλλο είναι η τρύπα του §5.2:
+ *   (α) το matrix του job είναι **ακριβώς** `[1..N]` και **μόνο** αυτή η διάσταση ⇒ η ένωση καλύπτει·
+ *   (β) υπάρχει job ετυμηγορίας (`needs` αυτό · `if: always()` · ίδιο config · ίδιο N) ⇒ κάποιος το
+ *       **ελέγχει** όταν ένα κομμάτι ακυρωθεί. Χωρίς `always()` η ετυμηγορία παραλείπεται ακριβώς τότε.
+ * @returns {string|null} τι λείπει, ή `null` όταν αποδεικνύεται
+ */
+function shardGap({ shard, config, job, jobs, steps, knownConfigs }) {
+  const matrix = jobs[job] ? jobs[job].matrix : null;
+  const want = Array.from({ length: shard.total }, (_, i) => String(i + 1));
+  if (!matrix || Object.keys(matrix).join() !== shard.key) {
+    return `--shard: το matrix του job «${job}» δεν είναι ΜΟΝΟ η διάσταση «${shard.key}»`;
+  }
+  if ([...matrix[shard.key]].sort((a, b) => a - b).join() !== want.join()) {
+    return `--shard: matrix.${shard.key} = [${matrix[shard.key]}] ≠ [1..${shard.total}] ⇒ η ένωση δεν είναι το σύνολο`;
+  }
+  const verdict = steps.find((step) => {
+    const owner = jobs[step.job];
+    return owner && owner.needs.includes(job) && /\balways\(\)/.test(String(owner.if)) && !owner.matrix
+      && !step.conditional && !step.continueOnError && SHARD_VERIFIER.test(step.run)
+      && resolveConfig(flagValue(step.run, '--config') || '', knownConfigs) === config
+      && flagValue(step.run, '--shards') === String(shard.total);
+  });
+  return verdict ? null : `--shard: λείπει job ετυμηγορίας (needs «${job}» · if: always() · verify-jest-shards --config ${config} --shards ${shard.total})`;
+}
+
 /**
  * Κάθε κλήση εκτελεστή test σε **κάθε** αρχείο workflow (ενεργό ή απενεργοποιημένο).
  *
@@ -132,7 +169,9 @@ function collectInvocations(projectRoot, knownConfigs = new Set(), input = openG
     const full = path.join(workflowsDir, file);
     const triggers = disabled ? { automatic: [], pathFiltered: false } : readWorkflowTriggers(full, input.readRequired);
 
-    for (const step of readWorkflowRunSteps(full, input.readRequired)) {
+    const steps = readWorkflowRunSteps(full, input.readRequired);
+    const jobs = readWorkflowJobs(full, input.readRequired);
+    for (const step of steps) {
       for (const { command, tolerated, last } of splitCommands(step.run)) {
         const parsed = classifyCommand(command, scripts);
         if (parsed.kind === 'not-execution') continue;
@@ -153,6 +192,12 @@ function collectInvocations(projectRoot, knownConfigs = new Set(), input = openG
             job: step.job,
             detail: `άγνωστο config «${parsed.config}» — δεν αντιστοιχεί σε κανέναν εκτελεστή του δέντρου`,
           });
+          continue;
+        }
+
+        const gap = parsed.shard ? shardGap({ shard: parsed.shard, config, job: step.job, jobs, steps, knownConfigs }) : null;
+        if (gap !== null) {
+          invocations.push({ state: 'unresolvable-command', workflow: file, job: step.job, detail: gap });
           continue;
         }
 

@@ -409,6 +409,28 @@ function readWorkflowPermissions(filePath, read = readDisk) {
   return mapOf(childLines(lines, index).map((l) => l.body));
 }
 
+/**
+ * ADR-783 §7.1 — οι διαστάσεις του `strategy.matrix` ενός job: `{ shard: ['1','2','3','4'] }`.
+ * Χωρίς matrix ⇒ `null`. Κάθε **άμεσο** κλειδί είναι διάσταση (και το `include`/`exclude` — ώστε
+ * ο καταναλωτής να τα **δει** και να αρνηθεί, αντί να τα χάσει σιωπηλά).
+ */
+function matrixOf(body) {
+  const direct = body.length > 0 ? body[0].indent : 0;
+  const strategyIndex = body.findIndex((l) => l.indent === direct && l.body.startsWith('strategy:'));
+  if (strategyIndex === -1) return null;
+  const strategy = childLines(body, strategyIndex);
+  const matrixIndex = findKey(strategy, 'matrix', strategy.length > 0 ? strategy[0].indent : 0);
+  if (matrixIndex === -1) return null;
+  const dimensions = childLines(strategy, matrixIndex);
+  const out = {};
+  dimensions.forEach((line, index) => {
+    if (line.indent !== dimensions[0].indent) return;
+    const key = line.body.replace(/:.*$/, '').trim();
+    out[key] = [].concat(jobValue(dimensions.slice(index), key) ?? []);
+  });
+  return out;
+}
+
 /** `timeout-minutes: 20` ⇒ `20` · απόν ή έκφραση `${{ }}` ⇒ `null`. */
 const timeoutOf = (value) => (value === null || !/^\d+$/.test(String(value)) ? null : Number(value));
 
@@ -423,7 +445,7 @@ const timeoutOf = (value) => (value === null || !/^\d+$/.test(String(value)) ? n
  * @param {string} filePath
  * @returns {Record<string, {name:string|null, needs:string[], environment:string|null, if:string|null,
  *   permissions:Record<string,string>|null, concurrency:Record<string,string>|null,
- *   timeoutMinutes:number|null}>}
+ *   timeoutMinutes:number|null, matrix:Record<string,string[]>|null}>}
  */
 function readWorkflowJobs(filePath, read = readDisk) {
   const lines = linesOf(filePath, read);
@@ -444,6 +466,7 @@ function readWorkflowJobs(filePath, read = readDisk) {
       permissions: mapOf(jobValue(body, 'permissions')),
       concurrency: mapOf(jobValue(body, 'concurrency')),
       timeoutMinutes: timeoutOf(jobValue(body, 'timeout-minutes')),
+      matrix: matrixOf(body),
     };
   }
   return jobs;
