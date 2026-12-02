@@ -6,7 +6,12 @@
  * με προσγείωση στη δική του καταχώρηση. Και για ΚΑΘΕ γεγονός: σώμα ιδιώτη που ονομάζει τις «Λήξεις εγγράφων» = κόκκινο.
  */
 
+import { createBundleTranslate } from '@/i18n/bundle-translate';
 import elShared from '@/i18n/locales/el/common-shared.json';
+import enShared from '@/i18n/locales/en/common-shared.json';
+import type { IssuanceQuote } from '@/lib/document-validity/issuance-quote';
+import { formatCalendarDate } from '@/lib/intl-formatting';
+import { formatMinorIn } from '@/lib/money/money';
 import { dispatchNotification } from '@/server/notifications/notification-orchestrator';
 
 import { announceIssuanceAnswer, type IssuanceAnswerNotice, type IssuanceLinkEvent } from '../issuance-answer-notifier';
@@ -60,5 +65,56 @@ describe('ADR-945 §8.4 Φ3α — announceIssuanceAnswer: φωνή ανά οικ
       expect(input.body).not.toContain(OFFICE_SCREEN);
       expect(elShared.documentIssuanceAnswered).toHaveProperty(String(input.bodyKey).replace('documentIssuanceAnswered.', ''));
     }
+  });
+});
+
+/** Η προσφορά του ελέγχου browser 2026-12-02: 180 € καθαρά, ΦΠΑ 24% ⇒ 223,20 €, δεσμευτική, 5 εργάσιμες. */
+const QUOTE: IssuanceQuote = {
+  basis: 'firm', amountMinor: 18_000, vatRatePercent: 24, vatIncluded: false, validUntil: '2027-01-01', scope: ['issuance'], note: null,
+  deliveryBusinessDays: 5, advance: null, revision: 1, at: '2026-12-02T12:16:00.000Z',
+  submission: { by: 'professional-link', invitationId: 'diin_1' }, previous: null,
+};
+
+const enT = createBundleTranslate({ 'common-shared': enShared }, 'common-shared', 'en');
+
+describe('ADR-945 §8.4 Φ3α — «Ήρθε προσφορά» με τη ΣΥΝΟΨΗ της (γραφείο και ιδιώτης)', () => {
+  it.each([
+    [OWNER, 'Ηλεκτρολόγος', 'documentIssuanceAnswered.ownerQuotedBody'],
+    [OWNER, null, 'documentIssuanceAnswered.ownerQuotedBodyUnnamed'],
+    [OFFICE, 'Ηλεκτρολόγος', 'documentIssuanceAnswered.quotedBody'],
+    [OFFICE, null, 'documentIssuanceAnswered.quotedBodyUnnamed'],
+  ] as const)('%o · όνομα %s ⇒ %s, με ουδέτερες γλώσσας παραμέτρους', async (host, name, bodyKey) => {
+    await announceIssuanceAnswer({ ...notice(host, 'quote', name), recipientUids: ['uid_a'], quote: QUOTE });
+    const [input] = dispatch.mock.calls[0];
+    const total = formatMinorIn(22_320, 'el');
+    // Ωμές τιμές: η ημέρα για τον αποδότη του συρταριού, το είδος για ICU `select` — καμία ελληνική λέξη στις παραμέτρους.
+    expect(input).toMatchObject({ bodyKey, bodyParams: { total, basis: 'firm', validUntil: '2027-01-01', days: '5', ...(name === null ? {} : { name }) } });
+    // Το αποθηκευμένο κείμενο (εφεδρεία · push): ελληνικό, με μορφοποιημένη ημέρα.
+    expect(input.body).toContain(total);
+    expect(input.body).toContain('δεσμευτική');
+    expect(input.body).toContain(formatCalendarDate('2027-01-01', 'el'));
+    expect(input.body).toContain('5 εργάσιμες');
+    expect(input.body).not.toContain('2027-01-01');
+    if (host.kind === 'owner') expect(input.body).not.toContain(OFFICE_SCREEN);
+  });
+
+  it('αγγλική επαναπόδοση από τα ΙΔΙΑ κλειδιά + παραμέτρους ⇒ καμία ελληνική λέξη από τις παραμέτρους', async () => {
+    await announceIssuanceAnswer({ ...notice(OWNER, 'quote', null), recipientUids: ['uid_a'], quote: { ...QUOTE, basis: 'indicative', deliveryBusinessDays: 1 } });
+    const [input] = dispatch.mock.calls[0];
+    const english = enT(String(input.bodyKey), { ...input.bodyParams, validUntil: formatCalendarDate('2027-01-01', 'en') });
+    expect(english).toContain('indicative');
+    expect(english).toContain('1 business day');
+    expect(english).not.toMatch(/ενδεικτική|δεσμευτική|εργάσιμ/);
+  });
+
+  it('προσφορά πριν από τη Φ2 (χωρίς εργάσιμες) ή χωρίς προσφορά ⇒ το σημερινό σώμα, καμία χαμένη ειδοποίηση', async () => {
+    await announceIssuanceAnswer({ ...notice(OWNER, 'quote', null), recipientUids: ['uid_a'], quote: { ...QUOTE, deliveryBusinessDays: null } });
+    await announceIssuanceAnswer({ ...notice(OWNER, 'quote', null), recipientUids: ['uid_b'] });
+    expect(dispatch.mock.calls.map(([input]) => input.bodyKey)).toEqual(['documentIssuanceAnswered.ownerBodyUnnamed', 'documentIssuanceAnswered.ownerBodyUnnamed']);
+  });
+
+  it('προσφορά σε ΑΛΛΟ γεγονός (π.χ. «approve») ⇒ αγνοείται: η σύνοψη είναι μόνο του «Ήρθε προσφορά»', async () => {
+    await announceIssuanceAnswer({ ...notice(OFFICE, 'approve', null), recipientUids: ['uid_a'], quote: QUOTE });
+    expect(dispatch.mock.calls[0][0].bodyKey).toBe('documentIssuanceAnswered.bodyUnnamed');
   });
 });

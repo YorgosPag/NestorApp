@@ -27,7 +27,7 @@ import {
   SEND_KEYS,
 } from '../issuance-labels';
 import type { QuoteTerms } from '@/lib/document-validity/issuance-quote';
-import { formatDate } from '@/lib/intl-formatting';
+import { formatDate, formatDateTime } from '@/lib/intl-formatting';
 import { DELIVERY_CHANGE_KEYS, DELIVERY_KEYS, DELIVERY_SOURCE_KEYS, DELIVERY_TIER_KEYS } from '../issuance-delivery-labels';
 import { INSPECTION_KEYS } from '../issuance-inspection-labels';
 import { OWNER_VAT_KEYS } from '../issuance-owner-vat-labels';
@@ -290,6 +290,29 @@ describe('ADR-915 §42 — η προσφορά πάνω στην κάρτα: μ�
   it('η προσφορά γράφει ΜΙΑ γραμμή στο ιστορικό', () => {
     renderStage(QUOTED);
     expect(within(article()).getAllByText(startsWith(QUOTE_KEYS.line))).toHaveLength(1);
+  });
+
+  it('🔴 ADR-945 §8.4 Φ3α — το ιστορικό είναι ΧΡΟΝΟΛΟΓΙΚΟ και με ΩΡΑ: η έγκριση μετά την προσφορά, όχι στη θέση της δήλωσης', () => {
+    // Η σειρά δήλωσης (ροή γραφείου) βάζει την απόφαση ΠΡΙΝ από την ενημέρωση· εδώ έγινε ΤΕΛΕΥΤΑΙΑ.
+    const at = { proposed: '2026-10-10T09:00:00.000Z', noticed: '2026-10-10T10:00:00.000Z', quoted: '2026-10-10T11:00:00.000Z', decided: '2026-10-10T12:30:00.000Z' };
+    const base = recordOf(ACCEPTED);
+    if (base.notice === null || base.quote === null || base.decision === null) throw new Error('fixture: ACCEPTED χωρίς ενημέρωση/προσφορά/απόφαση');
+    const record: IssuanceAssignmentRecord = {
+      ...base,
+      proposedAt: at.proposed,
+      notice: { ...base.notice, at: at.noticed },
+      quote: { ...base.quote, at: at.quoted },
+      decision: { ...base.decision, at: at.decided },
+    };
+    registry = withRoster([{ propertyId: 'p6', documentKind: 'energy-certificate', record }]);
+    render(<DocumentRegistryContent />);
+    const order = [ISSUANCE_KEYS.proposedOn, ISSUANCE_KEYS.noticed, QUOTE_KEYS.line, ISSUANCE_KEYS.decided];
+    const lines = within(article()).getAllByRole('listitem').map((item) => item.textContent ?? '');
+    const positions = order.map((key) => lines.findIndex((line) => line.startsWith(`${key} `)));
+    expect(positions.every((position) => position >= 0)).toBe(true);
+    expect([...positions].sort((a, b) => a - b)).toEqual(positions);
+    // Η ώρα: η στιγμή του γεγονότος περνά από τον ΕΝΑ μορφοποιητή ημερομηνίας-ώρας.
+    expect(lines).toContain(`${ISSUANCE_KEYS.proposedOn} ${JSON.stringify({ date: formatDateTime(at.proposed) })}`);
   });
 
   it('εγκεκριμένη δεσμευτική ⇒ «Καταγραφή παραστατικού» και απόσυρση· ΧΩΡΙΣ αναθεώρηση', () => {

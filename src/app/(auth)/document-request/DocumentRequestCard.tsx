@@ -23,6 +23,7 @@ import { DOCUMENT_KIND_LABEL_KEYS, qualificationText } from '@/components/docume
 import { IssuanceAdvanceSchedule } from '@/components/document-registry/IssuanceAdvanceSchedule';
 import { IssuanceQuoteFields } from '@/components/document-registry/IssuanceQuoteFields';
 import { emptyQuoteDraft, quoteTermsFromDraft, type QuoteDraft } from '@/components/document-registry/issuance-quote-draft';
+import { AuthCardColumns } from '@/components/ui/auth-card-columns';
 import { AuthCardSection } from '@/components/ui/auth-card-section';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -166,16 +167,71 @@ function noBodyOf(view: IssuanceLinkView, note: string | null, accessCode: strin
   return view.quote === null ? null : { answer: 'reject', note, accessCode, quoteRevision: view.quote.revision };
 }
 
-/** `accessCode` (§29): ο κωδικός που ξεκλείδωσε την όψη — ξανακρίνεται με την απάντηση· `null` = ο σύνδεσμος αρκεί. */
-export function DocumentRequestCard({ token, view, accessCode }: { readonly token: string; readonly view: IssuanceLinkView; readonly accessCode: string | null }) {
+/** Τα στοιχεία της αίτησης — ποιος · τι · ως πότε, η προκαταβολή και το σημείωμα αυτοψίας: η πλαϊνή στήλη της φόρμας. */
+function RequestAside({ view, host }: { readonly view: IssuanceLinkView; readonly host: DocumentRequestHostTexts }) {
+  return (
+    <>
+      <RequestFacts view={view} host={host} />
+      {view.quote?.advance ? <IssuanceAdvanceSchedule terms={view.quote.advance} /> : null}
+      {view.brief === null ? null : <QuoteBriefFacts brief={view.brief} privacy={host.briefPrivacy} />}
+    </>
+  );
+}
+
+interface AnswerFormProps {
+  readonly view: IssuanceLinkView;
+  readonly host: DocumentRequestHostTexts;
+  readonly accessCode: string | null;
+  readonly sending: boolean;
+  readonly onAnswer: (body: IssuanceLinkAnswerBody | null) => void;
+}
+
+/**
+ * ADR-945 §8.4 Φ3α — **η φόρμα σε δύο στήλες** (`cardWideWidth`): τα στοιχεία της αίτησης δίπλα στη φόρμα, ορατά όσο
+ * κυλά. Η κεφαλίδα («Για: …» · «αν δεν είστε εσείς») μένει **πάνω από όλα**, και τα στοιχεία είναι πρώτα στο DOM
+ * (`AuthCardColumns`) ⇒ η σειρά «ποιος και τι, μετά το κουμπί» μένει ίδια σε κάθε πλάτος.
+ */
+function DocumentRequestAnswerForm({ view, host, accessCode, sending, onAnswer }: AnswerFormProps) {
   const { t } = useTranslation(['document-request']);
   const [note, setNote] = useState('');
   const [draft, setDraft] = useState<QuoteDraft>(() => emptyQuoteDraft());
   const [owners, setOwners] = useState<OwnersDraft>(() => emptyOwnersDraft());
-  const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
   const noteId = useId();
-  const host = documentRequestHostTexts(t, view.host);
   const texts = stepTexts(t, view, host);
+  const trimmed = note.trim() || null;
+  const yesBody = yesBodyOf(view, { quote: draft, owners }, trimmed, accessCode);
+  return (
+    <AuthCardSection gap={4} width="wide">
+      <header className="flex flex-col gap-1">
+        <h1 className="m-0 text-lg font-semibold text-card-foreground">{texts.heading}</h1>
+        <p className="m-0 text-sm text-card-foreground">{t('document-request:page.for', { name: view.recipientName ?? t('document-request:facts.unnamed') })}</p>
+        <p className="m-0 text-xs text-muted-foreground">{host.notYou}</p>
+        <p className="m-0 mt-2 text-sm text-card-foreground">{texts.intro}</p>
+      </header>
+      <AuthCardColumns asideLabel={t('document-request:facts.heading')} aside={<RequestAside view={view} host={host} />}>
+        {view.step === 'give-quote' ? <IssuanceQuoteFields host={view.host.kind} draft={draft} onChange={setDraft} disabled={sending} /> : null}
+        {view.owners !== null && view.owners.length > 0 ? (
+          <DocumentRequestOwners owners={view.owners} draft={owners} onChange={setOwners} disabled={sending} complete={yesBody !== null} />
+        ) : null}
+        <Label htmlFor={noteId} className="text-sm font-medium">{host.noteLabel}</Label>
+        <Textarea id={noteId} value={note} maxLength={ISSUANCE_NOTE_MAX} onChange={(event) => setNote(event.target.value)} disabled={sending} />
+        <p className="m-0 text-xs text-muted-foreground">{host.recordedOnly}</p>
+        <footer className="flex flex-wrap gap-2">
+          {/* ADR-770 §18.6: `variant="default"` = `bg-primary` ≡ `--card` στο σκοτεινό ⇒ το «ναι» δεν ξεχώριζε (ADR-915 §29.1). */}
+          <Button type="button" variant="outline" className={COLOR_BRIDGE.action.primary} onClick={() => onAnswer(yesBody)} disabled={sending || yesBody === null}>{texts.yes}</Button>
+          <Button type="button" variant="outline" onClick={() => onAnswer(noBodyOf(view, trimmed, accessCode))} disabled={sending}>{texts.no}</Button>
+        </footer>
+        {sending ? <p role="status" className="m-0 text-xs text-muted-foreground">{t('document-request:page.sending')}</p> : null}
+      </AuthCardColumns>
+    </AuthCardSection>
+  );
+}
+
+/** `accessCode` (§29): ο κωδικός που ξεκλείδωσε την όψη — ξανακρίνεται με την απάντηση· `null` = ο σύνδεσμος αρκεί. */
+export function DocumentRequestCard({ token, view, accessCode }: { readonly token: string; readonly view: IssuanceLinkView; readonly accessCode: string | null }) {
+  const { t } = useTranslation(['document-request']);
+  const [phase, setPhase] = useState<Phase>({ kind: 'idle' });
+  const host = documentRequestHostTexts(t, view.host);
   const answer = async (body: IssuanceLinkAnswerBody | null) => {
     if (body === null) return;
     setPhase({ kind: 'sending' });
@@ -198,33 +254,7 @@ export function DocumentRequestCard({ token, view, accessCode }: { readonly toke
       </AuthCardSection>
     );
   }
-  const sending = phase.kind === 'sending';
-  const trimmed = note.trim() || null;
-  const yesBody = yesBodyOf(view, { quote: draft, owners }, trimmed, accessCode);
   return (
-    <AuthCardSection gap={4}>
-      <header className="flex flex-col gap-1">
-        <h1 className="m-0 text-lg font-semibold text-card-foreground">{texts.heading}</h1>
-        <p className="m-0 text-sm text-card-foreground">{t('document-request:page.for', { name: view.recipientName ?? t('document-request:facts.unnamed') })}</p>
-        <p className="m-0 text-xs text-muted-foreground">{host.notYou}</p>
-      </header>
-      <p className="m-0 text-sm text-card-foreground">{texts.intro}</p>
-      <RequestFacts view={view} host={host} />
-      {view.quote?.advance ? <IssuanceAdvanceSchedule terms={view.quote.advance} /> : null}
-      {view.brief === null ? null : <QuoteBriefFacts brief={view.brief} privacy={host.briefPrivacy} />}
-      {view.step === 'give-quote' ? <IssuanceQuoteFields host={view.host.kind} draft={draft} onChange={setDraft} disabled={sending} /> : null}
-      {view.owners !== null && view.owners.length > 0 ? (
-        <DocumentRequestOwners owners={view.owners} draft={owners} onChange={setOwners} disabled={sending} complete={yesBody !== null} />
-      ) : null}
-      <Label htmlFor={noteId} className="text-sm font-medium">{host.noteLabel}</Label>
-      <Textarea id={noteId} value={note} maxLength={ISSUANCE_NOTE_MAX} onChange={(event) => setNote(event.target.value)} disabled={sending} />
-      <p className="m-0 text-xs text-muted-foreground">{host.recordedOnly}</p>
-      <footer className="flex flex-wrap gap-2">
-        {/* ADR-770 §18.6: `variant="default"` = `bg-primary` ≡ `--card` στο σκοτεινό ⇒ το «ναι» δεν ξεχώριζε (ADR-915 §29.1). */}
-        <Button type="button" variant="outline" className={COLOR_BRIDGE.action.primary} onClick={() => { void answer(yesBody); }} disabled={sending || yesBody === null}>{texts.yes}</Button>
-        <Button type="button" variant="outline" onClick={() => { void answer(noBodyOf(view, trimmed, accessCode)); }} disabled={sending}>{texts.no}</Button>
-      </footer>
-      {sending ? <p role="status" className="m-0 text-xs text-muted-foreground">{t('document-request:page.sending')}</p> : null}
-    </AuthCardSection>
+    <DocumentRequestAnswerForm view={view} host={host} accessCode={accessCode} sending={phase.kind === 'sending'} onAnswer={(body) => { void answer(body); }} />
   );
 }

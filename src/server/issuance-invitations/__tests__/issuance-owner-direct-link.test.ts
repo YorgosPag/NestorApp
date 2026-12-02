@@ -14,10 +14,11 @@ import type { Firestore as AdminFirestore } from 'firebase-admin/firestore';
 
 import { COLLECTIONS } from '@/config/firestore-collections';
 import type { IssuanceAction, IssuanceStage } from '@/lib/document-validity/issuance-assignment';
+import type { QuoteTermsBody } from '@/lib/document-validity/issuance-request';
 import { FakeFirestore } from '@/test-utils/fake-firestore/fake-firestore';
 import { recordIssuanceDelivery, writeIssuanceAction } from '@/services/document-registry/issuance-assignments.server';
 import { assignmentLedgerOf, ledgerAssignmentIdOf, officeLedger, ownedDirectLedger } from '@/services/document-registry/issuance-ledger';
-import { answerIssuanceLink } from '@/server/issuance-invitations/issuance-invitation-answer';
+import { answerIssuanceLink, viewIssuanceLink } from '@/server/issuance-invitations/issuance-invitation-answer';
 import { applyIssuanceDeliveryEvent } from '@/server/issuance-invitations/issuance-delivery-events';
 import { sweepIssuanceInvitationReminders } from '@/server/issuance-invitations/issuance-invitation-reminder';
 import { mintIssuanceInvitation, parseIssuanceInvitation } from '@/server/issuance-invitations/issuance-invitation-kind';
@@ -183,5 +184,17 @@ describe('ADR-945 §8.4 Φ2α — ο σύνδεσμος του ιδιώτη', ()
     expect(assignment()).toMatchObject({ response: { basis: 'professional-link', outcome: 'declined' } });
     expect(dispatchNotification).toHaveBeenCalledTimes(1);
     expectOwnerNotice(0);
+  });
+
+  it('ξανάνοιγμα μετά την απάντηση ⇒ «χρησιμοποιήθηκε» (`already-used`), ΠΟΤΕ 503 — ο ιδιώτης δεν παίρνει προκαταβολή', async () => {
+    const { token } = await sendOwnerLink();
+    // Προσφορά ⇒ ο σύνδεσμος εξαργυρώνεται (`accepted`) — ο ΜΟΝΟΣ που φτάνει στον αναγνώστη του πληρωτή (η άρνηση όχι).
+    const terms: QuoteTermsBody = {
+      basis: 'firm', amountMinor: 15_000, vatRatePercent: 24, vatIncluded: false, validUntil: '2026-12-31', scope: ['issuance'],
+      deliveryBusinessDays: 10, advance: null,
+    };
+    expect(await answerIssuanceLink(db(), token, { answer: 'quote', note: null, accessCode: null, terms }, LATER))
+      .toMatchObject({ kind: 'answered', answer: 'quote' });
+    expect(await viewIssuanceLink(db(), token, LATER)).toEqual({ kind: 'refused', reason: 'already-used' });
   });
 });

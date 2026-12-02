@@ -26,7 +26,10 @@ import { issuanceRecordOf } from '@/services/document-registry/issuance-assignme
 import type { IssuanceInvitation } from '@/types/issuance-invitation';
 
 import type { LinkRefused } from './issuance-invitation-answer';
-import { ISSUANCE_INVITATION_LOCATOR, isAdvanceLink, issuanceInvitationsCollection, parseIssuanceInvitation } from './issuance-invitation-kind';
+import {
+  ISSUANCE_INVITATION_LOCATOR, isAdvanceLink, issuanceInvitationsCollection, officeIssuanceInvitationOf, parseIssuanceInvitation,
+  parseOwnedIssuanceInvitation,
+} from './issuance-invitation-kind';
 import { checkIssuanceAccessCode, type IssuanceAccessCheck } from './issuance-link-access';
 
 /** Ο ιδιοκτήτης που πληρώνει, η ανάθεση όπως τη βλέπει το γραφείο, και πού βρίσκεται η προκαταβολή. */
@@ -45,13 +48,18 @@ const SUPERSEDED: LinkRefused = { kind: 'refused', reason: 'superseded' };
 /**
  * Token ⇒ η πρόσκληση ενός συνδέσμου **πληρωτή**: εξαργυρωμένος σύνδεσμος απάντησης ή ζωντανός σύνδεσμος προκαταβολής.
  * Ζωντανός σύνδεσμος απάντησης (δεν απάντησε ακόμη) **δεν** είναι πληρωτής ⇒ ίδια άρνηση με ανύπαρκτο.
+ * ADR-945 §8.4 — σύνδεσμος **ιδιώτη** δεν είναι ποτέ πληρωτής (προκαταβολή μόνο σε γραφείο, `hostTakesAdvance`) ⇒ ίδια
+ * άρνηση, ώστε ο εξαργυρωμένος σύνδεσμός του να λέει «χρησιμοποιήθηκε» (`already-used`) και όχι 503. `unavailable` μόνο για
+ * έγγραφο που δεν διαβάζεται.
  */
 export async function readPayerLink(db: Firestore, token: string, now: Date): Promise<{ readonly invitation: IssuanceInvitation } | LinkRefused | Unavailable> {
   const found = await readLiveOrRedeemedInvitationByToken(db, ISSUANCE_INVITATION_LOCATOR, { token, nowValue: now.toISOString() });
   if (found.kind === 'secret-missing') return { kind: 'unavailable' };
   if (found.kind === 'refused') return { kind: 'refused', reason: found.reason };
-  const invitation = parseIssuanceInvitation(found.stored, found.invitationId);
-  if (invitation === null) return { kind: 'unavailable' };
+  const owned = parseOwnedIssuanceInvitation(found.stored, found.invitationId);
+  if (owned === null) return { kind: 'unavailable' };
+  const invitation = officeIssuanceInvitationOf(owned);
+  if (invitation === null) return { kind: 'refused', reason: 'invitation-unknown' };
   const redeemed = invitation.state === 'accepted';
   return redeemed === isAdvanceLink(invitation) ? { kind: 'refused', reason: 'invitation-unknown' } : { invitation };
 }

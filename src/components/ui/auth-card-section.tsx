@@ -23,14 +23,23 @@ const GAP_CLASSES = { 2: 'gap-2', 3: 'gap-3', 4: 'gap-4', 5: 'gap-5' } as const;
 
 export type AuthCardGap = keyof typeof GAP_CLASSES;
 
+/**
+ * Το πλάτος — **κλειστό σύνολο ονομάτων** του `useLayoutClasses`, όπως το `gap`. `auth` = κάθε μικρή κάρτα (σύνδεση ·
+ * πρόσκληση · κωδικός · αποτέλεσμα)· `wide` = φόρμα **δύο στηλών** (`AuthCardColumns`, ADR-945 §8.4 Φ3α). Ποτέ ελεύθερο
+ * `max-w-*`: η επόμενη σελίδα που θα ήθελε «λίγο φαρδύτερη» ζητά όνομα, και το όνομα το βλέπει η αναθεώρηση.
+ */
+export type AuthCardWidth = 'auth' | 'wide';
+
 type AuthCardSectionProps = Omit<React.ComponentPropsWithoutRef<'section'>, 'className'> & {
   readonly gap?: AuthCardGap;
+  readonly width?: AuthCardWidth;
 };
 
-export function AuthCardSection({ gap = 4, children, ...rest }: AuthCardSectionProps): React.ReactElement {
+export function AuthCardSection({ gap = 4, width = 'auth', children, ...rest }: AuthCardSectionProps): React.ReactElement {
   const layout = useLayoutClasses();
+  const widthClass = width === 'wide' ? layout.cardWideWidth : layout.cardAuthWidth;
   return (
-    <section {...rest} className={`${layout.cardAuthWidth} flex flex-col ${GAP_CLASSES[gap]} rounded-lg border border-border bg-card p-6`}>
+    <section {...rest} className={`${widthClass} flex flex-col ${GAP_CLASSES[gap]} rounded-lg border border-border bg-card p-6`}>
       {children}
     </section>
   );

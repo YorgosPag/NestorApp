@@ -154,6 +154,11 @@ export interface UseLayoutClassesReturn {
   readonly cardLgWidth: string;
   /** Extra large card width - "w-full max-w-xl mx-auto" */
   readonly cardXlWidth: string;
+  /**
+   * Wide no-sign-in card - "w-full max-w-5xl mx-auto". ADR-945 §8.4 Φ3α: the two-column answer form of
+   * `/document-request` (facts beside the form). NEVER widen `cardAuthWidth` instead — ~20 sign-in screens use it.
+   */
+  readonly cardWideWidth: string;
   /** Full width - "w-full" */
   readonly widthFull: string;
 
@@ -337,6 +342,7 @@ export function useLayoutClasses(): UseLayoutClassesReturn {
     cardSmWidth: "w-full max-w-sm mx-auto",            // Small card width
     cardLgWidth: "w-full max-w-lg mx-auto",            // Large card width
     cardXlWidth: "w-full max-w-xl mx-auto",            // Extra large card width
+    cardWideWidth: "w-full max-w-5xl mx-auto",         // Wide no-sign-in card (two columns, ADR-945 §8.4 Φ3α)
     widthFull: "w-full",                               // Full width
 
     // ========================================================================

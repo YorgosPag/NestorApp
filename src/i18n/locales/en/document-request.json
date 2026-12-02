@@ -27,6 +27,7 @@
     "noQuote": "I will not take it on"
   },
   "facts": {
+    "heading": "Request details",
     "office": "Office",
     "property": "Property",
     "document": "Document",
