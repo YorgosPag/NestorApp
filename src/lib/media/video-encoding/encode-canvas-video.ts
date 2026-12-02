@@ -7,23 +7,40 @@
  * Contract (kept from the original 3D exporter, ADR-366 C.1.c):
  *  - one key frame per `VIDEO_ENCODING.keyFrameIntervalSec`;
  *  - `onProgress(i + 1, total)` after every encoded frame;
- *  - `signal` aborts between frames with `DOMException('Render cancelled', 'AbortError')`; the
- *    encoder and its resources are released (`output.cancel()`), no partial file is returned.
+ *  - `signal` aborts IMMEDIATELY, even mid-step, with `DOMException('Render cancelled', 'AbortError')`;
+ *    the encoder and its resources are released (`output.cancel()`), no partial file is returned.
  *
- * Backpressure: `CanvasSource.add` resolves only when the encoder/muxer can take more, so the queue
- * cannot grow without bound (the old loop relied on a rAF yield alone).
+ * Robustness (ADR-957 §3.1–§3.3, measured on a weak GPU):
+ *  - frames are read back to CPU memory (`canvas-frame-readback.ts`) — a GPU-backed `VideoFrame`
+ *    froze the encoder with no error and killed WebGL;
+ *  - every step (start · add · finalize) runs under a watchdog (`encoder-step-guard.ts`): a stall
+ *    becomes `VideoEncodingError('encoder-stalled')` instead of a promise that never settles;
+ *  - any other failure is surfaced as `VideoEncodingError('encoder-failed')` (raw message in `cause`).
+ *
+ * Backpressure: `VideoSampleSource.add` resolves only when the encoder/muxer can take more.
  *
  * ⚠️ ADR-957 §4.1 term 3: `mediabunny` is imported ONLY inside `src/lib/media/video-encoding/`.
  */
 
-import { BufferTarget, CanvasSource, Mp4OutputFormat, Output } from 'mediabunny';
+import { BufferTarget, Mp4OutputFormat, Output, VideoSample, VideoSampleSource } from 'mediabunny';
 import { VIDEO_ENCODING } from '@/config/media-constants';
+import { withTimeout } from '@/lib/async-utils';
+import { createCanvasFrameReader, type CanvasFrameReader } from './canvas-frame-readback';
+import { guardEncoderStep, renderCancelledError } from './encoder-step-guard';
 import { assertWebCodecsAvailable, bitrateQuality } from './video-codec-detection';
+import { VideoEncodingError } from './video-encoding-errors';
 import type { EncodeCanvasVideoOptions } from './video-encoding-types';
 
 const MP4_MIME = 'video/mp4';
 
 type Mp4BufferOutput = Output<Mp4OutputFormat, BufferTarget>;
+
+interface EncodeSession {
+  readonly output: Mp4BufferOutput;
+  readonly source: VideoSampleSource;
+  readonly reader: CanvasFrameReader;
+  readonly guard: <T>(step: Promise<T>) => Promise<T>;
+}
 
 function validateOptions(opts: EncodeCanvasVideoOptions): number {
   if (!Number.isInteger(opts.frameCount) || opts.frameCount <= 0) {
@@ -39,24 +56,29 @@ function validateOptions(opts: EncodeCanvasVideoOptions): number {
   return start;
 }
 
-function createMp4Output(opts: EncodeCanvasVideoOptions): { output: Mp4BufferOutput; source: CanvasSource } {
+function createSession(opts: EncodeCanvasVideoOptions): EncodeSession {
   const output = new Output({
     format: new Mp4OutputFormat({ fastStart: 'in-memory' }),
     target: new BufferTarget(),
   });
-  const source = new CanvasSource(opts.canvas, {
+  const source = new VideoSampleSource({
     codec: opts.codec,
     quality: bitrateQuality(opts.bitrate),
     keyFrameInterval: VIDEO_ENCODING.keyFrameIntervalSec,
+    hardwareAcceleration: VIDEO_ENCODING.hardwareAcceleration,
   });
   output.addVideoTrack(source, { frameRate: opts.fps });
-  return { output, source };
+  const stallMs = opts.stallTimeoutMs ?? VIDEO_ENCODING.stallTimeoutMs;
+  return {
+    output,
+    source,
+    reader: createCanvasFrameReader(opts.canvas),
+    guard: (step) => guardEncoderStep(step, { signal: opts.signal, stallMs }),
+  };
 }
 
 function throwIfAborted(signal: AbortSignal | undefined): void {
-  if (signal?.aborted) {
-    throw new DOMException('Render cancelled', 'AbortError');
-  }
+  if (signal?.aborted) throw renderCancelledError();
 }
 
 function defaultYield(): Promise<void> {
@@ -66,13 +88,29 @@ function defaultYield(): Promise<void> {
   return new Promise((resolve) => requestAnimationFrame(() => resolve()));
 }
 
-async function encodeFrames(opts: EncodeCanvasVideoOptions, source: CanvasSource, start: number): Promise<void> {
+async function addFrame(session: EncodeSession, timestamp: number, duration: number): Promise<void> {
+  const { reader } = session;
+  const sample = new VideoSample(reader.read(), {
+    format: 'RGBA',
+    codedWidth: reader.width,
+    codedHeight: reader.height,
+    timestamp,
+    duration,
+  });
+  try {
+    await session.guard(session.source.add(sample));
+  } finally {
+    sample.close();
+  }
+}
+
+async function encodeFrames(opts: EncodeCanvasVideoOptions, session: EncodeSession, start: number): Promise<void> {
   const frameDuration = 1 / opts.fps;
   const yieldBetweenFrames = opts.yieldBetweenFrames ?? defaultYield;
   for (let i = start; i < opts.frameCount; i++) {
     throwIfAborted(opts.signal);
     await opts.renderFrame(i);
-    await source.add(i * frameDuration, frameDuration);
+    await addFrame(session, i * frameDuration, frameDuration);
     opts.onProgress?.(i + 1, opts.frameCount);
     await yieldBetweenFrames();
   }
@@ -81,28 +119,36 @@ async function encodeFrames(opts: EncodeCanvasVideoOptions, source: CanvasSource
 
 async function cancelQuietly(output: Mp4BufferOutput): Promise<void> {
   try {
-    await output.cancel();
+    // A stalled encoder may never acknowledge the cancel — the caller must not hang on it.
+    await withTimeout(output.cancel(), VIDEO_ENCODING.cancelTimeoutMs);
   } catch {
     // Releasing resources after a failure must never mask the original error.
   }
+}
+
+/** Cancellation and typed failures pass through; anything else is an opaque encoder failure. */
+function toEncodingFailure(err: unknown): unknown {
+  if (err instanceof VideoEncodingError) return err;
+  if (err instanceof DOMException && err.name === 'AbortError') return err;
+  return new VideoEncodingError('encoder-failed', { cause: err });
 }
 
 /** Encode `frameCount` frames painted by `renderFrame` onto `canvas` into an MP4 Blob. */
 export async function encodeCanvasVideo(opts: EncodeCanvasVideoOptions): Promise<Blob> {
   assertWebCodecsAvailable();
   const start = validateOptions(opts);
-  const { output, source } = createMp4Output(opts);
+  const session = createSession(opts);
   try {
-    await output.start();
-    await encodeFrames(opts, source, start);
-    await output.finalize();
+    await session.guard(session.output.start());
+    await encodeFrames(opts, session, start);
+    await session.guard(session.output.finalize());
   } catch (err) {
-    await cancelQuietly(output);
-    throw err;
+    await cancelQuietly(session.output);
+    throw toEncodingFailure(err);
   }
-  const buffer = output.target.buffer;
+  const buffer = session.output.target.buffer;
   if (buffer === null) {
-    throw new Error('encodeCanvasVideo: output finalized without a buffer');
+    throw new VideoEncodingError('encoder-failed', { cause: new Error('output finalized without a buffer') });
   }
   return new Blob([buffer], { type: MP4_MIME });
 }

@@ -1,0 +1,34 @@
+/**
+ * ADR-366 C.1.c · ADR-957 §3.3 — why a render job failed, as a CODE the UI translates.
+ *
+ * The queue stores the code in `errorMessage`; the panel and the toast resolve it through
+ * `animation.queue.error.<code>` (bim3d namespace). A raw browser message never reaches the user —
+ * it goes to the log. Values persisted before this change (raw text) resolve to `unknown`.
+ */
+
+import { isVideoEncodingError, VIDEO_ENCODING_ERROR_CODES } from '@/lib/media/video-encoding';
+
+export const RENDER_FAILURE_CODES = [
+  'context-missing',
+  'no-waypoints',
+  'no-frames',
+  ...VIDEO_ENCODING_ERROR_CODES,
+  'unknown',
+] as const;
+
+export type RenderFailureCode = (typeof RENDER_FAILURE_CODES)[number];
+
+export function isRenderFailureCode(value: string): value is RenderFailureCode {
+  return (RENDER_FAILURE_CODES as ReadonlyArray<string>).includes(value);
+}
+
+/** Typed encoder failures keep their code; anything else is `unknown`. */
+export function toRenderFailureCode(err: unknown): RenderFailureCode {
+  return isVideoEncodingError(err) ? err.code : 'unknown';
+}
+
+/** i18n key (bim3d namespace) for a stored failure value. */
+export function renderFailureI18nKey(stored: string | null | undefined): `animation.queue.error.${RenderFailureCode}` {
+  const code: RenderFailureCode = stored && isRenderFailureCode(stored) ? stored : 'unknown';
+  return `animation.queue.error.${code}`;
+}

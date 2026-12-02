@@ -40,7 +40,7 @@ describe('detectSupportedCodec', () => {
   it('throws when WebCodecs API is absent', async () => {
     getGlobal().VideoEncoder = undefined;
     const { detectSupportedCodec } = await loadExporter();
-    await expect(detectSupportedCodec()).rejects.toThrow(/WebCodecs/);
+    await expect(detectSupportedCodec()).rejects.toMatchObject({ code: 'webcodecs-unavailable' });
   });
 
   it("returns 'h264' when H.264 is supported", async () => {
@@ -70,7 +70,7 @@ describe('detectSupportedCodec', () => {
       isConfigSupported: jest.fn(async () => ({ supported: false })),
     };
     const { detectSupportedCodec } = await loadExporter();
-    await expect(detectSupportedCodec()).rejects.toThrow(/Neither H\.264 nor VP9/);
+    await expect(detectSupportedCodec()).rejects.toMatchObject({ code: 'no-encodable-codec' });
   });
 
   it('probes the geometry it is given (ADR-957 Μ3)', async () => {
@@ -125,6 +125,6 @@ describe('exportAnimationMP4 — input validation', () => {
         height: 1080,
         codec: 'h264',
       }),
-    ).rejects.toThrow(/WebCodecs/);
+    ).rejects.toMatchObject({ code: 'webcodecs-unavailable' });
   });
 });

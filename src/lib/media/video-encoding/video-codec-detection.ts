@@ -10,16 +10,17 @@
 
 import { getFirstEncodableVideoCodec, Quality } from 'mediabunny';
 import { VIDEO_ENCODING } from '@/config/media-constants';
+import { VideoEncodingError } from './video-encoding-errors';
 import type { EncodableVideoCodec, VideoCodecProbe } from './video-encoding-types';
 
 export function isWebCodecsAvailable(): boolean {
   return typeof globalThis !== 'undefined' && typeof globalThis.VideoEncoder !== 'undefined';
 }
 
-/** Throws the canonical error when the WebCodecs API is missing (e.g. Firefox < 130, insecure context). */
+/** Throws `VideoEncodingError('webcodecs-unavailable')` when the WebCodecs API is missing (e.g. Firefox < 130, insecure context). */
 export function assertWebCodecsAvailable(): void {
   if (!isWebCodecsAvailable()) {
-    throw new Error('WebCodecs API is not available in this browser');
+    throw new VideoEncodingError('webcodecs-unavailable');
   }
 }
 
@@ -45,7 +46,7 @@ export async function detectEncodableVideoCodec(probe: VideoCodecProbe): Promise
     quality: bitrateQuality(probe.bitrate),
   });
   if (codec === null || !isEncodableVideoCodec(codec)) {
-    throw new Error('Neither H.264 nor VP9 is supported by this browser');
+    throw new VideoEncodingError('no-encodable-codec');
   }
   return codec;
 }

@@ -38,7 +38,7 @@ import { FocusIndicator3D } from '../accessibility/FocusIndicator3D'; import { A
 import { CropRegionOverlay } from '../render/crop-region/CropRegionOverlay';
 import { useCropRegionTool } from '../render/crop-region/useCropRegionTool';
 import { useBimEntityProxyAccessibility } from '../accessibility/use-bim-entity-proxy-accessibility';
-import { useAnimationQueueProcessor } from '../animation/animation-queue-processor'; import { useWaypointDragInteraction } from '../animation/use-waypoint-drag-interaction';
+import { useAnimationQueueProcessor } from '../animation/animation-queue-processor'; import { renderFailureI18nKey } from '../animation/render-failure'; import { useWaypointDragInteraction } from '../animation/use-waypoint-drag-interaction';
 import { useBim3DEditInteraction } from '../animation/use-bim3d-edit-interaction'; import { useBim3DDxfEditInteraction } from '../animation/use-bim3d-dxf-edit-interaction';
 import { useBim3DPlacementAndPickHooks } from './use-bim3d-placement-and-pick-hooks';
 import { BimViewport3DProjectedOverlays } from './BimViewport3DProjectedOverlays';
@@ -326,8 +326,8 @@ export function BimViewport3DInner({ projectId: projectIdProp, readOnly = false,
         notifications.info(t('animation.notification.renderStarted', { name })),
       onRenderCompleted: (name) =>
         notifications.success(t('animation.notification.renderCompleted', { name })),
-      onRenderFailed: (name, reason) =>
-        notifications.error(t('animation.notification.renderFailed', { name, reason })),
+      onRenderFailed: (name, code) =>
+        notifications.error(t('animation.notification.renderFailed', { name, reason: t(renderFailureI18nKey(code)) })),
       onRenderCancelled: (name) =>
         notifications.info(t('animation.notification.renderCancelled', { name })),
     },

@@ -883,6 +883,16 @@
         "failed": "Failed",
         "cancelled": "Cancelled",
         "cancelledResumable": "Cancelled — resumable"
+      },
+      "error": {
+        "context-missing": "No open project or 3D view was found",
+        "no-waypoints": "At least two waypoints are needed",
+        "no-frames": "The path produced no frames",
+        "webcodecs-unavailable": "This browser does not support video encoding",
+        "no-encodable-codec": "This browser cannot encode H.264 or VP9 at this resolution",
+        "encoder-stalled": "The video encoder stopped responding — please try again",
+        "encoder-failed": "Video encoding failed",
+        "unknown": "The render failed"
       }
     },
     "axisLock": {

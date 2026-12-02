@@ -11,6 +11,12 @@ export {
   detectEncodableVideoCodec,
   isWebCodecsAvailable,
 } from './video-codec-detection';
+export {
+  isVideoEncodingError,
+  VIDEO_ENCODING_ERROR_CODES,
+  VideoEncodingError,
+  type VideoEncodingErrorCode,
+} from './video-encoding-errors';
 export type {
   EncodableVideoCodec,
   EncodeCanvasVideoOptions,

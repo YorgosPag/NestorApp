@@ -40,4 +40,6 @@ export interface EncodeCanvasVideoOptions {
   readonly renderFrame: (frameIndex: number) => void | Promise<void>;
   /** Yield between frames so the UI stays responsive. Defaults to `requestAnimationFrame`/`setTimeout`. */
   readonly yieldBetweenFrames?: () => Promise<void>;
+  /** Watchdog per encoder step (ADR-957 §3.2). Defaults to `VIDEO_ENCODING.stallTimeoutMs`. */
+  readonly stallTimeoutMs?: number;
 }

@@ -50,11 +50,16 @@ import { buildBimAnimationRenderPath } from '@/services/upload/utils/storage-pat
 import type { ThreeJsSceneManager } from '../scene/ThreeJsSceneManager';
 import type { AnimationCodec } from './animation-types';
 import { DXF_TIMING } from '../../config/dxf-timing';
+import { createModuleLogger } from '@/lib/telemetry';
+import { toRenderFailureCode, type RenderFailureCode } from './render-failure';
+
+const logger = createModuleLogger('AnimationQueueProcessor');
 
 export interface QueueProcessorCallbacks {
   readonly onRenderStarted?: (animationName: string) => void;
   readonly onRenderCompleted?: (animationName: string, blobUrl: string) => void;
-  readonly onRenderFailed?: (animationName: string, reason: string) => void;
+  /** `code` is translated by the caller (`renderFailureI18nKey`), never shown raw. */
+  readonly onRenderFailed?: (animationName: string, code: RenderFailureCode) => void;
   readonly onRenderCancelled?: (animationName: string) => void;
 }
 
@@ -115,16 +120,14 @@ async function processJob(
 
   const { managerRef, companyId, projectId, callbacks } = ctxRef.current;
   if (!managerRef.current || !companyId || !projectId) {
-    queue.setJobStatus(jobId, 'failed', { errorMessage: 'context-missing' });
-    callbacks?.onRenderFailed?.(record.animationName, 'context-missing');
+    finalizeFailed(jobId, record.animationName, 'context-missing', callbacks);
     return;
   }
 
   const animationStore = useAnimationStore.getState();
   const animationConfig = selectAnimationConfig(animationStore);
   if (animationConfig.waypoints.length < 2) {
-    queue.setJobStatus(jobId, 'failed', { errorMessage: 'no-waypoints' });
-    callbacks?.onRenderFailed?.(record.animationName, 'no-waypoints');
+    finalizeFailed(jobId, record.animationName, 'no-waypoints', callbacks);
     return;
   }
 
@@ -143,14 +146,14 @@ async function processJob(
       fps: animationConfig.fps,
     });
   } catch (err) {
-    finalizeFailed(jobId, record.animationName, err, callbacks);
+    finalizeFailed(jobId, record.animationName, toRenderFailureCode(err), callbacks, err);
     return;
   }
 
   const startFrameIndex = await resolveStartFrame(record.animationId, jobId);
   const frames = buildWaypointPath(animationConfig.waypoints, animationConfig);
   if (frames.length === 0) {
-    finalizeFailed(jobId, record.animationName, new Error('no-frames'), callbacks);
+    finalizeFailed(jobId, record.animationName, 'no-frames', callbacks);
     return;
   }
 
@@ -204,7 +207,7 @@ async function processJob(
       handleCancelledResumable(jobId, record, callbacks);
       return;
     }
-    finalizeFailed(jobId, record.animationName, err, callbacks);
+    finalizeFailed(jobId, record.animationName, toRenderFailureCode(err), callbacks, err);
   } finally {
     releaseAbortController(jobId);
     useRenderQueueStore.getState().setActiveJob(null);
@@ -289,13 +292,22 @@ function handleCancelledResumable(
   callbacks?.onRenderCancelled?.(record.animationName);
 }
 
+/** Stores the failure CODE (translated by the UI); the raw cause goes to the log only. */
 function finalizeFailed(
   jobId: string,
   animationName: string,
-  err: unknown,
+  code: RenderFailureCode,
   callbacks?: QueueProcessorCallbacks,
+  cause?: unknown,
 ): void {
-  const reason = err instanceof Error ? err.message : String(err);
-  useRenderQueueStore.getState().setJobStatus(jobId, 'failed', { errorMessage: reason });
-  callbacks?.onRenderFailed?.(animationName, reason);
+  if (cause !== undefined) {
+    const root = cause instanceof Error && cause.cause !== undefined ? cause.cause : cause;
+    logger.error('render job failed', {
+      jobId,
+      code,
+      reason: root instanceof Error ? root.message : String(root),
+    });
+  }
+  useRenderQueueStore.getState().setJobStatus(jobId, 'failed', { errorMessage: code });
+  callbacks?.onRenderFailed?.(animationName, code);
 }

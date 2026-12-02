@@ -42,7 +42,7 @@ describe('detectEncodableVideoCodec', () => {
   it('rejects when WebCodecs is absent', async () => {
     globalRef.VideoEncoder = undefined;
     const { detectEncodableVideoCodec } = await loadEncoding();
-    await expect(detectEncodableVideoCodec(reel)).rejects.toThrow(/WebCodecs/);
+    await expect(detectEncodableVideoCodec(reel)).rejects.toMatchObject({ code: 'webcodecs-unavailable' });
   });
 
   it("prefers 'avc' when H.264 is encodable", async () => {
@@ -60,7 +60,7 @@ describe('detectEncodableVideoCodec', () => {
   it('rejects when no preferred codec is encodable', async () => {
     mockEncoder(() => false);
     const { detectEncodableVideoCodec } = await loadEncoding();
-    await expect(detectEncodableVideoCodec(reel)).rejects.toThrow(/Neither H\.264 nor VP9/);
+    await expect(detectEncodableVideoCodec(reel)).rejects.toMatchObject({ code: 'no-encodable-codec' });
   });
 
   it('probes the requested geometry with the bitrate in bits/s (not a 0…1 quality level)', async () => {
@@ -84,7 +84,7 @@ describe('encodeCanvasVideo — guards before any encoder exists', () => {
   it('rejects when WebCodecs is absent', async () => {
     globalRef.VideoEncoder = undefined;
     const { encodeCanvasVideo } = await loadEncoding();
-    await expect(encodeCanvasVideo({ ...base, frameCount: 10 })).rejects.toThrow(/WebCodecs/);
+    await expect(encodeCanvasVideo({ ...base, frameCount: 10 })).rejects.toMatchObject({ code: 'webcodecs-unavailable' });
   });
 
   it('rejects a non-positive frame count', async () => {

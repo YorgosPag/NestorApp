@@ -63,6 +63,38 @@ src/server/video-render/           ← ουρά παραγωγής στον serv
 3. **Ανεβαίνουν σε κοινό** ό,τι χρειάζεται εκτός `dxf-viewer`: `wrapTextToLines`, `cubicBezier` → `src/lib/…` και το
    `dxf-viewer` τα εισάγει από εκεί (όχι import μέσα από τη δημόσια επιφάνεια — CHECK 3.62). 🟡
 
+### 3.1 Πηγή καρέ = ανάγνωση στη CPU, πάντα (2026-12-02, μετρημένο)
+
+**Αιτία του κολλήματος** (Chrome φρέσκος, χωρίς 3D, `prefer-software`, 10 καρέ/δοκιμή, AMD HD 5450 με οδηγό ~2015):
+κάθε `VideoFrame` που ζει στην **GPU** (κάθε GPU-backed canvas, 2D ή WebGL) πάγωσε τον `VideoEncoder` **χωρίς σφάλμα**
+(0–1/10 καρέ, σε μία περίπτωση και νεκρό WebGL)· τα ίδια καρέ αντιγραμμένα πρώτα στη μνήμη (`readPixels` / `getImageData` /
+`Uint8Array`) κωδικοποιήθηκαν 10/10, ακόμη και στα 1080p, με το WebGL ζωντανό. **Όχι** η ανάλυση, **όχι** το 3D, **όχι** ο κωδικοποιητής.
+
+⇒ `canvas-frame-readback.ts`: WebGL2 → WebGL → 2D, ένα επαναχρησιμοποιούμενο buffer, κατακόρυφο αναποδογύρισμα για το WebGL
+(το `readPixels` ξεκινά κάτω-αριστερά) · `VideoSampleSource` + `new VideoSample(buf, { format: 'RGBA', … })`.
+Κόστος ~65 ms/καρέ στα 1080p (~16 s για 240 καρέ). `VIDEO_ENCODING.hardwareAcceleration = 'prefer-software'` (το μετρημένο ζεύγος).
+
+**Απορρίφθηκε «πρώτα GPU, εφεδρεία CPU»**: η αποτυχία είναι **σιωπηλό κόλλημα**, όχι σφάλμα· ώσπου να το πιάσει χρονικό όριο,
+το WebGL μπορεί να έχει ήδη χαθεί και η εφεδρεία δεν θα έβρισκε τι να διαβάσει.
+⚠️ **Γνωστό όριο**: η ανίχνευση codec του Mediabunny (`getFirstEncodableVideoCodec`) **δεν** δέχεται `hardwareAcceleration` ⇒
+ρωτά «υποστηρίζεται;» χωρίς την προτίμηση λογισμικού που χρησιμοποιεί μετά η κωδικοποίηση.
+
+### 3.2 Φρουρός χρόνου + άμεση ακύρωση
+
+Ο κολλημένος κωδικοποιητής **δεν βγάζει ποτέ σφάλμα** (μένει `configured`, το `encodeQueueSize` σταθερό, το `add()` δεν
+επιστρέφει) ⇒ μόνο προθεσμία το πιάνει. Καμία πηγή (Remotion, Mediabunny, Chrome docs) δεν τεκμηριώνει χρονικό όριο
+κωδικοποιητή — το Remotion ακυρώνει με `AbortSignal`, το `output.cancel()` του Mediabunny κλείνει τους κωδικοποιητές.
+⇒ `encoder-step-guard.ts`: κάθε βήμα (`start` · `add` · `finalize`) τρέχει σε αγώνα με (α) `withTimeout` (`src/lib/async-utils.ts`,
+`VIDEO_ENCODING.stallTimeoutMs` = 15 s) ⇒ `encoder-stalled` και (β) το `abort` του σήματος ⇒ `AbortError` **αμέσως**, όχι
+«ανάμεσα στα καρέ». Και το `cancel()` έχει προθεσμία (`cancelTimeoutMs`). Έτσι η εργασία της ουράς **πάντα** τελειώνει και η
+ουρά ξεκλειδώνει (πριν: μόνο ανανέωση σελίδας).
+
+### 3.3 Τυποποιημένα σφάλματα
+
+`VideoEncodingError` με `code` ∈ `webcodecs-unavailable · no-encodable-codec · encoder-stalled · encoder-failed`· κάθε άλλο
+σφάλμα μέσα στην κωδικοποίηση τυλίγεται σε `encoder-failed` (το αρχικό στο `cause`). Ο χρήστης **δεν** βλέπει ποτέ ωμό μήνυμα
+browser (π.χ. «Cannot call 'encode' on a closed codec») — ο καλών μεταφράζει τον κωδικό.
+
 ## 4. Ευρήματα έρευνας (2026-12-01)
 
 ### 4.1 Ο muxer — ✅ ΑΠΟΦΑΣΙΣΤΗΚΕ: Mediabunny (Μ6, Giorgio 2026-12-01)
@@ -174,6 +206,7 @@ src/server/video-render/           ← ουρά παραγωγής στον serv
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-02 | **Φ1 — ανθεκτικός κωδικοποιητής** (§3.1–§3.3). Νέα: `canvas-frame-readback.ts` · `encoder-step-guard.ts` · `video-encoding-errors.ts` + 2 tests. `encode-canvas-video.ts`: `CanvasSource` → `VideoSampleSource` με καρέ από ανάγνωση στη CPU, φρουρός σε κάθε βήμα, `cancel()` με προθεσμία, τυποποιημένα σφάλματα. `video-codec-detection.ts`: `VideoEncodingError` αντί για ωμό `Error` (τα `video-codec-detection.test.ts` και `mp4-exporter.test.ts` ελέγχουν πλέον `code`, όχι κείμενο). `VIDEO_ENCODING` + `hardwareAcceleration` · `stallTimeoutMs` · `cancelTimeoutMs`. Καταναλωτής 3D: η ουρά αποθηκεύει **κωδικό** αποτυχίας (`render-failure.ts`) και το panel και το toast τον μεταφράζουν (`animation.queue.error.*`, el+en) — ADR-366. Αιτία μετρημένη σε AMD HD 5450 (`HANDOFFS/2026-12-02_ADR-957_video-encoder_handoff-4.md` §1). Εκτός εμβέλειας: ανάκαμψη του 3D μετά από απώλεια WebGL (ξεχωριστή εργασία). |
 | 2026-12-01 | **Φ1 — κοινός κωδικοποιητής MP4** (Μ1 · Μ2 · Μ3 · Μ6 · Μ10). Νέο `src/lib/media/video-encoding/` (`index` · `video-encoding-types` · `video-codec-detection` · `encode-canvas-video` + test). `VIDEO_ENCODING` στο `media-constants.ts`. Το 3D `MP4Exporter.ts` (ADR-366 C.1.c) ξαναγράφτηκε ως πηγή καρέ πάνω στο κοινό στρώμα, με αμετάβλητο δημόσιο API· ο `animation-queue-processor` ανιχνεύει codec στη διάσταση εξαγωγής. Μητρώο: module `video-encoding` (επιβάλλει τον όρο 3 του §4.1: `mediabunny`/`mp4-muxer` μόνο μέσα στον φάκελο) + απόδειξη pattern + γραμμή στο `centralized-systems/README.md`. **Ευρήματα από τον κώδικα του Mediabunny:** (α) `new Quality(n)` με σκέτο αριθμό = **ποιοτικό επίπεδο 0…1**, όχι bitrate ⇒ `new Quality({ bitrate })`· (β) το `canEncodeVideo` απομνημονεύει το αποτέλεσμα ανά ρύθμιση για όλη τη ζωή του module ⇒ τα tests φορτώνουν φρέσκο module (`jest.resetModules`)· (γ) το πακέτο έχει CJS `require` export ⇒ καμία αλλαγή στο `transformIgnorePatterns` του jest. Τα 3 προφίλ του Μ9 **δεν** μπήκαν (bitrate ανά προφίλ μη αποφασισμένο) → Φ2. Η σημείωση VP9 στον χρήστη (Μ10) → χωριστό βήμα. Το `mp4-muxer` αφαιρέθηκε (`pnpm remove -w`): `package.json` + `pnpm-lock.yaml` (μόνο οι γραμμές του `mp4-muxer` και της εξάρτησής του `@types/wicg-file-system-access`· μια παράπλευρη αλλαγή `link:`→`file:` του `@geo-alert/core` που έκανε το pnpm 9.14 **επαναφέρθηκε**, ελεγμένο με `pnpm install --frozen-lockfile`) + `public/third-party/*` (1088 → 1086 στοιχεία). Ο όρος 4 (κείμενο MPL στο NOTICES) ελέγχεται όταν το CI ξανασπείρει το `.third-party-surfaces.json`, τώρα που ο κώδικας εισάγει το πακέτο. |
 | 2026-12-01 | **Εγκατάσταση** `mediabunny@1.66.5` (σταθερή, `pnpm add -w`) + εξάρτηση τύπων `@types/dom-webcodecs@0.1.13` (MIT) · εξαίρεση `mediabunny-mpl` στο `.license-policy.json` με τους 5 όρους του §4.1 · `public/third-party/*` ξαναπαράχθηκαν (commit `e512c9376d`). |
 | 2026-12-01 | §4.1 (Giorgio): η εξαίρεση `mediabunny-mpl` **αφαιρέθηκε** από το `.license-policy.json` και μπαίνει στην εγκατάσταση. Πριν από αυτήν μπλόκαρε το CHECK 3.84 άλλων commits (NOTICES μπαγιάτικο). Η Μ6 μένει σε ισχύ. |

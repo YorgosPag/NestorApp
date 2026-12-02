@@ -25,6 +25,7 @@ import {
   type JobRecord,
 } from './RenderQueueStore';
 import type { RenderJobStatus } from './animation-types';
+import { renderFailureI18nKey } from './render-failure';
 
 export function RenderQueuePanel(): JSX.Element {
   const { t } = useTranslation('bim3d');
@@ -115,10 +116,10 @@ function RenderJobRow({ job }: { job: JobRecord }): JSX.Element {
         <Tooltip>
           <TooltipTrigger asChild>
             <p className="m-0 truncate text-[10px] text-[hsl(var(--text-error))]">
-              {job.errorMessage}
+              {t(renderFailureI18nKey(job.errorMessage))}
             </p>
           </TooltipTrigger>
-          <TooltipContent>{job.errorMessage}</TooltipContent>
+          <TooltipContent>{t(renderFailureI18nKey(job.errorMessage))}</TooltipContent>
         </Tooltip>
       )}
 
