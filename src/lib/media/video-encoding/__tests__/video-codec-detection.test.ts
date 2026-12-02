@@ -13,7 +13,13 @@ interface MockGlobal {
   VideoEncoder?: unknown;
 }
 
-type EncoderConfigLike = { codec: string; width: number; height: number; bitrate?: number };
+type EncoderConfigLike = {
+  codec: string;
+  width: number;
+  height: number;
+  bitrate?: number;
+  hardwareAcceleration?: string;
+};
 
 const globalRef = globalThis as unknown as MockGlobal;
 const originalEncoder = globalRef.VideoEncoder;
@@ -70,6 +76,17 @@ describe('detectEncodableVideoCodec', () => {
     expect(isConfigSupported).toHaveBeenCalledWith(
       expect.objectContaining({ width: 1080, height: 1920, bitrate: 4_000_000 }),
     );
+  });
+
+  it('probes with the SAME hardwareAcceleration the encode uses (ADR-957 §3.1)', async () => {
+    const isConfigSupported = mockEncoder(() => true);
+    const { detectEncodableVideoCodec } = await loadEncoding();
+    const { VIDEO_ENCODING } = await import('@/config/media-constants');
+    await detectEncodableVideoCodec(reel);
+    expect(isConfigSupported).toHaveBeenCalled();
+    for (const [cfg] of isConfigSupported.mock.calls as Array<[EncoderConfigLike]>) {
+      expect(cfg.hardwareAcceleration).toBe(VIDEO_ENCODING.hardwareAcceleration);
+    }
   });
 });
 
