@@ -194,8 +194,11 @@ pending → resumable → εξώφυλλο βίντεο → ready) με `entityT
 `upload-failed` (όχι `unknown`): ο χρήστης μαθαίνει ότι η απόδοση έγινε αλλά δεν αποθηκεύτηκε. Και οι δύο μέσω `RenderPublishError`
 στο `render-failure.ts`· το όριο στο μήνυμα έρχεται από τη σταθερά (`renderFailureI18nParams` + `formatFileSize`), ποτέ γραμμένο στο locale.
 
-**Παλιά διαδρομή — expand/contract**: η εγγραφή στο `bim_animation_renders` **έκλεισε** (`allow write: if false`)· ανάγνωση και
-διαγραφή μένουν ώσπου να καθαριστούν τα παλιά MP4, μετά φεύγει όλο το μπλοκ. Το `buildBimAnimationRenderPath` αφαιρέθηκε (κανείς
+**Παλιά διαδρομή — expand/contract ✅ ΟΛΟΚΛΗΡΩΘΗΚΕ (2026-12-02)**: η εγγραφή στο `bim_animation_renders` έκλεισε πρώτα
+(`allow write: if false`). Μετά σβήστηκαν τα 5 δοκιμαστικά MP4 της διαδρομής (μόνο στην `comp_9c7c1a50…`, οι άλλες εταιρείες άδειες,
+`gcloud storage rm` από τον Giorgio — το MCP δεν έχει τη διαδρομή στη λίστα επιτρεπόμενων) και αφαιρέθηκε **όλο** το μπλοκ από το
+`storage.rules` και η γραμμή του από το `coverage-manifest.ts` ⇒ default-deny. Η άγκυρα `project-video-storage-ceiling.test.ts`
+απαιτεί πλέον να **μην** ξαναεμφανιστεί. Το `buildBimAnimationRenderPath` αφαιρέθηκε (κανείς
 δεν το καλούσε). Το `hydrateFromFirestore` **δεν** διαβάζει το `outputAssetId` ως `fileId`: οι παλιές δουλειές κρατούν εκεί διαδρομή
 Storage.
 
@@ -395,6 +398,7 @@ compare-and-release).
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-02 | **Φ1 — expand/contract της παλιάς διαδρομής ολοκληρώθηκε** (§3.7). Σβήστηκαν τα 5 δοκιμαστικά MP4 του `bim_animations/…/renders/` (`gcloud storage rm`, Giorgio) · αφαιρέθηκε το μπλοκ `bim_animation_renders` από το `storage.rules` και η γραμμή του από το `coverage-manifest.ts` ⇒ default-deny · η άγκυρα `project-video-storage-ceiling.test.ts` απαιτεί να μην ξαναεμφανιστεί. |
 | 2026-12-02 | **Μ10 Φάση 1 — σημείωση συμβατότητας VP9 στη γραμμή της δουλειάς** (§3.9). Ο codec γίνεται πεδίο της δουλειάς (`RenderJobDoc.codec` · `JobRecord.codec` · `UpdateRenderJobInput.codec`) και γράφεται μαζί με το `done`· το hydrate τον φέρνει από το Firestore (⚠️ το hydrate δεν έχει ακόμη καλούντα στην παραγωγή — §3.9). Ζωντανή επαλήθευση: VP9 (προσομοίωση) ⇒ σημείωση + tooltip, `codec: "vp9"` στο Firestore· H.264 ⇒ καμία σημείωση. Νέο `render-codec-notice.ts` (SSoT «θέλει σημείωση;»). `RenderQueuePanel`: γραμμή προειδοποίησης με εικονίδιο + κείμενο + tooltip (el+en `bim3d.json` › `animation.queue.codecNotice`). Άγκυρες: `render-codec-notice.test.ts` + 6 περιπτώσεις στο `render-queue-store.test.ts`. Έρευνα 2 γύρων (§6). Φάσεις 2 (υπόδειξη πριν την απόδοση) και 3 (codec στο `FileRecord` μέσω `mp4-boxes`) εκκρεμούν. |
 | 2026-12-02 | **Φ1 — η ενεργή δουλειά της ουράς είναι μίσθωση** (§3.8). Διορθώθηκε το σφάλμα που προϋπήρχε: οι πρόωρες έξοδοι του `processJob` (codec · `no-frames`) άφηναν κολλημένο το `activeJobId`, οπότε η ουρά σταματούσε και η σίγαση του §3.6 δεν έληγε. Νέο `withActiveRenderJob` στο `RenderQueueStore.ts`: πιάνει τη θέση, καταχωρίζει τον `AbortController` και απελευθερώνει και τα δύο στο `finally`, με compare-and-release. Το `processJob` έσπασε σε `preflightJob` · `runClaimedJob` · `renderBlob` · `createProgressReporter` · `completeJob`, καθένα ≤ 40 γραμμές. Η σκηνή διαβάζεται τη στιγμή της κωδικοποίησης (`viewport-missing` αντί για `unknown`). Άγκυρα: 5 περιπτώσεις στο `render-queue-store.test.ts`. |
 | 2026-12-02 | **Φ1 — η απόδοση γίνεται αρχείο του έργου** (§3.7). Νέα: `bim-3d/animation/render-project-file.ts` (πάνω στο `uploadEntityFile`) · `lib/media/video-encoding/estimate-output-bytes.ts` · 4 tests (`render-project-file` · `estimate-output-bytes` · `project-video-storage-ceiling` + Ε1–Ε5 στη σουίτα emulator). `animation-queue-processor.ts`: έλεγχος μεγέθους πριν/μετά, `outputAssetId = fileId`, `userId`/`userName` στο πλαίσιο. `RenderQueueStore`: `blobUrl`/`storagePath` → `fileId`. `RenderQueuePanel`: λήψη μέσω `useFileDownload` (`?fileId=`). `render-failure.ts`: `output-too-large` · `upload-failed` · `RenderPublishError` · `renderFailureI18nParams` (el+en `bim3d.json`). `VIDEO_ENCODING`: `projectVideoMaxBytes` (2 GiB) · `containerOverhead`. `storage.rules`: σκέλος `isProjectVideoUpload()`· εγγραφή στο `bim_animation_renders` κλειστή. Αφαιρέθηκε το `buildBimAnimationRenderPath`. Έρευνα: Autodesk Docs/Drive 5 TB ανά αρχείο. |

@@ -7,7 +7,7 @@
  * (`<=`): ένα πραγματικό ανέβασμα 2 GiB + 1 στον emulator θα ήταν 4 GiB μεταφοράς ανά εκτέλεση.
  *
  * Μεταλλάξεις που πρέπει να πιάσει: άλλος αριθμός στη μία πλευρά · `<` αντί για `<=` · σκέλος που χάθηκε από το
- * `allow write` · σκέλος που ανοίγει και σε άλλη οντότητα/κατηγορία/τύπο · ξανανοιγμένη εγγραφή στην παλιά διαδρομή.
+ * `allow write` · σκέλος που ανοίγει και σε άλλη οντότητα/κατηγορία/τύπο · επανεμφάνιση της παλιάς διαδρομής `bim_animation_renders` (αφαιρέθηκε 2026-12-02).
  */
 
 import { readFileSync } from 'fs';
@@ -20,13 +20,6 @@ const RULES = readFileSync(join(process.cwd(), 'storage.rules'), 'utf8');
 function projectVideoLeg(): string {
   const match = /function isProjectVideoUpload\(\) \{([\s\S]*?)\n\s*\}/.exec(RULES);
   if (match === null) throw new Error('isProjectVideoUpload() δεν βρέθηκε στο storage.rules');
-  return match[1];
-}
-
-function legacyRenderBlock(): string {
-  // `\S+`: η διαδρομή έχει δικές της αγκύλες (`{companyId}`) αλλά όχι κενά — το σώμα αρχίζει στο ` {`.
-  const match = /@pathId: bim_animation_renders\s*\n\s*match \S+ \{([\s\S]*?)\n\s*\}/.exec(RULES);
-  if (match === null) throw new Error('το μπλοκ bim_animation_renders δεν βρέθηκε στο storage.rules');
   return match[1];
 }
 
@@ -49,7 +42,9 @@ describe('ταβάνι βίντεο έργου — storage.rules ⇔ VIDEO_ENCOD
     expect(RULES).toMatch(/allow write: if isAuthenticated\(\)[\s\S]*?\|\| isProjectVideoUpload\(\)\);/);
   });
 
-  it('η παλιά διαδρομή των αποδόσεων μένει ΚΛΕΙΣΤΗ για εγγραφή (expand/contract)', () => {
-    expect(legacyRenderBlock()).toMatch(/allow write: if false;/);
+  it('η παλιά διαδρομή των αποδόσεων ΑΦΑΙΡΕΘΗΚΕ (expand/contract ολοκληρώθηκε) ⇒ default-deny', () => {
+    // ADR-957 §3.7 — τα παλιά MP4 σβήστηκαν (2026-12-02)· το μπλοκ δεν πρέπει να ξαναεμφανιστεί.
+    expect(RULES).not.toMatch(/@pathId: bim_animation_renders/);
+    expect(RULES).not.toMatch(/bim_animations\/\{animationId\}\/renders/);
   });
 });

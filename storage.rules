@@ -234,24 +234,6 @@ service firebase.storage {
     }
 
     // =========================================================================
-    // 🎬 BIM ANIMATION RENDERS — ADR-366 §C.1.c
-    // =========================================================================
-    // Path: /companies/{companyId}/bim_animations/{animationId}/renders/{fileName}
-    //
-    // ⏳ LEGACY (ADR-957 §3.7, expand/contract): η απόδοση κίνησης είναι πλέον αρχείο του
-    // ΕΡΓΟΥ (`FileRecord`, κανονική διαδρομή, σκέλος `isProjectVideoUpload()`). Εδώ δεν γράφει
-    // κανείς πια ⇒ η εγγραφή κλείνει· ανάγνωση και διαγραφή μένουν ΜΟΝΟ ώσπου να καθαριστούν
-    // τα παλιά MP4 της διαδρομής — τότε αφαιρείται όλο το μπλοκ.
-    // =========================================================================
-
-    // @pathId: bim_animation_renders
-    match /companies/{companyId}/bim_animations/{animationId}/renders/{fileName} {
-      allow read: if isAuthenticated() && (belongsToCompany(companyId) || isSuperAdmin());
-      allow write: if false;
-      allow delete: if (belongsToCompany(companyId) || isSuperAdmin());
-    }
-
-    // =========================================================================
     // 🌅 BIM CUSTOM HDRI ENVIRONMENTS — ADR-366 Group B
     // =========================================================================
     // Path: /companies/{companyId}/bim_environments/{fileName}
