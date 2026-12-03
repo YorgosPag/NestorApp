@@ -26,6 +26,11 @@ export interface RenderOutputConfig {
   readonly destProject: boolean;
   readonly resolutionW: number;
   readonly resolutionH: number;
+  /**
+   * Ο τίτλος του αρχείου στο έργο. Χωρίς αυτόν ο αγωγός ονόμαζε το αρχείο από κατηγορία + σκοπό, και έβγαινε
+   * «Φωτογραφίες purposes.photo» (ADR-366 §B.4, 2026-12-03) — η απόδοση ονομάζεται όπως το βίντεο: με δικό της τίτλο.
+   */
+  readonly title: string;
 }
 
 /**
@@ -66,11 +71,11 @@ function buildFilename(config: RenderOutputConfig): string {
 }
 
 /** Το «στο έργο», χωρίς λήψη — η εφεδρεία στον δίσκο αποφασίζεται από τον καλούντα, σε ΕΝΑ σημείο. */
-async function saveToProject(file: File, target: ProjectRenderTarget | null): Promise<ProjectSaveState> {
+async function saveToProject(file: File, target: ProjectRenderTarget | null, title: string): Promise<ProjectSaveState> {
   if (target === null) return 'company-missing';
   if (file.size > RENDER_STILL.projectStillMaxBytes) return 'output-too-large';
   try {
-    await publishProjectRenderFile('still', target, file);
+    await publishProjectRenderFile('still', target, file, title);
     return 'saved';
   } catch (err) {
     logger.warn('Render still upload failed — falling back to disk', { error: String(err) });
@@ -95,7 +100,7 @@ export async function writeRenderOutput(
   }
   const file = new File([blob], buildFilename(config), { type: outputMime(config.format) });
 
-  const project: ProjectSaveState = config.destProject ? await saveToProject(file, target) : 'not-requested';
+  const project: ProjectSaveState = config.destProject ? await saveToProject(file, target, config.title) : 'not-requested';
 
   // Belt-and-suspenders: ό,τι ζητήθηκε για το έργο και δεν έφτασε εκεί, κατεβαίνει — η απόδοση δεν χάνεται.
   const savedDisk = config.destDisk || (config.destProject && project !== 'saved');

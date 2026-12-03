@@ -23,6 +23,7 @@
 import React from 'react';
 
 import { StepRail, type StepRailStatus } from '@/components/ui/step-rail';
+import { SectionNavList, type SectionEntry } from '@/core/layouts';
 import type { DraftFormSteps } from '@/components/shared/forms/DraftFormShell';
 import type { LocateFormIssue } from '@/components/shared/forms/FormIssues';
 import { useFormSteps, type FormSteps } from '@/components/shared/forms/useFormSteps';
@@ -151,7 +152,7 @@ export function useOwnerListingCreationSteps(input: OwnerListingCreationInput): 
   const steps = useFormSteps(ids, ids[0] ?? 'review');
   const { locate, fieldsRef } = useIssueLocator(steps);
   const issues = stepsWithIssues(input.validation);
-  const railSteps = steps.ids.map((id) => {
+  const railSteps = steps.ids.map((id): CreationRailStep => {
     const status = statusOf(id, steps, issues);
     return { id, label: stepLabel(id, t), status, statusLabel: t(`${K}.status.${status}`) };
   });
@@ -159,6 +160,7 @@ export function useOwnerListingCreationSteps(input: OwnerListingCreationInput): 
   return {
     chrome: {
       rail: <StepRail steps={railSteps} currentId={steps.current} onSelect={steps.goTo} ariaLabel={t(`${K}.navLabel`)} />,
+      outline: <CreationOutline railSteps={railSteps} steps={steps} input={input} t={t} />,
       heading: t(`${K}.heading`, {
         current: steps.index + 1,
         total: steps.ids.length,
@@ -176,6 +178,46 @@ export function useOwnerListingCreationSteps(input: OwnerListingCreationInput): 
     review: <CreationReview steps={steps} issues={issues} input={input} t={t} />,
     fieldsRef,
   };
+}
+
+/** Ένα βήμα όπως το δείχνει η ράγα — η ΜΙΑ κρίση κατάστασης, που τη μοιράζονται ράγα και κάθετη λίστα. */
+interface CreationRailStep {
+  readonly id: OwnerListingCreationStepId;
+  readonly label: string;
+  readonly status: StepRailStatus;
+  readonly statusLabel: string;
+}
+
+/**
+ * ADR-959 §6 — **τα ΙΔΙΑ βήματα, ως κάθετη λίστα του desktop**: ετικέτα + ζωντανή σύνοψη (η ίδια συνάρτηση με τη
+ * σελίδα της αγγελίας και τον έλεγχο) + το σήμα της ράγας. Το `SectionNavList` της σελίδας της αγγελίας (ADR-946) —
+ * ο άνθρωπος βλέπει το ίδιο σχήμα πριν και μετά την καταχώρηση. Καμία δεύτερη κρίση κατάστασης.
+ */
+function CreationOutline({
+  railSteps,
+  steps,
+  input,
+  t,
+}: {
+  readonly railSteps: readonly CreationRailStep[];
+  readonly steps: FormSteps<OwnerListingCreationStepId>;
+  readonly input: OwnerListingCreationInput;
+  readonly t: Translate;
+}): React.ReactElement {
+  const entries = railSteps.map((step, index): SectionEntry => {
+    const summary = summaryOf(step.id, input, t);
+    return {
+      id: step.id,
+      label: step.label,
+      ...(summary === null ? {} : { summary }),
+      step: { index, status: step.status, statusLabel: step.statusLabel },
+    };
+  });
+  const select = (sectionId: string): void => {
+    const id = steps.ids.find((candidate) => candidate === sectionId);
+    if (id !== undefined) steps.goTo(id);
+  };
+  return <SectionNavList sections={entries} currentId={steps.current} onSelect={select} ariaLabel={t(`${K}.navLabel`)} />;
 }
 
 /** Η γραμμή ενός βήματος στον έλεγχο — ό,τι θα δει ο κόσμος, όχι «συμπληρώθηκε». `null` ⇒ τίποτα να πει ακόμη. */

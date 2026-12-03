@@ -31,7 +31,7 @@ function fakeCanvas(bytes: number | null): HTMLCanvasElement {
 }
 
 function config(overrides: Partial<RenderOutputConfig>): RenderOutputConfig {
-  return { format: 'png', destDisk: false, destProject: true, resolutionW: 1920, resolutionH: 1080, ...overrides };
+  return { format: 'png', destDisk: false, destProject: true, resolutionW: 1920, resolutionH: 1080, title: 'Απόδοση 3D 1920×1080', ...overrides };
 }
 
 beforeEach(() => {
@@ -46,8 +46,10 @@ describe('writeRenderOutput — στο έργο', () => {
     await expect(writeRenderOutput(fakeCanvas(8), config({}), TARGET))
       .resolves.toEqual({ kind: 'written', savedDisk: false, project: 'saved' });
 
-    const [kind, target, file] = publishProjectRenderFile.mock.calls[0] as [string, unknown, File];
+    const [kind, target, file, title] = publishProjectRenderFile.mock.calls[0] as [string, unknown, File, string];
     expect(kind).toBe('still');
+    // ADR-366 §B.4 — χωρίς τίτλο το αρχείο έβγαινε «Φωτογραφίες purposes.photo».
+    expect(title).toBe('Απόδοση 3D 1920×1080');
     expect(target).toBe(TARGET);
     expect(file.type).toBe('image/png');
     expect(file.name).toMatch(/^render_1920x1080_.+\.png$/);

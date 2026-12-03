@@ -69,4 +69,21 @@ describe('createSceneIdleDetector — auto-preview gate', () => {
     expect(useViewMode3DStore.getState().mode).toBe('3d-preview');
     detector.dispose();
   });
+
+  it('ADR-366 §B.4 — όσο τρέχει τελική απόδοση, η προεπισκόπηση ΔΕΝ ξεκινά (δύο path tracers = απώλεια GPU)', () => {
+    useViewMode3DStore.setState({ autoPreviewEnabled: true });
+    useViewMode3DStore.getState().startFinalRender({
+      preset: 'draft', presetSPP: 64, resolutionPreset: 'hd', resolutionW: 1920, resolutionH: 1080,
+      format: 'png', destDisk: false, destProject: true, denoiseEnabled: false,
+    });
+    const { deps, start } = makeDeps();
+    const detector = createSceneIdleDetector(deps);
+
+    detector.notifyIdle();
+    jest.advanceTimersByTime(THRESHOLD_MS);
+
+    expect(start).not.toHaveBeenCalled();
+    useViewMode3DStore.getState().completeFinalRender();
+    detector.dispose();
+  });
 });

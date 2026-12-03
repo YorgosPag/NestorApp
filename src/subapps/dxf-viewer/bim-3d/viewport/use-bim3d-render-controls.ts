@@ -57,16 +57,18 @@ export function useBim3DRenderControls({ managerRef, user, projectId }: RenderCo
     if (!manager || !user || !projectId) return;
     const store = useViewMode3DStore.getState();
     store.startFinalRender(config);
-    manager.startFinalRender(
+    manager.startFinalRender({
       config,
-      renderTargetOf(user, projectId),
-      (pct) => store.updateFinalRenderProgress(pct),
-      (result) => {
+      target: renderTargetOf(user, projectId),
+      // ADR-366 §B.4 — ο τίτλος του αρχείου στο έργο (ήταν «Φωτογραφίες purposes.photo»).
+      title: t('render.output.title', { width: config.resolutionW, height: config.resolutionH }),
+      onProgress: (pct) => store.updateFinalRenderProgress(pct),
+      onComplete: (result) => {
         store.completeFinalRender();
         announce(result);
       },
-    );
-  }, [managerRef, user, projectId, announce]);
+    });
+  }, [managerRef, user, projectId, announce, t]);
 
   const handleRenderCancel = useCallback(() => {
     managerRef.current?.cancelFinalRender();

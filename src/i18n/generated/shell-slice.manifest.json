@@ -92,7 +92,7 @@
     "src/i18n/generated/routes/offers.el.json": "9bb55581ec319b22e1ed3f0c129711b788413d1e8ba9a2e0173802e2d5a4e817",
     "src/i18n/generated/routes/offers__mandate__new.el.json": "dc84dd07a782be53464ec354d3118008b440496ef37cecbc4240aff92b68046e",
     "src/i18n/generated/routes/offers__new.el.json": "f4dc83c2f3de4277fa5932e3cce5491207ea5ca0d50e291f61f7780b69f083c0",
-    "src/i18n/generated/routes/offers__offerId.el.json": "14ab5e4e380824e6e70a326d0eb58a644ce62579973aee7da53badd3f605e89b",
+    "src/i18n/generated/routes/offers__offerId.el.json": "42e42b4008271eada1ea8e0a225fa5e7982e3bc5d1d7723b37cdf47ee232b661",
     "src/i18n/generated/routes/offers__offerId__calendar.el.json": "9a3202cadc030b777130a2bbada041272f02fbf2d4d38dc66a2ba28ebb793c40",
     "src/i18n/generated/routes/offers__offerId__improve.el.json": "b76b2573be1d8434a6223c3f134c0a8ebc4ae57c34a6531b7354df3e8011d7bd",
     "src/i18n/generated/routes/offers__offerId__tour.el.json": "84643b1347f58873468eede91adc022cdbf69f7863d5185d5533355c3e6944d8",
@@ -211,7 +211,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "455b30cc02dcd3a109fb7fc0a55ab1dced3709be7415b7fff86080bda6e7d927",
+  "inputsSha256": "4782b9427e074abf0df3568de1234ef5b6fdc8c72f8ba3f114396847baf81117",
   "languages": [
     "el"
   ],
@@ -37379,6 +37379,7 @@
             "offer.conflict.title",
             "offer.detail.absent",
             "offer.detail.back",
+            "offer.detail.breadcrumb",
             "offer.detail.error",
             "offer.detail.loading",
             "offer.detail.renameTitle",
@@ -41723,7 +41724,7 @@
   ],
   "stats": {
     "matchedKeys": 281,
-    "sliceBytes": 1403056
+    "sliceBytes": 1403098
   },
   "unresolvableKeys": [
     "a11y.addFavorite",

@@ -29,6 +29,7 @@ import { useTranslation } from '@/i18n/hooks/useTranslation';
 import type { FileRecord } from '@/types/file-record';
 import { STUDY_ENTRIES } from '@/config/upload-entry-points/entries-studies';
 import { CONTACT_ENTRY_POINTS } from '@/config/upload-entry-points/entries-contact';
+import { isRoutingPurpose } from '@/services/upload/utils/file-display-name-utils';
 
 /**
  * 🏢 ENTERPRISE: Add file extension to display name
@@ -91,6 +92,12 @@ export function useFileDisplayName() {
         return addExtension(fileRecord.displayName, fileRecord.ext);
       }
 
+      // Τίτλος του ανθρώπου (ή της απόδοσης/κίνησης) — ο builder τον έβαλε στη θέση κατηγορίας + σκοπού, άρα δεν
+      // ξαναμεταφράζεται — αλλιώς το όνομα μιας κίνησης αντικαθίσταται από «Βίντεο …» (ADR-366 §B.4, 2026-12-03).
+      if (fileRecord.customTitle) {
+        return addExtension(fileRecord.displayName, fileRecord.ext);
+      }
+
       // CASE 2: Has category but no purpose → translate category only
       if (!fileRecord.purpose) {
         // Extract parts from original displayName
@@ -128,8 +135,10 @@ export function useFileDisplayName() {
 
       // Non-study files: translate category + purpose via i18n
       const categoryLabel = t(`categories.${fileRecord.category}`, { defaultValue: fileRecord.category });
-      const purposeLabel = t(`purposes.${fileRecord.purpose}`, { defaultValue: fileRecord.purpose });
-      const firstPart = `${categoryLabel} ${purposeLabel}`;
+      // ADR-366 §B.4 — σκοπός-δρομολόγησης (`photo` · `parking-video`…): μόνο η κατηγορία, όπως στον builder.
+      const firstPart = isRoutingPurpose(fileRecord.purpose)
+        ? categoryLabel
+        : `${categoryLabel} ${t(`purposes.${fileRecord.purpose}`, { defaultValue: fileRecord.purpose })}`;
       const translatedParts = [firstPart, ...parts.slice(1)];
 
       // 🏢 ENTERPRISE: Add file extension for clarity (ΤΕΛΕΙΩΤΙΚΗ ΕΝΤΟΛΗ)

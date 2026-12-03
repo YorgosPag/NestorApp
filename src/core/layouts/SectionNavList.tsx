@@ -3,7 +3,8 @@
 /**
  * @fileoverview **Η λίστα ενοτήτων μιας σελίδας list-detail** — κάθετη, με **ζωντανή σύνοψη** και **μετρητή** σε κάθε
  * στοιχείο, ώστε τίποτα κρίσιμο να μη μένει κρυμμένο πίσω από μια ενότητα που δεν άνοιξε.
- * @related ADR-946 · `SectionListDetail` (ο μόνος οικοδεσπότης) · `components/ui/badge`
+ * @related ADR-946 · `SectionListDetail` (οικοδεσπότης) · ADR-959 §6 (`DraftFormShell`: τα βήματα της δημιουργίας στο
+ *   desktop) · `components/ui/badge`
  * @module core/layouts/SectionNavList
  *
  * 🔑 **Γιατί όχι οι καρτέλες του έργου** (`base-tabs` · `tabs-rail` · `UniversalTabsRenderer`): όλες είναι **οριζόντιες**
@@ -17,6 +18,7 @@ import { useId } from 'react';
 import { ChevronRight } from 'lucide-react';
 
 import { Badge } from '@/components/ui/badge';
+import { StepGlyph, type StepRailStatus } from '@/components/ui/step-rail';
 import { cn } from '@/lib/utils';
 
 /** Ένα στοιχείο της λίστας ενοτήτων. Τα κείμενα έρχονται **μεταφρασμένα** από τον καταναλωτή. */
@@ -39,6 +41,20 @@ export interface SectionEntry {
    * επικεφαλίδα (ADR-946 §3.4)· απούσα ⇒ στοιχείο χωρίς επικεφαλίδα, όπως πριν.
    */
   readonly group?: string;
+  /**
+   * ADR-959 §6 — **το στοιχείο είναι βήμα οδηγού**: σήμα κατάστασης (✓ · ⚠ · αριθμός, το **ίδιο** `StepGlyph` με τη
+   * ράγα) στην αρχή της γραμμής + κείμενο κατάστασης για τον αναγνώστη οθόνης, και `aria-current="step"`. Ίδια λίστα
+   * με τη σελίδα της οντότητας ⇒ ο άνθρωπος βλέπει το ίδιο σχήμα πριν και μετά την καταχώρηση.
+   */
+  readonly step?: SectionStep;
+}
+
+/** Η κατάσταση ενός βήματος οδηγού μέσα στη λίστα. Το κείμενο έρχεται μεταφρασμένο. */
+export interface SectionStep {
+  /** Μηδενική αρίθμηση — ο αριθμός που δείχνει το σήμα είναι `index + 1`. */
+  readonly index: number;
+  readonly status: StepRailStatus;
+  readonly statusLabel: string;
 }
 
 /** Ένα κομμάτι της λίστας: διαδοχικά στοιχεία της ίδιας ομάδας. */
@@ -87,10 +103,11 @@ function SectionNavItem({
   return (
     <button
       type="button"
-      aria-current={current ? 'true' : undefined}
+      aria-current={current ? (entry.step === undefined ? 'true' : 'step') : undefined}
       onClick={() => onSelect(entry.id)}
       className={cn(ITEM, current && CURRENT)}
     >
+      {entry.step !== undefined && <StepGlyph index={entry.step.index} status={entry.step.status} />}
       <span className="flex min-w-0 flex-1 flex-col gap-0.5">
         <span className="flex items-center justify-between gap-2">
           <span className="truncate font-medium text-foreground">{entry.label}</span>
@@ -106,6 +123,7 @@ function SectionNavItem({
           )}
         </span>
         {entry.summary !== undefined && <span className="text-sm text-muted-foreground">{entry.summary}</span>}
+        {entry.step !== undefined && <span className="sr-only">{entry.step.statusLabel}</span>}
       </span>
       <ChevronRight aria-hidden className="size-4 shrink-0 text-muted-foreground pane-split:hidden" />
     </button>

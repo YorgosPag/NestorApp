@@ -46,7 +46,9 @@ export function createSceneIdleDetector(deps: {
 
       const hasBimMesh = deps.bimLayer.hasMesh;
       const hdriLoaded = useEnvironmentStore.getState().hdriUrl !== null;
-      if (hasBimMesh && hdriLoaded) deps.pathTracerRenderer.start();
+      // ADR-366 §B.4 — όσο τρέχει τελική απόδοση (offscreen), καμία δεύτερη path-trace στη GPU.
+      const finalRendering = useViewMode3DStore.getState().finalRenderConfig !== null;
+      if (hasBimMesh && hdriLoaded && !finalRendering) deps.pathTracerRenderer.start();
       useViewMode3DStore.getState().enterPreviewMode();
     },
     onActive: () => {

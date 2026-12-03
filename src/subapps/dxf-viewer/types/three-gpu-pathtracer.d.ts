@@ -1,8 +1,10 @@
 declare module 'three-gpu-pathtracer' {
-  import type { WebGLRenderer, Scene, PerspectiveCamera } from 'three';
+  import type { WebGLRenderer, Scene, PerspectiveCamera, Vector2 } from 'three';
 
   export class WebGLPathTracer {
     samples: number;
+    /** Πλέγμα tiles ανά δείγμα (getter προς `PathTracingRenderer.tiles`, προεπιλογή 3×3) — `tiles.set(x, y)`. */
+    readonly tiles: Vector2;
     renderScale: number;
     minSamples: number;
     renderDelay: number;

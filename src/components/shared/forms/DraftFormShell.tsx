@@ -76,6 +76,13 @@ export interface DraftFormSectionFooter {
 export interface DraftFormSteps {
   /** Η πλοήγηση βημάτων (`StepRail`), χτισμένη από τον καλούντα. */
   readonly rail: React.ReactNode;
+  /**
+   * ADR-959 §6 — **η κάθετη λίστα βημάτων του desktop** (`SectionNavList` με σήματα βήματος): από τη βαθμίδα
+   * `pane-split` και πάνω παίρνει τη θέση της ράγας, αριστερά της στήλης — το **ίδιο** σχήμα με τη σελίδα της οντότητας
+   * (ADR-946). Η οριζόντια ράγα έκοβε τις ετικέτες στα 6 βήματα (Visa Design: «όχι πάνω από έξι οριζόντια»).
+   * Απόν ⇒ μόνο η ράγα, όπως πριν.
+   */
+  readonly outline?: React.ReactNode;
   /** «Βήμα 2 από 6 · Τοποθεσία» — ο τίτλος του ορατού βήματος. */
   readonly heading: string;
   readonly isFirst: boolean;
@@ -194,7 +201,7 @@ export function DraftFormShell<
 
   return (
     <FormProvider {...form}>
-      <form onSubmit={handleSubmit} className={cn('flex flex-col gap-4', steps !== undefined && FORM_COLUMN_CLASS)}>
+      <form onSubmit={handleSubmit} className={cn('flex flex-col gap-4', formColumnClass(steps))}>
         {/* Ενότητα σελίδας ⇒ τον τίτλο τον δίνει ήδη η στήλη (`SectionListDetail`, `h2`)· δεύτερος θα ήταν θόρυβος. */}
         {section === undefined && !titledByHost && (
           <header className="flex flex-col gap-2">
@@ -240,9 +247,11 @@ export function DraftFormShell<
 
         {notice}
 
+        <StepsLayout steps={steps}>
         {steps !== undefined && (
           <>
-            {steps.rail}
+            {/* Με κάθετη λίστα, η ράγα μένει μόνο σε στενό χώρο — ποτέ δύο πλοηγήσεις βημάτων ταυτόχρονα. */}
+            {steps.outline === undefined ? steps.rail : <div className="pane-split:hidden">{steps.rail}</div>}
             <h2 ref={stepHeadingRef} tabIndex={-1} className="text-lg font-semibold text-foreground outline-none">
               {steps.heading}
             </h2>
@@ -292,6 +301,7 @@ export function DraftFormShell<
             onDiscard={onCancel}
           />
         )}
+        </StepsLayout>
       </form>
     </FormProvider>
   );
@@ -310,6 +320,44 @@ const SECONDARY_CLASS = 'rounded-md border border-border px-4 py-2 font-medium t
  * δεύτερη επιφάνεια ⇒ δεύτερο εσωτερικό κενό (`padding-inline: var(--shell-gutter)`).
  */
 const FORM_COLUMN_CLASS = 'w-full max-w-[calc(var(--spacing-layout-measure-wide)*1ch)]';
+
+/**
+ * ADR-959 §6 — με κάθετη λίστα βημάτων η στήλη των πεδίων **κρατά** τα 80ch της· η φόρμα μεγαλώνει κατά τη στήλη
+ * βημάτων (16rem, ίδια με το `SectionListDetail`) + το κενό (1.5rem = `gap-6`). Κάτω από το `pane-split` η λίστα
+ * κρύβεται ⇒ το ταβάνι μένει το απλό.
+ */
+const FORM_WITH_OUTLINE_CLASS = cn(
+  FORM_COLUMN_CLASS,
+  'pane-split:max-w-[calc(var(--spacing-layout-measure-wide)*1ch+17.5rem)]',
+);
+
+function formColumnClass(steps: DraftFormSteps | undefined): string | undefined {
+  if (steps === undefined) return undefined;
+  return steps.outline === undefined ? FORM_COLUMN_CLASS : FORM_WITH_OUTLINE_CLASS;
+}
+
+/**
+ * Η διάταξη των βημάτων: χωρίς κάθετη λίστα ⇒ τίποτα (τα παιδιά στη ροή της φόρμας, όπως πριν)· με λίστα ⇒ πλέγμα
+ * δύο στηλών από το `pane-split`, λίστα αριστερά **κολλητή** όσο κυλά το βήμα (ίδιες κλάσεις κομματιών με το
+ * `SectionListDetail`: `sticky top-4 self-start`).
+ */
+function StepsLayout({
+  steps,
+  children,
+}: {
+  readonly steps: DraftFormSteps | undefined;
+  readonly children: React.ReactNode;
+}): React.ReactElement {
+  if (steps?.outline === undefined) return <>{children}</>;
+  return (
+    <div className="flex flex-col gap-4 pane-split:grid pane-split:grid-cols-[minmax(0,16rem)_minmax(0,1fr)] pane-split:gap-6">
+      <div className="hidden pane-split:sticky pane-split:top-4 pane-split:block pane-split:self-start">
+        {steps.outline}
+      </div>
+      <div className="flex min-w-0 flex-col gap-4">{children}</div>
+    </div>
+  );
+}
 
 /**
  * Η εστίαση πηγαίνει στον τίτλο του βήματος **όταν αλλάζει βήμα** — ο αναγνώστης οθόνης ακούει πού βρίσκεται, και

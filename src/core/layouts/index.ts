@@ -6,4 +6,4 @@ export {
   useSectionListNavigation,
   type SectionListNavigation,
 } from './SectionListDetail';
-export type { SectionEntry } from './SectionNavList';
+export { SectionNavList, type SectionEntry, type SectionStep } from './SectionNavList';

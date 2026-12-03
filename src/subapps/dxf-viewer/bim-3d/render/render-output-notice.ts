@@ -8,6 +8,7 @@
 import { RENDER_STILL } from '@/config/media-constants';
 import { formatFileSize } from '@/utils/file-validation';
 import type { RenderOutputResult } from './render-output-writer';
+import type { FinalRenderFailure } from './final-render-session';
 
 export type RenderCompletionKey =
   | 'render.completion.savedDisk'
@@ -17,13 +18,29 @@ export type RenderCompletionKey =
   | 'render.completion.outputTooLarge'
   | 'render.completion.uploadError'
   | 'render.completion.exportFailed'
-  | 'render.completion.renderFailed';
+  | 'render.completion.renderFailed'
+  | 'render.completion.gpuContextLost'
+  | 'render.completion.resolutionUnsupported';
 
 /**
  * ADR-366 §B.4 — το αποτέλεσμα ΟΛΗΣ της τελικής απόδοσης: ό,τι λέει ο writer, ή ότι ο path tracer
  * δεν μπόρεσε καν να αποδώσει (τότε δεν υπάρχει εικόνα και ο writer δεν τρέχει ποτέ).
  */
-export type FinalRenderOutcome = RenderOutputResult | { readonly kind: 'render-failed' };
+export type FinalRenderOutcome =
+  | RenderOutputResult
+  | { readonly kind: 'render-failed'; readonly reason: FinalRenderFailure };
+
+/**
+ * Η αιτία που ο άνθρωπος **μπορεί να διορθώσει** παίρνει δικό της μήνυμα (μικρότερη ανάλυση· λιγότερο φορτωμένη GPU).
+ * Οι υπόλοιπες είναι εσωτερικές: λέγονται γενικά, και η αιτία μένει στο log της συνεδρίας.
+ */
+const RENDER_FAILURE_KEY: Record<FinalRenderFailure, RenderCompletionKey> = {
+  'gpu-context-lost': 'render.completion.gpuContextLost',
+  'resolution-unsupported': 'render.completion.resolutionUnsupported',
+  'camera-unsupported': 'render.completion.renderFailed',
+  'scene-load-failed': 'render.completion.renderFailed',
+  'render-error': 'render.completion.renderFailed',
+};
 
 export interface RenderOutputNotice {
   readonly level: 'success' | 'error';
@@ -34,7 +51,7 @@ export interface RenderOutputNotice {
 
 /** `null` = δεν ζητήθηκε τίποτα (καμία επιλογή αποθήκευσης) ⇒ σιωπή. */
 export function renderOutputNotice(result: FinalRenderOutcome, locale: string): RenderOutputNotice | null {
-  if (result.kind === 'render-failed') return { level: 'error', key: 'render.completion.renderFailed' };
+  if (result.kind === 'render-failed') return { level: 'error', key: RENDER_FAILURE_KEY[result.reason] };
   if (result.kind === 'export-failed') return { level: 'error', key: 'render.completion.exportFailed' };
 
   switch (result.project) {

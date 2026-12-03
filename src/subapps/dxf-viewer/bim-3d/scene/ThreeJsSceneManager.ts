@@ -27,8 +27,8 @@ import type { Bim3DEntities } from '../stores/Bim3DEntitiesStore';
 import type { DxfScene } from '../../canvas-v2/dxf-canvas/dxf-types';
 import type { ViewportCamera } from '../viewport/viewport-types';
 import type { ViewCubeEngine } from '../viewport/view-cube/view-cube';
-import { type FinalRenderConfig } from '../stores/ViewMode3DStore';
-import { startFinalRender as runFinalRender, type FinalRenderResult, type FinalRenderTarget } from './start-final-render';
+import { startFinalRender as runFinalRender, type FinalRenderRequest } from './start-final-render';
+import type { FinalRenderSession } from '../render/final-render-session';
 import type { CanonicalViewService } from '../viewport/CanonicalViewService';
 import type { CanonicalViewId, ProjectionMode } from '../viewport/viewport-types';
 import type { AnimationManager } from '../viewport/animation-manager';
@@ -103,6 +103,8 @@ export class ThreeJsSceneManager {
   private readonly ssaoModulator: SSAOModulator;
   private readonly envmapGenerator: EnvmapGenerator;
   private readonly pathTracerRenderer: PathTracerRenderer;
+  /** ADR-366 §B.4 — η τρέχουσα τελική απόδοση (offscreen)· `null` όταν δεν τρέχει καμία. */
+  private finalSession: FinalRenderSession | null = null;
   private readonly performanceCollector: PerformanceCollector;
   private readonly envStoreUnsub: () => void;
   private readonly bgModeUnsub: () => void; // ADR-446 §2 — visible-background mode subscription.
@@ -432,17 +434,17 @@ export class ThreeJsSceneManager {
 
   getRendererCanvas(): HTMLCanvasElement { return this.renderer.domElement; }
 
-  startFinalRender(
-    config: FinalRenderConfig,
-    target: FinalRenderTarget,
-    onProgress: (pct: number) => void,
-    onComplete: (result: FinalRenderResult) => void,
-  ): void {
+  /** ADR-366 §B.4 — μία τελική απόδοση τη φορά, σε δικό της renderer· νέα εκκίνηση ακυρώνει την προηγούμενη. */
+  startFinalRender(request: FinalRenderRequest): void {
     if (this.disposed) return;
-    runFinalRender(this.pathTracerRenderer, this.renderer.domElement, config, target, onProgress, onComplete);
+    this.cancelFinalRender();
+    this.finalSession = runFinalRender({
+      previewTracer: this.pathTracerRenderer, scene: this.scene, camera: this.viewport.camera,
+      pathTraceEnvironment: this.envmapGenerator.pathTraceEnvironment,
+    }, request);
   }
 
-  cancelFinalRender(): void { if (!this.disposed) this.pathTracerRenderer.cancelFinal(); }
+  cancelFinalRender(): void { this.finalSession?.cancel(); this.finalSession = null; }
 
   resize(width: number, height: number): void { if (!this.disposed) applyViewportResize(this.resizeDeps(), width, height); }
 
@@ -458,6 +460,7 @@ export class ThreeJsSceneManager {
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.cancelFinalRender(); // ADR-366 §B.4 — ο offscreen context της απόδοσης δεν ζει πέρα από το viewport.
     disposeSceneOverlayLayers({ // overlays/layers first — they hold references into the machinery below.
       faceHighlighter: this.faceHighlighter, faceHoverHighlighter: this.faceHoverHighlighter,
       dxfBackdrop: this.dxfBackdrop, hoverBeautyCache: this.hoverBeautyCache,

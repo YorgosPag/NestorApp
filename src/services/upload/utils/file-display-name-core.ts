@@ -14,6 +14,7 @@
 import type { FileDisplayNameInput, FileDisplayNameResult } from './file-display-name-types';
 import {
   purposeToLabelMap,
+  isRoutingPurpose,
   formatDateForFilename,
   sanitizeForFilename,
   normalizeFileNameForSearch,
@@ -79,7 +80,8 @@ export function buildFileDisplayName(input: FileDisplayNameInput): FileDisplayNa
       const categoryLabel = translate(`categories.${input.category}`);
       parts.push(categoryLabel);
 
-      if (input.purpose) {
+      // Σκοπός-δρομολόγησης (`photo` · `parking-video`…) ⇒ μόνο η κατηγορία: δεν έχει ετικέτα, και δεν πρέπει.
+      if (input.purpose && !isRoutingPurpose(input.purpose)) {
         const purposeLabel = translate(`purposes.${input.purpose}`);
         parts[0] = `${categoryLabel} ${purposeLabel}`;
       }

@@ -40,7 +40,8 @@ interface StepRailProps<TId extends string = string> {
   readonly 'data-testid'?: string;
 }
 
-function StepGlyph({ index, status }: { readonly index: number; readonly status: StepRailStatus }): React.ReactElement {
+/** Το σήμα ενός βήματος (✓ · ⚠ · αριθμός) — **ένα** σχήμα για τη ράγα **και** την κάθετη λίστα του desktop (ADR-959 §6). */
+export function StepGlyph({ index, status }: { readonly index: number; readonly status: StepRailStatus }): React.ReactElement {
   const base = 'flex size-4 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold';
   if (status === 'done') {
     return <span aria-hidden="true" className={cn(base, 'border border-foreground text-foreground')}><Check className="size-3" /></span>;
@@ -67,13 +68,16 @@ export function StepRail<TId extends string>(props: StepRailProps<TId>): React.J
                 data-step={step.id}
                 data-status={step.status}
                 className={cn(
-                  'flex min-w-0 flex-1 items-center gap-1.5 rounded border-b-2 px-1.5 py-1 text-left text-xs transition-colors',
+                  'flex min-w-0 flex-1 items-center gap-1.5 rounded border-b-2 px-1.5 py-1 text-left text-xs transition-colors max-sm:justify-center',
                   'hover:bg-accent/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring',
                   current ? 'border-foreground bg-accent font-semibold text-foreground' : 'border-transparent text-muted-foreground',
                 )}
               >
                 <StepGlyph index={index} status={step.status} />
-                <span className="min-w-0 truncate">{step.label}</span>
+                {/* 🔑 ADR-959 §5 (μετρημένο 390 px): 6 βήματα ⇒ 56 px το καθένα ⇒ ετικέτα κομμένη σε 2 γράμματα («Εν…»),
+                    θόρυβος χωρίς πληροφορία. Σε στενή οθόνη μένουν αριθμός + σήμα (Material mobile stepper)· η ετικέτα
+                    γίνεται `sr-only`, άρα το προσβάσιμο όνομα του κουμπιού ΔΕΝ αλλάζει. */}
+                <span className="min-w-0 truncate max-sm:sr-only">{step.label}</span>
                 <span className="sr-only">{step.statusLabel}</span>
               </button>
             </li>

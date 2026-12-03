@@ -46,8 +46,17 @@ const SidebarMenuItem = React.forwardRef<
 ))
 SidebarMenuItem.displayName = "SidebarMenuItem"
 
+/**
+ * ADR-871 §10.8 — **Ο ΔΕΙΚΤΗΣ ΤΟΥ ΕΝΕΡΓΟΥ, ΟΧΙ ΜΟΝΟ ΓΕΜΙΣΜΑ.** Το ενεργό είχε το **ίδιο** `bg-sidebar-accent` με το hover
+ * και διαφορά φωτεινότητας 6% (σκοτεινό) / 2% (φωτεινό) από τη στήλη ⇒ ο άνθρωπος δεν έβλεπε πού βρίσκεται.
+ * Πρότυπο Primer NavList · Carbon SideNav: **ράβδος στην αρχή της γραμμής**, στο χρώμα του κειμένου της στήλης
+ * (θεματικό token, υψηλή αντίθεση και στα δύο θέματα — WCAG 1.4.11). Μία δήλωση για κουμπί **και** υπο-στοιχείο.
+ */
+const ACTIVE_INDICATOR =
+  "relative data-[active=true]:before:absolute data-[active=true]:before:inset-y-1 data-[active=true]:before:left-0 data-[active=true]:before:w-[3px] data-[active=true]:before:rounded-full data-[active=true]:before:bg-sidebar-foreground"
+
 const sidebarMenuButtonVariants = cva(
-  `peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm outline-none ring-sidebar-ring transition-[width,height,padding] ${INTERACTIVE_PATTERNS.SIDEBAR_ACCENT_HOVER} focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-[[data-sidebar=menu-action]]/menu-item:pr-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:${INTERACTIVE_PATTERNS.SIDEBAR_ACCENT_HOVER} group-data-[collapsible=icon]:!size-8 group-data-[collapsible=icon]:!p-2 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0`,
+  `peer/menu-button flex w-full items-center gap-2 overflow-hidden rounded-md p-2 text-left text-sm outline-none ring-sidebar-ring transition-[width,height,padding] ${INTERACTIVE_PATTERNS.SIDEBAR_ACCENT_HOVER} focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 group-has-[[data-sidebar=menu-action]]/menu-item:pr-8 aria-disabled:pointer-events-none aria-disabled:opacity-50 data-[active=true]:bg-sidebar-accent data-[active=true]:font-medium data-[active=true]:text-sidebar-accent-foreground data-[state=open]:${INTERACTIVE_PATTERNS.SIDEBAR_ACCENT_HOVER} group-data-[collapsible=icon]:!size-8 group-data-[collapsible=icon]:!p-2 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 ${ACTIVE_INDICATOR}`,
   {
     variants: {
       variant: {
@@ -236,6 +245,7 @@ const SidebarMenuSubButton = React.forwardRef<
       className={cn(
         `flex h-7 min-w-0 -translate-x-px items-center gap-2 overflow-hidden rounded-md px-2 text-sidebar-foreground outline-none ring-sidebar-ring ${INTERACTIVE_PATTERNS.SIDEBAR_ACCENT_HOVER} focus-visible:ring-2 active:bg-sidebar-accent active:text-sidebar-accent-foreground disabled:pointer-events-none disabled:opacity-50 aria-disabled:pointer-events-none aria-disabled:opacity-50 [&>span:last-child]:truncate [&>svg]:size-4 [&>svg]:shrink-0 [&>svg]:text-sidebar-accent-foreground`,
         "data-[active=true]:bg-sidebar-accent data-[active=true]:text-sidebar-accent-foreground",
+        ACTIVE_INDICATOR,
         size === "sm" && "text-xs",
         size === "md" && "text-sm",
         "group-data-[collapsible=icon]:hidden",

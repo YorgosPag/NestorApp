@@ -855,6 +855,7 @@
     },
     "detail": {
       "back": "My properties",
+      "breadcrumb": "Breadcrumb",
       "loading": "Loading the property…",
       "absent": "This property does not exist — or it is not yours.",
       "error": "The property could not be loaded. Please try again shortly.",

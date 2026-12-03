@@ -22,9 +22,9 @@
  */
 
 import React from 'react';
-import { useRouter } from '@/lib/workspace/navigation';
 import { useAuth } from '@/auth/hooks/useAuth';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
+import { ParentBreadcrumb } from '@/components/shared/ParentBreadcrumb';
 import { SectionListDetailFrame, useSectionListNavigation } from '@/core/layouts';
 import { nowISO } from '@/lib/date-local';
 import {
@@ -186,7 +186,6 @@ export function OwnerPropertyDetailContent({
   ownerPropertyId: string;
 }): React.ReactElement {
   const { t } = useTranslation([NS]);
-  const router = useRouter();
   const { user } = useAuth();
   const lookup = useMyOwnerProperty(ownerPropertyId, user?.uid ?? null);
 
@@ -195,15 +194,12 @@ export function OwnerPropertyDetailContent({
     //    με τον διάδρομο του κελύφους (ADR-797, `shell-surface.css` · ίδιο σχήμα με `NetworkThreadScreen`). ⚠️ ΚΑΝΕΝΑ
     //    `mx-auto max-w-* p-*` εδώ (CHECK 3.63) — οι στήλες ζουν στο πλέγμα του `SectionListDetail`.
     <main data-shell-span="full" className="flex w-full flex-col gap-6">
-      <nav>
-        <button
-          type="button"
-          onClick={() => router.push(MY_OFFERS_ROUTE)}
-          className="text-sm font-medium text-foreground underline"
-        >
-          {t(`${K}.detail.back`)}
-        </button>
-      </nav>
+      {/* ADR-871 §10.8 — σύνδεσμος, όχι κουμπί: νέα καρτέλα, διεύθυνση στο hover, «σύνδεσμος» στον αναγνώστη οθόνης. */}
+      <ParentBreadcrumb
+        href={MY_OFFERS_ROUTE}
+        label={t(`${K}.detail.back`)}
+        navLabel={t(`${K}.detail.breadcrumb`)}
+      />
 
       {lookup.state === 'loading' && <p className="text-muted-foreground">{t(`${K}.detail.loading`)}</p>}
       {lookup.state === 'anonymous' && <p className="text-foreground">{t(`${NS}:demand.space.signInNeeded`)}</p>}

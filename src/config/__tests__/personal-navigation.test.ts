@@ -65,9 +65,9 @@ describe('Κ — κρίσεις ταυτότητας από τους ΥΠΑΡΧ�
 });
 
 describe('Ε — μία πηγή, δύο επιφάνειες', () => {
-  it('Ε1: το μενού avatar έχει ΤΕΣΣΕΡΑ στοιχεία, στη σειρά του καταλόγου', () => {
-    expect(ids(null, 'userMenu')).toEqual(['myMessages', 'myContacts', 'myDossiers', 'account']);
-    expect(ids('comp_1', 'userMenu')).toEqual(['myMessages', 'myContacts', 'myDossiers', 'account']);
+  it('Ε1: το μενού avatar έχει ΠΕΝΤΕ στοιχεία, στη σειρά του καταλόγου (ADR-871 §10.8: + «Τα ακίνητά μου»)', () => {
+    expect(ids(null, 'userMenu')).toEqual(['myOffers', 'myMessages', 'myContacts', 'myDossiers', 'account']);
+    expect(ids('comp_1', 'userMenu')).toEqual(['myOffers', 'myMessages', 'myContacts', 'myDossiers', 'account']);
   });
 
   it('Ε2: η στήλη έχει τους 9 κύριους προορισμούς + λογαριασμό (+ «Δημιουργώ χώρο» για ιδιώτη)', () => {
@@ -90,7 +90,7 @@ describe('Ε — μία πηγή, δύο επιφάνειες', () => {
   it('Ε4: άδειες ομάδες παραλείπονται (το μενού δεν έχει «Ανακάλυψη»)', () => {
     const groups = resolvePersonalNavigation({ companyId: null }, 'userMenu').map((g) => g.id);
     expect(groups).not.toContain('discovery');
-    expect(groups).not.toContain('listings');
+    expect(groups).toContain('listings');
   });
 });
 

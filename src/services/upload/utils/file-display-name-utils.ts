@@ -18,6 +18,11 @@
  */
 
 import { STUDY_ENTRIES } from '@/config/upload-entry-points/entries-studies';
+import {
+  DOCUMENTS_MEDIA_CONFIG,
+  PHOTOS_MEDIA_CONFIG,
+  VIDEOS_MEDIA_CONFIG,
+} from '@/lib/files/media-tabs/media-tab-configs';
 
 // ============================================================================
 // 🏢 ENTERPRISE: PURPOSE → ENTRY POINT LABEL MAP (ADR-191)
@@ -28,6 +33,31 @@ import { STUDY_ENTRIES } from '@/config/upload-entry-points/entries-studies';
 export const purposeToLabelMap = new Map<string, { el: string; en: string }>(
   STUDY_ENTRIES.map((e) => [e.purpose, e.label])
 );
+
+// ============================================================================
+// 🏢 ENTERPRISE: ROUTING PURPOSES — «σε ποια καρτέλα», όχι «τι είναι» (ADR-366 §B.4, 2026-12-03)
+// ============================================================================
+
+/**
+ * Τα κλειδιά σκοπού των γενικών καρτελών πολυμέσων — **από το SSoT των καρτελών**, όχι χειρόγραφη λίστα.
+ * Ο σκοπός μιας τέτοιας καρτέλας είναι σκέτο κλειδί (`photo` — καρτέλα έργου) ή `${prefix}-${purposeKey}`
+ * (`parking-photo` · `storage-video` · `dossier-document`, βλ. `mediaTabPurpose`).
+ */
+const ROUTING_PURPOSE_KEYS: ReadonlySet<string> = new Set([
+  PHOTOS_MEDIA_CONFIG.purposeKey,
+  VIDEOS_MEDIA_CONFIG.purposeKey,
+  DOCUMENTS_MEDIA_CONFIG.purposeKey,
+]);
+
+/**
+ * **Ο σκοπός λέει μόνο σε ποια καρτέλα ανήκει το αρχείο** — η κατηγορία («Φωτογραφίες») το λέει ήδη, άρα δεν
+ * προσθέτει λέξη στο όνομα. Ήταν «Φωτογραφίες purposes.photo» σε κάθε φωτογραφία έργου χωρίς τίτλο: κανένας από
+ * αυτούς τους σκοπούς δεν έχει (ούτε πρέπει να έχει) ετικέτα, γιατί «Φωτογραφίες Φωτογραφία» δεν λέει τίποτα.
+ * Ένας **περιγραφικός** σκοπός (`exterior` · `floorplan`) δεν είναι ποτέ routing — το φυλάει test.
+ */
+export function isRoutingPurpose(purpose: string): boolean {
+  return ROUTING_PURPOSE_KEYS.has(purpose.slice(purpose.lastIndexOf('-') + 1));
+}
 
 /**
  * Format date for export filename (dashes, filesystem-safe)

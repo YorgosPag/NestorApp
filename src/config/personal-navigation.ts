@@ -97,7 +97,9 @@ export const PERSONAL_NAVIGATION: readonly PersonalNavigationGroup[] = [
     id: 'listings',
     labelKey: 'personal.groups.listings',
     entries: [
-      { id: 'myOffers', navLabelKey: 'personal.items.myOffers', icon: House, href: MY_OFFERS_ROUTE, surfaces: SIDEBAR_ONLY },
+      // ADR-871 §10.8 — ΚΑΙ στο μενού avatar: ο υπάλληλος γραφείου που είναι ΚΑΙ ιδιοκτήτης έφτανε στο `/offers` μόνο
+      // «με καραμπόλα» (avatar → «Οι χώροι μου» → στήλη). Το μενού αποδίδεται σε ΟΛΟΥΣ τους κόσμους (CHECK 3.72).
+      { id: 'myOffers', navLabelKey: 'personal.items.myOffers', icon: House, href: MY_OFFERS_ROUTE, surfaces: BOTH },
       { id: 'myDemands', navLabelKey: 'personal.items.myDemands', icon: SearchCheck, href: MY_DEMANDS_ROUTE, surfaces: SIDEBAR_ONLY },
       // ADR-777 §8.74 — «ό,τι κράτησα»: ιδιωτικό (`saverUserId`), άρα στον ιδιωτικό χώρο, δίπλα στις ζητήσεις.
       { id: 'savedListings', navLabelKey: 'personal.items.savedListings', icon: Heart, href: MY_SAVED_LISTINGS_ROUTE, surfaces: SIDEBAR_ONLY },

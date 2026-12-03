@@ -10,27 +10,11 @@
  * @module subapps/dxf-viewer/print/capture/capture-3d
  */
 
-import * as THREE from 'three';
 import type { ThreeJsSceneManager } from '../../bim-3d/scene/ThreeJsSceneManager';
 import { createOffscreenCaptureRenderer } from '../../bim-3d/scene/scene-setup';
+import { cloneCameraForCapture } from '../../bim-3d/scene/capture-camera';
 import type { RasterTargetPx } from '../config/paper-types';
 import type { CaptureResult } from './capture-types';
-
-/** Clone the live camera and fit it to the export aspect (non-mutating). */
-function prepareCamera(source: THREE.Camera, width: number, height: number): THREE.Camera {
-  const camera = source.clone();
-  const persp = camera as THREE.PerspectiveCamera;
-  if (persp.isPerspectiveCamera) {
-    persp.aspect = width / height;
-    persp.updateProjectionMatrix();
-    return persp;
-  }
-  const ortho = camera as THREE.OrthographicCamera;
-  if (ortho.isOrthographicCamera) {
-    ortho.updateProjectionMatrix();
-  }
-  return camera;
-}
 
 /**
  * Capture the active 3D scene to a paper-resolution PNG `CaptureResult`.
@@ -44,7 +28,7 @@ export function captureCurrent3dView(
   // ADR-366 §B.5 — shared offscreen-capture renderer SSoT (same config as the MP4 exporter).
   const renderer = createOffscreenCaptureRenderer(widthPx, heightPx);
   try {
-    const camera = prepareCamera(sceneManager.getCamera(), widthPx, heightPx);
+    const camera = cloneCameraForCapture(sceneManager.getCamera(), widthPx, heightPx);
     renderer.render(sceneManager.scene, camera);
 
     return {
