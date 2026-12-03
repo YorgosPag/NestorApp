@@ -221,12 +221,7 @@ export const BimAnimationsService = {
 
   async createRenderJob(input: CreateRenderJobInput): Promise<string> {
     const id = generateBimRenderJobId();
-    const animationRef = doc(db, COLLECTIONS.BIM_ANIMATIONS, input.animationId);
-    const jobRef = doc(
-      collection(animationRef, SUBCOLLECTIONS.BIM_RENDER_JOBS),
-      id,
-    );
-    await setDoc(jobRef, {
+    await setDoc(renderJobRef(input.animationId, id), {
       id,
       animationId: input.animationId,
       companyId: input.companyId,
@@ -301,12 +296,7 @@ export const BimAnimationsService = {
   },
 
   async deleteRenderJob(animationId: string, jobId: string): Promise<void> {
-    const animationRef = doc(db, COLLECTIONS.BIM_ANIMATIONS, animationId);
-    const jobRef = doc(
-      collection(animationRef, SUBCOLLECTIONS.BIM_RENDER_JOBS),
-      jobId,
-    );
-    await deleteDoc(jobRef);
+    await deleteDoc(renderJobRef(animationId, jobId));
   },
 
   subscribeRenderJobs(
