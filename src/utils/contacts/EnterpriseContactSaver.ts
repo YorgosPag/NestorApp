@@ -27,6 +27,7 @@ import {
   COMPANY_ONLY_TOP_LEVEL_FIELDS,
   collectCompanyCustomFields,
 } from './enterprise-custom-fields';
+import { writeCompanyGallery } from '@/utils/contactForm/schema/company-field-schema';
 const logger = createModuleLogger('EnterpriseContactSaver');
 
 // ============================================================================
@@ -233,8 +234,15 @@ export class EnterpriseContactSaver {
     // 📸 ENTERPRISE: Extract multiplePhotoURLs from multiplePhotos BEFORE cleanup
     // ΚΡΙΣΙΜΟ: Στο UPDATE path, αυτή είναι η ΜΟΝΑΔΙΚΗ ευκαιρία εξαγωγής URLs
     // (Στο CREATE path, οι mappers κάνουν αυτή τη δουλειά μέσω extractMultiplePhotoURLs)
+    // 🔒 ADR-956 (α): η εταιρεία έχει ΔΙΚΗ της συλλογή (`companyPhotos`) με ΕΝΑΝ γραφέα (`writeCompanyGallery`).
+    //    Εδώ γραφόταν `logoURL = πρώτη φωτογραφία` σε ΚΑΘΕ επεξεργασία εταιρείας και το λογότυπο έσβηνε όταν άδειαζε η
+    //    συλλογή ⇒ μια φωτογραφία γραφείου γινόταν σιωπηλά λογότυπο. Ο κλάδος `multiplePhotos` μένει για άτομα/υπηρεσίες.
+    const isCompanyContact = (formData.type || enterpriseData.type) === 'company';
+    if (isCompanyContact && formData.companyPhotos !== undefined) {
+      Object.assign(enterpriseData, writeCompanyGallery(formData));
+    }
     const rawPhotos = formData.multiplePhotos;
-    if (isNonEmptyArray(rawPhotos)) {
+    if (!isCompanyContact && isNonEmptyArray(rawPhotos)) {
       const extractedURLs = rawPhotos
         .map(slot => slot.uploadUrl)
         .filter((url): url is string =>
@@ -248,9 +256,9 @@ export class EnterpriseContactSaver {
       enterpriseData.multiplePhotoURLs = extractedURLs;
 
       if (extractedURLs.length > 0) {
-        // 🏢 SERVICE/COMPANY: If contact is service or company, first photo = logoURL
+        // 🏛️ SERVICE: first photo = logoURL (η εταιρεία ΔΕΝ περνά από εδώ — ADR-956 (α))
         const contactType = formData.type || enterpriseData.type;
-        if (contactType === 'service' || contactType === 'company') {
+        if (contactType === 'service') {
           enterpriseData.logoURL = extractedURLs[0];
           logger.info('ENTERPRISE SAVER: Extracted logoURL from multiplePhotos for ' + contactType, {
             logoURL: extractedURLs[0].substring(0, 60),
@@ -268,7 +276,7 @@ export class EnterpriseContactSaver {
       } else {
         // All photos deleted — clear derived fields too
         const contactType = formData.type || enterpriseData.type;
-        if (contactType === 'service' || contactType === 'company') {
+        if (contactType === 'service') {
           enterpriseData.logoURL = '';
         } else {
           enterpriseData.photoURL = '';

@@ -13,6 +13,7 @@ import { SectionConfig } from './field-types';
 // Import modular sections
 import { basicInfoSection } from '../sections/basic-info';
 import { activitiesSection } from '../sections/activities';
+import { presentationSection } from '../sections/presentation';
 // capitalSection removed — tab αφαιρέθηκε κατόπιν αιτήματος
 
 // ENTERPRISE: Import remaining sections από original config
@@ -145,6 +146,7 @@ const statusesSection: SectionConfig = { id: 'statuses', title: 'sections.status
 export const COMPANY_GEMI_SECTIONS: SectionConfig[] = [
   // Modular sections (fully implemented)
   basicInfoSection,
+  presentationSection, // ADR-956 Δ10: «Παρουσίαση εταιρείας» (πολύγλωσσο, δημόσιο)
   activitiesSection,
 
   // Remaining sections

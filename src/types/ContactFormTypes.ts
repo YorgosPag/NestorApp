@@ -13,6 +13,8 @@ import type { StoredAddressPosition } from '@/types/address-position';
 import type { ContactLicence } from '@/types/contacts/contact-licences';
 import { NO_LICENCE_DRAFTS, type LicenceDrafts } from '@/lib/professional/licence-drafts';
 import type { KadCatalogVersion } from '@/lib/kad/kad-types';
+import type { LocalizedText } from '@/i18n/localized-text';
+import type { CompanyPhoto } from '@/lib/contacts/company-photos';
 
 export interface AddNewContactDialogProps {
   open: boolean;
@@ -276,6 +278,10 @@ export interface ContactFormData {
   serviceTaxOffice: string;
   serviceTitle: string;
   tradeName: string; // Διακριτικός Τίτλος
+  /** ADR-956 Δ10 — «Παρουσίαση εταιρείας» (βιογραφικό), ανά ανθρώπινη γλώσσα. ΟΧΙ το `notes` (εσωτερικές σημειώσεις). */
+  companyPresentation: LocalizedText;
+  /** ADR-956 (α) — συλλογή φωτογραφιών εταιρείας (είδος + λεζάντα ανά φωτογραφία· η πρώτη = εξώφυλλο). */
+  companyPhotos: CompanyPhoto[];
   legalForm: CompanyContact['legalForm'] | '';
   gemiStatus: string;
   gemiStatusDate: string;
@@ -513,6 +519,8 @@ export const initialFormData: ContactFormData = {
   serviceTaxOffice: '',
   serviceTitle: '',
   tradeName: '',
+  companyPresentation: {},
+  companyPhotos: [],
   legalForm: '',
   gemiStatus: '',
   gemiStatusDate: '',

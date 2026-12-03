@@ -9,9 +9,13 @@
  *    `logoURL`. Στη θέση του ανεβάσματος: το λογότυπο του χώρου στο ίδιο «χαρτί» με τις Ρυθμίσεις και σύνδεσμος εκεί,
  *    όπου ζει ο ΕΝΑΣ γραφέας (κανονικοποίηση · αμετάβλητο asset · ιστορικό). Η φωτογραφία εκπροσώπου μένει ως έχει.
  * 🔑 Κάθε άλλη επαφή: ακριβώς η σημερινή φόρμα.
+ * 🔑 ADR-956 (α): κάτω από λογότυπο/εκπρόσωπο, η **συλλογή φωτογραφιών εταιρείας** (`CompanyPhotoGallery`) — για **κάθε**
+ *    εταιρεία· ποτέ μέσα στις θέσεις λογοτύπου/εκπροσώπου.
  */
 
+import { CompanyPhotoGallery } from '@/components/contacts/details/company/CompanyPhotoGallery';
 import { BrandLogoPaper } from '@/components/settings/company/brand/BrandLogoPaper';
+import type { ContactFormData } from '@/types/ContactFormTypes';
 import { UnifiedPhotoManager } from '@/components/ui/UnifiedPhotoManager';
 import { useWorkspaceIdentity } from '@/contexts/WorkspaceIdentityContext';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
@@ -19,7 +23,10 @@ import { isWorkspaceSelfContactId, workspaceBrandLogoUrl } from '@/lib/contacts/
 import { getCompanySettingsUrl } from '@/lib/navigation/company-settings-urls';
 import { Link } from '@/lib/workspace/navigation';
 
-type PhotoManagerProps = Omit<React.ComponentProps<typeof UnifiedPhotoManager>, 'contactType' | 'logoSlot'>;
+type PhotoManagerProps = Omit<React.ComponentProps<typeof UnifiedPhotoManager>, 'contactType' | 'logoSlot'> & {
+  /** Ο setter της φόρμας — χωρίς αυτόν η συλλογή είναι μόνο προβολή. */
+  readonly setFormData?: (data: ContactFormData) => void;
+};
 
 function WorkspaceLogoPanel({ logoUrl }: { readonly logoUrl: string | undefined }) {
   const { t } = useTranslation('contacts-core');
@@ -36,9 +43,14 @@ function WorkspaceLogoPanel({ logoUrl }: { readonly logoUrl: string | undefined 
   );
 }
 
-export function ContactCompanyPhotos(props: PhotoManagerProps) {
+export function ContactCompanyPhotos({ setFormData, ...props }: PhotoManagerProps) {
   const identity = useWorkspaceIdentity();
   const isSelf = isWorkspaceSelfContactId(props.formData.id, identity);
   const logoSlot = isSelf ? <WorkspaceLogoPanel logoUrl={workspaceBrandLogoUrl(identity)} /> : undefined;
-  return <UnifiedPhotoManager contactType="company" logoSlot={logoSlot} {...props} />;
+  return (
+    <>
+      <UnifiedPhotoManager contactType="company" logoSlot={logoSlot} {...props} />
+      <CompanyPhotoGallery formData={props.formData} setFormData={setFormData} disabled={props.disabled ?? false} />
+    </>
+  );
 }

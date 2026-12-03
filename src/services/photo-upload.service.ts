@@ -129,6 +129,8 @@ export class PhotoUploadService {
         mimeType: canonicalResult.mimeType,
         storagePath: canonicalResult.storagePath,
         compressionInfo: canonicalResult.compressionInfo,
+        // ADR-956 (α): η ταυτότητα της εγγραφής αρχείου ταξιδεύει ως τον καλούντα (πριν πεταγόταν).
+        fileId: canonicalResult.fileRecord.id,
       };
     }
 

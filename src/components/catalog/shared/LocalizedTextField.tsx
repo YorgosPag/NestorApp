@@ -4,16 +4,16 @@
  * @fileoverview **Πεδίο πολύγλωσσου κειμένου δεδομένων** — μία είσοδος ανά ανθρώπινη γλώσσα (ADR-923 §5.2).
  * @module components/catalog/shared/LocalizedTextField
  *
+ * 🔑 Ο πυρήνας ζει στο `components/shared/forms/LocalizedTextInputs` (κοινός με την επαφή, ADR-956 Δ10).
  * 🔑 Οι γλώσσες **παράγονται** από το `HUMAN_LANGUAGES` — τρίτη γλώσσα στο `languages.ts` ⇒ τρίτη είσοδος εδώ, χωρίς
  *    αλλαγή κώδικα. Η πρώτη (προεπιλεγμένη) είναι η «κύρια»· οι άλλες είναι μεταφράσεις, προαιρετικές (Akeneo).
  */
 
-import React, { useId } from 'react';
+import { useId } from 'react';
 
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { HUMAN_LANGUAGES, type HumanLanguage } from '@/i18n/languages';
+import { LocalizedTextInputs, withLanguage } from '@/components/shared/forms/LocalizedTextInputs';
+import { HUMAN_LANGUAGES } from '@/i18n/languages';
 import type { LocalizedText } from '@/i18n/localized-text';
 import type { CatalogIssue } from '@/subapps/catalog/schema/catalog-issues';
 import { LANGUAGE_KEYS } from './catalog-labels';
@@ -31,41 +31,21 @@ interface LocalizedTextFieldProps {
   readonly path?: string;
 }
 
-function withLanguage(value: LocalizedText, language: HumanLanguage, text: string): LocalizedText {
-  const next: LocalizedText = { ...value };
-  if (text.length === 0) delete next[language];
-  else next[language] = text;
-  return next;
-}
-
+/** Ο κοινός πυρήνας (`LocalizedTextInputs`, ADR-956 Δ10) με τα ονόματα γλωσσών και τα ευρήματα του καταλόγου. */
 export function LocalizedTextField({ label, value, onChange, multiline = false, disabled, issues = [], path }: LocalizedTextFieldProps) {
   const { t } = useCatalogText();
-  const baseId = useId();
-  const issuesId = `${baseId}-issues`;
-  const control = (id: string, language: HumanLanguage) => {
-    const shared = { id, value: value[language] ?? '', disabled, 'aria-describedby': path ? issuesId : undefined };
-    return multiline ? (
-      <Textarea {...shared} onChange={(event) => onChange(withLanguage(value, language, event.target.value))} />
-    ) : (
-      <Input {...shared} onChange={(event) => onChange(withLanguage(value, language, event.target.value))} />
-    );
-  };
+  const issuesId = `${useId()}-issues`;
   return (
-    <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
-      <legend className="mb-1 text-sm font-medium text-foreground">{label}</legend>
-      {HUMAN_LANGUAGES.map((language) => {
-        const id = `${baseId}-${language}`;
-        return (
-          <div key={language} className="flex items-start gap-2">
-            <Label htmlFor={id} className="mt-2 w-8 shrink-0 text-xs uppercase text-muted-foreground">
-              {t(LANGUAGE_KEYS[language])}
-            </Label>
-            {control(id, language)}
-          </div>
-        );
-      })}
-      {path ? <FieldIssues id={issuesId} issues={issues} path={path} /> : null}
-    </fieldset>
+    <LocalizedTextInputs
+      label={label}
+      value={value}
+      onChange={onChange}
+      multiline={multiline}
+      disabled={disabled}
+      languageLabel={(language) => t(LANGUAGE_KEYS[language])}
+      describedBy={path ? issuesId : undefined}
+      footer={path ? <FieldIssues id={issuesId} issues={issues} path={path} /> : null}
+    />
   );
 }
 

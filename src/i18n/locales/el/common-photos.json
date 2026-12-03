@@ -129,7 +129,32 @@
     "companyLogo": "Λογότυπο Εταιρείας",
     "representativePhoto": "Φωτογραφία Εκπροσώπου",
     "serviceLogo": "Λογότυπο Δημόσιας Υπηρεσίας",
-    "emailShareSimplified": "Φόρμα Κοινοποίησης Email - Προσωρινά Απλοποιημένη"
+    "emailShareSimplified": "Φόρμα Κοινοποίησης Email - Προσωρινά Απλοποιημένη",
+    "companyGallery": {
+      "title": "Φωτογραφίες εταιρείας",
+      "counter": "{current} / {max}",
+      "videoHint": "τουλάχιστον {min} για το βίντεο εταιρείας",
+      "cover": "Εξώφυλλο",
+      "makeFirst": "Να μπει πρώτη",
+      "details": "Λεπτομέρειες",
+      "remove": "Αφαίρεση",
+      "untitled": "Φωτογραφία εταιρείας",
+      "detailsTitle": "Τι δείχνει η φωτογραφία",
+      "detailsDescription": "Το είδος οργανώνει τη συλλογή και το βίντεο. Η λεζάντα φαίνεται κάτω από τη φωτογραφία και διαβάζεται από τους αναγνώστες οθόνης.",
+      "subjectLabel": "Είδος",
+      "subjectNone": "Χωρίς είδος",
+      "subjects": {
+        "exterior": "Εξωτερικό χώρων",
+        "interior": "Εσωτερικό γραφείων",
+        "atWork": "Στη δουλειά",
+        "team": "Ομάδα",
+        "equipment": "Μηχανήματα και εξοπλισμός",
+        "completedWork": "Ολοκληρωμένα έργα"
+      },
+      "captionLabel": "Λεζάντα",
+      "captionCounter": "{length} / {max}",
+      "apply": "Εφαρμογή"
+    }
   },
   "upload": {
     "addPhoto": "Προσθήκη φωτογραφίας",

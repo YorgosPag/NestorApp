@@ -7,7 +7,7 @@ import { getSafeFieldValue } from '../contactMapper';
 // ADR-332 D18: η ανάγνωση της λίστας διευθύνσεων ζει σε ΕΝΑ σημείο και για τα
 // τρία είδη επαφής — ήταν ιδιωτική εδώ, ενώ individual/service δεν είχαν καμία.
 import { resolveContactAddresses } from '@/utils/contacts/contact-addresses-reader';
-import { readCompanyScalarFields } from '../schema/company-field-schema';
+import { readCompanyGallery, readCompanyLocalizedFields, readCompanyScalarFields } from '../schema/company-field-schema';
 
 /** Extended company contact with custom fields access */
 interface ExtendedCompanyContact extends CompanyContact {
@@ -95,6 +95,10 @@ export function mapCompanyContactToFormData(contact: Contact): ContactFormData {
     id: contact.id,
 
     ...scalars,
+    // ADR-956 Δ10 — τα πολύγλωσσα πεδία από το ίδιο σχήμα.
+    ...readCompanyLocalizedFields(rootRecord),
+    // ADR-956 (α) — η συλλογή φωτογραφιών από το ίδιο σχήμα.
+    ...readCompanyGallery(rootRecord),
     // ADR-948 §8 — ανεκτική ανάγνωση: παλιό `AE`/`ΑΕ` ⇒ `ae`, ώστε το select να δείχνει την επιλογή και η επόμενη
     // αποθήκευση να γράψει τον κωδικό της ρίζας (αυτο-θεραπεία). Άγνωστη τιμή ⇒ ΜΕΝΕΙ ΩΣ ΕΧΕΙ, ποτέ μαντεψιά και ποτέ
     // κενό: κενό εδώ = η επόμενη αποθήκευση τη σβήνει σιωπηλά (μηδενική απώλεια, ίδιο μοτίβο με `company-identity-guard`).

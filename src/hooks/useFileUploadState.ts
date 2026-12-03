@@ -28,6 +28,11 @@ export interface FileUploadResult {
   fileName: string;
   fileSize: number;
   mimeType: string;
+  /**
+   * `FileRecord.id` της κανονικής ροής (ADR-031/292) — η ταυτότητα με την οποία δένονται οι δηλώσεις ανά φωτογραφία
+   * (ADR-956 (α)). Απουσιάζει σε ροές που δεν γεννούν εγγραφή αρχείου.
+   */
+  fileId?: string;
   compressionInfo?: {
     wasCompressed: boolean;
     originalSize: number;

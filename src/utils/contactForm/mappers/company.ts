@@ -10,9 +10,10 @@
 
 import type { ContactFormData, KadActivity, CompanyAddress } from '@/types/ContactFormTypes';
 import type { AddressInfo, EmailInfo, PhoneInfo, WebsiteInfo } from '@/types/contacts';
-import { extractPhotoURL, extractLogoURL, extractMultiplePhotoURLs } from '../extractors/photo-urls';
+import { extractPhotoURL, extractLogoURL } from '../extractors/photo-urls';
 import { buildEnterpriseContactArrays } from '../extractors/arrays';
-import { writeCompanyScalarFields } from '../schema/company-field-schema';
+import { writeCompanyGallery, writeCompanyLocalizedFields, writeCompanyScalarFields } from '../schema/company-field-schema';
+import type { CompanyPhoto } from '@/lib/contacts/company-photos';
 
 /**
  * Custom fields for company contact — τα βαθμωτά από το σχήμα (ADR-332 §D30), οι συλλογές ρητά.
@@ -31,6 +32,7 @@ interface MappedCompanyContactData extends Record<string, unknown> {
   type: 'company';
   logoURL?: string;
   photoURL?: string;
+  companyPhotos: CompanyPhoto[];
   multiplePhotoURLs: string[];
   emails: EmailInfo[];
   phones: PhoneInfo[];
@@ -50,17 +52,20 @@ interface MappedCompanyContactData extends Record<string, unknown> {
 export function mapCompanyFormData(formData: ContactFormData): MappedCompanyContactData {
   const logoURL = extractLogoURL(formData, 'company');
   const photoURL = extractPhotoURL(formData, 'company representative'); // 🔧 FIX: Εξαγωγή φωτογραφίας εκπροσώπου
-  const multiplePhotoURLs = extractMultiplePhotoURLs(formData); // 📸 Multiple photos για companies
+  // ADR-956 (α): η συλλογή + το παράγωγο `multiplePhotoURLs` από τον ΕΝΑ γραφέα του σχήματος (ποτέ από τα `multiplePhotos`).
+  const gallery = writeCompanyGallery(formData);
   const { enterpriseData, emails, phones } = buildEnterpriseContactArrays(formData, 'company');
   // ADR-332 §D30: ΚΑΘΕ βαθμωτό πεδίο από τον ΕΝΑ πίνακα — εδώ έλειπε η Δ.Ο.Υ.
   const scalars = writeCompanyScalarFields(formData);
 
   const result: MappedCompanyContactData = {
     ...scalars.root,
+    // ADR-956 Δ10 — τα πολύγλωσσα πεδία (π.χ. «Παρουσίαση εταιρείας») από το ίδιο σχήμα.
+    ...writeCompanyLocalizedFields(formData),
     type: 'company',
     logoURL,
     photoURL,
-    multiplePhotoURLs,
+    ...gallery,
     emails,
     phones,
     // Το `convertToEnterpriseStructure` ΕΧΕΙ ΗΔΗ παράγει το `addresses[]` από τα

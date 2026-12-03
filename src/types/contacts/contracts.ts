@@ -7,6 +7,8 @@ import type { LegalForm } from '@/lib/contact/legal-form-vocabulary';
 import type { EmailType } from '@/lib/contact/email-type-vocabulary';
 import type { WebsiteType } from '@/lib/contact/website-type-vocabulary';
 import type { SocialMediaType, SocialPlatform } from '@/lib/contact/social-media-type-vocabulary';
+import type { LocalizedText } from '@/i18n/localized-text';
+import type { CompanyPhoto } from '@/lib/contacts/company-photos';
 
 export type FirestoreishTimestamp = Date | { toDate: () => Date };
 
@@ -220,6 +222,18 @@ export interface CompanyContact extends BaseContact {
   sector?: string;
   numberOfEmployees?: number;
   annualRevenue?: number;
+  /**
+   * ADR-956 Δ10 — **«Παρουσίαση εταιρείας»** (βιογραφικό): δημόσιο κείμενο για τη βιτρίνα και το βίντεο εταιρείας,
+   * ανά ανθρώπινη γλώσσα (`LocalizedText`, όπως το «About» του LinkedIn και η περιγραφή του Google Business Profile).
+   * ⚠️ ΟΧΙ το `notes`: εκείνο είναι εσωτερικές σημειώσεις και δεν διαβάζεται ποτέ δημόσια.
+   */
+  companyPresentation?: LocalizedText;
+  /**
+   * ADR-956 (α) — **συλλογή φωτογραφιών εταιρείας** (γραφεία · εργοτάξια · ομάδα · μηχανήματα · έργα): είδος + πολύγλωσση
+   * λεζάντα ανά φωτογραφία, η πρώτη = εξώφυλλο. Το `multiplePhotoURLs` της εταιρείας είναι **παράγωγο** αυτής.
+   * ⛔ Ποτέ λογότυπο ή φωτογραφία εκπροσώπου — εκείνα ζουν στα `logoURL` / `photoURL`.
+   */
+  companyPhotos?: CompanyPhoto[];
   // Στοιχεία επικοινωνίας
   emails?: EmailInfo[];
   phones?: PhoneInfo[];

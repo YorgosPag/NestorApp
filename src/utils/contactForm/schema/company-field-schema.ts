@@ -19,6 +19,8 @@
  * @see ADR-332 §D30 · ADR-772 (λεξιλόγιο διευθύνσεων — ο ιδιοκτήτης της έδρας)
  */
 
+import { normalizeLocalizedText, type LocalizedText } from '@/i18n/localized-text';
+import { companyPhotoUrls, readCompanyPhotos, type CompanyPhoto } from '@/lib/contacts/company-photos';
 import type { ContactFormData } from '@/types/ContactFormTypes';
 
 /** Πού ζει η τιμή στο έγγραφο Firestore. */
@@ -72,7 +74,19 @@ export type CompanyFieldOwner =
   /** Η έδρα — `companyAddresses[0]` (το μόνο δοχείο, ADR-332 §D30 Φάση 2) ⇄ `addresses[0]`. */
   | { readonly kind: 'address' }
   /** Συλλογή με δικό της γραφέα στο `EnterpriseContactSaver` / mapper. */
-  | { readonly kind: 'collection'; readonly docPath: string };
+  | { readonly kind: 'collection'; readonly docPath: string }
+  /** Πολύγλωσσο κείμενο (`LocalizedText`) — top-level, με {@link writeCompanyLocalizedFields} / {@link readCompanyLocalizedFields}. */
+  | { readonly kind: 'localized' }
+  /** Η συλλογή φωτογραφιών (ADR-956 (α)) — {@link writeCompanyGallery} / {@link readCompanyGallery}. */
+  | { readonly kind: 'gallery' };
+
+/**
+ * Τα **πολύγλωσσα** πεδία της εταιρείας (ADR-956 Δ10) — `LocalizedText` στη ρίζα του εγγράφου, ίδιο όνομα στη φόρμα.
+ * Δεν μπαίνουν στον βαθμωτό πίνακα: εκείνος μεταφέρει ωμά strings.
+ */
+export const COMPANY_LOCALIZED_FIELDS = ['companyPresentation'] as const satisfies ReadonlyArray<keyof ContactFormData>;
+
+export type CompanyLocalizedField = (typeof COMPANY_LOCALIZED_FIELDS)[number];
 
 /**
  * Πεδία που ζωγραφίζει η φόρμα εταιρείας αλλά τα κατέχει **άλλος** γραφέας — δηλωμένα,
@@ -87,6 +101,8 @@ export const COMPANY_FORM_FIELDS_OWNED_ELSEWHERE: Readonly<Record<string, Compan
   postalCode: { kind: 'address' },
   city: { kind: 'address' },
   region: { kind: 'address' },
+  ...Object.fromEntries(COMPANY_LOCALIZED_FIELDS.map((field) => [field, { kind: 'localized' } as const])),
+  companyPhotos: { kind: 'gallery' },
 };
 
 const SCALAR_ENTRIES = Object.entries(COMPANY_SCALAR_FIELDS) as ReadonlyArray<
@@ -148,4 +164,51 @@ export function readCompanyScalarFields(doc: StoredCompanyDocument): CompanyScal
     out[field] = value;
   }
   return out as CompanyScalarRead;
+}
+
+/** Ωμή τιμή ➜ `LocalizedText` (κενά και άγνωστες γλώσσες φεύγουν). Μη-αντικείμενο ⇒ κενό. */
+function toLocalizedText(raw: unknown): LocalizedText {
+  return typeof raw === 'object' && raw !== null ? normalizeLocalizedText(raw as Record<string, unknown>) : {};
+}
+
+/** Φόρμα ➜ έγγραφο για τα πολύγλωσσα πεδία. Κενό `{}` γράφεται επίτηδες: έτσι σβήνει ό,τι άδειασε ο χρήστης. */
+export function writeCompanyLocalizedFields(formData: Readonly<ContactFormData>): Record<CompanyLocalizedField, LocalizedText> {
+  const out = {} as Record<CompanyLocalizedField, LocalizedText>;
+  for (const field of COMPANY_LOCALIZED_FIELDS) out[field] = toLocalizedText(formData[field]);
+  return out;
+}
+
+/** Έγγραφο ➜ φόρμα για τα πολύγλωσσα πεδία· έγγραφο χωρίς το πεδίο ⇒ `{}`. */
+export function readCompanyLocalizedFields(doc: StoredCompanyDocument): Record<CompanyLocalizedField, LocalizedText> {
+  const out = {} as Record<CompanyLocalizedField, LocalizedText>;
+  for (const field of COMPANY_LOCALIZED_FIELDS) out[field] = toLocalizedText(doc[field]);
+  return out;
+}
+
+// ============================================================================
+// ΣΥΛΛΟΓΗ ΦΩΤΟΓΡΑΦΙΩΝ (ADR-956 (α))
+// ============================================================================
+
+/** Τι γράφει η συλλογή στο έγγραφο: η αυθεντική λίστα **και** το παράγωγο κάτοπτρό της. */
+export interface CompanyGalleryWrite {
+  readonly companyPhotos: CompanyPhoto[];
+  /** Παράγωγο — για όσους διαβάζουν ήδη τις διευθύνσεις (lightbox, παλιές οθόνες). Ποτέ δεύτερος γραφέας. */
+  readonly multiplePhotoURLs: string[];
+}
+
+/**
+ * Φόρμα ➜ έγγραφο. **Ο ΕΝΑΣ γραφέας** του `companyPhotos` και του `multiplePhotoURLs` της εταιρείας.
+ * Κενή λίστα γράφεται επίτηδες: έτσι σβήνει ό,τι αφαίρεσε ο χρήστης.
+ */
+export function writeCompanyGallery(formData: Readonly<Partial<Pick<ContactFormData, 'companyPhotos'>>>): CompanyGalleryWrite {
+  const companyPhotos = readCompanyPhotos(formData.companyPhotos);
+  return { companyPhotos, multiplePhotoURLs: companyPhotoUrls(companyPhotos) };
+}
+
+/**
+ * Έγγραφο ➜ φόρμα. Παλιό έγγραφο χωρίς `companyPhotos` αλλά με `multiplePhotoURLs` ⇒ γυμνές εγγραφές, ώστε η πρώτη
+ * αποθήκευση να **μη** σβήσει ό,τι υπήρχε.
+ */
+export function readCompanyGallery(doc: StoredCompanyDocument): Pick<ContactFormData, 'companyPhotos'> {
+  return { companyPhotos: readCompanyPhotos(doc.companyPhotos, doc.multiplePhotoURLs) };
 }

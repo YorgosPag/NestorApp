@@ -26,6 +26,8 @@ import { createModuleLogger } from '@/lib/telemetry';
 import { ENTITY_TYPES } from '@/config/domain-constants';
 import { addressSectionIdFor } from '@/config/contact-address-section';
 import { ContactEvidenceProvider } from '@/components/contacts/document-evidence/ContactEvidenceContext';
+import { ContactCompanyPresentation } from '@/components/contacts/details/company/ContactCompanyPresentation';
+import { COMPANY_PRESENTATION_SECTION_ID } from '@/config/company-gemi/sections/presentation';
 
 const logger = createModuleLogger('ContactRenderers');
 
@@ -319,10 +321,16 @@ export function buildCompanyRenderers(ctx: RendererContext): Record<string, Rend
   const { formData, setFormData, disabled } = ctx;
 
   return {
+    // ADR-956 Δ10 — «Παρουσίαση εταιρείας», πολύγλωσσο δημόσιο κείμενο (κοινός πυρήνας `LocalizedTextInputs`).
+    [COMPANY_PRESENTATION_SECTION_ID]: () => (
+      <ContactCompanyPresentation formData={formData} setFormData={setFormData} disabled={disabled} />
+    ),
+
     // ADR-951 §4.8 — η επαφή του χώρου δείχνει εδώ το λογότυπο του χώρου αντί για ανέβασμα (δεύτερο `logoURL`).
     companyPhotos: () => (
       <ContactCompanyPhotos
         formData={formData}
+        setFormData={setFormData}
         handlers={{ handleLogoChange: ctx.handleLogoChange, handleFileChange: ctx.handleFileChange, handleUploadedLogoURL: ctx.handleUploadedLogoURL, handleUploadedPhotoURL: ctx.handleUploadedPhotoURL }}
         uploadHandlers={getPhotoUploadHandlers(formData, ctx.canonicalUploadContext)}
         disabled={disabled}

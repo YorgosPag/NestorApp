@@ -42,6 +42,7 @@ const INDIVIDUAL_TAB_LABELS: Record<string, string> = {
 
 const COMPANY_TAB_LABELS: Record<string, string> = {
   basicInfo: 'Βασικά Στοιχεία',
+  presentation: 'Παρουσίαση',
   activities: 'Δραστηριότητες',
   addresses: 'Διευθύνσεις & Υποκαταστήματα',
   communication: 'Επικοινωνία',
@@ -71,6 +72,7 @@ const CONTENT_TAB_DESCRIPTIONS: Record<string, string> = {
   banking: 'τραπεζικοί λογαριασμοί (subcollection)',
   history: 'audit trail, ιστορικό αλλαγών',
   companyPhotos: 'λογότυπο & φωτογραφίες',
+  presentation: 'companyPresentation { el, en } (βιογραφικό εταιρείας, δημόσιο)',
   logo: 'λογότυπο υπηρεσίας',
 };
 

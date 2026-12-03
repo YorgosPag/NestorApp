@@ -44,7 +44,8 @@
     "employeesOrganization": "Employees & Organization",
     "banking": "Banking",
     "communication": "Communication",
-    "procurement": "Quotes & Orders"
+    "procurement": "Quotes & Orders",
+    "companyPresentation": "Presentation"
   },
   "sectionDescriptions": {
     "basicInfoGemi": "Basic company information from GEMI",
@@ -68,7 +69,8 @@
     "orgStructure": "Company departments and hierarchy",
     "banking": "Manage contact bank accounts",
     "communication": "Phone numbers, emails, websites and social media",
-    "procurement": "Quotes, RFQs and purchase orders for this supplier"
+    "procurement": "Quotes, RFQs and purchase orders for this supplier",
+    "companyPresentation": "The company’s public profile — for the showcase and the presentation video"
   },
   "company": {
     "companyName": "Company Name",
@@ -128,7 +130,9 @@
     "statusChangeDate": "Change Date",
     "statusReason": "Change Reason",
     "previousStatus": "Previous Status",
-    "relationshipsSummary": "Relationships Summary"
+    "relationshipsSummary": "Relationships Summary",
+    "companyPresentation": "Company presentation",
+    "companyPresentationCounter": "{length} / {max}"
   },
   "service": {
     "serviceName": "Service Name",
@@ -286,7 +290,8 @@
     "statusChangeDate": "Status change date",
     "statusReason": "Status change reason",
     "previousStatus": "Status before last change",
-    "relationshipsSummary": "Company relationships statistics and summary"
+    "relationshipsSummary": "Company relationships statistics and summary",
+    "companyPresentation": "Public text: say who you are, what you build and where. The first {hook} characters are shown first and open the company video, so put your strongest point there. Do not write internal notes here."
   },
   "gemiStatuses": {
     "active": "Active",
@@ -503,5 +508,9 @@
       "usd": "USD (US Dollar)",
       "gbp": "GBP (British Pound)"
     }
+  },
+  "languageShort": {
+    "el": "EL",
+    "en": "EN"
   }
 }

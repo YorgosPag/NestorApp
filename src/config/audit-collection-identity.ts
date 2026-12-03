@@ -37,6 +37,8 @@ export const CONTACT_COLLECTION_IDENTITY = {
   contactPersons: { keyBy: ['name', 'position'], labelFields: ['name', 'position'] },
   tags: { keyBy: 'value' },
   multiplePhotoURLs: { keyBy: 'value' },
+  // ADR-956 (α) — η συλλογή εταιρείας· `url` πάντα παρόν (το `fileId` όχι σε παλιά έγγραφα).
+  companyPhotos: { keyBy: 'url', labelFields: ['subject'] },
   responsiblePersons: { keyBy: ['name', 'position'], labelFields: ['name', 'position'] },
   servicesProvided: { keyBy: 'value' },
   personas: { keyBy: 'personaType', labelFields: ['personaType'] },
@@ -76,4 +78,6 @@ export const CONTACT_DERIVED_MIRRORS: Readonly<Partial<Record<ContactCollectionF
   // ADR-944 §3 — `emailKeys` = τα κανονικοποιημένα `emails[].email` (`contact-derived-fields.ts`), ευρετήριο ερωτημάτων.
   // Μετρημένο στην παραγωγή 2026-11-17: χωρίς αυτή τη γραμμή κάθε αλλαγή email θα έγραφε ΚΑΙ «emailKeys» στο Ιστορικό.
   emailKeys: 'emails',
+  // ADR-956 (α) — το `multiplePhotoURLs` της εταιρείας = οι διευθύνσεις του `companyPhotos` (`writeCompanyGallery`).
+  multiplePhotoURLs: 'companyPhotos',
 };

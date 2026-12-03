@@ -38,6 +38,7 @@ import { buildAddressInfoListFromCompanyAddresses } from '@/utils/contacts/addre
 import { EnterpriseContactSaver } from '@/utils/contacts/EnterpriseContactSaver';
 import { LEGACY_ROOT_ADDRESS_FIELDS } from '@/utils/contacts/contact-hq-legacy-fields';
 import { applyHqEditorChange } from '@/components/contacts/dynamic/addresses-section-form-mapping';
+import type { CompanyPhoto } from '@/lib/contacts/company-photos';
 
 // ─── ο κύκλος ────────────────────────────────────────────────────────────────
 
@@ -298,5 +299,79 @@ describe('company HQ address — editor change after the list exists (the produc
     const typed = applyHqEditorChange(afterHierarchyPicked(), { neighborhood: NEIGHBORHOOD });
     const cleared = applyHqEditorChange(typed, { neighborhood: '' });
     expect(saveAndReload(cleared).reloaded.companyAddresses?.[0].neighborhood ?? '').toBe('');
+  });
+});
+
+// ─── ADR-956 (α): συλλογή φωτογραφιών εταιρείας + το λογότυπο ΔΕΝ γίνεται φωτογραφία της ────────────
+
+const GALLERY_URL = (n: number) => `https://firebasestorage.googleapis.com/v0/b/x/o/company_${n}.jpg`;
+const LOGO_URL = 'https://firebasestorage.googleapis.com/v0/b/x/o/logo.png';
+
+function galleryPhotos(): CompanyPhoto[] {
+  return [
+    { fileId: 'file_1', url: GALLERY_URL(1), subject: 'team', caption: { el: 'Η ομάδα', en: 'The team' } },
+    { fileId: 'file_2', url: GALLERY_URL(2), subject: 'atWork', caption: {} },
+    { fileId: null, url: GALLERY_URL(3), subject: null, caption: { en: 'Site' } },
+  ];
+}
+
+/** Η φόρμα όπως την αφήνει η οθόνη: λογότυπο στη θέση του, και τα παλιά `multiplePhotos` ΓΕΜΑΤΑ (η παγίδα). */
+function companyWithGallery(overrides: Partial<ContactFormData> = {}): ContactFormData {
+  return companyForm({
+    logoURL: LOGO_URL,
+    logoPreview: LOGO_URL,
+    companyPhotos: galleryPhotos(),
+    multiplePhotos: [{ file: null, uploadUrl: GALLERY_URL(9), preview: GALLERY_URL(9), isUploading: false, uploadProgress: 100 }],
+    ...overrides,
+  });
+}
+
+describe('company photo gallery — form → document → form (ADR-956 (α))', () => {
+  it('create: η συλλογή επιβιώνει ΑΥΤΟΥΣΙΑ (σειρά · είδος · λεζάντα · fileId) + παράγωγο multiplePhotoURLs', () => {
+    const { stored, reloaded } = saveAndReload(companyWithGallery());
+    expect(reloaded.companyPhotos).toEqual(galleryPhotos());
+    expect(stored.multiplePhotoURLs).toEqual([GALLERY_URL(1), GALLERY_URL(2), GALLERY_URL(3)]);
+  });
+
+  it('🔴 create: το λογότυπο ΔΕΝ αντικαθίσταται από φωτογραφία της συλλογής — ούτε όταν λείπει', () => {
+    expect(saveAndReload(companyWithGallery()).stored.logoURL).toBe(LOGO_URL);
+    const withoutLogo = saveAndReload(companyWithGallery({ logoURL: '', logoPreview: '' })).stored;
+    expect(withoutLogo.logoURL ?? '').toBe('');
+  });
+
+  it('🔴 update: η επεξεργασία της συλλογής ΔΕΝ γράφει logoURL — ούτε όταν αδειάσει', () => {
+    const { stored } = saveAndReload(companyWithGallery());
+    const edited = updateAndReload(stored, { type: 'company', companyPhotos: galleryPhotos().slice(1), multiplePhotos: companyWithGallery().multiplePhotos }, 'company');
+    expect(edited.written).not.toHaveProperty('logoURL');
+    expect(edited.merged.logoURL).toBe(LOGO_URL);
+    expect(edited.reloaded.companyPhotos).toEqual(galleryPhotos().slice(1));
+    expect(edited.merged.multiplePhotoURLs).toEqual([GALLERY_URL(2), GALLERY_URL(3)]);
+
+    const emptied = updateAndReload(edited.merged, { type: 'company', companyPhotos: [] }, 'company');
+    expect(emptied.merged.logoURL).toBe(LOGO_URL);
+    expect(emptied.reloaded.companyPhotos).toEqual([]);
+    expect(emptied.merged.multiplePhotoURLs).toEqual([]);
+  });
+
+  it('update χωρίς companyPhotos στο diff ⇒ η συλλογή μένει ανέγγιχτη', () => {
+    const { stored } = saveAndReload(companyWithGallery());
+    const edited = updateAndReload(stored, { type: 'company', tradeName: 'ΑΛΦΑ' }, 'company');
+    expect(edited.written).not.toHaveProperty('companyPhotos');
+    expect(edited.reloaded.companyPhotos).toEqual(galleryPhotos());
+  });
+
+  it('παλιό έγγραφο εταιρείας με μόνο multiplePhotoURLs ⇒ διαβάζεται ως γυμνή συλλογή (καμία απώλεια στην επόμενη αποθήκευση)', () => {
+    const legacy: StoredDoc = { type: 'company', companyName: 'ΑΛΦΑ', multiplePhotoURLs: [GALLERY_URL(1), GALLERY_URL(2)] };
+    const reloaded = reload(legacy, 'company');
+    expect(reloaded.companyPhotos.map((photo) => photo.url)).toEqual([GALLERY_URL(1), GALLERY_URL(2)]);
+    expect(saveAndReload(reloaded).stored.multiplePhotoURLs).toEqual([GALLERY_URL(1), GALLERY_URL(2)]);
+  });
+});
+
+describe.each(['individual', 'service'] as const)('δημόσιο προφίλ εταιρείας ΔΕΝ γράφεται σε %s (ADR-956)', (type) => {
+  it('ούτε companyPresentation ούτε companyPhotos από τις προεπιλογές της φόρμας', () => {
+    const converted = EnterpriseContactSaver.convertToEnterpriseStructure(kindForm(type)) as Record<string, unknown>;
+    expect(converted).not.toHaveProperty('companyPresentation');
+    expect(converted).not.toHaveProperty('companyPhotos');
   });
 });

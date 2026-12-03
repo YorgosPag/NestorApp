@@ -73,6 +73,12 @@ const REGISTRY_AND_ACTIVITY = [
  */
 const COMPANY_STRUCTURE = ['shareholders', 'branches'] as const;
 
+/**
+ * ADR-956 — το δημόσιο προφίλ της εταιρείας: «Παρουσίαση» (Δ10) + συλλογή φωτογραφιών ((α)). Χωρίς αυτή τη γραμμή, οι
+ * προεπιλογές της φόρμας (`{}` · `[]`) γράφονταν και σε φυσικά πρόσωπα/υπηρεσίες.
+ */
+const COMPANY_PUBLIC_PROFILE = ['companyPresentation', 'companyPhotos'] as const;
+
 // =============================================================================
 // ΣΥΝΘΕΣΗ ΑΝΑ ΕΙΔΟΣ ΕΠΑΦΗΣ
 // =============================================================================
@@ -82,6 +88,7 @@ const FORBIDDEN_FOR_INDIVIDUAL: readonly string[] = [
   'companyName', 'tradeName', 'legalForm', 'companyVatNumber',
   ...REGISTRY_AND_ACTIVITY,
   ...COMPANY_STRUCTURE,
+  ...COMPANY_PUBLIC_PROFILE,
   ...SERVICE_IDENTITY,
   ...SERVICE_ADMIN,
   // Νομαρχία: πεδίο ΓΕΜΗ/υπηρεσίας — δεν αφορά φυσικό πρόσωπο.
@@ -102,6 +109,7 @@ const FORBIDDEN_FOR_SERVICE: readonly string[] = [
   // αλλά το `legalForm` δεν απαγορεύεται ρητά — διατηρείται η ισχύουσα λίστα.
   'companyName', 'tradeName', 'companyVatNumber',
   ...COMPANY_STRUCTURE,
+  ...COMPANY_PUBLIC_PROFILE,
 ];
 
 const FORBIDDEN_BY_TYPE: Readonly<Record<string, readonly string[]>> = {

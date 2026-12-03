@@ -129,7 +129,32 @@
     "companyLogo": "Company Logo",
     "representativePhoto": "Representative Photo",
     "serviceLogo": "Public Service Logo",
-    "emailShareSimplified": "Email Share Form - Temporarily Simplified"
+    "emailShareSimplified": "Email Share Form - Temporarily Simplified",
+    "companyGallery": {
+      "title": "Company photos",
+      "counter": "{current} / {max}",
+      "videoHint": "at least {min} for the company video",
+      "cover": "Cover",
+      "makeFirst": "Make first",
+      "details": "Details",
+      "remove": "Remove",
+      "untitled": "Company photo",
+      "detailsTitle": "What the photo shows",
+      "detailsDescription": "The type organises the gallery and the video. The caption appears under the photo and is read by screen readers.",
+      "subjectLabel": "Type",
+      "subjectNone": "No type",
+      "subjects": {
+        "exterior": "Exterior",
+        "interior": "Office interior",
+        "atWork": "At work",
+        "team": "Team",
+        "equipment": "Machinery and equipment",
+        "completedWork": "Completed projects"
+      },
+      "captionLabel": "Caption",
+      "captionCounter": "{length} / {max}",
+      "apply": "Apply"
+    }
   },
   "upload": {
     "addPhoto": "Add photo",

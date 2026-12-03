@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/config/audit-collection-identity.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:1cd9baf98135e3de6733db752c0e5dd2aea2988299795e21a33c83bec5859e69
+// sha256:71106e561baac506f232544bb374eda30504f7cd19e033cb7f6bfb5fcdeca38f
 
 /**
  * **Ποιο στοιχείο είναι ποιο, και ποιο πεδίο είναι κάτοπτρο ποιου** — οι συλλογές της επαφής στο Ιστορικό
@@ -41,6 +41,8 @@ export const CONTACT_COLLECTION_IDENTITY = {
   contactPersons: { keyBy: ['name', 'position'], labelFields: ['name', 'position'] },
   tags: { keyBy: 'value' },
   multiplePhotoURLs: { keyBy: 'value' },
+  // ADR-956 (α) — η συλλογή εταιρείας· `url` πάντα παρόν (το `fileId` όχι σε παλιά έγγραφα).
+  companyPhotos: { keyBy: 'url', labelFields: ['subject'] },
   responsiblePersons: { keyBy: ['name', 'position'], labelFields: ['name', 'position'] },
   servicesProvided: { keyBy: 'value' },
   personas: { keyBy: 'personaType', labelFields: ['personaType'] },
@@ -80,4 +82,6 @@ export const CONTACT_DERIVED_MIRRORS: Readonly<Partial<Record<ContactCollectionF
   // ADR-944 §3 — `emailKeys` = τα κανονικοποιημένα `emails[].email` (`contact-derived-fields.ts`), ευρετήριο ερωτημάτων.
   // Μετρημένο στην παραγωγή 2026-11-17: χωρίς αυτή τη γραμμή κάθε αλλαγή email θα έγραφε ΚΑΙ «emailKeys» στο Ιστορικό.
   emailKeys: 'emails',
+  // ADR-956 (α) — το `multiplePhotoURLs` της εταιρείας = οι διευθύνσεις του `companyPhotos` (`writeCompanyGallery`).
+  multiplePhotoURLs: 'companyPhotos',
 };

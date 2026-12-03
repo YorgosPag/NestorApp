@@ -209,6 +209,14 @@ export function extractLogoURL(formData: ContactFormData, contactType: string): 
     }
   }
 
+  // 🔒 ADR-956 (α): η εταιρεία έχει **δική της** συλλογή (γραφεία · εργοτάξια · ομάδα) ⇒ η πρώτη φωτογραφία της
+  //    ΔΕΝ είναι λογότυπο. Χωρίς αυτόν τον φράχτη, μια φωτογραφία γραφείου γινόταν σιωπηλά «λογότυπο».
+  //    Οι υπηρεσίες (`service`) μένουν ως έχουν: εκεί το `multiplePhotos[0]` ΕΙΝΑΙ το λογότυπο.
+  if (contactType === 'company') {
+    logger.info(' EXTRACT LOGO: Company — no gallery fallback, returning empty string');
+    return '';
+  }
+
   // 🏢 ENTERPRISE CENTRALIZED: Check multiplePhotos[0] (για service logos που χρησιμοποιούν MultiplePhotosUpload)
   const multiplePhotoURLs = extractMultiplePhotoURLs(formData);
   if (multiplePhotoURLs.length > 0) {

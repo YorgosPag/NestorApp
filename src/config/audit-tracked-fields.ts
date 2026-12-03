@@ -16,6 +16,7 @@ import {
   legacyLabelMap,
 } from '@/lib/audit/audit-diff';
 import { formatAuditCoordinates } from '@/lib/audit/audit-coordinates';
+import { formatCompanyPhotoCaption } from '@/lib/contacts/company-photos';
 import { AUDIT_VALUE_CATALOGS } from '@/config/audit-value-catalogs';
 import { CONTACT_COLLECTION_IDENTITY } from '@/config/audit-collection-identity';
 import {
@@ -383,6 +384,7 @@ const CONTACT_TRACKED_FIELDS_RAW: Record<string, string> = {
   // ── Photos / Media ──
   // photoURL: excluded — derived from multiplePhotoURLs[0], not independent data
   multiplePhotoURLs: 'multiplePhotoURLs',
+  companyPhotos: 'companyPhotos', // ADR-956 (α) — συλλογή εταιρείας (αυθεντία· το `multiplePhotoURLs` της εταιρείας = κάτοπτρο)
   logoURL: 'logoURL',
   representativePhotoURL: 'representativePhotoURL',
 
@@ -391,6 +393,7 @@ const CONTACT_TRACKED_FIELDS_RAW: Record<string, string> = {
   companyType: 'companyType',
   legalName: 'legalName',
   tradeName: 'tradeName',
+  companyPresentation: 'companyPresentation', // ADR-956 Δ10 — δημόσιο κείμενο ⇒ ιστορικό κάθε αλλαγής
   gemiNumber: 'gemiNumber',
   registrationNumber: 'registrationNumber',
   industry: 'industry',
@@ -448,7 +451,7 @@ const SERVICE_EXCLUSIVE: ReadonlySet<string> = new Set([
 // be added to COMPANY/INDIVIDUAL exclusives, otherwise they get excluded from
 // service diffs as well (excludeSet for 'service' = COMPANY ∪ INDIVIDUAL).
 const COMPANY_EXCLUSIVE: ReadonlySet<string> = new Set([
-  'companyName', 'legalForm', 'companyType', 'legalName', 'tradeName',
+  'companyName', 'legalForm', 'companyType', 'legalName', 'tradeName', 'companyPresentation', 'companyPhotos',
   'gemiNumber', 'registrationNumber', 'industry', 'sector', 'numberOfEmployees',
   'annualRevenue', 'contactPersons',
   'customFields.activities', 'customFields.chamber',
@@ -622,6 +625,14 @@ const CONTACT_COLLECTION_DEFS: Record<string, CollectionDef> = {
     kind: 'collection',
     ...CONTACT_COLLECTION_IDENTITY.multiplePhotoURLs,
     label: 'multiplePhotoURLs',
+  },
+  // ADR-956 (α) — ταυτότητα = διεύθυνση (το `fileId` λείπει σε παλιές εγγραφές)· αλλαγή είδους/λεζάντας = αλλαγή στοιχείου.
+  companyPhotos: {
+    kind: 'collection',
+    ...CONTACT_COLLECTION_IDENTITY.companyPhotos,
+    label: 'companyPhotos',
+    trackSubFields: ['subject', 'caption'],
+    subFieldValues: { caption: formatCompanyPhotoCaption },
   },
   responsiblePersons: {
     kind: 'collection',
