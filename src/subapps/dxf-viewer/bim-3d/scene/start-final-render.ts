@@ -7,13 +7,14 @@
 
 import type { PathTracerRenderer } from '../render/PathTracerRenderer';
 import type { FinalRenderConfig } from '../stores/ViewMode3DStore';
-import { writeRenderOutput, type RenderOutputResult } from '../render/render-output-writer';
+import { writeRenderOutput } from '../render/render-output-writer';
+import type { FinalRenderOutcome } from '../render/render-output-notice';
 import type { ProjectRenderTarget } from '../animation/render-project-file';
 
 /** Σε ποιο έργο και από ποιον — `null` όταν ο λογαριασμός δεν έχει εταιρεία (ο writer το λέει με όνομα). */
 export type FinalRenderTarget = ProjectRenderTarget | null;
 
-export type FinalRenderResult = RenderOutputResult;
+export type FinalRenderResult = FinalRenderOutcome;
 
 export function startFinalRender(
   pathTracer: PathTracerRenderer,
@@ -25,18 +26,23 @@ export function startFinalRender(
 ): void {
   pathTracer.cancel();
   pathTracer.invalidateScene();
-  pathTracer.startFinal(config, onProgress, () => {
-    // Ο writer δεν πετά: κάθε αιτία αποτυχίας επιστρέφει ως τιμή.
-    void writeRenderOutput(
-      canvas,
-      {
-        format: config.format,
-        destDisk: config.destDisk,
-        destProject: config.destProject,
-        resolutionW: config.resolutionW,
-        resolutionH: config.resolutionH,
-      },
-      target,
-    ).then(onComplete);
+  pathTracer.startFinal(config, {
+    onProgress,
+    onComplete: () => {
+      // Ο writer δεν πετά: κάθε αιτία αποτυχίας επιστρέφει ως τιμή.
+      void writeRenderOutput(
+        canvas,
+        {
+          format: config.format,
+          destDisk: config.destDisk,
+          destProject: config.destProject,
+          resolutionW: config.resolutionW,
+          resolutionH: config.resolutionH,
+        },
+        target,
+      ).then(onComplete);
+    },
+    // ADR-366 §B.4 — ήταν σιωπηλό `return`: η πρόοδος έμενε για πάντα στο 0/N.
+    onFailed: () => onComplete({ kind: 'render-failed' }),
   });
 }

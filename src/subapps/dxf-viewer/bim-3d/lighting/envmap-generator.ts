@@ -15,6 +15,12 @@ export class EnvmapGenerator {
   private readonly scene: THREE.Scene;
   private readonly pmremGenerator: THREE.PMREMGenerator;
   private currentEnvmap: THREE.Texture | null = null;
+  /**
+   * ADR-366 §B.4 — the equirect SOURCE (CPU pixels in `image.data`) the current PMREM was built from.
+   * The rasteriser lights with the PMREM; the path tracer CANNOT (it importance-samples the env from CPU
+   * pixels, and a PMREM lives only on the GPU ⇒ `setScene` threw and every path-trace silently aborted).
+   */
+  private equirectSource: THREE.Texture | null = null;
   private currentBackground: THREE.Texture | null = null;
   private hdriActive = false;
   /** ADR-446 §2 — visible-background mode. `scene.background` is resolved from this. */
@@ -77,29 +83,42 @@ export class EnvmapGenerator {
     return this.studioBackground;
   }
 
+  /**
+   * ADR-366 §B.4 — the environment the PATH TRACER must be given in place of `scene.environment`
+   * (the equirect source of the current PMREM). `null` ⇒ no environment yet (unlit by IBL).
+   */
+  get pathTraceEnvironment(): THREE.Texture | null {
+    return this.equirectSource;
+  }
+
   applyGradientFallback(preset: LightPreset): void {
     if (this.hdriActive) return;
-    const envMap = this.buildGradientEnvmap(preset);
-    const prev = this.currentEnvmap;
-    this.currentEnvmap = envMap;
-    this.scene.environment = this.currentEnvmap;
+    this.installEnvironment(this.buildGradientEquirect(preset));
     this.applyBackground();
-    prev?.dispose();
   }
 
   /**
    * ADR-687 — set `scene.environment` from an arbitrary equirect source (e.g. the procedural
    * HDR studio env of the Material Editor preview) WITHOUT touching the visible background or
-   * the HDRI/gradient state. PMREM SSoT + previous-env disposal, mirroring `buildGradientEnvmap`.
-   * The passed equirect is a TRANSIENT source (PMREM captures it) → disposed here.
+   * the HDRI/gradient state. Ownership of the equirect passes here (disposed when replaced).
    */
   applyEquirectEnvironment(equirect: THREE.Texture): void {
-    const prev = this.currentEnvmap;
-    const pmrem = this.pmremGenerator.fromEquirectangular(equirect);
-    equirect.dispose();
-    this.currentEnvmap = pmrem.texture;
+    this.installEnvironment(equirect);
+  }
+
+  /**
+   * The ONE writer of `scene.environment`: PMREM for the rasteriser + its equirect source kept for
+   * the path tracer ({@link pathTraceEnvironment}). The previous pair is disposed — except a source
+   * that is still the visible HDRI backdrop (`currentBackground`, owned by {@link loadHdri}).
+   */
+  private installEnvironment(equirect: THREE.Texture): void {
+    const prevEnv = this.currentEnvmap;
+    const prevSource = this.equirectSource;
+    this.currentEnvmap = this.pmremGenerator.fromEquirectangular(equirect).texture;
+    this.equirectSource = equirect;
     this.scene.environment = this.currentEnvmap;
-    prev?.dispose();
+    prevEnv?.dispose();
+    if (prevSource && prevSource !== this.currentBackground) prevSource.dispose();
   }
 
   async loadHdri(url: string): Promise<void> {
@@ -109,19 +128,12 @@ export class EnvmapGenerator {
         url,
         (hdrTexture) => {
           hdrTexture.mapping = THREE.EquirectangularReflectionMapping;
-          const pmremResult = this.pmremGenerator.fromEquirectangular(hdrTexture);
-
-          const prevEnv = this.currentEnvmap;
           const prevBg = this.currentBackground;
-
-          this.currentEnvmap = pmremResult.texture;
           this.currentBackground = hdrTexture;
           this.hdriActive = true;
-
-          this.scene.environment = this.currentEnvmap;
+          // The HDR is BOTH the visible backdrop and the path-trace env source (one texture, CPU data kept).
+          this.installEnvironment(hdrTexture);
           this.applyBackground();
-
-          prevEnv?.dispose();
           prevBg?.dispose();
           resolve();
         },
@@ -131,7 +143,7 @@ export class EnvmapGenerator {
     });
   }
 
-  private buildGradientEnvmap(preset: LightPreset): THREE.Texture {
+  private buildGradientEquirect(preset: LightPreset): THREE.DataTexture {
     const skyColor = new THREE.Color(preset.skyColor);
     const groundColor = new THREE.Color(preset.groundColor);
     const data = new Uint8Array(ENV_WIDTH * ENV_HEIGHT * 4);
@@ -165,15 +177,14 @@ export class EnvmapGenerator {
     const dataTexture = new THREE.DataTexture(data, ENV_WIDTH, ENV_HEIGHT, THREE.RGBAFormat);
     dataTexture.mapping = THREE.EquirectangularReflectionMapping;
     dataTexture.needsUpdate = true;
-
-    const pmremTexture = this.pmremGenerator.fromEquirectangular(dataTexture);
-    dataTexture.dispose();
-    return pmremTexture.texture;
+    return dataTexture;
   }
 
   dispose(): void {
     this.currentEnvmap?.dispose();
     this.currentEnvmap = null;
+    if (this.equirectSource !== this.currentBackground) this.equirectSource?.dispose();
+    this.equirectSource = null;
     this.currentBackground?.dispose();
     this.currentBackground = null;
     this.studioBackground?.dispose();

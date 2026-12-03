@@ -292,7 +292,8 @@
       "companyMissing": "Your account does not belong to a company — the image was downloaded to your computer",
       "outputTooLarge": "The image exceeds the project file limit ({limit}) — it was downloaded to your computer",
       "uploadError": "The image was not saved to the project — it was downloaded to your computer",
-      "exportFailed": "The render finished, but the image could not be created — try a lower resolution"
+      "exportFailed": "The render finished, but the image could not be created — try a lower resolution",
+      "renderFailed": "The photorealistic render failed — no image was created"
     }
   },
   "section": {

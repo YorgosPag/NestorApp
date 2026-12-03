@@ -63,7 +63,10 @@ export function createSceneRenderingSubsystems(
     selectionOutlinePass,
   );
   const envmapGenerator = new EnvmapGenerator(deps.renderer, deps.scene);
-  const pathTracerRenderer = new PathTracerRenderer(deps.renderer, deps.scene, deps.getCamera);
+  // ADR-366 §B.4 — the path tracer reads the equirect env SOURCE (the scene holds a GPU-only PMREM).
+  const pathTracerRenderer = new PathTracerRenderer(
+    deps.renderer, deps.scene, deps.getCamera, () => envmapGenerator.pathTraceEnvironment,
+  );
   const idleDetector = createSceneIdleDetector({
     qualityModulator,
     ssaoModulator,

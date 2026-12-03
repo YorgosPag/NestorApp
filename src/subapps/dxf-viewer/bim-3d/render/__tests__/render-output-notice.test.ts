@@ -21,6 +21,8 @@ describe('renderOutputNotice', () => {
     [written('output-too-large', true), 'error', 'render.completion.outputTooLarge'],
     [written('upload-failed', true), 'error', 'render.completion.uploadError'],
     [{ kind: 'export-failed' } as const, 'error', 'render.completion.exportFailed'],
+    // ADR-366 §B.4 — ο path tracer δεν απέδωσε (ήταν σιωπηλό ⇒ πρόοδος κολλημένη στο 0/N).
+    [{ kind: 'render-failed' } as const, 'error', 'render.completion.renderFailed'],
   ])('%j ⇒ %s · %s', (result, level, key) => {
     expect(renderOutputNotice(result, 'el')).toMatchObject({ level, key });
   });
@@ -36,7 +38,7 @@ describe('renderOutputNotice', () => {
   });
 
   it('🔑 κάθε κλειδί που μπορεί να βγει υπάρχει στα locales el ΚΑΙ en', () => {
-    const keys = ['savedProject', 'savedBoth', 'savedDisk', 'companyMissing', 'outputTooLarge', 'uploadError', 'exportFailed'] as const;
+    const keys = ['savedProject', 'savedBoth', 'savedDisk', 'companyMissing', 'outputTooLarge', 'uploadError', 'exportFailed', 'renderFailed'] as const;
     for (const key of keys) {
       expect(el.render.completion[key]).toEqual(expect.any(String));
       expect(en.render.completion[key]).toEqual(expect.any(String));
