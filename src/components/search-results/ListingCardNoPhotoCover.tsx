@@ -30,9 +30,18 @@ import { LISTING_CARD_ASPECT_CLASS } from './listing-card-frame';
 interface ListingCardNoPhotoCoverProps {
   readonly listing: Pick<PublicListing, 'title' | 'position'>;
   readonly className?: string;
+  /**
+   * Η λεζάντα όταν **δεν** υπάρχει χάρτης — προεπιλογή «Χωρίς φωτογραφία». Ο καλών που **έχει** φωτογραφία αλλά δεν
+   * φορτώθηκε δίνει άλλη λεζάντα: το «Χωρίς φωτογραφία» θα ήταν ψευδής ισχυρισμός (ADR-866 §2.13 · ADR-958).
+   */
+  readonly absenceLabel?: string;
 }
 
-export function ListingCardNoPhotoCover({ listing, className = '' }: ListingCardNoPhotoCoverProps): React.ReactElement {
+export function ListingCardNoPhotoCover({
+  listing,
+  className = '',
+  absenceLabel,
+}: ListingCardNoPhotoCoverProps): React.ReactElement {
   const { t } = useTranslation(['common-photos', 'common']);
   return (
     <MapOrAbsenceCover
@@ -40,7 +49,7 @@ export function ListingCardNoPhotoCover({ listing, className = '' }: ListingCard
       frameClassName={`${LISTING_CARD_ASPECT_CLASS} w-full overflow-hidden rounded-md ${className}`}
       mapAlt={t('common-photos:photos.locationMapAlt', { title: listing.title })}
       mapLoadingLabel={t('common:common.loading')}
-      absenceLabel={t('common-photos:photos.none')}
+      absenceLabel={absenceLabel ?? t('common-photos:photos.none')}
     />
   );
 }

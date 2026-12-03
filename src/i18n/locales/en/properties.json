@@ -1100,6 +1100,7 @@
   },
   "preview": {
     "failed": "The property preview could not be loaded.",
-    "coverAlt": "Property photo: {title}"
+    "coverAlt": "Property photo: {title}",
+    "coverUnavailable": "The photo could not be loaded"
   }
 }

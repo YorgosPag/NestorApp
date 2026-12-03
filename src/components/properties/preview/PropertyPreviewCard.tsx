@@ -18,8 +18,9 @@
  *   μικρογραφία της κεφαλίδας ομάδας (`PropertyPreviewSummary`, ADR-958 §3.5) — ένα σημείο για «τι δείχνω για ένα ακίνητο».
  */
 
-import React from 'react';
+import React, { useMemo } from 'react';
 
+import { useThumbnailCandidate } from '@/components/shared/files/use-thumbnail-candidate';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { useFloorLabel } from '@/hooks/useFloorLabel';
 import {
@@ -48,30 +49,48 @@ const PROPERTY_PREVIEW_CARD_CLASS =
 
 interface CoverPhotoProps {
   readonly cover: Extract<PropertyPreviewCover, { kind: 'photo' }>;
-  readonly title: string;
+  /** Το όνομα (alt) και η θέση (χάρτης εφεδρείας όταν η εικόνα δεν φορτωθεί). */
+  readonly facts: PropertyPreview['facts'];
   /** Το πλάτος απόδοσης — ο browser διαλέγει από το `srcset` το μικρότερο παράγωγο που αρκεί. */
   readonly sizes: string;
 }
 
-function CoverPhoto({ cover, title, sizes }: CoverPhotoProps) {
+/**
+ * 🔴 **ΠΟΤΕ ΒΟΥΒΟ ΠΛΑΙΣΙΟ** (εύρημα ζωντανού ελέγχου 2026-12-03, ADR-958): η εικόνα περνά από τη **μία** μηχανή πηγών
+ * (`useThumbnailCandidate`) — το εξώφυλλο είναι πάντα παράγωγο του server (ADR-899), άρα η αστοχία μπορεί να είναι
+ * παροδική ⇒ `retryable`. Όσο ξαναδοκιμάζει μένει το ουδέτερο πλαίσιο· όταν εξαντληθεί, ο χάρτης θέσης — ή η λεζάντα
+ * «δεν φορτώθηκε», **όχι** «Χωρίς φωτογραφία» (το ακίνητο ΕΧΕΙ φωτογραφία· ίδιο μάθημα με το ADR-866 §2.13).
+ */
+function CoverPhoto({ cover, facts, sizes }: CoverPhotoProps) {
   const { t } = useTranslation(NAMESPACES);
+  const candidates = useMemo(
+    () => [{ src: cover.src, srcSet: cover.srcSet ?? undefined, sizes, retryable: true as const }],
+    [cover.src, cover.srcSet, sizes],
+  );
+  const { candidate, phase, handleError } = useThumbnailCandidate(candidates);
+  if (phase === 'exhausted') {
+    return <ListingCardNoPhotoCover listing={facts} absenceLabel={t('properties:preview.coverUnavailable')} />;
+  }
   const position =
     cover.width !== null && cover.height !== null
       ? photoPositionClass({ width: cover.width, height: cover.height }, LISTING_CARD_ASPECT, cover.focalPoint)
       : '';
   return (
     <figure className={`${COVER_FRAME} m-0 bg-muted`}>
-      {/* eslint-disable-next-line @next/next/no-img-element -- παράγωγα ADR-899 με δικό τους srcset, όπως το OwnerPropertyPhoto */}
-      <img
-        src={cover.src}
-        srcSet={cover.srcSet ?? undefined}
-        sizes={sizes}
-        width={cover.width ?? undefined}
-        height={cover.height ?? undefined}
-        alt={t('properties:preview.coverAlt', { title })}
-        decoding="async"
-        className={`h-full w-full object-cover ${position}`}
-      />
+      {candidate === null ? null : (
+        // eslint-disable-next-line @next/next/no-img-element -- παράγωγα ADR-899 με δικό τους srcset, όπως το OwnerPropertyPhoto
+        <img
+          src={candidate.src}
+          srcSet={candidate.srcSet}
+          sizes={candidate.sizes}
+          width={cover.width ?? undefined}
+          height={cover.height ?? undefined}
+          alt={t('properties:preview.coverAlt', { title: facts.title })}
+          decoding="async"
+          onError={handleError}
+          className={`h-full w-full object-cover ${position}`}
+        />
+      )}
     </figure>
   );
 }
@@ -92,7 +111,7 @@ export function usePropertyPreviewDetails(facts: PropertyPreview['facts']): read
 export function PreviewCover({ preview, sizes }: { readonly preview: PropertyPreview; readonly sizes: string }): React.ReactElement {
   const { facts, cover } = preview;
   return cover.kind === 'photo'
-    ? <CoverPhoto cover={cover} title={facts.title} sizes={sizes} />
+    ? <CoverPhoto cover={cover} facts={facts} sizes={sizes} />
     : <ListingCardNoPhotoCover listing={facts} />;
 }
 
