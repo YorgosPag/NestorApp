@@ -54,7 +54,7 @@
  */
 
 import type { TableCellOverflow, TableCellTextRun } from '../../types/table';
-import { fittingPrefixLengthByChar, type TextWidthMeasure } from '../text/text-fit';
+import { fittingPrefixLengthByChar, type TextWidthMeasure } from '@/lib/text/text-fit';
 import {
   fittingPrefixLengthAcrossSpans,
   resolveCellStyledSpans,

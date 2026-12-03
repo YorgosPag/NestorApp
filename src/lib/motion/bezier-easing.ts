@@ -9,7 +9,11 @@
  *  - Y(t) μέσω De Casteljau evaluation.
  *
  * Pure, side-effect-free, deterministic. Καμία dependency.
- * Mirror pattern με easing-functions.ts (same folder SSoT για curve math).
+ * Mirror pattern με easing.ts (ίδιος φάκελος: SSoT για curve math).
+ *
+ * 🔑 Μετακόμισε από το `subapps/dxf-viewer/bim-3d/viewport/bezier-easing.ts` (ADR-957 Μ5, 2026-12-03): η μηχανή
+ * σύνθεσης βίντεο (`src/lib/media/video-composer/`) χρειάζεται την ίδια καμπύλη, και το subapp είναι πίσω από
+ * σύνορο (CHECK 3.62). ⚠️ ΜΗΝ προσθέσεις εισαγωγή εδώ.
  */
 
 const NEWTON_ITERATIONS = 4;

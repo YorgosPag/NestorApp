@@ -868,6 +868,8 @@ characterization tests. Μετρήθηκε με **μετάλλαξη** (αντι
 
 ## 23. Changelog
 
+- **2026-12-03** — **Το `text-fit.ts` μετακόμισε στο `src/lib/text/text-fit.ts`** (ADR-957 Μ5), μαζί με τα `text-wrap-lines.ts` και `line-break-opportunities.ts`. Η μηχανή σύνθεσης βίντεο αναδιπλώνει υπότιτλους με τον **ίδιο** βρόχο. Οι εισαγωγείς στο dxf-viewer (`table-cell-overflow` · `table-cell-styled-spans` · `table-cell-visible-lines` · `text-layout` · `table-cell-editor-expansion`) δείχνουν στη νέα θέση. Το `text-layout.ts` προβάλλεται στις Cloud Functions, άρα εισάγει με σχετική διαδρομή (CHECK 3.93). Οι παλιές διαδρομές πιο κάτω είναι ιστορικό. Καμία αλλαγή συμπεριφοράς.
+
 - **2026-08-11** — **Φ10 (§29): ΤΟ `Ctrl+V` ΜΕΤΑΦΕΡΕΙ ΤΗ ΜΟΡΦΟΠΟΙΗΣΗ ΑΝΑ ΧΑΡΑΚΤΗΡΑ.** 🔴 **Η
   διάγνωση του handoff ήταν λάθος**: ονόμαζε «δύο γραμμές» (`setData`/`getData`) και συμπέραινε
   ότι το φορτίο «δεν φτάνει ποτέ στο πρόχειρο» — ο μηχανισμός ήταν **ολόκληρος συνδεδεμένος**

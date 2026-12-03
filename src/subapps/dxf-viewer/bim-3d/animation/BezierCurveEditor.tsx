@@ -24,7 +24,7 @@ import {
   type BezierControlPoints,
   type EasingPresetId,
 } from './animation-types';
-import { cubicBezier } from '../viewport/bezier-easing';
+import { cubicBezier } from '@/lib/motion/bezier-easing';
 import { getPresetBezier } from './presets/preset-bezier-defaults';
 
 const CANVAS_SIZE = 220;

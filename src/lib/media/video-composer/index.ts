@@ -1,0 +1,46 @@
+/**
+ * ADR-957 Φ2 — the video composer (SSoT): declarative timeline (ADR-956 Δ35) → frames → MP4.
+ *
+ * Layers: `@/lib/media/video-encoding` (shared encoder, Δ26) ◄── this module ◄── video studio / entity adapters
+ * (ADR-956 Δ3). Preview and export call the SAME `renderTimelineFrame` (Δ20α).
+ */
+
+export {
+  composeTimelineVideo,
+  missingTimelineAssets,
+  timelineStructureProblems,
+  type ComposedVideo,
+  type ComposeTimelineVideoOptions,
+} from './compose-timeline-video';
+export { layerAppearanceAt, layerWindow, type LayerAppearance } from './layer-animation';
+export { outputBitrate, type BitrateGeometry } from './output-bitrate';
+export {
+  platformConstraintIssues,
+  timelineVideoFacts,
+  type PlatformConstraintCode,
+  type PlatformConstraintIssue,
+  type VideoFacts,
+} from './platform-constraints';
+export { collectTimelineAssetIds, renderTimelineFrame } from './render-timeline-frame';
+export { safeZoneApplies, safeZoneCoveredBoxes, safeZoneIssues, type SafeZoneIssue } from './safe-zone-check';
+export {
+  isTimelineCompositionError,
+  TIMELINE_COMPOSITION_ERROR_CODES,
+  TimelineCompositionError,
+  type TimelineCompositionErrorCode,
+} from './timeline-errors';
+export {
+  chapterDescriptionLines,
+  chapterDurationSec,
+  formatChapterTimestamp,
+  frameTimeSec,
+  locateTimelineTime,
+  timelineChapterMarkers,
+  timelineDurationSec,
+  timelineFrameCount,
+  timelineGeometry,
+  type ChapterMarker,
+  type TimelinePosition,
+  type VideoFrameGeometry,
+} from './timeline-timing';
+export * from './timeline-types';

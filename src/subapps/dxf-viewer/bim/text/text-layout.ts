@@ -37,7 +37,7 @@ import type { DxfTextShape } from '../../canvas-v2/dxf-canvas/dxf-text-shape';
 // firebase client, και η διάταξη τρέχει πλέον και στον server (μικρογραφία/PNG δημοσίευσης).
 import { measureTextAdvanceWorld, type TextAdvanceStyle } from '../../text-engine/fonts/text-advance';
 import type { TextVerticalAnchor } from '../../text-engine/types/text-ast.types';
-import { fittingPrefixLengthByWord } from './text-fit';
+import { fittingPrefixLengthByWord } from '../../../../lib/text/text-fit';
 import { sourceLinesOf } from './text-layout-source';
 import { applyParagraphJustification } from './text-layout-justify';
 import { resolveLineSpacingRatio } from './text-lines';

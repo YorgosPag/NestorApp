@@ -38,7 +38,7 @@
  * @see docs/centralized-systems/reference/adrs/ADR-739-canvas-table-system.md §24
  */
 
-import { fittingPrefixLengthByChar, fittingPrefixLengthByWord, type TextWidthMeasure } from '../../bim/text/text-fit';
+import { fittingPrefixLengthByChar, fittingPrefixLengthByWord, type TextWidthMeasure } from '@/lib/text/text-fit';
 import { CELL_CLIP_ELLIPSIS } from '../../bim/table/table-cell-overflow';
 
 /**

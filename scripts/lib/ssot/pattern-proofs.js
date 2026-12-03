@@ -1374,4 +1374,17 @@ import { thing } from 'mediabunny-extras';
 // mediabunny is imported only inside src/lib/media/video-encoding/
 const label = 'mp4-muxer is retired';`,
   },
+  // ADR-957 Φ2 — η μηχανή σύνθεσης βίντεο έχει ΜΙΑ πόρτα (`index.ts`): κανείς απ' έξω δεν εισάγει τα εσωτερικά
+  // της αρχεία, ώστε να μη φυτρώσει δεύτερος ζωγράφος καρέ ή δεύτερο μοντέλο χρόνου δίπλα της. Η παγίδα του
+  // `shouldSkip`: η ίδια η πόρτα (με ή χωρίς `type`), ο αδελφός φάκελος `video-encoding`, και σχόλιο.
+  'video-composer': {
+    shouldMatch: `import { renderTimelineFrame } from '@/lib/media/video-composer/render-timeline-frame';
+import type { VideoTimeline } from "@/lib/media/video-composer/timeline-types";
+export { locateTimelineTime } from '@/lib/media/video-composer/timeline-timing';
+const lazy = await import('@/lib/media/video-composer/compose-timeline-video');`,
+    shouldSkip: `import { composeTimelineVideo, renderTimelineFrame } from '@/lib/media/video-composer';
+import type { VideoTimeline } from '@/lib/media/video-composer';
+import { encodeCanvasVideo } from '@/lib/media/video-encoding/encode-canvas-video';
+// see src/lib/media/video-composer/render-timeline-frame.ts`,
+  },
 };

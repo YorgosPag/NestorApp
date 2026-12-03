@@ -1,6 +1,6 @@
-// ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/subapps/dxf-viewer/bim/text/text-fit.ts (ADR-874 · CHECK 3.93).
+// ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/lib/text/text-fit.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:9e29dada1e97b7c891911e7de68fa1e3fffcd570572714182ccfc900662ef78d
+// sha256:87508ad75d167f157ad85c2bf9896ed906b60c31aacf0add1e0165a711d28515
 
 /**
  * 🏢 ENTERPRISE — **«πόσοι χαρακτήρες χωρούν σε αυτό το πλάτος;»**: ο ΕΝΑΣ χάρακας.

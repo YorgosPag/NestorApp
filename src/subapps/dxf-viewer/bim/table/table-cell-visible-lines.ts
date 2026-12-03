@@ -27,7 +27,7 @@
  */
 
 import type { TableCellOverflow } from '../../types/table';
-import { wrapTextToLines } from '../text/text-wrap-lines';
+import { wrapTextToLines } from '@/lib/text/text-wrap-lines';
 import { sliceCellTextRuns } from './table-cell-run-ops';
 import { styledPrefixWidthMm } from './table-cell-styled-spans';
 import {

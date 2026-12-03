@@ -9,7 +9,7 @@
  * Reuses `@/lib/motion/easing` SSoT — no duplication.
  */
 
-import { cubicBezier } from '../../viewport/bezier-easing';
+import { cubicBezier } from '@/lib/motion/bezier-easing';
 import {
   easeLinear,
   easeInCubic,

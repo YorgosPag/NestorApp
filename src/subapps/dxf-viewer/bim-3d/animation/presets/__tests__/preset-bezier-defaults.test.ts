@@ -2,7 +2,7 @@
  * ADR-366 §C.1.Q4 — preset bezier mapping tests.
  */
 
-import { cubicBezier } from '../../../viewport/bezier-easing';
+import { cubicBezier } from '@/lib/motion/bezier-easing';
 import {
   EASING_PRESET_IDS,
   type EasingPresetId,

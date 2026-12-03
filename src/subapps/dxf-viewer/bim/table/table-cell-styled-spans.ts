@@ -45,7 +45,7 @@
  * @see docs/centralized-systems/reference/adrs/ADR-753-table-cell-rich-text.md §10
  */
 
-import { fittingPrefixLengthByWidth } from '../text/text-fit';
+import { fittingPrefixLengthByWidth } from '@/lib/text/text-fit';
 import type { TableCellTextRun } from '../../types/table';
 import type { TableTextMeasurer, TableTextStyleSpan } from './table-layout-types';
 import type { TableCellStyle } from './table-style';

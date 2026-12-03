@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | 🟢 **Φ1 ΥΛΟΠΟΙΗΜΕΝΗ** (2026-12-01): κοινός κωδικοποιητής MP4 `src/lib/media/video-encoding/` (Mediabunny 1.66.5, εγκατάσταση `e512c9376d`) + το 3D `MP4Exporter.ts` πάνω του· το `mp4-muxer` αφαιρέθηκε (package.json + lockfile + NOTICES). Επόμενο: **Φ2** χρονολόγιο σκηνών (Δ35 · Μ4 · Μ5) · **Φ3** ήχος/υπότιτλοι/preflight. Σήμανση: ✅ αποφασισμένο · 🟡 πρόταση, περιμένει έγκριση · ❓ ανοιχτό. |
+| **Status** | 🟢 **Φ1 ΥΛΟΠΟΙΗΜΕΝΗ** (2026-12-01): κοινός κωδικοποιητής MP4 `src/lib/media/video-encoding/` (Mediabunny 1.66.5, εγκατάσταση `e512c9376d`) + το 3D `MP4Exporter.ts` πάνω του· το `mp4-muxer` αφαιρέθηκε (package.json + lockfile + NOTICES). 🟡 **Φ2 ΠΥΡΗΝΑΣ** (2026-12-03): `src/lib/media/video-composer/` (χρονολόγιο → καρέ → MP4) · Μ5 (`src/lib/text/` · `src/lib/motion/bezier-easing.ts`) · `VIDEO_OUTPUT_PROFILES` · **§3.12** bitrate από τον πίνακα YouTube + όρια/ζώνες ασφαλείας πλατφορμών (`video-platform-specs.ts`). Επόμενο: οθόνη προεπισκόπησης · **Φ3** ήχος/υπότιτλοι/preflight. Σήμανση: ✅ αποφασισμένο · 🟡 πρόταση, περιμένει έγκριση · ❓ ανοιχτό. |
 | **Ημερομηνία** | 2026-12-01 |
 | **Γονικό** | **ADR-956** (ομπρέλα «Στούντιο βίντεο & Reels», §10) |
 | **Υλοποιεί** | ADR-956 Δ5 · Δ19 · Δ20α · Δ23 · Δ26 · Δ35 · Δ36 · Δ37 · Δ38 · Δ34 |
@@ -27,15 +27,15 @@
 | Ανάγνωση/faststart MP4 | `src/lib/media/mp4-boxes.ts` (`inspectMp4` · `planFastStart`) | Επαλήθευση εξόδου (H.264/AAC, `moov` μπροστά) |
 | Καρέ εξωφύλλου | `src/lib/media/video-poster-frame.ts` | Επιλογή εξωφύλλου (ADR-956 §4.2) |
 | Δημόσιος κάδος | `src/services/listings/public-shelf-video-bake.ts` (server-only) | Instagram θέλει δημόσιο URL (αργότερα) |
-| Καμπύλες κίνησης | `src/lib/motion/easing.ts` (7 καμπύλες) · `bim-3d/viewport/bezier-easing.ts` (`cubicBezier`) | Επαναχρήση· ⚠️ το `cubicBezier` ζει σε φάκελο 3D |
-| Αναδίπλωση κειμένου | `dxf-viewer/bim/text/text-wrap-lines.ts:267` `wrapTextToLines` (καθαρή συνάρτηση) | Υπότιτλοι· ⚠️ ζει μέσα στο `dxf-viewer` (CHECK 3.62) |
+| Καμπύλες κίνησης | `src/lib/motion/easing.ts` (7 καμπύλες) · `bim-3d/viewport/bezier-easing.ts` (`cubicBezier`) | Επαναχρήση· ✅ Μ5: το `cubicBezier` ζει πλέον στο `src/lib/motion/bezier-easing.ts` |
+| Αναδίπλωση κειμένου | `dxf-viewer/bim/text/text-wrap-lines.ts:267` `wrapTextToLines` (καθαρή συνάρτηση) | Υπότιτλοι· ✅ Μ5: ζει πλέον στο `src/lib/text/text-wrap-lines.ts` |
 | QR | `src/lib/qr/qr-code.ts` (`qrSvg` · `qrPngDataUrl`) + `qrcode` 1.5.4 | Κάρτα κλεισίματος (Δ15) |
 | Branding | `src/services/company/company-branding-resolver.ts` (`resolveShowcaseCompanyBranding`) | Χρώματα/λογότυπο (Δ16) |
 | Ουρά εργασιών server | `src/services/ai-pipeline/pipeline-queue-service.ts` (enqueue · claim · recover stale) · μοτίβο outbox `src/server/catalog/public/public-outbox.server.ts` | Πρότυπο για την ουρά παραγωγής (Δ38) |
 | Ουρά client | `bim-3d/animation/RenderQueueStore.ts` (zustand) | Μόνο για 3D· όχι για server |
 | **Ήχος** (κωδικοποίηση, μίξη) | **ΔΕΝ υπάρχει** (κανένα `AudioEncoder`, `OfflineAudioContext`) | Νέο |
 | **Υπότιτλοι SRT/VTT** | **ΔΕΝ υπάρχει** | Νέο |
-| **Χρονολόγιο/σκηνές** | **ΔΕΝ υπάρχει** γενικό (μόνο `keyframe-interpolator.ts` για κάμερα 3D) | Νέο |
+| **Χρονολόγιο/σκηνές** | ✅ **Φ2**: `src/lib/media/video-composer/` (πριν: μόνο `keyframe-interpolator.ts` για κάμερα 3D) | Η μηχανή |
 | Μητρώο | Καμία εγγραφή video/animation στο `.ssot-registry.json` ή στο `centralized-systems/README.md` | Νέες εγγραφές μαζί με τον κώδικα |
 
 ## 3. Αρχιτεκτονική (🟡 πρόταση)
@@ -405,6 +405,47 @@ Firebase: υποσυλλογή όταν τα ερωτήματα είναι αν�
 browser · άμεσος θάνατος μετά το reload · παρατηρημένη σιωπή άλλης συσκευής · κανένα ρολόι · χωρίς Web Locks) ·
 `render-queue-store.test.ts` (hydrate με κρίσεις · `enqueue` αναβαθμίζει δουλειά που ήρθε πρώτα από το Firestore · έξοδος από έργο).
 
+### 3.12 Ποιότητα εξόδου · όρια πλατφορμών · ζώνες ασφαλείας (2026-12-03, Giorgio: «όπως οι μεγάλοι, χωρίς εκπτώσεις»)
+
+**Αρχή**: κάθε αριθμός βγαίνει από τη **σελίδα ή το πρότυπο της ίδιας της πλατφόρμας** (επαλήθευση 2026-12-03). Οι οδηγοί
+τρίτων διαφωνούν μεταξύ τους (π.χ. YouTube Shorts: δεξί περιθώριο 120 ή 173 px) και **δεν** χρησιμοποιήθηκαν.
+
+**Bitrate = παράγωγο της γεωμετρίας, όχι πεδίο του προφίλ.** `VIDEO_BITRATE_LADDER` (`media-constants.ts`) = ο επίσημος
+πίνακας SDR του YouTube (VBR): 1080p → **8 Mbps** στα 24–30 fps · **12 Mbps** στα 48–60 · 2160p → 45 / 68 (το άνω όριο του
+εύρους). Γραμμή = η **μικρή** πλευρά (1080×1920 = «1080p»). `outputBitrate()` το υπολογίζει· το `composeTimelineVideo` το περνά
+και στην **ανίχνευση** codec και στην κωδικοποίηση (ίδια ερώτηση με ίδια απάντηση). Τα 10 Mbps που είχαν αναφερθεί είναι η γραμμή
+**HDR**, όχι SDR. Το `VIDEO_ENCODING.defaultBitrate` (5 Mbps) μένει μόνο για την εξαγωγή 3D (ADR-366).
+
+**Προφίλ ≠ πλατφόρμα.** Το προφίλ είναι **καρέ**· η πλατφόρμα **προορισμός** (ένα 9:16 πάει σε πολλές). Νέο
+`src/config/video-platform-specs.ts` — `VIDEO_PLATFORM_SPECS`, ένα σημείο, με `evidence` + `sources` + `verifiedOn` ανά τιμή:
+
+| Πλατφόρμα | Διάρκεια | Μέγεθος | Bitrate | fps | Codec | Ζώνη (πάνω · κάτω · αριστ. · δεξ.) | Απόδειξη ζώνης |
+|---|---|---|---|---|---|---|---|
+| YouTube Shorts | ≤ 3′ | — | — | — | — | 15% · 35% · 4,4% · 17,8% (288/672/48/192 px σε 1080×1920) | Google Ads 9128498, επίσημη εικόνα με ετικέτες |
+| Instagram Reels | 3″–15′ | 300 MB | ≤ 25 Mbps VBR | 23–60 | H.264 · HEVC | 14% · 35% · 6% · 6% | Meta Ads Guide (κείμενο) |
+| Facebook Reels | 3–90″ | — | — | 24–60 | H.264 · H.265 · VP9 · AV1 | ίδια με Meta | Meta Ads Guide |
+| TikTok | ≤ 3′ (κάποιοι 10′) | 4 GB | — | 23–60 | H.264 · H.265 · VP8 · VP9 | 12,5% · 34,4% · 11,1% · 11,1% **+ στήλη κουμπιών** 120 px από τα 560 px και κάτω (720×1280) | επίσημο πρότυπο `Feed.png`, μετρημένο |
+
+**Το εύρημα που οι τρίτοι έχαναν**: η ασφαλής περιοχή του TikTok **δεν είναι ορθογώνιο** — τα κουμπιά κάτω δεξιά κόβουν μια
+στήλη μέσα στο περιθώριο. Γι' αυτό η ζώνη είναι «περιθώρια + `extraCovered` κουτιά», όχι 4 αριθμοί.
+
+**Τι κάνουν οι μεγάλοι** (έρευνα 2026-12-03): Adobe Express — επικάλυψη ανά πλατφόρμα, μόνο στην επεξεργασία, δεν εξάγεται.
+Premiere / CapCut — **καμία** ενσωματωμένη (αιτήματα χρηστών ανοιχτά· λύση: εισαγόμενο PNG). Kapwing / Tella — επικάλυψη. **Κανείς
+δεν ελέγχει**: δείχνουν γραμμές και αφήνουν τον άνθρωπο να κοιτάξει.
+
+**Εμείς απαντάμε** (`safe-zone-check.ts`): η μηχανή ξέρει πού είναι κάθε στρώμα σε κάθε καρέ, άρα `safeZoneIssues(timeline,
+platforms)` επιστρέφει «το στρώμα X μπαίνει στη ζώνη του TikTok από 4,2″ έως 6,0″». Δειγματοληψία στα **καρέ του ίδιου του
+βίντεο** με την **ίδια** `animatedBox` που ζωγραφίζει ο αποδοτής (εξήχθη από ιδιωτική σε εξαγόμενη — καμία δεύτερη γεωμετρία)· ένα
+slide-in που περνά από τη ζώνη αναφέρεται μόνο όσο περνά. Στρώμα που καλύπτει όλο το καρέ = φόντο, δεν αναφέρεται. Ζώνη 9:16
+δεν εφαρμόζεται σε 16:9. `platformConstraintIssues(timelineVideoFacts(timeline, codec?), platforms)` = διάρκεια · μέγεθος (το
+**κοινό** `estimateEncodedBytes` με το παράγωγο bitrate) · bitrate · fps · codec. **Όλα προειδοποιήσεις (Δ36)** — τίποτα δεν
+κόβεται ούτε μετακινείται: μια πλατφόρμα αλλάζει UI πριν αλλάξουμε εμείς τον αριθμό.
+
+⏳ **Καταναλωτές**: ο έλεγχος ποιότητας (Δ36, Φ3) και η επικάλυψη της προεπισκόπησης (ADR-956 §4.2) δεν υπάρχουν ακόμη· τα
+σύμβολα εξάγονται από την πόρτα `@/lib/media/video-composer`. ⚠️ Ο TikTok δηλώνει ότι η ζώνη αλλάζει με το μήκος της λεζάντας —
+το πρότυπο είναι η τυπική περίπτωση. ⚠️ Keyframe: έχουμε 1″· το YouTube ζητά GOP μισό του frame rate, η Meta κλειστό GOP 2–5″ —
+**δεν** άλλαξε, ανοιχτό για απόφαση.
+
 ## 4. Ευρήματα έρευνας (2026-12-01)
 
 ### 4.1 Ο muxer — ✅ ΑΠΟΦΑΣΙΣΤΗΚΕ: Mediabunny (Μ6, Giorgio 2026-12-01)
@@ -519,6 +560,8 @@ browser · άμεσος θάνατος μετά το reload · παρατηρη�
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-03 | **§3.12 — bitrate από τον επίσημο πίνακα του YouTube · όρια και ζώνες ασφαλείας ανά πλατφόρμα, από τις ίδιες τις πλατφόρμες.** `VIDEO_BITRATE_LADDER` (`media-constants.ts`) + `outputBitrate()` — 1080p30 = 8 Mbps (ήταν 5), το `composeTimelineVideo` το περνά σε ανίχνευση και κωδικοποίηση και το επιστρέφει (`ComposedVideo.bitrate`). Νέο `src/config/video-platform-specs.ts` (YouTube Shorts · Instagram Reels · Facebook Reels · TikTok, με πηγή/απόδειξη/ημερομηνία ανά τιμή). Νέα `safe-zone-check.ts` (χρονικά διαστήματα εισβολής ανά στρώμα × πλατφόρμα, με την ίδια `animatedBox` του αποδοτή — έγινε εξαγόμενη) και `platform-constraints.ts`. Ζώνη TikTok μετρημένη από το επίσημο πρότυπο: **όχι ορθογώνιο**. Test: `output-quality-and-platforms.test.ts` — ⏳ **δεν έτρεξε** (περιμένει έγκριση Giorgio). |
+| 2026-12-03 | **Φ2 (πυρήνας) — χρονολόγιο σκηνών και ντετερμινιστικός αποδοτής καρέ** (Δ35 · Μ4 · Μ5 · Μ9.1 · Μ9.2 · Μ9.5). **Μ5**: τα `text-wrap-lines.ts` + `line-break-opportunities.ts` + `text-fit.ts` μεταφέρθηκαν από το `dxf-viewer/bim/text/` στο `src/lib/text/`, και το `bezier-easing.ts` από το `dxf-viewer/bim-3d/viewport/` στο `src/lib/motion/`, μαζί με τα tests τους. Οι 7 εισαγωγείς του `dxf-viewer` άλλαξαν. Το `text-layout.ts` προβάλλεται στις Cloud Functions, άρα εισάγει με **σχετική** διαδρομή, γιατί το `@/` δεν λύνεται εκεί. Το `.functions-projection.json` δείχνει πλέον `lib/text/text-fit.ts` και ο γεννήτορας ξανάτρεξε (CHECK 3.93). **Νέο `src/lib/media/video-composer/`**: (α) `timeline-types.ts`: σχήμα v1, κεφάλαια από την αρχή, γεωμετρία σε κλάσματα του καρέ, στρώματα text/image/rect, μεταβάσεις fade/slide/scale· (β) `timeline-timing.ts`: διάρκεια, καρέ, «ποια σκηνή στο t», κεφάλαια YouTube `m:ss`· (γ) `layer-animation.ts`: καμπύλες μόνο από το `@/lib/motion/easing`· (δ) `paint-layers.ts` + `render-timeline-frame.ts`: **ίδια** συνάρτηση για προεπισκόπηση και εξαγωγή (Δ20α), αναδίπλωση με το κοινό `wrapTextToLines`, και ελλιπές asset = τυποποιημένο σφάλμα, ποτέ μισό καρέ· (ε) `compose-timeline-video.ts`: χρονολόγιο → MP4 πάνω στο **κοινό** `encodeCanvasVideo`, με ανίχνευση codec στη γεωμετρία του προφίλ· (στ) `timeline-errors.ts`. **Μ9.2**: `VIDEO_OUTPUT_PROFILES` στο `media-constants.ts` (reel/short 1080×1920 · long 1920×1080 · square 1080×1080 · 30 fps). ⏳ **Δεν αποφασίστηκαν** bitrate και μέγιστη διάρκεια ανά προφίλ: όλα κωδικοποιούν στο `defaultBitrate`. ⏳ Επίσης ανοιχτά: ζώνες ασφαλείας (Δ5/Δ36, τιμές προς απόφαση), ήχος/SRT (Φ3), προσαρμογέας εταιρείας (ADR-956, Λωρίδα Β). Tests (Giorgio «ναι σε όλα»): `timeline-timing` · `layer-animation` · `render-timeline-frame` + τα μετακομισμένα: **65/65** ✅· ολόκληρα τα `dxf-viewer/bim/{table,text}` · `ui/table-cell-editor` · `bim-3d/animation`: **249 suites, 4343/4343** ✅. Μητρώο: module `video-composer` (μόνο η πόρτα `@/lib/media/video-composer`) + απόδειξη στο `pattern-proofs.js` (`test:registry-golden` 384/384 ✅) + γραμμή στο `centralized-systems/README.md`. Changelog «μετακόμισε» στα ADR-366 · ADR-753 · SPEC-739-CHANGELOG (οι παλιές διαδρομές στις ιστορικές γραμμές μένουν ως έχουν). |
 | 2026-12-03 | **§3.10 Φ1 — η στατική απόδοση έχει όνομα · ο σκοπός της καρτέλας δεν γράφεται ως ωμό κλειδί.** Η απόδοση ονομαζόταν «Φωτογραφίες purposes.photo»: χωρίς τίτλο ο builder έγραφε κατηγορία + σκοπό, και ο σκοπός της καρτέλας (`photo`) δεν έχει ετικέτα. **Κλάση, όχι δείγμα**: το ίδιο ίσχυε για κάθε φωτογραφία/βίντεο έργου χωρίς τίτλο και για τους σκοπούς `${prefix}-${purposeKey}` (`parking-photo` · `storage-video` · `dossier-document`). (α) `render-output-writer.ts`: `RenderOutputConfig.title` → `publishProjectRenderFile('still', …, title)` («Απόδοση 3D 1920×1080», `bim3d:render.output.title`). (β) `isRoutingPurpose()` στο `file-display-name-utils.ts`, **παραγόμενο** από τα `PHOTOS/VIDEOS/DOCUMENTS_MEDIA_CONFIG.purposeKey`: ο builder (`file-display-name-core.ts`) και το `useFileDisplayName` γράφουν μόνο την κατηγορία. (γ) `useFileDisplayName`: εγγραφή με `customTitle` δεν ξαναμεταφράζεται (το hook αντικαθιστούσε τον τίτλο του ανθρώπου με «κατηγορία + σκοπό»). Test: `file-display-name-routing-purpose.test.ts` με φρουρό κλειστού κόσμου (κανένας σκοπός με ετικέτα δεν είναι routing). ⚠️ Τα ήδη αποθηκευμένα `displayName` δεν ξαναγράφονται· η οθόνη τα διορθώνει μέσω του hook. |
 | 2026-12-03 | **§3.11 — καθάρισμα SSoT διαδρομής δουλειάς.** Τα `createRenderJob` / `deleteRenderJob` του `bim-animations.service.ts` χρησιμοποιούν πλέον το `renderJobRef` (όπως όλες οι άλλες πράξεις της δουλειάς) αντί για δική τους κατασκευή της διαδρομής `bim_animations/{id}/render_jobs/{jobId}`. Καμία αλλαγή συμπεριφοράς. |
 | 2026-12-02 | **§3.11 — η ουρά αποδόσεων ανήκει στο έργο και επιβιώνει το reload· κάθε δουλειά είναι μίσθωση.** Νέα: `render-job-lease.ts` (Web Locks για τον ίδιο browser + heartbeat για άλλη συσκευή, fencing token) · `render-queue-sync.ts` (`subscribeByProject` + `subscribeRenderJobs`, reaper, heartbeat) · `render-queue-reconcile.ts` (καθαρή συμφιλίωση) · `render-queue-commands.ts` (επανάληψη/αφαίρεση/καθαρισμός και στο Firestore). `RenderJobDoc`: `spec` · `leaseToken` · `leaseDevice` · `heartbeatAt`· `BimAnimationsService`: `getRenderJob` · `updateRenderJobFenced` · `requeueRenderJob` · `reapRenderJob` (το ΕΝΑ `renderJobUpdates`). `JobRecord.lease`· `hydrateFromFirestore(snapshot)`· ο processor πιάνει μόνο `queued`+`mine`, αποδίδει το στιγμιότυπο, γράφει κάθε τελική κατάσταση fenced (και την αποτυχία, που πριν δεν γραφόταν). 🔴 **Υπάρχον σφάλμα διορθώθηκε**: η «συνέχεια» έβγαζε βίντεο χωρίς αρχή ⇒ πάντα από το καρέ 0, ετικέτα «Διακόπηκε». `animationConfigOf` · `renderFrameCount` (SSoT, το `selectAnimationConfig` τα ζητά). `DXF_TIMING.persist.RENDER_LEASE_HEARTBEAT/TTL`. el+en `bim3d.json`. Κανόνες Firestore/Storage, `video-encoding/*`, `withActiveRenderJob`: ανέγγιχτα. |

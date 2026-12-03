@@ -1279,6 +1279,17 @@
         "src/lib/media/video-encoding/"
       ]
     },
+    "video-composer": {
+      "ssotFile": "src/lib/media/video-composer/index.ts",
+      "description": "ADR-957 Φ2 — the ONE video composer: declarative timeline (ADR-956 Δ35) → frames → MP4. Preview and export call the SAME `renderTimelineFrame` (Δ20α); consumers (video studio, entity adapters) import ONLY the public door `@/lib/media/video-composer`, never its internal files, so no second frame painter or timing model can grow beside it.",
+      "forbiddenPatterns": [
+        "from\\s+['\"]@/lib/media/video-composer/[^'\"]+['\"]",
+        "import\\(\\s*['\"]@/lib/media/video-composer/[^'\"]+['\"]"
+      ],
+      "allowlist": [
+        "src/lib/media/video-composer/"
+      ]
+    },
     "file-upload-config": {
       "ssotFile": "src/config/file-upload-config.ts",
       "description": "Upload limits/configs must use centralized file-upload-config — no inline upload definitions",

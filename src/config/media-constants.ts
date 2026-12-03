@@ -40,6 +40,40 @@ export const VIDEO_ENCODING = {
 } as const;
 
 /**
+ * ADR-957 Μ9.2 · ADR-956 Δ5/Δ19/Δ39 — output profiles of the video composer (`src/lib/media/video-composer/`).
+ *
+ * The profile is the ONE place that says the frame geometry of a timeline: Reel/Short 9:16 1080×1920 (Δ5 · Δ39α),
+ * long YouTube 16:9 1920×1080 (Δ39β), square 1:1 (Δ19). `fps` = the frame rate of the composed video.
+ * The bitrate is NOT a profile field: it is DERIVED from the geometry by `VIDEO_BITRATE_LADDER` (ADR-957 §3.12),
+ * so a profile that changes size or fps can never keep a stale rate. Platform limits (duration, size, codec,
+ * safe zones) live in `@/config/video-platform-specs` — a profile is a frame, a platform is a destination.
+ */
+export const VIDEO_OUTPUT_PROFILES = {
+  reel: { width: 1080, height: 1920, fps: 30 },
+  short: { width: 1080, height: 1920, fps: 30 },
+  long: { width: 1920, height: 1080, fps: 30 },
+  square: { width: 1080, height: 1080, fps: 30 },
+} as const;
+
+/**
+ * ADR-957 §3.12 — the composed-video bitrate, read from YouTube's OFFICIAL SDR upload table
+ * (support.google.com/youtube/answer/1722171, verified live 2026-12-03), VBR.
+ *
+ * - Rows are keyed by the SHORT side of the frame (a 1080×1920 reel is a «1080p» video, like 1920×1080).
+ *   The first row whose `shortSide` ≥ the frame's short side wins; larger frames take the last row.
+ * - `standardFps` = 24/25/30 · `highFps` = 48/50/60 (`highFpsFrom` is the first «high» rate).
+ * - 2160p is a RANGE on the page (35–45 / 53–68 Mbps): the upper bound is kept — quality first.
+ * - Only rows read on the page are listed; no row is interpolated.
+ */
+export const VIDEO_BITRATE_LADDER = {
+  highFpsFrom: 48,
+  rows: [
+    { shortSide: 1080, standardFps: 8_000_000, highFps: 12_000_000 },
+    { shortSide: 2160, standardFps: 45_000_000, highFps: 68_000_000 },
+  ],
+} as const;
+
+/**
  * ADR-366 C.1 · ADR-957 §3.10 — the still (image) render of the 3D path tracer, saved as a project file.
  *
  * - `projectStillMaxBytes`: the ceiling of a project render image — **equal** to the

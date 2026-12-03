@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/subapps/dxf-viewer/bim/text/text-layout.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:15e0f65c4741b327b3adda9ba6d5235e4d5a22379d107bc3efb2aac594962004
+// sha256:290f3707ab101d4f5baec0e5550a60bef143d05a1176ed2963660a78be1d66d9
 
 /**
  * 🏢 ENTERPRISE — MTEXT visual layout SSoT (ADR-635 Φ C.20/C.21).
@@ -41,7 +41,7 @@ import type { DxfTextShape } from '../../canvas-v2/dxf-canvas/dxf-text-shape';
 // firebase client, και η διάταξη τρέχει πλέον και στον server (μικρογραφία/PNG δημοσίευσης).
 import { measureTextAdvanceWorld, type TextAdvanceStyle } from '../../text-engine/fonts/text-advance';
 import type { TextVerticalAnchor } from '../../text-engine/types/text-ast.types';
-import { fittingPrefixLengthByWord } from './text-fit';
+import { fittingPrefixLengthByWord } from '../../../../lib/text/text-fit';
 import { sourceLinesOf } from './text-layout-source';
 import { applyParagraphJustification } from './text-layout-justify';
 import { resolveLineSpacingRatio } from './text-lines';
