@@ -72,6 +72,27 @@ export function locateTimelineTime(timeline: VideoTimeline, timeSec: number): Ti
   return last;
 }
 
+/**
+ * ADR-957 §3.13 — the first frame of every scene after the first: where the picture cuts, i.e. the key frames
+ * the encoder must place. Derived frame by frame from `locateTimelineTime` — the SAME answer the renderer gets —
+ * so a cut can never fall one frame off what is painted (rounding of `startSec × fps` is not trusted).
+ */
+export function sceneCutFrames(timeline: VideoTimeline): readonly number[] {
+  const cuts: number[] = [];
+  let previous: TimelinePosition | null = null;
+  const frameCount = timelineFrameCount(timeline);
+  for (let i = 0; i < frameCount; i++) {
+    const position = locateTimelineTime(timeline, frameTimeSec(timeline, i));
+    const changed =
+      previous !== null &&
+      position !== null &&
+      (position.chapterIndex !== previous.chapterIndex || position.sceneIndex !== previous.sceneIndex);
+    if (changed) cuts.push(i);
+    previous = position;
+  }
+  return cuts;
+}
+
 export interface ChapterMarker {
   readonly title: string;
   readonly startSec: number;

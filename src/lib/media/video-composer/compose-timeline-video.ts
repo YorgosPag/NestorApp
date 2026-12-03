@@ -18,7 +18,7 @@ import {
 import { outputBitrate } from './output-bitrate';
 import { collectTimelineAssetIds, renderTimelineFrame } from './render-timeline-frame';
 import { TimelineCompositionError } from './timeline-errors';
-import { frameTimeSec, timelineFrameCount, timelineGeometry } from './timeline-timing';
+import { frameTimeSec, sceneCutFrames, timelineFrameCount, timelineGeometry } from './timeline-timing';
 import type { TimelineAssets, TimelineCanvasContext, VideoTimeline } from './timeline-types';
 
 export interface ComposeTimelineVideoOptions {
@@ -26,6 +26,17 @@ export interface ComposeTimelineVideoOptions {
   readonly assets: TimelineAssets;
   readonly signal?: AbortSignal;
   readonly onProgress?: (completedFrames: number, totalFrames: number) => void;
+  /**
+   * ⚠️ MEASUREMENT ONLY (ADR-957 §3.13, `/test-harness/keyframe-measurement`) — never set by a product caller.
+   * The product always encodes with `VIDEO_ENCODING.keyFrameIntervalSec` AND a key frame at every scene cut.
+   */
+  readonly measurementOverrides?: KeyFrameMeasurementOverrides;
+}
+
+export interface KeyFrameMeasurementOverrides {
+  readonly keyFrameIntervalSec?: number;
+  /** `false` ⇒ interval key frames only, to measure what the scene-cut key frames cost. Defaults to `true`. */
+  readonly sceneCutKeyFrames?: boolean;
 }
 
 export interface ComposedVideo {
@@ -54,7 +65,8 @@ export function missingTimelineAssets(timeline: VideoTimeline, assets: TimelineA
   return collectTimelineAssetIds(timeline).filter((id) => !assets.has(id));
 }
 
-function createFrameCanvas(width: number, height: number): { canvas: VideoFrameCanvas; ctx: TimelineCanvasContext } {
+/** The off-screen (or DOM) canvas a timeline is painted on at the profile size. */
+export function createFrameCanvas(width: number, height: number): { canvas: VideoFrameCanvas; ctx: TimelineCanvasContext } {
   if (typeof OffscreenCanvas !== 'undefined') {
     const canvas = new OffscreenCanvas(width, height);
     const ctx = canvas.getContext('2d');
@@ -92,6 +104,8 @@ export async function composeTimelineVideo(opts: ComposeTimelineVideoOptions): P
     frameCount,
     fps,
     bitrate,
+    requiredKeyFrames: opts.measurementOverrides?.sceneCutKeyFrames === false ? [] : sceneCutFrames(timeline),
+    keyFrameIntervalSec: opts.measurementOverrides?.keyFrameIntervalSec,
     signal: opts.signal,
     onProgress: opts.onProgress,
     renderFrame: (i) => renderTimelineFrame(ctx, timeline, frameTimeSec(timeline, i), { width, height }, assets),

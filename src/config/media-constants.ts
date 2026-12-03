@@ -11,7 +11,9 @@ export const getAvatarPlaceholderUrl = (initials: string) => {
  * ADR-957 Μ3 — video encoding SSoT, read by the shared encoder (`src/lib/media/video-encoding/`).
  *
  * - `codecPreference`: Μ10 — H.264 first, VP9 fallback inside the same `.mp4`. Mediabunny codec ids.
- * - `keyFrameIntervalSec`: one key frame per second (seek granularity of every exported video).
+ * - `keyFrameIntervalSec`: the LONGEST gap between two key frames (seek granularity of every exported video).
+ *   Scene cuts add key frames on top (`key-frame-plan.ts`). 2″ = MEASURED (ADR-957 §3.13, 2026-12-03): same
+ *   quality as 1″ (46.10 vs 46.06 dB PSNR) at −17% size; 0.5″ cost +36% for +0.26 dB. Meta Reels: closed GOP 2–5″.
  * - `defaultBitrate`: the single rate the 3D export (ADR-366 C.1.c) has always used. The per-profile
  *   rates of Μ9 (Reel · Short · Long 16:9) are NOT decided yet and land with Φ2.
  * - `hardwareAcceleration`: the MEASURED working pair with CPU-readback frames (ADR-957 §3.1) — a GPU-backed
@@ -30,7 +32,7 @@ export const getAvatarPlaceholderUrl = (initials: string) => {
  */
 export const VIDEO_ENCODING = {
   codecPreference: ['avc', 'vp9'],
-  keyFrameIntervalSec: 1,
+  keyFrameIntervalSec: 2,
   defaultBitrate: 5_000_000,
   hardwareAcceleration: 'prefer-software',
   stallTimeoutMs: 15_000,

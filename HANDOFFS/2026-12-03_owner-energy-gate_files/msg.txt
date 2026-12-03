@@ -1,0 +1,22 @@
+feat(listing-form): ΠΕΑ πριν τη δημοσίευση αγγελίας ιδιώτη (ADR-777 §8.94.11)
+
+1α — πύλη, γραφέας, βήμα:
+- νέο invariant `energy-class-missing`: δημοσιεύεται μόνο με κλάση ή «εξαιρείται»
+  (ν. 4122/2013 άρθ. 12 §4)· το «υπό έκδοση» δεν αρκεί
+- `energy` στο `OwnerPropertyDraft` (ADR-842 Α2 εξαίρεση)· ενότητα και βήμα `energy`
+- ένας γραφέας `judgeOwnerEnergy` για γέννηση, αποθήκευση και `PATCH … energy`
+- αφαιρέθηκε η ενότητα ΠΕΑ της «Βελτίωσε» (ένα σημείο εισόδου)
+
+1β — «Συμπλήρωση από ΠΕΑ» και κατά τη δημιουργία:
+- μία διαδρομή, του φακέλου: POST /api/property-dossiers/[dossierId]/energy-certificate-import,
+  με το ΠΕΑ και το εμβαδόν της φόρμας ως «τρέχον»· η διαδρομή της αγγελίας αφαιρέθηκε
+- `personalDossierPeaFileScope` · HTTP εισαγωγής με σχήμα σώματος
+- `usePropertyDossierBirth` + `useListingFormDossier`: εξαγωγές, κοινές με τις φωτογραφίες
+
+Όριο φόρτωσης (CHECK 3.34, ADR-744 §27):
+- η ενότητα ΠΕΑ ως τεμπέλικη επιφάνεια defineLazySurfaces (owner-listing-section-surfaces.tsx):
+  Κ2 123/0 · χρέος εισδοχής 331 = σφράγιση · απογραφή αναμονών 137 → 138 (έγκριση Giorgio)
+
+jest: 181 επηρεαζόμενες σουίτες· μόνο οι 5 προϋπάρχουσες αποτυχίες (Θ0 · Δ2/Δ4).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

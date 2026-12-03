@@ -7,6 +7,8 @@
 
 export { encodeCanvasVideo } from './encode-canvas-video';
 export { estimateEncodedBytes, type EncodedBytesEstimateInput } from './estimate-output-bytes';
+export { keyFrameIntervalFrames, planKeyFrames, type KeyFramePlanInput } from './key-frame-plan';
+export { forEachDecodedFrame, readKeyFrameIndices, type DecodedVideoFrame } from './read-encoded-video';
 export {
   assertWebCodecsAvailable,
   detectEncodableVideoCodec,

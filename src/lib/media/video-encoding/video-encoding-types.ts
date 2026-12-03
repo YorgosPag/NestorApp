@@ -42,4 +42,14 @@ export interface EncodeCanvasVideoOptions {
   readonly yieldBetweenFrames?: () => Promise<void>;
   /** Watchdog per encoder step (ADR-957 §3.2). Defaults to `VIDEO_ENCODING.stallTimeoutMs`. */
   readonly stallTimeoutMs?: number;
+  /**
+   * Frames that must be key frames — scene cuts (ADR-957 §3.13). The interval key frames are planned around
+   * them (`planKeyFrames`). Absent ⇒ interval key frames only (the 3D export).
+   */
+  readonly requiredKeyFrames?: readonly number[];
+  /**
+   * Longest key-frame gap in seconds. Defaults to `VIDEO_ENCODING.keyFrameIntervalSec` — the product value.
+   * Overridden only by the key-frame measurement harness (ADR-957 §3.13), never by a product caller.
+   */
+  readonly keyFrameIntervalSec?: number;
 }

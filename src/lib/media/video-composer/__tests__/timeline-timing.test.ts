@@ -3,6 +3,7 @@ import {
   formatChapterTimestamp,
   frameTimeSec,
   locateTimelineTime,
+  sceneCutFrames,
   timelineChapterMarkers,
   timelineDurationSec,
   timelineFrameCount,
@@ -59,5 +60,24 @@ describe('timeline timing (ADR-957 Φ2 · Μ4)', () => {
     expect(formatChapterTimestamp(65.9)).toBe('1:05');
     expect(formatChapterTimestamp(3725)).toBe('1:02:05');
     expect(formatChapterTimestamp(-3)).toBe('0:00');
+  });
+
+  it('scene cuts (ADR-957 §3.13): the first frame of every later scene, across chapters', () => {
+    // 2″ + 3″ | 5″ at 30 fps ⇒ cuts at 60 (a1→a2) and 150 (a2→b1); frame 0 is never a «cut».
+    expect(sceneCutFrames(twoChapters)).toEqual([60, 150]);
+  });
+
+  it('scene cuts follow the renderer, not a rounded start: a 1/3″ scene starts where locate says', () => {
+    const odd = timeline([chapter('a', [scene('a1', 1 / 3), scene('a2', 0.7), scene('a3', 1)])]);
+    for (const cut of sceneCutFrames(odd)) {
+      const here = locateTimelineTime(odd, frameTimeSec(odd, cut));
+      const before = locateTimelineTime(odd, frameTimeSec(odd, cut - 1));
+      expect(here?.scene.id).not.toBe(before?.scene.id);
+    }
+    expect(sceneCutFrames(odd)).toHaveLength(2);
+  });
+
+  it('a single scene has no cut', () => {
+    expect(sceneCutFrames(timeline([chapter('a', [scene('a1', 4)])]))).toEqual([]);
   });
 });

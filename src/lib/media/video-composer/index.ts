@@ -7,10 +7,12 @@
 
 export {
   composeTimelineVideo,
+  createFrameCanvas,
   missingTimelineAssets,
   timelineStructureProblems,
   type ComposedVideo,
   type ComposeTimelineVideoOptions,
+  type KeyFrameMeasurementOverrides,
 } from './compose-timeline-video';
 export { layerAppearanceAt, layerWindow, type LayerAppearance } from './layer-animation';
 export { outputBitrate, type BitrateGeometry } from './output-bitrate';
@@ -35,6 +37,7 @@ export {
   formatChapterTimestamp,
   frameTimeSec,
   locateTimelineTime,
+  sceneCutFrames,
   timelineChapterMarkers,
   timelineDurationSec,
   timelineFrameCount,

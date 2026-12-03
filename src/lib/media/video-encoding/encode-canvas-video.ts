@@ -5,7 +5,9 @@
  * Knows nothing about 3D, scenes or timelines: the caller's `renderFrame(i)` paints frame `i`.
  *
  * Contract (kept from the original 3D exporter, ADR-366 C.1.c):
- *  - one key frame per `VIDEO_ENCODING.keyFrameIntervalSec`;
+ *  - key frames from ONE plan (`key-frame-plan.ts`, ADR-957 §3.13): the first frame, every `requiredKeyFrames`
+ *    entry (scene cuts) and never a gap above `VIDEO_ENCODING.keyFrameIntervalSec`. EVERY frame carries an explicit
+ *    decision — Mediabunny's own fixed-grid interval logic is bypassed on purpose (see the plan's header);
  *  - `onProgress(i + 1, total)` after every encoded frame;
  *  - `signal` aborts IMMEDIATELY, even mid-step, with `DOMException('Render cancelled', 'AbortError')`;
  *    the encoder and its resources are released (`output.cancel()`), no partial file is returned.
@@ -27,6 +29,7 @@ import { VIDEO_ENCODING } from '@/config/media-constants';
 import { withTimeout } from '@/lib/async-utils';
 import { createCanvasFrameReader, type CanvasFrameReader } from './canvas-frame-readback';
 import { guardEncoderStep, renderCancelledError } from './encoder-step-guard';
+import { planKeyFrames } from './key-frame-plan';
 import { assertWebCodecsAvailable, bitrateQuality } from './video-codec-detection';
 import { VideoEncodingError } from './video-encoding-errors';
 import type { EncodeCanvasVideoOptions } from './video-encoding-types';
@@ -40,6 +43,8 @@ interface EncodeSession {
   readonly source: VideoSampleSource;
   readonly reader: CanvasFrameReader;
   readonly guard: <T>(step: Promise<T>) => Promise<T>;
+  /** Frame indices encoded as key frames — every other frame is explicitly a delta frame. */
+  readonly keyFrames: ReadonlySet<number>;
 }
 
 function validateOptions(opts: EncodeCanvasVideoOptions): number {
@@ -49,6 +54,9 @@ function validateOptions(opts: EncodeCanvasVideoOptions): number {
   if (!Number.isFinite(opts.fps) || opts.fps <= 0) {
     throw new RangeError('encodeCanvasVideo: fps must be a positive number');
   }
+  if (opts.keyFrameIntervalSec !== undefined && !(opts.keyFrameIntervalSec > 0)) {
+    throw new RangeError('encodeCanvasVideo: keyFrameIntervalSec must be a positive number');
+  }
   const start = Math.max(0, opts.startFrameIndex ?? 0);
   if (start >= opts.frameCount) {
     throw new RangeError('encodeCanvasVideo: startFrameIndex is past the last frame');
@@ -56,7 +64,8 @@ function validateOptions(opts: EncodeCanvasVideoOptions): number {
   return start;
 }
 
-function createSession(opts: EncodeCanvasVideoOptions): EncodeSession {
+function createSession(opts: EncodeCanvasVideoOptions, start: number): EncodeSession {
+  const intervalSec = opts.keyFrameIntervalSec ?? VIDEO_ENCODING.keyFrameIntervalSec;
   const output = new Output({
     format: new Mp4OutputFormat({ fastStart: 'in-memory' }),
     target: new BufferTarget(),
@@ -64,7 +73,8 @@ function createSession(opts: EncodeCanvasVideoOptions): EncodeSession {
   const source = new VideoSampleSource({
     codec: opts.codec,
     quality: bitrateQuality(opts.bitrate),
-    keyFrameInterval: VIDEO_ENCODING.keyFrameIntervalSec,
+    // Ignored at encode time (every frame carries an explicit decision); kept equal to the plan for clarity.
+    keyFrameInterval: intervalSec,
     hardwareAcceleration: VIDEO_ENCODING.hardwareAcceleration,
   });
   output.addVideoTrack(source, { frameRate: opts.fps });
@@ -74,6 +84,15 @@ function createSession(opts: EncodeCanvasVideoOptions): EncodeSession {
     source,
     reader: createCanvasFrameReader(opts.canvas),
     guard: (step) => guardEncoderStep(step, { signal: opts.signal, stallMs }),
+    keyFrames: new Set(
+      planKeyFrames({
+        frameCount: opts.frameCount,
+        fps: opts.fps,
+        intervalSec,
+        startFrameIndex: start,
+        requiredKeyFrames: opts.requiredKeyFrames,
+      }),
+    ),
   };
 }
 
@@ -88,7 +107,7 @@ function defaultYield(): Promise<void> {
   return new Promise((resolve) => requestAnimationFrame(() => resolve()));
 }
 
-async function addFrame(session: EncodeSession, timestamp: number, duration: number): Promise<void> {
+async function addFrame(session: EncodeSession, frameIndex: number, timestamp: number, duration: number): Promise<void> {
   const { reader } = session;
   const sample = new VideoSample(reader.read(), {
     format: 'RGBA',
@@ -98,7 +117,7 @@ async function addFrame(session: EncodeSession, timestamp: number, duration: num
     duration,
   });
   try {
-    await session.guard(session.source.add(sample));
+    await session.guard(session.source.add(sample, { keyFrame: session.keyFrames.has(frameIndex) }));
   } finally {
     sample.close();
   }
@@ -110,7 +129,7 @@ async function encodeFrames(opts: EncodeCanvasVideoOptions, session: EncodeSessi
   for (let i = start; i < opts.frameCount; i++) {
     throwIfAborted(opts.signal);
     await opts.renderFrame(i);
-    await addFrame(session, i * frameDuration, frameDuration);
+    await addFrame(session, i, i * frameDuration, frameDuration);
     opts.onProgress?.(i + 1, opts.frameCount);
     await yieldBetweenFrames();
   }
@@ -137,7 +156,7 @@ function toEncodingFailure(err: unknown): unknown {
 export async function encodeCanvasVideo(opts: EncodeCanvasVideoOptions): Promise<Blob> {
   assertWebCodecsAvailable();
   const start = validateOptions(opts);
-  const session = createSession(opts);
+  const session = createSession(opts, start);
   try {
     await session.guard(session.output.start());
     await encodeFrames(opts, session, start);

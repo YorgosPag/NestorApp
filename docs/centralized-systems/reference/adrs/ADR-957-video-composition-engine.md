@@ -444,7 +444,58 @@ slide-in που περνά από τη ζώνη αναφέρεται μόνο ό
 ⏳ **Καταναλωτές**: ο έλεγχος ποιότητας (Δ36, Φ3) και η επικάλυψη της προεπισκόπησης (ADR-956 §4.2) δεν υπάρχουν ακόμη· τα
 σύμβολα εξάγονται από την πόρτα `@/lib/media/video-composer`. ⚠️ Ο TikTok δηλώνει ότι η ζώνη αλλάζει με το μήκος της λεζάντας —
 το πρότυπο είναι η τυπική περίπτωση. ⚠️ Keyframe: έχουμε 1″· το YouTube ζητά GOP μισό του frame rate, η Meta κλειστό GOP 2–5″ —
-**δεν** άλλαξε, ανοιχτό για απόφαση.
+**δεν** άλλαξε, ανοιχτό για απόφαση → **§3.13**.
+
+### 3.13 Keyframes: ένα σχέδιο για όλο το βίντεο · keyframe σε κάθε αλλαγή σκηνής · μέτρηση του διαστήματος (2026-12-03, Giorgio: «ναι»)
+
+**Εύρημα στον κώδικα του Mediabunny 1.66.5** (`dist/modules/src/media-source.js` ~γρ. 457–473):
+1. Τα keyframes διαστήματος μπαίνουν σε **σταθερό πλέγμα** (`floor(timestamp / interval)`) που ένα εξαναγκασμένο keyframe **δεν
+   μηδενίζει**: αλλαγή σκηνής στο 4,9″ + πλέγμα στο 5,0″ = δύο keyframes σε απόσταση 3 καρέ (χαμένα bits).
+2. Η λογική διαστήματος τρέχει **μόνο** όταν λείπει το `keyFrame`· ένα ρητό `keyFrame: false` **σβήνει** και το keyframe
+   διαστήματος. Το σχέδιο του handoff-16 («`isKeyFrame(i)` → true/false») θα έκοβε σιωπηλά **όλα** τα keyframes — και στο 3D.
+
+**Λύση** (`video-encoding/key-frame-plan.ts`, καθαρή): ο κοινός κωδικοποιητής σχεδιάζει τα keyframes **όλου** του βίντεο πριν
+αρχίσει και δίνει **ρητή** απόφαση σε **κάθε** καρέ (`source.add(sample, { keyFrame })`) — η λογική του Mediabunny παρακάμπτεται
+επίτηδες. Κανόνες (x264 `keyint` + `scenecut`, βελτιωμένοι επειδή ξέρουμε τις αλλαγές **από πριν** — ένας ζωντανός encoder όχι):
+(1) το πρώτο καρέ · (2) κάθε `requiredKeyFrames` (αλλαγή σκηνής) · (3) κανένα κενό πάνω από το διάστημα· ανάμεσα σε δύο σταθερά
+keyframes τα επιπλέον μοιράζονται **ισόποσα** (ποτέ keyframe λίγα καρέ πριν από αλλαγή), μετά το τελευταίο ακολουθούν το διάστημα.
+Χωρίς αλλαγές σκηνής (3D, ADR-366) το αποτέλεσμα είναι **ακριβώς** το παλιό πλέγμα (0, 30, 60…).
+
+**Οι αλλαγές σκηνής** (`video-composer/timeline-timing.ts` `sceneCutFrames`) βγαίνουν καρέ-καρέ από την **ίδια**
+`locateTimelineTime` που ρωτά ο αποδοτής — όχι από στρογγύλευση του `startSec × fps`, ώστε η αλλαγή να μην πέφτει ποτέ ένα καρέ
+δίπλα από ό,τι ζωγραφίζεται. Ο `composeTimelineVideo` τις δίνει στον κωδικοποιητή. Όφελος: κάθε σκηνή αναζητήσιμη, και βάση για
+ένωση κεφαλαίων χωρίς επανακωδικοποίηση (§4.5).
+
+**Μέτρηση του διαστήματος** (ανοιχτό — αριθμοί πριν από απόφαση): `/test-harness/keyframe-measurement` κωδικοποιεί το ίδιο reel
+(6 πραγματικές φωτογραφίες + κινούμενο κείμενο, 1080×1920 30 fps 8 Mbps, σκηνές **εκτός** πλέγματος) από τον **δρόμο του
+προϊόντος** με 0,5″ / 1″ / 2″ (+ αλλαγές σκηνής) και 1″ **χωρίς** αλλαγές σκηνής (η παλιά συμπεριφορά), και διαβάζει το αρχείο
+πίσω: μέγεθος = το Blob · keyframes **επαληθευμένα στο bitstream** (`verifyKeyPackets`, όχι ο πίνακας του container) και
+συγκρίσιμα με το σχέδιο · ποιότητα = PSNR/SSIM luma **κάθε** καρέ έναντι του αποδοτή (`lib/media/image-quality-metrics.ts`,
+ορισμοί x264/FFmpeg: BT.709 Y′, μπλοκ 4×4, παράθυρα 8×8 βήματος 4). Ανάγνωση MP4: `video-encoding/read-encoded-video.ts` (μέσα στην
+πόρτα του `mediabunny`, όρος 3 του §4.1). Οι παράμετροι μέτρησης περνούν από `measurementOverrides` του composer — **ποτέ** από
+καλούντα προϊόντος.
+
+**Αποτελέσματα** (2026-12-03, Chrome, κωδικοποίηση στη CPU, H.264, 498 καρέ — όλα αποκωδικοποιήθηκαν):
+
+| Παραλλαγή | Μέγεθος | vs 1″ | PSNR μέσο / ελάχ. (dB) | SSIM μέσο / ελάχ. | Keyframes | Σχέδιο |
+|---|---|---|---|---|---|---|
+| 0,5″ + αλλαγές | 8,02 MB | +36% | 46,31 / 41,89 | 0,9919 / 0,9832 | 36 | ✅ |
+| 1″ + αλλαγές | 5,91 MB | — | 46,06 / 41,90 | 0,9916 / 0,9869 | 20 | ✅ |
+| **2″ + αλλαγές** | **4,92 MB** | **−17%** | **46,10 / 41,90** | **0,9916 / 0,9869** | 12 | ✅ |
+| 1″ μόνο πλέγμα (παλιό) | 6,22 MB | +5% | 45,78 / 41,06 | 0,9912 / 0,9857 | 20 | ❌ |
+
+- Το 0,5″ πληρώνει +36% bytes για +0,26 dB (κάτω από το ορατό) και **χειρότερο** ελάχιστο SSIM.
+- Τα keyframes στις αλλαγές σκηνής είναι **καθαρό κέρδος**: −5% μέγεθος **και** +0,84 dB στο χειρότερο καρέ έναντι του πλέγματος.
+- 🔑 Στο «μόνο πλέγμα» ο encoder του Chrome έβαλε **μόνος του** keyframes στα 81 · 175 · 412 — ακριβώς στις αλλαγές φωτογραφίας
+  (`keyFrame: false` είναι υπόδειξη, όχι εντολή) ⇒ ζεύγη 81/90 · 175/180 · 412/420, η σπατάλη που προέβλεψε το εύρημα 1. Το σχέδιο
+  βάζει τα keyframes εκεί που τα θέλει και ο encoder, χωρίς διπλά.
+- Ο πραγματικός ρυθμός (2,4–3,9 Mbps) έμεινε κάτω από τον στόχο 8 Mbps: στατικό υλικό ⇒ ο encoder δεν πιέζεται από bitrate. Σε υλικό
+  με πολλή κίνηση (3D, drone) κάθε keyframe στερεί bits από τα P-καρέ ⇒ το μεγαλύτερο διάστημα ευνοείται **ακόμη περισσότερο**.
+- ⚠️ Όρια: ένα reel, ένα μηχάνημα.
+
+**Απόφαση (Giorgio, 2026-12-03): `keyFrameIntervalSec: 2`** + keyframe σε κάθε αλλαγή σκηνής. Meta Reels/Instagram (κλειστό GOP
+2–5″) ✅· YouTube ζητά 0,5″ αλλά ξανακωδικοποιεί κάθε ανέβασμα — η μέτρηση δεν έδειξε κανένα κέρδος για το 0,5″. Επηρεάζει και την
+εξαγωγή 3D (ADR-366): αναζήτηση ανά 2″ αντί για 1″.
 
 ## 4. Ευρήματα έρευνας (2026-12-01)
 
@@ -560,6 +611,7 @@ slide-in που περνά από τη ζώνη αναφέρεται μόνο ό
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-03 | **§3.13 — σχέδιο keyframes στον κοινό κωδικοποιητή + keyframe σε κάθε αλλαγή σκηνής + όργανο μέτρησης.** Νέα: `video-encoding/key-frame-plan.ts` (+ test) · `video-encoding/read-encoded-video.ts` · `lib/media/image-quality-metrics.ts` (+ test) · `app/(bare)/test-harness/keyframe-measurement/*`. Αλλαγές: `encode-canvas-video.ts` (ρητό `keyFrame` ανά καρέ από το σχέδιο· `keyFrameIntervalSec` > 0) · `video-encoding-types.ts` (`requiredKeyFrames` · `keyFrameIntervalSec`) · `timeline-timing.ts` `sceneCutFrames` (+ tests) · `compose-timeline-video.ts` (αλλαγές σκηνής στον κωδικοποιητή · `measurementOverrides` · εξαγόμενο `createFrameCanvas`) · barrels. Το 3D (ADR-366) δεν περνά αλλαγές σκηνής ⇒ ίδιο πλέγμα 1″ με πριν. **Μέτρηση + απόφαση Giorgio: `keyFrameIntervalSec` 1 → 2** (`media-constants.ts`) — 2″ = ίδια ποιότητα με 1″ στο −17% μέγεθος· πίνακας στο §3.13. |
 | 2026-12-03 | **§3.12 — bitrate από τον επίσημο πίνακα του YouTube · όρια και ζώνες ασφαλείας ανά πλατφόρμα, από τις ίδιες τις πλατφόρμες.** `VIDEO_BITRATE_LADDER` (`media-constants.ts`) + `outputBitrate()` — 1080p30 = 8 Mbps (ήταν 5), το `composeTimelineVideo` το περνά σε ανίχνευση και κωδικοποίηση και το επιστρέφει (`ComposedVideo.bitrate`). Νέο `src/config/video-platform-specs.ts` (YouTube Shorts · Instagram Reels · Facebook Reels · TikTok, με πηγή/απόδειξη/ημερομηνία ανά τιμή). Νέα `safe-zone-check.ts` (χρονικά διαστήματα εισβολής ανά στρώμα × πλατφόρμα, με την ίδια `animatedBox` του αποδοτή — έγινε εξαγόμενη) και `platform-constraints.ts`. Ζώνη TikTok μετρημένη από το επίσημο πρότυπο: **όχι ορθογώνιο**. Test: `output-quality-and-platforms.test.ts` — ⏳ **δεν έτρεξε** (περιμένει έγκριση Giorgio). |
 | 2026-12-03 | **Φ2 (πυρήνας) — χρονολόγιο σκηνών και ντετερμινιστικός αποδοτής καρέ** (Δ35 · Μ4 · Μ5 · Μ9.1 · Μ9.2 · Μ9.5). **Μ5**: τα `text-wrap-lines.ts` + `line-break-opportunities.ts` + `text-fit.ts` μεταφέρθηκαν από το `dxf-viewer/bim/text/` στο `src/lib/text/`, και το `bezier-easing.ts` από το `dxf-viewer/bim-3d/viewport/` στο `src/lib/motion/`, μαζί με τα tests τους. Οι 7 εισαγωγείς του `dxf-viewer` άλλαξαν. Το `text-layout.ts` προβάλλεται στις Cloud Functions, άρα εισάγει με **σχετική** διαδρομή, γιατί το `@/` δεν λύνεται εκεί. Το `.functions-projection.json` δείχνει πλέον `lib/text/text-fit.ts` και ο γεννήτορας ξανάτρεξε (CHECK 3.93). **Νέο `src/lib/media/video-composer/`**: (α) `timeline-types.ts`: σχήμα v1, κεφάλαια από την αρχή, γεωμετρία σε κλάσματα του καρέ, στρώματα text/image/rect, μεταβάσεις fade/slide/scale· (β) `timeline-timing.ts`: διάρκεια, καρέ, «ποια σκηνή στο t», κεφάλαια YouTube `m:ss`· (γ) `layer-animation.ts`: καμπύλες μόνο από το `@/lib/motion/easing`· (δ) `paint-layers.ts` + `render-timeline-frame.ts`: **ίδια** συνάρτηση για προεπισκόπηση και εξαγωγή (Δ20α), αναδίπλωση με το κοινό `wrapTextToLines`, και ελλιπές asset = τυποποιημένο σφάλμα, ποτέ μισό καρέ· (ε) `compose-timeline-video.ts`: χρονολόγιο → MP4 πάνω στο **κοινό** `encodeCanvasVideo`, με ανίχνευση codec στη γεωμετρία του προφίλ· (στ) `timeline-errors.ts`. **Μ9.2**: `VIDEO_OUTPUT_PROFILES` στο `media-constants.ts` (reel/short 1080×1920 · long 1920×1080 · square 1080×1080 · 30 fps). ⏳ **Δεν αποφασίστηκαν** bitrate και μέγιστη διάρκεια ανά προφίλ: όλα κωδικοποιούν στο `defaultBitrate`. ⏳ Επίσης ανοιχτά: ζώνες ασφαλείας (Δ5/Δ36, τιμές προς απόφαση), ήχος/SRT (Φ3), προσαρμογέας εταιρείας (ADR-956, Λωρίδα Β). Tests (Giorgio «ναι σε όλα»): `timeline-timing` · `layer-animation` · `render-timeline-frame` + τα μετακομισμένα: **65/65** ✅· ολόκληρα τα `dxf-viewer/bim/{table,text}` · `ui/table-cell-editor` · `bim-3d/animation`: **249 suites, 4343/4343** ✅. Μητρώο: module `video-composer` (μόνο η πόρτα `@/lib/media/video-composer`) + απόδειξη στο `pattern-proofs.js` (`test:registry-golden` 384/384 ✅) + γραμμή στο `centralized-systems/README.md`. Changelog «μετακόμισε» στα ADR-366 · ADR-753 · SPEC-739-CHANGELOG (οι παλιές διαδρομές στις ιστορικές γραμμές μένουν ως έχουν). |
 | 2026-12-03 | **§3.10 Φ1 — η στατική απόδοση έχει όνομα · ο σκοπός της καρτέλας δεν γράφεται ως ωμό κλειδί.** Η απόδοση ονομαζόταν «Φωτογραφίες purposes.photo»: χωρίς τίτλο ο builder έγραφε κατηγορία + σκοπό, και ο σκοπός της καρτέλας (`photo`) δεν έχει ετικέτα. **Κλάση, όχι δείγμα**: το ίδιο ίσχυε για κάθε φωτογραφία/βίντεο έργου χωρίς τίτλο και για τους σκοπούς `${prefix}-${purposeKey}` (`parking-photo` · `storage-video` · `dossier-document`). (α) `render-output-writer.ts`: `RenderOutputConfig.title` → `publishProjectRenderFile('still', …, title)` («Απόδοση 3D 1920×1080», `bim3d:render.output.title`). (β) `isRoutingPurpose()` στο `file-display-name-utils.ts`, **παραγόμενο** από τα `PHOTOS/VIDEOS/DOCUMENTS_MEDIA_CONFIG.purposeKey`: ο builder (`file-display-name-core.ts`) και το `useFileDisplayName` γράφουν μόνο την κατηγορία. (γ) `useFileDisplayName`: εγγραφή με `customTitle` δεν ξαναμεταφράζεται (το hook αντικαθιστούσε τον τίτλο του ανθρώπου με «κατηγορία + σκοπό»). Test: `file-display-name-routing-purpose.test.ts` με φρουρό κλειστού κόσμου (κανένας σκοπός με ετικέτα δεν είναι routing). ⚠️ Τα ήδη αποθηκευμένα `displayName` δεν ξαναγράφονται· η οθόνη τα διορθώνει μέσω του hook. |
