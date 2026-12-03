@@ -13,7 +13,10 @@ import {
   blockersOf,
   blockingDayOf,
   documentExpiryHref,
+  groupBlockersOf,
   needsRegistryAction,
+  registryProcessKeyOf,
+  registryStateCountsOf,
   REGISTRY_PICKER_VIEWS,
   REGISTRY_VIEWS,
   registryGroupingOf,
@@ -236,5 +239,45 @@ describe('§41.5 `?doc=` — ταυτότητα γραμμής ή κλειδί �
     expect(registryRowOfDocParam(rows, 'f-nowhere')).toBeNull();
     expect(registryRowOfDocParam(rows, '')).toBeNull();
     expect(registryRowOfDocParam(rows, null)).toBeNull();
+  });
+});
+
+describe('ADR-915 §41.6 — η σύνοψη της κεφαλίδας ομάδας (σύνθεση, κανένα δεύτερο κριτήριο)', () => {
+  const blockerKeys = (list: ReturnType<typeof groupBlockersOf>) =>
+    list.map(({ dependent }) => registryProcessKeyOf(dependent.requirement.process));
+
+  it('`groupBlockersOf`: μία φορά ανά διαδικασία, με τη ΝΩΡΙΤΕΡΗ μέρα όλων των γραμμών, νωρίτερη πρώτη', () => {
+    const group = groupBlockersOf(rows, FIXTURE_AS_OF);
+    const keys = blockerKeys(group);
+    expect(new Set(keys).size).toBe(keys.length);
+    for (const { dependent, day } of group) {
+      const key = registryProcessKeyOf(dependent.requirement.process);
+      const days = rows.flatMap((row) => blockersOf(row, FIXTURE_AS_OF))
+        .filter((blocker) => registryProcessKeyOf(blocker.dependent.requirement.process) === key)
+        .map((blocker) => blocker.day);
+      expect(day).toBe([...days].sort()[0]);
+    }
+    expect(group.map(({ day }) => day)).toEqual([...group.map(({ day }) => day)].sort());
+  });
+
+  it('`groupBlockersOf`: καλύπτει ΚΑΘΕ διαδικασία που μπλοκάρει κάποια γραμμή — καμία δεν χάνεται στη συνένωση', () => {
+    const all = new Set(rows.flatMap((row) => blockerKeys(blockersOf(row, FIXTURE_AS_OF))));
+    expect(new Set(blockerKeys(groupBlockersOf(rows, FIXTURE_AS_OF)))).toEqual(all);
+  });
+
+  it('`groupBlockersOf`: γραμμή που δεν μπλοκάρει ⇒ καμία συνεισφορά· κενή ομάδα ⇒ κενό', () => {
+    const valid = rows.find((row) => registryRowIdOf(row) === 'f-valid');
+    expect(valid).toBeDefined();
+    expect(groupBlockersOf(valid === undefined ? [] : [valid], FIXTURE_AS_OF)).toEqual([]);
+    expect(groupBlockersOf([], FIXTURE_AS_OF)).toEqual([]);
+  });
+
+  it('`registryStateCountsOf`: άθροισμα = γραμμές · σειρά του κλειστού συνόλου · χωρίς μηδενικά', () => {
+    const counts = registryStateCountsOf(rows);
+    expect(counts.reduce((sum, { count }) => sum + count, 0)).toBe(rows.length);
+    expect(counts.every(({ count }) => count > 0)).toBe(true);
+    const order = counts.map(({ state }) => REGISTRY_ROW_STATES.indexOf(state));
+    expect(order).toEqual([...order].sort((x, y) => x - y));
+    for (const { state, count } of counts) expect(count).toBe(rows.filter((row) => row.state === state).length);
   });
 });

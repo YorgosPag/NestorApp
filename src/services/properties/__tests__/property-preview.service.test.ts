@@ -3,7 +3,7 @@
  */
 import type { Firestore } from 'firebase-admin/firestore';
 
-import { readPropertyPreview } from '../property-preview.service';
+import { readPropertyPreview, readPropertyPreviews } from '../property-preview.service';
 import { lookupOwnedProjection, ownedListingShape } from '@/services/listings/owned-listing-projection';
 import { listPropertyMedia } from '@/services/property-media/property-media.service';
 
@@ -13,6 +13,9 @@ jest.mock('@/services/listings/owned-listing-projection', () => ({
 }));
 jest.mock('@/services/property-media/property-media.service', () => ({
   listPropertyMedia: jest.fn(),
+}));
+jest.mock('@/lib/telemetry', () => ({
+  createModuleLogger: () => ({ error: jest.fn(), warn: jest.fn(), info: jest.fn(), debug: jest.fn() }),
 }));
 
 const lookupMock = lookupOwnedProjection as jest.MockedFunction<typeof lookupOwnedProjection>;
@@ -161,5 +164,31 @@ describe('readPropertyPreview', () => {
     const result = await readPropertyPreview(db, 'ownp_1', 'u1', 'c1');
     expect(result?.cover).toEqual({ kind: 'none' });
     expect(mediaMock).not.toHaveBeenCalled();
+  });
+});
+
+describe('readPropertyPreviews (ADR-958 §3.4)', () => {
+  it('απούσα/ξένη ⇒ ΛΕΙΠΕΙ από το αποτέλεσμα· οι υπόλοιπες με τη δική τους ταυτότητα', async () => {
+    lookupMock.mockImplementation(async (_db, id) =>
+      id === 'ownp_x' ? ({ kind: 'absent' } as Awaited<ReturnType<typeof lookupOwnedProjection>>) : owner(undefined));
+    const result = await readPropertyPreviews(db, ['ownp_1', 'ownp_x', 'ownp_2'], 'u1', 'c1');
+    expect(Object.keys(result).sort()).toEqual(['ownp_1', 'ownp_2']);
+    expect(result.ownp_1.facts).toEqual(FACTS);
+  });
+
+  it('αποτυχία ενός ακινήτου ΔΕΝ ρίχνει τα υπόλοιπα', async () => {
+    lookupMock.mockImplementation(async (_db, id) => {
+      if (id === 'ownp_bad') throw new Error('boom');
+      return owner(undefined);
+    });
+    const result = await readPropertyPreviews(db, ['ownp_bad', 'ownp_ok'], 'u1', 'c1');
+    expect(Object.keys(result)).toEqual(['ownp_ok']);
+  });
+
+  it('κάθε ταυτότητα από τον ΙΔΙΟ κριτή κηδεμονίας (uid + companyId του αιτούντος)', async () => {
+    lookupMock.mockResolvedValue(owner(undefined));
+    await readPropertyPreviews(db, ['ownp_1', 'ownp_2'], 'u9', 'c9');
+    expect(lookupMock).toHaveBeenCalledWith(db, 'ownp_1', 'u9', 'c9');
+    expect(lookupMock).toHaveBeenCalledWith(db, 'ownp_2', 'u9', 'c9');
   });
 });

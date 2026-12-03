@@ -35,6 +35,11 @@ export interface RegistryRowsProps {
   readonly rows: readonly RegistryRow[];
   readonly registry: DocumentRegistryResponse;
   readonly onOpen: (rowId: string) => void;
+  /**
+   * ADR-915 §41.6 — **χωρίς στήλη «Ακίνητο»**: μέσα σε ομάδα ακινήτου το ακίνητο το λέει η κεφαλίδα **μία** φορά· η ίδια
+   * τιμή σε κάθε γραμμή είναι θόρυβος (Linear/Gmail: η στήλη του άξονα ομαδοποίησης φεύγει από τις γραμμές).
+   */
+  readonly omitProperty?: boolean;
 }
 
 interface RowProps {
@@ -42,6 +47,8 @@ interface RowProps {
   readonly registry: DocumentRegistryResponse;
   readonly onOpen: (rowId: string) => void;
 }
+
+type ItemProps = RowProps & Pick<RegistryRowsProps, 'omitProperty'>;
 
 /** Πρόθεση ⇒ κώδικας + κείμενα της κάρτας ξεκινούν, μέσα από τον φορτωτή του μητρώου (ιδεμποτικό). */
 const warmDocCard = (): void => {
@@ -81,11 +88,11 @@ function PropertyText({ row, registry }: Omit<RowProps, 'onOpen'>): React.ReactE
   );
 }
 
-function TableRowOf({ row, registry, onOpen }: RowProps): React.ReactElement {
+function TableRowOf({ row, registry, onOpen, omitProperty }: ItemProps): React.ReactElement {
   return (
     <TableRow data-row-id={registryRowIdOf(row)} className={row.state === 'superseded' ? 'opacity-80' : undefined}>
       <TableCell><RowOpenButton row={row} registry={registry} onOpen={onOpen} /></TableCell>
-      <TableCell><PropertyText row={row} registry={registry} /></TableCell>
+      {omitProperty ? null : <TableCell><PropertyText row={row} registry={registry} /></TableCell>}
       <TableCell><RegistryStateBadge state={row.state} /></TableCell>
       <TableCell><ExpiryText row={row} registry={registry} /></TableCell>
       <TableCell><BlocksText row={row} registry={registry} /></TableCell>
@@ -94,7 +101,7 @@ function TableRowOf({ row, registry, onOpen }: RowProps): React.ReactElement {
   );
 }
 
-function DesktopTable({ rows, registry, onOpen }: RegistryRowsProps): React.ReactElement {
+function DesktopTable({ rows, registry, onOpen, omitProperty }: RegistryRowsProps): React.ReactElement {
   const { t } = useTranslation([REGISTRY_NS, CONVEYANCE_NS, LEGALITY_NS]);
   return (
     <Table>
@@ -102,7 +109,7 @@ function DesktopTable({ rows, registry, onOpen }: RegistryRowsProps): React.Reac
       <TableHeader>
         <TableRow>
           <TableHead scope="col">{t(LAYOUT_KEYS.colDocument)}</TableHead>
-          <TableHead scope="col">{t(LAYOUT_KEYS.colProperty)}</TableHead>
+          {omitProperty ? null : <TableHead scope="col">{t(LAYOUT_KEYS.colProperty)}</TableHead>}
           <TableHead scope="col">{t(LAYOUT_KEYS.colState)}</TableHead>
           <TableHead scope="col">{t(LAYOUT_KEYS.colExpiry)}</TableHead>
           <TableHead scope="col">{t(LAYOUT_KEYS.colBlocks)}</TableHead>
@@ -110,13 +117,15 @@ function DesktopTable({ rows, registry, onOpen }: RegistryRowsProps): React.Reac
         </TableRow>
       </TableHeader>
       <TableBody>
-        {rows.map((row) => <TableRowOf key={registryRowIdOf(row)} row={row} registry={registry} onOpen={onOpen} />)}
+        {rows.map((row) => (
+          <TableRowOf key={registryRowIdOf(row)} row={row} registry={registry} onOpen={onOpen} omitProperty={omitProperty} />
+        ))}
       </TableBody>
     </Table>
   );
 }
 
-function MobileItem({ row, registry, onOpen }: RowProps): React.ReactElement {
+function MobileItem({ row, registry, onOpen, omitProperty }: ItemProps): React.ReactElement {
   const { t } = useTranslation([REGISTRY_NS, CONVEYANCE_NS, LEGALITY_NS]);
   return (
     <li className="flex flex-col gap-2 border-b border-border py-3 last:border-b-0">
@@ -125,8 +134,12 @@ function MobileItem({ row, registry, onOpen }: RowProps): React.ReactElement {
         <RegistryStateBadge state={row.state} />
       </header>
       <dl className="m-0 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
-        <dt className="text-muted-foreground">{t(LAYOUT_KEYS.colProperty)}</dt>
-        <dd className="m-0"><PropertyText row={row} registry={registry} /></dd>
+        {omitProperty ? null : (
+          <>
+            <dt className="text-muted-foreground">{t(LAYOUT_KEYS.colProperty)}</dt>
+            <dd className="m-0"><PropertyText row={row} registry={registry} /></dd>
+          </>
+        )}
         <dt className="text-muted-foreground">{t(LAYOUT_KEYS.colExpiry)}</dt>
         <dd className="m-0"><ExpiryText row={row} registry={registry} /></dd>
         <dt className="text-muted-foreground">{t(LAYOUT_KEYS.colBlocks)}</dt>
@@ -147,7 +160,9 @@ export function RegistryTable(props: RegistryRowsProps): React.ReactElement {
       </div>
       <ul className="m-0 list-none p-0 sm:hidden">
         {props.rows.map((row) => (
-          <MobileItem key={registryRowIdOf(row)} row={row} registry={props.registry} onOpen={props.onOpen} />
+          <MobileItem
+            key={registryRowIdOf(row)} row={row} registry={props.registry} onOpen={props.onOpen} omitProperty={props.omitProperty}
+          />
         ))}
       </ul>
     </>

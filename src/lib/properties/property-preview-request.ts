@@ -46,17 +46,38 @@ export interface PropertyPreview {
   readonly cover: PropertyPreviewCover;
 }
 
-export interface PropertyPreviewResponse {
-  readonly preview: PropertyPreview;
+/**
+ * **Η απάντηση της ΜΑΖΙΚΗΣ ανάγνωσης** (ADR-958 §3.4): ό,τι ο αιτών δικαιούται, ανά ταυτότητα. Απούσα ή ξένη ταυτότητα
+ * **λείπει** από το αντικείμενο — ίδια απάντηση για τα δύο (καμία απογραφή ξένου χαρτοφυλακίου), όπως το παλιό 404.
+ */
+export interface PropertyPreviewsResponse {
+  readonly previews: Readonly<Record<string, PropertyPreview>>;
 }
 
-export function propertyPreviewPath(propertyId: string): string {
-  return `${ROUTE}?${new URLSearchParams({ [PROPERTY_ID]: propertyId }).toString()}`;
+/**
+ * Το πολύ τόσες ταυτότητες ανά αίτημα. Ο batcher του browser (`usePropertyPreview`) **δεν** το ξεπερνά ποτέ· ο διακομιστής
+ * το επιβάλλει (400) ώστε ένα αίτημα να μη γίνει ποτέ ανεξέλεγκτος αριθμός αναγνώσεων.
+ */
+export const PROPERTY_PREVIEW_MAX_IDS = 24;
+
+/** Η διαδρομή για μία ή περισσότερες ταυτότητες — επαναλαμβανόμενη παράμετρος, κωδικοποιημένη. */
+export function propertyPreviewsPath(propertyIds: readonly string[]): string {
+  const params = new URLSearchParams();
+  for (const propertyId of propertyIds) params.append(PROPERTY_ID, propertyId);
+  return `${ROUTE}?${params.toString()}`;
 }
 
-/** Αυστηρή: κενό, με κενά γύρω ή υπερβολικά μακρύ ⇒ `null`. */
-export function readPropertyPreviewPropertyId(params: URLSearchParams): string | null {
-  const raw = params.get(PROPERTY_ID);
-  if (raw === null || raw.length === 0 || raw.length > MAX_PROPERTY_ID_LENGTH || raw.trim() !== raw) return null;
-  return raw;
+function isValidPropertyId(raw: string): boolean {
+  return raw.length > 0 && raw.length <= MAX_PROPERTY_ID_LENGTH && raw.trim() === raw;
+}
+
+/**
+ * Αυστηρή: **όλες** οι τιμές έγκυρες (κενή, με κενά γύρω ή υπερβολικά μακριά ⇒ `null` για όλο το αίτημα), διπλότυπα
+ * αφαιρούνται, και μετά την αφαίρεση το πολύ {@link PROPERTY_PREVIEW_MAX_IDS}. Καμία ταυτότητα ⇒ `null`.
+ */
+export function readPropertyPreviewPropertyIds(params: URLSearchParams): readonly string[] | null {
+  const raw = params.getAll(PROPERTY_ID);
+  if (raw.length === 0 || !raw.every(isValidPropertyId)) return null;
+  const unique = [...new Set(raw)];
+  return unique.length > PROPERTY_PREVIEW_MAX_IDS ? null : unique;
 }

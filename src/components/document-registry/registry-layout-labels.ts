@@ -36,6 +36,14 @@ export const LAYOUT_KEYS = {
   noExpiry: `${K}noExpiry`,
   sheetDescription: `${K}sheet.description`,
   groupNoProperty: `${K}group.noProperty`,
+  // ADR-915 §41.6 — κεφαλίδα ομάδας: σύνοψη + σύμπτυξη.
+  groupBlocking: `${K}group.blocking`,
+  groupCollapse: `${K}group.collapse`,
+  groupExpand: `${K}group.expand`,
+  groupCollapseAll: `${K}group.collapseAll`,
+  groupExpandAll: `${K}group.expandAll`,
+  groupStateCount: `${K}group.stateCount`,
+  groupSummary: `${K}group.summary`,
 } as const;
 
 export const REGISTRY_TAB_LABEL_KEYS: Readonly<Record<RegistryTab, string>> = {

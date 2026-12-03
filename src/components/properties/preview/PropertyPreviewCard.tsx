@@ -14,6 +14,8 @@
  *   «πηδά» όταν φτάνουν τα δεδομένα.
  * 🔑 **Εμβαδόν από τον ΕΝΑ μορφοποιητή του εσωτερικού χώρου** (`displayAreaLabel`, namespace `common`) — ίδιο κείμενο
  *   με τις σελίδες ακινήτων· όχι το `search-results` της δημόσιας κάρτας, που δεν ανήκει σε αυτή την οθόνη.
+ * 🔑 **Εξώφυλλο + στοιχεία = ΚΟΙΝΑ κομμάτια** ({@link PreviewCover} · {@link usePropertyPreviewDetails}): τα ζητά και η
+ *   μικρογραφία της κεφαλίδας ομάδας (`PropertyPreviewSummary`, ADR-958 §3.5) — ένα σημείο για «τι δείχνω για ένα ακίνητο».
  */
 
 import React from 'react';
@@ -38,13 +40,20 @@ import { photoPositionClass } from '@/components/search-results/listing-photo-po
 const NAMESPACES = ['properties', 'common'] as const;
 
 /** Το πλαίσιο του εξωφύλλου — ΙΔΙΟ σε φωτογραφία, χάρτη, φόρτωση και αποτυχία. */
-const COVER_FRAME = `${LISTING_CARD_ASPECT_CLASS} w-full overflow-hidden`;
+export const COVER_FRAME = `${LISTING_CARD_ASPECT_CLASS} w-full overflow-hidden`;
 
 /** Η κάρτα: πλάτος = `PROPERTY_PREVIEW_IMAGE_SIZES` (20rem), ώστε ο browser να διαλέξει το σωστό παράγωγο. */
 const PROPERTY_PREVIEW_CARD_CLASS =
   'w-80 overflow-hidden rounded-lg border border-border bg-popover text-popover-foreground shadow-lg';
 
-function CoverPhoto({ cover, title }: { readonly cover: Extract<PropertyPreviewCover, { kind: 'photo' }>; readonly title: string }) {
+interface CoverPhotoProps {
+  readonly cover: Extract<PropertyPreviewCover, { kind: 'photo' }>;
+  readonly title: string;
+  /** Το πλάτος απόδοσης — ο browser διαλέγει από το `srcset` το μικρότερο παράγωγο που αρκεί. */
+  readonly sizes: string;
+}
+
+function CoverPhoto({ cover, title, sizes }: CoverPhotoProps) {
   const { t } = useTranslation(NAMESPACES);
   const position =
     cover.width !== null && cover.height !== null
@@ -56,7 +65,7 @@ function CoverPhoto({ cover, title }: { readonly cover: Extract<PropertyPreviewC
       <img
         src={cover.src}
         srcSet={cover.srcSet ?? undefined}
-        sizes={PROPERTY_PREVIEW_IMAGE_SIZES}
+        sizes={sizes}
         width={cover.width ?? undefined}
         height={cover.height ?? undefined}
         alt={t('properties:preview.coverAlt', { title })}
@@ -67,25 +76,33 @@ function CoverPhoto({ cover, title }: { readonly cover: Extract<PropertyPreviewC
   );
 }
 
-function PreviewBody({ preview }: { readonly preview: PropertyPreview }): React.ReactElement {
+/** **Τα στοιχεία ενός ακινήτου** — τύπος · εμβαδόν · όροφος, μόνο όσα υπάρχουν. ΕΝΑΣ κανόνας για κάρτα και κεφαλίδα. */
+export function usePropertyPreviewDetails(facts: PropertyPreview['facts']): readonly string[] {
   const { t } = useTranslation(NAMESPACES);
   const floorLabel = useFloorLabel();
-  const { facts, cover } = preview;
   const area = resolveListingDisplayArea(facts);
-  const floor = floorLabel(hostedFloorRef(facts));
-  const details = [
+  return [
     facts.type === null ? '' : t(`properties-enums:${PROPERTY_TYPE_I18N_KEYS[facts.type]}`),
     area === null ? '' : displayAreaLabel(t, area),
-    floor,
+    floorLabel(hostedFloorRef(facts)),
   ].filter((text) => text.length > 0);
+}
+
+/** **Το εξώφυλλο — ή ο χάρτης θέσης** (δηλωμένη απουσία, ποτέ ενδεικτική εικόνα), στο ΙΔΙΟ πλαίσιο 3:2. */
+export function PreviewCover({ preview, sizes }: { readonly preview: PropertyPreview; readonly sizes: string }): React.ReactElement {
+  const { facts, cover } = preview;
+  return cover.kind === 'photo'
+    ? <CoverPhoto cover={cover} title={facts.title} sizes={sizes} />
+    : <ListingCardNoPhotoCover listing={facts} />;
+}
+
+function PreviewBody({ preview }: { readonly preview: PropertyPreview }): React.ReactElement {
+  const { facts } = preview;
+  const details = usePropertyPreviewDetails(facts);
 
   return (
     <>
-      {cover.kind === 'photo' ? (
-        <CoverPhoto cover={cover} title={facts.title} />
-      ) : (
-        <ListingCardNoPhotoCover listing={facts} />
-      )}
+      <PreviewCover preview={preview} sizes={PROPERTY_PREVIEW_IMAGE_SIZES} />
       <header className="space-y-1 p-3">
         <h3 className="text-sm font-semibold leading-snug text-foreground">{facts.title}</h3>
         {details.length > 0 ? (

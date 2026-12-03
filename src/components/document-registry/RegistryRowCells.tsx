@@ -16,15 +16,16 @@ import React from 'react';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { formatDateKey } from '@/lib/intl-formatting';
 import { registryRowKindOf, type RegistryRow } from '@/lib/document-validity/document-registry';
-import { blockersOf, undeterminedBlockersOf } from '@/lib/document-validity/document-registry-view';
+import {
+  blockersOf,
+  registryProcessKeyOf,
+  undeterminedBlockersOf,
+  type RegistryBlocker,
+} from '@/lib/document-validity/document-registry-view';
 import type { DocumentDependent } from '@/lib/document-validity/document-requirement';
 import type { DocumentRegistryResponse } from '@/services/document-registry/document-registry.types';
 import { documentNameOf, relativeText } from '@/components/document-registry/registry-row-text';
-import {
-  REGISTRY_LINK_CLASS,
-  RegistryProcessLink,
-  registryProcessKeyOf,
-} from '@/components/document-registry/registry-links';
+import { REGISTRY_LINK_CLASS, RegistryProcessLink } from '@/components/document-registry/registry-links';
 import { LAYOUT_KEYS } from '@/components/document-registry/registry-layout-labels';
 import {
   CONVEYANCE_NS,
@@ -114,8 +115,23 @@ export function BlocksText({ row, registry }: CellProps): React.ReactElement {
     if (undetermined.length > 0) return <UndeterminedText dependents={undetermined} registry={registry} />;
     return <span className="text-muted-foreground">{t(LAYOUT_KEYS.blocksNo)}</span>;
   }
+  return <BlockerList blockers={blockers} registry={registry} />;
+}
+
+interface BlockerListProps {
+  readonly blockers: readonly RegistryBlocker[];
+  readonly registry: DocumentRegistryResponse;
+  readonly className?: string;
+}
+
+/**
+ * Η λίστα «διαδικασία · ήδη / από …» — ΕΝΑ σημείο για τη γραμμή ({@link BlocksText}) και την κεφαλίδα ομάδας ακινήτου
+ * (`groupBlockersOf`, ADR-915 §41.6).
+ */
+export function BlockerList({ blockers, registry, className = 'flex-col' }: BlockerListProps): React.ReactElement {
+  const { t } = useTranslation([REGISTRY_NS, CONVEYANCE_NS, LEGALITY_NS]);
   return (
-    <ul className="m-0 flex list-none flex-col p-0">
+    <ul className={`m-0 flex list-none p-0 ${className}`}>
       {blockers.map(({ dependent, day }) => (
         <li key={registryProcessKeyOf(dependent.requirement.process)} className="flex flex-wrap items-center gap-x-1">
           <ProcessName dependent={dependent} registry={registry} />

@@ -109,6 +109,11 @@ export const STORAGE_KEYS = {
   // τον πίνακα κανενός άλλου). Μόνο οι ΡΗΤΕΣ επιλογές `{ [στάδιο]: boolean }` — σχήμα: `ui/sortable/use-kanban-collapse.ts`.
   PIPELINE_COLUMNS: 'nestor:crm-pipeline-columns:v1',
 
+  // ADR-915 §41.6 — ο τελευταίος άξονας ομαδοποίησης του μητρώου λήξεων (κατάσταση · ακίνητο · είδος), ανά **συσκευή**,
+  // όπως η ταξινόμηση της ροής (Linear: οι επιλογές προβολής είναι προσωπικές). Ισχύει ΜΟΝΟ όταν η διεύθυνση δεν λέει
+  // `?group=` — σύνδεσμος με ρητό άξονα νικά πάντα. Σχήμα: `hooks/document-registry/useRegistryAddress.ts`.
+  REGISTRY_GROUPING: 'nestor:document-registry-grouping:v1',
+
   // ADR-894 — η εγγραφή συνεδρίας **αυτού του browser** (prefix — append uid). localStorage και όχι
   // sessionStorage, επίτηδες: μία εγγραφή ανά **συσκευή** (Google «Your devices»), όχι μία ανά καρτέλα —
   // το sessionStorage γεννούσε νέα συνεδρία (και αίτημα τοποθεσίας) σε κάθε καρτέλα.

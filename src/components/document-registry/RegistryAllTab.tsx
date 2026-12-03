@@ -8,6 +8,8 @@
  * 🔑 **Ο άνθρωπος διαλέγει τον άξονα** (§41.1 αιτία β): κατά κατάσταση ο ένας άξονας σκόρπιζε τα έγγραφα του ίδιου
  *    ακινήτου σε πέντε ομάδες. Κατά ακίνητο / είδος είναι **ομαδοποίηση** των ίδιων γραμμών — καμία νέα κρίση.
  * 🔑 Μέσα σε κάθε ομάδα μένει η σειρά του διακομιστή (επείγον πρώτα). Η **άδεια** ομάδα δεν ζωγραφίζεται.
+ * 🔑 §41.6 — κάθε ομάδα **συμπτύσσεται** (+ «όλων» στη γραμμή εργαλείων)· η ομάδα **ακινήτου** παίρνει την πλούσια
+ *    κεφαλίδα (μικρογραφία μία φορά · τι μπλοκάρει · πλήθη) και οι γραμμές της χάνουν τη στήλη «Ακίνητο».
  */
 
 import React, { useMemo } from 'react';
@@ -33,6 +35,14 @@ import {
 import type { DocumentRegistryResponse } from '@/services/document-registry/document-registry.types';
 import { registryPropertyNameOf } from '@/components/document-registry/RegistryPropertyValue';
 import { RegistryTable } from '@/components/document-registry/RegistryTable';
+import {
+  CollapseAllButton,
+  RegistryGroupSection,
+  useGroupCollapse,
+  type GroupCollapse,
+  type GroupHeaderSlots,
+} from '@/components/document-registry/RegistryGroupSection';
+import { RegistryPropertyGroupHeader } from '@/components/document-registry/RegistryPropertyGroupHeader';
 import { LAYOUT_KEYS, REGISTRY_GROUPING_LABEL_KEYS } from '@/components/document-registry/registry-layout-labels';
 import {
   CONVEYANCE_NS,
@@ -47,15 +57,19 @@ import {
 type Translate = ReturnType<typeof useTranslation>['t'];
 
 interface RowGroup {
+  /** `άξονας:τιμή` — μοναδικό και ανάμεσα σε άξονες (κλειδί σύμπτυξης). */
   readonly key: string;
   readonly heading: string;
   readonly rows: readonly RegistryRow[];
+  /** Μόνο σε ομάδα ακινήτου με ακίνητο ⇒ πλούσια κεφαλίδα (§41.6). */
+  readonly propertyId: string | null;
 }
 
 /** Κατά κατάσταση: η σειρά επείγοντος του κλειστού συνόλου. */
 function groupsByState(t: Translate, rows: readonly RegistryRow[]): readonly RowGroup[] {
   return REGISTRY_ROW_STATES.map((state) => ({
-    key: state, heading: t(REGISTRY_STATE_LABEL_KEYS[state]), rows: rows.filter((row) => row.state === state),
+    key: `state:${state}`, heading: t(REGISTRY_STATE_LABEL_KEYS[state]), rows: rows.filter((row) => row.state === state),
+    propertyId: null,
   }));
 }
 
@@ -68,7 +82,8 @@ function groupsByAxis(t: Translate, rows: readonly RegistryRow[], axis: Exclude<
     const heading = axis === 'kind'
       ? t(DOCUMENT_KIND_LABEL_KEYS[registryRowKindOf(first)])
       : (registryPropertyNameOf(t, registryRowPropertyIdOf(first), registry) ?? t(LAYOUT_KEYS.groupNoProperty));
-    return { key, heading, rows: members };
+    const propertyId = axis === 'property' && key !== '' ? key : null;
+    return { key: `${axis}:${key}`, heading, rows: members, propertyId };
   });
 }
 
@@ -85,7 +100,7 @@ interface ToolbarProps {
   readonly onGrouping: (next: RegistryGrouping) => void;
 }
 
-function Toolbar({ view, grouping, tally, onView, onGrouping }: ToolbarProps): React.ReactElement {
+function Toolbar({ view, grouping, tally, onView, onGrouping, collapse }: ToolbarProps & { readonly collapse: GroupCollapse }): React.ReactElement {
   const { t } = useTranslation([REGISTRY_NS, CONVEYANCE_NS, LEGALITY_NS]);
   return (
     <section className="flex flex-col gap-3" aria-label={t(REGISTRY_KEYS.filterLabel)}>
@@ -99,11 +114,14 @@ function Toolbar({ view, grouping, tally, onView, onGrouping }: ToolbarProps): R
           </SegmentedControlItem>
         ))}
       </SegmentedControl>
-      <SegmentedControl value={grouping} onValueChange={onGrouping} aria-label={t(LAYOUT_KEYS.groupingLabel)}>
-        {REGISTRY_GROUPINGS.map((option) => (
-          <SegmentedControlItem key={option} value={option} size="sm">{t(REGISTRY_GROUPING_LABEL_KEYS[option])}</SegmentedControlItem>
-        ))}
-      </SegmentedControl>
+      <section className="flex flex-wrap items-center justify-between gap-2">
+        <SegmentedControl value={grouping} onValueChange={onGrouping} aria-label={t(LAYOUT_KEYS.groupingLabel)}>
+          {REGISTRY_GROUPINGS.map((option) => (
+            <SegmentedControlItem key={option} value={option} size="sm">{t(REGISTRY_GROUPING_LABEL_KEYS[option])}</SegmentedControlItem>
+          ))}
+        </SegmentedControl>
+        <CollapseAllButton collapse={collapse} />
+      </section>
     </section>
   );
 }
@@ -113,6 +131,43 @@ export interface RegistryAllTabProps extends Omit<ToolbarProps, 'tally'> {
   readonly onOpen: (rowId: string) => void;
 }
 
+/** Η απλή κεφαλίδα (κατάσταση · είδος · «χωρίς ακίνητο»): όνομα + πλήθος + σύμπτυξη. */
+function PlainGroupHeader({ group, headingId, toggle }: GroupHeaderSlots & { readonly group: RowGroup }): React.ReactElement {
+  const { t } = useTranslation([REGISTRY_NS, CONVEYANCE_NS, LEGALITY_NS]);
+  return (
+    <header className="flex items-center justify-between gap-2">
+      <h2 id={headingId} className="m-0 text-lg font-semibold text-foreground">
+        {group.heading}{' '}
+        <span className="text-sm font-normal text-muted-foreground">{t(REGISTRY_KEYS.groupCount, { count: group.rows.length })}</span>
+      </h2>
+      {toggle}
+    </header>
+  );
+}
+
+interface GroupProps {
+  readonly group: RowGroup;
+  readonly registry: DocumentRegistryResponse;
+  readonly collapse: GroupCollapse;
+  readonly onOpen: (rowId: string) => void;
+}
+
+function RowGroupSection({ group, registry, collapse, onOpen }: GroupProps): React.ReactElement {
+  const { propertyId } = group;
+  const renderHeader = (slots: GroupHeaderSlots): React.ReactNode =>
+    propertyId === null
+      ? <PlainGroupHeader group={group} {...slots} />
+      : <RegistryPropertyGroupHeader propertyId={propertyId} name={group.heading} rows={group.rows} registry={registry} {...slots} />;
+  return (
+    <RegistryGroupSection
+      name={group.heading} open={collapse.isOpen(group.key)}
+      onOpenChange={(open) => collapse.setOpen(group.key, open)} renderHeader={renderHeader}
+    >
+      <RegistryTable rows={group.rows} registry={registry} onOpen={onOpen} omitProperty={propertyId !== null} />
+    </RegistryGroupSection>
+  );
+}
+
 export function RegistryAllTab({ registry, view, grouping, onView, onGrouping, onOpen }: RegistryAllTabProps): React.ReactElement {
   const { t } = useTranslation([REGISTRY_NS, CONVEYANCE_NS, LEGALITY_NS]);
   const tally = useMemo(() => registryViewTally(registry.rows, registry.asOf), [registry]);
@@ -120,18 +175,14 @@ export function RegistryAllTab({ registry, view, grouping, onView, onGrouping, o
     () => groupsOf(t, rowsOfRegistryView(registry.rows, view, registry.asOf), grouping, registry),
     [t, registry, view, grouping],
   );
+  const keys = useMemo(() => groups.map((group) => group.key), [groups]);
+  const collapse = useGroupCollapse(keys);
   return (
     <section className="flex flex-col gap-4">
-      <Toolbar view={view} grouping={grouping} tally={tally} onView={onView} onGrouping={onGrouping} />
+      <Toolbar view={view} grouping={grouping} tally={tally} onView={onView} onGrouping={onGrouping} collapse={collapse} />
       {groups.length === 0 ? <p className="m-0 text-sm text-muted-foreground">{t(REGISTRY_KEYS.filterEmpty)}</p> : null}
       {groups.map((group) => (
-        <section key={group.key} className="flex flex-col gap-2">
-          <h2 className="m-0 text-lg font-semibold text-foreground">
-            {group.heading}{' '}
-            <span className="text-sm font-normal text-muted-foreground">{t(REGISTRY_KEYS.groupCount, { count: group.rows.length })}</span>
-          </h2>
-          <RegistryTable rows={group.rows} registry={registry} onOpen={onOpen} />
-        </section>
+        <RowGroupSection key={group.key} group={group} registry={registry} collapse={collapse} onOpen={onOpen} />
       ))}
     </section>
   );

@@ -1,6 +1,8 @@
 {
   "$doc": "CHECK 3.115 / ADR-932 — μηνύματα με {count} που ΣΩΣΤΑ δεν έχουν πληθυντικό ICU: η λέξη δίπλα στον αριθμό δεν κλίνεται στη γλώσσα του αρχείου, ή δεν υπάρχει λέξη. Κάθε εγγραφή χρειάζεται λόγο. Η πύλη μπλοκάρει δήλωση χωρίς λόγο και δήλωση που δεν ισχύει πια (το μήνυμα δεν είναι πια σκέτο). Ταυτότητα: <γλώσσα>/<namespace>:<κλειδί>.",
   "invariants": {
+    "el/document-registry:layout.group.stateCount": "Πλήθος μετά από διαχωριστικό δίπλα στην ετικέτα κατάστασης· καμία λέξη δεν κλίνεται κατ' αριθμό («Λείπει · 1», «Λείπει · 3»).",
+    "en/document-registry:layout.group.stateCount": "Bare tally after a separator next to the state label; no word inflects for number («Missing · 1», «Missing · 3»).",
     "el/procurement:hub.quotes.pendingCount": "«σε αναμονή» είναι εμπρόθετος προσδιορισμός· δεν κλίνεται κατ' αριθμό («1 σε αναμονή», «4 σε αναμονή»).",
     "en/procurement:hub.quotes.pendingCount": "English adjective «pending» has no number inflection («1 pending», «4 pending»).",
     "en/procurement:hub.rfq.activeCount": "English adjective «active» has no number inflection; the Greek file inflects (ενεργό/ενεργά).",

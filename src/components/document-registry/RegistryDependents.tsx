@@ -22,7 +22,8 @@ import { Badge } from '@/components/ui/badge';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { formatDate, formatDateKey } from '@/lib/intl-formatting';
 import type { DocumentRegistryResponse } from '@/services/document-registry/document-registry.types';
-import { RegistryProcessLink, registryProcessKeyOf } from '@/components/document-registry/registry-links';
+import { RegistryProcessLink } from '@/components/document-registry/registry-links';
+import { registryProcessKeyOf } from '@/lib/document-validity/document-registry-view';
 import { isBlockingDependent, type RegistryRowState } from '@/lib/document-validity/document-registry';
 import { isNeededDayUnknown, type DocumentDependent, type NeededOn } from '@/lib/document-validity/document-requirement';
 import {

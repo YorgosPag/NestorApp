@@ -24,16 +24,24 @@ import {
   REGISTRY_STATE_LABEL_KEYS,
   REGISTRY_STATE_LOOK,
 } from '@/components/document-registry/document-registry-labels';
+import { LAYOUT_KEYS } from '@/components/document-registry/registry-layout-labels';
 
 /** Το σήμα κατάστασης — εικονίδιο **και** λέξη (CHECK 3.41). Κοινό με τον πίνακα του μητρώου (ADR-915 §41.5). */
-export function RegistryStateBadge({ state }: { readonly state: RegistryRowState }): React.ReactElement {
+interface RegistryStateBadgeProps {
+  readonly state: RegistryRowState;
+  /** ADR-915 §41.6 — πλήθος γραμμών σε αυτή την κατάσταση (σύνοψη κεφαλίδας ομάδας): «Λείπει · 3». */
+  readonly count?: number;
+}
+
+export function RegistryStateBadge({ state, count }: RegistryStateBadgeProps): React.ReactElement {
   const { t } = useTranslation([REGISTRY_NS, CONVEYANCE_NS, LEGALITY_NS]);
   const look = REGISTRY_STATE_LOOK[state];
   const Icon = look.icon;
+  const label = t(REGISTRY_STATE_LABEL_KEYS[state]);
   return (
     <Badge variant={look.badge} className="gap-1">
       <Icon aria-hidden="true" className="h-3.5 w-3.5" />
-      {t(REGISTRY_STATE_LABEL_KEYS[state])}
+      {count === undefined ? label : t(LAYOUT_KEYS.groupStateCount, { label, count })}
     </Badge>
   );
 }

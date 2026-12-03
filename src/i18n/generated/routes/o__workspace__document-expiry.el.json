@@ -140,7 +140,14 @@
         "empty": "Καμία πρόταση μόνιμης υποχρέωσης προς απόφαση."
       },
       "group": {
-        "noProperty": "Χωρίς ακίνητο"
+        "blocking": "Μπλοκάρει",
+        "collapse": "Σύμπτυξη: {name}",
+        "collapseAll": "Σύμπτυξη όλων",
+        "expand": "Ανάπτυξη: {name}",
+        "expandAll": "Ανάπτυξη όλων",
+        "noProperty": "Χωρίς ακίνητο",
+        "stateCount": "{label} · {count}",
+        "summary": "Έγγραφα ανά κατάσταση"
       },
       "grouping": {
         "kind": "Κατά είδος",

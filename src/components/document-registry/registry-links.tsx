@@ -24,7 +24,7 @@ import { listingDetailHref } from '@/lib/listings/listing-routes';
 import { mandateDetailHref } from '@/lib/mandate/mandate-routes';
 import { ENTITY_ROUTES } from '@/lib/routes/entityRoutes';
 import { Link } from '@/lib/workspace/navigation';
-import type { DocumentRequirement, RequirementProcessRef } from '@/lib/document-validity/document-requirement';
+import type { DocumentRequirement } from '@/lib/document-validity/document-requirement';
 import type { DocumentRegistryResponse } from '@/services/document-registry/document-registry.types';
 import type { RegistryObligorPerson } from '@/components/document-registry/registry-obligors';
 import { ISSUER_KEYS, REGISTRY_NS } from '@/components/document-registry/document-registry-labels';
@@ -37,18 +37,6 @@ export const REGISTRY_LINK_CLASS = `${TOUCH_TARGET_MIN} underline underline-offs
 interface LinkLookProps {
   readonly className?: string;
   readonly children: React.ReactNode;
-}
-
-/**
- * Σταθερή ταυτότητα μιας διαδικασίας (`kind:id`) — κλειδί λίστας για κάρτα και πίνακα. Εξαντλητικά: νέα διαδικασία δεν
- * μεταγλωττίζεται χωρίς απάντηση.
- */
-export function registryProcessKeyOf(process: RequirementProcessRef): string {
-  switch (process.kind) {
-    case 'conveyance': return `${process.kind}:${process.caseId}`;
-    case 'listing-publication': return `${process.kind}:${process.listingId}`;
-    case 'property-upkeep': return `${process.kind}:${process.propertyId}`;
-  }
 }
 
 export interface RegistryPropertyLinkProps extends LinkLookProps {

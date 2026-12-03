@@ -53,7 +53,7 @@
     "src/i18n/generated/routes/o__workspace__catalog__publications.el.json": "522d5a8395f4f26444efd2fa4f2af2e1d05cdbce53c073803878031a9b179e34",
     "src/i18n/generated/routes/o__workspace__catalog__settings.el.json": "00fba314228b05783107c4262e3203c4cf2da9ba681b0c97cc61d37d45203ff8",
     "src/i18n/generated/routes/o__workspace__dashboard.el.json": "263a3349d6e3f1e2badbab37f08d81836a102b89054c44e5ffac29cfacafffd0",
-    "src/i18n/generated/routes/o__workspace__document-expiry.el.json": "c662cf660c1077b8606325000c3424c5526ee1aa4e1a094dbe047322c3efc2d4",
+    "src/i18n/generated/routes/o__workspace__document-expiry.el.json": "02a55fa4088aedb5a2de36f30951a3e5429d1e0a5744a94111d4d7175ce28e7b",
     "src/i18n/generated/routes/o__workspace__listings__mandates.el.json": "f2b0212cf0909081143453962ba0bfec2a47dc8753dc81a009ee34c12579b137",
     "src/i18n/generated/routes/o__workspace__listings__mandates__new.el.json": "4e4ea445ace7919eacf0630d09e0ad6167c7630079fba2df89add9deffa8d206",
     "src/i18n/generated/routes/o__workspace__listings__mandates__ownerPropertyId.el.json": "e1c5896ab910b7f5515ef0a3991a4daae3ba7fc776c6291815cfeaddb51e2398",
@@ -211,7 +211,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "e461e8f2d6ec8975cee5d3ab39fc11eb00d768bb4057a7c38988f08c1db09d76",
+  "inputsSha256": "1396a74ccce596ecef2504628563b8ac52b802de12d794357e75e8045ae200ce",
   "languages": [
     "el"
   ],
@@ -14027,7 +14027,14 @@
             "layout.col.property",
             "layout.col.state",
             "layout.decisions.empty",
+            "layout.group.blocking",
+            "layout.group.collapse",
+            "layout.group.collapseAll",
+            "layout.group.expand",
+            "layout.group.expandAll",
             "layout.group.noProperty",
+            "layout.group.stateCount",
+            "layout.group.summary",
             "layout.grouping.kind",
             "layout.grouping.label",
             "layout.grouping.property",
@@ -41664,7 +41671,7 @@
   ],
   "stats": {
     "matchedKeys": 281,
-    "sliceBytes": 1398811
+    "sliceBytes": 1399156
   },
   "unresolvableKeys": [
     "a11y.addFavorite",

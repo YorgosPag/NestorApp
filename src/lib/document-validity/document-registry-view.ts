@@ -24,6 +24,7 @@ import { DOCUMENT_EXPIRY_ROUTE } from '@/lib/document-validity/document-registry
 import {
   isBlockingDependent,
   matchesRegistryFilter,
+  REGISTRY_ROW_STATES,
   REGISTRY_FILTERS,
   registryRowIdOf,
   registryRowKindOf,
@@ -33,7 +34,7 @@ import {
   type RegistryRow,
   type RegistryRowState,
 } from '@/lib/document-validity/document-registry';
-import type { DocumentDependent } from '@/lib/document-validity/document-requirement';
+import type { DocumentDependent, RequirementProcessRef } from '@/lib/document-validity/document-requirement';
 import { needsIssuanceAssignment } from '@/lib/document-validity/document-next-step';
 import { issuanceKeyOf, issuanceStateOf } from '@/lib/document-validity/issuance-assignment';
 import { issuanceDeliveryStatusOf } from '@/lib/document-validity/issuance-delivery-due';
@@ -230,6 +231,46 @@ export function blockersOf(row: RegistryRow, asOf: string): readonly RegistryBlo
 /** **Πότε μπλοκάρει συναλλαγή** — η νωρίτερη μέρα του {@link blockersOf}. `null` = δεν μπλοκάρει τίποτα. */
 export function blockingDayOf(row: RegistryRow, asOf: string): string | null {
   return blockersOf(row, asOf)[0]?.day ?? null;
+}
+
+/**
+ * Σταθερή ταυτότητα μιας διαδικασίας (`kind:id`) — κλειδί λίστας και κλειδί συνένωσης (γραμμή, κάρτα, ομάδα). Εξαντλητικά:
+ * νέα διαδικασία δεν μεταγλωττίζεται χωρίς απάντηση. (Μέχρι το ADR-915 §41.6 ζούσε στο `registry-links.tsx`· μετακόμισε
+ * εδώ γιατί το ζητά πλέον και η αθροιστική {@link groupBlockersOf}.)
+ */
+export function registryProcessKeyOf(process: RequirementProcessRef): string {
+  switch (process.kind) {
+    case 'conveyance': return `${process.kind}:${process.caseId}`;
+    case 'listing-publication': return `${process.kind}:${process.listingId}`;
+    case 'property-upkeep': return `${process.kind}:${process.propertyId}`;
+  }
+}
+
+/**
+ * ADR-915 §41.6 — **τι μπλοκάρει μια ΟΜΑΔΑ γραμμών** (η κεφαλίδα ομάδας ακινήτου): η ένωση των {@link blockersOf} κάθε
+ * γραμμής, **μία φορά ανά διαδικασία** με τη **νωρίτερη** μέρα της (δύο έγγραφα που σταματούν την ίδια μεταβίβαση = μία
+ * μεταβίβαση, από τη μέρα που τη σταματά το πρώτο). Νωρίτερη πρώτη. Κανένα δεύτερο κριτήριο — μόνο σύνθεση.
+ */
+export function groupBlockersOf(rows: readonly RegistryRow[], asOf: string): readonly RegistryBlocker[] {
+  const earliest = new Map<string, RegistryBlocker>();
+  for (const row of rows) {
+    for (const blocker of blockersOf(row, asOf)) {
+      const key = registryProcessKeyOf(blocker.dependent.requirement.process);
+      const known = earliest.get(key);
+      if (known === undefined || blocker.day < known.day) earliest.set(key, blocker);
+    }
+  }
+  return [...earliest.values()].sort((a, b) => a.day.localeCompare(b.day));
+}
+
+/**
+ * ADR-915 §41.6 — **πόσες γραμμές ανά κατάσταση** (η σύνοψη της κεφαλίδας ομάδας), στη σειρά επείγοντος του κλειστού
+ * συνόλου· μηδενικές παραλείπονται. Ο ΙΔΙΟΣ ταξινομητής με τις ενότητες «κατά κατάσταση» (`row.state` του διακομιστή).
+ */
+export function registryStateCountsOf(rows: readonly RegistryRow[]): readonly { readonly state: RegistryRowState; readonly count: number }[] {
+  return REGISTRY_ROW_STATES
+    .map((state) => ({ state, count: rows.filter((row) => row.state === state).length }))
+    .filter((entry) => entry.count > 0);
 }
 
 /**

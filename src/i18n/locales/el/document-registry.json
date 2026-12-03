@@ -893,7 +893,14 @@
       "description": "Κατάσταση, λήξη, τι σταματά και επόμενο βήμα του εγγράφου."
     },
     "group": {
-      "noProperty": "Χωρίς ακίνητο"
+      "noProperty": "Χωρίς ακίνητο",
+      "blocking": "Μπλοκάρει",
+      "collapse": "Σύμπτυξη: {name}",
+      "expand": "Ανάπτυξη: {name}",
+      "collapseAll": "Σύμπτυξη όλων",
+      "expandAll": "Ανάπτυξη όλων",
+      "stateCount": "{label} · {count}",
+      "summary": "Έγγραφα ανά κατάσταση"
     },
     "decisions": {
       "empty": "Καμία πρόταση μόνιμης υποχρέωσης προς απόφαση."

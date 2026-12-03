@@ -13,11 +13,16 @@
  *    το πάνελ είναι προορισμός, το «Πίσω» το κλείνει (Linear · Gmail). Το κλείσιμο ενός πάνελ που άνοιξε **εδώ** γυρίζει
  *    πίσω στο ιστορικό (καμία διπλή καταχώριση)· ενός που ήρθε από σύνδεσμο αφαιρεί απλώς την παράμετρο.
  * 🔑 Ανάγνωση με `useLiveSearchParams`, όχι `useSearchParams`: το δεύτερο δεν βλέπει το `replaceState` στον dev.
+ * 🔑 §41.6 — **ο άξονας ομαδοποίησης θυμάται** (Linear: προσωπικές επιλογές προβολής): χωρίς `?group=` ισχύει ο
+ *    τελευταίος που διάλεξε ο άνθρωπος σε αυτή τη συσκευή (`STORAGE_KEYS.REGISTRY_GROUPING`)· ρητό `?group=` νικά πάντα.
+ *    Η ανάγνωση γίνεται **μετά το mount** (όχι στο render): ο διακομιστής δεν έχει αποθήκη, και η πρώτη απόδοση πρέπει
+ *    να ταιριάζει με τη δική του. Ο πίνακας ούτως ή άλλως ζωγραφίζεται μόνο όταν έρθει το μητρώο, μετά το mount.
  */
 
-import { useCallback, useEffect, useMemo, useRef, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 
 import { useLiveSearchParams } from '@/hooks/useUrlQuery';
+import { safeGetItem, safeSetItem, STORAGE_KEYS } from '@/lib/storage';
 import { pushUrlSearchParams, replaceUrlSearchParams } from '@/lib/url-query-state';
 import {
   REGISTRY_DEFAULT_GROUPING,
@@ -63,17 +68,20 @@ function writeTab(params: URLSearchParams, tab: RegistryTab): void {
 type Writers = Pick<RegistryAddress, 'selectTab' | 'selectView' | 'selectGrouping' | 'openDoc' | 'closeDoc'>;
 
 /** `openedHere`: το πάνελ άνοιξε με `push` **σε αυτή τη σελίδα** ⇒ το κλείσιμο = ένα βήμα πίσω στο ιστορικό. */
-function useRegistryWriters(openedHere: MutableRefObject<boolean>): Writers {
+function useRegistryWriters(openedHere: MutableRefObject<boolean>, onGrouping: (grouping: RegistryGrouping) => void): Writers {
   const selectTab = useCallback((tab: RegistryTab) => replaceUrlSearchParams((params) => writeTab(params, tab)), []);
   const selectView = useCallback((view: RegistryView) => replaceUrlSearchParams((params) => {
     if (view === REGISTRY_VIEW_ALL) params.delete(REGISTRY_VIEW_PARAM);
     else params.set(REGISTRY_VIEW_PARAM, view);
     params.set(REGISTRY_TAB_PARAM, 'all');
   }), []);
-  const selectGrouping = useCallback((grouping: RegistryGrouping) => replaceUrlSearchParams((params) => {
-    if (grouping === REGISTRY_DEFAULT_GROUPING) params.delete(REGISTRY_GROUP_PARAM);
-    else params.set(REGISTRY_GROUP_PARAM, grouping);
-  }), []);
+  const selectGrouping = useCallback((grouping: RegistryGrouping) => {
+    onGrouping(grouping);
+    replaceUrlSearchParams((params) => {
+      if (grouping === REGISTRY_DEFAULT_GROUPING) params.delete(REGISTRY_GROUP_PARAM);
+      else params.set(REGISTRY_GROUP_PARAM, grouping);
+    });
+  }, [onGrouping]);
   const openDoc = useCallback((id: string) => {
     openedHere.current = true;
     pushUrlSearchParams((params) => params.set(REGISTRY_DOC_PARAM, id));
@@ -92,10 +100,25 @@ function useRegistryWriters(openedHere: MutableRefObject<boolean>): Writers {
   );
 }
 
+/** Ο αποθηκευμένος άξονας (`null` πριν το mount ή χωρίς αποθήκη) + ο γραφέας του. */
+function useStoredGrouping(): readonly [RegistryGrouping | null, (grouping: RegistryGrouping) => void] {
+  const [stored, setStored] = useState<RegistryGrouping | null>(null);
+  useEffect(() => {
+    const raw = safeGetItem<string>(STORAGE_KEYS.REGISTRY_GROUPING, '');
+    if (raw !== '') setStored(registryGroupingOf(raw));
+  }, []);
+  const remember = useCallback((grouping: RegistryGrouping) => {
+    setStored(grouping);
+    safeSetItem(STORAGE_KEYS.REGISTRY_GROUPING, grouping);
+  }, []);
+  return [stored, remember] as const;
+}
+
 export function useRegistryAddress(): RegistryAddress {
   const params = useLiveSearchParams();
   const openedHere = useRef(false);
-  const writers = useRegistryWriters(openedHere);
+  const [storedGrouping, rememberGrouping] = useStoredGrouping();
+  const writers = useRegistryWriters(openedHere, rememberGrouping);
   const doc = params.get(REGISTRY_DOC_PARAM);
   // Το «Πίσω» του περιηγητή έκλεισε ήδη το πάνελ ⇒ το επόμενο κλείσιμο ΔΕΝ πρέπει να ξαναγυρίσει πίσω.
   useEffect(() => {
@@ -106,14 +129,21 @@ export function useRegistryAddress(): RegistryAddress {
   useEffect(() => {
     if (staleView) replaceUrlSearchParams((next) => next.delete(REGISTRY_VIEW_PARAM));
   }, [staleView]);
+  // Ο άξονας ήρθε από τη μνήμη, όχι από τη διεύθυνση ⇒ γράφεται και εκεί: ο σύνδεσμος που θα μοιραστεί λέει ό,τι βλέπεις.
+  const groupFromMemory = !params.has(REGISTRY_GROUP_PARAM) && storedGrouping !== null && storedGrouping !== REGISTRY_DEFAULT_GROUPING;
+  useEffect(() => {
+    if (groupFromMemory && storedGrouping !== null) replaceUrlSearchParams((next) => next.set(REGISTRY_GROUP_PARAM, storedGrouping));
+  }, [groupFromMemory, storedGrouping]);
   return useMemo(() => {
     const viewParam = params.get(REGISTRY_VIEW_PARAM);
     return {
       tab: registryTabOf(params.get(REGISTRY_TAB_PARAM), viewParam),
       view: registryViewOf(viewParam),
-      grouping: registryGroupingOf(params.get(REGISTRY_GROUP_PARAM)),
+      grouping: params.has(REGISTRY_GROUP_PARAM)
+        ? registryGroupingOf(params.get(REGISTRY_GROUP_PARAM))
+        : (storedGrouping ?? REGISTRY_DEFAULT_GROUPING),
       doc,
       ...writers,
     };
-  }, [params, doc, writers]);
+  }, [params, doc, writers, storedGrouping]);
 }

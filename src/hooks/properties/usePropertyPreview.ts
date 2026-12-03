@@ -13,15 +13,20 @@
  * 🚀 **Και η εικόνα, όχι μόνο τα δεδομένα**: μόλις έρθει η απάντηση, το εξώφυλλο αποκωδικοποιείται (`decode()`) με το
  *   ΙΔΙΟ `srcset`/`sizes` που θα ζητήσει η κάρτα — ο browser διαλέγει το ίδιο παράγωγο, άρα στο άνοιγμα είναι έτοιμο.
  * 🔴 **Τρεις καταστάσεις, ποτέ σιωπή** (πρότυπο `usePropertyPhotos`): η αποτυχία γράφεται στο log και η κάρτα τη λέει.
+ * 🚀 **Μαζικά, όπως το DataLoader** (ADR-958 §3.4): όσα ακίνητα ζητιούνται μέσα στο ίδιο σύντομο παράθυρο (π.χ. οι
+ *   κεφαλίδες ομάδων που πλησιάζουν την οθόνη) φεύγουν σε **ΕΝΑ** αίτημα (`createKeyBatcher`, ≤ 24 ταυτότητες) — αλλιώς
+ *   20 ομάδες = 20 αιτήματα σε διαδρομή με όριο 60/λεπτό. Η κάρτα hover και η κεφαλίδα μοιράζονται την ίδια μνήμη.
  */
 
 import { useEffect, useState } from 'react';
 
 import { apiClient } from '@/lib/api/enterprise-api-client';
+import { createKeyBatcher } from '@/lib/async/create-key-batcher';
 import {
-  propertyPreviewPath,
+  PROPERTY_PREVIEW_MAX_IDS,
+  propertyPreviewsPath,
   type PropertyPreview,
-  type PropertyPreviewResponse,
+  type PropertyPreviewsResponse,
 } from '@/lib/properties/property-preview-request';
 import { createStaleCache } from '@/lib/stale-cache';
 import { createModuleLogger } from '@/lib/telemetry';
@@ -43,6 +48,16 @@ const cache = createStaleCache<PropertyPreview>('property-preview');
 /** Ένα αίτημα ανά ταυτότητα: πρόθεση + άνοιγμα + δεύτερη γραμμή του ίδιου ακινήτου μοιράζονται την ίδια υπόσχεση. */
 const inflight = new Map<string, Promise<PropertyPreview>>();
 
+/** Πόσο περιμένει μια παρτίδα για συντρόφους: ~ένα καρέ — αρκετό για τις κεφαλίδες της ίδιας κύλισης, αόρατο στο μάτι. */
+const BATCH_WINDOW_MS = 16;
+
+const batcher = createKeyBatcher<PropertyPreview>({
+  fetchBatch: (propertyIds) =>
+    apiClient.get<PropertyPreviewsResponse>(propertyPreviewsPath(propertyIds)).then((body) => body.previews),
+  maxBatch: PROPERTY_PREVIEW_MAX_IDS,
+  windowMs: BATCH_WINDOW_MS,
+});
+
 /** Αποκωδικοποίηση του εξωφύλλου πριν το ζητήσει η κάρτα. Αποτυχία εδώ δεν είναι σφάλμα — η κάρτα θα το ξαναζητήσει. */
 function warmCover(preview: PropertyPreview): void {
   if (preview.cover.kind !== 'photo' || typeof Image === 'undefined') return;
@@ -59,12 +74,11 @@ function loadPropertyPreview(propertyId: string): Promise<PropertyPreview> {
   const pending = inflight.get(propertyId);
   if (pending !== undefined) return pending;
 
-  const request = apiClient
-    .get<PropertyPreviewResponse>(propertyPreviewPath(propertyId))
-    .then((body) => {
-      cache.set(body.preview, propertyId);
-      warmCover(body.preview);
-      return body.preview;
+  const request = batcher
+    .load(propertyId)
+    .then((preview) => {
+      cache.set(preview, propertyId);
+      return preview;
     })
     .catch((cause: unknown) => {
       logger.warn('Η προεπισκόπηση του ακινήτου δεν φορτώθηκε', {
@@ -82,7 +96,9 @@ function loadPropertyPreview(propertyId: string): Promise<PropertyPreview> {
 
 /** **Η πρόθεση** — ζήτα τώρα, ώστε η κάρτα να ανοίξει γεμάτη. Η αποτυχία έχει ήδη γραφτεί· η κάρτα θα την πει. */
 export function prefetchPropertyPreview(propertyId: string): void {
-  loadPropertyPreview(propertyId).catch(() => undefined);
+  // Το εξώφυλλο της ΚΑΡΤΑΣ ζεσταίνεται μόνο με την πρόθεση hover — όχι σε κάθε φόρτωση: η κεφαλίδα ομάδας ζητά τα ίδια
+  // δεδομένα αλλά μικρότερο παράγωγο, και δεν πρέπει να κατεβάζει και το μεγάλο για κάρτα που ίσως δεν ανοίξει.
+  loadPropertyPreview(propertyId).then(warmCover, () => undefined);
 }
 
 /** Η κατάσταση της προεπισκόπησης — `ready` αμέσως αν η συνεδρία την έχει ήδη. */

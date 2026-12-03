@@ -26,6 +26,7 @@ import { publicationThumbnailOf } from '@/lib/owner-property/owner-listing-thumb
 import { propertyPhotosOf, type PropertyPhotoDeclarationSource } from '@/lib/properties/property-photos';
 import type { PropertyPreview, PropertyPreviewCover, PropertyPreviewFacts } from '@/lib/properties/property-preview-request';
 import { lookupOwnedProjection, ownedListingShape } from '@/services/listings/owned-listing-projection';
+import { createModuleLogger } from '@/lib/telemetry';
 import { listPropertyMedia } from '@/services/property-media/property-media.service';
 import type { OwnerProperty } from '@/types/owner-property';
 import type { PublicListing } from '@/types/public-listing';
@@ -37,6 +38,8 @@ import type { PublicListing } from '@/types/public-listing';
 const COVER_CANDIDATES_LIMIT = 30;
 
 const NO_COVER: PropertyPreviewCover = { kind: 'none' };
+
+const logger = createModuleLogger('property-preview.service');
 
 /** Μόνο τα πεδία της κάρτας — το υπόλοιπο σχήμα δεν φεύγει από τον διακομιστή. */
 function factsOf(listing: PublicListing): PropertyPreviewFacts {
@@ -121,4 +124,33 @@ export async function readPropertyPreview(
       ? ownerCoverOf(owned.ownerProperty)
       : await companyCoverOf(companyId, propertyId, photoDeclarationOf(owned.property));
   return { facts, cover };
+}
+
+/**
+ * **Μαζική ανάγνωση** (ADR-958 §3.4) — κάθε ταυτότητα από τον ΙΔΙΟ δρόμο ({@link readPropertyPreview}: ίδιος κριτής
+ * κηδεμονίας, καμία νέα ανάγνωση). Απούσες/ξένες **λείπουν** από το αποτέλεσμα. Το πλήθος το φράζει το συμβόλαιο
+ * (`PROPERTY_PREVIEW_MAX_IDS`), όχι αυτή η συνάρτηση.
+ * 🔑 **Απομόνωση αποτυχίας** (`allSettled`): ένα ακίνητο που δεν συντίθεται **δεν** ρίχνει τα υπόλοιπα 23· γράφεται στο
+ *   log και λείπει — ο browser το δείχνει «δεν φορτώθηκε», όπως πριν.
+ */
+export async function readPropertyPreviews(
+  db: AdminFirestore,
+  propertyIds: readonly string[],
+  uid: string,
+  companyId: string,
+): Promise<Record<string, PropertyPreview>> {
+  const settled = await Promise.allSettled(propertyIds.map((id) => readPropertyPreview(db, id, uid, companyId)));
+  const found: Record<string, PropertyPreview> = {};
+  settled.forEach((outcome, index) => {
+    const propertyId = propertyIds[index];
+    if (outcome.status === 'fulfilled') {
+      if (outcome.value !== null) found[propertyId] = outcome.value;
+      return;
+    }
+    logger.error('Η προεπισκόπηση του ακινήτου δεν συντέθηκε', {
+      data: { propertyId },
+      error: outcome.reason instanceof Error ? outcome.reason.message : String(outcome.reason),
+    });
+  });
+  return found;
 }

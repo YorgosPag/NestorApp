@@ -893,7 +893,14 @@
       "description": "Status, expiry, what it stops and the next step for this document."
     },
     "group": {
-      "noProperty": "No property"
+      "noProperty": "No property",
+      "blocking": "Blocks",
+      "collapse": "Collapse {name}",
+      "expand": "Expand {name}",
+      "collapseAll": "Collapse all",
+      "expandAll": "Expand all",
+      "stateCount": "{label} · {count}",
+      "summary": "Documents by state"
     },
     "decisions": {
       "empty": "No standing-obligation proposals to decide."
