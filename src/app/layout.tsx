@@ -12,6 +12,7 @@ import { NotificationDrawer } from '@/components/NotificationDrawer.enterprise';
 import { AppUpdateBanner } from '@/components/app-update/AppUpdateBanner';
 import { UnsavedEditsLeaveHost } from '@/components/unsaved-edits/UnsavedEditsLeaveHost';
 import { GlobalErrorSetup } from '@/components/GlobalErrorSetup';
+import { NotificationProvider } from '@/providers/NotificationProvider';
 import { PRODUCT_NAME, PRODUCT_TITLE_TEMPLATE } from '@/constants/product-identity';
 import { APP_DEFAULT_THEME, THEME_STORAGE_KEY } from '@/lib/appearance/theme-storage-key';
 
@@ -28,9 +29,10 @@ import { APP_DEFAULT_THEME, THEME_STORAGE_KEY } from '@/lib/appearance/theme-sto
  * - TourProvider: Product tours (needed by ErrorBoundary)
  * - AuthProvider: Firebase authentication
  * - UserRoleProvider: Role-based access
+ * - NotificationProvider: toasts — `useNotifications()` πετά χωρίς αυτόν (ADR-777 §8.94.12)
  *
  * 🔑 ΤΑ ΒΑΡΙΑ PROVIDERS ΖΟΥΝ ΣΤΟ `(app)/layout.tsx` — ADR-777 §8.12.
- * WorkspaceProvider · FloorplanProvider · NotificationProvider · CacheProvider ·
+ * WorkspaceProvider · FloorplanProvider · CacheProvider ·
  * WebSocketProvider · SharedPropertiesProvider · NavigationProvider ·
  * PhotoPreviewProvider · BuildingsNoUnitsProvider · ActiveJobProvider.
  *
@@ -138,6 +140,19 @@ export default function RootLayout({
           storageKey={THEME_STORAGE_KEY}
         >
           <I18nProvider>
+            {/*
+              🔴 ADR-777 §8.94.12 — Ο ΕΝΑΣ `NotificationProvider`, ΕΔΩ. Ζούσε σε δύο layouts
+              (`(app)` · `(me)`) και σε τρεις σελίδες harness, ενώ το `useNotifications()`
+              **πετά** χωρίς αυτόν και το καλούν 275 αρχεία. Τρίτη ζωντανή βλάβη του ίδιου
+              σχήματος (ADR-813 §6.4 Tooltip · ADR-866 Φ1.2 · `/offers/new` 2026-12-03): ένα
+              component περνά σε ομάδα χωρίς provider ⇒ ολόκληρη η διαδρομή στο `global-error`.
+              ⚠️ ΕΝΑΣ ΚΑΙ ΜΟΝΟ: το sonner έχει καθολικό store — δεύτερος provider = δεύτερος
+              `<Toaster>` ⇒ κάθε toast ΔΥΟ φορές. ΜΗΝ ξαναπροσθέσεις provider σε layout/σελίδα.
+              ⚠️ Ελαφρύς (`sonner` + i18n)· ο `Toaster` αποδίδει ένα ΚΕΝΟ `<section>` χωρίς
+              διαστάσεις όσο δεν υπάρχει toast — μηδέν pixels στο κάδρο του `(bare)`.
+              ΜΕΣΑ στον `I18nProvider` (κείμενα) και στον `ThemeProvider` (θέμα toast).
+            */}
+            <NotificationProvider>
             {/* 🏢 ENTERPRISE: TourProvider needed by ErrorBoundary's useTour() */}
             <TourProvider>
               <AuthProvider>
@@ -194,6 +209,7 @@ export default function RootLayout({
               {/* 🏢 ENTERPRISE: TourRenderer needs TourProvider, stays at root */}
               <TourRenderer />
             </TourProvider>
+            </NotificationProvider>
           </I18nProvider>
         </ThemeProvider>
       </body>

@@ -46,7 +46,6 @@ import { WebSocketProvider } from '@/contexts/WebSocketContext';
 import { WorkspaceProvider } from '@/contexts/WorkspaceContext';
 import { WorkspaceIdentityProvider } from '@/contexts/WorkspaceIdentityContext';
 import { useLayoutClasses } from '@/hooks/useLayoutClasses';
-import { NotificationProvider } from '@/providers/NotificationProvider';
 import { PhotoPreviewProvider } from '@/providers/PhotoPreviewProvider';
 import '@/lib/design-system';
 
@@ -135,7 +134,7 @@ export default function AppGroupLayout({ children }: Readonly<{ children: React.
         {/* ADR-951 §4.8 — ποια επαφή είναι ο χώρος + το λογότυπο που δείχνει (lazy). */}
         <WorkspaceIdentityProvider>
         <FloorplanProvider>
-          <NotificationProvider>
+          {/* ⚠️ Ο `NotificationProvider` ζει στη ΡΙΖΑ (`app/layout.tsx`, ADR-777 §8.94.12) — ΜΗΝ τον ξαναβάλεις εδώ (διπλό toast). */}
             <CacheProvider>
               <WebSocketProvider>
                 <SharedPropertiesProvider>
@@ -159,7 +158,6 @@ export default function AppGroupLayout({ children }: Readonly<{ children: React.
                 </SharedPropertiesProvider>
               </WebSocketProvider>
             </CacheProvider>
-          </NotificationProvider>
         </FloorplanProvider>
         </WorkspaceIdentityProvider>
       </WorkspaceProvider>

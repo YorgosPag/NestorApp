@@ -17996,6 +17996,48 @@ ADR-866 Φ1.3β), άρα το PDF έχει πού να ανέβει από το 
 3. **Η φόρμα του γραφείου** (`/api/properties/[id]/energy-certificate-import`) συγκρίνει ακόμη με το **αποθηκευμένο** ΠΕΑ,
    ενώ κι αυτή αποθηκεύει με «Αποθήκευση». Είναι το ίδιο ελάττωμα· δεν αγγίχθηκε, γιατί είναι εκτός εντολής.
 
+#### 8.94.12 🔴 Ζωντανή βλάβη του §8.94.11: το `/offers/new` έπεφτε ολόκληρο — ο `NotificationProvider` στη ΡΙΖΑ *(2026-12-03)*
+
+**Τι βρέθηκε** (ζωντανή επαλήθευση, localhost, Claude in Chrome): το `/offers/new` έπεφτε στο `global-error` με
+`useNotifications must be used within NotificationProvider` (`FileUploadButton.tsx:98`). Η αλυσίδα:
+`OwnerPropertyEnergyField` → `EnergyCertificateImport` → `FileUploadButton` → `useNotifications()`. Η «Συμπλήρωση από ΠΕΑ»
+ζούσε μέχρι τώρα μόνο σε διαδρομές του `(me)`· το §8.94.11 την έφερε στη φόρμα δημιουργίας, που ζει στο **`(light)`** — και
+το `(light)/layout.tsx` **δεν είχε** `NotificationProvider`. Κανένα jest δεν το είδε: όλα κάνουν mock το `useNotifications`.
+
+**Η βλάβη είναι κλάση, όχι δείγμα.** Μετρημένο: `useNotifications()` σε **275** αρχεία· provider σε **2 από τις 6** ομάδες
+διαδρομών (`(app)` · `(me)`) και σε **3** σελίδες harness του `(bare)`. Τρίτη ζωντανή εμφάνιση του ίδιου σχήματος:
+ADR-813 §6.4 (Tooltip / `(light)`) · ADR-866 Φ1.2 (Notifications / `(me)`) · εδώ (Notifications / `(light)`). Και τα δύο
+προηγούμενα σχόλια έγραφαν ήδη ότι η σωστή θεραπεία είναι **μία** δήλωση στη ρίζα.
+
+**Τι έγινε:**
+- **+1**: ο `NotificationProvider` μπήκε στο `src/app/layout.tsx`, μέσα στον `I18nProvider` (κείμενα) και τον `ThemeProvider`
+  (θέμα toast), πάνω από `TourProvider`/`AuthProvider`. Καλύπτει κάθε ομάδα, και τις επόμενες που θα γεννηθούν.
+- **−5**: αφαιρέθηκε από `(app)/layout.tsx` · `(me)/layout.tsx` · `test-harness/handover-invite` ·
+  `test-harness/property-handover-tab` · `ContactEvidenceStatesHarness`. **Υποχρεωτικό, όχι καθάρισμα:** το sonner έχει
+  **καθολικό** store, άρα δεύτερος provider = δεύτερος `<Toaster>` = κάθε toast **δύο φορές** (μετρημένο ήδη:
+  ADR-929 §6.24, 2 `[data-sonner-toast]`).
+- Δύο σχόλια που γίνονταν ψευδή ενημερώθηκαν (`DxfViewerApp.tsx` · `useOptionalNotifications`).
+
+**Γιατί είναι ασφαλές στη ρίζα:**
+- ελαφρύς (`sonner` + i18n), **όχι** στη λίστα βαρέων του `.shell-boundary.json`·
+- τα namespaces του (`COMMON_NAMESPACES`) ήταν **ήδη** στην κλειστότητα του shell slice (ADR-744), μέσω `(app)`/`(me)`·
+- το `(bare)` («μηδέν DOM» στο κάδρο του golden image): ο `<Toaster>` αποδίδει **ένα κενό `<section>` χωρίς διαστάσεις** όσο
+  δεν υπάρχει toast (sonner 2.0.7, `dist/index.js`: `if (!filteredToasts.length) return null` για κάθε `<ol>`) ⇒ μηδέν
+  pixels. Το ίδιο `<section>` υπήρχε ήδη σε κάθε σελίδα των `(app)`/`(me)`.
+
+**Μετρημένο ζωντανά μετά** (localhost): `/offers/new` φορτώνει· το βήμα 3 «Ενεργειακό πιστοποιητικό» αποδίδει το κουμπί
+«Συμπλήρωση από ΠΕΑ (PDF)»· κονσόλα χωρίς σφάλματα· **ακριβώς 1** `section[aria-label^="Notifications"]` σε `/offers/new`
+(`(light)`), `/offers` (`(me)`), `/dashboard` (`(app)`).
+
+**Πρακτική των μεγάλων:** ένας `<Toaster>` στο root layout είναι η τεκμηριωμένη χρήση του sonner και του shadcn/ui· οι
+επιφάνειες καλούν μόνο `toast()`.
+
+**Ανοιχτά, με όνομα:**
+1. **Πύλη «hook χωρίς τον provider του ανά ομάδα διαδρομών»** — πρόταση, όχι εγκεκριμένη. Θα έπιανε και την τέταρτη
+   εμφάνιση πριν τον browser.
+2. Ο `TooltipProvider` μένει **πέντε** πανομοιότυπες δηλώσεις (ADR-813 §8)· δεν αγγίχθηκε, εκτός εντολής.
+3. Οι 3 golden/e2e σουίτες των harness του `(bare)` **δεν** τρέχτηκαν (χωρίς έγκριση).
+
 ### 8.95 Η ΕΚΤΙΜΗΣΗ ΕΤΗΣΙΟΥ ΚΟΣΤΟΥΣ ΕΝΕΡΓΕΙΑΣ — ΥΠΟΛΟΓΙΣΜΟΣ ΑΠΟ ΤΗΝ ΤΕΛΙΚΗ ΕΝΕΡΓΕΙΑ ΤΟΥ ΠΕΑ *(2026-10-13 · Φάση 2β της §8.91)*
 
 Η §8.94.9 άφησε τη 2β ανοιχτή με έναν όρο: κανένα ποσό σε ευρώ από πρωτογενή ενέργεια, και καμία τιμή καυσίμου χωρίς

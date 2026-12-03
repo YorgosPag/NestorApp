@@ -38,7 +38,6 @@ import type { Metadata } from 'next';
 
 import { COLOR_BRIDGE } from '@/design-system/color-bridge';
 import { PrivateSpaceShell } from '@/components/private-space/PrivateSpaceShell';
-import { NotificationProvider } from '@/providers/NotificationProvider';
 
 /**
  * 🔴 **`noindex` ΓΙΑ ΟΛΟΚΛΗΡΟ ΤΟ GROUP, ΚΑΙ ΕΙΝΑΙ Η ΜΙΣΗ ΔΙΚΑΙΟΛΟΓΗΣΗ ΤΟΥ.**
@@ -98,12 +97,11 @@ export default function PrivateSpaceLayout({
         έπεφτε ολόκληρη στο πρώτο render· και το toast «Αναίρεση» της αρχειοθέτησης (Ε-Φ1.2-3) τον
         χρειάζεται ούτως ή άλλως.
         ⚠️ Είναι **ελαφρύς** (`sonner` + i18n) — **όχι** ένας από τους δέκα βαρείς του `(app)`
-        που το `.shell-boundary.json` αρνείται εδώ. Έξω από τον `PrivateSpaceShell`, ώστε και η
-        κεφαλίδα να μπορεί να ειδοποιήσει.
+        που το `.shell-boundary.json` αρνείται εδώ.
+        ✅ 2026-12-03 (ADR-777 §8.94.12): ανέβηκε στη **ΡΙΖΑ** (`app/layout.tsx`) — η ίδια βλάβη
+        έριξε το `/offers/new` του `(light)`. ΜΗΝ τον ξαναβάλεις εδώ: δεύτερος provider = διπλό toast.
       */}
-      <NotificationProvider>
       <PrivateSpaceShell>{children}</PrivateSpaceShell>
-      </NotificationProvider>
       </TooltipProvider>
     </div>
   );

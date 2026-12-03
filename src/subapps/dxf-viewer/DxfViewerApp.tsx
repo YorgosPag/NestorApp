@@ -45,8 +45,7 @@ import { EnterpriseDxfSettingsProvider as DxfSettingsProvider } from './settings
 // Default `true` ⇒ production behaviour is byte-for-byte what it was before the flag.
 export function DxfViewerApp({ enablePersistence = true, ...props }: DxfViewerAppProps) {
   // Debug logging removed for performance
-  // ADR-929 §6.24 — ΚΑΝΕΝΑΣ δικός του `NotificationProvider`: ο viewer ζει ΜΟΝΟ κάτω από το `(app)` layout, που έχει ήδη τον
-  // ΕΝΑ. Δεύτερος provider = δεύτερος `<Toaster>` ⇒ το sonner αποδίδει κάθε toast ΔΥΟ φορές (μετρημένο: 2 `[data-sonner-toast]`).
+  // ADR-929 §6.24 — ΚΑΝΕΝΑΣ δικός του `NotificationProvider`: τον ΕΝΑ τον δίνει η ρίζα `app/layout.tsx` (ADR-777 §8.94.12). Δεύτερος provider = δεύτερος `<Toaster>` ⇒ το sonner αποδίδει κάθε toast ΔΥΟ φορές (μετρημένο: 2 `[data-sonner-toast]`).
   return (
       <EnterpriseErrorBoundaryWithTour
         componentName="DxfViewer"

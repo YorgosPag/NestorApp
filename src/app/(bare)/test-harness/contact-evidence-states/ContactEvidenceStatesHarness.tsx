@@ -15,7 +15,6 @@ import React, { useState } from 'react';
 import { ContactEvidenceProvider } from '@/components/contacts/document-evidence/ContactEvidenceContext';
 import { ContactEvidencePanel } from '@/components/contacts/document-evidence/ContactEvidencePanel';
 import I18nProvider from '@/components/providers/I18nProvider';
-import { NotificationProvider } from '@/providers/NotificationProvider';
 import type { ContactFormData } from '@/types/ContactFormTypes';
 
 import { CONTACT_EVIDENCE_CASE_ATTRIBUTE, CONTACT_EVIDENCE_CASES, type ContactEvidenceCase } from './contact-evidence-states-cases';
@@ -42,13 +41,12 @@ function EvidenceCase({ evidenceCase }: { readonly evidenceCase: ContactEvidence
 export default function ContactEvidenceStatesHarness() {
   return (
     <I18nProvider>
-      <NotificationProvider>
-        <main className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
-          {CONTACT_EVIDENCE_CASES.map((evidenceCase) => (
-            <EvidenceCase key={evidenceCase.id} evidenceCase={evidenceCase} />
-          ))}
-        </main>
-      </NotificationProvider>
+      {/* `NotificationProvider`: από τη ΡΙΖΑ (ADR-777 §8.94.12) — δεύτερος εδώ = κάθε toast δύο φορές. */}
+      <main className="mx-auto flex max-w-5xl flex-col gap-6 p-6">
+        {CONTACT_EVIDENCE_CASES.map((evidenceCase) => (
+          <EvidenceCase key={evidenceCase.id} evidenceCase={evidenceCase} />
+        ))}
+      </main>
     </I18nProvider>
   );
 }

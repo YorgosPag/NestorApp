@@ -375,9 +375,9 @@ export function useNotifications(): NotificationContextValue {
 /**
  * Ίδιο με το `useNotifications`, αλλά επιστρέφει `null` έξω από τον πάροχο αντί να πετά.
  *
- * Για επιφάνειες που ζουν ΠΑΝΩ από κάθε πάροχο — ο καθολικός drawer ειδοποιήσεων αποδίδεται στο ριζικό
- * `app/layout.tsx`, ενώ ο πάροχος ζει στα `(app)`/`(me)` layouts. Με το `useNotifications` εκεί, το
- * prerender του `/_not-found` έριξε το production build (ADR-927 §9, 2026-11-03).
+ * Για επιφάνειες που ίσως ζουν ΠΑΝΩ από τον πάροχο. Ιστορικό: ο πάροχος ζούσε στα `(app)`/`(me)` layouts
+ * και ο drawer στη ρίζα — με το `useNotifications` εκεί, το prerender του `/_not-found` έριξε το production
+ * build (ADR-927 §9, 2026-11-03). Από 2026-12-03 ο πάροχος ζει στη ΡΙΖΑ (ADR-777 §8.94.12).
  */
 export function useOptionalNotifications(): NotificationContextValue | null {
   return useContext(NotificationContext);
