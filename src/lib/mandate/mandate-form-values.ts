@@ -13,16 +13,20 @@
  * δεν έχει ακόμη αρκετά»*. Ίδιος διαχωρισμός με τα `OWNER_PROPERTY_FORM_BLOCKERS`.
  */
 
+import { z } from 'zod';
+
 import {
   CUSTOMARY_COMMISSION_PERCENTAGE,
   defaultExpiryFor,
   exceedsStatutoryTerm,
+  MANDATE_PROOF_VIAS,
   OWNER_CONSENT,
   type MandateCompensation,
   type MandateProofVia,
 } from '@/types/owner-property-mandate';
 import {
   DEFAULT_LISTING_AGREEMENT,
+  LISTING_AGREEMENTS,
   type ListingAgreement,
 } from '@/types/listing-agreement';
 import { endOfDay, toDateInputValue } from './mandate-term-window';
@@ -81,6 +85,35 @@ export function emptyMandateForm(todayISO: string): MandateFormValues {
       vatIncluded: false,
     },
   };
+}
+
+/**
+ * **Το σχήμα της ΦΟΡΜΑΣ της εντολής** — δομή, όχι σημασιολογία (ADR-959 §4.1).
+ *
+ * 🔑 **Χαλαρότερο από το `brokeredMandateSchema` του δικτύου, επίτηδες**: εκείνο κρίνει «μπορεί να σταλεί;»
+ * (πελάτης μη κενός, αμοιβή θετική)· αυτό κρίνει «είναι αυτή η φόρμα;». Μισογραμμένη εντολή (χωρίς πελάτη ακόμη)
+ * **είναι** έγκυρη φόρμα — το «τι λείπει» το λένε τα {@link mandateFormBlockers}, ζωντανά. Ίδιο δόγμα με το
+ * `ownerPropertyFormSchema` στη μνήμη του προσχεδίου: η επαναφορά **ποτέ αυστηρότερη από την πληκτρολόγηση**.
+ */
+const mandateFormSchema = z.object({
+  clientContactId: z.string(),
+  expiresOn: z.string(),
+  via: z.enum(MANDATE_PROOF_VIAS),
+  documentFileId: z.string().min(1).nullable(),
+  agreement: z.enum(LISTING_AGREEMENTS),
+  compensation: z.discriminatedUnion('type', [
+    z.object({ type: z.literal('percentage'), percentage: z.number(), vatIncluded: z.boolean() }),
+    z.object({ type: z.literal('fixed'), amountEUR: z.number(), vatIncluded: z.boolean() }),
+  ]),
+});
+
+/**
+ * **Είναι αυτό τιμές φόρμας εντολής;** — `null` όταν όχι. Για ό,τι έρχεται από **επεξεργάσιμη** πηγή (η μνήμη του
+ * προσχεδίου στον περιηγητή): ό,τι δεν πείθει πέφτει, και ο άνθρωπος ξαναδίνει την εντολή από την αρχή.
+ */
+export function mandateFormValuesFrom(value: unknown): MandateFormValues | null {
+  const parsed = mandateFormSchema.safeParse(value);
+  return parsed.success ? parsed.data : null;
 }
 
 // =============================================================================

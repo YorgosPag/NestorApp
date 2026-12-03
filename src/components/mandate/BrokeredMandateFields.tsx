@@ -339,8 +339,9 @@ export function BrokeredMandateFields({
 
   return (
     <fieldset className="flex flex-col gap-4 rounded-md border border-border p-4">
+      {/* ADR-959 — όχι ξανά ο τίτλος της σελίδας («Νέα αγγελία για πελάτη»): το πλαίσιο ονομάζει ΤΙ περιέχει. */}
       <legend className="px-1 text-sm font-medium text-foreground">
-        {t(`${K}.newTitle`)}
+        {t(`${K}.termsLegend`)}
       </legend>
 
       <ClientField values={values} clients={clients} onChange={onChange} />

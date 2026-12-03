@@ -26,6 +26,11 @@
  * τρεις** ομάδες με άλλα κλειδιά. Δεύτερη γραφή θα ήταν κλώνος που μπλοκάρει το
  * **CHECK 3.28**, και —χειρότερα— θα απέκλινε στην προσβασιμότητα: η μία λίστα θα
  * ανακοίνωνε και η άλλη όχι, και **και οι δύο θα «δούλευαν»**.
+ *
+ * 🔑 **Κάθε έλλειψη ΟΔΗΓΕΙ στο πεδίο της — όταν ο καλών ξέρει πού είναι** (ADR-959 §4.3, GOV.UK «Error summary»):
+ * με `locate`, η γραμμή γίνεται κουμπί που ανοίγει το βήμα και εστιάζει το πεδίο. Χωρίς `locate` (ή όταν η έλλειψη
+ * δεν ανήκει σε πεδίο — π.χ. «συνδέσου»), μένει κείμενο, όπως πριν. Κουμπί και όχι `<a href="#…">`: το πεδίο μπορεί
+ * να ζει σε **κρυμμένο** βήμα, που πρέπει πρώτα να ανοίξει — η άγκυρα θα έδειχνε σε κάτι αόρατο.
  */
 
 import React from 'react';
@@ -48,33 +53,55 @@ import type { DraftFormText } from '@/lib/forms/draft-form-labels';
  *
  * ⚠️ **Καμία κλήση `t()` σε αυτό το αρχείο** — και είναι το ζητούμενο, όχι σύμπτωση.
  */
+/** «Πήγαινε εκεί» για μία έλλειψη· `null` ⇒ η έλλειψη δεν ανήκει σε σημείο της φόρμας (μένει κείμενο). */
+export type LocateFormIssue = (issue: string) => (() => void) | null;
+
+interface IssueItem {
+  readonly issue: string;
+  readonly message: string;
+}
+
 export function FormIssues<TDraft, TBlocker extends string, TViolation extends string>({
   validation,
   text,
+  locate,
 }: {
   validation: DraftFormValidation<TDraft, TBlocker, TViolation>;
   text: DraftFormText<TBlocker, TViolation>;
+  /** Προαιρετικό (ADR-959 §4.3): κάθε έλλειψη με σημείο γίνεται κουμπί προς αυτό. */
+  locate?: LocateFormIssue;
 }): React.ReactElement | null {
   if (validation.kind === 'ready') return null;
 
-  const messages: readonly string[] = [
-    ...validation.blockers.map((blocker) => text(blocker)),
-    ...validation.violations.map((violation) => text(violation)),
+  const items: readonly IssueItem[] = [
+    ...validation.blockers.map((issue) => ({ issue, message: text(issue) })),
+    ...validation.violations.map((issue) => ({ issue, message: text(issue) })),
     // Τα `malformed` είναι **ονόματα πεδίων**, όχι μηνύματα: εμφανίζονται μόνο όταν
     // το σχήμα δεν διαβάζεται καθόλου, κατάσταση που η ίδια η φόρμα κάνει σχεδόν
     // αδύνατη (τα αριθμητικά πεδία είναι `type="number"` και ελεγχόμενα).
-    ...validation.malformed.map((field) => field),
+    ...validation.malformed.map((issue) => ({ issue, message: issue })),
   ];
 
-  if (messages.length === 0) return null;
+  if (items.length === 0) return null;
 
   return (
     <SectionFrame title={text('issuesHeading')} headingLevel="h2" titleSize="sm" gap={2} aria-live="polite">
       <ul className="flex list-disc flex-col gap-1 pl-5 text-sm text-foreground">
-        {messages.map((message) => (
-          <li key={message}>{message}</li>
+        {items.map(({ issue, message }) => (
+          <li key={issue}>
+            <IssueLine message={message} go={locate?.(issue) ?? null} />
+          </li>
         ))}
       </ul>
     </SectionFrame>
+  );
+}
+
+function IssueLine({ message, go }: { readonly message: string; readonly go: (() => void) | null }): React.ReactElement {
+  if (go === null) return <>{message}</>;
+  return (
+    <button type="button" onClick={go} className="text-left underline underline-offset-2">
+      {message}
+    </button>
   );
 }

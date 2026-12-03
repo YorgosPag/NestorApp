@@ -24,7 +24,11 @@ import {
   EMPTY_OWNER_PROPERTY_FORM,
   type OwnerPropertyFormValues,
 } from '@/lib/owner-property/owner-property-form-values';
-import { validateOwnerPropertyForm } from '@/lib/owner-property/owner-property-form-validation';
+import {
+  ownerPropertyDraftPreview,
+  validateOwnerPropertyForm,
+} from '@/lib/owner-property/owner-property-form-validation';
+import type { MandateFormValues } from '@/lib/mandate/mandate-form-values';
 // 🔴 ADR-787 §5.3 ο — **Ο ΚΡΙΤΗΣ ΤΟΥ ΧΩΡΟΥ, ΟΧΙ ΔΕΥΤΕΡΟΣ.** Ο ίδιος που κάνει το
 //    `useMyOwnerProperty` να απαντά `absent` για εταιρική αγγελία μέσα στον ιδιωτικό
 //    χώρο· εδώ ρωτιέται **πριν** σταλεί κάποιος εκεί.
@@ -127,6 +131,15 @@ export interface OwnerPropertyFormControllerInput
     };
     /** Λέγεται στην οθόνη μόλις απαντήσει ο διακομιστής. */
     readonly onNotify: (outcome: BrokeredNotifyOutcome | undefined) => void;
+    /**
+     * Οι τιμές της εντολής — μπαίνουν στη **μνήμη του προσχεδίου** μαζί με το ακίνητο (ADR-959 §4.1).
+     * 🔑 Η σελίδα **αντικαθιστά** το αντικείμενο σε κάθε αλλαγή, άρα «άλλαξε;» = άλλη αναφορά από την αρχική.
+     */
+    readonly values: MandateFormValues;
+    /** «Πελάτης · είδος · έως …» — η γραμμή του βήματος «Εντολή» στον έλεγχο πριν από την καταχώρηση. */
+    readonly summary: string;
+    /** «Ξεκίνα από την αρχή»: η εντολή αδειάζει **μαζί** με το ακίνητο. */
+    readonly onReset: () => void;
   };
 }
 
@@ -202,19 +215,26 @@ export function useOwnerPropertyFormController({
    * ⚠️ **Ποτέ στην επεξεργασία**: εκεί υπάρχει ήδη αποθηκευμένη αγγελία, και η μνήμη
    * του περιηγητή δεν έχει καμία δουλειά να συναγωνίζεται τον διακομιστή.
    */
+  // 🔑 ADR-959 §4.1 — η εντολή γράφεται **στην ίδια** εγγραφή. «Άλλαξε η εντολή;» = άλλη αναφορά από την αρχική
+  //    (η σελίδα αντικαθιστά το αντικείμενο σε κάθε αλλαγή): μεσίτης που έδωσε μόνο πελάτη δεν χάνει τίποτα.
+  const mandateValues = mandate?.values ?? null;
+  const [initialMandateValues] = React.useState(mandateValues);
+  const mandateDirty = mandateValues !== initialMandateValues;
   React.useEffect(() => {
-    if (editingId !== null || !form.formState.isDirty) return;
-    memory.remember(draftId, dossierId, values);
-  }, [editingId, form.formState.isDirty, memory, draftId, dossierId, values]);
+    if (editingId !== null || !(form.formState.isDirty || mandateDirty)) return;
+    memory.remember(draftId, dossierId, values, mandateValues);
+  }, [editingId, form.formState.isDirty, mandateDirty, memory, draftId, dossierId, values, mandateValues]);
 
-  const propertyValidation = React.useMemo(
-    () =>
-      validateOwnerPropertyForm(values, {
-        previous: previousOffers,
-        mintOfferId: () => enterpriseIdService.generatePropertyOfferId(),
-      }),
-    [values, previousOffers],
+  const offerIdentity = React.useMemo(
+    () => ({ previous: previousOffers, mintOfferId: () => enterpriseIdService.generatePropertyOfferId() }),
+    [previousOffers],
   );
+  const propertyValidation = React.useMemo(
+    () => validateOwnerPropertyForm(values, offerIdentity),
+    [values, offerIdentity],
+  );
+  /** Το προσχέδιο όπως είναι τώρα, και ελλιπές — για τη σύνοψη του ελέγχου (ADR-959 §4.2), ποτέ για εγγραφή. */
+  const preview = React.useMemo(() => ownerPropertyDraftPreview(values, offerIdentity), [values, offerIdentity]);
 
   /**
    * 🔴 **ΤΑ ΕΜΠΟΔΙΑ ΤΟΥ ΠΕΡΙΒΑΛΛΟΝΤΟΣ ΜΠΑΙΝΟΥΝ ΣΤΗΝ ΙΔΙΑ ΛΙΣΤΑ, ΟΧΙ ΣΕ ΔΕΥΤΕΡΗ.**
@@ -387,6 +407,7 @@ export function useOwnerPropertyFormController({
    */
   function discardRestoredDraft(): void {
     form.reset(initialValues);
+    mandate?.onReset();
     memory.forget();
   }
 
@@ -398,6 +419,7 @@ export function useOwnerPropertyFormController({
     draftId,
     dossierId,
     validation,
+    preview,
     submitState,
     formText,
     handleSubmit,

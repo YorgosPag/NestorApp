@@ -38,6 +38,7 @@ import {
   type RememberedOwnerPropertyDraft,
 } from '@/lib/owner-property/owner-property-draft-memory';
 import type { OwnerPropertyFormValues } from '@/lib/owner-property/owner-property-form-values';
+import type { MandateFormValues } from '@/lib/mandate/mandate-form-values';
 
 export interface OwnerPropertyDraftMemory {
   /** Ό,τι βρέθηκε στο **πρώτο** render — σταθερό για όλη τη ζωή της φόρμας. */
@@ -52,11 +53,13 @@ export interface OwnerPropertyDraftMemory {
    * 🔑 **Οι ΔΥΟ ταυτότητες μαζί** (ADR-866 Φ1.3β): η αγγελία και ο **φάκελός** της. Χωριστή διαδρομή για τη
    * δεύτερη θα σήμαινε ότι μπορεί να ξεχαστεί, και ο άνθρωπος που γύρισε από τη σύνδεση θα ανέβαζε σε φάκελο που
    * η αγγελία **δεν** δηλώνει.
+   * 🔑 **Και η εντολή μαζί** (ADR-959 §4.1) — `null` στον ιδιώτη. Μία εγγραφή, ένα «ξέχνα».
    */
   readonly remember: (
     draftId: string,
     dossierId: string | null,
     values: OwnerPropertyFormValues,
+    mandate: MandateFormValues | null,
   ) => void;
   /** Σβήνει το αποθηκευμένο — υποβολή που πέτυχε, ή ρητή απόρριψη. */
   readonly forget: () => void;
@@ -98,9 +101,14 @@ export function useOwnerPropertyDraftMemory(
   const acknowledge = React.useCallback(() => setAcknowledged(true), []);
 
   const remember = React.useCallback(
-    (draftId: string, dossierId: string | null, values: OwnerPropertyFormValues) => {
+    (
+      draftId: string,
+      dossierId: string | null,
+      values: OwnerPropertyFormValues,
+      mandate: MandateFormValues | null,
+    ) => {
       if (sealed.current) return;
-      rememberOwnerPropertyDraft(draftId, dossierId, values);
+      rememberOwnerPropertyDraft(draftId, dossierId, values, mandate);
     },
     [],
   );

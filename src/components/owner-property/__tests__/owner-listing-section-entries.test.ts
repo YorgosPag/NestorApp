@@ -13,7 +13,8 @@ jest.mock('../form/OwnerPropertyDossierField', () => ({ OwnerPropertyDossierFiel
 jest.mock('@/lib/intl-formatting', () => ({ formatCurrency: (value: number) => `€${value}` }));
 
 // eslint-disable-next-line @typescript-eslint/no-var-requires
-const { ownerListingSectionEntries } = require('../owner-listing-section-entries') as typeof import('../owner-listing-section-entries');
+const { ownerListingSectionEntries, ownerListingSectionSummary } =
+  require('../owner-listing-section-entries') as typeof import('../owner-listing-section-entries');
 
 const t = (key: string, options?: Record<string, unknown>): string =>
   options === undefined ? key : `${key}|${Object.values(options).join(',')}`;
@@ -58,5 +59,25 @@ describe('ADR-946 §3.4 — συνόψεις ενοτήτων αγγελίας',
     expect(entries.filter((entry) => entry.attentionLabel !== undefined).map((entry) => entry.id)).toEqual(['place']);
     expect(entries.find((entry) => entry.id === 'place')?.attentionLabel).toBe(`${S}.missingCritical`);
     expect(entriesOf(['media', 'bedrooms']).filter((entry) => entry.attentionLabel).map((entry) => entry.id)).toEqual(['photos', 'basics']);
+  });
+
+  it('🔴 Σ6 — ADR-959 §4.2: το ΠΡΟΣΧΕΔΙΟ της φόρμας λέει τις ΙΔΙΕΣ λέξεις με την αποθηκευμένη αγγελία', () => {
+    const property = validOwnerProperty();
+    const stored = Object.fromEntries(entriesOf().map((entry) => [entry.id, entry.summary]));
+    // Το προσχέδιο = μόνο τα πεδία του `OwnerPropertyDraft` (καμία ταυτότητα, καμία ημερομηνία).
+    const { type, areaSqm, bedrooms, offers, place, media, title, floor, floorKind, unitNumber } = property;
+    const draft = { type, areaSqm, bedrooms, offers, place, media, title, floor, floorKind, unitNumber };
+    const hasDossier = property.dossierId !== undefined;
+    for (const id of ['basics', 'offers', 'place', 'photos'] as const) {
+      expect(ownerListingSectionSummary(id, { listing: draft, hasDossier }, t)).toBe(stored[id]);
+    }
+  });
+
+  it('Σ7 — αρχεία: με φάκελο μετρούν τα δηλωμένα (`publishedFileIds`), χωρίς φάκελο το `media[]`', () => {
+    const listing = { ...validOwnerProperty(), publishedFileIds: ['a', 'b', 'c'] };
+    expect(ownerListingSectionSummary('photos', { listing, hasDossier: true }, t)).toBe(`${S}.photos.count|3`);
+    expect(ownerListingSectionSummary('photos', { listing, hasDossier: false }, t)).toBe(
+      `${S}.photos.count|${listing.media.length}`,
+    );
   });
 });

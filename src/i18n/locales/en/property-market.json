@@ -645,6 +645,24 @@
       "saving": "Saving…",
       "cancel": "Cancel",
       "failed": "The listing was not saved. Please try again.",
+      "steps": {
+        "navLabel": "Listing steps",
+        "heading": "Step {current} of {total} · {label}",
+        "mandate": "Mandate",
+        "review": "Review & submit",
+        "prev": "Previous",
+        "next": "Next",
+        "status": {
+          "done": "completed",
+          "attention": "needs attention",
+          "pending": "not started"
+        },
+        "reviewLead": "Check that everything is as you want it. You can go back to any step.",
+        "reviewReady": "Ready",
+        "reviewAttention": "Needs attention",
+        "change": "Change",
+        "mandateUntil": "until {date}"
+      },
       "optional": "optional",
       "titleLabel": "Listing title",
       "titlePlaceholder": "e.g. 92 sqm apartment in the centre",
@@ -1420,6 +1438,7 @@
     },
     "office": {
       "newTitle": "New listing for a client",
+      "termsLegend": "Mandate terms",
       "newSubtitle": "You are listing a client's property. The owner will be notified.",
       "clientLabel": "Client",
       "clientPlaceholder": "Search contacts…",

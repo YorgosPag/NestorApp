@@ -54,4 +54,29 @@ describe('ADR-946 §3.4 — μητρώο ενοτήτων αγγελίας', () 
   it('Ε6 — εμπόδια του ΠΕΡΙΒΑΛΛΟΝΤΟΣ (εντολή · ταυτότητα) δεν αποδίδονται σε ενότητα αγγελίας', () => {
     expect(sections.sectionsWithIssues(incomplete({ blockers: ['identity-anonymous', 'mandate-client-missing'] }))).toEqual([]);
   });
+
+  it('🔴 Ε7 — ADR-959 §4.3: κάθε έλλειψη οδηγεί στο ΠΕΔΙΟ της όπου υπάρχει, αλλιώς σε όλη την ενότητα', () => {
+    expect(sections.issueLocation('title-missing')).toEqual({ section: 'basics', target: 'title' });
+    expect(sections.issueLocation('type-missing')).toEqual({ section: 'basics', target: 'type' });
+    expect(sections.issueLocation('area-not-positive')).toEqual({ section: 'basics', target: 'areaSqm' });
+    expect(sections.issueLocation('bedrooms-negative')).toEqual({ section: 'basics', target: 'bedrooms' });
+    expect(sections.issueLocation('place-unresolved')).toEqual({ section: 'place', target: 'place' });
+    expect(sections.issueLocation('offer-amount-missing')).toEqual({ section: 'offers', target: null });
+    expect(sections.issueLocation('media.0.url')).toEqual({ section: 'photos', target: 'media' });
+    expect(sections.issueLocation('areaSqm')).toEqual({ section: 'basics', target: 'areaSqm' });
+    expect(sections.issueLocation('askingPrice')).toEqual({ section: 'offers', target: null });
+  });
+
+  it('Ε8 — κάθε αντίφαση έχει θέση, και κάθε στόχος της είναι στόχος της ΙΔΙΑΣ ενότητας (καμία απόκλιση χαρτών)', () => {
+    for (const invariant of OWNER_PROPERTY_INVARIANTS) {
+      const location = sections.issueLocation(invariant);
+      expect(location).not.toBeNull();
+      if (location?.target != null) expect(sections.sectionOfTarget(location.target)).toBe(location.section);
+    }
+  });
+
+  it('Ε9 — εμπόδια του περιβάλλοντος ⇒ καμία θέση (μένουν κείμενο στη λίστα)', () => {
+    expect(sections.issueLocation('identity-anonymous')).toBeNull();
+    expect(sections.issueLocation('mandate-client-unset')).toBeNull();
+  });
 });

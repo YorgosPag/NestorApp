@@ -67,3 +67,19 @@ export function validateOwnerPropertyForm(
     violationsOf: ownerPropertyInvariantViolations,
   });
 }
+
+/**
+ * **Το προσχέδιο ΟΠΩΣ ΕΙΝΑΙ ΤΩΡΑ — και ελλιπές** (ADR-959 §4.2): για να **διαβαστεί** (σύνοψη στον έλεγχο πριν από
+ * την καταχώρηση), ποτέ για να **γραφτεί**. `null` ⇒ οι τιμές δεν διαβάζονται καν ως σχήμα.
+ *
+ * 🔑 **Ο ΙΔΙΟΣ μετασχηματισμός με την επικύρωση** (`ownerPropertyDraftFrom`, ίδια πηγή ταυτοτήτων): η σύνοψη λέει
+ * ό,τι **θα** σταλεί, όχι μια δεύτερη ανάγνωση των πεδίων. Η επικύρωση κρατά το προσχέδιο μόνο όταν είναι έτοιμο
+ * (`kind: 'ready'`) — ο έλεγχος το χρειάζεται **και πριν**, ακριβώς για να δείξει τι λείπει.
+ */
+export function ownerPropertyDraftPreview(
+  values: OwnerPropertyFormValues,
+  offerIdentity: OfferIdentitySource,
+): OwnerPropertyDraft | null {
+  const parsed = ownerPropertyFormSchema.safeParse(values);
+  return parsed.success ? ownerPropertyDraftFrom(parsed.data, offerIdentity) : null;
+}

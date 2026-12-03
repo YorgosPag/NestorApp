@@ -26,6 +26,7 @@ import {
   type OwnerPropertyFormValues,
 } from '../owner-property-form-values';
 import { STORAGE_KEYS } from '@/lib/storage';
+import { emptyMandateForm, type MandateFormValues } from '@/lib/mandate/mandate-form-values';
 import { useOwnerPropertyDraftMemory } from '@/hooks/owner-property/useOwnerPropertyDraftMemory';
 
 const DRAFT_ID = 'ownp_bc548607-c39e-4926-92f8-69ab833d59a2';
@@ -42,6 +43,10 @@ function someValues(): OwnerPropertyFormValues {
     askingPrice: 185_000,
     placeAnswer: 'declined',
   };
+}
+
+function someMandate(): MandateFormValues {
+  return emptyMandateForm('2026-12-03T10:00:00.000Z');
 }
 
 /** Γράφει **ωμά** στη θέση της μνήμης — για να δοκιμαστεί ό,τι ΔΕΝ γράψαμε εμείς. */
@@ -168,6 +173,39 @@ describe('Ν — η μνήμη του προσχεδίου', () => {
 
     expect(recallOwnerPropertyDraft()?.values.publishedFileIds).toEqual(['file_a', 'file_b']);
   });
+
+  it('Ν12 — 🔴 ADR-959 §4.1: η ΕΝΤΟΛΗ επιστρέφει μαζί με το ακίνητο — και φεύγει με την ΙΔΙΑ λήθη', () => {
+    // Χωρίς αυτό, ο μεσίτης που έφυγε από τη σελίδα έβρισκε το ακίνητο αλλά όχι πελάτη, λήξη και αμοιβή.
+    const mandate: MandateFormValues = { ...someMandate(), clientContactId: 'cont_42', documentFileId: 'file_doc' };
+    rememberOwnerPropertyDraft(DRAFT_ID, null, someValues(), mandate);
+
+    expect(recallOwnerPropertyDraft()?.mandate).toEqual(mandate);
+
+    forgetOwnerPropertyDraft();
+    expect(recallOwnerPropertyDraft()).toBeNull();
+  });
+
+  it('Ν13 — ιδιώτης / παλιό προσχέδιο ⇒ `mandate: null`, και το κλειδί ΛΕΙΠΕΙ από την αποθήκευση', () => {
+    rememberOwnerPropertyDraft(DRAFT_ID, null, someValues());
+
+    expect(recallOwnerPropertyDraft()?.mandate).toBeNull();
+    expect(localStorage.getItem(STORAGE_KEYS.OWNER_PROPERTY_DRAFT)).not.toContain('"mandate"');
+  });
+
+  it('Ν14 — 🔴 μισογραμμένη εντολή ΕΠΑΝΑΦΕΡΕΤΑΙ· σκουπίδι ⇒ `null`, ΧΩΡΙΣ να πέσει το ακίνητο', () => {
+    // Χωρίς πελάτη ακόμη = έγκυρη ΦΟΡΜΑ (το «λείπει» το λένε τα εμπόδια, ζωντανά).
+    rememberOwnerPropertyDraft(DRAFT_ID, null, someValues(), { ...someMandate(), clientContactId: '' });
+    expect(recallOwnerPropertyDraft()?.mandate?.clientContactId).toBe('');
+
+    const garbage = [7, 'x', { ...someMandate(), via: 'telepathy' }, { ...someMandate(), compensation: { type: 'gift' } }];
+    for (const mandate of garbage) {
+      writeRaw({ version: 2, draftId: DRAFT_ID, values: someValues(), mandate });
+      const recalled = recallOwnerPropertyDraft();
+
+      expect(recalled?.values.title).toBe('Μονοκατοικία στη Σταυρούπολη');
+      expect(recalled?.mandate).toBeNull();
+    }
+  });
 });
 
 // =============================================================================
@@ -208,7 +246,7 @@ describe('Ρ — useOwnerPropertyDraftMemory', () => {
     const { result } = renderHook(() => useOwnerPropertyDraftMemory(null));
 
     act(() => result.current.forget());
-    act(() => result.current.remember(DRAFT_ID, null, someValues()));
+    act(() => result.current.remember(DRAFT_ID, null, someValues(), null));
 
     expect(recallOwnerPropertyDraft()).toBeNull();
   });

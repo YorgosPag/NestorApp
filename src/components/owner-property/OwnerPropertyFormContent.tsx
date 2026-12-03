@@ -51,6 +51,7 @@ import {
   OwnerListingSectionFields,
   type OwnerListingFieldsContext,
 } from './form/owner-listing-edit-sections';
+import { useOwnerListingCreationSteps } from './form/owner-listing-creation-steps';
 import { RestoredDraftNotice } from './form/RestoredDraftNotice';
 import {
   useOwnerPropertyFormController,
@@ -82,6 +83,7 @@ export function OwnerPropertyFormContent(props: OwnerPropertyFormContentProps): 
     draftId,
     dossierId,
     validation,
+    preview,
     submitState,
     formText,
     handleSubmit,
@@ -95,6 +97,15 @@ export function OwnerPropertyFormContent(props: OwnerPropertyFormContentProps): 
     dossierExists: editingId !== null,
     brokered: mandate !== undefined,
   };
+  // 🔑 ADR-959 — **η δημιουργία** γίνεται σε βήματα· η επεξεργασία (`editingId`) μένει ολόκληρη φόρμα.
+  const creating = editingId === null;
+  const creation = useOwnerListingCreationSteps({
+    brokered: mandate !== undefined,
+    validation,
+    preview,
+    hasDossier: dossierId !== null,
+    mandateSummary: mandate?.summary ?? null,
+  });
 
   return (
     <DraftFormShell
@@ -115,10 +126,16 @@ export function OwnerPropertyFormContent(props: OwnerPropertyFormContentProps): 
       submitState={submitState}
       onSubmit={handleSubmit}
       onCancel={onClose ?? (() => router.push(MY_OFFERS_ROUTE))}
+      steps={creating ? creation.chrome : undefined}
+      // Η σελίδα του γραφείου έχει ήδη το δικό της `h1` («Νέα αγγελία για πελάτη»).
+      titledByHost={mandate !== undefined}
+      // ADR-959 §4.5 — αφορά **όλη** τη φόρμα, άρα πάνω από τα βήματα, όχι μέσα στο ορατό βήμα.
+      notice={
+        memory.noticeVisible && (
+          <RestoredDraftNotice onKeep={memory.acknowledge} onDiscard={discardRestoredDraft} />
+        )
+      }
     >
-      {memory.noticeVisible && (
-        <RestoredDraftNotice onKeep={memory.acknowledge} onDiscard={discardRestoredDraft} />
-      )}
       <OwnerListingConflictDialog
         conflict={edit.conflict}
         resolving={submitState === 'saving'}
@@ -126,15 +143,29 @@ export function OwnerPropertyFormContent(props: OwnerPropertyFormContentProps): 
         onTakeTheirs={edit.takeTheirs}
         onDismiss={edit.dismiss}
       />
-      {mandate?.section}
       {/*
         🔑 **Τα πεδία από το ΕΝΑ μητρώο ενοτήτων**, με τη σειρά της δημιουργίας. Τα σχόλια-συμβόλαια του ακροατηρίου
         (ADR-846 Φάση 6), του στόχου «Θέση στον χάρτη» (ADR-842 §7.7.8) και του dual-read των αρχείων (ADR-866 Δ4)
         ταξίδεψαν μαζί με τα πεδία τους στο `owner-listing-edit-sections.tsx`.
+        🔑 ADR-959 — σε βήματα, κάθε ενότητα είναι ένα βήμα· οι κρυμμένες μένουν **τοποθετημένες** (`hidden`).
       */}
-      {OWNER_LISTING_CREATION_ORDER.map((sectionId) => (
-        <OwnerListingSectionFields key={sectionId} sectionId={sectionId} context={fieldsContext} />
-      ))}
+      {/* 🔑 ADR-959 §4.3 — το δοχείο όπου η λίστα ελλείψεων βρίσκει το πεδίο· `contents` ⇒ κανένα κουτί στη διάταξη. */}
+      <div ref={creation.fieldsRef} className="contents">
+        {mandate !== undefined && (
+          <section hidden={creating && !creation.isVisible('mandate')}>{mandate.section}</section>
+        )}
+        {OWNER_LISTING_CREATION_ORDER.map((sectionId) => (
+          // ⚠️ Η κλάση `flex` νικά το `[hidden]` του preflight (ίδια εξειδίκευση, αργότερα στο CSS) ⇒ `hidden` και ως κλάση.
+          <section
+            key={sectionId}
+            hidden={creating && !creation.isVisible(sectionId)}
+            className={creating && !creation.isVisible(sectionId) ? 'hidden' : 'flex flex-col gap-4'}
+          >
+            <OwnerListingSectionFields sectionId={sectionId} context={fieldsContext} />
+          </section>
+        ))}
+      </div>
+      {creating && creation.isVisible('review') && creation.review}
     </DraftFormShell>
   );
 }

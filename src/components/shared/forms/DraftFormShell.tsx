@@ -44,7 +44,7 @@ import type { ListingCustody } from '@/lib/owner-property/listing-custody';
 
 import { PersonalCustodyNotice } from '../PersonalCustodyNotice';
 
-import { FormIssues } from './FormIssues';
+import { FormIssues, type LocateFormIssue } from './FormIssues';
 import type { DraftFormText } from '@/lib/forms/draft-form-labels';
 
 
@@ -64,6 +64,28 @@ export interface DraftFormSectionFooter {
   /** Μία γραμμή κατάστασης δίπλα στα κουμπιά («Μη αποθηκευμένες αλλαγές» · «Αποθηκεύτηκε»)· `null` ⇒ τίποτα. */
   readonly status: string | null;
   readonly discardLabel: string;
+}
+
+/**
+ * **Η φόρμα σε βήματα** (ADR-959): μία ενότητα στην οθόνη, πλοήγηση βημάτων από πάνω, «Προηγούμενο · Επόμενο», και
+ * η καταχώρηση **μόνο** στο τελευταίο βήμα (έλεγχος). Τα κείμενα έρχονται μεταφρασμένα.
+ *
+ * 🔑 Η λίστα ελλείψεων ({@link FormIssues}) φαίνεται **στο τελευταίο βήμα**, εκεί όπου πατιέται το κουμπί· στα
+ * υπόλοιπα, την κατάσταση κάθε βήματος τη λέει η πλοήγηση (✓ · ⚠). Απόν ⇒ η κλασική φόρμα, αμετάβλητη.
+ */
+export interface DraftFormSteps {
+  /** Η πλοήγηση βημάτων (`StepRail`), χτισμένη από τον καλούντα. */
+  readonly rail: React.ReactNode;
+  /** «Βήμα 2 από 6 · Τοποθεσία» — ο τίτλος του ορατού βήματος. */
+  readonly heading: string;
+  readonly isFirst: boolean;
+  readonly isLast: boolean;
+  readonly onPrev: () => void;
+  readonly onNext: () => void;
+  readonly prevLabel: string;
+  readonly nextLabel: string;
+  /** Κάθε έλλειψη της λίστας → «άνοιξε το βήμα της και εστίασε το πεδίο» (ADR-959 §4.3). */
+  readonly locateIssue?: LocateFormIssue;
 }
 
 /**
@@ -94,6 +116,9 @@ export function DraftFormShell<
   onSubmit,
   onCancel,
   section,
+  steps,
+  titledByHost = false,
+  notice,
   children,
 }: {
   /**
@@ -139,15 +164,39 @@ export function DraftFormShell<
    * `onCancel` σημαίνει τότε «απόρριψη των αλλαγών». Απόν ⇒ η κλασική φόρμα, αμετάβλητη.
    */
   section?: DraftFormSectionFooter;
+  /** **Φόρμα σε βήματα** (ADR-959)· απόν ⇒ όλα τα πεδία σε μία σελίδα, όπως πριν. */
+  steps?: DraftFormSteps;
+  /**
+   * Η σελίδα που φιλοξενεί τη φόρμα έχει **ήδη** δικό της `h1` (π.χ. «Νέα αγγελία για πελάτη»)· η κεφαλίδα του
+   * κελύφους θα ήταν δεύτερος κύριος τίτλος (ADR-959 §2 — μετρήθηκαν δύο `h1` στην `/listings/mandates/new`).
+   */
+  titledByHost?: boolean;
+  /**
+   * Ειδοποίηση **για όλη τη φόρμα** (π.χ. «Επαναφέραμε το προσχέδιό σου»), πάνω από τα βήματα και τα πεδία
+   * (ADR-959 §4.5). Μέσα στα `children` θα ζούσε **μέσα** στο ορατό βήμα — κάτω από την πλοήγηση, σαν να αφορά μόνο
+   * εκείνο. GOV.UK «Notification banner»: στην κορυφή, πριν από ό,τι αφορά.
+   */
+  notice?: React.ReactNode;
   /** Τα πεδία **αυτής** της φόρμας — το μόνο που πραγματικά διαφέρει. */
   children: React.ReactNode;
 }): React.ReactElement {
+  const stepHeadingRef = useStepHeadingFocus(steps?.heading);
+  // ⚠️ Το Enter μέσα σε πεδίο υποβάλλει τη φόρμα· πριν από το τελευταίο βήμα σημαίνει «Επόμενο», ποτέ «Καταχώρηση».
+  const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
+    if (steps !== undefined && !steps.isLast) {
+      event.preventDefault();
+      steps.onNext();
+      return;
+    }
+    onSubmit(event);
+  };
+  const showIssues = steps === undefined || steps.isLast;
 
   return (
     <FormProvider {...form}>
-      <form onSubmit={onSubmit} className="flex flex-col gap-4">
+      <form onSubmit={handleSubmit} className={cn('flex flex-col gap-4', steps !== undefined && FORM_COLUMN_CLASS)}>
         {/* Ενότητα σελίδας ⇒ τον τίτλο τον δίνει ήδη η στήλη (`SectionListDetail`, `h2`)· δεύτερος θα ήταν θόρυβος. */}
-        {section === undefined && (
+        {section === undefined && !titledByHost && (
           <header className="flex flex-col gap-2">
             <h1 className="text-2xl font-semibold text-foreground">
               {editing ? text('editTitle') : text('title')}
@@ -189,9 +238,20 @@ export function DraftFormShell<
         */}
         <PersonalCustodyNotice custody={custody} />
 
+        {notice}
+
+        {steps !== undefined && (
+          <>
+            {steps.rail}
+            <h2 ref={stepHeadingRef} tabIndex={-1} className="text-lg font-semibold text-foreground outline-none">
+              {steps.heading}
+            </h2>
+          </>
+        )}
+
         {children}
 
-        <FormIssues validation={validation} text={text} />
+        {showIssues && <FormIssues validation={validation} text={text} locate={steps?.locateIssue} />}
 
         {submitState === 'failed' && (
           <p aria-live="polite" className="text-sm text-foreground">
@@ -199,8 +259,15 @@ export function DraftFormShell<
           </p>
         )}
 
-        {section === undefined ? (
+        {steps !== undefined && !steps.isLast ? (
+          <StepFooter steps={steps} cancelLabel={text('cancel')} onCancel={onCancel} />
+        ) : section === undefined ? (
           <div className="flex flex-wrap gap-3">
+            {steps !== undefined && (
+              <button type="button" onClick={steps.onPrev} className={SECONDARY_CLASS}>
+                {steps.prevLabel}
+              </button>
+            )}
             <button
               type="submit"
               disabled={validation.kind !== 'ready' || submitState === 'saving'}
@@ -233,6 +300,58 @@ export function DraftFormShell<
 const SUBMIT_CLASS =
   'rounded-md border border-border bg-card px-4 py-2 font-medium text-foreground disabled:opacity-50';
 const SECONDARY_CLASS = 'rounded-md border border-border px-4 py-2 font-medium text-foreground disabled:opacity-50';
+
+/**
+ * **Η στήλη της φόρμας σε βήματα** (ADR-959): μία στήλη περιορισμένου πλάτους. Μια φόρμα απλωμένη σε 2.400 px κάνει
+ * το μάτι να ταξιδεύει από ετικέτα σε πεδίο (NN/g «Web Form Design» · Carbon «Forms»).
+ *
+ * 🔑 **Το πλάτος από την ΚΛΙΜΑΚΑ, όχι χειρόγραφο** (ADR-797 · CHECK 3.63): `spacing.layout.measure.wide` (80ch), ίδιο
+ * σχήμα με το `ListingDetailContent`. ⛔ Όχι `<ShellSurface measure>` εδώ: μέσα στο κέλυφος του `(app)` θα ήταν
+ * δεύτερη επιφάνεια ⇒ δεύτερο εσωτερικό κενό (`padding-inline: var(--shell-gutter)`).
+ */
+const FORM_COLUMN_CLASS = 'w-full max-w-[calc(var(--spacing-layout-measure-wide)*1ch)]';
+
+/**
+ * Η εστίαση πηγαίνει στον τίτλο του βήματος **όταν αλλάζει βήμα** — ο αναγνώστης οθόνης ακούει πού βρίσκεται, και
+ * το βήμα έρχεται στην οθόνη (το ίδιο το `focus()` κυλά). ⚠️ **Όχι στο πρώτο άνοιγμα**: εκεί θα έκλεβε την εστίαση.
+ */
+function useStepHeadingFocus(heading: string | undefined): React.RefObject<HTMLHeadingElement | null> {
+  const ref = React.useRef<HTMLHeadingElement | null>(null);
+  const previous = React.useRef(heading);
+  React.useEffect(() => {
+    if (heading === undefined || previous.current === heading) return;
+    previous.current = heading;
+    ref.current?.focus();
+  }, [heading]);
+  return ref;
+}
+
+/** Τα κουμπιά ενός ενδιάμεσου βήματος: Προηγούμενο · Επόμενο · Ακύρωση. Η καταχώρηση ζει μόνο στο τελευταίο. */
+function StepFooter({
+  steps,
+  cancelLabel,
+  onCancel,
+}: {
+  readonly steps: DraftFormSteps;
+  readonly cancelLabel: string;
+  readonly onCancel: () => void;
+}): React.ReactElement {
+  return (
+    <div className="flex flex-wrap gap-3">
+      {!steps.isFirst && (
+        <button type="button" onClick={steps.onPrev} className={SECONDARY_CLASS}>
+          {steps.prevLabel}
+        </button>
+      )}
+      <button type="button" onClick={steps.onNext} className={SUBMIT_CLASS}>
+        {steps.nextLabel}
+      </button>
+      <button type="button" onClick={onCancel} className={SECONDARY_CLASS}>
+        {cancelLabel}
+      </button>
+    </div>
+  );
+}
 
 /**
  * **Η μπάρα αποθήκευσης της επεξεργασίας ανά ενότητα** (ADR-946 §3.4) — το μοτίβο του Shopify *Save Bar*: κολλά στο

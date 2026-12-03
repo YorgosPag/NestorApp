@@ -22,7 +22,7 @@ import {
   type OwnerPropertyFormBlocker,
   type OwnerPropertyFormValues,
 } from '@/lib/owner-property/owner-property-form-values';
-import type { OfferFormTarget } from '@/lib/owner-property/owner-property-routes';
+import { parseOfferFormTarget, type OfferFormTarget } from '@/lib/owner-property/owner-property-routes';
 import { isOwnerPropertyInvariant, type OwnerPropertyInvariant } from '@/types/owner-property-invariants';
 
 import { offerFormTargetProps } from './offer-form-target-focus';
@@ -118,10 +118,47 @@ function isFormField(value: string): value is keyof OwnerPropertyFormValues {
   return Object.hasOwn(SECTION_OF_FIELD, value);
 }
 
-/** `media.0.url` ⇒ `media`: το σχήμα αναφέρει μονοπάτι, η ενότητα ανήκει στο πρώτο του κομμάτι. */
-function sectionOfMalformed(path: string): OwnerListingEditSectionId | null {
-  const field = path.split('.')[0] ?? '';
-  return isFormField(field) ? SECTION_OF_FIELD[field] : null;
+/**
+ * **Πού ζει ΜΙΑ έλλειψη** — η ενότητα, και όπου υπάρχει, το πεδίο ({@link OfferFormTarget}) για εστίαση.
+ * `target: null` ⇒ η έλλειψη αφορά την ενότητα ως όλον (π.χ. «καμία διάθεση»): αρκεί να ανοίξει εκείνη.
+ */
+export interface OwnerListingIssueLocation {
+  readonly section: OwnerListingEditSectionId;
+  readonly target: OfferFormTarget | null;
+}
+
+/** Το πεδίο κάθε αντίφασης που **έχει** ένα πεδίο· οι υπόλοιπες ανήκουν σε όλη την ενότητα. */
+const TARGET_OF_INVARIANT: Readonly<Partial<Record<OwnerPropertyInvariant, OfferFormTarget>>> = {
+  'type-missing': 'type',
+  'area-not-positive': 'areaSqm',
+  'title-missing': 'title',
+  'bedrooms-negative': 'bedrooms',
+};
+
+/** Οι ενότητες που είναι **ένα** πεδίο: εκεί η εστίαση πηγαίνει στο πεδίο τους, όποια κι αν είναι η έλλειψη. */
+const TARGET_OF_SECTION: Readonly<Partial<Record<OwnerListingEditSectionId, OfferFormTarget>>> = {
+  photos: 'media',
+  place: 'place',
+};
+
+function located(section: OwnerListingEditSectionId, target: OfferFormTarget | null): OwnerListingIssueLocation {
+  return { section, target: target ?? TARGET_OF_SECTION[section] ?? null };
+}
+
+/**
+ * **Σε ποια ενότητα — και σε ποιο πεδίο — ανήκει αυτή η έλλειψη;** `null` ⇒ σε καμία ενότητα αγγελίας.
+ *
+ * 🔑 **Ένας χάρτης για όλους**: το «λείπει κάτι εκεί» της επεξεργασίας ανά ενότητα ({@link sectionsWithIssues}), τα
+ * σήματα των βημάτων και οι σύνδεσμοι της λίστας ελλείψεων (ADR-959 §4.3) ρωτούν **αυτή** τη συνάρτηση. Τα τρία
+ * λεξιλόγια (εμπόδια φόρμας · αντιφάσεις · μονοπάτια σχήματος) είναι ξένα μεταξύ τους, άρα η σειρά δεν κρίνει.
+ * ⚠️ Εμπόδια **του περιβάλλοντος** (εντολή γραφείου · ταυτότητα) δεν ανήκουν σε ενότητα αγγελίας ⇒ `null`.
+ */
+export function issueLocation(issue: string): OwnerListingIssueLocation | null {
+  if (isFormBlocker(issue)) return located(SECTION_OF_BLOCKER[issue], null);
+  if (isOwnerPropertyInvariant(issue)) return located(SECTION_OF_INVARIANT[issue], TARGET_OF_INVARIANT[issue] ?? null);
+  // `media.0.url` ⇒ `media`: το σχήμα αναφέρει μονοπάτι, η ενότητα ανήκει στο πρώτο του κομμάτι.
+  const field = issue.split('.')[0] ?? '';
+  return isFormField(field) ? located(SECTION_OF_FIELD[field], parseOfferFormTarget(field)) : null;
 }
 
 /**
@@ -134,15 +171,8 @@ export function sectionsWithIssues(
   validation: DraftFormValidation<unknown, string, string>,
 ): readonly OwnerListingEditSectionId[] {
   if (validation.kind === 'ready') return [];
-  const owners = new Set<OwnerListingEditSectionId>();
-  for (const blocker of validation.blockers) if (isFormBlocker(blocker)) owners.add(SECTION_OF_BLOCKER[blocker]);
-  for (const violation of validation.violations) {
-    if (isOwnerPropertyInvariant(violation)) owners.add(SECTION_OF_INVARIANT[violation]);
-  }
-  for (const path of validation.malformed) {
-    const section = sectionOfMalformed(path);
-    if (section !== null) owners.add(section);
-  }
+  const issues = [...validation.blockers, ...validation.violations, ...validation.malformed];
+  const owners = new Set(issues.map((issue) => issueLocation(issue)?.section));
   return OWNER_LISTING_EDIT_SECTION_IDS.filter((id) => owners.has(id));
 }
 

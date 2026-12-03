@@ -145,6 +145,15 @@ const MANDATE_PROP = {
 };
 
 /**
+ * ADR-959 — η **δημιουργία** είναι σε βήματα και η «Καταχώρηση» ζει μόνο στο τελευταίο· πριν από αυτό, το submit
+ * σημαίνει «Επόμενο». Η επεξεργασία δεν έχει βήματα ⇒ δεν υπάρχει κουμπί, και η κλήση δεν κάνει τίποτα.
+ */
+function goToReviewStep(): void {
+  const review = document.querySelector<HTMLButtonElement>('nav [data-step="review"]');
+  if (review !== null) fireEvent.click(review);
+}
+
+/**
  * Αποδίδει τη φόρμα με **έγκυρες** τιμές και πατά «Καταχώρηση».
  *
  * 🔑 Οι τιμές παράγονται από **πραγματική** αγγελία μέσω του `ownerPropertyFormFrom`
@@ -159,6 +168,7 @@ async function submitAs(property: OwnerProperty, asOffice: boolean): Promise<voi
     />,
   );
 
+  goToReviewStep();
   const form = document.querySelector('form');
   if (form === null) throw new Error('ο παρονομαστής έσπασε: η φόρμα δεν αποδόθηκε');
   fireEvent.submit(form);

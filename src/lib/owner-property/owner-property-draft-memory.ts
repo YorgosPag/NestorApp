@@ -78,6 +78,7 @@ import {
 } from './owner-property-form-values';
 import { ownerPropertyIdFromRequest } from './owner-property-draft-schema';
 import { propertyDossierIdFrom } from '@/lib/property-dossier/property-dossier-request-schema';
+import { mandateFormValuesFrom, type MandateFormValues } from '@/lib/mandate/mandate-form-values';
 
 /**
  * Η έκδοση του **σχήματος αποθήκευσης**, όχι του σχήματος της φόρμας.
@@ -114,6 +115,16 @@ export interface RememberedOwnerPropertyDraft {
    */
   readonly dossierId: string | null;
   readonly values: OwnerPropertyFormValues;
+  /**
+   * Οι όροι της **εντολής** (ADR-959 §4.1) — μόνο στη φόρμα του γραφείου· `null` στον ιδιώτη ή σε παλιό προσχέδιο.
+   *
+   * 🔑 **Στην ΙΔΙΑ εγγραφή με το ακίνητο, όχι σε δεύτερο κλειδί**: είναι **μία** καταχώρηση, που σβήνεται **μία**
+   * φορά ({@link forgetOwnerPropertyDraft}) — στην υποβολή ή στο «Ξεκίνα από την αρχή». Δύο κλειδιά θα σήμαιναν δύο
+   * διαδρομές διαγραφής, και μια εντολή που επιβιώνει της αγγελίας της θα ξαναγέμιζε τον επόμενο πελάτη.
+   * ⚠️ **Προσθήκη, όχι αλλαγή νοήματος** ⇒ η {@link MEMORY_VERSION} μένει ίδια: παλιό προσχέδιο **όντως** δεν έχει
+   * εντολή, και η απουσία διαβάζεται σωστά.
+   */
+  readonly mandate: MandateFormValues | null;
 }
 
 /**
@@ -128,6 +139,7 @@ export function rememberOwnerPropertyDraft(
   draftId: string,
   dossierId: string | null,
   values: OwnerPropertyFormValues,
+  mandate: MandateFormValues | null = null,
 ): void {
   safeSetItem(STORAGE_KEYS.OWNER_PROPERTY_DRAFT, {
     version: MEMORY_VERSION,
@@ -136,6 +148,7 @@ export function rememberOwnerPropertyDraft(
     //    θα ήταν δεύτερη γραφή της ίδιας απουσίας — μία να την παράγει, μία να τη διαβάζει.
     ...(dossierId === null ? {} : { dossierId }),
     values,
+    ...(mandate === null ? {} : { mandate }),
   });
 }
 
@@ -159,6 +172,7 @@ export function recallOwnerPropertyDraft(): RememberedOwnerPropertyDraft | null 
     draftId: string;
     dossierId: unknown;
     values: unknown;
+    mandate: unknown;
   }>;
   if (typeof memory.version !== 'number' || !READABLE_MEMORY_VERSIONS.includes(memory.version)) return null;
   const draftId = ownerPropertyIdFromRequest(memory.draftId);
@@ -175,7 +189,10 @@ export function recallOwnerPropertyDraft(): RememberedOwnerPropertyDraft | null 
   const parsed = ownerPropertyFormSchema.safeParse(memory.values);
   if (!parsed.success) return null;
 
-  return { draftId, dossierId, values: memory.values as OwnerPropertyFormValues };
+  // 🔑 Ίδιο δόγμα με τον φάκελο: εντολή που δεν πείθει ⇒ `null` (ξαναδίνεται), **ποτέ** απόρριψη του ακινήτου.
+  const mandate = memory.mandate === undefined ? null : mandateFormValuesFrom(memory.mandate);
+
+  return { draftId, dossierId, values: memory.values as OwnerPropertyFormValues, mandate };
 }
 
 /**

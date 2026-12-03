@@ -43,6 +43,10 @@ import {
   mandateRequestFrom,
   type MandateFormValues,
 } from '@/lib/mandate/mandate-form-values';
+import { recallOwnerPropertyDraft } from '@/lib/owner-property/owner-property-draft-memory';
+import { formatDateKey } from '@/lib/intl-formatting';
+import { joinOwnerPropertyFacts } from '@/components/owner-property/owner-property-facts';
+import type { TFunction } from 'i18next';
 import { getAllContacts } from '@/services/contacts-query.service';
 import type { BrokeredNotifyOutcome } from '@/services/owner-property/owner-property.service';
 import { getContactDisplayName } from '@/types/contacts';
@@ -135,6 +139,22 @@ function clientOptionFrom(contact: Contact, unnamedLabel: string): ComboboxOptio
   };
 }
 
+/**
+ * «Γιάννης Παπαδόπουλος · Απλή εντολή · έως 03/08/2027» — η γραμμή του βήματος «Εντολή» στον έλεγχο πριν από την
+ * καταχώρηση (ADR-959 §4.2). Ο πελάτης **με το όνομα του επιλογέα** (ίδια ετικέτα με τη λίστα)· άγνωστος ⇒ πέφτει.
+ */
+function mandateSummary(values: MandateFormValues, clients: ClientsLoad, t: TFunction): string {
+  const client =
+    clients.kind === 'ready'
+      ? (clients.options.find((option) => option.value === values.clientContactId)?.label ?? null)
+      : null;
+  const until =
+    values.expiresOn === ''
+      ? null
+      : t(`${NS}:offer.form.steps.mandateUntil`, { date: formatDateKey(values.expiresOn) });
+  return joinOwnerPropertyFacts([client, t(`${K}.agreementOptions.${values.agreement}`), until]);
+}
+
 export function BrokeredListingPageContent(): React.ReactElement {
   const { t } = useTranslation([NS, 'auth', 'common-status']);
 
@@ -152,8 +172,10 @@ export function BrokeredListingPageContent(): React.ReactElement {
   // 🔑 **Αρχικοποιητής συνάρτησης**: το ρολόι διαβάζεται σε **μία** απόδοση. Ένα
   // `useState(emptyMandateForm(nowISO()))` θα υπολόγιζε νέα προεπιλεγμένη λήξη σε
   // κάθε απόδοση (πετώντας το αποτέλεσμα) — δουλειά χωρίς καταναλωτή.
-  const [mandate, setMandate] = React.useState<MandateFormValues>(() =>
-    emptyMandateForm(nowISO()),
+  // 🔑 ADR-959 §4.1 — η εντολή επανέρχεται **από την ίδια εγγραφή** με το ακίνητο (ο ελεγκτής της φόρμας τη γράφει
+  //    και δείχνει την ειδοποίηση επαναφοράς). Τίποτα αποθηκευμένο ⇒ κενή εντολή, όπως πριν.
+  const [mandate, setMandate] = React.useState<MandateFormValues>(
+    () => recallOwnerPropertyDraft()?.mandate ?? emptyMandateForm(nowISO()),
   );
   const [clientsSource, setClientsSource] = React.useState<ClientsSource>({ kind: 'loading' });
   const [notify, setNotify] = React.useState<BrokeredNotifyOutcome | null>(null);
@@ -268,7 +290,9 @@ export function BrokeredListingPageContent(): React.ReactElement {
   }
 
   return (
-    <section className="flex flex-col gap-4">
+    // 🔑 ADR-959 · ADR-797 (CHECK 3.63): **κανένα** ταβάνι πλάτους στη ρίζα της σελίδας — το πλάτος της στήλης το
+    //    κατέχει η φόρμα σε βήματα (`DraftFormShell`), από την κλίμακα `spacing.layout.measure`.
+    <section className="flex w-full flex-col gap-4">
       {/*
         🔴 **Ο ΔΙΑΔΡΟΜΟΣ ΠΑΕΙ ΚΑΙ ΠΡΟΣ ΤΑ ΠΙΣΩ** (ADR-777 §8.34). Μέχρι τις 2026-08-21
         αυτή η σελίδα ήταν **ορφανή**: κανένα μενού δεν οδηγούσε σε αυτήν και, αφού ο
@@ -316,6 +340,9 @@ export function BrokeredListingPageContent(): React.ReactElement {
           blockers: mandateFormBlockers(mandate, nowISO()),
           request: mandateRequestFrom(mandate),
           onNotify: (outcome) => setNotify(outcome ?? { kind: 'failed' }),
+          values: mandate,
+          summary: mandateSummary(mandate, clients, t),
+          onReset: () => setMandate(emptyMandateForm(nowISO())),
         }}
       />
     </section>
