@@ -33,8 +33,10 @@ const { FakeFirestore } = require('@/test-utils/fake-firestore/fake-firestore') 
   typeof import('@/test-utils/fake-firestore/fake-firestore');
 const { validOwnerProperty } = require('@/lib/owner-property/__tests__/owner-property-fixtures') as
   typeof import('@/lib/owner-property/__tests__/owner-property-fixtures');
-const { setOwnerPropertyEnergyCertificate: setEnergy } = require('../owner-property-energy-certificate.service') as
-  typeof import('../owner-property-energy-certificate.service');
+const { setOwnerPropertyEnergyCertificate: setEnergy, judgeOwnerEnergy } =
+  require('../owner-property-energy-certificate.service') as typeof import('../owner-property-energy-certificate.service');
+const { UNDECLARED_ENERGY_CERTIFICATE } = require('@/lib/energy-certificate/energy-certificate') as
+  typeof import('@/lib/energy-certificate/energy-certificate');
 /* eslint-enable @typescript-eslint/no-require-imports */
 
 const OWNER = { uid: 'user-1', companyId: null };
@@ -43,8 +45,8 @@ const STRANGER = { uid: 'user-2', companyId: null };
 interface StoredSignal { readonly kind: string; readonly state: string; readonly value?: string | null }
 interface StoredClaim { readonly kind: string; readonly tier: string; readonly value: string | null; readonly validUntil: string | null }
 
-function seeded() {
-  const property = validOwnerProperty();
+function seeded(overrides: Parameters<typeof validOwnerProperty>[0] = {}) {
+  const property = validOwnerProperty(overrides);
   const db = new FakeFirestore();
   db.seed(COLLECTIONS.OWNER_PROPERTIES, property.id, property);
   return { property, db, adminDb: db as unknown as AdminFirestore };
@@ -82,7 +84,7 @@ describe('Ε1 — θεματοφυλακή και εγγραφή', () => {
     expect(await setEnergy(adminDb, property.id, { class: 'A' }, STRANGER)).toEqual({ kind: 'absent' });
     expect(await setEnergy(adminDb, 'ownp_missing', { class: 'A' }, OWNER)).toEqual({ kind: 'absent' });
 
-    expect(docOf(db, COLLECTIONS.OWNER_PROPERTIES, property.id)?.energy).toMatchObject({ class: null });
+    expect(docOf(db, COLLECTIONS.OWNER_PROPERTIES, property.id)?.energy).toEqual(property.energy);
     expect(recordChange).not.toHaveBeenCalled();
   });
 });
@@ -119,14 +121,34 @@ describe('Ε2 — 🔴 μερική διόρθωση: καμία απάντησ�
     });
   });
 
-  it('«υπό έκδοση» χωρίς κλάση φτάνει στην αγγελία ως λόγος απουσίας· δήλωση κλάσης το σβήνει', async () => {
+  // ADR-777 §8.94.11 — η πύλη του ΠΕΑ: σε κατοικία δημοσιεύεται μόνο κλάση ή «εξαιρείται».
+  it('⛔ κατοικία: «υπό έκδοση» χωρίς κλάση ⇒ `energy-class-missing` — ΤΙΠΟΤΑ δεν γράφεται', async () => {
     const { property, db, adminDb } = seeded();
 
-    await setEnergy(adminDb, property.id, { absence: 'pending' }, OWNER);
-    expect(docOf(db, COLLECTIONS.PUBLIC_LISTINGS, property.id)?.energyCertificate).toMatchObject({ absence: 'pending' });
+    const result = await setEnergy(adminDb, property.id, { class: null, absence: 'pending' }, OWNER);
+
+    expect(result).toEqual({ kind: 'invalid', violations: ['energy-class-missing'] });
+    expect(docOf(db, COLLECTIONS.OWNER_PROPERTIES, property.id)?.energy).toEqual(property.energy);
+    expect(recordChange).not.toHaveBeenCalled();
+  });
+
+  it('κατοικία: «εξαιρείται» φτάνει στην αγγελία ως λόγος απουσίας· δήλωση κλάσης το σβήνει', async () => {
+    const { property, db, adminDb } = seeded();
+
+    expect((await setEnergy(adminDb, property.id, { class: null, absence: 'exempt' }, OWNER)).kind).toBe('saved');
+    expect(docOf(db, COLLECTIONS.PUBLIC_LISTINGS, property.id)?.energyCertificate).toMatchObject({ absence: 'exempt' });
 
     await setEnergy(adminDb, property.id, { class: 'D' }, OWNER);
     expect(docOf(db, COLLECTIONS.PUBLIC_LISTINGS, property.id)?.energyCertificate).toMatchObject({ absence: null });
+  });
+
+  it('οικόπεδο: η ερώτηση δεν τίθεται ⇒ «υπό έκδοση» χωρίς κλάση γίνεται δεκτό', async () => {
+    const { property, db, adminDb } = seeded({ type: 'plot' });
+
+    const result = await setEnergy(adminDb, property.id, { class: null, absence: 'pending' }, OWNER);
+
+    expect(result.kind).toBe('saved');
+    expect(docOf(db, COLLECTIONS.OWNER_PROPERTIES, property.id)?.energy).toMatchObject({ class: null, absence: 'pending' });
   });
 
   it('⛔ η ημερομηνία έκδοσης ΔΕΝ φτάνει στη δημόσια αγγελία ως πεδίο', async () => {
@@ -166,14 +188,26 @@ describe('Ε3 — η αξίωση νομιμότητας γράφεται στη
     expect(energySignalOf(docOf(db, COLLECTIONS.PUBLIC_LISTINGS, property.id))?.state).toBe('expired');
   });
 
-  it('σβήσιμο κλάσης ⇒ η αξίωση φεύγει, η αγγελία απαντά `undeclared`', async () => {
+  it('⛔ κατοικία: σβήσιμο κλάσης ⇒ άρνηση· αξίωση και σήμα μένουν ως είχαν', async () => {
     const { property, db, adminDb } = seeded();
     await setEnergy(adminDb, property.id, { class: 'B', issuedOn: '2023-05-02' }, OWNER);
+    recordChange.mockClear();
 
-    await setEnergy(adminDb, property.id, { class: null }, OWNER);
+    const result = await setEnergy(adminDb, property.id, { class: null }, OWNER);
+
+    expect(result).toEqual({ kind: 'invalid', violations: ['energy-class-missing'] });
+    expect(docOf(db, COLLECTIONS.OWNER_PROPERTIES, property.id)?.legality).toHaveLength(1);
+    expect(energySignalOf(docOf(db, COLLECTIONS.PUBLIC_LISTINGS, property.id))?.state).toBe('declared');
+    expect(recordChange).not.toHaveBeenCalled();
+  });
+
+  it('οικόπεδο: σβήσιμο κλάσης ⇒ η αξίωση φεύγει', async () => {
+    const { property, db, adminDb } = seeded({ type: 'plot' });
+    await setEnergy(adminDb, property.id, { class: 'B', issuedOn: '2023-05-02' }, OWNER);
+
+    expect((await setEnergy(adminDb, property.id, { class: null }, OWNER)).kind).toBe('saved');
 
     expect(docOf(db, COLLECTIONS.OWNER_PROPERTIES, property.id)?.legality).toEqual([]);
-    expect(energySignalOf(docOf(db, COLLECTIONS.PUBLIC_LISTINGS, property.id))?.state).toBe('undeclared');
   });
 });
 
@@ -240,7 +274,7 @@ describe('Ε5 — ADR-915 Φ3β-2: η δήλωση διαβάζεται απέν
     const result = await setEnergy(adminDb, property.id, { ...FROM_PEA, issuedOn: '2023-05-01' }, OWNER);
 
     expect(result).toEqual({ kind: 'invalid-energy-certificate', violations: ['issued-on-contradicts-document'] });
-    expect(docOf(db, COLLECTIONS.OWNER_PROPERTIES, property.id)?.energy).toMatchObject({ class: null });
+    expect(docOf(db, COLLECTIONS.OWNER_PROPERTIES, property.id)?.energy).toEqual(property.energy);
     expect(recordChange).not.toHaveBeenCalled();
   });
 
@@ -253,5 +287,52 @@ describe('Ε5 — ADR-915 Φ3β-2: η δήλωση διαβάζεται απέν
     expect(result.kind).toBe('saved');
     expect(docOf(db, COLLECTIONS.OWNER_PROPERTIES, property.id)?.energy).toMatchObject({ sourceFileId: null, issuedOn: '2023-05-01' });
     expect(claimOf(db, property.id).validUntil).toBe('2033-05-01');
+  });
+});
+
+describe('Ε6 — ο ΕΝΑΣ κριτής `judgeOwnerEnergy` (ADR-777 §8.94.11): ίδια κρίση για γέννηση, φόρμα και διόρθωση', () => {
+  const AT = '2026-12-03T10:00:00.000Z';
+  const FACTS = {
+    kind: 'energy-certificate' as const, issuedOn: '2023-05-02', printedValidUntil: '2033-04-30',
+    source: { kind: 'document-text' as const, reader: 'pea-text' as const },
+  };
+  const NO_EVIDENCE = { facts: null, projectionAccepted: true };
+  const FROM_FILE = { ...UNDECLARED_ENERGY_CERTIFICATE, class: 'B' as const, issuedOn: '2023-05-02', sourceFileId: 'file_pea_1' };
+
+  it('🔴 ημερομηνία που αντιφάσκει με το έγγραφο-πηγή ⇒ άρνηση με όνομα', () => {
+    const verdict = judgeOwnerEnergy(validOwnerProperty(), { ...FROM_FILE, issuedOn: '2023-05-01' }, { facts: FACTS, projectionAccepted: true }, AT);
+
+    expect(verdict).toEqual({ kind: 'refuse', result: { kind: 'invalid-energy-certificate', violations: ['issued-on-contradicts-document'] } });
+  });
+
+  it('🔴 εκτίμηση ΜΕΑ με παραπομπή που δεν στέκει ⇒ άρνηση με όνομα', () => {
+    const verdict = judgeOwnerEnergy(validOwnerProperty(), FROM_FILE, { facts: null, projectionAccepted: false }, AT);
+
+    expect(verdict).toEqual({ kind: 'refuse', result: { kind: 'invalid-energy-certificate', violations: ['projection-source-not-in-project'] } });
+  });
+
+  it.each([
+    ['χωρίς απάντηση', UNDECLARED_ENERGY_CERTIFICATE],
+    ['«υπό έκδοση»', { ...UNDECLARED_ENERGY_CERTIFICATE, absence: 'pending' as const }],
+  ])('⛔ κατοικία %s ⇒ `energy-class-missing`', (_label, energy) => {
+    expect(judgeOwnerEnergy(validOwnerProperty(), energy, NO_EVIDENCE, AT))
+      .toEqual({ kind: 'refuse', result: { kind: 'invalid', violations: ['energy-class-missing'] } });
+  });
+
+  it('οικόπεδο χωρίς απάντηση ⇒ γράφεται (η ερώτηση δεν τίθεται)', () => {
+    const verdict = judgeOwnerEnergy(validOwnerProperty({ type: 'plot' }), UNDECLARED_ENERGY_CERTIFICATE, NO_EVIDENCE, AT);
+
+    expect(verdict).toEqual({ kind: 'amend', fields: { energy: UNDECLARED_ENERGY_CERTIFICATE, legality: [] } });
+  });
+
+  it('✅ επιτυχία ⇒ μπλοκ ΚΑΙ αξίωση στην ΙΔΙΑ κρίση, με την τυπωμένη λήξη του αρχείου', () => {
+    const verdict = judgeOwnerEnergy(validOwnerProperty(), FROM_FILE, { facts: FACTS, projectionAccepted: true }, AT);
+
+    expect(verdict.kind).toBe('amend');
+    if (verdict.kind !== 'amend') return;
+    expect(verdict.fields.energy).toEqual(FROM_FILE);
+    expect(verdict.fields.legality).toMatchObject([
+      { kind: 'energy-performance', tier: 'self-declared', value: 'B', validUntil: '2033-04-30', assertedAt: AT },
+    ]);
   });
 });

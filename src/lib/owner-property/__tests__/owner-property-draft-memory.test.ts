@@ -206,6 +206,26 @@ describe('Ν — η μνήμη του προσχεδίου', () => {
       expect(recalled?.mandate).toBeNull();
     }
   });
+
+  it('Ν15 — 🔑 ADR-777 §8.94.11: παλιό προσχέδιο ΧΩΡΙΣ `energy` ΕΠΑΝΑΦΕΡΕΤΑΙ ως «τίποτα δηλωμένο»', () => {
+    // Γράφτηκε πριν τεθεί η ερώτηση του ΠΕΑ ⇒ η απουσία ΔΕΝ είναι φθορά. Απόρριψή του θα πετούσε όλη την
+    // πληκτρολογημένη δουλειά για πεδίο που δεν υπήρχε.
+    const { energy: _absent, ...legacy } = someValues();
+    writeRaw({ version: 2, draftId: DRAFT_ID, values: legacy });
+    const recalled = recallOwnerPropertyDraft();
+
+    expect(recalled?.values.title).toBe('Μονοκατοικία στη Σταυρούπολη');
+    expect(recalled?.values.energy).toEqual(EMPTY_OWNER_PROPERTY_FORM.energy);
+  });
+
+  it('Ν16 — 🔴 ΥΠΑΡΧΟΝ `energy` ΔΕΝ αντικαθίσταται· ΣΚΟΥΠΙΔΙ στη θέση του ⇒ απορρίπτεται (η ανοχή αφορά μόνο την ΑΠΟΥΣΙΑ)', () => {
+    const declared = { ...someValues(), energy: { ...EMPTY_OWNER_PROPERTY_FORM.energy, class: 'C' as const } };
+    rememberOwnerPropertyDraft(DRAFT_ID, null, declared);
+    expect(recallOwnerPropertyDraft()?.values.energy.class).toBe('C');
+
+    writeRaw({ version: 2, draftId: DRAFT_ID, values: { ...someValues(), energy: { class: 'Ω' } } });
+    expect(recallOwnerPropertyDraft()).toBeNull();
+  });
 });
 
 // =============================================================================

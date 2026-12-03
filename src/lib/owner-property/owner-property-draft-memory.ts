@@ -77,6 +77,8 @@ import {
   type OwnerPropertyFormValues,
 } from './owner-property-form-values';
 import { ownerPropertyIdFromRequest } from './owner-property-draft-schema';
+import { EMPTY_ENERGY_FORM } from './owner-property-energy-form';
+import { isPlainRecord } from '@/lib/type-guards';
 import { propertyDossierIdFrom } from '@/lib/property-dossier/property-dossier-request-schema';
 import { mandateFormValuesFrom, type MandateFormValues } from '@/lib/mandate/mandate-form-values';
 
@@ -184,15 +186,21 @@ export function recallOwnerPropertyDraft(): RememberedOwnerPropertyDraft | null 
   //    δουλειά δεν χάνεται επειδή χάλασε μια ταυτότητα που κανείς δεν πρόλαβε να χρησιμοποιήσει.
   const dossierId = memory.dossierId === undefined ? null : propertyDossierIdFrom(memory.dossierId);
 
+  // 🔑 ADR-777 §8.94.11 — **προσθήκη, όχι αλλαγή νοήματος** (ίδιο δόγμα με τον φάκελο και την εντολή): προσχέδιο
+  //    γραμμένο πριν υπάρξει η ερώτηση του ΠΕΑ **όντως** δεν την έχει απαντήσει. Η απουσία διαβάζεται ως «τίποτα
+  //    δηλωμένο» — αλλιώς ο κριτής από κάτω θα πετούσε όλη την πληκτρολογημένη δουλειά για ένα πεδίο που δεν υπήρχε.
+  const values: unknown =
+    isPlainRecord(memory.values) && !('energy' in memory.values) ? { ...EMPTY_ENERGY_FORM, ...memory.values } : memory.values;
+
   // 🔑 Ο **ίδιος** κριτής που κρίνει ό,τι πληκτρολογείται ζωντανά. Αν δεν περνά,
   // δεν είναι προσχέδιο — είναι σκουπίδι που μοιάζει με προσχέδιο.
-  const parsed = ownerPropertyFormSchema.safeParse(memory.values);
+  const parsed = ownerPropertyFormSchema.safeParse(values);
   if (!parsed.success) return null;
 
   // 🔑 Ίδιο δόγμα με τον φάκελο: εντολή που δεν πείθει ⇒ `null` (ξαναδίνεται), **ποτέ** απόρριψη του ακινήτου.
   const mandate = memory.mandate === undefined ? null : mandateFormValuesFrom(memory.mandate);
 
-  return { draftId, dossierId, values: memory.values as OwnerPropertyFormValues, mandate };
+  return { draftId, dossierId, values: values as OwnerPropertyFormValues, mandate };
 }
 
 /**

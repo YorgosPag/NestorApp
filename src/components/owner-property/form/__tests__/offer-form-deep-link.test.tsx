@@ -38,7 +38,8 @@ describe('το μητρώο προορισμών — μία γραμμή για 
     expect(ownerCompletionEntryFor('photos')).toEqual({ kind: 'form', target: 'media' });
     expect(ownerCompletionEntryFor('floorplan')).toEqual({ kind: 'form', target: 'media' });
     expect(ownerCompletionEntryFor('areaGross')).toEqual({ kind: 'form', target: 'areaSqm' });
-    expect(ownerCompletionEntryFor('energyClass')).toEqual({ kind: 'improve', section: 'energyCertificate' });
+    // ADR-777 §8.94.11 — το ΠΕΑ είναι ερώτηση της φόρμας (πριν τη δημοσίευση), όχι της «Βελτίωσε».
+    expect(ownerCompletionEntryFor('energyClass')).toEqual({ kind: 'form', target: 'energy' });
   });
 });
 

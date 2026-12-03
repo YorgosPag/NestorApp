@@ -49,6 +49,7 @@ import { OwnerListingConflictDialog } from './form/OwnerListingConflictDialog';
 import {
   OWNER_LISTING_CREATION_ORDER,
   OwnerListingSectionFields,
+  ownerListingSectionApplies,
   type OwnerListingFieldsContext,
 } from './form/owner-listing-edit-sections';
 import { useOwnerListingCreationSteps } from './form/owner-listing-creation-steps';
@@ -99,12 +100,15 @@ export function OwnerPropertyFormContent(props: OwnerPropertyFormContentProps): 
   };
   // 🔑 ADR-959 — **η δημιουργία** γίνεται σε βήματα· η επεξεργασία (`editingId`) μένει ολόκληρη φόρμα.
   const creating = editingId === null;
+  // ADR-777 §8.94.11 — είδος + διαθέσεις κρίνουν αν υπάρχει ενότητα ΠΕΑ (ο ΕΝΑΣ κριτής: `ownerListingSectionApplies`).
+  const sectionSubject = { type: form.watch('type'), offerKinds: form.watch('offerKinds') };
   const creation = useOwnerListingCreationSteps({
     brokered: mandate !== undefined,
     validation,
     preview,
     hasDossier: dossierId !== null,
     mandateSummary: mandate?.summary ?? null,
+    sectionSubject,
   });
 
   return (
@@ -154,7 +158,7 @@ export function OwnerPropertyFormContent(props: OwnerPropertyFormContentProps): 
         {mandate !== undefined && (
           <section hidden={creating && !creation.isVisible('mandate')}>{mandate.section}</section>
         )}
-        {OWNER_LISTING_CREATION_ORDER.map((sectionId) => (
+        {OWNER_LISTING_CREATION_ORDER.filter((id) => ownerListingSectionApplies(id, sectionSubject)).map((sectionId) => (
           // ⚠️ Η κλάση `flex` νικά το `[hidden]` του preflight (ίδια εξειδίκευση, αργότερα στο CSS) ⇒ `hidden` και ως κλάση.
           <section
             key={sectionId}

@@ -59,6 +59,7 @@ import { completeWrite, writeFailure } from '@/services/owner-property/owner-pro
 import { placeAreaRefusal, placeLinkRefusal } from '@/services/owner-property/owner-property-place-link';
 import { createOwnerPropertyWithDossier } from '@/services/owner-property/owner-property-dossier-birth';
 import { updateOwnerPropertyContent } from '@/services/owner-property/owner-property-content-update';
+import { judgeOwnerEnergy, ownerEnergyEvidence } from '@/services/owner-property/owner-property-energy-certificate.service';
 import type { OwnerPropertyEdit } from '@/lib/owner-property/owner-property-edit';
 import { privateMarketingViolationsAdded } from '@/lib/mandate/private-marketing-standing';
 import {
@@ -190,9 +191,18 @@ export async function createOwnerProperty(
   const refusal = (await placeLinkRefusal(adminDb, draft)) ?? (await placeAreaRefusal(draft));
   if (refusal !== null) return refusal;
 
+  // ADR-777 §8.94.11 — το ΠΕΑ της γέννησης περνά από τον ΙΔΙΟ γραφέα με κάθε μεταγενέστερη αλλαγή: μπλοκ + αξίωση μαζί.
+  const energy = judgeOwnerEnergy(
+    born,
+    born.energy,
+    await ownerEnergyEvidence(adminDb, authorship.authorUserId, born, born.energy),
+    born.createdAt,
+  );
+  if (energy.kind === 'refuse') return energy.result;
+
   // Ο δρων της γέννησης **είναι** ο συντάκτης — ιδιώτης ή υπάλληλος γραφείου.
   const author = { uid: authorship.authorUserId, companyId: authorship.authorCompanyId };
-  return persist(adminDb, born, 'create', { actor: author, before: null });
+  return persist(adminDb, { ...born, ...energy.fields }, 'create', { actor: author, before: null });
 }
 
 // =============================================================================
@@ -272,7 +282,11 @@ export async function updateOwnerProperty(
     if (refusal !== null) return refusal;
   }
 
-  return updateOwnerPropertyContent(adminDb, { ownerPropertyId, draft, edit, actor });
+  // ADR-777 §8.94.11 — τα γεγονότα του αρχείου ΠΕΑ διαβάζονται ΕΚΤΟΣ συναλλαγής, μόνο όταν η φόρμα άλλαξε το ΠΕΑ.
+  const energyEvidence = edit === null || edit.changed.includes('energy')
+    ? await ownerEnergyEvidence(adminDb, actor.uid, existing, draft.energy)
+    : null;
+  return updateOwnerPropertyContent(adminDb, { ownerPropertyId, draft, edit, actor, energyEvidence });
 }
 
 /**

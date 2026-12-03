@@ -22,6 +22,9 @@ import type { OwnerProperty } from '@/types/owner-property';
 
 const USER_ID = 'user_maria';
 
+// ADR-777 §8.94.11 — η ενότητα ΠΕΑ έχει δικό της ανέβασμα (θύρα «Συμπλήρωση από ΠΕΑ») και δεν είναι το θέμα εδώ: η σουίτα
+// μετρά τον φάκελο, και ένα δεύτερο κουμπί ανεβάσματος θα έμπλεκε τους μετρητές της.
+jest.mock('../OwnerPropertyEnergyField', () => ({ OwnerPropertyEnergyField: () => null }));
 jest.mock('@/lib/workspace/navigation', () => ({
   useRouter: () => ({
     push: jest.fn(),

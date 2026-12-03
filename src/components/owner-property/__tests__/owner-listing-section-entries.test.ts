@@ -6,6 +6,7 @@
 import { PROPERTY_TYPE_I18N_KEYS } from '@/constants/property-types';
 import { validOwnerProperty } from '@/lib/owner-property/__tests__/owner-property-fixtures';
 import type { OfferFormTarget } from '@/lib/owner-property/owner-property-routes';
+import { UNDECLARED_ENERGY_CERTIFICATE } from '@/lib/energy-certificate/energy-certificate';
 
 jest.mock('../form/OwnerPropertyPlaceField', () => ({ OwnerPropertyPlaceField: () => null }));
 jest.mock('../form/OwnerPropertyMediaField', () => ({ OwnerPropertyMediaField: () => null }));
@@ -27,11 +28,21 @@ function entriesOf(criticalTargets: readonly OfferFormTarget[] = [], overrides =
 }
 
 describe('ADR-946 §3.4 — συνόψεις ενοτήτων αγγελίας', () => {
-  it('Σ1 — τέσσερις ενότητες στην ομάδα «Η αγγελία», με τις ετικέτες του μητρώου', () => {
+  it('Σ1 — πέντε ενότητες στην ομάδα «Η αγγελία», με τις ετικέτες του μητρώου', () => {
     const entries = entriesOf();
-    expect(entries.map((entry) => entry.id)).toEqual(['photos', 'basics', 'offers', 'place']);
+    expect(entries.map((entry) => entry.id)).toEqual(['photos', 'basics', 'offers', 'energy', 'place']);
     expect(entries.every((entry) => entry.group === `${S}.groups.listing`)).toBe(true);
     expect(entries[0]?.label).toBe(`${S}.photos.title`);
+  });
+
+  it('🔴 Σ-ΠΕΑ — η ενότητα ΠΕΑ (ADR-777 §8.94.11): κλάση · εξαίρεση · «δεν δηλώθηκε» — και ΚΑΜΙΑ σε οικόπεδο', () => {
+    const energyOf = (overrides = {}) => entriesOf([], overrides).find((entry) => entry.id === 'energy')?.summary;
+    expect(energyOf()).toBe(`${S}.energy.class|properties-enums:energyClass.b`);
+    expect(energyOf({ energy: { ...UNDECLARED_ENERGY_CERTIFICATE, absence: 'exempt' } })).toBe(
+      'properties-enums:energyCertificate.absence.exempt',
+    );
+    expect(energyOf({ energy: UNDECLARED_ENERGY_CERTIFICATE })).toBe(`${S}.energy.undeclared`);
+    expect(entriesOf([], { type: 'land' }).map((entry) => entry.id)).not.toContain('energy');
   });
 
   it('Σ2 — οι λέξεις της κάρτας: είδος · εμβαδόν · υπνοδωμάτια· θέση = η δηλωμένη ετικέτα', () => {

@@ -29,6 +29,7 @@ import { liveOfferAmountGaps, type OfferAmountGaps } from '@/lib/offers/offer-am
 import { isOfferKindEligible } from '@/constants/offer-kind-eligibility';
 import { isLiveOffer, isOpenOffer } from '@/types/property-offers';
 import type { OwnerPropertyDraft } from '@/types/owner-property';
+import { energyAnswerPublishable } from '@/lib/energy-certificate/energy-certificate';
 
 
 /**
@@ -132,6 +133,14 @@ export const OWNER_PROPERTY_INVARIANTS = [
    * ⚠️ Το `0` είναι **έγκυρο** (γκαρσονιέρα) — ο έλεγχος είναι `< 0`, ποτέ `<= 0`.
    */
   'bedrooms-negative',
+  /**
+   * **Η ενεργειακή κλάση δεν δηλώθηκε, ενώ ο νόμος τη ζητά** (ν. 4122/2013 άρθ. 12 §4 · ADR-777 §8.94.11).
+   *
+   * 🔑 Ο κριτής είναι ο ΕΝΑΣ `energyAnswerPublishable`: κλάση **ή** «εξαιρείται». Το «υπό έκδοση» **δεν** αρκεί —
+   * η πρακτική των μεγάλων (idealista · ImmoScout24 · Rightmove) και τα πρόστιμα για «en trámite». Η γη και οι
+   * διαθέσεις χωρίς ΠΕΑ δεν σηκώνουν την ερώτηση, άρα δεν μπλοκάρονται ποτέ.
+   */
+  'energy-class-missing',
 ] as const;
 
 export type OwnerPropertyInvariant = (typeof OWNER_PROPERTY_INVARIANTS)[number];
@@ -249,6 +258,10 @@ export function ownerPropertyInvariantViolations(
   if (typeof draft.bedrooms === 'number' && draft.bedrooms < 0) {
     found.push('bedrooms-negative');
   }
+  // 🔑 Οι ΑΝΟΙΧΤΕΣ διαθέσεις, για τον ίδιο λόγο με τον έλεγχο καταλληλότητας πιο πάνω: μια ολοκληρωμένη πώληση δεν
+  //    διαφημίζεται, άρα δεν ζητά κλάση — και δεν πρέπει να κλειδώσει την αποθήκευση για πράξη που τελείωσε.
+  const subject = { type: draft.type, offerKinds: [...openKinds] };
+  if (!energyAnswerPublishable(subject, draft.energy)) found.push('energy-class-missing');
 
   return found;
 }

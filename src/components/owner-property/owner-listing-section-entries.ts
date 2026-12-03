@@ -18,10 +18,16 @@ import { formatCurrency } from '@/lib/intl-formatting';
 import { offerAmount } from '@/lib/offers/offer-amount';
 import type { OfferFormTarget } from '@/lib/owner-property/owner-property-routes';
 import { ownerPropertyOfferKinds, type OwnerProperty, type OwnerPropertyDraft } from '@/types/owner-property';
-import type { PropertyOffer } from '@/types/property-offers';
+import { isOpenOffer, type PropertyOffer } from '@/types/property-offers';
+import { readEnergyCertificate } from '@/lib/energy-certificate/energy-certificate';
+import {
+  ENERGY_CERTIFICATE_ABSENCE_KEY,
+  ENERGY_CLASS_LABEL_KEY,
+} from '@/lib/energy-certificate/energy-certificate-keys';
 
 import {
   OWNER_LISTING_EDIT_SECTION_IDS,
+  ownerListingSectionApplies,
   sectionOfTarget,
   type OwnerListingEditSectionId,
 } from './form/owner-listing-edit-sections';
@@ -95,12 +101,23 @@ function offersSummary({ listing }: OwnerListingSummarySource, t: Translate): st
     .join(' · ');
 }
 
+/** «Ενεργειακή κλάση B» · «Εξαιρείται» · «Δεν δηλώθηκε» — οι ΙΔΙΕΣ λέξεις κλάσης/απουσίας με την αγγελία του κοινού. */
+function energySummary({ listing }: OwnerListingSummarySource, t: Translate): string {
+  const certificate = readEnergyCertificate(listing.energy);
+  if (certificate.class !== null) {
+    return t(`${S}.energy.class`, { energyClass: t(ENERGY_CLASS_LABEL_KEY[certificate.class]) });
+  }
+  if (certificate.absence !== null) return t(ENERGY_CERTIFICATE_ABSENCE_KEY[certificate.absence]);
+  return t(`${S}.energy.undeclared`);
+}
+
 const SUMMARY_OF: Readonly<
   Record<OwnerListingEditSectionId, (source: OwnerListingSummarySource, t: Translate) => string>
 > = {
   photos: (source, t) => t(`${S}.photos.count`, { count: publishedFileCount(source) }),
   basics: basicsSummary,
   offers: offersSummary,
+  energy: energySummary,
   place: ({ listing }, t) => ownerPropertyPlaceFact(listing) ?? t(`${K}.card.noPlace`),
 };
 
@@ -117,6 +134,7 @@ const TITLE_KEY: Readonly<Record<OwnerListingEditSectionId, string>> = {
   photos: `${S}.photos.title`,
   basics: `${S}.basics.title`,
   offers: `${S}.offers.title`,
+  energy: `${S}.energy.title`,
   place: `${S}.place.title`,
 };
 
@@ -130,7 +148,12 @@ export function ownerListingSectionEntries(facts: OwnerListingSectionFacts, t: T
   const attentionSections = new Set([...facts.criticalTargets].map(sectionOfTarget));
   const group = t(`${S}.groups.listing`);
   const attentionLabel = t(`${S}.missingCritical`);
-  return OWNER_LISTING_EDIT_SECTION_IDS.map((id) => ({
+  // ADR-777 §8.94.11 — η ενότητα ΠΕΑ μόνο όπου τίθεται η ερώτηση (ο ΕΝΑΣ κριτής, ανοιχτές διαθέσεις).
+  const subject = {
+    type: facts.property.type,
+    offerKinds: facts.property.offers.filter(isOpenOffer).map((offer) => offer.kind),
+  };
+  return OWNER_LISTING_EDIT_SECTION_IDS.filter((id) => ownerListingSectionApplies(id, subject)).map((id) => ({
     id,
     label: ownerListingSectionLabel(id, t),
     summary: ownerListingSectionSummary(id, ownerListingSummarySourceOf(facts.property), t),

@@ -15,7 +15,7 @@ import {
 } from '../owner-property-form-values';
 import { validateOwnerPropertyForm } from '../owner-property-form-validation';
 import { ownerPropertyInvariantViolations } from '@/types/owner-property-invariants';
-import { offerOf, validOwnerProperty } from './owner-property-fixtures';
+import { DECLARED_ENERGY_CERTIFICATE, offerOf, validOwnerProperty } from './owner-property-fixtures';
 
 /** Ένα φορτίο φόρμας που περνά — η βάση κάθε δοκιμής. */
 function formValues(
@@ -34,6 +34,8 @@ function formValues(
     placeQuery: 'Εγνατίας 147, Θεσσαλονίκη',
     placePoint: { lat: 40.63, lng: 22.95 },
     placeAccuracy: 'exact',
+    // ADR-777 §8.94.11 — διαμέρισμα προς πώληση ⇒ ο νόμος ζητά κλάση· χωρίς αυτήν η φόρμα δεν είναι πλήρης.
+    energy: DECLARED_ENERGY_CERTIFICATE,
     ...overrides,
   };
 }

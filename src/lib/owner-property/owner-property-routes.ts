@@ -139,7 +139,7 @@ export function offerImproveSectionHref(ownerPropertyId: string, sectionId: stri
  * `place` = το πεδίο θέσης (§7.7.8).
  */
 // 'title' — ADR-946 §3.5: το κλικ στον τίτλο της επικεφαλίδας ανοίγει εδώ (μετονομασία, πρότυπο Airbnb).
-export const OFFER_FORM_TARGETS = ['title', 'type', 'areaSqm', 'bedrooms', 'media', 'place'] as const;
+export const OFFER_FORM_TARGETS = ['title', 'type', 'areaSqm', 'bedrooms', 'media', 'place', 'energy'] as const;
 export type OfferFormTarget = (typeof OFFER_FORM_TARGETS)[number];
 
 /** Η παράμετρος της σελίδας αγγελίας που ζητά *«άνοιξε τη φόρμα σε αυτό το σημείο»*. Πρόθεση, όχι κατάσταση: καταναλώνεται. */

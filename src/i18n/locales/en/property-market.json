@@ -631,7 +631,8 @@
         "publishedFileFocalPoints": "Photo focal point",
         "publishedFileCaptureSpots": "Photo capture spot",
         "publishedFileFloorplanNorth": "Floor plan north",
-        "publishedFileCaptions": "Photo caption"
+        "publishedFileCaptions": "Photo caption",
+        "energy": "Energy certificate"
       }
     },
     "form": {
@@ -810,6 +811,7 @@
       "area-not-positive": "Enter an area greater than zero.",
       "title-missing": "Give the listing a title.",
       "bedrooms-negative": "Bedrooms cannot be negative.",
+      "energy-class-missing": "State the energy class from the energy performance certificate, or that the property is exempt. Greek law (Law 4122/2013) requires it in every sale or rental listing.",
       "exchange-requires-land": "An exchange (antiparochi) applies only to land. Choose «Plot» or «Parcel» as the property type, or remove the exchange.",
       "short-lease-requires-dwelling": "Short-term rental applies to dwellings — it is priced per night and counts guests. Pick a residential property type, or remove the short-term rental.",
       "mandate-client-missing": "The mandate does not name a client.",
@@ -905,6 +907,11 @@
       },
       "place": {
         "title": "Location"
+      },
+      "energy": {
+        "title": "Energy certificate",
+        "class": "Energy class {energyClass}",
+        "undeclared": "Not declared"
       }
     },
     "sectionEdit": {
@@ -1221,6 +1228,11 @@
         "absent": "Listing not found.",
         "failed": "The action didn't complete."
       }
+    },
+    "energy": {
+      "legend": "Energy performance certificate",
+      "help": "The law requires the energy class in every sale or rental listing. Enter it from your certificate, or upload the PDF and it fills in on its own. If the property is exempt from the obligation, say so.",
+      "loading": "Loading the energy performance certificate…"
     },
     "pets": {
       "legend": "Pets",

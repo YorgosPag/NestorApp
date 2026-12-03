@@ -3,8 +3,10 @@
  * @related `OwnerListingImproveContent.tsx` (ο αναγνώστης) · ADR-842 §5 (οι οικογένειες χαρακτηριστικών που έρχονται)
  * @module components/owner-property/improve/improve-sections
  *
- * 🔑 **Καταχωρητής, όχι μονοκόμματη φόρμα** (απόφαση Giorgio): **τέσσερις** ενότητες σήμερα — τα κοινόχρηστα (ADR-777
- * §8.93), το ενεργειακό πιστοποιητικό (§8.94), το τοπογραφικό (ADR-920 Β4.9, μόνο γη) και η αντικειμενική. Οι υπόλοιπες οικογένειες του ADR-842 (κατάσταση ·
+ * 🔑 **Καταχωρητής, όχι μονοκόμματη φόρμα** (απόφαση Giorgio): **τρεις** ενότητες σήμερα — τα κοινόχρηστα (ADR-777
+ * §8.93), το τοπογραφικό (ADR-920 Β4.9, μόνο γη) και η αντικειμενική. ⚡ Το ενεργειακό πιστοποιητικό **έφυγε** από εδώ
+ * (ADR-777 §8.94.11): ο νόμος το ζητά **πριν** τη δημοσίευση, άρα είναι ενότητα της φόρμας αγγελίας — ένα σημείο εισόδου.
+ * Οι υπόλοιπες οικογένειες του ADR-842 (κατάσταση ·
  * δωμάτια/εμβαδά · συστήματα · παροχές)
  * μπαίνουν ως **μία γραμμή + ένα component**, χωρίς να αγγίξουν τη σελίδα ή τις άλλες ενότητες. Ο πίνακας είναι
  * **ολικός** (`Record`): νέο αναγνωριστικό στη λίστα ⇒ ο μεταγλωττιστής ζητά την ενότητα.
@@ -23,11 +25,8 @@
 
 import { createElement, type ReactElement } from 'react';
 
-import type { EnergyClass } from '@/constants/energy-classes';
 import { readCommonCharges } from '@/lib/common-charges/common-charges';
 import type { CommonChargesImproveSubject } from '@/lib/common-charges/common-charges-improve-subject';
-import { readEnergyCertificate, type EnergyCertificateAbsence } from '@/lib/energy-certificate/energy-certificate';
-import type { EnergyCertificateImproveSubject } from '@/lib/energy-certificate/energy-certificate-improve-subject';
 import { mediaSlotApplies, mediaSlotStatus } from '@/lib/listings/listing-media-slots';
 import type { ObjectiveValueBounds } from '@/lib/objective-value/objective-value-bounds';
 import { objectiveValueFormOf } from '@/lib/objective-value/objective-value-form-of-type';
@@ -38,19 +37,17 @@ import type { PublicListingLookup } from '@/services/realtime/hooks/usePublicLis
 import type { PublicListing } from '@/types/public-listing';
 
 import { CommonChargesImproveSection } from './CommonChargesImproveSection';
-import { EnergyCertificateImproveSection } from './EnergyCertificateImproveSection';
 import { ObjectiveValueImproveSectionView } from './ObjectiveValueImproveSection';
 import { TerrainImproveSection } from './TerrainImproveSection';
 import type { ObjectiveValueImproveState } from './useObjectiveValueImprove';
 
 /** Η σειρά της λίστας = η σειρά στην οθόνη. Τα κοινόχρηστα πρώτα: μία απάντηση, και φαίνεται δίπλα στην τιμή. */
-export const IMPROVE_SECTION_IDS = ['commonCharges', 'energyCertificate', 'terrain', 'objectiveValue'] as const;
+export const IMPROVE_SECTION_IDS = ['commonCharges', 'terrain', 'objectiveValue'] as const;
 export type ImproveSectionId = (typeof IMPROVE_SECTION_IDS)[number];
 
 /** Ο κάτοχος κάθε ενότητας (ιδιώτης ή γραφείο) — καμία ενότητα δεν ξέρει ποιο έγγραφο είναι. */
 export interface ImproveSubjects {
   readonly commonCharges: CommonChargesImproveSubject;
-  readonly energyCertificate: EnergyCertificateImproveSubject;
   readonly objectiveValue: ObjectiveValueImproveSubject;
   readonly terrain: TerrainImproveSubject;
 }
@@ -70,7 +67,6 @@ export type ImproveSectionStatus =
   | { readonly kind: 'loading' }
   | { readonly kind: 'unavailable' }
   | { readonly kind: 'commonCharges'; readonly monthlyAmount: number | null }
-  | { readonly kind: 'energyCertificate'; readonly energyClass: EnergyClass | null; readonly absence: EnergyCertificateAbsence | null }
   | { readonly kind: 'terrain'; readonly published: boolean }
   | { readonly kind: 'objectiveValue'; readonly bounds: ObjectiveValueBounds; readonly openQuestions: number };
 
@@ -115,17 +111,8 @@ export const IMPROVE_SECTIONS: Readonly<Record<ImproveSectionId, ImproveSectionD
       monthlyAmount: readCommonCharges(subjects.commonCharges.charges).monthlyAmount,
     }),
   },
-  energyCertificate: {
-    // ADR-777 §8.94 — ίδιο σχήμα: το «σηκώνει η διάθεση ΠΕΑ;» το έκρινε η προβολή (`LEGALITY_OFFER_MATRIX`, όχι γη).
-    isApplicable: (listing) => listing.energyCertificate !== null,
-    render: ({ subjects }) => createElement(EnergyCertificateImproveSection, { subject: subjects.energyCertificate }),
-    status: ({ subjects }) => {
-      const certificate = readEnergyCertificate(subjects.energyCertificate.certificate);
-      return { kind: 'energyCertificate', energyClass: certificate.class, absence: certificate.absence };
-    },
-  },
   terrain: {
-    // ADR-920 Β4.9 · §14.13 — ανάγλυφο σε ακίνητο που κατέχει το οικόπεδό του (γη · μονοκατοικία · βίλα). Μετά το ΠΕΑ
+    // ADR-920 Β4.9 · §14.13 — ανάγλυφο σε ακίνητο που κατέχει το οικόπεδό του (γη · μονοκατοικία · βίλα). Μετά τα κοινόχρηστα
     // και πριν την αντικειμενική: για οικόπεδο, το έδαφος είναι το πιο ουσιώδες που λείπει.
     // ADR-866 §2.15 Φ1 — «ισχύει;» και «δημοσιεύεται;» από τον ΕΝΑ καταχωρητή θέσεων μέσων (ίδιος με φόρμα/«Τι λείπει»).
     isApplicable: (listing) => mediaSlotApplies('terrain', listing.type),

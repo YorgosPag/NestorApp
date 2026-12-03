@@ -39,6 +39,7 @@ import {
 } from '@/lib/owner-property/owner-property-form-values';
 import { validateOwnerPropertyForm } from '@/lib/owner-property/owner-property-form-validation';
 import { useOwnerPropertyMedia } from '@/hooks/owner-property/useOwnerPropertyMedia';
+import { DECLARED_ENERGY_CERTIFICATE } from '@/lib/owner-property/__tests__/owner-property-fixtures';
 
 jest.mock('@/lib/firebase', () => ({ storage: { __mockStorage: true } }));
 jest.mock('firebase/storage', () => ({
@@ -98,6 +99,8 @@ function completeForm(): OwnerPropertyFormValues {
     placeQuery: 'Εγνατίας 147, Θεσσαλονίκη',
     placePoint: { lat: 40.63, lng: 22.95 },
     placeAccuracy: 'exact',
+    // ADR-777 §8.94.11 — διαμέρισμα προς πώληση ⇒ ο νόμος ζητά κλάση· χωρίς αυτήν η φόρμα δεν είναι πλήρης.
+    energy: DECLARED_ENERGY_CERTIFICATE,
   };
 }
 

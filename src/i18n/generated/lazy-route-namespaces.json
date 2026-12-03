@@ -1328,7 +1328,7 @@
     "properties-enums",
     "search-results"
   ],
-  "OwnerTerrainMediaSlot": [
+  "OwnerListingEnergySection": [
     "common",
     "common-account",
     "common-actions",
@@ -1341,6 +1341,20 @@
     "common-validation",
     "files",
     "files-media",
+    "properties-enums",
+    "property-market"
+  ],
+  "OwnerTerrainMediaSlot": [
+    "common",
+    "common-account",
+    "common-actions",
+    "common-empty-states",
+    "common-navigation",
+    "common-photos",
+    "common-sales",
+    "common-shared",
+    "common-status",
+    "common-validation",
     "listing-detail",
     "navigation",
     "navigation-entities",

@@ -40,6 +40,7 @@ const FIELD_KEYS: Record<OwnerPropertyDraftField, string> = {
   publishedFileCaptureSpots: 'property-market:offer.conflict.field.publishedFileCaptureSpots',
   publishedFileFloorplanNorth: 'property-market:offer.conflict.field.publishedFileFloorplanNorth',
   publishedFileCaptions: 'property-market:offer.conflict.field.publishedFileCaptions',
+  energy: 'property-market:offer.conflict.field.energy',
 };
 
 interface OwnerListingConflictDialogProps {

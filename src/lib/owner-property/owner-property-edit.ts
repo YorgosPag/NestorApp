@@ -50,6 +50,8 @@ const OWNER_PROPERTY_DRAFT_MERGE: Record<keyof OwnerPropertyDraft, DraftFieldMer
   publishedFileCaptureSpots: 'per-file',
   publishedFileFloorplanNorth: 'per-file',
   publishedFileCaptions: 'per-file',
+  // ADR-777 §8.94.11 — το μπλοκ ΠΕΑ είναι ΜΙΑ απάντηση (η κλάση και η απουσία της αποκλείονται): δύο αλλαγές ⇒ σύγκρουση.
+  energy: 'whole',
 };
 
 export type OwnerPropertyDraftField = keyof OwnerPropertyDraft;

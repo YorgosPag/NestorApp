@@ -75,6 +75,8 @@ export const TEXT_KEYS: Record<DraftFormSlot | OfferBlocker | OfferViolation, st
   'area-not-positive': 'property-market:offer.invariant.area-not-positive',
   'title-missing': 'property-market:offer.invariant.title-missing',
   'bedrooms-negative': 'property-market:offer.invariant.bedrooms-negative',
+  // ── ADR-777 §8.94.11: η κλάση ΠΕΑ πριν τη δημοσίευση ─────────────────────────
+  'energy-class-missing': 'property-market:offer.invariant.energy-class-missing',
   'mandate-client-missing': 'property-market:offer.invariant.mandate-client-missing',
   'mandate-expiry-invalid': 'property-market:offer.invariant.mandate-expiry-invalid',
   'mandate-expiry-past': 'property-market:offer.invariant.mandate-expiry-past',

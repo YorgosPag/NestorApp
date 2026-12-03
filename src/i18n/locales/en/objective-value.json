@@ -434,10 +434,6 @@
         "title": "Common charges",
         "lead": "Visitors see the common charges next to the price. For rentals they also see the monthly total."
       },
-      "energyCertificate": {
-        "title": "Energy performance certificate",
-        "lead": "Visitors see the energy class, the energy use and the emissions, as written on your certificate."
-      },
       "terrain": {
         "title": "Survey and relief",
         "lead": "Upload the plot's topographic survey: buyers will see a contour and slope map, the elevation difference and which way the ground falls — what decides what can be built.",
@@ -519,12 +515,10 @@
     "summary": {
       "loading": "Loading…",
       "unavailable": "Not calculated for this listing",
-      "energyClass": "Class {energyClass}",
       "terrainPublished": "Published on the listing",
       "terrainMissing": "No topographic survey uploaded",
       "commonChargesUndeclared": "Not declared",
-      "commonChargesNone": "No common charges",
-      "energyUndeclared": "No class declared"
+      "commonChargesNone": "No common charges"
     }
   },
   "stages": {

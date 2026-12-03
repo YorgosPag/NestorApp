@@ -55,6 +55,7 @@ import { normalizePropertyType } from '@/constants/property-type-aliases';
 import { PROPERTY_TYPES } from '@/constants/property-types';
 import { OFFER_KINDS, type OfferKind, type PropertyOffer } from '@/types/property-offers';
 import { EMPTY_PET_FORM, petFormOf, petFormShape, petPolicyFromForm } from './owner-property-pets-form';
+import { EMPTY_ENERGY_FORM, energyFormOf, energyFormShape } from './owner-property-energy-form';
 import { EMPTY_UNIT_FORM, ownerPlaceFrom, unitDraftOf, unitFormOf, unitFormShape } from './owner-property-unit-form';
 import type {
   OwnerProperty,
@@ -130,6 +131,8 @@ export const ownerPropertyFormSchema = z.object({
   maxGuests: optionalNumber,
   // ── ADR-777 §8.60.21: ΚΑΤΟΙΚΙΔΙΑ (γέφυρα: `owner-property-pets-form.ts`) ──────
   ...petFormShape,
+  // ── ADR-777 §8.94.11: ΤΟ ΠΕΑ (γέφυρα: `owner-property-energy-form.ts`) ───────
+  ...energyFormShape,
 
   // ── §25.6: ΘΕΣΗ ─────────────────────────────────────────────────────────
   placeAnswer: z.enum(PLACE_ANSWERS),
@@ -250,6 +253,7 @@ export const EMPTY_OWNER_PROPERTY_FORM: OwnerPropertyFormValues = {
   minNights: null,
   maxGuests: null,
   ...EMPTY_PET_FORM,
+  ...EMPTY_ENERGY_FORM,
   placeAnswer: 'declared',
   placeQuery: '',
   placePoint: null,
@@ -360,6 +364,8 @@ export function ownerPropertyDraftFrom(
     // αποθήκευση φαίνεται αλλαγή και οι συγκρίσεις ταυτότητας σπάνε.
     offers: [...values.offerKinds].sort().map((kind) => offerFrom(kind, values, source)),
     place: ownerPlaceFrom(values),
+    // ADR-777 §8.94.11 — αυτούσιο: η πύλη (`energy-class-missing`) κρίνει, δεν «διορθώνει» σιωπηλά.
+    energy: values.energy,
     media: values.media as readonly OwnerPropertyMedia[],
     // 🔑 **Απόν μένει απόν** (ADR-866 §2.11.3): μόνο φόρμα **με φάκελο** κουβαλά δήλωση. Ένα `publishedFileIds: []`
     //    σε αγγελία χωρίς φάκελο θα έγραφε πεδίο που κανείς δεν διαβάζει — ο διακόπτης dual-read είναι η **ύπαρξη
@@ -428,6 +434,7 @@ export function ownerPropertyFormFrom(
     minNights: stay?.kind === 'leaseShort' ? stay.minNights : null,
     maxGuests: stay?.kind === 'leaseShort' ? stay.maxGuests : null,
     ...petFormOf(stay?.kind === 'leaseShort' ? stay.pets : null),
+    ...energyFormOf(property),
     placeAnswer: declared === null ? 'declined' : 'declared',
     placeQuery: declared?.label ?? '',
     placePoint: declared?.point ?? null,

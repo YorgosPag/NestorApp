@@ -32,12 +32,14 @@ import type { DraftFormValidation } from '@/lib/forms/draft-validation';
 import { MANDATE_FORM_BLOCKERS } from '@/lib/mandate/mandate-form-values';
 import type { OfferFormTarget } from '@/lib/owner-property/owner-property-routes';
 import type { OwnerPropertyDraft } from '@/types/owner-property';
+import type { EnergyCertificateSubject } from '@/lib/energy-certificate/energy-certificate';
 
 import { ownerListingSectionLabel, ownerListingSectionSummary } from '../owner-listing-section-entries';
 import { useOfferFormTargetFocus, type OfferFormFocusRequest } from './offer-form-target-focus';
 import {
   issueLocation,
   OWNER_LISTING_CREATION_ORDER,
+  ownerListingSectionApplies,
   type OwnerListingEditSectionId,
 } from './owner-listing-edit-sections';
 
@@ -64,6 +66,8 @@ export interface OwnerListingCreationInput {
   readonly hasDossier: boolean;
   /** Η γραμμή του βήματος «Εντολή» (μόνο για το γραφείο). */
   readonly mandateSummary: string | null;
+  /** Είδος + επιλεγμένες διαθέσεις — κρίνουν αν υπάρχει βήμα «Ενεργειακό πιστοποιητικό» (ADR-777 §8.94.11). */
+  readonly sectionSubject: EnergyCertificateSubject;
 }
 
 export interface OwnerListingCreationSteps {
@@ -75,8 +79,11 @@ export interface OwnerListingCreationSteps {
   readonly fieldsRef: React.RefObject<HTMLDivElement | null>;
 }
 
-function stepIdsOf(brokered: boolean): readonly OwnerListingCreationStepId[] {
-  const sections: readonly OwnerListingCreationStepId[] = OWNER_LISTING_CREATION_ORDER;
+function stepIdsOf(brokered: boolean, subject: EnergyCertificateSubject): readonly OwnerListingCreationStepId[] {
+  // 🔑 Ο ΕΝΑΣ κριτής των ενοτήτων — ένα οικόπεδο δεν έχει βήμα ΠΕΑ, ούτε σήμα «λείπει» για ερώτηση που δεν τίθεται.
+  const sections: readonly OwnerListingCreationStepId[] = OWNER_LISTING_CREATION_ORDER.filter((id) =>
+    ownerListingSectionApplies(id, subject),
+  );
   return brokered ? ['mandate', ...sections, 'review'] : [...sections, 'review'];
 }
 
@@ -148,7 +155,7 @@ function useIssueLocator(steps: FormSteps<OwnerListingCreationStepId>): {
 
 export function useOwnerListingCreationSteps(input: OwnerListingCreationInput): OwnerListingCreationSteps {
   const { t } = useTranslation([NS]);
-  const ids = stepIdsOf(input.brokered);
+  const ids = stepIdsOf(input.brokered, input.sectionSubject);
   const steps = useFormSteps(ids, ids[0] ?? 'review');
   const { locate, fieldsRef } = useIssueLocator(steps);
   const issues = stepsWithIssues(input.validation);

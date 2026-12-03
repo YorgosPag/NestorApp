@@ -353,6 +353,24 @@ export function raisesEnergyCertificateQuestion({ type, offerKinds }: EnergyCert
 }
 
 /**
+ * Οι λόγοι «χωρίς κλάση» που **επιτρέπουν δημοσίευση** αγγελίας ιδιώτη. Μόνο η εξαίρεση (άρθ. 4 §7): ο νόμος ζητά
+ * την **κλάση** σε κάθε αγγελία (άρθ. 12 §4), και το «υπό έκδοση» απορρίπτεται από τους μεγάλους — στην Ισπανία
+ * επιβλήθηκαν πρόστιμα για «en trámite», στη Γερμανία το «in Vorbereitung» δεν προστατεύει, και η Rightmove ζητά
+ * απόδειξη ότι το ΠΕΑ **έχει ήδη παραγγελθεί** (ADR-777 §8.94.11). Το «υπό κατασκευή» δεν αφορά τον ιδιώτη.
+ */
+export const PUBLISHABLE_ENERGY_ABSENCES: readonly EnergyCertificateAbsence[] = ['exempt'];
+
+/**
+ * **Δημοσιεύεται η αγγελία με αυτή την απάντηση ΠΕΑ;** — ο ΕΝΑΣ κριτής, για φόρμα **και** server (ADR-777 §8.94.11).
+ * Όπου η ερώτηση δεν τίθεται (γη · διάθεση χωρίς ΠΕΑ), η απάντηση είναι πάντα «ναι».
+ */
+export function energyAnswerPublishable(subject: EnergyCertificateSubject, certificate: EnergyCertificate): boolean {
+  if (!raisesEnergyCertificateQuestion(subject)) return true;
+  if (certificate.class !== null) return true;
+  return certificate.absence !== null && PUBLISHABLE_ENERGY_ABSENCES.includes(certificate.absence);
+}
+
+/**
  * Ό,τι από το μπλοκ ταξιδεύει δημόσια **πέρα από την κλάση** (εκείνη είναι το `PublicListing.energyClass`).
  *
  * ⛔ Η `issuedOn` λείπει επίτηδες: η ισχύς φεύγει **μόνο** ως κατάσταση του καναλιού νομιμότητας.

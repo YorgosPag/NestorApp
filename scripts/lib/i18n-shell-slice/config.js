@@ -203,6 +203,9 @@ const DEFAULTS = Object.freeze({
     // ADR-866 §2.15 Φ2 — όλο το σώμα της θέσης «Ανάγλυφο» των «Μέσων αγγελίας» (ροή τοπογραφικού + «όπως το βλέπει
     // ο αγοραστής»), με `listing-detail` · `objective-value` στο chunk — όχι στο slice της σελίδας (63069 > 49183 bytes).
     'src/components/owner-property/form/owner-media-slot-surfaces.tsx',
+    // ADR-777 §8.94.11 — η ενότητα ΠΕΑ της φόρμας αγγελίας (πεδία + «Συμπλήρωση από ΠΕΑ»): ενότητα υπό όρο, όχι στο
+    // οικόπεδο — όχι στο slice κάθε διαδρομής της φόρμας (`/offers/new` 31478 > 27545 bytes στατικά, μετρημένο).
+    'src/components/owner-property/form/owner-listing-section-surfaces.tsx',
     // ADR-920 Β6.6 — ο θεατής 3Δ του εδάφους στη σελίδα αγγελίας: μόνο μετά το «Προβολή σε 3Δ», με το `listing-detail`
     // στο chunk — αλλιώς chunk και κείμενα είναι δύο αιτήματα και η σελίδα δεν περιμένει τα κείμενα (χρέος εισδοχής).
     'src/components/listing-detail/terrain/terrain-surfaces.tsx',

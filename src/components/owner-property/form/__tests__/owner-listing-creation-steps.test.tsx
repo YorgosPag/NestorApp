@@ -34,7 +34,9 @@ function incomplete(issues: { blockers?: string[]; violations?: string[]; malfor
 }
 
 function input(overrides: Partial<Input> = {}): Input {
-  return { brokered: false, validation: READY, preview: null, hasDossier: false, mandateSummary: null, ...overrides };
+  // ADR-777 §8.94.11 — διαμέρισμα προς πώληση ⇒ τίθεται η ερώτηση ΠΕΑ ⇒ υπάρχει βήμα «Ενεργειακό πιστοποιητικό».
+  const sectionSubject = { type: 'apartment', offerKinds: ['sell'] };
+  return { brokered: false, validation: READY, preview: null, hasDossier: false, mandateSummary: null, sectionSubject, ...overrides };
 }
 
 function setup(overrides: Partial<Input> = {}) {
@@ -43,9 +45,9 @@ function setup(overrides: Partial<Input> = {}) {
 
 describe('ADR-959 — καταχώρηση σε βήματα', () => {
   it('Κ1 — ιδιώτης: οι ενότητες του μητρώου + Έλεγχος· γραφείο: προηγείται η Εντολή', () => {
-    expect(setup().result.current.chrome.heading).toBe(`${K}.heading|1,5,property-market:offer.sections.basics.title`);
+    expect(setup().result.current.chrome.heading).toBe(`${K}.heading|1,6,property-market:offer.sections.basics.title`);
     const office = setup({ brokered: true }).result.current;
-    expect(office.chrome.heading).toBe(`${K}.heading|1,6,${K}.mandate`);
+    expect(office.chrome.heading).toBe(`${K}.heading|1,7,${K}.mandate`);
     expect(office.isVisible('mandate')).toBe(true);
     expect(office.isVisible('basics')).toBe(false);
   });
@@ -94,7 +96,15 @@ describe('ADR-959 — καταχώρηση σε βήματα', () => {
     render(<>{result.current.review}</>);
     expect(screen.getByText('Γιάννης · Απλή εντολή · έως 03/08/2027')).toBeTruthy();
     expect(screen.getByText('Εγνατίας 147, Θεσσαλονίκη')).toBeTruthy();
-    expect(screen.getAllByText(`${K}.reviewReady`)).toHaveLength(5);
+    expect(screen.getAllByText(`${K}.reviewReady`)).toHaveLength(6);
+  });
+
+  it('🔴 Κ8 — το βήμα ΠΕΑ υπάρχει ΜΟΝΟ όπου ο νόμος το ζητά (ADR-777 §8.94.11): οικόπεδο ⇒ κανένα βήμα', () => {
+    const dwelling = setup().result.current;
+    expect(dwelling.chrome.heading).toBe(`${K}.heading|1,6,property-market:offer.sections.basics.title`);
+    const land = setup({ sectionSubject: { type: 'land', offerKinds: ['sell'] } }).result.current;
+    expect(land.chrome.heading).toBe(`${K}.heading|1,5,property-market:offer.sections.basics.title`);
+    expect(land.isVisible('energy')).toBe(false);
   });
 
   it('Κ7 — προσχέδιο που δεν διαβάζεται ⇒ ο Έλεγχος δείχνει μόνο την κατάσταση, ποτέ σπασμένη σύνοψη', () => {

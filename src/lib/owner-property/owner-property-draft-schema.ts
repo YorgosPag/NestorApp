@@ -71,6 +71,10 @@ import { PUBLISHED_MEDIA_LIMIT } from '@/services/upload/utils/storage-path-publ
 import { propertyDossierIdFrom } from '@/lib/property-dossier/property-dossier-request-schema';
 import type { OwnerPropertyDraft } from '@/types/owner-property';
 import {
+  UNDECLARED_ENERGY_CERTIFICATE,
+  storedEnergyCertificateSchema,
+} from '@/lib/energy-certificate/energy-certificate';
+import {
   OWNER_PROPERTY_DRAFT_FIELDS,
   isOwnerPropertyDraftField,
   pickDraftFields,
@@ -329,6 +333,12 @@ const ownerPropertyDraftObject = z.object({
   publishedFileFloorplanNorth: declaredFloorplanNorthSchema(PUBLISHED_MEDIA_LIMIT).optional(),
   /** 🏷️ **Οι λεζάντες των δηλωμένων φωτογραφιών του φακέλου** — ίδιο όριο, ίδιο σκεπτικό με τα σημεία εστίασης. */
   publishedFileCaptions: declaredCaptionsSchema(PUBLISHED_MEDIA_LIMIT).optional(),
+  /**
+   * ⚡ **Το ΠΕΑ** (ADR-777 §8.94.11) — περασμένο από τον ΕΝΑΝ αναγνώστη. ⚠️ **Απόν = «δεν δηλώθηκε»**, για την καρτέλα
+   * που άνοιξε πριν υπάρξει το πεδίο: με `_edit` δεν είναι στο `changed`, άρα η συγχώνευση κρατά το αποθηκευμένο·
+   * χωρίς `_edit`, όπου δεν τίθεται ερώτηση δεν χάνεται τίποτα, κι όπου τίθεται η πύλη αρνείται (`energy-class-missing`).
+   */
+  energy: storedEnergyCertificateSchema.default(UNDECLARED_ENERGY_CERTIFICATE),
 });
 
 /** Το προσχέδιο, όπως φτάνει από το δίκτυο. */

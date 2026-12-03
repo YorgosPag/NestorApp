@@ -6,8 +6,7 @@
  * @related `improve-sections.ts` (η κατάσταση, καθαρή) · `core/layouts/SectionNavList.tsx` (ο ζωγράφος)
  * @module components/owner-property/improve/improve-section-entries
  *
- * 🔑 **Οι ΙΔΙΟΙ δρόμοι με τον αγοραστή**: το ποσό κοινοχρήστων από το `resolvedPriceLabel` (η μονάδα «/μήνα») · η
- *   κλάση και η απουσία ΠΕΑ από τους πίνακες του `energy-certificate-keys` · το ποσό ή το εύρος της αντικειμενικής από
+ * 🔑 **Οι ΙΔΙΟΙ δρόμοι με τον αγοραστή**: το ποσό κοινοχρήστων από το `resolvedPriceLabel` (η μονάδα «/μήνα») · το ποσό ή το εύρος της αντικειμενικής από
  *   το `useObjectiveValueAmountText`. Δικά μας κλειδιά ΜΟΝΟ για το «δεν δηλώθηκε»: τα αντίστοιχα της αγγελίας ζουν στο
  *   `listing-detail`, που θα έβαζε όλο εκείνο το namespace στην αναμονή της πρώτης απόδοσης (ADR-744 §27, μετρημένο).
  * 🔑 **Μετρητής μόνο όπου ΜΕΤΡΑ κάτι**: οι ερωτήσεις που μένουν στην αντικειμενική. Ένα «1» δίπλα σε «Δεν έχει δηλωθεί»
@@ -17,10 +16,6 @@
 import { useObjectiveValueAmountText } from '@/components/objective-value/ObjectiveValueEvaluated';
 import type { SectionEntry } from '@/core/layouts/SectionNavList';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
-import {
-  ENERGY_CERTIFICATE_ABSENCE_KEY,
-  ENERGY_CLASS_LABEL_KEY,
-} from '@/lib/energy-certificate/energy-certificate-keys';
 import { resolvedPriceLabel, type PriceLabelT } from '@/lib/listings/listing-price-label';
 
 import {
@@ -51,12 +46,6 @@ function summaryOf(t: PriceLabelT, amountText: AmountText, status: ImproveSectio
       return t(`${I}.summary.unavailable`);
     case 'commonCharges':
       return commonChargesSummary(t, status.monthlyAmount);
-    case 'energyCertificate':
-      if (status.energyClass !== null) {
-        return t(`${I}.summary.energyClass`, { energyClass: t(ENERGY_CLASS_LABEL_KEY[status.energyClass]) });
-      }
-      if (status.absence !== null) return t(ENERGY_CERTIFICATE_ABSENCE_KEY[status.absence]);
-      return t(`${I}.summary.energyUndeclared`);
     case 'terrain':
       return status.published ? t(`${I}.summary.terrainPublished`) : t(`${I}.summary.terrainMissing`);
     case 'objectiveValue':
@@ -80,10 +69,10 @@ export function useImproveSectionEntries(
   ids: readonly ImproveSectionId[],
   context: ImproveContext,
 ): readonly SectionEntry[] {
-  // Μόνο ο δικός μας χώρος ονομάτων: τα ξένα κλειδιά (κοινόχρηστα · κλάση ΠΕΑ) είναι γραμμένα στατικά, άρα μπαίνουν στο
+  // Μόνο ο δικός μας χώρος ονομάτων: τα ξένα κλειδιά (κοινόχρηστα) είναι γραμμένα στατικά, άρα μπαίνουν στο
   // slice της διαδρομής — ένα `useTranslation([..., 'listing-detail'])` θα περίμενε ΟΛΟ το namespace (ADR-744 §27).
   const { t } = useTranslation([NS]);
   const amountText = useObjectiveValueAmountText();
-  // Χωρίς `useMemo`: τέσσερις καθαρές κλήσεις ανά απόδοση, και το `SectionListDetail` δεν συγκρίνει ταυτότητα γραμμών.
+  // Χωρίς `useMemo`: τρεις καθαρές κλήσεις ανά απόδοση, και το `SectionListDetail` δεν συγκρίνει ταυτότητα γραμμών.
   return ids.map((id) => entryOf(t, amountText, id, IMPROVE_SECTIONS[id].status(context)));
 }

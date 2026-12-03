@@ -171,7 +171,7 @@ describe('ownerListingConflictFrom — το σώμα του 409', () => {
     expect(ownerListingConflictFrom(null)).toBeNull();
   });
 
-  it('το μητρώο πεδίων καλύπτει και τα 15 του προσχεδίου', () => {
-    expect(OWNER_PROPERTY_DRAFT_FIELDS).toHaveLength(15);
+  it('το μητρώο πεδίων καλύπτει και τα 16 του προσχεδίου (+ΠΕΑ, ADR-777 §8.94.11)', () => {
+    expect(OWNER_PROPERTY_DRAFT_FIELDS).toHaveLength(16);
   });
 });

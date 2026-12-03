@@ -14,12 +14,8 @@
  * άνθρωπος που εγκαταλείπει τη φόρμα **δεν χάνει** ό,τι ανέβασε: το βρίσκει στο «Οι φάκελοί μου», γιατί τα αρχεία
  * ανήκουν στο **σπίτι**, όχι στην αγγελία. **Μηδέν ορφανά, χωρίς εκκαθαριστή.**
  *
- * 🔑 **Η γέννηση είναι ΡΗΤΗ ΠΡΑΞΗ ΕΓΓΡΑΦΗΣ, ποτέ παρενέργεια ανάγνωσης** (N.7.2 #1): συμβαίνει όταν ο άνθρωπος
- * διαλέγει αρχείο, **όχι** όταν ανοίγει τη φόρμα. Μια φόρμα που άνοιξε και έκλεισε δεν αφήνει τίποτα πίσω της.
- *
- * ⚠️ **ΕΝΑ αίτημα γέννησης ανά ζωή του hook** (N.7.2 #3): το `POST /api/property-dossiers` είναι **ιδεμπότητο** —
- * η ταυτότητα **είναι** το κλειδί (§2.8.7 Δ4) — αλλά δέκα αρχεία δεν είναι λόγος για δέκα ταξίδια. Δύο γρήγορα
- * κλικ μοιράζονται **την ίδια** εκκρεμή υπόσχεση· αποτυχία **δεν** απομνημονεύεται (το επόμενο ανέβασμα ξαναρωτά).
+ * 🔑 **Η γέννηση είναι ΡΗΤΗ ΠΡΑΞΗ ΕΓΓΡΑΦΗΣ, ποτέ παρενέργεια ανάγνωσης** (N.7.2 #1) — και ζει σε **ένα** σημείο
+ * ({@link usePropertyDossierBirth}), κοινό με το ΠΕΑ της φόρμας (ADR-777 §8.94.11).
  */
 
 import React from 'react';
@@ -40,7 +36,6 @@ import type { UploadEntryPoint } from '@/config/upload-entry-points/types';
 import { createModuleLogger } from '@/lib/telemetry';
 import { validateCustodyUploadAuth } from '@/services/filesystem/file-mutation-gateway';
 import { uploadEntityFile } from '@/services/filesystem/upload-entity-file';
-import { createPropertyDossierRequest } from '@/services/property-dossier/property-dossier.service';
 import { useMyPropertyDossier } from '@/services/realtime/hooks/useMyPropertyDossiers';
 import {
   PUBLISHABLE_TABS,
@@ -48,6 +43,10 @@ import {
   type PublishableDossierTab,
 } from '@/services/property-dossier/dossier-media-publication';
 import type { FileRecord } from '@/types/file-record';
+
+import { usePropertyDossierBirth, type FormDossier } from './usePropertyDossierBirth';
+
+export type { FormDossier } from './usePropertyDossierBirth';
 
 const logger = createModuleLogger('useOwnerPropertyDossierFiles');
 
@@ -78,21 +77,6 @@ export interface OwnerPropertyDossierFiles {
    * «Τοπογραφικό Διάγραμμα», ώστε ο κριτής να ξέρει τι σχέδιο είναι. Χωρίς αυτό: οι προεπιλογές της καρτέλας, όπως πριν.
    */
   readonly uploadFiles: (chosen: readonly File[], tab: PublishableDossierTab, drawing?: ListingDrawingKind) => Promise<void>;
-}
-
-/** Ο φάκελος όπως τον ξέρει η φόρμα τη στιγμή του ανεβάσματος — **όχι** στιγμιότυπο: ο τίτλος αλλάζει καθώς γράφει. */
-export interface FormDossier extends DossierMediaOwner {
-  /**
-   * `true` όταν ο φάκελος **υπάρχει ήδη** στον διακομιστή (επεξεργασία αγγελίας που τον δηλώνει) ⇒ καμία γέννηση.
-   * Στη δημιουργία είναι `false` **ακόμη κι αν** ο άνθρωπος είχε ανεβάσει πριν φύγει: το ιδεμπότητο `POST`
-   * απαντά τον υπάρχοντα, και μια ψεύτικη «ξέρω ότι υπάρχει» θα ήταν μαντεψιά για την οποία κανείς δεν ρώτησε.
-   */
-  readonly existsOnServer: boolean;
-  /**
-   * ADR-866 §2.11.8 — από πού ήρθε το `label` της γέννησης: ο τίτλος της φόρμας (`listing`) ή το προεπιλεγμένο όνομα
-   * του locale επειδή δεν γράφτηκε ακόμη τίτλος (`placeholder`). Και τα δύο ⇒ ο φάκελος ακολουθεί τον τίτλο.
-   */
-  readonly labelSource: 'placeholder' | 'listing';
 }
 
 /**
@@ -146,17 +130,8 @@ export function useOwnerPropertyDossierFiles(dossier: FormDossier): OwnerPropert
     realtime: true,
   });
 
-  /**
-   * 🔴 **ΤΟ ΤΡΕΧΟΝ ΠΡΟΣΩΠΟ ΤΟΥ ΦΑΚΕΛΟΥ, ΔΙΑΒΑΣΜΕΝΟ ΤΗ ΣΤΙΓΜΗ ΤΗΣ ΠΡΑΞΗΣ** — όχι στιγμιότυπο στο κλείσιμο.
-   *
-   * Ο άνθρωπος γράφει τον τίτλο **ενώ** ανεβάζει. Ένα `label` παγωμένο στην απόδοση που έφτιαξε τον χειριστή θα
-   * γεννούσε φάκελο με το όνομα που είχε η φόρμα **πριν δύο λέξεις** (ίδιο μάθημα με τα event-time reads του
-   * ADR-040: getter, ποτέ snapshot).
-   */
-  const dossierRef = React.useRef(dossier);
-  React.useEffect(() => {
-    dossierRef.current = dossier;
-  }, [dossier]);
+  /** 🔴 Η γέννηση **και** το τρέχον πρόσωπο του φακέλου (getter, ποτέ snapshot) — από το ΕΝΑ σημείο. */
+  const birth = usePropertyDossierBirth(dossier);
 
   /**
    * 🔑 **Το `entityLabel` κάθε αρχείου = το όνομα του ΦΑΚΕΛΟΥ** (ADR-866 §2.11.8 Α6 · Ε-Φ1.3β-2), ζωντανά από τον
@@ -171,26 +146,6 @@ export function useOwnerPropertyDossierFiles(dossier: FormDossier): OwnerPropert
     liveLabelRef.current = live.state === 'found' ? live.item.label : null;
   }, [live]);
 
-  const bornRef = React.useRef(dossier.existsOnServer);
-  const birthRef = React.useRef<Promise<boolean> | null>(null);
-
-  const ensureDossier = React.useCallback(async (): Promise<boolean> => {
-    if (bornRef.current) return true;
-    const current = dossierRef.current;
-    birthRef.current ??= createPropertyDossierRequest(
-      current.id,
-      { label: current.label, type: current.type },
-      current.labelSource,
-    ).then((result) => result.kind === 'saved');
-
-    const born = await birthRef.current;
-    // ⚠️ Η **αποτυχία** δεν απομνημονεύεται: ο άνθρωπος που ξαναδοκιμάζει αξίζει καινούργια προσπάθεια, όχι το
-    //    αποθηκευμένο «όχι» μιας στιγμής χωρίς δίκτυο.
-    birthRef.current = null;
-    bornRef.current = born;
-    return born;
-  }, []);
-
   const uploadFiles = React.useCallback(
     async (chosen: readonly File[], tab: PublishableDossierTab, drawing?: ListingDrawingKind): Promise<void> => {
       // ⚠️ **Σειριακά, όχι `Promise.all`**: η κατάσταση ανεβάσματος είναι **μία** και δείχνει ένα όνομα αρχείου —
@@ -198,13 +153,13 @@ export function useOwnerPropertyDossierFiles(dossier: FormDossier): OwnerPropert
       for (const file of chosen) {
         setUpload({ state: 'uploading', fileName: file.name });
         try {
-          const custodyScope = { userId: dossierRef.current.userId } as const;
+          const custodyScope = { userId: birth.current().userId } as const;
           // 🔑 **Ο ΕΝΑΣ κριτής «επιτρέπεται να ανεβάσεις εδώ;» για κάτοχο-άνθρωπο** (§5.2 σημείο 7) — ποτέ ο
           //    εταιρικός `validateUploadAuth`: ο ιδιώτης **δεν έχει** claim εταιρείας και δεν αποκτά.
           await validateCustodyUploadAuth(custodyScope);
-          if (!(await ensureDossier())) throw new Error('DOSSIER_BIRTH_FAILED');
+          if (!(await birth.ensure())) throw new Error('DOSSIER_BIRTH_FAILED');
 
-          const current = dossierRef.current;
+          const current = birth.current();
           const scope = tabUploadScope(current, tab, drawing);
           await uploadEntityFile(
             {
@@ -222,7 +177,7 @@ export function useOwnerPropertyDossierFiles(dossier: FormDossier): OwnerPropert
           setUpload({ state: 'idle' });
         } catch (cause) {
           logger.warn('Το αρχείο δεν ανέβηκε στον φάκελο', {
-            dossierId: dossierRef.current.id,
+            dossierId: birth.current().id,
             tab,
             error: cause instanceof Error ? cause.message : String(cause),
           });
@@ -233,7 +188,7 @@ export function useOwnerPropertyDossierFiles(dossier: FormDossier): OwnerPropert
         }
       }
     },
-    [ensureDossier],
+    [birth],
   );
 
   return { files, upload, uploadFiles };

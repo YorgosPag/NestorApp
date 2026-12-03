@@ -23,6 +23,7 @@ import {
   validOwnerProperty,
 } from '@/lib/owner-property/__tests__/owner-property-fixtures';
 import type { PropertyOffer } from '@/types/property-offers';
+import { UNDECLARED_ENERGY_CERTIFICATE, type EnergyCertificate } from '@/lib/energy-certificate/energy-certificate';
 
 // ⚠️ **ΤΟ ΠΡΟΣΧΕΔΙΟ ΛΕΕΙ «ΔΕΝ ΞΕΡΩ» ΜΕ `null`, Η ΦΟΡΜΑ ΜΕ `''`** (ADR-842 §7.6.12 /
 // §8 #11) — δύο κανάλια που ήταν **πάντα** δύο, αλλά ως τις 2026-09-06 δανείζονταν το
@@ -202,11 +203,29 @@ describe('ownerPropertyInvariantViolations — ΟΛΕΣ, ποτέ η πρώτη'
       ...ownerPropertyInvariantViolations(validDraft({ areaSqm: null })),
       ...ownerPropertyInvariantViolations(validDraft({ title: '' })),
       ...ownerPropertyInvariantViolations(validDraft({ bedrooms: -3 })),
+      ...ownerPropertyInvariantViolations(validDraft({ energy: UNDECLARED_ENERGY_CERTIFICATE })),
     ]);
 
     for (const code of OWNER_PROPERTY_INVARIANTS) {
       expect(produced.has(code)).toBe(true);
     }
+  });
+
+  it('🔴 Κ13 — η κλάση ΠΕΑ ΠΡΙΝ τη δημοσίευση (ν. 4122/2013 άρθ. 12 §4 · ADR-777 §8.94.11)', () => {
+    const energyOf = (patch: Partial<EnergyCertificate>): EnergyCertificate => ({ ...UNDECLARED_ENERGY_CERTIFICATE, ...patch });
+    const codes = (draft: Parameters<typeof validDraft>[0]) => ownerPropertyInvariantViolations(validDraft(draft));
+    // Κατοικία προς πώληση: κλάση ή «εξαιρείται» περνούν· τίποτα ή «υπό έκδοση» ΔΕΝ περνούν (πρακτική idealista/GEG).
+    expect(codes({ energy: energyOf({ class: 'C' }) })).not.toContain('energy-class-missing');
+    expect(codes({ energy: energyOf({ absence: 'exempt' }) })).not.toContain('energy-class-missing');
+    expect(codes({ energy: UNDECLARED_ENERGY_CERTIFICATE })).toContain('energy-class-missing');
+    expect(codes({ energy: energyOf({ absence: 'pending' }) })).toContain('energy-class-missing');
+    // Η γη δεν είναι κτίριο ⇒ καμία ερώτηση. Ολοκληρωμένη πώληση δεν διαφημίζεται ⇒ καμία ερώτηση.
+    expect(codes({ type: 'land', bedrooms: null, floor: null, energy: UNDECLARED_ENERGY_CERTIFICATE })).not.toContain(
+      'energy-class-missing',
+    );
+    expect(codes({ offers: [offerOf('sell', 210_000, 'closed')], energy: UNDECLARED_ENERGY_CERTIFICATE })).not.toContain(
+      'energy-class-missing',
+    );
   });
 
   // ==========================================================================

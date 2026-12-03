@@ -556,11 +556,12 @@ const DECLARED: ReadonlyArray<{ readonly route: string; readonly why: string }> 
       + 'ανάγνωση δεν γίνεται καν, απούσα ή ξένη ≡ 404. Απάντηση private, no-store, τίποτα δεν γράφεται.',
   },
   {
-    route: 'src/app/api/owner-properties/[ownerPropertyId]/energy-certificate-import/route.ts',
+    route: 'src/app/api/property-dossiers/[dossierId]/energy-certificate-import/route.ts',
     why:
-      'ADR-777 §8.96 · ADR-866 — ΕΙΣΑΓΩΓΗ ΠΕΑ ΣΕ ΑΓΓΕΛΙΑ ΙΔΙΩΤΗ (πρόταση, δεν γράφει). Κριτής το mayAdminister(custodyOf(...)) '
-      + 'του listing-custody (CHECK 3.56): personal ⇒ userId === uid, company ⇒ μισθωτής και στις δύο πλευρές· ξένη ⇒ 404. '
-      + 'Το αρχείο ψάχνεται μόνο στον φάκελο του ίδιου ακινήτου (ownerPeaFileScope με το uid του καλούντος).',
+      'ADR-777 §8.94.11 · §8.96 · ADR-866 — ΕΙΣΑΓΩΓΗ ΠΕΑ ΣΤΟΝ ΦΑΚΕΛΟ ΤΟΥ ΙΔΙΩΤΗ (πρόταση, δεν γράφει), κατά τη δημιουργία '
+      + 'ΚΑΙ την επεξεργασία της αγγελίας. Ο φάκελος είναι ΠΡΟΣΩΠΙΚΟΣ, άρα όχι withAuth. Ο κάτοχος = actor.ctx.uid, ποτέ από '
+      + 'το σώμα (.strict()): το αρχείο ψάχνεται μόνο σε files_personal με userId === uid ΚΑΙ σε αυτόν τον φάκελο '
+      + '(personalDossierPeaFileScope) ⇒ ξένος ή ανύπαρκτος φάκελος δεν δίνει κανένα αρχείο.',
   },
   {
     route: 'src/app/api/owner-properties/[ownerPropertyId]/mandate-evidence/[evidenceId]/route.ts',

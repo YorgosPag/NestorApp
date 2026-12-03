@@ -47,6 +47,8 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import React from 'react';
 
+import { TooltipProvider } from '@/components/ui/tooltip';
+
 import { MANDATE_CATALOG_ROUTE } from '@/lib/mandate/mandate-routes';
 import {
   brokeredOwnerProperty,
@@ -109,6 +111,16 @@ jest.mock('@/components/shared/files/hooks/useEntityFiles', () => ({
   }),
 }));
 
+/**
+ * ADR-777 §8.94.11 1β — η «Συμπλήρωση από ΠΕΑ» αποδίδεται πλέον **και κατά τη δημιουργία** (ο φάκελος γεννιέται με
+ * το πρώτο ανέβασμα), και το κουμπί ανεβάσματος ειδοποιεί μέσω του `NotificationProvider` — που στην εφαρμογή το
+ * δίνει το `app/(me)/layout.tsx`. Αυτή η σουίτα κρίνει **προορισμό πλοήγησης**· ο ειδοποιητής αντικαθίσταται
+ * (ίδιο μοτίβο με το `member-removal-surface.test.tsx`).
+ */
+jest.mock('@/providers/NotificationProvider', () => ({
+  useNotifications: () => ({ success: jest.fn(), error: jest.fn(), warning: jest.fn(), info: jest.fn() }),
+}));
+
 // ⚠️ `requireActual` και ΟΧΙ ολικό mock: το `src/i18n/config.ts` ζητά το
 //    `initReactI18next` τη στιγμή της εισαγωγής — ίδιο μάθημα με το
 //    `brokered-listing-gate.test.tsx`. Αντικαθίσταται **μόνο** ο μεταφραστής.
@@ -166,6 +178,8 @@ async function submitAs(property: OwnerProperty, asOffice: boolean): Promise<voi
       initialValues={ownerPropertyFormFrom(property)}
       {...(asOffice ? { mandate: MANDATE_PROP } : {})}
     />,
+    // Ο provider είναι μέρος του σκηνικού, όπως στην εφαρμογή (`app/(me)/layout.tsx`): τα πεδία ΠΕΑ έχουν tooltip.
+    { wrapper: TooltipProvider },
   );
 
   goToReviewStep();
@@ -294,6 +308,7 @@ describe('🔴 Ε — επεξεργασία ΕΠΙ ΤΟΠΟΥ: την κλεί�
         previousOffers={PERSONAL.offers}
         onClose={onClose}
       />,
+      { wrapper: TooltipProvider },
     );
   }
 

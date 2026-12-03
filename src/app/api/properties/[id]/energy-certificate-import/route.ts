@@ -20,6 +20,7 @@ import { propertyDisplayArea } from '@/lib/properties/property-display-area';
 import { isPlainRecord } from '@/lib/type-guards';
 import { companyPeaFileScope } from '@/server/energy-certificate/energy-certificate-file-scope';
 import {
+  peaImportFileBodySchema,
   respondToEnergyCertificateImport,
   type EnergyCertificateImportBody,
 } from '@/server/energy-certificate/energy-certificate-import-http';
@@ -38,7 +39,7 @@ export async function POST(request: NextRequest, segment: RouteContext): Promise
     async ({ req, ctx, adminDb }) => {
       const property = await requirePropertyInTenantScope({ ctx, propertyId: id, path: PATH, intent: 'write' });
       const record = isPlainRecord(property) ? property : {};
-      return respondToEnergyCertificateImport(req, id, (fileId) =>
+      return respondToEnergyCertificateImport(req, id, peaImportFileBodySchema, ({ fileId }) =>
         proposeEnergyCertificateImport(
           adminDb,
           fileId,

@@ -23,7 +23,13 @@ import {
 import type { OfferKind, OfferLifecycle, PropertyOffer } from '@/types/property-offers';
 import { UNDECLARED_OBJECTIVE_VALUE } from '@/lib/objective-value/objective-value-declarations';
 import { UNDECLARED_COMMON_CHARGES } from '@/lib/common-charges/common-charges';
-import { UNDECLARED_ENERGY_CERTIFICATE } from '@/lib/energy-certificate/energy-certificate';
+import {
+  UNDECLARED_ENERGY_CERTIFICATE,
+  type EnergyCertificate,
+} from '@/lib/energy-certificate/energy-certificate';
+
+/** Ένα ΠΕΑ με **μόνο** κλάση — το ελάχιστο που δημοσιεύεται (ADR-777 §8.94.11). */
+export const DECLARED_ENERGY_CERTIFICATE: EnergyCertificate = { ...UNDECLARED_ENERGY_CERTIFICATE, class: 'B' };
 
 /** Μια διάθεση με ρητό ποσό — **μία** γεννήτρια για τα τέσσερα είδη. */
 export function offerOf(
@@ -84,6 +90,9 @@ export function validDraft(
       areaId: null,
     },
     media: [SAMPLE_MEDIA],
+    // ⚡ ADR-777 §8.94.11 — διαμέρισμα προς πώληση ⇒ ο νόμος ζητά κλάση· χωρίς αυτήν το προσχέδιο ΔΕΝ είναι έγκυρο
+    //    (`energy-class-missing`). Μόνο η κλάση: οι αριθμοί δεν κρίνονται από την πύλη.
+    energy: DECLARED_ENERGY_CERTIFICATE,
     ...overrides,
   };
 }
@@ -106,7 +115,7 @@ export function validOwnerProperty(
     // ADR-898 Φ3β — τίποτα δηλωμένο, εμφάνιση εξ ορισμού (ό,τι γράφει και το `newOwnerProperty`).
     objectiveValueDeclarations: UNDECLARED_OBJECTIVE_VALUE,
     commonCharges: UNDECLARED_COMMON_CHARGES,
-    energy: UNDECLARED_ENERGY_CERTIFICATE,
+    // ⚡ Το `energy` έρχεται από το `validDraft` (δηλωμένη κλάση): μια έγκυρη αγγελία περνά την πύλη του ΠΕΑ.
     legality: [],
     createdAt: '2026-08-11T09:00:00.000Z',
     updatedAt: '2026-08-11T09:00:00.000Z',

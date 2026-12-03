@@ -38,6 +38,7 @@ const FORM_KEYS_OF_DRAFT_FIELD: Record<OwnerPropertyDraftField, readonly FormKey
   publishedFileCaptureSpots: ['publishedFileCaptureSpots'],
   publishedFileFloorplanNorth: ['publishedFileFloorplanNorth'],
   publishedFileCaptions: ['publishedFileCaptions'],
+  energy: ['energy'],
 };
 
 /**

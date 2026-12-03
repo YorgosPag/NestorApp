@@ -164,6 +164,34 @@ describe('Π4 — «αν δεν έχετε κλάση να δηλώσετε»', 
     fireEvent.click(box(PENDING));
     expect(onChange).toHaveBeenLastCalledWith({ absence: null });
   });
+
+  // ADR-777 §8.94.11 — η αγγελία ιδιώτη προσφέρει ΜΟΝΟ τους λόγους που δημοσιεύονται (`PUBLISHABLE_ENERGY_ABSENCES`).
+  const UNDER_CONSTRUCTION = 'properties-enums:energyCertificate.absence.underConstruction';
+  const renderWith = (value: EnergyCertificate, absences: readonly ('pending' | 'exempt' | 'under-construction')[]) =>
+    render(<EnergyCertificateFields value={value} onChange={jest.fn()} disabled={false} idPrefix="t" absences={absences} />);
+
+  it('`absences` στενεύει την προσφορά: μόνο «εξαιρείται» — ΟΧΙ «υπό έκδοση», ΟΧΙ «υπό κατασκευή»', () => {
+    renderWith(UNDECLARED_ENERGY_CERTIFICATE, ['exempt']);
+
+    expect(box(EXEMPT)).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: PENDING })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: UNDER_CONSTRUCTION })).not.toBeInTheDocument();
+  });
+
+  it('🔴 αποθηκευμένη απάντηση εκτός `absences` φαίνεται ΕΠΙΛΕΓΜΕΝΗ — αλλιώς ο άνθρωπος δεν θα μπορούσε να την αλλάξει', () => {
+    renderWith({ ...UNDECLARED_ENERGY_CERTIFICATE, absence: 'pending' }, ['exempt']);
+
+    expect(box(PENDING)).toBeChecked();
+    expect(box(EXEMPT)).not.toBeChecked();
+  });
+
+  it('χωρίς `absences` (φόρμα γραφείου) ⇒ αμετάβλητο: «υπό έκδοση» και «εξαιρείται», όχι «υπό κατασκευή»', () => {
+    setup(UNDECLARED_ENERGY_CERTIFICATE);
+
+    expect(box(PENDING)).toBeInTheDocument();
+    expect(box(EXEMPT)).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: UNDER_CONSTRUCTION })).not.toBeInTheDocument();
+  });
 });
 
 describe('Π5 — κλειδωμένη φόρμα', () => {

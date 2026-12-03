@@ -2,7 +2,7 @@
  * @fileoverview **Πού ζει το ΠΕΑ ενός ακινήτου** — το ΕΝΑ δοχείο για εισαγωγή (ADR-777 §8.96) και για ανάγνωση των
  * γεγονότων του (ADR-915 Φ3β-2).
  * @related `app/api/properties/[id]/energy-certificate-import/route.ts` ·
- *   `app/api/owner-properties/[ownerPropertyId]/energy-certificate-import/route.ts` · `app/api/properties/[id]/route.ts` ·
+ *   `app/api/property-dossiers/[dossierId]/energy-certificate-import/route.ts` · `app/api/properties/[id]/route.ts` ·
  *   `services/owner-property/owner-property-energy-certificate.service.ts`
  * @module server/energy-certificate/energy-certificate-file-scope
  *
@@ -46,20 +46,31 @@ export function companyPeaFileScope(companyId: string, propertyId: string): Cont
 }
 
 /**
- * Αγγελία ιδιώτη: ο **φάκελος** του ακινήτου (`property_dossier`, `files_personal`, ADR-866). Αγγελία χωρίς φάκελο ή
- * σε χώρο γραφείου ⇒ `entityId: null` ⇒ κανένα αρχείο δεν της ανήκει.
+ * **Ο φάκελος ακινήτου ενός ανθρώπου** (`property_dossier`, `files_personal`, ADR-866) — το ΕΝΑ δοχείο ΠΕΑ του ιδιώτη,
+ * για την εισαγωγή (`api/property-dossiers/[dossierId]/energy-certificate-import`) **και** για τον γραφέα της αγγελίας.
+ *
+ * 🔒 Ο κάτοχος είναι **πάντα** ο καλών (`uid`): ξένο `dossierId` δεν δίνει τίποτα, γιατί κανένα αρχείο του δεν είναι
+ *   δικό του (`judgeContainerFile` κρίνει `userId`). `dossierId: null` ⇒ κανένα αρχείο δεν ανήκει πουθενά.
  */
-export function ownerPeaFileScope(uid: string, property: OwnerProperty): ContainerFileScope {
-  const personal = custodyOf(property).kind === 'personal';
+export function personalDossierPeaFileScope(uid: string, dossierId: string | null): ContainerFileScope {
   return {
     fileCollection: COLLECTIONS.FILES_PERSONAL,
     container: {
       owner: { kind: 'personal', userId: uid },
       entityType: ENTITY_TYPES.PROPERTY_DOSSIER,
-      entityId: personal ? (property.dossierId ?? null) : null,
+      entityId: dossierId,
       contentType: PEA_CONTENT_TYPE,
     },
   };
+}
+
+/**
+ * Αγγελία ιδιώτη: ο **φάκελος** του ακινήτου ({@link personalDossierPeaFileScope}). Αγγελία χωρίς φάκελο ή σε χώρο
+ * γραφείου ⇒ κανένα αρχείο δεν της ανήκει.
+ */
+export function ownerPeaFileScope(uid: string, property: OwnerProperty): ContainerFileScope {
+  const personal = custodyOf(property).kind === 'personal';
+  return personalDossierPeaFileScope(uid, personal ? (property.dossierId ?? null) : null);
 }
 
 /**

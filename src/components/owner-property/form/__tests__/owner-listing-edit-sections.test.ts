@@ -26,14 +26,14 @@ function incomplete(issues: { blockers?: string[]; violations?: string[]; malfor
 
 describe('ADR-946 §3.4 — μητρώο ενοτήτων αγγελίας', () => {
   it('Ε1 — η σελίδα: φωτογραφίες πρώτες· η δημιουργία: η σημερινή σειρά, με τις ΙΔΙΕΣ ενότητες', () => {
-    expect(sections.OWNER_LISTING_EDIT_SECTION_IDS).toEqual(['photos', 'basics', 'offers', 'place']);
-    expect(sections.OWNER_LISTING_CREATION_ORDER).toEqual(['basics', 'offers', 'place', 'photos']);
+    expect(sections.OWNER_LISTING_EDIT_SECTION_IDS).toEqual(['photos', 'basics', 'offers', 'energy', 'place']);
+    expect(sections.OWNER_LISTING_CREATION_ORDER).toEqual(['basics', 'offers', 'energy', 'place', 'photos']);
     expect([...sections.OWNER_LISTING_CREATION_ORDER].sort()).toEqual([...sections.OWNER_LISTING_EDIT_SECTION_IDS].sort());
   });
 
   it('Ε2 — κάθε στόχος βαθέος συνδέσμου ανοίγει ενότητα της αγγελίας, και η σωστή', () => {
     const of = Object.fromEntries(OFFER_FORM_TARGETS.map((target) => [target, sections.sectionOfTarget(target)]));
-    expect(of).toEqual({ title: 'basics', type: 'basics', areaSqm: 'basics', bedrooms: 'basics', media: 'photos', place: 'place' });
+    expect(of).toEqual({ title: 'basics', type: 'basics', areaSqm: 'basics', bedrooms: 'basics', media: 'photos', place: 'place', energy: 'energy' });
   });
 
   it('Ε3 — έτοιμο προσχέδιο ⇒ καμία ενότητα δεν ζητά τίποτα', () => {
@@ -41,7 +41,7 @@ describe('ADR-946 §3.4 — μητρώο ενοτήτων αγγελίας', () 
   });
 
   it('🔴 Ε4 — κάθε παραβίαση πηγαίνει σε ενότητα· η σειρά είναι της σελίδας', () => {
-    expect(sections.sectionsWithIssues(incomplete({ violations: [...OWNER_PROPERTY_INVARIANTS] }))).toEqual(['basics', 'offers']);
+    expect(sections.sectionsWithIssues(incomplete({ violations: [...OWNER_PROPERTY_INVARIANTS] }))).toEqual(['basics', 'offers', 'energy']);
     expect(sections.sectionsWithIssues(incomplete({ violations: ['offer-amount-missing'] }))).toEqual(['offers']);
     expect(sections.sectionsWithIssues(incomplete({ violations: ['title-missing'] }))).toEqual(['basics']);
   });

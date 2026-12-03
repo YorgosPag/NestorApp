@@ -54,7 +54,6 @@ import {
   type ObjectiveValuePatchViolation,
 } from '@/lib/objective-value/objective-value-declarations';
 import type { CommonChargesPatch } from '@/lib/common-charges/common-charges';
-import type { EnergyCertificatePatch } from '@/lib/energy-certificate/energy-certificate';
 
 const logger = createModuleLogger('owner-property.service');
 
@@ -342,17 +341,6 @@ export async function setOwnerListingCommonCharges(
   commonCharges: CommonChargesPatch,
 ): Promise<OwnerListingResult> {
   return amendOwnerListing(ownerPropertyId, { commonCharges }, 'Τα κοινόχρηστα δεν αποθηκεύτηκαν');
-}
-
-/**
- * **Το ενεργειακό πιστοποιητικό** (ADR-777 §8.94) — ίδιο είδος πράξης: μερική διόρθωση, σε συναλλαγή. Ο διακομιστής
- * γράφει στην ίδια εγγραφή και την αξίωση νομιμότητας του ΠΕΑ.
- */
-export async function setOwnerListingEnergyCertificate(
-  ownerPropertyId: string,
-  energy: EnergyCertificatePatch,
-): Promise<OwnerListingResult> {
-  return amendOwnerListing(ownerPropertyId, { energy }, 'Το ενεργειακό πιστοποιητικό δεν αποθηκεύτηκε');
 }
 
 /** Η ΜΙΑ κλήση των «πράξεων μετά τη δημοσίευση»: το σώμα φέρει **ένα** κλειδί-πράξη, η διαδρομή το αναγνωρίζει. */

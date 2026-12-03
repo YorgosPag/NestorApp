@@ -29,16 +29,16 @@ const S = 'property-market:offer.sections';
 const LISTING = { property: validOwnerProperty(), criticalTargets: new Set<never>() };
 
 describe('ADR-946 — μητρώο ενοτήτων ιδιοκτήτη', () => {
-  it('Μ1 — επισκόπηση · «Η αγγελία» (4) · «Διαχείριση» (3), σε σταθερή σειρά (η πρώτη = προεπιλογή)', () => {
+  it('Μ1 — επισκόπηση · «Η αγγελία» (5) · «Διαχείριση» (3), σε σταθερή σειρά (η πρώτη = προεπιλογή)', () => {
     const { result } = renderHook(() =>
       useOwnerPropertySectionEntries({ mandateViews: [], stats: { state: 'loading' }, ...LISTING }),
     );
     expect(result.current.map((entry) => entry.id)).toEqual([
-      'overview', 'photos', 'basics', 'offers', 'place', 'mandate', 'documents', 'history',
+      'overview', 'photos', 'basics', 'offers', 'energy', 'place', 'mandate', 'documents', 'history',
     ]);
     expect(result.current.map((entry) => entry.group)).toEqual([
       undefined,
-      ...Array<string>(4).fill(`${S}.groups.listing`),
+      ...Array<string>(5).fill(`${S}.groups.listing`),
       ...Array<string>(3).fill(`${S}.groups.manage`),
     ]);
     expect(['overview', 'mandate', 'documents', 'history'].every(isOwnerPropertySection)).toBe(true);

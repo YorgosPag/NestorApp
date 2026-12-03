@@ -24,19 +24,31 @@ import {
 } from '@/lib/owner-property/owner-property-form-values';
 import { parseOfferFormTarget, type OfferFormTarget } from '@/lib/owner-property/owner-property-routes';
 import { isOwnerPropertyInvariant, type OwnerPropertyInvariant } from '@/types/owner-property-invariants';
+import { raisesEnergyCertificateQuestion, type EnergyCertificateSubject } from '@/lib/energy-certificate/energy-certificate';
 
 import { offerFormTargetProps } from './offer-form-target-focus';
+// ADR-777 §8.94.11 — η ενότητα ΠΕΑ πίσω από όριο κώδικα, μέσω του ΙΔΙΟΥ εργοστασίου (ADR-744 §27): κώδικας + κείμενα μαζί.
+import { LazyOwnerPropertyEnergyField } from './owner-listing-section-surfaces';
 import { OwnerPropertyDossierField } from './OwnerPropertyDossierField';
 import { OwnerBasicsFields, OwnerIdentityFields, OwnerOffersField } from './OwnerPropertyFields';
 import { OwnerPropertyMediaField } from './OwnerPropertyMediaField';
 import { OwnerPropertyPlaceField } from './OwnerPropertyPlaceField';
 
 /** Η σειρά της σελίδας αγγελίας: οι φωτογραφίες πρώτες, όπως στον επεξεργαστή του Airbnb. */
-export const OWNER_LISTING_EDIT_SECTION_IDS = ['photos', 'basics', 'offers', 'place'] as const;
+export const OWNER_LISTING_EDIT_SECTION_IDS = ['photos', 'basics', 'offers', 'energy', 'place'] as const;
 export type OwnerListingEditSectionId = (typeof OWNER_LISTING_EDIT_SECTION_IDS)[number];
 
 /** Η σειρά της φόρμας δημιουργίας — η **σημερινή**· αλλάζει στη Φ3 (βήματα). */
-export const OWNER_LISTING_CREATION_ORDER: readonly OwnerListingEditSectionId[] = ['basics', 'offers', 'place', 'photos'];
+// ⚡ Το ΠΕΑ **μετά** τις διαθέσεις (ADR-777 §8.94.11): το αν τίθεται η ερώτηση το κρίνουν είδος ΚΑΙ διαθέσεις.
+export const OWNER_LISTING_CREATION_ORDER: readonly OwnerListingEditSectionId[] = ['basics', 'offers', 'energy', 'place', 'photos'];
+
+/**
+ * **Ισχύει αυτή η ενότητα για την αγγελία;** — ο ΕΝΑΣ κριτής για βήματα δημιουργίας, φόρμα και λίστα της σελίδας.
+ * Μόνο το ΠΕΑ είναι υπό όρο: η γη και οι διαθέσεις χωρίς ΠΕΑ δεν σηκώνουν την ερώτηση (`raisesEnergyCertificateQuestion`).
+ */
+export function ownerListingSectionApplies(id: OwnerListingEditSectionId, subject: EnergyCertificateSubject): boolean {
+  return id !== 'energy' || raisesEnergyCertificateQuestion(subject);
+}
 
 export function isOwnerListingEditSection(id: string): id is OwnerListingEditSectionId {
   return (OWNER_LISTING_EDIT_SECTION_IDS as readonly string[]).includes(id);
@@ -49,6 +61,7 @@ const SECTION_OF_TARGET: Readonly<Record<OfferFormTarget, OwnerListingEditSectio
   bedrooms: 'basics',
   media: 'photos',
   place: 'place',
+  energy: 'energy',
 };
 
 /** Η ενότητα όπου ζει ο στόχος ενός βαθέος συνδέσμου (`?edit=…`) ή μιας πρότασης του δείκτη πληρότητας. */
@@ -81,6 +94,7 @@ const SECTION_OF_FIELD: Readonly<Record<keyof OwnerPropertyFormValues, OwnerList
   placeAccuracy: 'place',
   placeRef: 'place',
   placeAreaId: 'place',
+  energy: 'energy',
   media: 'photos',
   publishedFileIds: 'photos',
   publishedFileFocalPoints: 'photos',
@@ -108,6 +122,7 @@ const SECTION_OF_INVARIANT: Readonly<Record<OwnerPropertyInvariant, OwnerListing
   'area-not-positive': 'basics',
   'title-missing': 'basics',
   'bedrooms-negative': 'basics',
+  'energy-class-missing': 'energy',
 };
 
 function isFormBlocker(value: string): value is OwnerPropertyFormBlocker {
@@ -139,6 +154,7 @@ const TARGET_OF_INVARIANT: Readonly<Partial<Record<OwnerPropertyInvariant, Offer
 const TARGET_OF_SECTION: Readonly<Partial<Record<OwnerListingEditSectionId, OfferFormTarget>>> = {
   photos: 'media',
   place: 'place',
+  energy: 'energy',
 };
 
 function located(section: OwnerListingEditSectionId, target: OfferFormTarget | null): OwnerListingIssueLocation {
@@ -230,6 +246,15 @@ export function OwnerListingSectionFields({
       );
     case 'offers':
       return <OwnerOffersField />;
+    case 'energy':
+      // ADR-777 §8.94.11 — η «Συμπλήρωση από ΠΕΑ» ζει στον ΦΑΚΕΛΟ (γεννιέται με το πρώτο ανέβασμα) ⇒ και στη δημιουργία.
+      return (
+        <LazyOwnerPropertyEnergyField
+          userId={context.brokered ? null : context.authorUserId}
+          dossierId={context.dossierId}
+          dossierExists={context.dossierExists}
+        />
+      );
     case 'place':
       // 🎯 ADR-842 §7.7.8 — στόχος της πρότασης «Θέση στον χάρτη» (`display: contents`: καμία διάταξη).
       return (

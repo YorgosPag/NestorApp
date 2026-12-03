@@ -995,7 +995,7 @@ export const API_ROUTES = {
     FLOORPLAN: (propertyId: string) => `/api/properties/${propertyId}/floorplan` as const,
     /** ADR-920 Β3α — το τοπογραφικό της αγγελίας οικοπέδου *(πηγή JSON + δήλωση Δ2, μία αίτηση)*. */
     TERRAIN: (propertyId: string) => `/api/properties/${encodeURIComponent(propertyId)}/terrain` as const,
-    /** ADR-920 — εισαγωγή ΠΕΑ στο ακίνητο του γραφείου (ίδιο συμβόλαιο με το `OWNER_PROPERTIES.ENERGY_CERTIFICATE_IMPORT`). */
+    /** ADR-920 — εισαγωγή ΠΕΑ στο ακίνητο του γραφείου (ίδιο HTTP με το `PROPERTY_DOSSIERS.ENERGY_CERTIFICATE_IMPORT`). */
     ENERGY_CERTIFICATE_IMPORT: (propertyId: string) =>
       `/api/properties/${encodeURIComponent(propertyId)}/energy-certificate-import` as const,
     /** ADR-845 §7.17 Α5β — «συμφωνεί η δημόσια αγγελία με το τρέχον υλικό;» (`GET`) · ενημέρωση τώρα (`POST`). */
@@ -1037,11 +1037,15 @@ export const API_ROUTES = {
     /** ADR-835 §22 — κανάλια διαμονών. */
     STAY_CHANNELS: (ownerPropertyId: string) =>
       `/api/owner-properties/${encodeURIComponent(ownerPropertyId)}/stay-channels` as const,
-    /** ADR-920 — εισαγωγή ΠΕΑ στον φάκελο του ιδιοκτήτη (ίδιο συμβόλαιο με το `PROPERTIES.ENERGY_CERTIFICATE_IMPORT`). */
-    ENERGY_CERTIFICATE_IMPORT: (ownerPropertyId: string) =>
-      `/api/owner-properties/${encodeURIComponent(ownerPropertyId)}/energy-certificate-import` as const,
     /** ADR-920 Β4.3+5 — το τοπογραφικό στον φάκελο του ιδιοκτήτη (ίδιο συμβόλαιο με το `PROPERTIES.TERRAIN`). */
     TERRAIN: (ownerPropertyId: string) => `/api/owner-properties/${encodeURIComponent(ownerPropertyId)}/terrain` as const,
+  },
+
+  // ── Property dossiers (ADR-866 — ο φάκελος ακινήτου του ιδιώτη) ──────
+  PROPERTY_DOSSIERS: {
+    /** ADR-777 §8.94.11 — εισαγωγή ΠΕΑ στον φάκελο, κατά τη δημιουργία ΚΑΙ την επεξεργασία της αγγελίας. */
+    ENERGY_CERTIFICATE_IMPORT: (dossierId: string) =>
+      `/api/property-dossiers/${encodeURIComponent(dossierId)}/energy-certificate-import` as const,
   },
 
   // ── Parking ───────────────────────────────────────────────────────────

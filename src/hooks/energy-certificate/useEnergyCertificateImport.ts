@@ -4,7 +4,7 @@
  * @fileoverview **«Συμπλήρωση από ΠΕΑ»** (ADR-777 §8.96) — ανέβασμα → ανάγνωση στον server → προεπισκόπηση.
  * @related `./useEnergyCertificateImportPorts.ts` (πού ανεβαίνει, ανά κάτοχο) ·
  *   `components/shared/energy-certificate/EnergyCertificateImport.tsx` (η οθόνη) ·
- *   `app/api/{properties,owner-properties}/[id]/energy-certificate-import` (η ανάγνωση)
+ *   `app/api/{properties/[id],property-dossiers/[dossierId]}/energy-certificate-import` (η ανάγνωση)
  * @module hooks/energy-certificate/useEnergyCertificateImport
  *
  * 🔑 **Ένα κουμπί, μία πράξη για τον άνθρωπο** (ίδιο σχήμα με το ΠΚΑ, ADR-900 §3.8): το PDF ανεβαίνει από τον
@@ -68,7 +68,8 @@ export function useEnergyCertificateImport(port: EnergyCertificateImportPort | n
       }
       settle({ kind: 'reading' });
       try {
-        const body = await apiClient.post<{ proposal: PeaProposal }>(port.endpoint, { fileId });
+        // ADR-777 §8.94.11 — το υποκείμενο διαβάζεται ΤΩΡΑ, όχι στο πάτημα: ό,τι άλλαξε όσο ανέβαινε μετρά.
+        const body = await apiClient.post<{ proposal: PeaProposal }>(port.endpoint, { fileId, ...port.subject?.() });
         settle({ kind: 'review', proposal: body.proposal });
       } catch (error) {
         logger.warn('Το ΠΕΑ δεν διαβάστηκε', { fileId, error: String(error) });

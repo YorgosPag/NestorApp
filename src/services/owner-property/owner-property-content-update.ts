@@ -32,6 +32,11 @@ import {
   type OwnerPropertyAmendment,
 } from '@/services/owner-property/owner-property-amendment';
 import type { OwnerPropertyWriteResult } from '@/services/owner-property/owner-property-write-result';
+import {
+  judgeOwnerEnergy,
+  type OwnerEnergyEvidence,
+} from '@/services/owner-property/owner-property-energy-certificate.service';
+import { sameEnergyCertificate } from '@/lib/energy-certificate/energy-certificate';
 import type { OwnerProperty, OwnerPropertyDraft } from '@/types/owner-property';
 import { ownerPropertyInvariantViolations } from '@/types/owner-property-invariants';
 
@@ -46,6 +51,28 @@ interface OwnerPropertyContentUpdateInput {
    */
   readonly edit: OwnerPropertyEdit | null;
   readonly actor: ListingActor;
+  /**
+   * ADR-777 §8.94.11 — οι αναγνώσεις για το ΠΕΑ του προσχεδίου, γίνονται **πριν** τη συναλλαγή (η κρίση εδώ είναι
+   * καθαρή). `null` = η φόρμα δεν άλλαξε το ΠΕΑ, άρα δεν χρειάζονται.
+   */
+  readonly energyEvidence: OwnerEnergyEvidence | null;
+}
+
+/**
+ * **Το ΠΕΑ του συγχωνευμένου, από τον ΕΝΑ γραφέα** (`judgeOwnerEnergy`): μπλοκ + αξίωση νομιμότητας μαζί. Αμετάβλητο
+ * μπλοκ ⇒ τίποτα (η αξίωση μένει όπως γράφτηκε).
+ */
+function judgeMergedEnergy(
+  existing: OwnerProperty,
+  merged: OwnerPropertyDraft,
+  evidence: OwnerEnergyEvidence | null,
+  at: string,
+): OwnerPropertyAmendment | null {
+  if (sameEnergyCertificate(merged.energy, existing.energy)) return null;
+  if (evidence === null) {
+    return { kind: 'refuse', result: { kind: 'failed', message: 'Το ΠΕΑ άλλαξε χωρίς τα γεγονότα του αρχείου του' } };
+  }
+  return judgeOwnerEnergy({ ...existing, ...merged }, merged.energy, evidence, at);
 }
 
 /**
@@ -66,7 +93,7 @@ function resolveDraft(existing: OwnerProperty, draft: OwnerPropertyDraft, edit: 
 function judgeContentUpdate(
   existing: OwnerProperty,
   at: string,
-  { draft, edit, actor }: OwnerPropertyContentUpdateInput,
+  { draft, edit, actor, energyEvidence }: OwnerPropertyContentUpdateInput,
 ): OwnerPropertyAmendment {
   const merge = resolveDraft(existing, draft, edit);
   if (merge.kind === 'conflict') {
@@ -79,13 +106,19 @@ function judgeContentUpdate(
   // 🔴 Κρίνεται το **συγχωνευμένο**: δύο έγκυρες αλλαγές σε διαφορετικά πεδία μπορούν να δώσουν άκυρη αγγελία.
   const violations = ownerPropertyInvariantViolations(merge.draft);
   if (violations.length > 0) return { kind: 'refuse', result: { kind: 'invalid', violations } };
+  const energy = judgeMergedEnergy(existing, merge.draft, energyEvidence, at);
+  if (energy?.kind === 'refuse') return energy;
 
   // 🔑 Η έκδοση περιεχομένου ανεβαίνει **μόνο** όταν γράφτηκε περιεχόμενο: αποθήκευση που δεν άλλαξε τίποτα δεν
   //    επιτρέπεται να εμφανιστεί στον άλλον ως «κάποιος έγραψε στο μεταξύ».
   const wrote = merge.written === null || merge.written.length > 0;
   return {
     kind: 'amend',
-    fields: { ...draftFieldsOf(merge.draft), ...(wrote ? { contentEdit: { at, by: actor.uid } } : {}) },
+    fields: {
+      ...draftFieldsOf(merge.draft),
+      ...(energy?.kind === 'amend' ? energy.fields : {}),
+      ...(wrote ? { contentEdit: { at, by: actor.uid } } : {}),
+    },
   };
 }
 

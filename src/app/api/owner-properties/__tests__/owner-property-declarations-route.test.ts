@@ -211,8 +211,17 @@ describe('PATCH — το ενεργειακό πιστοποιητικό είν�
     const reply = await patch(property.id, body);
     expect(reply.status).toBe(400);
     expect(await reply.json()).toEqual({ error: 'MALFORMED_BODY', malformed: ['energy'] });
-    expect(stored(property.id)?.energy).toMatchObject({ class: null });
+    expect(stored(property.id)?.energy).toEqual(property.energy);
     expect(stored(property.id)?.legality).toEqual([]);
+  });
+
+  // ADR-777 §8.94.11 — η πύλη του ΠΕΑ κρίνει ΚΑΙ στη μερική διόρθωση: αγγελία κατοικίας δεν γυρίζει σε «χωρίς κλάση».
+  it('⛔ σβήσιμο κλάσης σε κατοικία ⇒ 422 INVALID_LISTING `energy-class-missing` — τίποτα δεν γράφεται', async () => {
+    const property = seed();
+    const reply = await patch(property.id, { energy: { class: null, absence: 'pending' } });
+    expect(reply.status).toBe(422);
+    expect(await reply.json()).toEqual({ error: 'INVALID_LISTING', violations: ['energy-class-missing'] });
+    expect(stored(property.id)?.energy).toEqual(property.energy);
   });
 
   it('🔒 `legality` στο σώμα ΔΕΝ είναι πράξη: δεν γράφεται αξίωση από τον πελάτη', async () => {

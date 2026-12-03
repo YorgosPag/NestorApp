@@ -4,7 +4,7 @@
  * **Τα πεδία του ενεργειακού πιστοποιητικού** (ADR-777 §8.94) — κλάση · κατανάλωση · εκπομπές · έκδοση · «δεν έχω ΠΕΑ».
  *
  * @related `lib/energy-certificate/energy-certificate.ts` (τύπος · κανόνες) ·
- *   `components/owner-property/improve/EnergyCertificateImproveSection.tsx` («Βελτίωσε την αγγελία σου») ·
+ *   `components/owner-property/form/OwnerPropertyEnergyField.tsx` (φόρμα αγγελίας ιδιώτη, ADR-777 §8.94.11) ·
  *   `features/property-details/components/PropertyFieldsDetailCards.tsx` (φόρμα γραφείου)
  *
  * 🔑 **ΕΝΑ component για ιδιώτη ΚΑΙ γραφείο**: δεν ξέρει ποιο έγγραφο είναι ούτε πότε αποθηκεύεται — εκπέμπει
@@ -69,6 +69,11 @@ export interface EnergyCertificateFieldsProps {
    * η εκτίμηση της ΜΕΑ **δεν** προσφέρονται: ο ιδιώτης δεν πουλά επί σχεδίω, ούτε έχει έργο με μελέτες.
    */
   readonly construction?: EnergyConstructionContext;
+  /**
+   * ADR-777 §8.94.11 — οι λόγοι «χωρίς κλάση» που **επιτρέπει** ο καλών (η αγγελία ιδιώτη: μόνο όσοι δημοσιεύονται,
+   * `PUBLISHABLE_ENERGY_ABSENCES`). Απόν ⇒ όλοι (φόρμα γραφείου).
+   */
+  readonly absences?: readonly EnergyCertificateAbsence[];
 }
 
 const readPrimaryEnergy = figureReaderOf(isPrimaryEnergy);
@@ -168,9 +173,12 @@ function ProvenanceNote({ value }: Pick<EnergyCertificateFieldsProps, 'value'>) 
  * Οι απαντήσεις που προσφέρονται: το «υπό κατασκευή» μόνο στη φόρμα που ξέρει από κατασκευή (§8.102) — ή όταν είναι
  * ήδη η αποθηκευμένη απάντηση, ώστε να μη φαίνεται ποτέ «καμία επιλογή» για κάτι που δηλώθηκε.
  */
-function offeredAbsences({ value, construction }: EnergyCertificateFieldsProps): readonly EnergyCertificateAbsence[] {
-  if (construction !== undefined || value.absence === 'under-construction') return ENERGY_CERTIFICATE_ABSENCES;
-  return ENERGY_CERTIFICATE_ABSENCES.filter((absence) => absence !== 'under-construction');
+function offeredAbsences({ value, construction, absences }: EnergyCertificateFieldsProps): readonly EnergyCertificateAbsence[] {
+  // Η αποθηκευμένη απάντηση φαίνεται ΠΑΝΤΑ (επιλεγμένη), ώστε ο άνθρωπος να μπορεί να την αλλάξει.
+  const stored = (absence: EnergyCertificateAbsence): boolean => value.absence === absence;
+  const allowed = (absence: EnergyCertificateAbsence): boolean =>
+    absences === undefined ? absence !== 'under-construction' || construction !== undefined : absences.includes(absence);
+  return ENERGY_CERTIFICATE_ABSENCES.filter((absence) => stored(absence) || allowed(absence));
 }
 
 /** «Γιατί δεν έχω κλάση να δηλώσω» — μία απάντηση ή καμία· ζητείται μόνο όταν δεν υπάρχει κλάση. */

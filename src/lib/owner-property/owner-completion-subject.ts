@@ -32,8 +32,11 @@ import type { PublicListing } from '@/types/public-listing';
  * Η ενότητα της «Βελτίωσε την αγγελία σου» που απαντά πεδίο του δείκτη. Κυριολεκτικό και όχι `ImproveSectionId`: το
  * μητρώο ενοτήτων ζει στα components (κουβαλά React)· η συμφωνία των δύο **εκτελείται** από άγκυρα
  * (`owner-listing-completion.test.tsx`), δεν εισάγεται.
+ *
+ * ⚠️ **Κενό σήμερα (`never`), επίτηδες** (ADR-777 §8.94.11): το μόνο μέλος ήταν το ΠΕΑ, που έγινε ερώτηση της φόρμας.
+ * Ο προορισμός «Βελτίωσε» μένει ο μηχανισμός για τις επόμενες οικογένειες της Φ4 (ADR-842) — μπαίνουν εδώ ως μέλη.
  */
-export type OwnerCompletionImproveSection = 'energyCertificate';
+export type OwnerCompletionImproveSection = never;
 
 /** Ο προορισμός ενός πεδίου: σημείο της φόρμας αγγελίας, ενότητα της «Βελτίωσε», ή η σελίδα της περιήγησης 360°. */
 export type OwnerCompletionEntry =
@@ -47,7 +50,7 @@ export type OwnerCompletionEntry =
  * | Πεδίο | Πού απαντιέται |
  * |---|---|
  * | `type` · `areaGross` · `bedrooms` | η φόρμα της αγγελίας (`/offers/new` και η επεξεργασία της) |
- * | `energyClass` | η ενότητα ΠΕΑ της «Βελτίωσε την αγγελία σου» |
+ * | `energyClass` | η ενότητα «Ενεργειακό πιστοποιητικό» της φόρμας (ADR-777 §8.94.11 — ερώτηση πριν τη δημοσίευση) |
  * | `photos` · `floorplan` | το ανέβασμα μέσων της αγγελίας |
  * | `location` | το πεδίο θέσης της φόρμας (§7.7.8) |
  * | `tour` | η σελίδα «Περιήγηση 360°» της αγγελίας (§7.7.8) |
@@ -63,7 +66,7 @@ const OWNER_ENTRY_FOR: Readonly<Record<FieldKey, OwnerCompletionEntry | null>> =
   type: { kind: 'form', target: 'type' },
   areaGross: { kind: 'form', target: 'areaSqm' },
   bedrooms: { kind: 'form', target: 'bedrooms' },
-  energyClass: { kind: 'improve', section: 'energyCertificate' },
+  energyClass: { kind: 'form', target: 'energy' },
   photos: { kind: 'form', target: 'media' },
   floorplan: { kind: 'form', target: 'media' },
   location: { kind: 'form', target: 'place' },

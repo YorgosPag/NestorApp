@@ -34,12 +34,9 @@ import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { FormFieldset } from '@/components/shared/forms/form-field-primitives';
 import { isLandProperty } from '@/constants/property-classification';
 import { uploadableDrawingsOf } from '@/lib/listings/listing-drawing-kind';
-import { normalizePropertyType } from '@/constants/property-type-aliases';
-import { hasDraftIdentity } from '@/lib/forms/draft-identity';
 import { AUTH_ROUTES } from '@/lib/routes';
-import { propertyDossierLabelFrom } from '@/types/property-dossier';
 import type { OwnerPropertyFormValues } from '@/lib/owner-property/owner-property-form-values';
-import type { FormDossier } from '@/hooks/owner-property/useOwnerPropertyDossierFiles';
+import { useListingFormDossier } from '@/hooks/owner-property/useListingFormDossier';
 
 import { OwnerPropertyDossierPanel } from './OwnerPropertyDossierPanel';
 
@@ -66,34 +63,8 @@ export function OwnerPropertyDossierField({
   const rawType = form.watch('type');
   const isLand = isLandProperty(rawType);
 
-  /**
-   * 🔴 **ΤΟ ΟΝΟΜΑ ΤΟΥ ΦΑΚΕΛΟΥ ΕΙΝΑΙ ΣΤΟΙΧΕΙΟ ΔΕΔΟΜΕΝΩΝ, ΚΑΙ ΓΙ' ΑΥΤΟ ΓΕΝΝΙΕΤΑΙ ΕΔΩ** (N.11).
-   *
-   * Το «Ακίνητο χωρίς όνομα» είναι το «Untitled document» του Google Docs: **γράφεται στον φάκελο** και ο άνθρωπος
-   * το βλέπει στο «Οι φάκελοί μου» — δεν είναι ετικέτα οθόνης. Άρα ζει στο locale (**ο πελάτης** ξέρει τη γλώσσα
-   * του), ποτέ στον διακομιστή: το {@link propertyDossierLabelFrom} το γράφει ρητά ότι *«εδώ δεν επινοείται κείμενο»*.
-   *
-   * ⚠️ Ο τίτλος διαβάζεται **τη στιγμή της γέννησης** (πρώτο ανέβασμα), όχι στο άνοιγμα — γι' αυτό το `dossier`
-   * ξαναχτίζεται σε κάθε πληκτρολόγηση και ο hook κρατά **την τελευταία** όψη του.
-   *
-   * 🔑 **Δεν παγώνει πια** (ADR-866 §2.11.8 · σχήμα Google Docs): γέννηση με placeholder ή με τίτλο ⇒ ο φάκελος παίρνει
-   * τον τίτλο της αγγελίας στην αποθήκευση και σε κάθε αλλαγή του, **μέχρι** να τον μετονομάσει ο άνθρωπος.
-   */
-  const titled = propertyDossierLabelFrom(form.watch('title'));
-  const label = titled || t(`${K}.dossier.untitled`);
-
-  const dossier: FormDossier | null = hasDraftIdentity(authorUserId)
-    ? {
-        id: dossierId,
-        userId: authorUserId,
-        label,
-        // ADR-866 §2.11.8 — και τα δύο ακολουθούν τον τίτλο της αγγελίας· μόνο ο άνθρωπος «παγώνει» το όνομα.
-        labelSource: titled === '' ? 'placeholder' : 'listing',
-        // 🔑 **Αντιγραφή, όχι μετάφραση** (§2.11.2 Δ7): ο φάκελος κρατά το **ίδιο** λεξιλόγιο είδους με την αγγελία.
-        type: normalizePropertyType(rawType),
-        existsOnServer: dossierExists,
-      }
-    : null;
+  // 🔑 Ο φάκελος της φόρμας — από το ΕΝΑ σημείο, κοινό με το ΠΕΑ (όνομα · είδος · ύπαρξη).
+  const dossier = useListingFormDossier(authorUserId, dossierId, dossierExists);
 
   return (
     <FormFieldset

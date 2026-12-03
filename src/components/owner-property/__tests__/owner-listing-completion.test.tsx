@@ -423,7 +423,9 @@ describe('Δ6 — η πρόταση οδηγεί στο πεδίο της', () =
     const sections = FIELD_KEYS.map((key) => ownerCompletionEntryFor(key)).flatMap((entry) =>
       entry?.kind === 'improve' ? [entry.section] : [],
     );
-    expect(sections.length).toBeGreaterThan(0);
+    // ⚠️ Σήμερα ΚΕΝΟ (ADR-777 §8.94.11): το ΠΕΑ —η μόνη ενότητα— έγινε ερώτηση της φόρμας. Η άγκυρα μένει για τις
+    //    επόμενες οικογένειες της Φ4· ο παρονομαστής της είναι ότι το ΠΕΑ δείχνει πλέον στη φόρμα.
     for (const section of sections) expect(IMPROVE_SECTION_IDS).toContain(section);
+    expect(ownerCompletionEntryFor('energyClass')).toEqual({ kind: 'form', target: 'energy' });
   });
 });
