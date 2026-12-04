@@ -1,0 +1,43 @@
+{
+  "$doc": "CHECK 3.69 / ADR-805 · ADR-957 §3.19 — ΤΟ ΜΗΤΡΩΟ ΤΗΣ ΜΟΥΣΙΚΗΣ ΠΟΥ ΔΙΑΝΕΜΟΥΜΕ (είδος `music` της μηχανής scripts/lib/product-assets). Κάθε αρχείο ήχου στο ευρετήριο του git δηλώνεται ΕΔΩ. Ένα αρχείο ήχου δεν κουβαλά αξιόπιστα την άδειά του, άρα η απόδειξη είναι ό,τι διάβασε άνθρωπος στη σελίδα της πηγής, ΚΑΡΦΩΜΕΝΟ στα bytes: `sourceSha256`/`sourceBytes` = τα bytes για τα οποία διαβάστηκε η άδεια· `transcode` = η αλυσίδα από την πηγή στο παράγωγο (script του repo + ορίσματα + build)· `sha256`/`bytes` = τα bytes που ΔΙΑΝΕΜΟΥΜΕ, που τα ξαναμετρά η πύλη (`content-drift`). Πεδίο που λείπει ή είναι άκυρο ⇒ `proof-incomplete`. Και τα δύο ⛔. Τα πεδία της απόδειξης ορίζονται ΜΙΑ φορά, στο `PROOF_FIELDS` του scripts/lib/music-assets/assets.js. Το `evidence` είναι το τεκμήριο της επιμέλειας (`curated: true`) — διαβάζεται από άνθρωπο, όχι από την πύλη.",
+  "assets": {
+    "public/audio/music/schubert-d664-andante.m4a": {
+      "id": "schubert-d664-andante",
+      "title": "Piano Sonata No. 13 in A major, D. 664 — II. Andante",
+      "artist": "Franz Schubert",
+      "performer": "Paul Pitman",
+      "credit": "Musopen",
+      "sourceUrl": "https://commons.wikimedia.org/wiki/File:Schubert_-_Piano_Sonata_No._13_in_A_major,_D664_-_II._Andante_(Paul_Pitman).flac",
+      "spdx": "LicenseRef-Public-Domain",
+      "licenseUrl": "https://commons.wikimedia.org/wiki/Template:PD-author",
+      "licenseText": "{{Copyright information |recording={{PD-author|[https://musopen.org/ Musopen]}} |musical composition={{PD-old-auto-expired|deathyear=1828}} }}",
+      "licenseTextRendered": "Recording: This work has been released into the public domain by its author, Musopen. This applies worldwide. In some countries this may not be legally possible; if so: Musopen grants anyone the right to use this work for any purpose, without any conditions, unless such conditions are required by law. — Musical composition: The author died in 1828, so this work is in the public domain in its country of origin and other countries and areas where the copyright term is the author's life plus 100 years or fewer. This work is in the public domain in the United States because it was published (or registered with the U.S. Copyright Office) before January 1, 1931.",
+      "checkedOn": "2026-12-04",
+      "sourceSha256": "bb043879de6339173c31b0549f686ce0961610acc9584eb5eb06c3f3f5ee0040",
+      "sourceBytes": 15055413,
+      "transcode": {
+        "tool": "Windows Media Foundation AAC-LC (WinRT MediaTranscoder, MediaEncodingProfile.CreateM4a High, 44100 Hz, 2 ch)",
+        "windowsBuild": "10.0.19045",
+        "script": "scripts/transcode-music-m4a.ps1",
+        "args": ["-Bitrate", "128000"]
+      },
+      "sha256": "6ac5952d7baedfcf9bd7e30852c914fe401a3553c93b7dc1bab623656c8998d4",
+      "bytes": 4782366,
+      "durationSec": 290.853,
+      "sampleRate": 44100,
+      "contentIdRisk": "none-known",
+      "curated": true,
+      "evidence": {
+        "sourceDownloadUrl": "https://upload.wikimedia.org/wikipedia/commons/d/df/Schubert_-_Piano_Sonata_No._13_in_A_major%2C_D664_-_II._Andante_%28Paul_Pitman%29.flac",
+        "sourceSha1": "5a82bf23b027d933abd95b21f39ddf7e303bec43",
+        "sourceSha1Matches": "Commons imageinfo API (prop=imageinfo&iiprop=sha1) — ίδια τιμή με το αρχείο που κατέβηκε",
+        "sourceFormat": "FLAC · 44100 Hz · stereo · 24-bit · 290,84″",
+        "recordingDate": "2012",
+        "uploadedOn": "2024-11-12 (Commons, χρήστης Kcx36)",
+        "provenance": "Wikitext πηγής: {{Musopen|https://musopen.org/music/7269-piano-sonata-in-a-major-d-664/}} + https://archive.org/details/MusopenCollectionAsFlac · «Pianist: Paul Pitman». ⚠️ Κενό: η συλλογή του archive.org ΔΕΝ ονομάζει τον Pitman — η απόδοση του ερμηνευτή στηρίζεται μόνο στη σελίδα του Commons.",
+        "decodeCheck": "Chrome 158 · decodeAudioData σε OfflineAudioContext(2, 1, 44100): 2 κανάλια · 290,85308″ (Δ 0,013″ από την πηγή) · RMS −23,3/−25,0 dBFS · peak −1,19/−0,13 dBFS · 0 μη πεπερασμένα δείγματα (2026-12-04)",
+        "sizeNote": "4,78 MB > στόχος 4,5 MB: το container ανεβάζει τον μέσο ρυθμό στα ~131,5 kbps· ο κωδικοποιητής ρυθμίστηκε 128 kbps. Δεκτό από τον συντονιστή (ADR-957 §3.19)."
+      }
+    }
+  }
+}

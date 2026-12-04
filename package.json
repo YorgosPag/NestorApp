@@ -249,7 +249,7 @@
     "navigation-boundary:report": "node scripts/check-navigation-boundary.js",
     "font-assets:report": "node scripts/check-font-assets.js --report",
     "font-assets:baseline": "node scripts/check-font-assets.js --write-baseline",
-    "test:font-assets": "jest scripts/__tests__/font-assets.test.js",
+    "test:font-assets": "jest scripts/__tests__/font-assets.test.js scripts/__tests__/music-assets.test.js",
     "third-party-notices:generate": "node scripts/generate-third-party-notices.js",
     "third-party-notices:report": "node scripts/check-third-party-notices.js --report",
     "third-party-notices:baseline": "node scripts/check-third-party-notices.js --write-baseline",

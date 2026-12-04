@@ -676,14 +676,22 @@ Netflix μέσα στο `COMPANY_VIDEO_TIMING`. Αν η μηχανή είχε δ
 
 **Τι δεν έγινε ακόμη (σειρά συντονιστή).**
 - **Δοκιμή browser με πραγματικό κομμάτι**: η διαδρομή OfflineAudioContext → Mediabunny δεν έχει εκτελεστεί σε browser — χωρίς αυτήν ΔΕΝ είναι «done».
-- **Μουσική (υλικό ΔΟΚΙΜΗΣ)**: 3 κομμάτια CC0-1.0 (FMA · Monplaisir · «Free To Use» #1/#3/#9) στο `public/audio/music/`, με απόδειξη
-  ανά κομμάτι καρφωμένη στο sha256, `curated: false` μέχρι να τα ακούσει ο Giorgio· ΧΩΡΙΣΤΟ commit (δυαδικά ≠ κώδικας).
-  Το **μητρώο μουσικής** (`src/config/music-assets.ts`) μπαίνει **μαζί** με τη μουσική ή την πύλη, εκεί όπου αποκτά καταναλωτή.
+- ✅ **Μουσική + πύλη (Β′, 2026-12-04)**: **ένα** κομμάτι, το Schubert D664 II. Andante, ερμηνεία Paul Pitman (Musopen, PD-author ·
+  σύνθεση PD-old). Πηγή FLAC από το Commons, με sha1 που επαληθεύτηκε μέσω του API. Παράγωγο `public/audio/music/schubert-d664-andante.m4a`
+  AAC-LC 128 kbps 44,1 kHz stereo μέσω **Windows Media Foundation** (`scripts/transcode-music-m4a.ps1`). Το ffmpeg δεν υπάρχει στο
+  μηχάνημα, και η εγκατάστασή του είναι απόφαση του Giorgio. Η μετατροπή αποκωδικοποιήθηκε στον Chrome 158 (2 κανάλια · 290,85″ · 0 μη πεπερασμένα δείγματα).
+  **4,78 MB, δεκτά**: το όριο των 4,5 MB ξεπεράστηκε λόγω του container (μέσος ~131,5 kbps), όχι επειδή επιλέχθηκε μεγαλύτερος ρυθμός· τα 96 kbps απορρίφθηκαν.
+  Μητρώο = `src/config/music-assets.json` (απόδειξη 20 πεδίων, `PROOF_FIELDS` στο `scripts/lib/music-assets/assets.js`, καρφωμένη στα bytes
+  πηγής **και** παραγώγου). Πύλη = **CHECK 3.69** με είδος `music` στη **μία** μηχανή `product-assets` (ADR-805), χωρίς δεύτερη πύλη.
+- **Υποψήφια, όχι ακόμη**: Schumann «Träumerei» (Ogg, VRT 2008012110017088). Το Media Foundation μάλλον δεν διαβάζει Ogg, άρα θέλει ffmpeg.
+  **Απορρίφθηκαν**: τα κομμάτια του FMA (το κατέβασμα θέλει σύνδεση και κάποια έχουν φωνητικά) και ο Satie (κίνδυνος Content ID).
+  **Εναλλακτική**: ffmpeg (α), αν ο Giorgio αποφασίσει να εγκατασταθεί.
+- Η **πρόσοψη TypeScript** του μητρώου (`src/config/music-assets.ts`) διαβάζει **μόνο** το JSON, χωρίς δεύτερο σχήμα. Μπαίνει **μαζί** με τον
+  πρώτο καταναλωτή (καρτέλα «Ήχος»). Ακρόαση του κομματιού από τον Giorgio.
 - **Πάνελ ήχου (`AudioPanel`)**: **καρτέλα «Ήχος» του πάνελ ιδιοτήτων της §3.20** — όχι στην παλιά στοίβα. Μουσική από το μητρώο ·
   ένταση σε % στο UI / dB στη συνταγή (μετατροπή σε ΕΝΑ σημείο) · ducking ναι/όχι + ήπια/κανονική/έντονη (−6/−12/−18 dB, νέο
   `TimelineAudio.ducking?`) · fade 0–3″ · μέτρηση έντασης **αυτόματα** (debounce · ακύρωση · κερδίζει το τελευταίο) · ΕΝΑ στοιχείο
   ακρόασης · προειδοποιήσεις στην καρτέλα «Προέλεγχος» · i18n `files-media:media.audio.*`. Μετά: η προεπισκόπηση παίζει την ΙΔΙΑ μίξη.
-- **Πύλη μουσικής**: γενίκευση του CHECK 3.69 (ADR-805) σε μητρώο assets που διανέμουμε (γραμματοσειρές + μουσική), ΧΩΡΙΣ δίδυμη πύλη.
 
 **Tests.** `audio-loudness-mix-preflight.test.ts` (19, μαζί με τη σύνδεση στο `videoPreflight` · άγκυρα έντασης EBU Tech 3341: −23 dBFS ⇒ −23 LUFS) ·
 `fetch-timeline-asset-body.test.ts` (5). Μεταλλάξεις: σχετική πύλη LUFS · ducking 0 dB · κλάδος ακύρωσης ⇒ κόκκινο.
@@ -908,6 +916,7 @@ canva.com/help/creating-and-editing-videos · help.figma.com/hc/en-us/articles/4
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-04 | **§3.19 Β′ — μουσική + πύλη.** Νέα: `public/audio/music/schubert-d664-andante.m4a` · `src/config/music-assets.json` · `scripts/lib/music-assets/assets.js` (`PROOF_FIELDS` 20) · `scripts/transcode-music-m4a.ps1` · test `music-assets.test.js` 57/57. Αλλαγές: `scripts/check-font-assets.js` (CHECK 3.69, είδη `font`+`music`, ένας φρουρός) · `docs/gates/3.69.md` · `package.json` (`test:font-assets` + music) · ADR-805 changelog. Η πρόσοψη `config/music-assets.ts` έρχεται με την καρτέλα «Ήχος». |
 | 2026-12-04 | **§3.19 — Φ3/Γ2: ήχος (πυρήνας).** Νέα: `video-composer/audio/{audio-mix-plan,render-audio-mix,loudness,load-timeline-audio,prepare-timeline-audio,index}.ts` · `preflight/audio-preflight.ts` · `video-encoding/audio-track.ts`. Το μητρώο μουσικής (`config/music-assets.ts`) έρχεται με τη μουσική — κενό μητρώο χωρίς καταναλωτή = νεκρός κώδικας (CHECK 3.22). Αλλαγές: `media-constants.ts` (`AUDIO_ENCODING` · `AUDIO_MIX`) · `timeline-types.ts` (`TimelineAudio` · `VideoTimeline.audio?` · `TimelineAudioAssets`) · `preflight/video-preflight.ts` (4 τύποι ήχου · `audio?`) · `preflight/index.ts` · `video-composer/index.ts` (`export * from './audio'`) · `compose-timeline-video.ts` (`audioAssets?` · `ComposedVideo.audio` · `missingTimelineAudio`) · `load-timeline-assets.ts` (κοινό `fetchTimelineAssetBody`) · `encode-canvas-video.ts` · `video-encoding-types.ts` · `video-encoding/index.ts` · `video-platform-specs.ts` (`PlatformAudioSpec`). Οι προσωρινές θέσεις (`audio-constants.ts` · `timeline-audio-types.ts` · `TimelineWithAudio`) καταργήθηκαν. Καμία νέα βιβλιοθήκη. Tests: `audio-loudness-mix-preflight` 19 (+ η σύνδεση `videoPreflight({ audio })`, μετάλλαξη ⇒ κόκκινο) · `fetch-timeline-asset-body` 5 · σύνολο video-composer + video-encoding + useTimelineExport 158/158 · jscpd:diff 0. Η AudioPanel = καρτέλα της §3.20. Χωρίς δοκιμή browser — με το πάνελ. |
 | 2026-12-04 | **§3.20 (γ) — κέλυφος επεξεργαστή υλοποιημένο.** Ομάδα `(studio)` (`AdminPageGate` + `TooltipProvider`, providers μετρημένοι) · κοινή φρουρά `server/admin/admin-page-gate.tsx` (το `(app)/admin/layout.tsx` καταναλωτής, ίδιο DOM) · player σε `use-timeline-player-engine` / `PlayerStage` / `PlayerTransport` χωρίς αλλαγή συμπεριφοράς · `editor/{VideoEditorWorkspace,VideoEditorTopBar,VideoEditorInspector,useVideoEditorTabs,useVideoEditorShortcuts,video-editor-shortcuts}` · `hooks/media/useReferenceReelTimeline` · `STORAGE_KEYS.VIDEO_EDITOR_INSPECTOR_COLUMN` (ανά συσκευή) · locales `media.editor.*` · πύλη **CHECK 3.119** «καμία κύλιση» (harness + spec + project + workflow + tier + `docs/gates/3.119.md`). Jest: `suspend-playback` · `video-editor-shortcuts` · `admin-page-gate`. |
 | 2026-12-04 | **§3.20 — διάταξη επεξεργαστή (απόφαση, χωρίς κώδικα).** Εύρημα Giorgio: η `/admin/video-preview` είναι στοίβα με μεγάλη κύλιση μέσα σε δύο πλευρικές μπάρες. Απόφαση κατά Clipchamp · Canva · Figma: χώρος εργασίας `100dvh` χωρίς κύλιση σελίδας, εκτός κελύφους της εφαρμογής, σκηνή που χωρά · πάνελ ιδιοτήτων δεξιά με καρτέλες · μεταφορά + λωρίδα κάτω · Εξαγωγή πάνω δεξιά· ΕΝΑ κέλυφος και για το Reel (ADR-961, αντί για Dialog)· μετρημένο «καμία κύλιση» σε 3 αναλύσεις. Status: §3.17/§3.18 → commit `6a177d7dae`. |
