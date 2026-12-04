@@ -7,10 +7,13 @@
  * πέρασέ το από το σχήμα του · δώσ' το στον γραφέα του» — και το ΠΕΑ θα γινόταν ο τρίτος (N.18). Εδώ κάθε πράξη είναι
  * **μία γραμμή**, και η επόμενη ενότητα του «Βελτίωσε την αγγελία σου» δεν αγγίζει τη διαδρομή.
  *
- * 🔑 **Η σειρά του πίνακα είναι η σειρά ελέγχου**, και σώμα με δύο κλειδιά-πράξεις εκτελεί **μόνο την πρώτη** — όπως
- * πριν. Ο πελάτης στέλνει πάντα ένα (`amendOwnerListing`).
+ * 🔑 **Πράξη = σώμα ΕΝΟΣ κλειδιού**, και αυτό κλειδί-πράξη. Ο πελάτης στέλνει πάντα ένα (`amendOwnerListing`)· σώμα
+ * με οποιοδήποτε δεύτερο κλειδί **δεν** είναι πράξη και συνεχίζει ως προσχέδιο.
  *
- * ⚠️ **Καμία από αυτές δεν είναι πεδίο του προσχεδίου των 8**: η `/offers/new` δεν μεγαλώνει (ADR-842 Α2).
+ * 🔴 **Γιατί ο κανόνας του ενός κλειδιού** (ADR-961 §4 (β)): το `energy` είναι **και** πεδίο του προσχεδίου (η εξαίρεση
+ * του ADR-842 Α2, ADR-777 §8.94.11), και το πλήρες προσχέδιο το φέρει **πάντα**. Με κρίση «υπάρχει το κλειδί;» κάθε
+ * αποθήκευση επεξεργασίας δρομολογούνταν ως διόρθωση ΠΕΑ και τα υπόλοιπα πεδία πετιούνταν σιωπηλά, με 200.
+ * Το ΠΕΑ του προσχεδίου κρίνεται από τον ίδιο γραφέα (`judgeOwnerEnergy`) στην ενημέρωση περιεχομένου.
  */
 
 import type { Firestore as AdminFirestore } from 'firebase-admin/firestore';
@@ -80,6 +83,7 @@ const LISTING_AMENDMENTS: readonly ListingAmendment[] = [
  * **Αν το σώμα ονομάζει πράξη μετά τη δημοσίευση, η απάντησή της** — αλλιώς `null`, και η διαδρομή συνεχίζει.
  *
  * ⚠️ Ρητό `undefined` ως «δεν στάλθηκε»: ένα `null` στο κλειδί **είναι** σώμα (και το σχήμα θα το αρνηθεί ονομαστικά).
+ * ⚠️ Μόνο σώμα **ενός** ορισμένου κλειδιού είναι πράξη — δες το docblock του αρχείου (ADR-961 §4 (β)).
  */
 export function respondToListingAmendment(
   body: unknown,
@@ -88,6 +92,8 @@ export function respondToListingAmendment(
   actor: ListingActor,
 ): Promise<NextResponse<OwnerPropertyResponse>> | null {
   if (!isPlainRecord(body)) return null;
-  const amendment = LISTING_AMENDMENTS.find(({ key }) => body[key] !== undefined);
+  const sent = Object.keys(body).filter((key) => body[key] !== undefined);
+  if (sent.length !== 1) return null;
+  const amendment = LISTING_AMENDMENTS.find(({ key }) => key === sent[0]);
   return amendment ? amendment.respond(body[amendment.key], adminDb, ownerPropertyId, actor) : null;
 }

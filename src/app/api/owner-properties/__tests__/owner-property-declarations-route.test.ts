@@ -10,11 +10,12 @@
  * | `.strict()` φεύγει από το σχήμα | «άγνωστο κλειδί ⇒ 400» ⇒ 🔴 |
  * | ο κλάδος μπαίνει μετά το προσχέδιο των 8 | «οι δηλώσεις δεν αγγίζουν τα 8 πεδία» ⇒ 🔴 |
  * | `zone-unverified` ⇒ 422 | «ζώνες μη διαθέσιμες ⇒ 503» ⇒ 🔴 |
+ * | πράξη αναγνωρίζεται με «υπάρχει το κλειδί» (όχι «ένα κλειδί») | «πλήρες προσχέδιο με `energy`» ⇒ 🔴 (ADR-961 §4 β) |
  */
 
 import '@/test-utils/public-shelf-double';
 import { COLLECTIONS } from '@/config/firestore-collections';
-import { validOwnerProperty } from '@/lib/owner-property/__tests__/owner-property-fixtures';
+import { validDraft, validOwnerProperty } from '@/lib/owner-property/__tests__/owner-property-fixtures';
 import { FakeFirestore } from '@/test-utils/fake-firestore/fake-firestore';
 import type { ValueZoneVerdict } from '@/lib/market/value-zone-at-point';
 import type { Firestore as AdminFirestore } from 'firebase-admin/firestore';
@@ -234,5 +235,27 @@ describe('PATCH — το ενεργειακό πιστοποιητικό είν�
   it('ανύπαρκτη αγγελία ⇒ 404', async () => {
     const reply = await patch('ownp_missing', { energy: { class: 'C' } });
     expect(reply.status).toBe(404);
+  });
+});
+
+// ADR-961 §4 (β) — το `energy` είναι ΚΑΙ κλειδί-πράξη ΚΑΙ πεδίο του προσχεδίου (ADR-777 §8.94.11). Πράξη = σώμα ΕΝΟΣ
+// κλειδιού· το πλήρες προσχέδιο φέρει πάντα `energy` και ΔΕΝ πρέπει να δρομολογείται ως διόρθωση ΠΕΑ.
+describe('PATCH — πλήρες προσχέδιο με `energy` είναι ΠΡΟΣΧΕΔΙΟ, όχι πράξη ΠΕΑ (ADR-961 §4 β)', () => {
+  it('🔴 αποθήκευση ενότητας: γράφεται το `publishedFileIds` (δεν πετιέται σιωπηλά)', async () => {
+    const property = seed();
+    const body = {
+      ...validDraft({ publishedFileIds: ['file_published_1'] }),
+      _edit: { baseContentAt: null, changed: ['publishedFileIds'], base: {}, keepMine: [] },
+    };
+    const reply = await patch(property.id, body);
+    expect(reply.status).toBe(200);
+    expect(stored(property.id)?.publishedFileIds).toEqual(['file_published_1']);
+  });
+
+  it('σώμα `{ energy, title }` δεν είναι πράξη: γράφεται και ο τίτλος', async () => {
+    const property = seed();
+    const reply = await patch(property.id, { ...validDraft({ title: 'Νέος τίτλος αγγελίας' }) });
+    expect(reply.status).toBe(200);
+    expect(stored(property.id)?.title).toBe('Νέος τίτλος αγγελίας');
   });
 });
