@@ -1,7 +1,7 @@
 /**
- * @fileoverview **Η γεωμετρία, ο χρόνος και η παλέτα του βίντεο εταιρείας** — όλοι οι αριθμοί σε ΕΝΑ σημείο
+ * @fileoverview **Η γεωμετρία, ο χρόνος και η παλέτα των Reels οντοτήτων** (εταιρεία · αγγελία) — όλοι οι αριθμοί σε ΕΝΑ σημείο
  *   (ADR-956 Δ5 · Δ36 · ADR-957 Μ9.2).
- * @module features/video-studio/company/company-video-frame
+ * @module features/video-studio/reel-kit/reel-frame
  *
  * 🔑 **Ζώνη κειμένου = ΥΠΟΛΟΓΙΣΜΕΝΗ, όχι διαλεγμένη με το μάτι.** Τα πρότυπα των μεγάλων (Adobe Express, Kapwing)
  *    ζωγραφίζουν τη ζώνη ασφαλείας και αφήνουν τον άνθρωπο να κοιτάξει. Εδώ η περιοχή του κειμένου βγαίνει από την
@@ -31,7 +31,7 @@ import {
 } from '@/lib/media/video-composer';
 
 /** Χρόνοι του βίντεο εταιρείας, σε δευτερόλεπτα. */
-export const COMPANY_VIDEO_TIMING = {
+export const REEL_TIMING = {
   /** Εναρκτήριο πλάνο (εξώφυλλο + λογότυπο + όνομα) χωρίς «γάντζο». */
   introSec: 3,
   /** Φωτογραφία χωρίς κείμενο. */
@@ -44,15 +44,17 @@ export const COMPANY_VIDEO_TIMING = {
 } as const;
 
 /** Χρώματα — δεδομένα καμβά, όχι CSS. */
-export const COMPANY_VIDEO_PALETTE = {
+export const REEL_PALETTE = {
   text: '#ffffff',
   secondaryText: 'rgba(255, 255, 255, 0.82)',
   /** Σκίαση πάνω στη φωτογραφία, μόνο όταν υπάρχει κείμενο — αναγνωσιμότητα χωρίς σκίαση γραμμάτων. */
   scrim: 'rgba(0, 0, 0, 0.42)',
   card: '#0f172a',
+  /** Χαρτί σχεδίου (κάτοψη): πάντα λευκό, όπως τυπώνεται (ADR-961 Φ2). */
+  paper: '#ffffff',
 } as const;
 
-export const COMPANY_VIDEO_FONT_FAMILY = 'system-ui, sans-serif';
+export const REEL_FONT_FAMILY = 'system-ui, sans-serif';
 
 /** EBU R 95 — περιοχή γραφικών/τίτλων: 5% ανά πλευρά. */
 const TITLE_SAFE_MARGIN = 0.05;
@@ -72,7 +74,7 @@ function titleSafeBands(): PlatformBox[] {
 
 /** Κάθε περιοχή που ΔΕΝ δέχεται κείμενο στο προφίλ: περιθώριο τίτλων + ζώνες των πλατφορμών της αναλογίας. */
 export function coveredAreasFor(profile: VideoOutputProfileId): readonly PlatformBox[] {
-  const probe = { schemaVersion: TIMELINE_SCHEMA_VERSION, profile, fontFamily: COMPANY_VIDEO_FONT_FAMILY, chapters: [] };
+  const probe = { schemaVersion: TIMELINE_SCHEMA_VERSION, profile, fontFamily: REEL_FONT_FAMILY, chapters: [] };
   const platformAreas = VIDEO_PLATFORM_IDS
     .map((id) => VIDEO_PLATFORM_SPECS[id].safeZone)
     .filter((zone) => safeZoneApplies(zone, probe))
@@ -113,7 +115,7 @@ function candidateRegions(covered: readonly PlatformBox[]): TimelineBox[] {
  * **Η περιοχή του κειμένου** του προφίλ: το φαρδύτερο ελεύθερο ορθογώνιο με ύψος ≥ {@link MIN_REGION_HEIGHT}
  * (ισοπαλία ⇒ το ψηλότερο). Το πλάτος προηγείται: μια στενή στήλη σπάει κάθε πρόταση σε λέξεις.
  */
-export function companyVideoTextRegion(profile: VideoOutputProfileId): TimelineBox {
+export function reelTextRegion(profile: VideoOutputProfileId): TimelineBox {
   const candidates = candidateRegions(coveredAreasFor(profile));
   const tallEnough = candidates.filter((c) => c.h >= MIN_REGION_HEIGHT - EPSILON);
   const pool = tallEnough.length > 0 ? tallEnough : candidates;
@@ -136,13 +138,13 @@ export function fontSizeFor(profile: VideoOutputProfileId, shortSideFraction: nu
 }
 
 /** Ρόλοι κειμένου — μέγεθος σε κλάσμα της μικρής πλευράς. */
-export const COMPANY_VIDEO_TYPE_SCALE = {
+export const REEL_TYPE_SCALE = {
   name: { shortSide: 0.07, weight: 800 },
   body: { shortSide: 0.05, weight: 700 },
   caption: { shortSide: 0.038, weight: 500 },
   contact: { shortSide: 0.045, weight: 600 },
 } as const;
 
-export type CompanyVideoTextRole = keyof typeof COMPANY_VIDEO_TYPE_SCALE;
+export type ReelTextRole = keyof typeof REEL_TYPE_SCALE;
 
-export const COMPANY_VIDEO_LINE_HEIGHT = 1.25;
+export const REEL_LINE_HEIGHT = 1.25;

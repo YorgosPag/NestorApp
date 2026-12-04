@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | 📝 **ΣΕ ΥΛΟΠΟΙΗΣΗ** — Φ1 (εταιρεία του χώρου) ✅ commit `6a177d7dae` 2026-12-04 (tests 28/28 · jscpd καθαρό · shell slice σφράγιση 140)· ζωντανή επαλήθευση εκκρεμεί. Αγγελία (Δ55) και έργο (Δ54) ⏳. |
+| **Status** | 📝 **ΣΕ ΥΛΟΠΟΙΗΣΗ** — Φ1 (εταιρεία του χώρου) ✅ commit `6a177d7dae` 2026-12-04 (tests 28/28 · jscpd καθαρό · shell slice σφράγιση 140)· ζωντανή επαλήθευση εκκρεμεί. **Φ2 αγγελία (Δ54/Δ55) — δεσμευμένη** (Ρ11–Ρ16· jest 55 σουίτες / 631 ✅ · jscpd καθαρό · CHECK 3.34 σφράγιση 141 / εισδοχή 332)· ζωντανή δοκιμή ⏳ (δεσμεύτηκε πριν από αυτήν: απόφαση Giorgio μέσω συντονιστή, «μηδέν αναμονή»). Έργο (Δ54) ⏳. |
 | **Ημερομηνία** | 2026-12-04 |
 | **Γονικό** | ADR-956 (ομπρέλα βίντεο, §10 «Reels οντοτήτων (Α)») |
 | **Σχετικά** | ADR-957 §3.14–3.17 (player · εξαγωγή MP4 · ζώνες/εξώφυλλο · `TimelineStudioPreview`) · ADR-951 (`selfContact`) · ADR-912 §12 (ενέργειες κεφαλίδας) · ADR-744 §27 (τεμπέλικες επιφάνειες, CHECK 3.34) |
@@ -30,6 +30,12 @@ reel. Η ADR-956 Δ58(1) ορίζει το σημείο: κουμπί στην �
 | Ρ8 | **Μέτρηση κειμένου = η γραμματοσειρά του αποδότη**: νέο `timelineCanvasFont` (`paint-layers.ts`, το ΕΝΑ `ctx.font` της μηχανής) + `createCanvasTextMeasure` (`canvas-text-measure.ts`). Πριν, το string ήταν inline στο `paintTextLayer`· ένα δεύτερο χειρόγραφο αντίγραφο θα μετρούσε άλλη γραμματοσειρά από αυτή που ζωγραφίζει, και γραμμές θα χάνονταν σιωπηλά. |
 | Ρ9 | **Τεμπέλικη επιφάνεια**: `video-studio-surfaces.tsx` (δηλωμένο στο `lazyRouteRegistries`)· η κεφαλίδα προσαρτά το παράθυρο στο **πρώτο** κλικ. Η μηχανή, ο player και τα namespaces `video-studio` / `files-media` δεν μπαίνουν στο slice κάθε σελίδας επαφών (CHECK 3.34). Χωρίς fallback μέσα στην κεφαλίδα (μετατόπιση διάταξης). |
 | Ρ10 | **i18n**: νέο namespace `video-studio` (el + en, `namespace-loaders.ts` + `SUPPORTED_NAMESPACES`)· η ετικέτα του κουμπιού στο `contacts-core:header.actions.createReel`· τα ονόματα ειδών φωτογραφιών από το ΕΝΑ λεξιλόγιο (`common-photos:photoManager.companyGallery.subjects.*`)· η απαρίθμηση με το `formatList` (`@/lib/intl-formatting`). |
+| Ρ11 | **Κοινό κιτ, όχι αντίγραφο (Φ2)**: `company-video-{frame,captions,scenes}.ts` → `features/video-studio/reel-kit/reel-{frame,captions,scenes}.ts` (`git mv`, ονόματα `REEL_*` · `ReelSceneKit` · `reelSceneKit` · `reelTextRegion` · `ReelTextMeasure`)· `introScene`/`closingScene` με `logoAssetId: string \| null` + προαιρετικό `qr`· νέο `figureCardScene` (κάτοψη σε λευκή κάρτα, `REEL_PALETTE.paper`). Snapshot ταυτότητας γραμμένο **πριν** την αλλαγή: η εταιρεία βγάζει **ταυτόσημες** στρώσεις. Το κέλυφος (`FullscreenOverlay` + `VideoEditorWorkspace` + «όχι έτοιμο») → `components/video-studio/ReelStudioOverlay.tsx`, κοινό για `CompanyReelDialog` και `ListingReelDialog`. |
+| Ρ12 | **Ποιος βλέπει το κουμπί (αγγελία)**: νέα πράξη `'createReel'` στο `LISTING_ACTIONS` (`lib/owner-property/listing-permissions.ts`) — NOTHING = όχι · OWNER = ναι · AGENCY = ναι· κρίση **μόνο** με `mayPerform(property, actor, 'createReel')` πάνω στον υπάρχοντα κανόνα θεματοφυλακής (CHECK 3.56). Κανένας δεύτερος κανόνας, κανένα `canCreateListingReel`, το `listing-custody.ts` ανέγγιχτο (πρότυπο: `spatial-tour/tour-authority.ts` `manageTour`). |
+| Ρ13 | **Δύο κεφαλίδες, ένα κουμπί**: `components/video-studio/listing/ListingReelAction.tsx` (preset `'video'` μέσω `EntityHeaderActions`, τεμπέλικη προσάρτηση) μπαίνει στην κεφαλίδα ιδιώτη (`OwnerPropertyHeader`) **και** κάτω από την κάρτα της εντολής (`MandateDetailContent`). Ετικέτα = **ένα** κλειδί για τις δύο: `property-market:offer.detail.createReel`. Για τη σελίδα γραφείου τα πεδία θεματοφυλακής ταξιδεύουν στη γραμμή: `MandateCatalogRow extends Pick<OwnerProperty, 'authorUserId' \| 'authorCompanyId'>`, γεμάτα από τον καθαρό `toMandateCatalogRow` — καμία μαντεψιά από το `user.companyId`, καμία αλλαγή στην υπηρεσία. |
+| Ρ14 | **Κριτής αγγελίας** (`listing/listing-video-readiness.ts`): κενά `not-published` · `photos` (< 3) · `price` (όχι `priced` κατά `resolveDisplayPrice`) · `no-public-origin`. Δεδομένα **μόνο** από `PublicListing` μέσω του συνόρου ανάγνωσης (CHECK 3.74)· ό,τι λείπει από την κάρτα στοιχείων παραλείπεται. Συμβουλές (όχι φράχτης): `floorplan` · `tour3d`. |
+| Ρ15 | **Αδημοσίευτη αγγελία** (απόφαση συντονιστή): `PublicListing` absent ⇒ κενό `not-published` **και για τους δύο** τύπους θεματοφυλακής. **Ιδιώτης** ⇒ επιπλέον `no-public-origin` όταν το `publicUrl(listingDetailHref(id))` (`lib/http/public-origin.ts`) είναι `null` ή δεν περνά το `isPubliclyReachableHttps` (ίδιο κριτήριο με ADR-923 §5.13 Σ7)· ποτέ `window.location.origin`. **Γραφείο** ⇒ καμία εξάρτηση από origin. Το `ShowcaseQrPanel` είναι η βιτρίνα του γραφείου, όχι η ίδια σελίδα ⇒ άλλος δρόμος. |
+| Ρ16 | **Εμφάνιση κατά θεματοφυλακή**: γραφείο ⇒ κάρτα κλεισίματος της εταιρείας (`companyClosingCard`, εξαγόμενο από `company-video-timeline.ts`: λογότυπο χώρου + όνομα + τηλ. + website), **χωρίς QR**. Ιδιώτης ⇒ ουδέτερη παλέτα, **χωρίς** λογότυπο και τηλέφωνο, κάρτα κλεισίματος **μόνο QR** προς τη δημόσια σελίδα (`qrPngDataUrl`, στρώση `image`). Σκηνές: εισαγωγή (εξώφυλλο + τίτλος + τιμή) · gallery · κάτοψη `floorplans[0]` · στοιχεία · κλείσιμο. |
 
 ## 3. Αρχεία
 
@@ -44,6 +50,15 @@ reel. Η ADR-956 Δ58(1) ορίζει το σημείο: κουμπί στην �
 | `src/components/video-studio/company/CompanyReelOptions.tsx` | γλώσσα + τρόπος (Ρ5) |
 | `src/components/video-studio/video-studio-surfaces.tsx` | τεμπέλικη επιφάνεια (Ρ9) |
 | `src/lib/media/video-composer/{paint-layers,canvas-text-measure,index}.ts` | `timelineCanvasFont` · `createCanvasTextMeasure` (Ρ8) |
+| `src/features/video-studio/reel-kit/reel-{frame,captions,scenes}.ts` | κοινό κιτ σκηνών (Ρ11) |
+| `src/components/video-studio/ReelStudioOverlay.tsx` | κοινό κέλυφος στούντιο (Ρ11) |
+| `src/lib/owner-property/listing-permissions.ts` | πράξη `'createReel'` (Ρ12) |
+| `src/features/video-studio/listing/listing-video-readiness.ts` | κριτής αγγελίας · URL δημόσιας σελίδας (Ρ14 · Ρ15) |
+| `src/features/video-studio/listing/listing-video-timeline.ts` | χρονολόγιο αγγελίας · κλείσιμο γραφείου/ιδιώτη (Ρ16) |
+| `src/features/video-studio/listing/useListingReel.ts` | κατάσταση στούντιο αγγελίας |
+| `src/components/video-studio/listing/{ListingReelAction,ListingReelDialog,ListingReelGaps,listing-reel-surface-props}.tsx/.ts` | κουμπί · παράθυρο · «τι λείπει» · τύποι μόνο (Ρ13) |
+| `src/components/owner-property/OwnerPropertyHeader.tsx` | κουμπί στην κεφαλίδα ιδιώτη (Ρ13) |
+| `src/components/mandate/MandateDetailContent.tsx` · `src/lib/mandate/mandate-catalog-row.ts` · `src/components/mandate/catalog/mandate-catalog-labels.ts` | κουμπί στη σελίδα εντολής γραφείου · πεδία θεματοφυλακής στη γραμμή (Ρ13) |
 
 ## 4. Εκκρεμούν
 
@@ -61,8 +76,16 @@ reel. Η ADR-956 Δ58(1) ορίζει το σημείο: κουμπί στην �
     ΠΡΟΣΟΜΟΙΩΣΗ**: παράκαμψη του `window.matchMedia` στη σελίδα πριν το άνοιγμα, **όχι** πραγματική ρύθμιση του
     λειτουργικού.
   - Παρατήρηση (εκτός εργασίας): το λογότυπο του χώρου εμφανίζεται ως σπασμένη εικόνα στην καρτέλα — μάλλον Storage.
-- Ζωντανή επαλήθευση του Reel μέσα στο κέλυφος επεξεργαστή (ADR-957 §3.20 (δ) μέρος 2) — πλατύ + κινητό (κάτω φύλλο).
-- Αγγελία (`mayAdminister`, Δ55) και έργο (Δ54): ίδιο κουμπί, άλλος προσαρμογέας.
+- Ζωντανή επαλήθευση του Reel μέσα στο κέλυφος επεξεργαστή (ADR-957 §3.20 (δ) μέρος 2): **πλατύ ✅** · **κινητό = CI 3.119**
+  (στιγμιότυπο #11).
+- **Φ2 αγγελία**: ζωντανή δοκιμή στους εξομοιωτές
+  (ιδιώτης: χωρίς λογότυπο/τηλέφωνο, QR — και με δημόσιο origin · γραφείο) ⏳.
+- ⏳ **Χρώματα γραφείου (ADR-956 Δ16)** — **δεν υπάρχει πεδίο** χρωμάτων γραφείου στο μοντέλο· το Reel γραφείου χρησιμοποιεί
+  την παλέτα της εταιρείας. Κανένα πεδίο δεν εφευρέθηκε.
+- ⏳ **Δύο κεφαλίδες αγγελίας χωρίς κοινή** (`OwnerPropertyHeader` · κάρτα εντολής `MandateDetailContent`): πρόταση ενοποίησης
+  σε μία κεφαλίδα αγγελίας· ως τότε το ίδιο `ListingReelAction` μπαίνει και στις δύο.
+- ⏳ **«Βόλτα στο 3D»**: το `PublicListing.models` (glTF) δεν έχει έτοιμη πηγή καρέ ⇒ μόνο συμβουλή `tour3d`.
+- Έργο (Δ54): ίδιο κουμπί, άλλος προσαρμογέας.
 
 ## 5. Changelog
 
@@ -73,3 +96,5 @@ reel. Η ADR-956 Δ58(1) ορίζει το σημείο: κουμπί στην �
 | 2026-12-04 | Ζωντανή επαλήθευση Φ1: ελλιπής εταιρεία ✅ · άλλη εταιρεία ✅ · πλήρης/reduced-motion ⏳ (Storage quota-exceeded, εκτός κώδικα)· §4 χωρίς μπαγιάτικες γραμμές· σημείωση μετάβασης σε κέλυφος επεξεργαστή (ADR-957 §3.20). |
 | 2026-12-04 | Ζωντανή επαλήθευση Φ1 στους εξομοιωτές (μετά τη διόρθωση πολλών φωτογραφιών `382404bd44`, ADR-956): πλήρης εταιρεία ✅ (γλώσσα/τρόπος, αναπαραγωγή, 90vh + κύλιση, εξαγωγή MP4) · reduced-motion ✅ **με προσομοίωση `matchMedia`**, όχι από το λειτουργικό. Ο κριτής ζήτησε σωστά και το λογότυπο του χώρου (Ρ4). |
 | 2026-12-04 | **Reel μέσα στο κέλυφος επεξεργαστή** (ADR-957 §3.20 (δ) μέρος 2): `CompanyReelDialog` = `FullscreenOverlay` + `VideoEditorWorkspace` (`exit` close · γλώσσα + τρόπος ως πρώτη καρτέλα · `autoPlay` · κλειδί γλώσσα:τρόπος)· καταστάσεις «όχι έτοιμο» σε απλό πλαίσιο· το κουμπί κλεισίματος = `VideoEditorExitButton` (ένα, όχι αντίγραφο). Ρ3 · Ρ6 ενημερώθηκαν· `TimelineStudioPreview` + `TimelinePreviewPlayer` αποσύρθηκαν, αντικαταστάθηκαν από τον `VideoEditorWorkspace`. ⚠️ Σε κινητό η αλλαγή γλώσσας/τρόπου ξαναστήνει τον επεξεργαστή ⇒ το κάτω φύλλο κλείνει (η καρτέλα γυρίζει στις επιλογές). Ζωντανή επαλήθευση ⏳. |
+| 2026-12-04 | **Φ2 — Reel αγγελίας** (Ρ11–Ρ16): κοινό κιτ `reel-kit/*` (`git mv`) + κοινό κέλυφος `ReelStudioOverlay`· snapshot ταυτότητας εταιρείας πριν την εξαγωγή· πράξη `'createReel'` στο `listing-permissions`· κριτής + χρονολόγιο αγγελίας (γραφείο = κάρτα εταιρείας χωρίς QR · ιδιώτης = ουδέτερο, μόνο QR)· `not-published` για όλους, `no-public-origin` μόνο ιδιώτης· κουμπί σε `OwnerPropertyHeader` και `MandateDetailContent` (πεδία θεματοφυλακής στο `MandateCatalogRow`). Ζωντανή δοκιμή ⏳. |
+| 2026-12-04 | Φ2 — CHECK 3.34: δήλωση `ListingReelDialog` → video-studio και σφράγιση `lazyRouteMountSeal` 140 → 141 (μετρημένο με `--measure`)· route slices ξαναπαράχθηκαν (`offers__offerId` · `o__workspace__listings__mandates__ownerPropertyId`: `createReel`). **Εύρημα**: ο γεννήτορας αρνιόταν ήδη στο HEAD — το harness `(bare)/test-harness/video-editor-layout` (`1368d77b3a`, ADR-957 §3.20 (δ) μέρος 1, λωρίδα Α, ξενιστής της πύλης 3.119) καλεί `useTranslation('video-studio')` χωρίς εισδοχή. Δηλώθηκε ως **ξεχωριστή** καταχώριση στο `lazyAdmissionDebt` (ίδιο σχήμα με τα άλλα `(bare)/test-harness/*`) και `lazyAdmissionSeal` 331 → 332· ο κώδικας του harness δεν αλλάχθηκε. Έγκριση: συντονιστής. |

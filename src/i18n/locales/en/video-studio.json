@@ -45,5 +45,34 @@
         }
       }
     }
+  },
+  "listingReel": {
+    "title": "Listing reel",
+    "description": "A short vertical video from the listing's published photos, floor plan and price.",
+    "loading": "Preparing the video…",
+    "loadError": "The listing images could not be loaded.",
+    "retry": "Try again",
+    "qrLabel": "Scan to see the listing",
+    "facts": {
+      "area": "{area} m²",
+      "bedrooms": "{count, plural, one {# bedroom} other {# bedrooms}}"
+    },
+    "gaps": {
+      "title": "Missing details for the video",
+      "intro": "Complete the following in the listing and open the studio again.",
+      "not-published": "The listing is not published — publish it first",
+      "photos": "Published photos: {have} of {need, plural, one {# required} other {# required}}",
+      "price": "The listing price",
+      "no-public-origin": "There is no public address for the listing QR (installation setting)"
+    },
+    "unusable": {
+      "title": "Reel not possible",
+      "noAgencyCard": "The workspace has not declared its company contact, so there is no closing card with a name and phone. Set it in Company settings."
+    },
+    "advice": {
+      "legend": "Tips",
+      "floorplan": "Add a floor plan: it gets its own card in the video.",
+      "tour3d": "The 3D walk-through will come in a later version."
+    }
   }
 }

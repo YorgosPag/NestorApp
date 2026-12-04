@@ -915,7 +915,8 @@
       "absent": "This property does not exist — or it is not yours.",
       "error": "The property could not be loaded. Please try again shortly.",
       "edit": "Edit",
-      "renameTitle": "Rename listing"
+      "renameTitle": "Rename listing",
+      "createReel": "Create reel"
     },
     "sections": {
       "navLabel": "Property sections",

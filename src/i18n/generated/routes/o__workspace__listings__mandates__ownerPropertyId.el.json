@@ -59,6 +59,9 @@
       }
     },
     "offer": {
+      "detail": {
+        "createReel": "Δημιουργία Reel"
+      },
       "mandates": {
         "action": {
           "resend": "Ξαναστείλτε τον σύνδεσμο",

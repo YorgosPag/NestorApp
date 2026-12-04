@@ -36,11 +36,11 @@ import { splitSentences } from '@/lib/text/sentence-segments';
 import { resolveCompanyName } from '@/services/company/company-name-resolver';
 import { isCompanyContact, type CompanyContact } from '@/types/contacts/contracts';
 import { getPrimaryPhone } from '@/types/contacts/helpers';
-import { captionChunks, type CompanyVideoTextMeasure } from './company-video-captions';
-import { COMPANY_VIDEO_FONT_FAMILY } from './company-video-frame';
+import { captionChunks, type ReelTextMeasure } from '../reel-kit/reel-captions';
+import { REEL_FONT_FAMILY } from '../reel-kit/reel-frame';
 import {
   closingScene,
-  companySceneKit,
+  reelSceneKit,
   introScene,
   photoScene,
   textCardScene,
@@ -48,8 +48,8 @@ import {
   hookFrame,
   photoCaptionFrame,
   presentationFrame,
-  type CompanySceneKit,
-} from './company-video-scenes';
+  type ReelSceneKit,
+} from '../reel-kit/reel-scenes';
 import {
   companyGalleryPhotos,
   companyVideoReadiness,
@@ -66,7 +66,7 @@ export const COMPANY_VIDEO_LOGO_ASSET = 'logo';
 export const companyVideoPhotoAsset = (index: number): string => `photo-${index}`;
 
 export interface CompanyVideoTimelineInput extends CompanyVideoReadinessInput {
-  readonly measure: CompanyVideoTextMeasure;
+  readonly measure: ReelTextMeasure;
   /** Απόν ⇒ `reel` (9:16, Δ5). */
   readonly profile?: VideoOutputProfileId;
   /** Απόν ⇒ `over-photos`. */
@@ -106,15 +106,22 @@ function displayWebsite(url: string | undefined): string | null {
   return shown.length > 0 ? shown : null;
 }
 
-function companyDataOf(contact: CompanyContact): CompanyData {
+/** Τα στοιχεία της κάρτας κλεισίματος (Δ15) — κοινά για το Reel εταιρείας και το Reel αγγελίας γραφείου (ADR-961). */
+export interface CompanyClosingCard {
+  readonly name: string;
+  readonly phone: string | null;
+  readonly website: string | null;
+}
+
+export function companyClosingCard(contact: CompanyContact): CompanyClosingCard {
   const name = resolveCompanyName({
     companyName: contact.companyName, tradeName: contact.tradeName, legalName: contact.legalName, displayName: contact.displayName,
   }).displayName;
-  return {
-    contact, name, photos: companyGalleryPhotos(contact),
-    phone: getPrimaryPhone(contact) ?? null,
-    website: displayWebsite(contact.websites?.[0]?.url),
-  };
+  return { name, phone: getPrimaryPhone(contact) ?? null, website: displayWebsite(contact.websites?.[0]?.url) };
+}
+
+function companyDataOf(contact: CompanyContact): CompanyData {
+  return { contact, photos: companyGalleryPhotos(contact), ...companyClosingCard(contact) };
 }
 
 function sourcesOf(logoFileId: string, photos: readonly CompanyPhoto[]): TimelineAssetSources {
@@ -131,7 +138,7 @@ function distribute(chunks: readonly string[], slots: number): string[][] {
 }
 
 interface LanguageContext {
-  readonly kit: CompanySceneKit;
+  readonly kit: ReelSceneKit;
   readonly data: CompanyData;
   readonly language: HumanLanguage;
   readonly presentation: string;
@@ -186,7 +193,7 @@ function timelineFor(ctx: LanguageContext, mode: CompanyPresentationMode): Video
     closingScene(kit, { logoAssetId: COMPANY_VIDEO_LOGO_ASSET, companyName: data.name, phone: data.phone, website: data.website }),
   ];
   return {
-    schemaVersion: TIMELINE_SCHEMA_VERSION, profile: kit.profile, fontFamily: COMPANY_VIDEO_FONT_FAMILY,
+    schemaVersion: TIMELINE_SCHEMA_VERSION, profile: kit.profile, fontFamily: REEL_FONT_FAMILY,
     chapters: [{ id: 'company', title: data.name, scenes }],
   };
 }
@@ -201,7 +208,7 @@ export function buildCompanyVideoTimelines(input: CompanyVideoTimelineInput): Co
     return { kind: 'self-contact-unusable', reason: 'not-loaded' };
   }
   const mode = input.presentationMode ?? 'over-photos';
-  const kit = companySceneKit(input.profile ?? 'reel', input.measure);
+  const kit = reelSceneKit(input.profile ?? 'reel', input.measure);
   const data = companyDataOf(contact);
   const versions = readiness.presentationLanguages.map((language) => ({
     language,

@@ -20,6 +20,7 @@ import React from 'react';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { ownerMarketStandingOf, type OwnerProperty } from '@/types/owner-property';
+import { ListingReelAction } from '@/components/video-studio/listing/ListingReelAction';
 import {
   joinOwnerPropertyFacts,
   OWNER_MARKET_STANDING_KEY,
@@ -63,9 +64,13 @@ export function OwnerPropertyHeader({ property, at, onRename }: OwnerPropertyHea
         </h1>
         <p className="m-0 text-sm text-muted-foreground">{facts}</p>
       </hgroup>
-      <p className="m-0 text-sm text-muted-foreground">
-        {t(OWNER_MARKET_STANDING_KEY[ownerMarketStandingOf(property, at)])}
-      </p>
+      <section className="flex items-center gap-3">
+        <p className="m-0 text-sm text-muted-foreground">
+          {t(OWNER_MARKET_STANDING_KEY[ownerMarketStandingOf(property, at)])}
+        </p>
+        {/* ADR-961 Φ2 — «Δημιουργία Reel» μόνο σε όποιον διαχειρίζεται την αγγελία (`mayPerform … 'createReel'`). */}
+        <ListingReelAction property={property} label={t(`${K}.detail.createReel`)} />
+      </section>
     </header>
   );
 }

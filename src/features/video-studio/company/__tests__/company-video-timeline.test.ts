@@ -11,7 +11,7 @@ import type { Contact } from '@/types/contacts';
 import { VIDEO_PLATFORM_IDS } from '@/config/video-platform-specs';
 import { safeZoneIssues, type TimelineScene, type VideoTimeline } from '@/lib/media/video-composer';
 import { COMPANY_VIDEO_MIN_PHOTOS } from '../company-video-readiness';
-import { companyVideoTextRegion } from '../company-video-frame';
+import { reelTextRegion as companyVideoTextRegion } from '../../reel-kit/reel-frame';
 import {
   buildCompanyVideoTimelines,
   COMPANY_PRESENTATION_MODES,
@@ -161,5 +161,17 @@ describe('companyVideoTextRegion — υπολογισμένη ζώνη κειμ�
     expect(region.y).toBeCloseTo(0.15, 3);
     expect(region.x + region.w).toBeCloseTo(0.822, 3);
     expect(region.y + region.h).toBeCloseTo(0.4375, 3);
+  });
+});
+
+// ADR-961 Φ2: οι σκηνές βγήκαν στο κοινό `reel-kit` και το κλείσιμο δέχεται πλέον QR / κανένα λογότυπο. Το βίντεο της
+// εταιρείας πρέπει να μένει **ταυτόσημο** — το snapshot γράφτηκε με τον κώδικα ΠΡΙΝ την αλλαγή των σκηνών.
+describe('ταυτότητα εξόδου μετά την εξαγωγή στο reel-kit (ADR-961 Φ2)', () => {
+  it.each(COMPANY_PRESENTATION_MODES)('τρόπος %s ⇒ ίδιες σκηνές και στρώσεις με πριν', (mode) => {
+    const withContact = company({
+      phones: [{ number: '2101234567', type: 'work', isPrimary: true }],
+      websites: [{ url: 'https://alfa.gr/', type: 'company' }],
+    });
+    expect(build({ contact: withContact, presentationMode: mode })).toMatchSnapshot();
   });
 });

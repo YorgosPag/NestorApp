@@ -50,6 +50,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { PrivateMarketingAgencySection } from '@/components/mandate/PrivateMarketingAgencySection';
+import { ListingReelAction } from '@/components/video-studio/listing/ListingReelAction';
 import { useMandateDetail } from '@/hooks/mandate/useMandateDetail';
 import { MANDATE_FOUND } from '@/lib/mandate/mandate-detail-outcome';
 import { MANDATE_CATALOG_ROUTE } from '@/lib/mandate/mandate-routes';
@@ -207,6 +208,22 @@ export function MandateDetailContent({
         />
       ) : (
         <AbsenceNotice kind={view.loaded.kind} onRetry={reload} />
+      )}
+
+      {/*
+        🎬 ADR-961 Φ2 — «Δημιουργία Reel» **κάτω από την κάρτα**, μόνο σε όποιον διαχειρίζεται την αγγελία
+        (`mayPerform … 'createReel'`, μέσα στο `ListingReelAction`). Τα πεδία θεματοφυλακής έρχονται **από τη
+        γραμμή** (`toMandateCatalogRow`) — καμία μαντεψιά από το `user.companyId`.
+      */}
+      {view.state === 'settled' && view.loaded.kind === MANDATE_FOUND && (
+        <ListingReelAction
+          property={{
+            id: view.loaded.row.ownerPropertyId,
+            authorUserId: view.loaded.row.authorUserId,
+            authorCompanyId: view.loaded.row.authorCompanyId,
+          }}
+          label={t(DETAIL_KEYS.createReel)}
+        />
       )}
 
       {/*

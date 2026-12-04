@@ -1,0 +1,127 @@
+/**
+ * Ο κριτής και ο προσαρμογέας του Reel αγγελίας (ADR-956 Δ54 · Δ55 · ADR-961 Φ2).
+ *
+ * Η μέτρηση κειμένου είναι ντετερμινιστική (πλάτος ∝ χαρακτήρες × μέγεθος).
+ */
+
+import type { TimelineLayer, TimelineScene } from '@/lib/media/video-composer';
+import { publicListingFixture } from '@/test-utils/public-listing-fixture';
+import type { ListingImage, PublicListing } from '@/types/public-listing';
+import { LISTING_VIDEO_MIN_PHOTOS, listingVideoReadiness } from '../listing-video-readiness';
+import {
+  buildListingVideoTimeline,
+  LISTING_VIDEO_QR_ASSET,
+  type ListingReelClosing,
+  type ListingVideoBuild,
+  type ListingVideoTimelineInput,
+} from '../listing-video-timeline';
+
+const PAGE = 'https://nestorconstruct.gr/listing/lst_1';
+const measure: ListingVideoTimelineInput['measure'] = (text, fontPx) => text.length * fontPx * 0.55;
+const image = (n: number): ListingImage => ({ url: `https://cdn.example/photo_${n}.jpg`, width: 1600, height: 1200 } as unknown as ListingImage);
+
+function listing(fields: Partial<PublicListing> = {}): PublicListing {
+  return publicListingFixture('lst_1', {
+    title: 'Διαμέρισμα στο Παγκράτι',
+    coverImage: image(0),
+    gallery: [image(0), image(1), image(2), image(3)],
+    areaSqm: 85,
+    ...fields,
+  });
+}
+
+const AGENCY: ListingReelClosing = {
+  kind: 'agency', logoUrl: '/brand/logo.png',
+  card: { name: 'ΑΛΦΑ Μεσιτική', phone: '2101234567', website: 'alfa.gr' },
+};
+const PERSONAL: ListingReelClosing = { kind: 'personal', qrImage: 'data:image/png;base64,AAAA', qrLabel: 'Σκανάρετε για την αγγελία' };
+
+function build(overrides: Partial<ListingVideoTimelineInput> = {}): ListingVideoBuild {
+  return buildListingVideoTimeline({
+    listing: listing(), custody: 'company', publicPageUrl: null, language: 'el',
+    texts: { price: '250.000 €', facts: ['85 m²'] }, closing: AGENCY, measure, ...overrides,
+  });
+}
+
+function scenes(result: ListingVideoBuild): readonly TimelineScene[] {
+  if (result.kind !== 'built') throw new Error(`αναμενόταν built, ήρθε ${result.kind}`);
+  return result.timeline.chapters[0].scenes;
+}
+
+const layerIds = (scene: TimelineScene): string[] => scene.layers.map((layer: TimelineLayer) => layer.id);
+const closing = (result: ListingVideoBuild): TimelineScene => scenes(result)[scenes(result).length - 1];
+
+describe('listingVideoReadiness — ο κριτής', () => {
+  it('αδημοσίευτη (καμία PublicListing) ⇒ not-published, και για γραφείο και για ιδιώτη', () => {
+    for (const custody of ['company', 'personal'] as const) {
+      expect(listingVideoReadiness({ listing: null, custody, publicPageUrl: PAGE }))
+        .toEqual({ kind: 'incomplete', gaps: ['not-published'], photoCount: 0 });
+    }
+  });
+
+  it('ιδιώτης χωρίς δημόσια διεύθυνση ⇒ no-public-origin (το QR είναι το μόνο κανάλι)', () => {
+    const result = listingVideoReadiness({ listing: listing(), custody: 'personal', publicPageUrl: null });
+    expect(result).toMatchObject({ kind: 'incomplete', gaps: ['no-public-origin'] });
+  });
+
+  it('γραφείο χωρίς δημόσια διεύθυνση ⇒ έτοιμο, χωρίς QR', () => {
+    const result = listingVideoReadiness({ listing: listing(), custody: 'company', publicPageUrl: null });
+    expect(result).toMatchObject({ kind: 'ready', qrUrl: null });
+  });
+
+  it(`λιγότερες από ${LISTING_VIDEO_MIN_PHOTOS} φωτογραφίες (μετά την αφαίρεση διπλότυπου εξωφύλλου) ⇒ photos`, () => {
+    const result = listingVideoReadiness({
+      listing: listing({ gallery: [image(0), image(1)] }), custody: 'company', publicPageUrl: null,
+    });
+    expect(result).toMatchObject({ kind: 'incomplete', gaps: ['photos'], photoCount: 2 });
+  });
+
+  it('χωρίς τιμή ⇒ price', () => {
+    const result = listingVideoReadiness({
+      listing: listing({ commercial: { askingPrice: null, finalPrice: null, rentPrice: null, nightlyRate: null } }),
+      custody: 'company', publicPageUrl: null,
+    });
+    expect(result).toMatchObject({ kind: 'incomplete', gaps: ['price'] });
+  });
+
+  it('κάτοψη που λείπει = συμβουλή, όχι φράχτης', () => {
+    expect(listingVideoReadiness({ listing: listing(), custody: 'company', publicPageUrl: null }))
+      .toMatchObject({ kind: 'ready', floorplan: null, advice: ['floorplan'] });
+  });
+});
+
+describe('buildListingVideoTimeline — σκηνές', () => {
+  it('εξώφυλλο · συλλογή χωρίς διπλότυπο · στοιχεία · κλείσιμο', () => {
+    expect(scenes(build()).map((scene) => scene.id)).toEqual(['intro', 'photo-1', 'photo-2', 'photo-3', 'facts-0', 'closing']);
+  });
+
+  it('με κάτοψη ⇒ λευκή κάρτα με το σχέδιο ολόκληρο (contain)', () => {
+    const plan = { provenance: 'declared', value: image(9) } as unknown as PublicListing['floorplans'][number];
+    const all = scenes(build({ listing: listing({ floorplans: [plan] }) }));
+    const figure = all.find((scene) => scene.id === 'floorplan');
+    expect(figure?.background).toEqual({ kind: 'color', color: '#ffffff' });
+    expect(figure?.layers[0]).toMatchObject({ kind: 'image', fit: 'contain' });
+  });
+
+  it('γραφείο ⇒ λογότυπο · όνομα · τηλέφωνο · ιστοσελίδα, ΚΑΝΕΝΑ QR', () => {
+    const result = build();
+    expect(layerIds(closing(result))).toEqual(['logo', 'name', 'phone', 'website']);
+    expect(result.kind === 'built' && result.sources[LISTING_VIDEO_QR_ASSET]).toBeFalsy();
+  });
+
+  it('ιδιώτης ⇒ ΚΑΝΕΝΑ λογότυπο, ΚΑΝΕΝΑ τηλέφωνο, μόνο QR + φράση', () => {
+    const result = build({ custody: 'personal', publicPageUrl: PAGE, closing: PERSONAL });
+    expect(layerIds(closing(result))).toEqual(['qr', 'name', 'qr-label']);
+    expect(scenes(result).flatMap(layerIds)).not.toContain('logo');
+    expect(scenes(result).flatMap(layerIds)).not.toContain('phone');
+    expect(result.kind === 'built' && Object.keys(result.sources)).not.toContain('logo');
+  });
+
+  it('ιδιώτης πριν αποδοθεί το QR ⇒ pending, ποτέ βίντεο χωρίς κανάλι', () => {
+    expect(build({ custody: 'personal', publicPageUrl: PAGE, closing: null })).toEqual({ kind: 'pending' });
+  });
+
+  it('χωρίς γραμμές στοιχείων ⇒ καμία κάρτα στοιχείων', () => {
+    expect(scenes(build({ texts: { price: '250.000 €', facts: [] } })).map((scene) => scene.id)).not.toContain('facts-0');
+  });
+});

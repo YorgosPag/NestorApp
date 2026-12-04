@@ -111,6 +111,8 @@ const NETWORK = { threadId: 'nthr_route-thread', teamId: 'nteam_route-team' } as
 const ANNOUNCED: MandateCatalogRow = {
   ownerPropertyId: 'ownp_cef8a729-95ea-4665-9d0a-e68dc5489d8d',
   listingTitle: 'TEST-3 ADR-834 sygkatathesi',
+  authorUserId: 'usr_agent_a',
+  authorCompanyId: 'comp_agency_a',
   clientName: CLIENT_NAME_IS_UNNAMED,
   clientContactId: 'cont_da84f8c4-2344-4f0f-b161-d1f795d25d2f',
   standing: LIVE,

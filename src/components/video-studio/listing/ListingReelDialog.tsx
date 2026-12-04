@@ -1,0 +1,109 @@
+'use client';
+
+/**
+ * @fileoverview **Το στούντιο «Reel αγγελίας»** πάνω από τη σελίδα της αγγελίας (ADR-956 Δ54 · Δ55 · Δ58(1) ·
+ *   ADR-961 Φ2): πρώτα ο κριτής («τι λείπει;»), μετά ο ΙΔΙΟΣ επεξεργαστής της μηχανής.
+ * @module components/video-studio/listing/ListingReelDialog
+ *
+ * 🔑 **Το ΙΔΙΟ κέλυφος με το Reel εταιρείας** (`ReelStudioOverlay`): επιφάνεια πλήρους παραθύρου, πλαίσιο «όχι έτοιμο»,
+ *    `VideoEditorWorkspace`. Διαφέρουν μόνο ο κριτής και ο προσαρμογέας.
+ * 🔑 **Η αγγελία από το σύνορο ανάγνωσης** (`usePublicListing` → `public-listing-from-document`, CHECK 3.74): ό,τι δεν
+ *    είναι δημοσιευμένο δεν υπάρχει εδώ.
+ * 🔑 **Γραφείο** (Δ55): κάρτα κλεισίματος από την επαφή του χώρου (`useContactById`) + λογότυπο του χώρου· χωρίς επαφή
+ *    χώρου ⇒ ο λόγος, ποτέ κάρτα χωρίς όνομα. **Ιδιώτης**: καμία ανάγνωση εταιρείας — μόνο QR.
+ * 🔒 Δεν γράφει τίποτα· το κουμπί φαίνεται μόνο σε όποιον διαχειρίζεται την αγγελία (`canCreateListingReel`).
+ */
+
+import { SlidersHorizontal } from 'lucide-react';
+import { useMemo, type ReactNode } from 'react';
+
+import type { VideoEditorTab } from '@/components/video-composer/editor/VideoEditorInspector';
+import type { VideoEditorExit } from '@/components/video-composer/editor/VideoEditorTopBar';
+import { useWorkspaceIdentity } from '@/contexts/WorkspaceIdentityContext';
+import { companyClosingCard } from '@/features/video-studio/company/company-video-timeline';
+import { useListingReel, type ListingReelAgency } from '@/features/video-studio/listing/useListingReel';
+import type { ListingVideoAdvice } from '@/features/video-studio/listing/listing-video-readiness';
+import { useContactById } from '@/hooks/useContactById';
+import { useTranslation } from '@/i18n/hooks/useTranslation';
+import { brandLogoPublicPath } from '@/lib/company/brand-logo-public-url';
+import { usePublicListing } from '@/services/realtime/hooks/usePublicListings';
+import { isCompanyContact } from '@/types/contacts/contracts';
+import type { PublicListing } from '@/types/public-listing';
+import { ReelAssetsGate, ReelEditor, ReelFrame, ReelStudioOverlay } from '../ReelStudioOverlay';
+import type { ListingReelDialogProps } from './listing-reel-surface-props';
+import { ListingReelAdvice, ListingReelGaps, ListingReelNoAgencyCard } from './ListingReelGaps';
+
+const K = 'listingReel';
+const ADVICE_TAB_ID = 'reel-advice';
+const NO_ADVICE: readonly ListingVideoAdvice[] = [];
+
+export function ListingReelDialog({ open, onOpenChange, listingId, custody }: ListingReelDialogProps) {
+  return (
+    <ReelStudioOverlay prefix={K} open={open} onOpenChange={onOpenChange}>
+      {(exit) => <ListingReelSurface exit={exit} listingId={listingId} custody={custody} />}
+    </ReelStudioOverlay>
+  );
+}
+
+type SurfaceProps = Omit<ListingReelDialogProps, 'open' | 'onOpenChange'> & { readonly exit: VideoEditorExit };
+
+/** Γραφείο: όνομα · τηλέφωνο · ιστοσελίδα από την επαφή του χώρου, λογότυπο του χώρου. `undefined` = καμία επαφή χώρου. */
+function useAgencyCard(enabled: boolean): ListingReelAgency | null | undefined {
+  const identity = useWorkspaceIdentity();
+  const contact = useContactById(enabled ? identity?.selfContact?.contactId ?? null : null);
+  return useMemo(() => {
+    if (!enabled || identity === null) return null;
+    if (identity.selfContact === null) return undefined;
+    if (contact === null || !isCompanyContact(contact)) return null;
+    const logoUrl = identity.brandLogo !== null ? brandLogoPublicPath(identity.brandLogo.fileId) : null;
+    return { card: companyClosingCard(contact), logoUrl };
+  }, [enabled, identity, contact]);
+}
+
+function ListingReelSurface({ exit, listingId, custody }: SurfaceProps) {
+  const lookup = usePublicListing(listingId);
+  const agency = useAgencyCard(custody === 'company');
+  const frame = (children: ReactNode) => <ReelFrame prefix={K} exit={exit}>{children}</ReelFrame>;
+  if (lookup.state === 'loading') return frame(<ReelPending />);
+  if (custody === 'company' && agency === undefined) return frame(<ListingReelNoAgencyCard />);
+  const listing = lookup.state === 'found' ? lookup.listing : null;
+  return <ListingReelStudio exit={exit} listingId={listingId} custody={custody} listing={listing} agency={agency ?? null} />;
+}
+
+interface StudioProps extends SurfaceProps {
+  readonly listing: PublicListing | null;
+  readonly agency: ListingReelAgency | null;
+}
+
+function ListingReelStudio({ exit, listingId, custody, listing, agency }: StudioProps) {
+  const reel = useListingReel({ listingId, listing, custody, agency });
+  const { build } = reel;
+  const leadingTabs = useAdviceTabs(build.kind === 'built' ? build.readiness.advice : NO_ADVICE);
+  const frame = (children: ReactNode) => <ReelFrame prefix={K} exit={exit}>{children}</ReelFrame>;
+  if (build.kind === 'incomplete') return frame(<ListingReelGaps gaps={build.gaps} photoCount={build.photoCount} />);
+  if (build.kind === 'pending') return frame(<ReelPending />);
+  return (
+    <ReelAssetsGate prefix={K} exit={exit} assets={reel.assets}>
+      {(assets) => (
+        <ReelEditor prefix={K} timeline={build.timeline} assets={assets} fileBase={`listing-reel-${listingId}`}
+          exit={exit} leadingTabs={leadingTabs} />
+      )}
+    </ReelAssetsGate>
+  );
+}
+
+function ReelPending() {
+  const { t } = useTranslation('video-studio');
+  return <p role="status" className="m-0 text-muted-foreground">{t(`${K}.loading`)}</p>;
+}
+
+/** Η πρώτη καρτέλα του πάνελ: η συμβουλή του κριτή (κάτοψη · 3D) — κενή ⇒ καμία καρτέλα. */
+function useAdviceTabs(advice: readonly ListingVideoAdvice[]): readonly VideoEditorTab[] {
+  const { t } = useTranslation('video-studio');
+  return useMemo<readonly VideoEditorTab[]>(() => (advice.length === 0 ? [] : [{
+    id: ADVICE_TAB_ID,
+    label: t(`${K}.advice.legend`),
+    icon: SlidersHorizontal,
+    content: <section className="flex flex-col gap-4 p-4"><ListingReelAdvice advice={advice} /></section>,
+  }]), [t, advice]);
+}

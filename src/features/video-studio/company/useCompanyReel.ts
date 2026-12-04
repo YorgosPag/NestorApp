@@ -20,7 +20,7 @@ import { resolveHumanLanguage, type HumanLanguage } from '@/i18n/languages';
 import { createCanvasTextMeasure, type TimelineAssetSources, type VideoTimeline } from '@/lib/media/video-composer';
 import type { WorkspaceIdentityResponse } from '@/types/company-self-contact';
 import type { Contact } from '@/types/contacts';
-import { COMPANY_VIDEO_FONT_FAMILY } from './company-video-frame';
+import { REEL_FONT_FAMILY } from '../reel-kit/reel-frame';
 import {
   buildCompanyVideoTimelines,
   type CompanyPresentationMode,
@@ -65,7 +65,7 @@ export function useCompanyReel({ identity, contact }: UseCompanyReelInput): Comp
   const { i18n } = useTranslation();
   const [chosenLanguage, setLanguage] = useState<HumanLanguage | null>(null);
   const [mode, setMode] = useState<CompanyPresentationMode>(DEFAULT_MODE);
-  const measure = useMemo(() => createCanvasTextMeasure(COMPANY_VIDEO_FONT_FAMILY), []);
+  const measure = useMemo(() => createCanvasTextMeasure(REEL_FONT_FAMILY), []);
 
   const base = useMemo(() => buildCompanyVideoTimelines({ identity, contact, measure }), [identity, contact, measure]);
   const build = useMemo(

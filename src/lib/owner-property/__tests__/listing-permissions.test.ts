@@ -96,6 +96,14 @@ describe('🔴 Κ1 — Η ΚΑΡΔΙΑ ΤΟΥ ADR-827: ο συγγραφέας �
     expect(mayPerform(PERSONAL, actor(BORIS, AGENCY), 'manageTour')).toBe(false);
   });
 
+  it('ADR-961 Φ2 — το Reel αγγελίας: ο ιδιοκτήτης/συγγραφέας ΚΑΙ το γραφείο, κανείς ξένος', () => {
+    expect(mayPerform(PERSONAL, actor(ANNA, null), 'createReel')).toBe(true);
+    expect(mayPerform(ASSIGNED, actor(ANNA, null), 'createReel')).toBe(true);
+    expect(mayPerform(ASSIGNED, actor(BORIS, AGENCY), 'createReel')).toBe(true);
+    expect(mayPerform(ASSIGNED, actor(CARL, RIVAL), 'createReel')).toBe(false);
+    expect(mayPerform(PERSONAL, actor(BORIS, AGENCY), 'createReel')).toBe(false);
+  });
+
   it('🔴 ΤΟ ΠΡΙΝ: το `mayAdminister` τής έλεγε «όχι» — γι΄ αυτό υπάρχει αυτό το αρχείο', () => {
     // Δεν είναι ελάττωμα εκείνου: απαντά «ο **χώρος** είναι δικός σου;» — και δεν είναι.
     expect(mayAdminister(custodyOf(ASSIGNED), actor(ANNA, null))).toBe(false);

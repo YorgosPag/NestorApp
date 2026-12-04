@@ -1,0 +1,80 @@
+/**
+ * @fileoverview **Ο κριτής του Reel αγγελίας** — «τι λείπει;» πριν από οποιοδήποτε χρονολόγιο (ADR-956 Δ17 · Δ54 · Δ55 ·
+ *   ADR-961 Φ2).
+ * @module features/video-studio/listing/listing-video-readiness
+ *
+ * 🔑 **ΜΙΑ πηγή περιεχομένου: η `PublicListing`** (μέσω του συνόρου ανάγνωσης, CHECK 3.74). Υπάρχει μόνο όταν η αγγελία
+ *    είναι δημοσιευμένη ⇒ `null` = κενό `not-published` **και για γραφείο και για ιδιώτη**: χωρίς αυτήν δεν υπάρχει
+ *    δημοσιεύσιμο υλικό, και τα ιδιωτικά μέσα του κατόχου (opt-in δημοσίευσης) δεν μπαίνουν ποτέ σε βίντεο.
+ * 🔑 **Ιδιώτης ⇒ το QR είναι το ΜΟΝΟ κανάλι** (Δ55): χωρίς δημόσια, προσβάσιμη διεύθυνση (`publicUrl` +
+ *    `isPubliclyReachableHttps`, το κριτήριο του τυπωμένου QR, ADR-923 §5.13 Σ7) ⇒ κενό `no-public-origin`. Ένα βίντεο
+ *    κυκλοφορεί για πάντα· QR προς localhost είναι νεκρό. Γραφείο ⇒ καμία εξάρτηση από origin (κάρτα με τηλέφωνο).
+ * 🔑 Η κάτοψη και η βόλτα στο 3D είναι **συμβουλή**, ποτέ φράχτης.
+ * ⚠️ Καθαρό — καμία ανάγνωση, κανένα React.
+ */
+
+import { isPubliclyReachableHttps, publicUrl } from '@/lib/http/public-origin';
+import { listingDetailHref } from '@/lib/listings/listing-routes';
+import type { ListingCustody } from '@/lib/owner-property/listing-custody';
+import { resolveDisplayPrice } from '@/lib/properties/price-resolver';
+import type { ListingImage, PublicListing } from '@/types/public-listing';
+
+/** Ελάχιστες φωτογραφίες (εξώφυλλο + συλλογή) — ίδιο κατώφλι με το Reel εταιρείας. */
+export const LISTING_VIDEO_MIN_PHOTOS = 3;
+
+export type ListingVideoGap = 'not-published' | 'photos' | 'price' | 'no-public-origin';
+
+/** Συμβουλή, όχι φράχτης: λείπει κάτοψη · υπάρχει 3D που δεν μπαίνει ακόμη (⏳, καμία πηγή καρέ). */
+export type ListingVideoAdvice = 'floorplan' | 'tour3d';
+
+export type ListingVideoReadiness =
+  | { readonly kind: 'incomplete'; readonly gaps: readonly ListingVideoGap[]; readonly photoCount: number }
+  | {
+      readonly kind: 'ready';
+      readonly listing: PublicListing;
+      /** Εξώφυλλο πρώτο, μετά η συλλογή με τη σειρά της αγγελίας, χωρίς διπλότυπα. */
+      readonly photos: readonly ListingImage[];
+      readonly floorplan: ListingImage | null;
+      /** Ιδιώτης: η δημόσια σελίδα για το QR. Γραφείο: `null` (δεν χρειάζεται). */
+      readonly qrUrl: string | null;
+      readonly advice: readonly ListingVideoAdvice[];
+    };
+
+export interface ListingVideoReadinessInput {
+  readonly listing: PublicListing | null;
+  readonly custody: ListingCustody['kind'];
+  /** Η δημόσια σελίδα της αγγελίας — `null` αν δεν ξέρουμε δημόσια, προσβάσιμη διεύθυνση ({@link listingPublicPageUrl}). */
+  readonly publicPageUrl: string | null;
+}
+
+/** Η απόλυτη δημόσια σελίδα της αγγελίας, μόνο αν είναι πράγματι προσβάσιμη από έξω — αλλιώς `null`. */
+export function listingPublicPageUrl(listingId: string): string | null {
+  const url = publicUrl(listingDetailHref(listingId));
+  return url !== null && isPubliclyReachableHttps(url) ? url : null;
+}
+
+export function listingVideoPhotos(listing: PublicListing): ListingImage[] {
+  const all = listing.coverImage !== null ? [listing.coverImage, ...listing.gallery] : [...listing.gallery];
+  const seen = new Set<string>();
+  return all.filter((image) => (seen.has(image.url) ? false : (seen.add(image.url), true)));
+}
+
+function gapsOf(listing: PublicListing, photoCount: number, custody: ListingCustody['kind'], url: string | null): ListingVideoGap[] {
+  const gaps: ListingVideoGap[] = [];
+  if (photoCount < LISTING_VIDEO_MIN_PHOTOS) gaps.push('photos');
+  if (resolveDisplayPrice(listing).kind !== 'priced') gaps.push('price');
+  if (custody === 'personal' && url === null) gaps.push('no-public-origin');
+  return gaps;
+}
+
+export function listingVideoReadiness({ listing, custody, publicPageUrl }: ListingVideoReadinessInput): ListingVideoReadiness {
+  if (listing === null) return { kind: 'incomplete', gaps: ['not-published'], photoCount: 0 };
+  const photos = listingVideoPhotos(listing);
+  const gaps = gapsOf(listing, photos.length, custody, publicPageUrl);
+  if (gaps.length > 0) return { kind: 'incomplete', gaps, photoCount: photos.length };
+  const floorplan = listing.floorplans[0]?.value ?? null;
+  const advice: ListingVideoAdvice[] = [];
+  if (floorplan === null) advice.push('floorplan');
+  if (listing.models.length > 0) advice.push('tour3d');
+  return { kind: 'ready', listing, photos, floorplan, qrUrl: custody === 'personal' ? publicPageUrl : null, advice };
+}

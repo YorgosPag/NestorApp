@@ -78,6 +78,11 @@ export const LISTING_ACTIONS = [
    * περιήγηση μόνο από το γραφείο) να είναι αλλαγή **μίας** γραμμής, όχι νέο δόγμα.
    */
   'manageTour',
+  /**
+   * «Δημιουργία Reel» της αγγελίας (ADR-961 Φ2 · ADR-956 Δ54/Δ55): το βίντεο φτιάχνει **όποιος διαχειρίζεται την
+   * αγγελία** — ιδιοκτήτης και γραφείο. Ξεχωριστή πράξη ώστε η μέρα που θα αποκλίνει να είναι αλλαγή μίας γραμμής.
+   */
+  'createReel',
 ] as const;
 
 export type ListingAction = (typeof LISTING_ACTIONS)[number];
@@ -106,6 +111,7 @@ const NOTHING: ListingPermissions = {
   endMandate: false,
   manageConsentLink: false,
   manageTour: false,
+  createReel: false,
 };
 
 /**
@@ -123,6 +129,7 @@ const OWNER: ListingPermissions = {
   endMandate: true,
   manageConsentLink: false,
   manageTour: true,
+  createReel: true,
 };
 
 /**
@@ -140,6 +147,7 @@ const AGENCY: ListingPermissions = {
   endMandate: true,
   manageConsentLink: true,
   manageTour: true,
+  createReel: true,
 };
 
 // =============================================================================
@@ -156,6 +164,7 @@ function union(a: ListingPermissions, b: ListingPermissions): ListingPermissions
     endMandate: a.endMandate || b.endMandate,
     manageConsentLink: a.manageConsentLink || b.manageConsentLink,
     manageTour: a.manageTour || b.manageTour,
+    createReel: a.createReel || b.createReel,
   };
 }
 

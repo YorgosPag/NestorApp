@@ -19,13 +19,19 @@ import type { ComponentType } from 'react';
 import { defineLazySurfaces } from '@/utils/lazyRouteFactory';
 
 import type { CompanyReelDialogProps } from './company/company-reel-surface-props';
+import type { ListingReelDialogProps } from './listing/listing-reel-surface-props';
 
 export const VideoStudioSurfaces = defineLazySurfaces({
   /** Το στούντιο «Reel εταιρείας» — μόνο από το κουμπί της κεφαλίδας της εταιρείας του χώρου. */
   CompanyReelDialog: {
     load: () => import('@/components/video-studio/company/CompanyReelDialog').then((mod) => ({ default: mod.CompanyReelDialog })),
   },
+  /** Το στούντιο «Reel αγγελίας» (ADR-961 Φ2) — μόνο από το κουμπί όποιου διαχειρίζεται την αγγελία. */
+  ListingReelDialog: {
+    load: () => import('@/components/video-studio/listing/ListingReelDialog').then((mod) => ({ default: mod.ListingReelDialog })),
+  },
 });
 
 // Το component με τα props του — το εργοστάσιο δέχεται οποιοδήποτε component, εδώ ξαναδένεται ο τύπος.
 export const LazyCompanyReelDialog: ComponentType<CompanyReelDialogProps> = VideoStudioSurfaces.CompanyReelDialog;
+export const LazyListingReelDialog: ComponentType<ListingReelDialogProps> = VideoStudioSurfaces.ListingReelDialog;

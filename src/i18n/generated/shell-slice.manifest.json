@@ -1,7 +1,7 @@
 {
   "adr": "ADR-744",
   "artifacts": {
-    "src/i18n/generated/lazy-route-namespaces.json": "082df57a8dab918a3e28d5eda9dc1e29d2c4fe98aa7f62d6925a85d5ca35738b",
+    "src/i18n/generated/lazy-route-namespaces.json": "9e40558b349fcad2f84203527452fafa9b57b9b60707ac7c2f96448f6c4dc2bf",
     "src/i18n/generated/routes/area__id.el.json": "f106788944901e33ca37a741bad7fde9ee19ecf6a4b23b7b13a19e0fb03cbc8e",
     "src/i18n/generated/routes/attendance__check-in__token.el.json": "af686715d4e95402e34557c4f76aee9febb17dad10fe1fd6ec35f36bf58b1d31",
     "src/i18n/generated/routes/auth__action.el.json": "43a49dcb69050c49113a98b2a32eef16dcb6a4ed4f843ee9401ee65ab7ab5c00",
@@ -56,7 +56,7 @@
     "src/i18n/generated/routes/o__workspace__document-expiry.el.json": "02a55fa4088aedb5a2de36f30951a3e5429d1e0a5744a94111d4d7175ce28e7b",
     "src/i18n/generated/routes/o__workspace__listings__mandates.el.json": "f2b0212cf0909081143453962ba0bfec2a47dc8753dc81a009ee34c12579b137",
     "src/i18n/generated/routes/o__workspace__listings__mandates__new.el.json": "3a92a84b553b1f93c5c6cf46de9c329f50039b66b3b00f4943d1f8e65ee98e7d",
-    "src/i18n/generated/routes/o__workspace__listings__mandates__ownerPropertyId.el.json": "e1c5896ab910b7f5515ef0a3991a4daae3ba7fc776c6291815cfeaddb51e2398",
+    "src/i18n/generated/routes/o__workspace__listings__mandates__ownerPropertyId.el.json": "d632a921ba3c0a85fd1118a869d8be27f56ce21e3aa49deea30c1b3e854fa007",
     "src/i18n/generated/routes/o__workspace__listings__mandates__requests.el.json": "3b685808152db56cfc0ce4d50912bcd6166e986921ebb92e601cbef9936c0a0b",
     "src/i18n/generated/routes/o__workspace__procurement.el.json": "d5d58fa34feb73a2fdfc6e96648fbdedcaa3359341aa24c30ebbed729f489ef3",
     "src/i18n/generated/routes/o__workspace__procurement__agreements.el.json": "edd68e1c668301e81b81bf1ac29d0d515a449564fab292a6e69951802253869d",
@@ -92,7 +92,7 @@
     "src/i18n/generated/routes/offers.el.json": "9bb55581ec319b22e1ed3f0c129711b788413d1e8ba9a2e0173802e2d5a4e817",
     "src/i18n/generated/routes/offers__mandate__new.el.json": "dc84dd07a782be53464ec354d3118008b440496ef37cecbc4240aff92b68046e",
     "src/i18n/generated/routes/offers__new.el.json": "be6c12a6935b0e44daf16ed530addb7955a255eadffd9dcfd15e958a7cbad3b3",
-    "src/i18n/generated/routes/offers__offerId.el.json": "99690ab738e7c06ec6c243b5e1b80c4ab334782deec0667b1679471c9b7d3221",
+    "src/i18n/generated/routes/offers__offerId.el.json": "bac5589f012de6ec9847874c4a89175f2a9bb24ef1b3ddbfb2b8d8e0a26be638",
     "src/i18n/generated/routes/offers__offerId__calendar.el.json": "9a3202cadc030b777130a2bbada041272f02fbf2d4d38dc66a2ba28ebb793c40",
     "src/i18n/generated/routes/offers__offerId__improve.el.json": "6fe97c4109de4404a20de286fcf5bfcdeb870a8d81fd39620b91956bbac1967d",
     "src/i18n/generated/routes/offers__offerId__tour.el.json": "84643b1347f58873468eede91adc022cdbf69f7863d5185d5533355c3e6944d8",
@@ -150,7 +150,7 @@
     },
     "lazyRoutes": {
       "compatNamespaces": "d7374cc4cc25adc3ae5ab1e4f74812d0f003be9b57b1ce1a9e39ae68e76de7f5",
-      "registries": "efc1769a0ae554c958660202d50d110f6ede7fef9ab4a086b30b3158ffb5600a",
+      "registries": "105c7b57e260e88dadc51be9d3e00cff78a8e964fb82ba04c1f0ee3381e6f70b",
       "supportedNamespaces": "615ccd21875c8de3ee5ffc5bc855e18a9c63ae42a3620c83982909362c75c3ca"
     },
     "namespaceBundles": {
@@ -211,7 +211,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "4ffee14650f82ee9cef9ff201bf9603f060bfb69bb0237b714d4c033e8a6d50b",
+  "inputsSha256": "26c7c114709e1248eb3319f132400b14e6cd64fccff78b4e71f77657cb455b6e",
   "languages": [
     "el"
   ],
@@ -14814,6 +14814,13 @@
     "o__workspace__listings__mandates__ownerPropertyId": {
       "page": "src/app/(app)/o/[workspace]/listings/mandates/[ownerPropertyId]/page.tsx",
       "wants": {
+        "common-actions": {
+          "keys": [
+            "actions.more"
+          ],
+          "prefixes": [],
+          "whole": false
+        },
         "property-market": {
           "keys": [
             "mandate.evidence.digest",
@@ -14840,6 +14847,7 @@
             "mandate.privateMarketing.standing.requested",
             "mandate.privateMarketing.standing.revoked",
             "mandate.privateMarketing.title",
+            "offer.detail.createReel",
             "offer.mandates.action.resend",
             "offer.mandates.action.revoke",
             "offer.mandates.action.working",
@@ -37243,6 +37251,7 @@
         },
         "common-actions": {
           "keys": [
+            "actions.more",
             "buttons.cancel",
             "buttons.close",
             "buttons.confirm",
@@ -37496,6 +37505,7 @@
             "offer.detail.absent",
             "offer.detail.back",
             "offer.detail.breadcrumb",
+            "offer.detail.createReel",
             "offer.detail.error",
             "offer.detail.loading",
             "offer.detail.renameTitle",
@@ -41737,7 +41747,7 @@
   ],
   "stats": {
     "matchedKeys": 281,
-    "sliceBytes": 1404902
+    "sliceBytes": 1405030
   },
   "unresolvableKeys": [
     "a11y.addFavorite",

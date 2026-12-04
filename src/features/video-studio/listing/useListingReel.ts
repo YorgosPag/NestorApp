@@ -1,0 +1,93 @@
+'use client';
+
+/**
+ * @fileoverview **Η κατάσταση του στούντιο «Reel αγγελίας»** (ADR-961 Φ2 · ADR-956 Δ55): κείμενα στη γλώσσα της οθόνης,
+ *   QR του ιδιώτη, χρονολόγιο και εικόνες — φορτωμένα ΜΙΑ φορά.
+ * @module features/video-studio/listing/useListingReel
+ *
+ * 🔑 Η αγγελία έρχεται **ήδη** από το σύνορο ανάγνωσης (`usePublicListing`, CHECK 3.74)· καμία νέα ανάγνωση εδώ.
+ * 🔑 Το QR αποδίδεται **μόνο** για ιδιώτη με δημόσια, προσβάσιμη σελίδα, και η βιβλιοθήκη φορτώνεται τεμπέλικα
+ *    (όπως στο `ShowcaseQrPanel`). Σφάλμα απόδοσης ⇒ μένει `pending`· ποτέ βίντεο χωρίς κανάλι επικοινωνίας.
+ */
+
+import { useEffect, useMemo, useState } from 'react';
+
+import { useTimelineAssets, type UseTimelineAssets } from '@/hooks/media/useTimelineAssets';
+import { useTranslation } from '@/i18n/hooks/useTranslation';
+import { resolveHumanLanguage } from '@/i18n/languages';
+import { formatNumber } from '@/lib/intl-formatting';
+import { displayPriceLabel } from '@/lib/listings/listing-price-label';
+import { createCanvasTextMeasure, type TimelineAssetSources } from '@/lib/media/video-composer';
+import type { ListingCustody } from '@/lib/owner-property/listing-custody';
+import { resolveDisplayPrice } from '@/lib/properties/price-resolver';
+import type { PublicListing } from '@/types/public-listing';
+import type { CompanyClosingCard } from '../company/company-video-timeline';
+import { REEL_FONT_FAMILY } from '../reel-kit/reel-frame';
+import { listingPublicPageUrl } from './listing-video-readiness';
+import { buildListingVideoTimeline, type ListingReelClosing, type ListingVideoBuild } from './listing-video-timeline';
+
+const NO_SOURCES: TimelineAssetSources = {};
+/** Πλευρά του QR σε pixels — αρκετά μεγάλη για καθαρή σάρωση από οθόνη 1080p. */
+const QR_PX = 720;
+
+/** Τα στοιχεία του γραφείου για την κάρτα κλεισίματος — `null` για ιδιώτη. */
+export interface ListingReelAgency {
+  readonly card: CompanyClosingCard;
+  readonly logoUrl: string | null;
+}
+
+export interface UseListingReelInput {
+  readonly listingId: string;
+  readonly listing: PublicListing | null;
+  readonly custody: ListingCustody['kind'];
+  readonly agency: ListingReelAgency | null;
+}
+
+export interface ListingReelState {
+  readonly build: ListingVideoBuild;
+  readonly assets: UseTimelineAssets;
+}
+
+/** Η εικόνα του QR (data URL) για τη δημόσια σελίδα — `null` όσο δεν έχει αποδοθεί ή δεν χρειάζεται. */
+function useQrImage(url: string | null): string | null {
+  const [rendered, setRendered] = useState<{ readonly url: string; readonly image: string } | null>(null);
+  useEffect(() => {
+    if (url === null) return undefined;
+    let alive = true;
+    import('@/lib/qr/qr-code')
+      .then(({ qrPngDataUrl }) => qrPngDataUrl(url, 'print', QR_PX))
+      .then((image) => { if (alive) setRendered({ url, image }); })
+      .catch(() => undefined);
+    return () => { alive = false; };
+  }, [url]);
+  return rendered !== null && rendered.url === url ? rendered.image : null;
+}
+
+function closingOf(custody: ListingCustody['kind'], agency: ListingReelAgency | null, qrImage: string | null, qrLabel: string): ListingReelClosing | null {
+  if (custody === 'company') {
+    return agency !== null ? { kind: 'agency', card: agency.card, logoUrl: agency.logoUrl } : null;
+  }
+  return qrImage !== null ? { kind: 'personal', qrImage, qrLabel } : null;
+}
+
+export function useListingReel({ listingId, listing, custody, agency }: UseListingReelInput): ListingReelState {
+  const { t, i18n } = useTranslation('video-studio');
+  const measure = useMemo(() => createCanvasTextMeasure(REEL_FONT_FAMILY), []);
+  const publicPageUrl = useMemo(() => listingPublicPageUrl(listingId), [listingId]);
+  const qrImage = useQrImage(custody === 'personal' ? publicPageUrl : null);
+  const language = resolveHumanLanguage(i18n.language);
+
+  const build = useMemo(() => {
+    const facts: string[] = [];
+    if (listing?.areaSqm) facts.push(t('listingReel.facts.area', { area: formatNumber(listing.areaSqm) }));
+    if (listing?.bedrooms) facts.push(t('listingReel.facts.bedrooms', { count: listing.bedrooms }));
+    return buildListingVideoTimeline({
+      listing, custody, publicPageUrl, language, measure,
+      texts: { price: listing !== null ? displayPriceLabel(t, resolveDisplayPrice(listing)) : '', facts },
+      closing: closingOf(custody, agency, qrImage, t('listingReel.qrLabel')),
+    });
+  }, [listing, custody, publicPageUrl, language, measure, t, agency, qrImage]);
+
+  const assets = useTimelineAssets(build.kind === 'built' ? build.sources : NO_SOURCES);
+  return { build, assets };
+}

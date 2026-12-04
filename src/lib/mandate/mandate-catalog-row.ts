@@ -53,8 +53,16 @@ import type {
 } from '@/types/owner-property-mandate';
 import { mandatesOf, notifyOutcomeOf } from '@/types/owner-property-mandate';
 
-/** Μία γραμμή του καταλόγου — ό,τι χρειάζεται η οθόνη, τίποτα παραπάνω. */
-export interface MandateCatalogRow {
+/**
+ * Μία γραμμή του καταλόγου — ό,τι χρειάζεται η οθόνη, τίποτα παραπάνω.
+ *
+ * 🔑 **Τα δύο πεδία θεματοφυλακής** (`authorUserId` · `authorCompanyId`, ADR-961 Δ54/Δ55)
+ * ταξιδεύουν ώστε η κεφαλίδα της εντολής να ρωτά τον **ΕΝΑ** κριτή
+ * (`mayPerform(…, 'createReel')`) χωρίς δεύτερη ανάγνωση και χωρίς μαντεψιά από το
+ * `user.companyId`. Ίδιο σχήμα με το `CustodyFields` του `listing-custody` — κανένα νέο όνομα.
+ */
+export interface MandateCatalogRow
+  extends Pick<OwnerProperty, 'authorUserId' | 'authorCompanyId'> {
   readonly ownerPropertyId: string;
   readonly listingTitle: string;
   /**
@@ -131,6 +139,8 @@ export function toMandateCatalogRow(
   return {
     ownerPropertyId: property.id,
     listingTitle: property.title,
+    authorUserId: property.authorUserId,
+    authorCompanyId: property.authorCompanyId,
     // ⚠️ **Το `??` ΔΕΝ είναι σιωπηλή προεπιλογή**: ο χάρτης γεμίζει από `getAll`, που
     //    επιστρέφει στιγμιότυπο για **κάθε** ταυτότητα που ζητήθηκε — άρα η μόνη
     //    διαδρομή που φτάνει εδώ χωρίς εγγραφή είναι ταυτότητα που **δεν ζητήθηκε

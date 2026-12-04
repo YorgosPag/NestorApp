@@ -65,6 +65,8 @@ function rowWith(over: Partial<CatalogRow> = {}): CatalogRow {
   return {
     ownerPropertyId: 'ownp_a',
     listingTitle: 'Οικόπεδο Κώστα',
+    authorUserId: 'usr_agent_a',
+    authorCompanyId: 'comp_agency_a',
     clientName: NAMED,
     clientContactId: 'cont_kostas',
     standing: NEVER_NOTIFIED,
