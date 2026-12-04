@@ -9,6 +9,7 @@ import type { InvoiceIssuer, InvoiceType, PaymentMethod } from '../../types';
 import { normalisePublicWebsite } from '@/lib/validation/email-validation';
 import type { HumanLanguage } from '@/i18n/languages';
 import { FONTS, FONT_STYLES } from '@/services/pdf/layout';
+import { BRAND_LOGO_PRINT_BOX } from '@/lib/company/brand-logo-print-box';
 
 // ============================================================================
 // CONSTANTS — Brand Colors & Layout
@@ -43,13 +44,10 @@ export const LAYOUT = {
 
 /**
  * Το **κουτί** του λογοτύπου στην κεφαλίδα (mm) — ADR-ACC-018 §17.3. Το λογότυπο χωρά μέσα στη δική του αναλογία
- * (aspect-fit): τετράγωνο ⇒ 25×25 όπως πριν, οριζόντιο ⇒ ως 45 mm πλάτος. Αναλογία 9:5, η ίδια με την προεπισκόπηση
- * των Ρυθμίσεων (`CompanyBrandLogoSection`, `aspect-[9/5]`).
+ * (aspect-fit): τετράγωνο ⇒ 25×25, οριζόντιο ⇒ ως 45 mm πλάτος. **ΜΙΑ πηγή**: `lib/company/brand-logo-print-box`, την
+ * οποία ρωτά και η προεπισκόπηση των Ρυθμίσεων (`BrandLogoPaper`) — εδώ μόνο το όνομα για τους καταναλωτές.
  */
-export const LOGO = {
-  width: 45,
-  height: 25,
-};
+export const LOGO = BRAND_LOGO_PRINT_BOX;
 
 /**
  * Η γλώσσα του εγγράφου: το τιμολόγιο εκδίδεται στα ελληνικά (όπως όλες οι ετικέτες εδώ). Ό,τι αποδίδεται από

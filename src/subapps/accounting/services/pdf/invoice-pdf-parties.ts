@@ -20,6 +20,7 @@ import { formatContactAddressLine } from '@/utils/address/address-line';
 import { isGreekAddressCountry } from '@/utils/address/country-codes';
 import { countryLabelIn } from '@/utils/address/country-label-text';
 import type { PdfBrandImage } from '@/lib/company/brand-logo-image';
+import { BRAND_LOGO_PRINT_GAP } from '@/lib/company/brand-logo-print-box';
 import { drawPdfBrandLogo } from './pdf-logo';
 import {
   COLORS, LAYOUT, LOGO, LABELS, INVOICE_TITLES,
@@ -115,9 +116,6 @@ function drawIssuerBlock(pdf: jsPDF, invoice: Invoice, x: number, startY: number
   return drawWrappedLines(pdf, issuerDetailText(invoice), afterName, { x, maxWidth, lineStep: LINE_STEP });
 }
 
-/** Απόσταση λογοτύπου → κείμενο εκδότη (mm). */
-const LOGO_GAP = 4;
-
 /**
  * Το λογότυπο του χώρου στο κουτί της κεφαλίδας, στη **δική του** αναλογία· κλικ ⇒ website του εκδότη. Επιστρέφει το x
  * όπου ξεκινά ο εκδότης — μετρημένο από το **πραγματικό** πλάτος που ζωγραφίστηκε, όχι από το κουτί.
@@ -127,7 +125,7 @@ function drawLogo(pdf: jsPDF, invoice: Invoice, logo: PdfBrandImage | null, y: n
   try {
     const box = { x: LAYOUT.marginLeft, y, width: LOGO.width, height: LOGO.height };
     const drawn = drawPdfBrandLogo(pdf, logo, box, issuerWebsiteHref(invoice.issuer));
-    return drawn.x + drawn.width + LOGO_GAP;
+    return drawn.x + drawn.width + BRAND_LOGO_PRINT_GAP;
   } catch {
     return LAYOUT.marginLeft; // Το λογότυπο απέτυχε — συνεχίζουμε χωρίς αυτό.
   }
