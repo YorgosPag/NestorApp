@@ -424,6 +424,9 @@
   "AdminSupplierVerifications": [
     "admin"
   ],
+  "AdminVideoPreview": [
+    "files-media"
+  ],
   "AgencyIssuanceQuote": [
     "common",
     "common-account",

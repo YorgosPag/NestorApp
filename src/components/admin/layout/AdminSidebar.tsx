@@ -25,6 +25,7 @@ import {
   Activity,
   ImageIcon,
   ShieldCheck,
+  Clapperboard,
 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { cn } from '@/lib/utils';
@@ -100,6 +101,8 @@ const NAV_GROUPS: NavGroup[] = [
       // ADR-927 §8 — «Ενημέρωση Βάσης» και «Μετεγκατάσταση Enterprise» ΑΦΑΙΡΕΘΗΚΑΝ: εργαλεία δεδομένων δεν ζουν
       // στο UI του προϊόντος (seed → emulator, μετεγκατάσταση → διακομιστής με dry-run).
       { href: '/admin/search-backfill', labelKey: 'searchBackfill', icon: Search },
+      // ADR-957 — προεπισκόπηση του χρονολογίου βίντεο (εργαλείο παρόχου).
+      { href: '/admin/video-preview', labelKey: 'videoPreview', icon: Clapperboard, superAdminOnly: true },
     ],
   },
   {

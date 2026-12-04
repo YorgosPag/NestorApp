@@ -9,6 +9,8 @@ export const TIMELINE_COMPOSITION_ERROR_CODES = [
   'empty-timeline',
   'invalid-duration',
   'missing-asset',
+  /** An asset could not be downloaded or decoded (`loadTimelineAssets`); `subject` = the asset id. */
+  'asset-unavailable',
   'canvas-unavailable',
 ] as const;
 

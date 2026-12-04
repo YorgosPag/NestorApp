@@ -311,7 +311,42 @@
     "selectAll": "Select all",
     "downloadSelected": "Download selected",
     "deleteSelected": "Delete selected",
-    "mediaItems": "Media items"
+    "mediaItems": "Media items",
+    "timelinePlayer": {
+      "region": "Video preview",
+      "roleDescription": "video player",
+      "canvas": "The current frame of the video",
+      "scrubber": "Playback position",
+      "position": "{time} of {duration} · {chapter}",
+      "transport": "Playback controls",
+      "playShortcut": "Play (Space)",
+      "pauseShortcut": "Pause (Space)",
+      "previousFrame": "Previous frame (←)",
+      "nextFrame": "Next frame (→)",
+      "toStart": "Go to start (Home)",
+      "toEnd": "Go to end (End)",
+      "clock": "{time} / {duration}",
+      "frameCounter": "Frame {frame} / {total}",
+      "rate": "{rate}×"
+    },
+    "videoPreviewPage": {
+      "title": "Video preview",
+      "subtitle": "The timeline plays on the same engine that exports the MP4 — what you see is what you download.",
+      "shortcuts": "Keys: Space play/pause · J/K/L reverse/stop/forward (again = ×2) · ←/→ one frame · Shift+←/→ one second · Home/End start/end",
+      "loading": "Loading video images…",
+      "loadError": "The video images could not be loaded.",
+      "retry": "Try again"
+    },
+    "referenceReel": {
+      "chapterExterior": "Exterior",
+      "chapterDetails": "Details",
+      "caption1": "Detached house 180 m²",
+      "caption2": "Sea view",
+      "caption3": "Cyclades · 2024",
+      "caption4": "4 bedrooms · 3 bathrooms",
+      "caption5": "Energy class A+",
+      "caption6": "Contact us"
+    }
   },
   "capture": {
     "title": "Add",

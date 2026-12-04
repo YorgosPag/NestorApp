@@ -15,6 +15,21 @@ export {
   type KeyFrameMeasurementOverrides,
 } from './compose-timeline-video';
 export { layerAppearanceAt, layerWindow, type LayerAppearance } from './layer-animation';
+export { loadTimelineAssets, releaseTimelineAssets, type TimelineAssetSources } from './load-timeline-assets';
+export {
+  anchorPlayback,
+  clampPlaybackFrame,
+  lastPlaybackFrame,
+  playbackFrameAt,
+  playbackStartFrame,
+  playbackTiming,
+  shuttleRate,
+  type PlaybackAnchor,
+  type PlaybackRate,
+  type PlaybackTick,
+  type PlaybackTiming,
+} from './playback-clock';
+export { REFERENCE_REEL_SOURCES, referenceReelTimeline, type ReferenceReelTexts } from './reference-reel';
 export { outputBitrate, type BitrateGeometry } from './output-bitrate';
 export {
   platformConstraintIssues,

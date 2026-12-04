@@ -7,7 +7,7 @@
  * w-72 sidebar tab:
  *  - Config row (duration/fps/axis/direction)
  *  - "Add at current camera" button (reads CameraTargetStore SSoT)
- *  - Playhead scrubber (TimelineScrubber SSoT — 0..durationSec + waypoint ticks)
+ *  - Playhead scrubber (TimelineScrubber SSoT, components/ui/media — 0..durationSec + waypoint ticks)
  *  - Vertical waypoint list (diamond + ordinal + time + remove + drag-reorder)
  *  - Selected waypoint properties form (position/target/fov/easingToNext)
  *
@@ -32,7 +32,7 @@ import {
 } from './animation-types';
 import { ANIMATION_LIMITS } from './presets/animation-presets';
 import { formatTime, waypointTimesSec } from './timeline-time-format';
-import { TimelineScrubber, type TimelineScrubberMarker } from './TimelineScrubber';
+import { TimelineScrubber, type TimelineScrubberMarker } from '@/components/ui/media/timeline-scrubber';
 import { TimelineWaypointForm } from './TimelineWaypointForm';
 
 const AXIS_OPTIONS: readonly AnimationAxis[] = ['x', 'y', 'z'];
@@ -162,7 +162,9 @@ export function TimelineEditor() {
         valueSec={scrubberSec}
         durationSec={durationSec}
         onChange={setScrubberSec}
-        waypoints={scrubberMarkers}
+        markers={scrubberMarkers}
+        formatValue={formatTime}
+        readoutTone="overlay"
         ariaLabel={t('animation.timeline.scrubberLabel')}
       />
 

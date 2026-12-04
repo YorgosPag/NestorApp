@@ -19,12 +19,17 @@ type SliderProps = React.ComponentPropsWithoutRef<typeof SliderPrimitive.Root> &
    * the rendered DOM is byte-identical to before this prop existed.
    */
   thumbAriaLabel?: string
+  /**
+   * Human reading of the value for assistive tech (`aria-valuetext`, W3C APG slider) — e.g. «1:05 of 2:00» instead
+   * of the raw number. Lands on the THUMB for the same reason as `thumbAriaLabel`. Additive: omitted ⇒ no attribute.
+   */
+  thumbAriaValueText?: string
 }
 
 const Slider = React.forwardRef<
   React.ComponentRef<typeof SliderPrimitive.Root>,
   SliderProps
->(({ className, thumbAriaLabel, ...props }, ref) => {
+>(({ className, thumbAriaLabel, thumbAriaValueText, ...props }, ref) => {
   // ✅ ENTERPRISE FIX: Simplified approach without problematic hooks
 
   return (
@@ -69,6 +74,7 @@ const Slider = React.forwardRef<
     */}
     <SliderPrimitive.Thumb
       aria-label={thumbAriaLabel}
+      aria-valuetext={thumbAriaValueText}
       className="block h-[var(--slider-thumb-size)] w-[var(--slider-thumb-size)] rounded-full border-2 border-[hsl(var(--slider-accent))] bg-background ring-offset-background transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-[disabled]:pointer-events-none data-[disabled]:opacity-50"
     />
   </SliderPrimitive.Root>

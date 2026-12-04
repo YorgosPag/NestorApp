@@ -1,7 +1,7 @@
 {
   "adr": "ADR-744",
   "artifacts": {
-    "src/i18n/generated/lazy-route-namespaces.json": "80f50d8954af423da85df4ae22f2d2a6e7fb576f7625ff792add8e9210e2eb13",
+    "src/i18n/generated/lazy-route-namespaces.json": "f528bb965a0c762db8c6b47906e69cbea6b5595aefbab6a3bbcfd4d20ff488dc",
     "src/i18n/generated/routes/area__id.el.json": "f106788944901e33ca37a741bad7fde9ee19ecf6a4b23b7b13a19e0fb03cbc8e",
     "src/i18n/generated/routes/attendance__check-in__token.el.json": "af686715d4e95402e34557c4f76aee9febb17dad10fe1fd6ec35f36bf58b1d31",
     "src/i18n/generated/routes/auth__action.el.json": "43a49dcb69050c49113a98b2a32eef16dcb6a4ed4f843ee9401ee65ab7ab5c00",
@@ -125,7 +125,7 @@
     "src/i18n/generated/routes/tour-invite__token.el.json": "e45f06e8af44370d125a47684c157ad22a75322ee394c594ed7f31242e315a58",
     "src/i18n/generated/routes/vendor__quote.el.json": "9008d70d1eecfbd00d960c695b3edd9299aca580f46373c00ccfc67a4c2bd9cf",
     "src/i18n/generated/routes/workspace__new.el.json": "66003c6d2319e32e6182a5efd1777723f5eb494396b60b757a07c995a17518a9",
-    "src/i18n/generated/shell-slice.el.json": "6639a8f5995ea0345d84d9364afa8dc0cda2257466da7560feb37cc58cf82f3b",
+    "src/i18n/generated/shell-slice.el.json": "771406cd2fb747f22a4bc91286c4efccacfb90b4f8008896a91b6d63f112cfc8",
     "src/i18n/generated/shell-slice.whole.json": "71d5fc675e12854a92fff0afd679457a5eb4a079b39e207276873dc5fe6b439d"
   },
   "generator": "scripts/generate-i18n-shell-slice.js",
@@ -150,7 +150,7 @@
     },
     "lazyRoutes": {
       "compatNamespaces": "d7374cc4cc25adc3ae5ab1e4f74812d0f003be9b57b1ce1a9e39ae68e76de7f5",
-      "registries": "60fe9fd4d6057a90e8bd421600231b4de3d21728fe7def8be87c20a8e4154f25",
+      "registries": "b4c8667a3989ad892ad64a118501b75a70f09e35b2cf0e183498f9492c514787",
       "supportedNamespaces": "b3dec606cde1f3d914e3206109aa7c4447c6c17882103a096a8fe306e756a38f"
     },
     "namespaceBundles": {
@@ -211,7 +211,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "b1047eef83811d92bcbd84db38d4ee2bdbfdfa961ddd76e34bdcb675e93abec5",
+  "inputsSha256": "c981450e7facfc133c3dddb2e766ee94bbd93dac5ac30b3d414ff67b4ebdcecb",
   "languages": [
     "el"
   ],
@@ -41686,7 +41686,7 @@
   ],
   "stats": {
     "matchedKeys": 281,
-    "sliceBytes": 1400306
+    "sliceBytes": 1400373
   },
   "unresolvableKeys": [
     "a11y.addFavorite",
@@ -41993,7 +41993,8 @@
     "tools.fileManager",
     "tools.legal",
     "tools.obligations",
-    "tools.shortcuts"
+    "tools.shortcuts",
+    "videoPreview"
   ],
   "wants": {
     "admin": {
@@ -42531,6 +42532,7 @@
         "userMenu.logout",
         "userMenu.menuLabel",
         "userMenu.noEmail",
+        "videoPreview",
         "voiceAssistant.aiProcessing",
         "voiceAssistant.cancel",
         "voiceAssistant.clearHistory",
@@ -43000,6 +43002,7 @@
         "userMenu.spaces.leave",
         "userMenu.spaces.organization",
         "userMenu.spaces.personal",
+        "videoPreview",
         "voiceAssistant.aiProcessing",
         "voiceAssistant.cancel",
         "voiceAssistant.clearHistory",
@@ -43460,6 +43463,7 @@
         "userMenu.logout",
         "userMenu.menuLabel",
         "userMenu.noEmail",
+        "videoPreview",
         "voiceAssistant.aiProcessing",
         "voiceAssistant.cancel",
         "voiceAssistant.clearHistory",
@@ -43915,6 +43919,7 @@
         "userMenu.logout",
         "userMenu.menuLabel",
         "userMenu.noEmail",
+        "videoPreview",
         "voiceAssistant.aiProcessing",
         "voiceAssistant.cancel",
         "voiceAssistant.clearHistory",
@@ -44370,6 +44375,7 @@
         "userMenu.logout",
         "userMenu.menuLabel",
         "userMenu.noEmail",
+        "videoPreview",
         "voiceAssistant.aiProcessing",
         "voiceAssistant.cancel",
         "voiceAssistant.clearHistory",
@@ -44843,6 +44849,7 @@
         "userMenu.logout",
         "userMenu.menuLabel",
         "userMenu.noEmail",
+        "videoPreview",
         "voiceAssistant.aiProcessing",
         "voiceAssistant.cancel",
         "voiceAssistant.clearHistory",
@@ -45298,6 +45305,7 @@
         "userMenu.logout",
         "userMenu.menuLabel",
         "userMenu.noEmail",
+        "videoPreview",
         "voiceAssistant.aiProcessing",
         "voiceAssistant.cancel",
         "voiceAssistant.clearHistory",
@@ -45790,6 +45798,7 @@
         "userMenu.logout",
         "userMenu.menuLabel",
         "userMenu.noEmail",
+        "videoPreview",
         "voiceAssistant.aiProcessing",
         "voiceAssistant.cancel",
         "voiceAssistant.clearHistory",
@@ -46247,6 +46256,7 @@
         "userMenu.logout",
         "userMenu.menuLabel",
         "userMenu.noEmail",
+        "videoPreview",
         "voiceAssistant.aiProcessing",
         "voiceAssistant.cancel",
         "voiceAssistant.clearHistory",
@@ -46702,6 +46712,7 @@
         "userMenu.logout",
         "userMenu.menuLabel",
         "userMenu.noEmail",
+        "videoPreview",
         "voiceAssistant.aiProcessing",
         "voiceAssistant.cancel",
         "voiceAssistant.clearHistory",
@@ -47052,7 +47063,8 @@
         "userMenu.loggingOut",
         "userMenu.logout",
         "userMenu.menuLabel",
-        "userMenu.noEmail"
+        "userMenu.noEmail",
+        "videoPreview"
       ],
       "prefixes": [],
       "whole": true
@@ -47162,7 +47174,8 @@
         "tabs.subtabs.procurement.subcontracts",
         "theme.dark",
         "theme.light",
-        "theme.system"
+        "theme.system",
+        "videoPreview"
       ],
       "prefixes": [],
       "whole": false
@@ -47280,7 +47293,8 @@
         "tabs.subtabs.procurement.subcontracts",
         "theme.dark",
         "theme.light",
-        "theme.system"
+        "theme.system",
+        "videoPreview"
       ],
       "prefixes": [],
       "whole": false
@@ -47488,7 +47502,8 @@
         "tabs.subtabs.procurement.subcontracts",
         "theme.dark",
         "theme.light",
-        "theme.system"
+        "theme.system",
+        "videoPreview"
       ],
       "prefixes": [
         "mandate.directory.coverageIntersects",
@@ -47651,7 +47666,8 @@
         "tabs.subtabs.procurement.subcontracts",
         "theme.dark",
         "theme.light",
-        "theme.system"
+        "theme.system",
+        "videoPreview"
       ],
       "prefixes": [
         "detail.media",

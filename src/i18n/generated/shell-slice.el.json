@@ -1212,7 +1212,8 @@
         "setup": "Ρυθμίσεις Συστήματος",
         "supplierVerifications": "Έλεγχος προμηθευτών",
         "system": "Σύστημα",
-        "userManagement": "Διαχείριση Χρηστών"
+        "userManagement": "Διαχείριση Χρηστών",
+        "videoPreview": "Προεπισκόπηση βίντεο"
       },
       "openMenu": "Άνοιγμα μενού πλοήγησης",
       "title": "Admin Console"

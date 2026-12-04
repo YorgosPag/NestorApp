@@ -311,7 +311,42 @@
     "selectAll": "Επιλογή όλων",
     "downloadSelected": "Λήψη επιλεγμένων",
     "deleteSelected": "Διαγραφή επιλεγμένων",
-    "mediaItems": "Στοιχεία πολυμέσων"
+    "mediaItems": "Στοιχεία πολυμέσων",
+    "timelinePlayer": {
+      "region": "Προεπισκόπηση βίντεο",
+      "roleDescription": "πρόγραμμα αναπαραγωγής βίντεο",
+      "canvas": "Το τρέχον καρέ του βίντεο",
+      "scrubber": "Θέση αναπαραγωγής",
+      "position": "{time} από {duration} · {chapter}",
+      "transport": "Χειριστήρια αναπαραγωγής",
+      "playShortcut": "Αναπαραγωγή (Space)",
+      "pauseShortcut": "Παύση (Space)",
+      "previousFrame": "Προηγούμενο καρέ (←)",
+      "nextFrame": "Επόμενο καρέ (→)",
+      "toStart": "Στην αρχή (Home)",
+      "toEnd": "Στο τέλος (End)",
+      "clock": "{time} / {duration}",
+      "frameCounter": "Καρέ {frame} / {total}",
+      "rate": "{rate}×"
+    },
+    "videoPreviewPage": {
+      "title": "Προεπισκόπηση βίντεο",
+      "subtitle": "Το χρονολόγιο αναπαράγεται με την ίδια μηχανή που εξάγει το MP4 — ό,τι βλέπετε είναι ό,τι θα κατεβάσετε.",
+      "shortcuts": "Πλήκτρα: Space αναπαραγωγή/παύση · J/K/L πίσω/στάση/μπροστά (ξανά = ×2) · ←/→ ένα καρέ · Shift+←/→ ένα δευτερόλεπτο · Home/End αρχή/τέλος",
+      "loading": "Φόρτωση εικόνων του βίντεο…",
+      "loadError": "Δεν ήταν δυνατή η φόρτωση των εικόνων του βίντεο.",
+      "retry": "Δοκιμάστε ξανά"
+    },
+    "referenceReel": {
+      "chapterExterior": "Εξωτερικά",
+      "chapterDetails": "Λεπτομέρειες",
+      "caption1": "Μονοκατοικία 180 m²",
+      "caption2": "Θέα στη θάλασσα",
+      "caption3": "Κυκλάδες · 2024",
+      "caption4": "4 υπνοδωμάτια · 3 μπάνια",
+      "caption5": "Ενεργειακή κλάση Α+",
+      "caption6": "Επικοινωνήστε μαζί μας"
+    }
   },
   "capture": {
     "title": "Προσθήκη",
