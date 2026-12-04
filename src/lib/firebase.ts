@@ -8,6 +8,7 @@ import {
 } from 'firebase/firestore';
 import { getAuth, connectAuthEmulator, onAuthStateChanged } from 'firebase/auth';
 import { getStorage, connectStorageEmulator } from 'firebase/storage';
+import { STORAGE_EMULATOR } from '@/lib/storage/storage-emulator';
 
 const firebaseConfig = {
   apiKey: process.env.FIREBASE_API_KEY || process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
@@ -120,7 +121,7 @@ if (typeof window !== 'undefined' && process.env.NEXT_PUBLIC_USE_FIREBASE_EMULAT
   connectEmulatorOrReport('Auth', () =>
     connectAuthEmulator(auth, 'http://localhost:9099', { disableWarnings: true }),
   );
-  connectEmulatorOrReport('Storage', () => connectStorageEmulator(storage, 'localhost', 9199));
+  connectEmulatorOrReport('Storage', () => connectStorageEmulator(storage, STORAGE_EMULATOR.host, STORAGE_EMULATOR.port));
 }
 
 // ══════════════════════════════════════════════════════════════════════════════

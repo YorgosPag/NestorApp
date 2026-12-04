@@ -168,7 +168,9 @@ export function CompanyPhotoGallery({ formData, setFormData, disabled }: Company
           />
         ))}
         {editable && photos.length < COMPANY_PHOTOS_MAX && (
-          <UploadTile formData={formData} index={photos.length} onUploaded={onUploaded} />
+          // Νέο instance ανά θέση (πρότυπο `MultiplePhotosFull` · ADR-054): η κατάσταση ανεβάσματος δεν
+          // κληρονομείται από την προηγούμενη φωτογραφία — ζώνη ασφαλείας πάνω από το guard ανά `File`.
+          <UploadTile key={`company-photo-upload-${photos.length}`} formData={formData} index={photos.length} onUploaded={onUploaded} />
         )}
       </ul>
       <CompanyPhotoDetailsDialog

@@ -59,6 +59,7 @@ import {
   previewWidthsFor,
 } from '@/lib/files/file-preview-ladder';
 import type { ImageDimensions } from '@/lib/images/image-dimensions';
+import { storageEmulatorOrigin } from '@/lib/storage/storage-emulator';
 
 // =============================================================================
 // Ο ΓΡΑΦΕΑΣ — object name → same-origin proxy URL
@@ -179,7 +180,7 @@ export type StorageObjectRef =
     }
   | { readonly outcome: 'unreadable'; readonly why: StorageUrlGap };
 
-/** Τα τέσσερα σχήματα που κουβαλούν τα `downloadUrl` αυτού του έργου. */
+/** Τα σχήματα που κουβαλούν τα `downloadUrl` αυτού του έργου (τέσσερα στην παραγωγή + ο εξομοιωτής). */
 export type StorageUrlScheme =
   /** `https://firebasestorage.googleapis.com/v0/b/{bucket}/o/{encoded}?alt=media&token=…` */
   | 'firebase-download-token'
@@ -188,7 +189,12 @@ export type StorageUrlScheme =
   /** `https://storage.cloud.google.com/{bucket}/{path}` */
   | 'gcs-console'
   /** `/api/storage/file/{encodedSegments}` — **δικό μας**, same-origin */
-  | 'internal-proxy';
+  | 'internal-proxy'
+  /**
+   * `http://localhost:9199/v0/b/{bucket}/o/{encoded}?alt=media&token=…` — ο εξομοιωτής Storage, ίδια μορφή διαδρομής με
+   * το `firebase-download-token`. Αναγνωρίζεται **ΜΟΝΟ** όταν είναι ανοιχτή η σημαία του εξομοιωτή (`lib/storage/storage-emulator`).
+   */
+  | 'firebase-emulator';
 
 /** Γιατί δεν διαβάστηκε. **Κλειστό σύνολο.** */
 export type StorageUrlGap =
@@ -229,16 +235,31 @@ const unreadable = (why: StorageUrlGap): StorageObjectRef => ({ outcome: 'unread
  * ⚠️ Το `{encodedPath}` είναι **ένα** τμήμα με percent-encoded κάθετες, όπως το
  * παράγει το `getDownloadURL()`. Γι' αυτό το `(.+)` και όχι split σε `/`.
  */
-function readFirebasePath(pathname: string): StorageObjectRef {
+function readFirebasePath(
+  pathname: string,
+  scheme: 'firebase-download-token' | 'firebase-emulator' = 'firebase-download-token',
+): StorageObjectRef {
   const match = /^\/v0\/b\/([^/]+)\/o\/(.+)$/.exec(pathname);
   if (match === null) return unreadable('malformed-for-scheme');
 
   return {
     outcome: 'object',
     storagePath: decodeURIComponent(match[2]),
-    scheme: 'firebase-download-token',
+    scheme,
     bucket: match[1],
   };
+}
+
+/**
+ * **Είναι η προέλευση του εξομοιωτή Storage;** — `origin` (σχήμα + host + θύρα) με αυστηρό `===`, όπως ο πίνακας host.
+ *
+ * 🔑 **Έξω από τον {@link HOST_SCHEME}, επίτηδες**: εκείνος είναι στατικός και η άγκυρα SSRF τον διασταυρώνει με το
+ *    `ALLOWED_FETCH_DOMAINS`. Ο εξομοιωτής είναι ενεργός μόνο όταν η σημαία είναι ανοιχτή (`storageEmulatorOrigin()`
+ *    ⇒ `null` στην παραγωγή), οπότε στην παραγωγή ένα `http://localhost:9199/…` μένει `unknown-provider`.
+ */
+function isStorageEmulatorOrigin(parsed: URL): boolean {
+  const origin = storageEmulatorOrigin();
+  return origin !== null && parsed.origin === origin;
 }
 
 /** `/{bucket}/{path…}` → `{ bucket, path }` — τα δύο σχήματα «ωμού» GCS. */
@@ -312,12 +333,15 @@ export function storageObjectFromUrl(rawUrl: string): StorageObjectRef {
     return unreadable('not-a-url');
   }
 
+  if (isStorageEmulatorOrigin(parsed)) return readFirebasePath(parsed.pathname, 'firebase-emulator');
+
   const scheme = HOST_SCHEME[parsed.hostname.toLowerCase()];
   if (scheme === undefined) return unreadable('unknown-provider');
 
   switch (scheme) {
     case 'firebase-download-token':
-      return readFirebasePath(parsed.pathname);
+    case 'firebase-emulator':
+      return readFirebasePath(parsed.pathname, scheme);
     case 'gcs-public':
     case 'gcs-console':
       return readGcsPath(parsed.pathname, scheme);

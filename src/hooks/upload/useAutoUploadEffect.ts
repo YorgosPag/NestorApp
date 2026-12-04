@@ -79,7 +79,9 @@ export interface UseAutoUploadEffectConfig {
  *
  * Features:
  * - Automatic upload trigger when file changes
- * - Skip conditions (already uploading, already successful)
+ * - Skip conditions (already uploading) — η αποδιπλασίαση γίνεται **ανά `File`**
+ *   (`uploadedFiles` / `inFlightFiles` / `failedFileRef`), ΠΟΤΕ ανά instance: το `upload.success`
+ *   ενός προηγούμενου αρχείου δεν κόβει νέο αρχείο στην ίδια θέση (ADR-054 · ADR-956 (α)).
  * - Enhanced file validation
  * - Error handling with callback support
  * - Debug logging support
@@ -138,7 +140,11 @@ export function useAutoUploadEffect({
       file.name &&
       file.size > 0;
 
-    if (!isValidFile || upload.isUploading || upload.success) {
+    // ⚠️ ΟΧΙ `upload.success` εδώ: είναι κατάσταση του INSTANCE, όχι του αρχείου. Μια θέση που
+    // ξαναχρησιμοποιείται (συλλογή φωτογραφιών) έμενε `success` από το 1ο ανέβασμα και έκοβε
+    // ΣΙΩΠΗΛΑ κάθε επόμενο αρχείο (μόνο προεπισκόπηση blob). Το «ίδιο αρχείο ξανά» το κόβει το
+    // `uploadedFiles` παρακάτω — ανά `File`, ανθεκτικό και σε remount.
+    if (!isValidFile || upload.isUploading) {
       if (debug) {
         logger.info('AUTO-UPLOAD: Skipping upload', {
           reason: !file
@@ -149,9 +155,7 @@ export function useAutoUploadEffect({
                 ? 'File has no name'
                 : file.size <= 0
                   ? 'File is empty'
-                  : upload.isUploading
-                    ? 'Already uploading'
-                    : 'Already successful',
+                  : 'Already uploading',
         });
       }
       return;

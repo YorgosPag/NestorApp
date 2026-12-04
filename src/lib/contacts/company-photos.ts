@@ -23,6 +23,7 @@
 
 import { HUMAN_LANGUAGES } from '@/i18n/languages';
 import { normalizeLocalizedText, type LocalizedText } from '@/i18n/localized-text';
+import { storageObjectFromUrl } from '@/lib/storage/storage-object-url';
 
 /** Τι δείχνει μια φωτογραφία εταιρείας — **η σειρά είναι η σειρά του επιλογέα**. */
 export const COMPANY_PHOTO_SUBJECTS = ['exterior', 'interior', 'atWork', 'team', 'equipment', 'completedWork'] as const;
@@ -49,9 +50,22 @@ function isSubject(value: unknown): value is CompanyPhotoSubject {
   return typeof value === 'string' && (COMPANY_PHOTO_SUBJECTS as readonly string[]).includes(value);
 }
 
-/** Μόνιμη διεύθυνση; — οι προσωρινές (`blob:`) και οι ενσωματωμένες (`data:`) δεν αποθηκεύονται ποτέ. */
+/**
+ * Μόνιμη διεύθυνση; — `https://`, **ή** αντικείμενο του εξομοιωτή Storage κατά τον ΕΝΑ αναγνώστη URL αποθήκευσης
+ * (σχήμα `firebase-emulator`, που υπάρχει μόνο όταν είναι ανοιχτή η σημαία του). Η παραγωγή μένει **ακριβώς** ίδια: το
+ * `http://storage.googleapis.com/…` και το same-origin `/api/storage/file/…` απορρίπτονται όπως πριν. Οι προσωρινές
+ * (`blob:`) και οι ενσωματωμένες (`data:`) δεν αποθηκεύονται **ποτέ**.
+ *
+ * ⚠️ Πριν (2026-12-04) δεχόταν μόνο `https://`: στους εξομοιωτές η ανεβασμένη φωτογραφία έπεφτε σιωπηλά κατά την
+ *    ανάγνωση (0/12), οπότε ο κριτής του βίντεο δεν έφτανε ποτέ σε `ready`.
+ */
 export function isPersistentPhotoUrl(value: unknown): value is string {
-  return typeof value === 'string' && value.trim().startsWith('https://');
+  if (typeof value !== 'string') return false;
+  const url = value.trim();
+  if (url.startsWith('blob:') || url.startsWith('data:')) return false;
+  if (url.startsWith('https://')) return true;
+  const ref = storageObjectFromUrl(url);
+  return ref.outcome === 'object' && ref.scheme === 'firebase-emulator';
 }
 
 function captionOf(raw: unknown): LocalizedText {

@@ -1031,6 +1031,18 @@ NIST AC-6(7) · ISO 27001 A.5.18). ⚠️ **Χωρίς αυτόματη αφαί
 
 ## §13. Changelog
 
+- **2026-12-04** — **Φ0 Β8, ο αναγνώστης URL αποθήκευσης ξέρει τον εξομοιωτή Storage, ΜΟΝΟ με ανοιχτή σημαία** (ADR-956 (α)).
+  Νέο σχήμα `firebase-emulator` στο `storageObjectFromUrl`. Η μορφή διαδρομής είναι ίδια με το `firebase-download-token`
+  (`readFirebasePath` με παράμετρο σχήματος, χωρίς δεύτερη λογική ταξινόμησης). Η προέλευση συγκρίνεται με αυστηρό `===`
+  (σχήμα + host + θύρα) απέναντι στο νέο καθαρό SSoT `lib/storage/storage-emulator.ts` (`STORAGE_EMULATOR`,
+  `isFirebaseEmulatorEnabled`, `storageEmulatorOrigin()` ⇒ `null` με κλειστή σημαία). Ο στατικός `HOST_SCHEME` **δεν**
+  άλλαξε, άρα η άγκυρα SSRF (`ALLOWED_FETCH_DOMAINS`) μένει ανέγγιχτη. Στην παραγωγή το `http://localhost:9199/…` μένει
+  `unknown-provider`. ⚠️ Με ανοιχτή σημαία (μόνο `dev:emulator`), οι server καταναλωτές δέχονται και URL εξομοιωτή· αυτό
+  ισχύει μόνο εκεί που τρέχει ο εξομοιωτής. Το `lib/firebase.ts` παίρνει host/port από το SSoT, αλλά κρατά την κυριολεκτική
+  σύγκριση της σημαίας, γιατί την απαιτεί η πύλη Κ3 (`scripts/__tests__/firebase-emulator-destination.test.js`, 13/13).
+  Άγκυρα: `src/lib/storage/__tests__/storage-emulator.test.ts` (σταθερά = `firebase.json` · κλειστή/ανοιχτή σημαία · άλλη
+  θύρα/host/https · `blob:`/`data:`). Μετάλλαξη «η σημαία αγνοείται» ⇒ 3 κόκκινα, και επανήλθε.
+
 - **2026-09-16** — Γέννηση. SSoT audit (κώδικας + ADR) και έρευνα σε πέντε θεματικές (CDE ·
   συνεργασία μεταξύ οργανισμών · εύρεση/επαλήθευση · προσφορές/συνεργεία · αρχιτεκτονική
   εξουσιοδότησης). **Εύρημα**: ο τύπος `PropertyGrant` (για εξωτερικούς, με λήξη/λόγο/ανάκληση)
