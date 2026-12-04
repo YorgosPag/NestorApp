@@ -312,6 +312,14 @@
     "downloadSelected": "Download selected",
     "deleteSelected": "Delete selected",
     "mediaItems": "Media items",
+    "playback": {
+      "resolution": "Playback resolution",
+      "auto": "Automatic",
+      "autoAt": "Automatic · {scale}",
+      "full": "Full",
+      "half": "½",
+      "quarter": "¼"
+    },
     "timelinePlayer": {
       "region": "Video preview",
       "roleDescription": "video player",
@@ -332,7 +340,7 @@
     "videoPreviewPage": {
       "title": "Video preview",
       "subtitle": "The timeline plays on the same engine that exports the MP4 — what you see is what you download.",
-      "shortcuts": "Keys: Space play/pause · J/K/L reverse/stop/forward (again = ×2) · ←/→ one frame · Shift+←/→ one second · Home/End start/end",
+      "shortcuts": "Keys: Space play/pause · J/K/L reverse/stop/forward (again = ×2) · ←/→ one frame · Shift+←/→ one second · Home/End start/end · ↑/↓ previous/next scene",
       "loading": "Loading video images…",
       "loadError": "The video images could not be loaded.",
       "retry": "Try again"

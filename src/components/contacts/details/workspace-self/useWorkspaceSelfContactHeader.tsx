@@ -78,6 +78,8 @@ function WorkspaceSelfBadge() {
 }
 
 export interface WorkspaceSelfContactHeader {
+  /** Η επαφή ΕΙΝΑΙ η εταιρεία του χώρου (`selfContact`) — η ΜΙΑ κρίση· π.χ. το κουμπί Reel (ADR-956 Δ11 · Δ58). */
+  readonly isSelf: boolean;
   /** Για το `titleAdornment` της κεφαλίδας — `null` όταν η επαφή δεν είναι ο χώρος. */
   readonly badge: ReactNode;
   /** Για τη μπάρα ενεργειών — `null` όταν δεν προσφέρεται. */
@@ -93,6 +95,7 @@ export function useWorkspaceSelfContactHeader(contact: Contact): WorkspaceSelfCo
   const { isSelf, action } = offerOf(contact, identity);
 
   return {
+    isSelf,
     badge: isSelf ? <WorkspaceSelfBadge /> : null,
     action: action === null ? null : {
       label: t(LABEL[action].idle),

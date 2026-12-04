@@ -12,18 +12,18 @@
  * | Action  | Emphasis    |
  * |---------|-------------|
  * | save · edit · complete | primary (το πρώτο της γραμμής γεμίζει) |
- * | cancel · new · view · print · showcase | secondary |
+ * | cancel · new · view · print · showcase · video | secondary |
  * | delete · trash | destructive (πάντα στο μενού) |
  */
 
 import { GRADIENT_HOVER_EFFECTS } from '@/components/ui/effects';
-import { Pencil, Save, X, Trash2, Plus, Eye, Printer, Share2, CheckCircle } from 'lucide-react';
+import { Pencil, Save, X, Trash2, Plus, Eye, Printer, Share2, CheckCircle, Clapperboard } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type { EntityActionEmphasis, EntityHeaderAction } from './UnifiedEntityHeaderSystem';
 
 // ===== TYPES =====
 
-type ActionType = 'edit' | 'save' | 'cancel' | 'delete' | 'trash' | 'new' | 'view' | 'print' | 'showcase' | 'complete';
+type ActionType = 'edit' | 'save' | 'cancel' | 'delete' | 'trash' | 'new' | 'view' | 'print' | 'showcase' | 'video' | 'complete';
 
 interface EntityActionPreset {
   icon: LucideIcon;
@@ -50,6 +50,8 @@ const ENTITY_ACTION_PRESETS: Record<ActionType, EntityActionPreset> = {
   view:     { icon: Eye,         emphasis: 'secondary' },
   print:    { icon: Printer,     emphasis: 'secondary' },
   showcase: { icon: Share2,      emphasis: 'secondary' },
+  // ADR-956 Δ58(1): «Δημιουργία βίντεο» της οντότητας — δίπλα στην «Προβολή», ίδιο βάρος.
+  video:    { icon: Clapperboard, emphasis: 'secondary' },
   complete: { icon: CheckCircle, emphasis: 'primary' },
 };
 
@@ -73,6 +75,7 @@ const ENTITY_ACTION_PRIORITY: Record<ActionType, number> = {
   new: 50,
   view: 60,
   showcase: 70,
+  video: 75,
   print: 80,
   trash: 90,
   delete: 100,

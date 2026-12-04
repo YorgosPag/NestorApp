@@ -56,7 +56,10 @@ function slotBox(kit: CompanySceneKit, slot: Slot): TimelineBox {
 
 export function captionFrame(kit: CompanySceneKit, slot: Slot, role: CompanyVideoTextRole): CaptionFrame {
   const scale = COMPANY_VIDEO_TYPE_SCALE[role];
-  return { profile: kit.profile, box: slotBox(kit, slot), fontSize: fontSizeFor(kit.profile, scale.shortSide), fontWeight: scale.weight };
+  return {
+    profile: kit.profile, box: slotBox(kit, slot), fontSize: fontSizeFor(kit.profile, scale.shortSide),
+    fontWeight: scale.weight, lineHeight: COMPANY_VIDEO_LINE_HEIGHT,
+  };
 }
 
 /** Τα πλαίσια στα οποία σπάει το κείμενο της παρουσίασης, ανά τρόπο εμφάνισης. */
@@ -69,7 +72,7 @@ function textLayer(id: string, text: string, frame: CaptionFrame, color: string)
   const { textEnterSec, textExitSec } = COMPANY_VIDEO_TIMING;
   return {
     id, kind: 'text', text, box: frame.box, fontSize: frame.fontSize, fontWeight: frame.fontWeight, color,
-    align: 'center', verticalAlign: 'middle', lineHeight: COMPANY_VIDEO_LINE_HEIGHT,
+    align: 'center', verticalAlign: 'middle', lineHeight: frame.lineHeight,
     enter: { kind: 'fade', durationSec: textEnterSec }, exit: { kind: 'fade', durationSec: textExitSec },
   };
 }
@@ -87,7 +90,9 @@ function textEvents(prefix: string, chunks: readonly string[], frame: CaptionFra
     const from = at;
     at += readingDurationSec(chunk);
     const last = i === chunks.length - 1;
-    return { ...textLayer(`${prefix}-${i}`, chunk, frame, color), startSec: from, ...(last ? {} : { endSec: at }) };
+    // ADR-957 §3.18: successive reading events = captions (sidecar SRT/VTT + reading-speed preflight).
+    const layer: TimelineTextLayer = { ...textLayer(`${prefix}-${i}`, chunk, frame, color), role: 'caption', startSec: from };
+    return last ? layer : { ...layer, endSec: at };
   });
   return { layers, endSec: layers.length > 0 ? at : 0 };
 }

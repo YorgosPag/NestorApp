@@ -73,6 +73,12 @@ export interface TimelineTextLayer extends TimelineLayerBase {
   readonly verticalAlign: TimelineVerticalAlign;
   /** Line height as a multiple of the font size; absent ⇒ 1.25. */
   readonly lineHeight?: number;
+  /**
+   * ADR-957 §3.18 — `'caption'`: the text is part of the message read (later spoken) over the video, not a title.
+   * Caption layers become the cues of the sidecar files (SRT/VTT) with EXACTLY their on-screen window, and the
+   * preflight checks their reading speed. Absent ⇒ a title (name, phone, website): on screen, never in the files.
+   */
+  readonly role?: 'caption';
 }
 
 export type TimelineImageFit = 'cover' | 'contain';

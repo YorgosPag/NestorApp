@@ -183,6 +183,7 @@ export const SUPPORTED_NAMESPACES = [
   'bim-materials',          // 🏢 BIM Material Library editor UI (ADR-363 Phase 6.5)
   'iso19650',               // 🏢 ISO 19650 metadata labels — discipline/series/CDE/suitability (ADR-373 Phase 2)
   'spatial-tour',           // 🏢 Χωρική περιήγηση 360° — πρόσκληση/ανέβασμα φωτογράφου (ADR-884 Κ3α), ΕΚΤΟΣ δημόσιου κελύφους
+  'video-studio',           // 🎬 Στούντιο βίντεο οντοτήτων — Reel εταιρείας (ADR-956 Δ58), μόνο με το άνοιγμα του παραθύρου
 ] as const;
 export type Namespace = typeof SUPPORTED_NAMESPACES[number];
 

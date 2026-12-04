@@ -38,12 +38,7 @@ export const COMPANY_VIDEO_TIMING = {
   photoDwellSec: 3,
   /** Κάρτα κλεισίματος (Δ15). */
   closingSec: 4,
-  /** Netflix Greek Timed Text Style Guide — ενήλικες. */
-  readingCharsPerSec: 17,
-  /** Netflix General Requirements — ελάχιστο / μέγιστο ανά εμφάνιση. */
-  minEventSec: 5 / 6,
-  maxEventSec: 7,
-  /** Εμφάνιση / απόσυρση κειμένου. */
+  /** Εμφάνιση / απόσυρση κειμένου. (Ο ρυθμός ανάγνωσης ζει στο `VIDEO_CAPTION_RULES`, ADR-957 §3.18.) */
   textEnterSec: 0.4,
   textExitSec: 0.3,
 } as const;

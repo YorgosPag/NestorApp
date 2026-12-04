@@ -1,7 +1,7 @@
 {
   "adr": "ADR-744",
   "artifacts": {
-    "src/i18n/generated/lazy-route-namespaces.json": "95d0ebe71ed38881eacde9bca9440f82849902df1aa3687d0f14af3e71f30dc8",
+    "src/i18n/generated/lazy-route-namespaces.json": "9867aa844716ec113858d94bceaf6cc5f61b13d8ecd11ae0b2b2798372a7124d",
     "src/i18n/generated/routes/area__id.el.json": "f106788944901e33ca37a741bad7fde9ee19ecf6a4b23b7b13a19e0fb03cbc8e",
     "src/i18n/generated/routes/attendance__check-in__token.el.json": "af686715d4e95402e34557c4f76aee9febb17dad10fe1fd6ec35f36bf58b1d31",
     "src/i18n/generated/routes/auth__action.el.json": "43a49dcb69050c49113a98b2a32eef16dcb6a4ed4f843ee9401ee65ab7ab5c00",
@@ -138,7 +138,7 @@
       "keyConstants": "db6b5eab44ffe652bbc9ca7d3aafb873bdac2ed339eaca29eeb35744177c6be7",
       "languages": "afe30b1f6e4e52b9eee8baf27b28a75ced4d23a86538e022f9e2d9708d2c51af",
       "lazyRouteOpaqueNamespaces": "ea809d3dd5036454f9723797b38acf84a96410a2cf8d926571c41a507acb0063",
-      "lazyRouteRegistries": "da019fbd1acdd5c4e6760398869497a4b5f567434424b9a3eb2d8305cc39e7a1",
+      "lazyRouteRegistries": "dc8ecd30c8ed2e7ebeb8b518da54696aa2ccc002c64cd213e0dbd1beac8f3175",
       "localesDir": "a7045bc6e57a2ccd3b4834f975b27f55d6b1b2ace4e9df3ac06ebeced4b9590d",
       "outputDir": "3912195b17692b5eaf099bb5accb2bcf870fd0f9f4bd626e02929a8fa741d7ba",
       "routeSlices": "3463fd9666b61d2a3e504b0560c1e2c1bd9a491651a34eb68fd035adda7836af",
@@ -150,8 +150,8 @@
     },
     "lazyRoutes": {
       "compatNamespaces": "d7374cc4cc25adc3ae5ab1e4f74812d0f003be9b57b1ce1a9e39ae68e76de7f5",
-      "registries": "258c458b974c50afc379bc13daafff78a433096a1f50a6c62d4c4028121cbb41",
-      "supportedNamespaces": "b3dec606cde1f3d914e3206109aa7c4447c6c17882103a096a8fe306e756a38f"
+      "registries": "b7553795c72954d48e83a223e8e6f6c1f7c3ddfc222d91c3913627be9859299a",
+      "supportedNamespaces": "615ccd21875c8de3ee5ffc5bc855e18a9c63ae42a3620c83982909362c75c3ca"
     },
     "namespaceBundles": {
       "AUDIT_TIMELINE_NAMESPACES": "18e38e5883fc36d385a27c7604dbf4144948e21b9761bdbee3c1dd700b95eb67",
@@ -165,7 +165,7 @@
       "scripts/lib/gate-trap.js": "fb3dee19dd96ed85be2b1c2233e0d6e39ee8d39eeafa26be299a17c5ca709b77",
       "scripts/lib/git-index-snapshot.js": "4d7aea351f65ad8b1ecf40ed8e6c2d55991cb260154053bf8908319daad8c7c9",
       "scripts/lib/i18n-namespace-extract.js": "6d98ca31338ee20e8f830df7ab806a0c2eb50a219b9c4412c80881860015baf8",
-      "scripts/lib/i18n-shell-slice/config.js": "03fe2558b95c55f446f3689b94171f9fe3bd3ce32dded872ddb343c3aa8143da",
+      "scripts/lib/i18n-shell-slice/config.js": "340ee3c8c10966425be68a1b9c3461bc6fdc3180676f237654280bcbc0cb01cb",
       "scripts/lib/i18n-shell-slice/constant-resolution.js": "48ea41bcc60262e92a0f02c29b6e487af01ef41621b7ed08bcaad7b88d13e48c",
       "scripts/lib/i18n-shell-slice/global-inputs.js": "32900f30571b332116a434afe36f4ec7b2bf71f7b818fa37f8e4ba39b453816d",
       "scripts/lib/i18n-shell-slice/key-extract.js": "302abf827ed96c1595c2facb1a755ed855123418e9d910ee86ccb80e1f73e71c",
@@ -211,7 +211,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "b5bfbef4ec4d2e7f140b2998f0538a833caed71653647f0d65ef2341a3024db0",
+  "inputsSha256": "1ca0f9d17572be2357ab78fcb8d93689a7720a518690fa019b13755ed80f7f1e",
   "languages": [
     "el"
   ],

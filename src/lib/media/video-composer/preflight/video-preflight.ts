@@ -1,0 +1,90 @@
+/**
+ * ADR-957 §3.18 · ADR-956 Δ17/Δ36 — the ONE preflight: «what is wrong with this video, for these platforms?»,
+ * asked BEFORE minutes of render, as one list the UI can show and point at.
+ *
+ * It does not re-implement a single check: platform limits come from `platformConstraintIssues`, safe zones from
+ * `safeZoneIssues`, caption timing from the cues (`timelineCaptionCues`) and the caption rules
+ * (`VIDEO_CAPTION_RULES`). New checks (contrast, loudness — ADR-957 §3.19) join HERE as new issue kinds.
+ *
+ * Every issue is a WARNING (Δ36): the video is still produced — a platform may change its limit before we do, and a
+ * caption one character too fast is the author's call, not ours.
+ *
+ * Caption checks:
+ * - `caption-too-fast`: more characters than `readingCharsPerSec` allows in the cue's window (Netflix counts
+ *   spaces and punctuation);
+ * - `caption-too-brief`: on screen for less than `minEventSec`, whatever its length.
+ * A cue LONGER than `maxEventSec` is not reported: the last event of a scene stays until the cut on purpose, and a
+ * text that lingers is never unreadable.
+ *
+ * Pure.
+ *
+ * @module lib/media/video-composer/preflight/video-preflight
+ */
+
+import { VIDEO_CAPTION_RULES } from '@/config/media-constants';
+import type { VideoPlatformId } from '@/config/video-platform-specs';
+import type { EncodableVideoCodec } from '@/lib/media/video-encoding';
+import { captionCharCount } from '../captions/caption-chunks';
+import { timelineCaptionCues, type CaptionCue } from '../captions/caption-cues';
+import { platformConstraintIssues, timelineVideoFacts, type PlatformConstraintIssue } from '../platform-constraints';
+import { safeZoneIssues, type SafeZoneIssue } from '../safe-zone-check';
+import type { VideoTimeline } from '../timeline-types';
+
+/** Rounding slack: a cue exactly at the limit, give or take float noise, passes. */
+const TIMING_EPSILON_SEC = 1e-3;
+
+export type VideoPreflightIssue =
+  | ({ readonly kind: 'platform' } & PlatformConstraintIssue)
+  | ({ readonly kind: 'safe-zone' } & SafeZoneIssue)
+  | {
+      readonly kind: 'caption-too-fast';
+      readonly cue: CaptionCue;
+      /** Characters per second the cue asks of the reader. */
+      readonly charsPerSec: number;
+      readonly limit: number;
+    }
+  | {
+      readonly kind: 'caption-too-brief';
+      readonly cue: CaptionCue;
+      readonly durationSec: number;
+      readonly limit: number;
+    };
+
+export type VideoPreflightIssueKind = VideoPreflightIssue['kind'];
+
+export interface VideoPreflightInput {
+  readonly timeline: VideoTimeline;
+  /** Destinations chosen by the user; empty ⇒ only the platform-independent checks (captions). */
+  readonly platforms: readonly VideoPlatformId[];
+  /** Known only once detected at the real geometry; absent ⇒ the codec is not judged yet. */
+  readonly codec?: EncodableVideoCodec;
+}
+
+function captionIssues(cue: CaptionCue): VideoPreflightIssue[] {
+  const { readingCharsPerSec, minEventSec } = VIDEO_CAPTION_RULES;
+  const durationSec = cue.endSec - cue.startSec;
+  const issues: VideoPreflightIssue[] = [];
+  if (durationSec + TIMING_EPSILON_SEC < minEventSec) {
+    issues.push({ kind: 'caption-too-brief', cue, durationSec, limit: minEventSec });
+  }
+  const charsPerSec = captionCharCount(cue.text) / Math.max(durationSec, TIMING_EPSILON_SEC);
+  if (charsPerSec > readingCharsPerSec + TIMING_EPSILON_SEC) {
+    issues.push({ kind: 'caption-too-fast', cue, charsPerSec, limit: readingCharsPerSec });
+  }
+  return issues;
+}
+
+/** Caption issues alone — for a caption editor that does not know the destinations yet. */
+export function captionPreflightIssues(timeline: VideoTimeline): readonly VideoPreflightIssue[] {
+  return timelineCaptionCues(timeline).flatMap(captionIssues);
+}
+
+/** Every warning for this timeline and these destinations, grouped: platform · safe zone · captions. */
+export function videoPreflight(input: VideoPreflightInput): readonly VideoPreflightIssue[] {
+  const { timeline, platforms, codec } = input;
+  const platform = platformConstraintIssues(timelineVideoFacts(timeline, codec), platforms)
+    .map((issue): VideoPreflightIssue => ({ kind: 'platform', ...issue }));
+  const safeZone = safeZoneIssues(timeline, platforms)
+    .map((issue): VideoPreflightIssue => ({ kind: 'safe-zone', ...issue }));
+  return [...platform, ...safeZone, ...captionPreflightIssues(timeline)];
+}

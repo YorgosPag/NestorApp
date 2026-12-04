@@ -28,6 +28,15 @@ export interface PixelBox {
 
 const DEFAULT_LINE_HEIGHT = 1.25;
 
+/**
+ * **The ONE canvas font string of the timeline** — the painter sets it, and every caller that must know in advance
+ * whether text fits (e.g. caption packing, `createCanvasTextMeasure`) measures with it. A second hand-written copy
+ * would measure one font and paint another: lines the measurer thought fit would be silently dropped.
+ */
+export function timelineCanvasFont(fontWeight: TimelineTextLayer['fontWeight'], fontPx: number, fontFamily: string): string {
+  return `${fontWeight} ${fontPx}px ${fontFamily}`;
+}
+
 /** Path of a rectangle with rounded corners; `radius` in pixels, clamped to half the shorter side. */
 export function roundedRectPath(ctx: TimelineCanvasContext, box: PixelBox, radius: number): void {
   const r = Math.max(0, Math.min(radius, box.w / 2, box.h / 2));
@@ -126,7 +135,7 @@ export function paintTextLayer(
   const fontPx = layer.fontSize * frameHeight;
   const linePx = fontPx * (layer.lineHeight ?? DEFAULT_LINE_HEIGHT);
   if (!(fontPx > 0) || !(linePx > 0)) return;
-  ctx.font = `${layer.fontWeight} ${fontPx}px ${fontFamily}`;
+  ctx.font = timelineCanvasFont(layer.fontWeight, fontPx, fontFamily);
   ctx.fillStyle = layer.color;
   ctx.textAlign = layer.align === 'center' ? 'center' : layer.align === 'end' ? 'right' : 'left';
   ctx.textBaseline = 'middle';

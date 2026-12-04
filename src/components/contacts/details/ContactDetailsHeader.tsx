@@ -26,6 +26,7 @@ import { useContactEditFocus } from './contact-details/ContactEditFocusContext';
 import { ContactLinkSurfaces } from '@/components/contacts/contact-link-surfaces';
 import { useContactProfessionalLink } from './useContactProfessionalLink';
 import { contactPersonNameOf } from '@/lib/engagements/contact-account-name-match';
+import { LazyCompanyReelDialog } from '@/components/video-studio/video-studio-surfaces';
 
 const logger = createModuleLogger('ContactDetailsHeader');
 
@@ -74,6 +75,11 @@ export function ContactDetailsHeader({
   const isWorkspaceSelf = isContactWorkspaceSelf(contact, workspaceIdentity);
   // «Ο χώρος σας» σε ΥΠΑΡΧΟΥΣΕΣ γραμμές (τίτλος · μπάρα ενεργειών) — ποτέ νέα γραμμή που σπρώχνει τις καρτέλες.
   const workspaceSelf = useWorkspaceSelfContactHeader(contact);
+  // ADR-956 Δ58(1) — «Δημιουργία Reel» μόνο στην εταιρεία του χώρου (Δ11). Το στούντιο προσαρτάται στο ΠΡΩΤΟ κλικ
+  // (τεμπέλικο chunk, CHECK 3.34) και μένει προσαρτημένο ώστε το κλείσιμο να έχει το animation του.
+  const [reelOpen, setReelOpen] = useState(false);
+  const [reelMounted, setReelMounted] = useState(false);
+  const openReel = () => { setReelMounted(true); setReelOpen(true); };
 
   // 🔥 FORCE RE-RENDER: Key-based avatar invalidation
   const [avatarKey, setAvatarKey] = useState(0);
@@ -184,6 +190,9 @@ export function ContactDetailsHeader({
                   // Delete — always visible
                   // ADR-951 §4.8 — «επαφή ↔ χώρος», μόνο εκτός επεξεργασίας (δεν ανακατεύεται με Αποθήκευση/Ακύρωση).
                   ...(workspaceSelf.action !== null && !isEditing ? [workspaceSelf.action] : []),
+                  ...(workspaceSelf.isSelf && !isEditing ? [
+                    createEntityAction('video', t('contacts-core:header.actions.createReel'), openReel)
+                  ] : []),
                   ...(onDeleteContact ? [
                     createEntityAction('delete', t('header.actions.delete'), () => onDeleteContact?.())
                   ] : [])
@@ -218,6 +227,8 @@ export function ContactDetailsHeader({
           />
         )}
       </div>
+
+      {reelMounted && <LazyCompanyReelDialog open={reelOpen} onOpenChange={setReelOpen} contact={contact} />}
 
       {/* ✅ PhotoPreviewModal τώρα global - δεν χρειάζεται εδώ */}
     </>

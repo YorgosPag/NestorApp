@@ -35,8 +35,11 @@ export interface ScoredCoverCandidate extends CoverCandidate {
   readonly sharpness: number;
 }
 
-/** Visible layers at this instant, or `null` when any of them is still moving. */
-function settledLayerCount(position: TimelinePosition): number | null {
+/**
+ * Visible layers at this instant, or `null` when any of them is still moving. THE rule of «a frame at rest» — the
+ * cover candidates and the filmstrip (`filmstrip-frames`, ADR-957 §3.17) both ask it, so they never disagree.
+ */
+export function settledLayerCount(position: TimelinePosition): number | null {
   let visible = 0;
   for (const layer of position.scene.layers) {
     const look = layerAppearanceAt(layer, position.localSec, position.scene.durationSec);

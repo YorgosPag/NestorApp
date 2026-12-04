@@ -15,6 +15,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 
+import { sleep } from '@/lib/async-utils';
 import { triggerExportDownload } from '@/lib/exports/trigger-export-download';
 import {
   coverCandidateFrames,
@@ -51,8 +52,6 @@ export interface PosterFrame {
   readonly download: (fileName: string) => Promise<void>;
 }
 
-const yieldToBrowser = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
-
 /** Remembers every object URL it hands out, so they are all revoked when no longer shown. */
 function useObjectUrls() {
   const live = useRef(new Set<string>());
@@ -84,7 +83,7 @@ async function buildSuggestions(
 ): Promise<readonly CoverChoice[] | null> {
   const scored: ScoredCoverCandidate[] = [];
   for (const candidate of coverCandidateFrames(timeline)) {
-    await yieldToBrowser();
+    await sleep(0); // παραχώρηση στον browser ανάμεσα στα καρέ (SSoT `lib/async-utils`)
     if (isStale()) return null;
     scored.push({ ...candidate, ...scoreCoverFrame(timeline, candidate.frame, assets) });
   }

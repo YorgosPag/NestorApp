@@ -14,6 +14,10 @@
  * 🔑 **Keyboard** (`timeline-player-shortcuts`): the region takes focus; keys a focused child already handled (the
  *   slider's arrows, a button's Space) are left alone (`defaultPrevented` / own activation).
  *
+ * 🔑 **§3.17**: filmstrip under the scrubber (`TimelineFilmstrip`) · playback resolution (`usePlaybackResolution`:
+ *   full when paused, measured Automatic or Full/½/¼ while playing) · ↑/↓ scene cuts · `autoPlay` that yields to
+ *   `prefers-reduced-motion`.
+ *
  * The caller loads the assets (`loadTimelineAssets`) and checks them (`missingTimelineAssets`) before mounting.
  *
  * @module components/video-composer/TimelinePreviewPlayer
@@ -22,7 +26,6 @@
 import {
   useCallback,
   useEffect,
-  useLayoutEffect,
   useMemo,
   useRef,
   type KeyboardEvent,
@@ -31,15 +34,17 @@ import {
 } from 'react';
 
 import { TimelineScrubber, type TimelineScrubberMarker } from '@/components/ui/media/timeline-scrubber';
+import { usePlaybackResolution, type PlaybackResolution } from '@/hooks/media/usePlaybackResolution';
+import { useTimelineFramePainter } from '@/hooks/media/useTimelineFramePainter';
 import { useTimelinePlayback, type TimelinePlayback } from '@/hooks/media/useTimelinePlayback';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
+import { prefersReducedMotion } from '@/lib/a11y/reduced-motion';
 import { formatMediaClock } from '@/lib/media/media-clock';
 import {
   frameTimeSec,
   lastPlaybackFrame,
   locateTimelineTime,
   playbackTiming,
-  renderTimelineFrame,
   sceneCutFrames,
   timelineChapterMarkers,
   timelineGeometry,
@@ -48,8 +53,10 @@ import {
   type VideoTimeline,
 } from '@/lib/media/video-composer';
 
+import { PlaybackResolutionSelect } from './PlaybackResolutionSelect';
+import { TimelineFilmstrip } from './TimelineFilmstrip';
 import { TimelinePlayerControls } from './TimelinePlayerControls';
-import { timelinePlayerCommand, type TimelinePlayerCommand } from './timeline-player-shortcuts';
+import { adjacentCutFrame, timelinePlayerCommand, type TimelinePlayerCommand } from './timeline-player-shortcuts';
 
 export interface TimelinePreviewPlayerProps {
   readonly timeline: VideoTimeline;
@@ -57,8 +64,15 @@ export interface TimelinePreviewPlayerProps {
   /** Start over at the end. Absent ⇒ `false` (an editor reviews the end frame; social feeds loop). */
   readonly loop?: boolean;
   /**
+   * ADR-957 §3.17 — start playing on mount (a Reel, like a social feed). Honoured ONLY when the person has not asked
+   * for reduced motion (`prefersReducedMotion`, WCAG 2.2.2 / 2.3.3) and the player is not `suspended`; otherwise the
+   * player stays still on its first frame, with the play button visible. Absent ⇒ `false` (an editing surface).
+   */
+  readonly autoPlay?: boolean;
+  /**
    * Ο player μένει σε παύση όσο είναι `true` — π.χ. όσο εξάγεται MP4 (ADR-957 §3.15), ώστε ο βρόχος rAF να μη
-   * μοιράζεται το CPU με τον κωδικοποιητή. Αναπαραγωγή που ξεκινά στο μεταξύ σταματά αμέσως.
+   * μοιράζεται το CPU με τον κωδικοποιητή. Αναπαραγωγή (κουμπί · Space · J/L) **αγνοείται** στο μεταξύ (§3.17: πριν
+   * ξεκινούσε και σταματούσε ένα καρέ μετά)· το βήμα καρέ και το seek επιτρέπονται — δεν τρέχουν βρόχο.
    */
   readonly suspended?: boolean;
   /**
@@ -84,17 +98,19 @@ export function TimelinePreviewPlayer({
   timeline,
   assets,
   loop = false,
+  autoPlay = false,
   suspended = false,
   renderOverlay,
   renderTools,
 }: TimelinePreviewPlayerProps) {
   const { t } = useTranslation('files-media');
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const timing = useMemo(() => playbackTiming(timeline, loop), [timeline, loop]);
-  const playback = useTimelinePlayback(timing);
-  usePauseWhileSuspended(playback, suspended);
-  useFramePainter(canvasRef, timeline, frameTimeSec(timeline, playback.frame), assets);
-  const onKeyDown = usePlayerKeyboard(playback, timing);
+  const { canvasRef, timing, playback, resolution, onKeyDown } = usePlayerEngine({
+    timeline,
+    assets,
+    loop,
+    autoPlay,
+    suspended,
+  });
 
   return (
     <>
@@ -109,18 +125,34 @@ export function TimelinePreviewPlayer({
       >
         <PlayerCanvas canvasRef={canvasRef} timeline={timeline} overlay={renderOverlay?.(playback.frame)} />
         <PreviewScrubber timeline={timeline} timing={timing} playback={playback} />
-        <TimelinePlayerControls
-          frame={playback.frame}
-          frameCount={timing.frameCount}
-          fps={timing.fps}
-          rate={playback.rate}
-          onToggle={playback.toggle}
-          onStep={playback.stepFrames}
-          onSeekEdge={(to) => playback.seekFrame(to === 'start' ? 0 : lastPlaybackFrame(timing))}
-        />
+        <TimelineFilmstrip timeline={timeline} assets={assets} frame={playback.frame} onSeekFrame={playback.seekFrame} />
+        <PlayerControlsBar timing={timing} playback={playback} suspended={suspended} resolution={resolution} />
       </section>
       {renderTools?.({ frame: playback.frame, fps: timing.fps, seekFrame: playback.seekFrame })}
     </>
+  );
+}
+
+interface PlayerControlsBarProps {
+  readonly timing: PlaybackTiming;
+  readonly playback: TimelinePlayback;
+  readonly suspended: boolean;
+  readonly resolution: PlaybackResolution;
+}
+
+function PlayerControlsBar({ timing, playback, suspended, resolution }: PlayerControlsBarProps) {
+  return (
+    <TimelinePlayerControls
+      frame={playback.frame}
+      frameCount={timing.frameCount}
+      fps={timing.fps}
+      rate={playback.rate}
+      playDisabled={suspended}
+      onToggle={playback.toggle}
+      onStep={playback.stepFrames}
+      onSeekEdge={(to) => playback.seekFrame(to === 'start' ? 0 : lastPlaybackFrame(timing))}
+      trailing={<PlaybackResolutionSelect resolution={resolution} />}
+    />
   );
 }
 
@@ -184,38 +216,77 @@ function PreviewScrubber({ timeline, timing, playback }: PreviewScrubberProps) {
   );
 }
 
-/** Paints the frame at `timeSec` with THE renderer (`renderTimelineFrame`) — before the browser shows the commit. */
-function useFramePainter(
-  canvasRef: RefObject<HTMLCanvasElement | null>,
-  timeline: VideoTimeline,
-  timeSec: number,
-  assets: TimelineAssets,
-): void {
-  useLayoutEffect(() => {
-    const ctx = canvasRef.current?.getContext('2d');
-    if (!ctx) return;
-    renderTimelineFrame(ctx, timeline, timeSec, timelineGeometry(timeline), assets);
-  }, [canvasRef, timeline, timeSec, assets]);
+interface PlayerEngineInput {
+  readonly timeline: VideoTimeline;
+  readonly assets: TimelineAssets;
+  readonly loop: boolean;
+  readonly autoPlay: boolean;
+  readonly suspended: boolean;
 }
 
-/** Όσο `suspended`, κάθε αναπαραγωγή (κουμπί, πλήκτρο, shuttle) σταματά — το καρέ μένει όπου ήταν. */
-function usePauseWhileSuspended(playback: TimelinePlayback, suspended: boolean): void {
+/**
+ * Clock + painter + keyboard of the player. The frame is painted by THE renderer (`renderTimelineFrame`) at the
+ * playback resolution (§3.17): full when paused, possibly lower while playing — measured only while playing.
+ */
+function usePlayerEngine({ timeline, assets, loop, autoPlay, suspended }: PlayerEngineInput) {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const timing = useMemo(() => playbackTiming(timeline, loop), [timeline, loop]);
+  const playback = useSuspendablePlayback(useTimelinePlayback(timing), suspended);
+  useAutoPlay(playback.play, autoPlay, suspended);
+  const playing = playback.rate !== null;
+  const resolution = usePlaybackResolution(canvasRef, timeline, playing);
+  useTimelineFramePainter(canvasRef, {
+    timeline,
+    timeSec: frameTimeSec(timeline, playback.frame),
+    assets,
+    scale: resolution.scale,
+    onPainted: playing ? resolution.recordPaint : null,
+  });
+  const onKeyDown = usePlayerKeyboard(playback, timing, timeline);
+  return { canvasRef, timing, playback, resolution, onKeyDown };
+}
+
+/**
+ * Όσο `suspended`: τα play/toggle/shuttle είναι no-op (καμία αναπαραγωγή δεν ξεκινά — ούτε ένα καρέ), και ό,τι έπαιζε
+ * ήδη όταν άρχισε η αναστολή σταματά (δίχτυ ασφαλείας). Το toggle μιας αναπαραγωγής που παίζει μένει παύση.
+ */
+function useSuspendablePlayback(playback: TimelinePlayback, suspended: boolean): TimelinePlayback {
   const { rate, pause } = playback;
   useEffect(() => {
     if (suspended && rate !== null) pause();
   }, [suspended, rate, pause]);
+  return useMemo(() => {
+    if (!suspended) return playback;
+    const ignore = () => undefined;
+    return { ...playback, play: ignore, shuttle: ignore, toggle: rate === null ? ignore : pause };
+  }, [playback, suspended, rate, pause]);
 }
 
-function usePlayerKeyboard(playback: TimelinePlayback, timing: PlaybackTiming) {
+/**
+ * ADR-957 §3.17 — αυτόματη αναπαραγωγή, αποφασισμένη **μία** φορά στο mount: μόνο αν τη ζήτησε ο καλών, αν δεν
+ * εξάγει, και αν ο άνθρωπος **δεν** έχει ζητήσει λιγότερη κίνηση (`prefersReducedMotion`, το SSoT του
+ * `lib/a11y/reduced-motion`, διαβασμένο τη στιγμή της απόφασης). Μια μεταγενέστερη αλλαγή props δεν ξεκινά αναπαραγωγή.
+ */
+function useAutoPlay(play: () => void, autoPlay: boolean, suspended: boolean): void {
+  const decided = useRef(false);
+  useEffect(() => {
+    if (decided.current) return;
+    decided.current = true;
+    if (autoPlay && !suspended && !prefersReducedMotion()) play();
+  }, [autoPlay, suspended, play]);
+}
+
+function usePlayerKeyboard(playback: TimelinePlayback, timing: PlaybackTiming, timeline: VideoTimeline) {
+  const cuts = useMemo(() => sceneCutFrames(timeline), [timeline]);
   return useCallback(
     (event: KeyboardEvent<HTMLElement>) => {
       if (event.defaultPrevented || isOwnActivation(event)) return;
       const command = timelinePlayerCommand(event, timing.fps);
       if (command === null) return;
       event.preventDefault();
-      runCommand(command, playback, lastPlaybackFrame(timing));
+      runCommand(command, playback, { lastFrame: lastPlaybackFrame(timing), cuts });
     },
-    [playback, timing],
+    [playback, timing, cuts],
   );
 }
 
@@ -251,7 +322,14 @@ function isOwnActivation(event: KeyboardEvent<HTMLElement>): boolean {
   return isActivationKey && event.target instanceof HTMLButtonElement;
 }
 
-function runCommand(command: TimelinePlayerCommand, playback: TimelinePlayback, lastFrame: number): void {
+interface CommandContext {
+  readonly lastFrame: number;
+  /** Scene cuts, ascending (`sceneCutFrames`). */
+  readonly cuts: readonly number[];
+}
+
+function runCommand(command: TimelinePlayerCommand, playback: TimelinePlayback, context: CommandContext): void {
+  const { lastFrame, cuts } = context;
   switch (command.kind) {
     case 'toggle':
       return playback.toggle();
@@ -263,5 +341,7 @@ function runCommand(command: TimelinePlayerCommand, playback: TimelinePlayback, 
       return playback.stepFrames(command.frames);
     case 'seek':
       return playback.seekFrame(command.to === 'start' ? 0 : lastFrame);
+    case 'cut':
+      return playback.seekFrame(adjacentCutFrame(cuts, playback.frame, command.direction, lastFrame));
   }
 }

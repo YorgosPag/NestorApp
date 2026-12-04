@@ -1,0 +1,49 @@
+{
+  "companyReel": {
+    "title": "Company reel",
+    "description": "A vertical 9:16 video for Instagram, TikTok, YouTube Shorts and Facebook, made from your company's logo, photos and presentation.",
+    "loading": "Loading photos…",
+    "loadError": "The photos could not be loaded.",
+    "retry": "Try again",
+    "gaps": {
+      "title": "Some details are missing for the video",
+      "intro": "Complete the items below on the company's tab, then open the studio again.",
+      "logo": "Workspace logo",
+      "photos": "Company photos: {have} of {need, plural, one {# required} other {# required}}",
+      "presentation": "Company presentation, in at least one language"
+    },
+    "advice": {
+      "missingSubjects": "Tip: the gallery is missing photos of {subjects}. The video works without them."
+    },
+    "unusable": {
+      "title": "The video cannot start",
+      "not-loaded": "The workspace company could not be loaded. Refresh the page.",
+      "not-a-company": "The workspace points to a contact that is not a company.",
+      "inactive": "The workspace company is archived or in the trash.",
+      "no-self-contact": "The workspace has not declared which contact is its company."
+    },
+    "options": {
+      "legend": "Video options",
+      "language": "Language",
+      "mode": "How the presentation appears",
+      "languages": {
+        "el": "Greek",
+        "en": "English"
+      },
+      "modes": {
+        "over-photos": {
+          "label": "Over the photos",
+          "hint": "The presentation text appears like subtitles over the photos."
+        },
+        "hook-only": {
+          "label": "First sentence only",
+          "hint": "The first sentence appears on the opening shot to catch attention. The photos stay clean."
+        },
+        "cards": {
+          "label": "Text cards",
+          "hint": "The text appears on cards between the photos."
+        }
+      }
+    }
+  }
+}

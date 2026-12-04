@@ -14,7 +14,22 @@ export {
   type ComposeTimelineVideoOptions,
   type KeyFrameMeasurementOverrides,
 } from './compose-timeline-video';
+export { createCanvasTextMeasure, type TimelineTextMeasure } from './canvas-text-measure';
+export * from './captions';
+export * from './preflight';
 export { coverCandidateFrames, rankCoverCandidates, type ScoredCoverCandidate } from './cover-frame-candidates';
+export { filmstripFrames, frameAtRatio } from './filmstrip-frames';
+export {
+  displayScaleCap,
+  effectivePlaybackScale,
+  nextAutoScale,
+  PLAYBACK_RESOLUTION_SETTINGS,
+  PLAYBACK_SCALES,
+  smoothPaintMs,
+  type PlaybackResolutionSetting,
+  type PlaybackScale,
+} from './playback-resolution';
+export { timelineCanvasFont } from './paint-layers';
 export { layerAppearanceAt, layerWindow, type LayerAppearance } from './layer-animation';
 export { loadTimelineAssets, releaseTimelineAssets, type TimelineAssetSources } from './load-timeline-assets';
 export {

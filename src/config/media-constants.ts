@@ -58,6 +58,25 @@ export const VIDEO_OUTPUT_PROFILES = {
 } as const;
 
 /**
+ * ADR-957 §3.18 · ADR-956 Δ13/Δ28/Δ36 — the ONE rule set for captions: how they are packed into events
+ * (`captions/caption-chunks`), how long each event stays, how sidecar files (SRT/VTT) break lines, and what the
+ * preflight reports.
+ *
+ * Read from Netflix's OWN Timed Text Style Guides (verified 2026-12-04):
+ * - Greek guide (backlothelp.netflix.com/hc/en-us/articles/235511047): 17 characters/second (adult programs),
+ *   42 characters per line;
+ * - General Requirements (…/articles/215758617): at most 2 lines · 5/6 s minimum and 7 s maximum per event;
+ * - FAQ (…/articles/115001352212): spaces and punctuation COUNT towards the reading speed.
+ */
+export const VIDEO_CAPTION_RULES = {
+  readingCharsPerSec: 17,
+  minEventSec: 5 / 6,
+  maxEventSec: 7,
+  maxCharsPerLine: 42,
+  maxLines: 2,
+} as const;
+
+/**
  * ADR-957 §3.12 — the composed-video bitrate, read from YouTube's OFFICIAL SDR upload table
  * (support.google.com/youtube/answer/1722171, verified live 2026-12-03), VBR.
  *

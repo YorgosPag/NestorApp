@@ -3,7 +3,7 @@
  * Ctrl / Meta / Alt are never taken from the browser (WCAG 2.1.4).
  */
 
-import { timelinePlayerCommand, type ShortcutKey } from '../timeline-player-shortcuts';
+import { adjacentCutFrame, timelinePlayerCommand, type ShortcutKey } from '../timeline-player-shortcuts';
 
 function key(k: string, mods: Partial<Omit<ShortcutKey, 'key'>> = {}): ShortcutKey {
   return { key: k, shiftKey: false, ctrlKey: false, metaKey: false, altKey: false, ...mods };
@@ -36,5 +36,24 @@ describe('timelinePlayerCommand', () => {
   it('ignores keys that are not shortcuts', () => {
     expect(timelinePlayerCommand(key('a'), 30)).toBeNull();
     expect(timelinePlayerCommand(key('Enter'), 30)).toBeNull();
+  });
+});
+
+describe('scene cuts (ADR-957 §3.17)', () => {
+  it('↑ / ↓ go to the previous / next edit point', () => {
+    expect(timelinePlayerCommand(key('ArrowUp'), 30)).toEqual({ kind: 'cut', direction: -1 });
+    expect(timelinePlayerCommand(key('ArrowDown'), 30)).toEqual({ kind: 'cut', direction: 1 });
+    expect(timelinePlayerCommand(key('ArrowDown', { ctrlKey: true }), 30)).toBeNull();
+  });
+
+  it('adjacentCutFrame: nearest cut strictly before / after, the start and the end count as edit points', () => {
+    const cuts = [30, 60, 90];
+    expect(adjacentCutFrame(cuts, 45, 1, 119)).toBe(60);
+    expect(adjacentCutFrame(cuts, 60, 1, 119)).toBe(90);
+    expect(adjacentCutFrame(cuts, 95, 1, 119)).toBe(119);
+    expect(adjacentCutFrame(cuts, 45, -1, 119)).toBe(30);
+    expect(adjacentCutFrame(cuts, 30, -1, 119)).toBe(0);
+    expect(adjacentCutFrame([], 10, 1, 119)).toBe(119);
+    expect(adjacentCutFrame([], 10, -1, 119)).toBe(0);
   });
 });

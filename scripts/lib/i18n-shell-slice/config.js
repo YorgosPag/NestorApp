@@ -209,6 +209,9 @@ const DEFAULTS = Object.freeze({
     // ADR-960 Φ3 — η πρόταση «Τι βρήκαμε» της AI καταχώρησης: μόνο αφού απαντήσει η AI, με τα κείμενά της στο chunk —
     // όχι στο slice της πρώτης φόρτωσης της φόρμας (`/offers/new` 28499 > 27545 bytes στατικά, μετρημένο 2026-12-04).
     'src/components/owner-property/intake/listing-intake-surfaces.tsx',
+    // ADR-956 Δ58(1) — το στούντιο «Reel εταιρείας»: μόνο μετά το «Δημιουργία Reel» στην κεφαλίδα της εταιρείας του χώρου,
+    // με τη μηχανή σύνθεσης και τα `video-studio` · `files-media` στο chunk — όχι στο slice κάθε σελίδας επαφών.
+    'src/components/video-studio/video-studio-surfaces.tsx',
     // ADR-920 Β6.6 — ο θεατής 3Δ του εδάφους στη σελίδα αγγελίας: μόνο μετά το «Προβολή σε 3Δ», με το `listing-detail`
     // στο chunk — αλλιώς chunk και κείμενα είναι δύο αιτήματα και η σελίδα δεν περιμένει τα κείμενα (χρέος εισδοχής).
     'src/components/listing-detail/terrain/terrain-surfaces.tsx',

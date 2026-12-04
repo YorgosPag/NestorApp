@@ -37,7 +37,8 @@
       "edit": "Edit",
       "save": "Save",
       "cancel": "Cancel",
-      "delete": "Move to Trash"
+      "delete": "Move to Trash",
+      "createReel": "Create reel"
     },
     "avatar": {
       "openPhoto": "View photo: {name}",
