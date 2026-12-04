@@ -9,6 +9,9 @@
  *
  * 🔑 Single-character keys never fire from a text field, and never with Ctrl/Meta (WCAG 2.1.4 — they stay scoped to
  *   the workspace and cannot shadow browser shortcuts).
+ * 🔑 **No key from another surface** (§3.20 (δ)): React bubbles a key through a PORTAL to its React parent, so a key
+ *   pressed in the properties Sheet, a Select list or a dialog would reach the workspace root. A key whose target is
+ *   not inside the workspace's own DOM is never the workspace's — not even Alt+1/2.
  *
  * @module components/video-composer/editor/video-editor-shortcuts
  */
@@ -26,10 +29,12 @@ export interface EditorShortcutKey {
   readonly altKey: boolean;
   /** The event comes from a field that takes text (input · textarea · select · contenteditable). */
   readonly fromTextField: boolean;
+  /** The target is NOT inside the workspace's own DOM (a portal: Sheet · Select list · dialog). */
+  readonly fromOtherSurface: boolean;
 }
 
 export function videoEditorCommand(event: EditorShortcutKey): VideoEditorCommand | null {
-  if (event.ctrlKey || event.metaKey) return null;
+  if (event.fromOtherSurface || event.ctrlKey || event.metaKey) return null;
   if (event.altKey) {
     // `code`, not `key`: on macOS Alt+2 types «™» and on Greek layouts the key differs — the PHYSICAL key is stable.
     if (event.code === 'Digit1') return { kind: 'focus-region', region: 'player' };
@@ -47,4 +52,9 @@ export function isTextFieldTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   if (target.isContentEditable) return true;
   return target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
+}
+
+/** Whether a key event comes from outside the workspace's own DOM (a portal bubbling through the React tree). */
+export function isFromOtherSurface(root: Element, target: EventTarget | null): boolean {
+  return !(target instanceof Node) || !root.contains(target);
 }

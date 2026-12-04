@@ -16,7 +16,9 @@ import { useCallback, useEffect, useState, type KeyboardEvent, type RefObject } 
 
 import { pushEscapeLayer } from '@/lib/a11y/escape-layers';
 
-import { isTextFieldTarget, videoEditorCommand, type VideoEditorCommand } from './video-editor-shortcuts';
+import {
+  isFromOtherSurface, isTextFieldTarget, videoEditorCommand, type VideoEditorCommand,
+} from './video-editor-shortcuts';
 
 const STAGE_FOCUS_LAYER_ID = 'video-editor-stage-focus';
 
@@ -62,6 +64,7 @@ export function useVideoEditorShortcuts(targets: VideoEditorShortcutTargets): Vi
         metaKey: event.metaKey,
         altKey: event.altKey,
         fromTextField: isTextFieldTarget(event.target),
+        fromOtherSurface: isFromOtherSurface(event.currentTarget, event.target),
       });
       if (command === null) return;
       event.preventDefault();

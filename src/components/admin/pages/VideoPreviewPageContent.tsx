@@ -25,6 +25,7 @@ import { AlertTriangle, RefreshCw } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import type { VideoEditorExit } from '@/components/video-composer/editor/VideoEditorTopBar';
 import { VideoEditorWorkspace } from '@/components/video-composer/editor/VideoEditorWorkspace';
 import { ShellUtilities } from '@/core/containers/ShellUtilities';
 import { useReferenceReelTimeline } from '@/hooks/media/useReferenceReelTimeline';
@@ -41,7 +42,7 @@ const REFERENCE_REEL_COVER_FILE_NAME = 'reference-reel-cover.webp';
  * Το «← Πίσω» του επεξεργαστή: η κονσόλα διαχείρισης, απ' όπου ανοίγει (AdminSidebar). ⚠️ ΟΧΙ σκέτο `/admin` — δεν υπάρχει
  * σελίδα-ρίζα (404, μετρημένο ζωντανά 2026-12-04)· η πρώτη καταχώριση της `AdminSidebar` είναι η είσοδος της κονσόλας.
  */
-const BACK_HREF = '/admin/role-management';
+const EXIT = { kind: 'link', href: '/admin/role-management' } as const satisfies VideoEditorExit;
 
 export function VideoPreviewPageContent() {
   const { t } = useTranslation(NS);
@@ -78,7 +79,7 @@ export function VideoPreviewPageContent() {
       fileName={REFERENCE_REEL_FILE_NAME}
       coverFileName={REFERENCE_REEL_COVER_FILE_NAME}
       title={t('media.videoPreviewPage.title')}
-      backHref={BACK_HREF}
+      exit={EXIT}
       utilities={<ShellUtilities />}
     />
   );

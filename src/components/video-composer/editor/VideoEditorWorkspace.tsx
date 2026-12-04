@@ -4,7 +4,7 @@
  * ADR-957 §3.20 — the VIDEO EDITOR WORKSPACE: a full-window surface that NEVER scrolls (CHECK 3.119), the way
  * Premiere / DaVinci / CapCut desktop lay out an editor — top bar · stage · transport · properties panel.
  *
- *   ┌──────────────────────────── top bar (← back · title · Export MP4 · utilities) ───────────────────┐
+ *   ┌──────────────────────────── top bar (exit · title · Export MP4 · utilities) ─────────────────────┐
  *   │ player region (keyboard): stage — frame CONTAINED in the cell        │ properties panel (tabs, │
  *   │                           transport — scrubber · filmstrip · controls │ each scrolls inside)    │
  *   └──────────────────────────────────────────────────────────────────────┴─────────────────────────┘
@@ -14,46 +14,32 @@
  * 🔑 **No scroll by construction**: `h-dvh` grid, `min-h-0` on every track, the stage fits the frame with container
  *   units, the panel's tabs scroll inside themselves. ⚠️ No `overflow-hidden` on the root: it would make the
  *   document-scroll check of CHECK 3.119 pass while hiding the overflow — the gate also measures every region's box.
- * 🔑 **Panel width per device** (`STORAGE_KEYS.VIDEO_EDITOR_INSPECTOR_COLUMN`, pattern `ViewerInspectorSplit`).
+ * 🔑 §3.20 (δ) — **one placement of the properties panel** (`VideoEditorSplit`): a resizable panel on wide screens, a
+ *   bottom Sheet on narrow ones. The selected tab lives in `useVideoEditorTabs`, above both, so crossing the
+ *   breakpoint keeps it.
+ * 🔑 §3.20 (δ) — **two hosts, one workspace**: the `/admin/video-preview` page (exit = link, utilities slot) and the
+ *   company Reel over the contact page (exit = close, its language + mode as leading tabs).
  *
  * @module components/video-composer/editor/VideoEditorWorkspace
  */
 
-import { useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useRef, type ReactNode, type RefObject } from 'react';
 
-import { ColumnToggleButton, useCollapsibleColumn } from '@/components/ui/collapsible-column';
-import {
-  THIN_SEPARATOR_CLASS, ResizableHandle, ResizablePanel, ResizablePanelGroup,
-} from '@/components/ui/resizable';
-import { createColumnLayoutStore } from '@/components/ui/resizable-column-store';
 import { useSafeZones } from '@/hooks/media/useSafeZones';
 import { usePosterFrame } from '@/hooks/media/usePosterFrame';
 import { useTimelineExport } from '@/hooks/media/useTimelineExport';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import type { TimelineAssets, VideoTimeline } from '@/lib/media/video-composer';
-import { STORAGE_KEYS } from '@/lib/storage';
-import { cn } from '@/lib/utils';
 
 import { PlayerStage } from '../PlayerStage';
 import { PlayerTransport } from '../PlayerTransport';
 import { SafeZoneOverlay } from '../SafeZoneOverlay';
 import { useTimelinePlayerEngine } from '../use-timeline-player-engine';
-import { VideoEditorInspector } from './VideoEditorInspector';
-import { VideoEditorTopBar } from './VideoEditorTopBar';
-import { DEFAULT_TAB_ID, EXPORT_TAB_ID, useVideoEditorTabs } from './useVideoEditorTabs';
+import { VideoEditorInspector, type VideoEditorTab } from './VideoEditorInspector';
+import { VideoEditorSplit, useInspectorHost } from './VideoEditorSplit';
+import { VideoEditorTopBar, type VideoEditorExit } from './VideoEditorTopBar';
+import { EXPORT_TAB_ID, useVideoEditorTabs } from './useVideoEditorTabs';
 import { useVideoEditorShortcuts } from './useVideoEditorShortcuts';
-
-/** Panel bounds (px): the narrowest still fits the safe-zone list; the widest leaves the 9:16 stage readable at 1366. */
-export const VIDEO_EDITOR_INSPECTOR_COLUMN = { widthMin: 300, widthDefault: 360, widthMax: 560 } as const;
-
-const STAGE_PANEL_ID = 'video-editor-stage';
-const INSPECTOR_PANEL_ID = 'video-editor-inspector';
-const STAGE_MIN_WIDTH = 480;
-/** Literal, not a template: Tailwind scans text. The panel's outer div takes no class (see `ViewerInspectorSplit`). */
-const HIDES_INSPECTOR = '[&>#video-editor-inspector]:!hidden';
-const NARROW_HIDES_INSPECTOR = 'max-md:[&>#video-editor-inspector]:!hidden';
-
-const inspectorStore = createColumnLayoutStore(STORAGE_KEYS.VIDEO_EDITOR_INSPECTOR_COLUMN, VIDEO_EDITOR_INSPECTOR_COLUMN);
 
 export interface VideoEditorWorkspaceProps {
   readonly timeline: VideoTimeline;
@@ -64,9 +50,12 @@ export interface VideoEditorWorkspaceProps {
   readonly coverFileName: string;
   /** Already translated. */
   readonly title: string;
-  readonly backHref: string;
-  /** Language · theme · account — `<ShellUtilities/>` on a real page (see `VideoEditorTopBar`). */
-  readonly utilities: ReactNode;
+  readonly exit: VideoEditorExit;
+  /** Language · theme · account — `<ShellUtilities/>` on a real page; omitted on a surface (see `VideoEditorTopBar`). */
+  readonly utilities?: ReactNode;
+  /** The host surface's own tabs, first in the properties panel (memoised by the host). */
+  readonly leadingTabs?: readonly VideoEditorTab[];
+  readonly autoPlay?: boolean;
 }
 
 export function VideoEditorWorkspace(props: VideoEditorWorkspaceProps) {
@@ -74,22 +63,29 @@ export function VideoEditorWorkspace(props: VideoEditorWorkspaceProps) {
   const exportJob = useTimelineExport({ timeline, assets, fileName });
   const zones = useSafeZones(timeline);
   const poster = usePosterFrame(timeline, assets);
-  const engine = useTimelinePlayerEngine({ timeline, assets, loop: false, autoPlay: false, suspended: exportJob.exporting });
-  const column = useCollapsibleColumn(inspectorStore);
+  const engine = useTimelinePlayerEngine({
+    timeline, assets, loop: false, autoPlay: props.autoPlay ?? false, suspended: exportJob.exporting,
+  });
+  const inspectorHost = useInspectorHost();
   const playerRegion = useRef<HTMLElement>(null);
   const inspectorRegion = useRef<HTMLElement>(null);
-  const shortcuts = useVideoEditorShortcuts({ playerRegion, inspectorRegion, toggleInspector: column.toggle });
-  const [tab, setTab] = useState<string>(DEFAULT_TAB_ID);
-  const tabs = useVideoEditorTabs({ timeline, zones, poster, exportJob, coverFileName, engine });
+  const shortcuts = useVideoEditorShortcuts({ playerRegion, inspectorRegion, toggleInspector: inspectorHost.toggle });
+  const tabs = useVideoEditorTabs({
+    timeline, zones, poster, exportJob, coverFileName, engine, leadingTabs: props.leadingTabs,
+  });
+  const onExportRequested = () => {
+    tabs.setValue(EXPORT_TAB_ID);
+    inspectorHost.reveal();
+  };
 
   return (
     <div data-video-editor="" onKeyDown={shortcuts.onKeyDown}
       className="grid h-dvh w-full grid-rows-[auto_minmax(0,1fr)] bg-background text-foreground">
       {shortcuts.stageFocus ? <span aria-hidden="true" /> : (
-        <VideoEditorTopBar title={props.title} backHref={props.backHref} exportJob={exportJob}
-          onExportRequested={() => setTab(EXPORT_TAB_ID)} utilities={props.utilities} />
+        <VideoEditorTopBar title={props.title} exit={props.exit} exportJob={exportJob}
+          onExportRequested={onExportRequested} utilities={props.utilities} />
       )}
-      <EditorSplit column={column} hideInspector={shortcuts.stageFocus}
+      <VideoEditorSplit host={inspectorHost} hideInspector={shortcuts.stageFocus}
         stage={
           <PlayerRegion regionRef={playerRegion} engine={engine} timeline={timeline} assets={assets}
             suspended={exportJob.exporting}
@@ -99,7 +95,7 @@ export function VideoEditorWorkspace(props: VideoEditorWorkspaceProps) {
         }
         inspector={
           <InspectorRegion regionRef={inspectorRegion}>
-            <VideoEditorInspector tabs={tabs} value={tab} onValueChange={setTab} />
+            <VideoEditorInspector tabs={tabs.tabs} value={tabs.value} onValueChange={tabs.setValue} />
           </InspectorRegion>
         } />
     </div>
@@ -149,39 +145,5 @@ function InspectorRegion({ regionRef, children }: InspectorRegionProps) {
       className="flex h-full min-h-0 min-w-0 flex-col border-l focus-visible:outline-none">
       {children}
     </aside>
-  );
-}
-
-interface EditorSplitProps {
-  readonly column: ReturnType<typeof useCollapsibleColumn>;
-  readonly hideInspector: boolean;
-  readonly stage: ReactNode;
-  readonly inspector: ReactNode;
-}
-
-/** Stage | properties panel — resizable, collapsible, width remembered per device (pattern `ViewerInspectorSplit`). */
-function EditorSplit({ column, hideInspector, stage, inspector }: EditorSplitProps) {
-  const { t } = useTranslation('files-media');
-  const { initial, collapsed, panel, persistence, onResize, toggle } = column;
-  return (
-    <ResizablePanelGroup orientation="horizontal" onLayoutChanged={persistence.onLayoutChanged}
-      className={cn('min-h-0 min-w-0', NARROW_HIDES_INSPECTOR, hideInspector && HIDES_INSPECTOR)}>
-      <ResizablePanel id={STAGE_PANEL_ID} minSize={STAGE_MIN_WIDTH} className="relative flex min-h-0 min-w-0 flex-col">
-        {stage}
-        {hideInspector ? null : (
-          <ColumnToggleButton collapsed={collapsed} onToggle={toggle} controls={INSPECTOR_PANEL_ID}
-            label={t(collapsed ? 'media.editor.inspector.show' : 'media.editor.inspector.hide')}
-            className="right-3 top-3 z-10 hidden h-8 w-8 md:inline-flex" />
-        )}
-      </ResizablePanel>
-      <ResizableHandle aria-label={t('media.editor.inspector.resize')} className={cn(THIN_SEPARATOR_CLASS, 'hidden md:flex', hideInspector && 'md:hidden')}
-        {...persistence.separatorProps} />
-      <ResizablePanel id={INSPECTOR_PANEL_ID} panelRef={panel} elementRef={persistence.elementRef}
-        defaultSize={initial.collapsed ? 0 : initial.width} minSize={VIDEO_EDITOR_INSPECTOR_COLUMN.widthMin}
-        maxSize={VIDEO_EDITOR_INSPECTOR_COLUMN.widthMax} collapsible collapsedSize={0}
-        groupResizeBehavior="preserve-pixel-size" onResize={onResize} className="flex min-h-0 min-w-0 flex-col">
-        {inspector}
-      </ResizablePanel>
-    </ResizablePanelGroup>
   );
 }

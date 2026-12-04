@@ -3,10 +3,10 @@
  * or with Ctrl/Meta (WCAG 2.1.4), and Alt+digit is read from the PHYSICAL key (`code`), whatever the layout types.
  */
 
-import { videoEditorCommand, type EditorShortcutKey } from '../video-editor-shortcuts';
+import { isFromOtherSurface, videoEditorCommand, type EditorShortcutKey } from '../video-editor-shortcuts';
 
 function key(k: string, code: string, mods: Partial<Omit<EditorShortcutKey, 'key' | 'code'>> = {}): EditorShortcutKey {
-  return { key: k, code, ctrlKey: false, metaKey: false, altKey: false, fromTextField: false, ...mods };
+  return { key: k, code, ctrlKey: false, metaKey: false, altKey: false, fromTextField: false, fromOtherSurface: false, ...mods };
 }
 
 describe('videoEditorCommand', () => {
@@ -42,5 +42,25 @@ describe('videoEditorCommand', () => {
   it('ignores keys it does not map, and Alt with other keys', () => {
     expect(videoEditorCommand(key('g', 'KeyG'))).toBeNull();
     expect(videoEditorCommand(key('f', 'KeyF', { altKey: true }))).toBeNull();
+  });
+});
+
+describe('keys from another surface (§3.20 (δ) — the properties Sheet, a Select list, a dialog)', () => {
+  it('takes NO key whose target lives outside the workspace — not F, not backslash, not Alt+1/2', () => {
+    for (const k of [key('f', 'KeyF'), key('\\', 'Backslash'), key('1', 'Digit1', { altKey: true })]) {
+      expect(videoEditorCommand({ ...k, fromOtherSurface: true })).toBeNull();
+    }
+  });
+
+  it('isFromOtherSurface: inside the root = own key · a portal node in <body> = other surface', () => {
+    const root = document.createElement('div');
+    const inside = document.createElement('button');
+    root.append(inside);
+    const portal = document.createElement('div');
+    document.body.append(root, portal);
+    expect(isFromOtherSurface(root, inside)).toBe(false);
+    expect(isFromOtherSurface(root, root)).toBe(false);
+    expect(isFromOtherSurface(root, portal)).toBe(true);
+    expect(isFromOtherSurface(root, null)).toBe(true);
   });
 });
