@@ -444,6 +444,21 @@ Google με το `cmap` του ίδιου του αρχείου· η άγκυρ�
 
 ## Changelog
 
+* **2026-12-04 — Η ΜΗΧΑΝΗ ΒΓΗΚΕ ΑΠΟ ΤΟ ΕΙΔΟΣ (ADR-957 §3.19, βήμα Α′). Καθαρό refactor, ΚΑΜΙΑ αλλαγή συμπεριφοράς.**
+  Νέο `scripts/lib/product-assets/engine.js`: ό,τι **δεν** εξαρτάται από το είδος — απογραφή από το ευρετήριο git
+  (ADR-924), οι 7 καταστάσεις του πυρήνα (`declared-allowed` · `undeclared-asset` · `orphan-declaration` ·
+  `declared-not-tracked` · `unreadable-asset` · `license-not-allowed` · `unattributed`), η **ΜΙΑ** πολιτική
+  (`decideAsset`/`requiresAttribution`) και η κλειστή λογιστική (`closedTally`). Το `font-assets/assets.js` έγινε το
+  **είδος `font`** (`{ registryFile, states, shippedOf, readEvidence, verifyDeclared, extraInventory, extraRows }`): ο
+  αναγνώστης (name table · WOFF2 · `.typeface.json` · base64 modules) και τα `license-unverifiable` · `license-drift` ·
+  `remote-font-source` μένουν **αυτούσια** εκεί. Τα exports του `assets.js` και το CLI `check-font-assets.js` **δεν
+  άλλαξαν**. Γιατί: η μουσική του επεξεργαστή βίντεο (Β′) διανέμεται με την ίδια ερώτηση και άλλη απόδειξη — ένα MP3
+  δεν κουβαλά αξιόπιστα την άδειά του. ⚠️ Η μηχανή **επιτρέπει** νέο είδος· **δεν** αποφασίζει ποιο (π.χ.
+  `public/textures/*` = ανοιχτό θέμα). **Μετρημένο ίδιο πριν/μετά**: η πύλη στις 4 όψεις (`--report` · `--report --index`
+  · `--index` · σκέτη) **byte προς byte**· η **πλήρης** κρίση (21 γραμμές με τη λεπτομέρεια τους, δίσκος + index) του
+  `assets.js` του `HEAD` ίση με τη νέα, μαζί με `STATES`/`BLOCKING`/`RATCHETED` σε σειρά· `test:font-assets`
+  **46/46** χωρίς αλλαγή σε test· `jscpd:diff` καθαρό.
+
 * **2026-11-30 — ΑΝΤΙΓΡΑΦΑ ΓΙΑ ΤΑ CLOUD FUNCTIONS ΩΣ ΔΥΑΔΙΚΑ (ADR-922 §5.1).** Πέντε `functions/public/fonts/Liberation*.ttf`
   (+ `LiberationFonts-OFL-LICENSE.txt` δίπλα τους) για τον rasterizer των Functions — **byte-for-byte** αντίγραφα των
   `public/fonts/`, παραγόμενα από την προβολή (`.functions-projection.json` → `assets`, CHECK 3.93 κρίνει ισότητα bytes).

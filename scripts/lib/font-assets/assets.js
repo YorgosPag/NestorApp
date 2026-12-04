@@ -35,21 +35,24 @@
  * BY_EXCEPTION_ONLY (Google) ⇒ οι Liberation περνούν με **ρητή** `assetExceptions`, όχι επειδή
  * «είναι στη λίστα». Δεύτερη λίστα εδώ θα ήταν ADR-749 σε μικρογραφία.
  *
+ * 🔑 **ΤΟ ΕΙΔΟΣ `font` ΤΗΣ ΜΗΧΑΝΗΣ** (`lib/product-assets/engine.js`). Η απογραφή, η κρίση
+ * «επιτρέπεται;», η απόδοση και η λογιστική ζουν στη μηχανή, κοινά για κάθε είδος· εδώ μένει
+ * μόνο ό,τι είναι **γραμματοσειρά**: ποια αρχεία είναι γραμματοσειρές (δυαδικά + base64 modules),
+ * η απόδειξη από το `name` table, η απόκλιση δήλωσης και οι απομακρυσμένες πηγές. Τα exports
+ * μένουν τα ίδια — αυτά εισάγουν το CLI και η σουίτα.
+ *
  * @module scripts/lib/font-assets/assets
  */
 
 'use strict';
 
-const fs = require('node:fs');
-const path = require('node:path');
-
 const E = require('./evidence');
-const { closedTally, idsOf } = require('../gate-ledger');
-const LP = require('../license-policy/policy');
+const { idsOf } = require('../gate-ledger');
+const engine = require('../product-assets/engine');
 const { stripComments } = require('../source-text');
 
 const REGISTRY_FILE = '.font-assets.json';
-const POLICY_FILE = LP.POLICY_FILE_NAME;
+const { POLICY_FILE, CORE_STATES, inputOf, tracked } = engine;
 
 // 🔑 **«ΑΠΑΙΤΕΙ Η ΑΔΕΙΑ ΝΑ ΤΑΞΙΔΕΥΕΙ ΤΟ ΚΕΙΜΕΝΟ ΤΗΣ;» — ΤΟ ΡΩΤΑΜΕ, ΔΕΝ ΤΟ ΛΕΜΕ.**
 //    Ως το ADR-863 ζούσε εδώ ως χειρόγραφο `new Set(['Apache-2.0','OFL-1.1'])` — δεύτερη λίστα
@@ -58,16 +61,20 @@ const POLICY_FILE = LP.POLICY_FILE_NAME;
 //    Πλέον η απάντηση είναι το `LP.requiresAttribution` πάνω στο `.license-policy.json` — η
 //    **ίδια** αυθεντία που λέει «επιτρέπεται;», και η ίδια που ρωτά το CHECK 3.84.
 
+/**
+ * Οι καταστάσεις του είδους, **σε σειρά αναφοράς**: ο πυρήνας της μηχανής + τρεις δικές του
+ * (η απόδειξη του αρχείου δεν αναγνωρίζεται · διαφωνεί με το μητρώο · φόρτωση από τρίτον).
+ */
 const STATES = {
-  DECLARED_ALLOWED: 'declared-allowed',
-  UNDECLARED_ASSET: 'undeclared-asset',
-  ORPHAN_DECLARATION: 'orphan-declaration',
-  UNREADABLE_ASSET: 'unreadable-asset',
+  DECLARED_ALLOWED: CORE_STATES.DECLARED_ALLOWED,
+  UNDECLARED_ASSET: CORE_STATES.UNDECLARED_ASSET,
+  ORPHAN_DECLARATION: CORE_STATES.ORPHAN_DECLARATION,
+  UNREADABLE_ASSET: CORE_STATES.UNREADABLE_ASSET,
   LICENSE_UNVERIFIABLE: 'license-unverifiable',
   LICENSE_DRIFT: 'license-drift',
-  LICENSE_NOT_ALLOWED: 'license-not-allowed',
-  UNATTRIBUTED: 'unattributed',
-  DECLARED_NOT_TRACKED: 'declared-not-tracked',
+  LICENSE_NOT_ALLOWED: CORE_STATES.LICENSE_NOT_ALLOWED,
+  UNATTRIBUTED: CORE_STATES.UNATTRIBUTED,
+  DECLARED_NOT_TRACKED: CORE_STATES.DECLARED_NOT_TRACKED,
   REMOTE_FONT_SOURCE: 'remote-font-source',
 };
 
@@ -76,24 +83,16 @@ const STATES = {
  * δεν είναι zero-tol (πρότυπο CHECK 3.44).
  */
 const BLOCKING = [
-  STATES.UNDECLARED_ASSET,
-  STATES.ORPHAN_DECLARATION,
-  STATES.DECLARED_NOT_TRACKED,
-  STATES.UNREADABLE_ASSET,
+  ...engine.CORE_BLOCKING,
   STATES.LICENSE_UNVERIFIABLE,
   STATES.LICENSE_DRIFT,
   STATES.REMOTE_FONT_SOURCE,
 ];
 
 /** 🔴 Ratchet κατά ταυτότητα — εκστρατείες που τελειώνουν στο μηδέν. */
-const RATCHETED = [STATES.LICENSE_NOT_ALLOWED, STATES.UNATTRIBUTED];
+const RATCHETED = [...engine.CORE_RATCHETED];
 
 // ─── Απογραφή ─────────────────────────────────────────────────────────────────
-
-/** Το ευρετήριο — τα αρχεία που θα φύγουν στο commit (η είσοδος: \`git ls-files\` και στις δύο όψεις). */
-function tracked(input) {
-  return input.tracked();
-}
 
 /** Δυαδικά γραμματοσειράς που είναι **στο ευρετήριο του git** — δηλαδή θα φύγουν στο commit. */
 function binaryAssets(files) {
@@ -117,10 +116,6 @@ function binaryAssets(files) {
 const SOURCE_PATHSPECS = ['*.ts', '*.tsx', '*.js', '*.mjs'];
 
 /** ADR-924 Φ2 — το κείμενο ΤΗΣ ΟΨΗΣ: με `--index` ψάχνει το ευρετήριο (`git grep --cached`), όχι τον δίσκο. */
-/** Ρίζα (σουίτες, παλιό API) ή είσοδος — ό,τι κι αν δοθεί, οι αναγνώσεις περνούν από την ΕΙΣΟΔΟ. */
-const inputOf = (rootOrInput) => (typeof rootOrInput === 'string'
-  ? require('../gate-input').openGateInput({ root: rootOrInput }) : rootOrInput);
-
 function gitGrepFiles(input, needle, pathspecs = SOURCE_PATHSPECS) {
   return input.grep(needle, pathspecs);
 }
@@ -185,58 +180,13 @@ function remoteFontSources(rootOrInput) {
   return found;
 }
 
-function readJson(input, rel, what) {
-  const text = input.read(rel);
-  if (text === null) {
-    throw new Error(`${rel} λείπει — ${what} χωρίς αυθεντία, και «καμία παραβίαση» θα ήταν ψέμα.`);
-  }
-  return JSON.parse(text);
-}
-
-/** Η πολιτική που λείπει ή είναι άκυρη ⇒ σφάλμα ΜΕ ΟΝΟΜΑ, ποτέ «καμία παραβίαση». */
-function loadPolicyOrThrow(input) {
-  const loaded = LP.loadPolicy(POLICY_FILE, input);
-  if (!loaded.ok) throw new Error(`${POLICY_FILE} — η πολιτική αδειών δεν διαβάζεται: ${loaded.error}`);
-  return loaded.policy;
-}
+// ─── Η απόδειξη του είδους ────────────────────────────────────────────────────
 
 /**
- * Η απογραφή. Το `override` υπάρχει **μόνο** για τη σουίτα. `input` = η είσοδος της πύλης (ADR-924): προεπιλογή
- * ο δίσκος, ο εκτελεστής δίνει την όψη του commit.
+ * Η δήλωση του μητρώου απέναντι στο **ίδιο το αρχείο**: χωρίς αναγνωρίσιμη άδεια μέσα του, η
+ * δήλωση δεν επαληθεύεται από τίποτα· με άλλη άδεια μέσα του, η δήλωση λέει ψέματα.
  */
-function takeInventory(repoRoot, override = {}, input = require('../gate-input').openGateInput({ root: repoRoot })) {
-  // ⚠️ **Η ΑΥΘΕΝΤΙΑ ΔΙΑΒΑΖΕΤΑΙ ΠΡΩΤΗ.** Αν το μητρώο λείπει, το σφάλμα πρέπει να **ονομάζει το
-  //    μητρώο** — όχι να σκάει πρώτα το `git` με «spawnSync ENOENT», μήνυμα που στέλνει τον
-  //    επόμενο να ψάχνει λάθος πράγμα (άγκυρα `Κ12`).
-  const registry = override.registry ?? readJson(input, REGISTRY_FILE, 'το μητρώο').assets;
-  const policy = override.policy ?? loadPolicyOrThrow(input);
-  const files = override.files ?? tracked(input);
-  const shipped = override.shipped
-    ?? [...binaryAssets(files), ...base64FontModules(input)].sort();
-
-  return {
-    repoRoot,
-    files,
-    shipped,
-    registry: registry || {},
-    policy,
-    now: override.now ?? Date.now(),
-    evidenceOf: override.evidenceOf ?? ((rel) => E.readEvidence(repoRoot, rel, input)),
-    attributionExists: override.attributionExists
-      ?? ((rel) => !!rel && input.exists(rel)),
-    existsOnDisk: override.existsOnDisk ?? ((rel) => input.exists(rel)),
-    // Συνθετικός κόσμος (`shipped` δοσμένο) ⇒ δεν σαρώνεται το πραγματικό δέντρο πίσω από την πλάτη του.
-    remote: override.remote ?? (override.shipped ? [] : remoteFontSources(input)),
-  };
-}
-
-// ─── Κρίση ────────────────────────────────────────────────────────────────────
-
-/** Κρίνει **ένα** δηλωμένο στοιχείο. Επιστρέφει τη ΜΙΑ κατάστασή του. */
-function judgeDeclared(inv, rel, entry) {
-  const ev = inv.evidenceOf(rel);
-  if (ev.missing) return [STATES.ORPHAN_DECLARATION, 'δηλώθηκε αλλά το ΑΡΧΕΙΟ δεν υπάρχει'];
-  if (ev.unreadable) return [STATES.UNREADABLE_ASSET, `δεν διαβάζεται: ${ev.unreadable}`];
+function verifyDeclared(ev, entry) {
   if (!ev.spdx) {
     return [STATES.LICENSE_UNVERIFIABLE,
       'το αρχείο ΔΕΝ κουβαλά αναγνωρίσιμη άδεια — η δήλωση δεν επαληθεύεται από τίποτα'];
@@ -245,62 +195,39 @@ function judgeDeclared(inv, rel, entry) {
     return [STATES.LICENSE_DRIFT,
       `το μητρώο λέει «${entry.spdx}», το ΑΡΧΕΙΟ λέει «${ev.spdx}»`];
   }
-  const decision = LP.decideAsset(inv.policy, rel, ev.spdx, inv.now);
-  if (!LP.isPermitted(decision)) {
-    return [STATES.LICENSE_NOT_ALLOWED,
-      `${decision.detail} — ${POLICY_FILE}, απόφαση N.5`];
-  }
-  if (LP.requiresAttribution(inv.policy, ev.spdx) && !inv.attributionExists(entry.attribution)) {
-    return [STATES.UNATTRIBUTED,
-      `η «${ev.spdx}» απαιτεί το κείμενό της να ταξιδεύει· δεν βρέθηκε αρχείο απόδοσης`];
-  }
-  return [STATES.DECLARED_ALLOWED, `${ev.spdx} · ${ev.family ?? '—'} · ${decision.state === 'allowed' ? decision.category : decision.detail}`];
+  return { spdx: ev.spdx, label: ev.family };
 }
 
-/**
- * Κρίνει τα πάντα. Κάθε διανεμόμενο στοιχείο και κάθε δήλωση παίρνει **ακριβώς μία** κατάσταση·
- * άγνωστη ⇒ `throw` **με όνομα**.
- */
-function judge(inv) {
-  const rows = [];
-  const declared = new Set(Object.keys(inv.registry));
+/** Το είδος `font` — ό,τι η μηχανή δεν μπορεί να ξέρει για τις γραμματοσειρές. */
+const FONT_KIND = Object.freeze({
+  gate: '3.69',
+  registryFile: REGISTRY_FILE,
+  states: STATES,
+  undeclaredDetail: 'διανέμεται γραμματοσειρά που ΚΑΝΕΙΣ δεν δήλωσε — ο license gate δεν τη βλέπει ποτέ',
+  shippedOf: (files, input) => [...binaryAssets(files), ...base64FontModules(input)],
+  readEvidence: E.readEvidence,
+  verifyDeclared,
+  // Συνθετικός κόσμος (`shipped` δοσμένο) ⇒ δεν σαρώνεται το πραγματικό δέντρο πίσω από την πλάτη του.
+  extraInventory: (input, override) => ({
+    remote: override.remote ?? (override.shipped ? [] : remoteFontSources(input)),
+  }),
+  extraRows: (inv) => inv.remote.map(({ file, needle }) => ({
+    state: STATES.REMOTE_FONT_SOURCE, id: file,
+    detail: `φορτώνει γραμματοσειρά από τρίτον («${needle}») — bytes που διανέμουμε χωρίς να είναι στο μητρώο· φιλοξένησέ τη τοπικά (ADR-805 §10)`,
+  })),
+});
 
-  for (const rel of inv.shipped) {
-    if (!declared.has(rel)) {
-      rows.push({ state: STATES.UNDECLARED_ASSET, id: rel,
-        detail: 'διανέμεται γραμματοσειρά που ΚΑΝΕΙΣ δεν δήλωσε — ο license gate δεν τη βλέπει ποτέ' });
-      continue;
-    }
-    const [state, detail] = judgeDeclared(inv, rel, inv.registry[rel]);
-    rows.push({ state, id: rel, detail });
-  }
+// ─── Πρόσοψη (το API που εισάγουν το CLI και η σουίτα) ────────────────────────
 
-  // ⚠️ **Η ΑΥΘΕΝΤΙΑ ΕΙΝΑΙ ΤΟ ΕΥΡΕΤΗΡΙΟ ΤΟΥ GIT, ΟΧΙ Ο ΔΙΣΚΟΣ** (πρότυπο CHECK 3.49): ο δίσκος
-  //    βλέπει untracked προσχέδια ⇒ **άλλο αποτέλεσμα ανά πράκτορα**· το ευρετήριο είναι ό,τι
-  //    θα περιέχει το commit. Γι' αυτό όμως η απουσία έχει **ΔΥΟ αιτίες** με **αντίθετη**
-  //    θεραπεία, και ένα μήνυμα για τις δύο θα έλεγε ψέματα στη μία:
-  //      · το αρχείο **υπάρχει** στον δίσκο ⇒ ξεχάστηκε το `git add` (η δήλωση είναι ΣΩΣΤΗ)
-  //      · το αρχείο **δεν υπάρχει**      ⇒ σάπια δήλωση (η δήλωση πρέπει να ΣΒΗΣΤΕΙ)
-  for (const rel of [...declared].sort()) {
-    if (inv.shipped.includes(rel)) continue;
-    const onDisk = inv.existsOnDisk(rel);
-    rows.push(onDisk
-      ? { state: STATES.DECLARED_NOT_TRACKED, id: rel,
-        detail: 'δηλώθηκε και ΥΠΑΡΧΕΙ στον δίσκο, αλλά ΔΕΝ είναι στο ευρετήριο του git — κάνε `git add`, αλλιώς δεν θα φύγει στο commit' }
-      : { state: STATES.ORPHAN_DECLARATION, id: rel,
-        detail: 'δήλωση για αρχείο που ΔΕΝ υπάρχει — σβήσε τη δήλωση' });
-  }
+/** Η απογραφή. Το `override` υπάρχει **μόνο** για τη σουίτα· `input` = η είσοδος της πύλης (ADR-924). */
+const takeInventory = (repoRoot, override = {}, input = inputOf(repoRoot)) =>
+  engine.takeInventory(FONT_KIND, repoRoot, override, input);
 
-  for (const { file, needle } of inv.remote) {
-    rows.push({ state: STATES.REMOTE_FONT_SOURCE, id: file,
-      detail: `φορτώνει γραμματοσειρά από τρίτον («${needle}») — bytes που διανέμουμε χωρίς να είναι στο μητρώο· φιλοξένησέ τη τοπικά (ADR-805 §10)` });
-  }
-
-  return { rows, tally: tallyOf(rows) };
-}
+/** Κρίνει τα πάντα — ακριβώς μία κατάσταση ανά στοιχείο, άγνωστη ⇒ `throw` με όνομα. */
+const judge = (inv) => engine.judge(FONT_KIND, inv);
 
 /** Κλειστή λογιστική (SSoT `gate-ledger`). */
-const tallyOf = (rows) => closedTally(rows, STATES, '3.69');
+const tallyOf = (rows) => engine.tallyOf(FONT_KIND, rows);
 
 module.exports = {
   REGISTRY_FILE, POLICY_FILE,
