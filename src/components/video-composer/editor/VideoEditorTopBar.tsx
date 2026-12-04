@@ -50,7 +50,7 @@ export function VideoEditorTopBar({ title, exit, exportJob, onExportRequested, u
   };
   return (
     <header className="flex h-14 min-w-0 items-center gap-3 border-b bg-background px-3" data-editor-region="top-bar">
-      <ExitButton exit={exit} />
+      <VideoEditorExitButton exit={exit} />
       <h1 className="m-0 min-w-0 flex-1 truncate text-base font-semibold">{title}</h1>
       {exporting ? (
         <Button variant="outline" size="sm" onClick={cancel}>
@@ -72,7 +72,8 @@ export function VideoEditorTopBar({ title, exit, exportJob, onExportRequested, u
   );
 }
 
-function ExitButton({ exit }: { readonly exit: VideoEditorExit }) {
+/** The editor's way out (close a surface · back to a page) — also used by a host's own not-ready frame. */
+export function VideoEditorExitButton({ exit }: { readonly exit: VideoEditorExit }) {
   return exit.kind === 'close' ? <CloseExit onClose={exit.onClose} /> : <LinkExit href={exit.href} />;
 }
 
