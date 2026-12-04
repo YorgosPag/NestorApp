@@ -2,7 +2,8 @@
 
 /**
  * ADR-957 §3.19 — the «Ήχος» panel: music from the registry ONLY (Δ49 / CHECK 3.69), level, ducking under the voice,
- * fades, the measured loudness of THE mix, and ONE listening element for the track itself.
+ * fades, the measured loudness of THE mix, ONE listening element for the track itself, and the creator credit its licence
+ * requires (Δ49, `MusicCreditNote`: «required / not required»).
  *
  * Controlled: the host owns `TimelineAudioSettings` and turns them into the recipe (`withAudioSettings`), so the
  * player, the meter and the export all read the same timeline. Warnings live in the ONE preflight, not here.
@@ -22,6 +23,8 @@ import {
   type TimelineAudioSettings,
   type TimelineDuckingLevel,
 } from '@/lib/media/video-composer';
+
+import { MusicCreditNote } from './MusicCreditNote';
 
 /** Radix Select reserves `''` (CHECK 3.48) ⇒ «no music» has its own value. */
 const NO_MUSIC = 'none';
@@ -54,6 +57,7 @@ export function AudioPanel({ settings, onChange, mix }: AudioPanelProps) {
         <>
           {/* The ONE listening element: the raw track, fetched only when the person presses play. */}
           <audio controls preload="none" src={track.url} aria-label={t('media.audio.listen')} className="w-full" />
+          <MusicCreditNote track={track} explainWhenFree />
           <LevelSlider
             label={t('media.audio.volume')}
             value={settings.volumePercent}

@@ -17,9 +17,12 @@ import { AlertTriangle, Download, X } from 'lucide-react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
+import type { MusicAsset } from '@/config/music-assets';
 import type { TimelineExport, TimelineExportErrorCode, TimelineExportState } from '@/hooks/media/useTimelineExport';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { formatFileSize } from '@/utils/file-validation';
+
+import { MusicCreditNote } from './MusicCreditNote';
 
 const NS = 'files-media';
 
@@ -40,9 +43,11 @@ const EXPORT_ERROR_KEYS: Readonly<Record<TimelineExportErrorCode, string>> = {
 
 export interface TimelineExportPanelProps {
   readonly job: TimelineExport;
+  /** Δ49 — the track under the video; its credit (when the licence requires one) goes WITH the file, as text. */
+  readonly music?: MusicAsset;
 }
 
-export function TimelineExportPanel({ job }: TimelineExportPanelProps) {
+export function TimelineExportPanel({ job, music }: TimelineExportPanelProps) {
   const { t } = useTranslation(NS);
   const { state, exporting, start, cancel } = job;
 
@@ -69,6 +74,7 @@ export function TimelineExportPanel({ job }: TimelineExportPanelProps) {
         )}
       </header>
       <ExportStatus state={state} />
+      {music && <MusicCreditNote track={music} />}
     </section>
   );
 }

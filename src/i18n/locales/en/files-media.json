@@ -453,7 +453,14 @@
       "seconds": "{value}″",
       "measuring": "Measuring loudness…",
       "unavailable": "Audio is unavailable right now.",
-      "loudness": "Loudness {lufs} LUFS · peak {peak} dBTP"
+      "loudness": "Loudness {lufs} LUFS · peak {peak} dBTP",
+      "credit": {
+        "required": "Creator credit (required by the licence: put it in the post description)",
+        "notRequired": "Creator credit: not required by the licence ({license}).",
+        "line": "Music: “{title}” by {composer}, performed by {performer}, via {via} · {sourceUrl} · Licence {license} ({licenseUrl})",
+        "copy": "Copy",
+        "copied": "Copied"
+      }
     },
     "preflight": {
       "title": "Preflight",

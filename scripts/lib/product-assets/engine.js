@@ -22,6 +22,8 @@
  * | `shippedOf(files, input)` | ποια tracked αρχεία είναι στοιχεία του είδους |
  * | `readEvidence(root, rel, input)` | `{ missing }` · `{ unreadable }` · ή η απόδειξη |
  * | `verifyDeclared(ev, entry)` | `[κατάσταση, λεπτομέρεια]` αν αποτυγχάνει, αλλιώς `{ spdx, label }` |
+ * | `attributed?(entry)` | «υπάρχει η αναφορά που ζητά η άδεια;» — απουσία ⇒ αρχείο `entry.attribution` στην είσοδο |
+ * | `unattributedDetail?` | η αιτία του `unattributed`, στη γλώσσα του είδους — απουσία ⇒ «δεν βρέθηκε αρχείο απόδοσης» |
  * | `extraInventory?(input, override)` | πρόσθετες σαρώσεις του είδους (π.χ. απομακρυσμένες πηγές) |
  * | `extraRows?(inv)` | οι γραμμές που παράγουν αυτές οι σαρώσεις |
  *
@@ -110,6 +112,14 @@ function takeInventory(kind, repoRoot, override = {}, input = inputOf(repoRoot))
   };
 }
 
+/**
+ * «Υπάρχει η αναφορά που ζητά η άδεια;». Η ΑΠΟΔΕΙΞΗ είναι του είδους: η γραμματοσειρά ταξιδεύει με ΑΡΧΕΙΟ κειμένου άδειας,
+ * ενώ η μουσική πιστώνεται στο συνοδευτικό κείμενο από τα πεδία TASL του μητρώου (ADR-957 Δ49). Αν το είδος δεν απαντά ⇒ αρχείο.
+ */
+function isAttributed(kind, inv, entry) {
+  return kind.attributed ? kind.attributed(entry) : inv.attributionExists(entry.attribution);
+}
+
 /** Κρίνει **ένα** δηλωμένο στοιχείο. Επιστρέφει τη ΜΙΑ κατάστασή του. */
 function judgeDeclared(kind, inv, rel, entry) {
   const ev = inv.evidenceOf(rel);
@@ -122,9 +132,9 @@ function judgeDeclared(kind, inv, rel, entry) {
     return [CORE_STATES.LICENSE_NOT_ALLOWED,
       `${decision.detail} — ${POLICY_FILE}, απόφαση N.5`];
   }
-  if (LP.requiresAttribution(inv.policy, proof.spdx) && !inv.attributionExists(entry.attribution)) {
+  if (LP.requiresAttribution(inv.policy, proof.spdx) && !isAttributed(kind, inv, entry)) {
     return [CORE_STATES.UNATTRIBUTED,
-      `η «${proof.spdx}» απαιτεί το κείμενό της να ταξιδεύει· δεν βρέθηκε αρχείο απόδοσης`];
+      `η «${proof.spdx}» απαιτεί αναφορά δημιουργού· ${kind.unattributedDetail ?? 'δεν βρέθηκε αρχείο απόδοσης'}`];
   }
   const verdict = decision.state === 'allowed' ? decision.category : decision.detail;
   return [CORE_STATES.DECLARED_ALLOWED, `${proof.spdx} · ${proof.label ?? '—'} · ${verdict}`];

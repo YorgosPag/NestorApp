@@ -5,7 +5,7 @@
 | Status | ✅ **ACCEPTED (policy + research reference)** — Καθορίζει ποιες εξωτερικές πηγές BIM (κώδικας/περιεχόμενο/δεδομένα) ΕΠΙΤΡΕΠΕΤΑΙ να ενσωματωθούν & να **αναδιανεμηθούν** μέσα στο κλειστό εμπορικό app, και ποιες ΑΠΑΓΟΡΕΥΟΝΤΑΙ. Τεκμηρίωση deep-research 2026-06-02 ώστε να **μην ξαναγίνει** η έρευνα από άλλον developer. |
 | Date | 2026-06-02 |
 | Owner | Giorgio / Claude (Opus 4.8) |
-| Related | N.5 CLAUDE.md (license check — MIT/Apache/BSD μόνο, ΟΧΙ GPL/LGPL/AGPL), ADR-034 Appendix C (license policy), ADR-407 (railings — parametric path-based, ο «δρόμος C» στην πράξη), ADR-405/406/408 (BIM/MEP parametric entities), ADR-040 (three.js canvas stack) |
+| Related | N.5 CLAUDE.md (license check — MIT/Apache/BSD μόνο, ΟΧΙ GPL/LGPL/AGPL), ADR-034 Appendix C (license policy), ADR-407 (railings — parametric path-based, ο «δρόμος C» στην πράξη), ADR-405/406/408 (BIM/MEP parametric entities), ADR-040 (three.js canvas stack), ADR-805 (μητρώο στοιχείων, CHECK 3.69), ADR-956 Δ49 + ADR-957 §3.19 (μουσική βίντεο) |
 | Σκοπός χρήσης | Ο τελικός **χρήστης** να επιλέγει δομικά/MEP στοιχεία από κατάλογο **μέσα στην εφαρμογή** (κλειστό εμπορικό προϊόν, three.js stack). |
 
 ---
@@ -229,6 +229,27 @@ Deep-research PASS 3 (102 agents, 6 angles → 19 πηγές → 68 claims → t
 
 ---
 
+## (E) ΜΟΥΣΙΚΗ ΤΡΙΤΩΝ — επέκταση της πολιτικής (ADR-956 Δ49 · ADR-957 §3.19, 2026-12-04, v1.7)
+
+Η Δ49 του ADR-956 ζήτησε **μία** πολιτική για κάθε περιεχόμενο τρίτων. Πρώτο είδος που καλύπτεται: η **μουσική** των βίντεο.
+
+- **ΜΙΑ πολιτική**: «επιτρέπεται;» και «απαιτεί αναφορά;» απαντά το `.license-policy.json` (CHECK 12 + CHECK 3.69). Η μουσική δεν έχει δική της λίστα αδειών.
+- **Μητρώο**: `src/config/music-assets.json` (CHECK 3.69 είδος `music`, ADR-805). Ό,τι δεν είναι εκεί με `curated: true` δεν προσφέρεται στον χρήστη.
+
+| Άδεια | Κατηγορία πολιτικής | Υποχρέωση |
+|---|---|---|
+| CC0 · δημόσιο πεδίο | `unencumbered` | καμία |
+| CC-BY | `notice` | αναφορά TASL: τίτλος · συνθέτης + ερμηνευτής · πηγή · άδεια με σύνδεσμο |
+| CC-BY-SA | `restricted` | μόνο με ρητή εξαίρεση |
+| CC-BY-NC / -ND | — | ❌ (εμπορική χρήση / παράγωγο, ADR-956 Δ23) |
+
+- Η αναφορά είναι **ΚΕΙΜΕΝΟ που συνοδεύει το βίντεο** (περιγραφή ανάρτησης, πάνελ Εξαγωγής με Αντιγραφή), όχι μέσα στο καρέ, και
+  **παράγεται** από τα πεδία του μητρώου (`src/config/music-credit.ts`). Για βίντεο σε κοινωνικό δίκτυο, το «reasonable to the medium» του CC-BY = η περιγραφή.
+- Το ContentID είναι ξεχωριστός κίνδυνος από την άδεια (πεδίο `contentIdRisk` του μητρώου).
+- ⏳ Ήχοι · κινούμενα · εικονίδια (το υπόλοιπο της Δ49). ⏳ Μία οθόνη «Άδειες & Αναφορές» για όλη την εφαρμογή — σήμερα υπάρχει μόνο η οθόνη του BIM (v1.6, `asset-credits.ts`), **χωρίς** ενοποίηση.
+
+---
+
 ## Open Questions / Εκκρεμή
 
 ### ✅ ΕΚΛΕΙΣΑΝ στο PASS 2 (2026-06-02)
@@ -314,6 +335,7 @@ Deep-research PASS 3 (102 agents, 6 angles → 19 πηγές → 68 claims → t
 
 | Έκδοση | Ημ/νία | Αλλαγή |
 |---|---|---|
+| v1.7 | 2026-12-04 | **(E) ΜΟΥΣΙΚΗ ΤΡΙΤΩΝ (ADR-956 Δ49 · ADR-957 §3.19).** Η πολιτική επεκτείνεται ΜΟΝΟ για μουσική: ίδιο `.license-policy.json`, μητρώο `music-assets.json` (CHECK 3.69), αναφορά TASL ως συνοδευτικό κείμενο (`music-credit.ts` · `MusicCreditNote`). ⏳ ήχοι/κινούμενα/εικονίδια · ⏳ μία οθόνη «Άδειες» για όλη την εφαρμογή. |
 | v1.6 | 2026-06-08 | **CREDITS UI ΥΛΟΠΟΙΗΘΗΚΕ — κλείνει η εκκρεμότητα §B-θετικό.2 (ορατή «Credits/Άδειες» οθόνη).** Η deferred υποχρέωση attribution της v1.5 παραδόθηκε: NEW `bim/licensing/asset-credits.ts` (SSoT aggregator — διαβάζει `FURNITURE_CATALOG.source` + `TEXTURE_SET_DEFS.license/attribution` + `HDRI_PRESETS` + `SANITARY_MESH_CATALOG`· parse `'<title> by <author> (CC-BY) — url'`· CC-BY ΠΡΩΤΑ ανά-asset/CC0 grouped per source)· NEW `ui/components/CreditsDialog.tsx` (Radix Dialog + Table, CC-BY με ορατή ένδειξη υποχρεωτικής αναφοράς)· ribbon Settings → «Άδειες & Αναφορές» (`settings-tab-credits.ts`· action `open-credits` wired σε `useDxfViewerCallbacks` + UI state + DxfViewerDialogs render). i18n el+en. Αφορμή: 1η CC-BY ντουζιέρα (ADR-411 v1.2). NEW test `asset-credits.test.ts` (5)· tsc 0. Opus 4.8. 🔴 browser verify + commit. |
 | v1.5 | 2026-06-03 | **ΕΠΕΚΤΑΣΗ ΠΟΛΙΤΙΚΗΣ: CC-BY 4.0 επιτρέπεται για mesh content (απόφαση Giorgio).** Νέο §B-θετικό.2. Αφορμή: κατά την προσθήκη καναπέδων (ADR-410) επιβεβαιώθηκε εμπειρικά ότι **μοντέρνο φωτορεαλιστικό PBR έπιπλο ΔΕΝ υπάρχει σε καθαρό CC0** — Poly Haven sofas όλοι vintage, Kenney/Quaternius low-poly stylized, Sketchfab CC0 downloadable sofas = **0** (API-verified). Ο «μόνο CC0» περιορισμός απέκλειε εξ ορισμού κάθε μοντέρνο PBR. **Νέα πολιτική για mesh content (έπιπλα/φωτιστικά/props, ΟΧΙ structural data):** CC0 **+ CC-BY 4.0** (full permissive: modify/redistribute/commercial, μοναδική υποχρέωση = attribution). ❌ CC-BY-NC/-ND παραμένουν απαγορευμένες· CC-BY-SA μόνο με αποδοχή ShareAlike. Συμμόρφωση: πεδίο `source` ανά catalog entry (`'<έργο> by <δημιουργός> (CC-BY) — <URL>'`). **Νομικό caveat:** attribution «reasonable to medium» → κρυφό DB πεδίο δεν αρκεί· χρειάζεται (deferred) ορατή «Credits/Άδειες» οθόνη που παράγεται από τα `source`. **N.5 (npm/engine code) ΑΜΕΤΑΒΛΗΤΟ** — CC-BY δεν αφορά κώδικα. Πηγές: Sketchfab (`license=by`+downloadable, άφθονοι μοντέρνοι PBR καναπέδες API-verified· download=OAuth/token), BlenderKit free, glTF-Sample-Assets CC-BY subset. Opus 4.8. |
 | v1.4 | 2026-06-03 | **+Kenney.nl ως verified CC0 πηγή (§B-θετικό)** + εύρημα «μοντέρνα κρεβάτια». Κατά την υλοποίηση ADR-410 v1.9 (νέο `kind: 'bed'`): φωτορεαλιστικό μοντέρνο CC0 κρεβάτι ΔΕΝ υπάρχει στο Poly Haven (μόνο vintage GothicBed_01) ούτε στο Sketchfab CC0 (corpus = μουσειακά/απολιθώματα high-poly scans). Η μόνη γνήσια-CC0 + app-ready κατηγορία με μοντέρνα κρεβάτια = **game-asset libraries**. **Kenney Furniture Kit = CC0 1.0 verbatim** (License.txt: «free to use in… commercial projects», crediting not mandatory) → προστέθηκε στον πίνακα CC0 (app-ready low-poly, μηδέν decimation, αλλά stylized όχι PBR). Manual-verified (όχι 3-vote). Trade-off look αποδεκτό από Giorgio (AskUserQuestion). Opus 4.8. |

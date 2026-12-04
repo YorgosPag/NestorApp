@@ -228,6 +228,34 @@ describe('CHECK 3.69 — είδος music: η απόδειξη άδειας κα
     expect(m.declarations).toEqual([TRACK]);
   });
 
+  /**
+   * Δ49 — η μουσική πιστώνεται από το TASL του μητρώου, όχι από αρχείο. Πριν από τη διόρθωση, ένα CC-BY με ΠΛΗΡΕΣ TASL έβγαινε
+   * ψευδώς `unattributed`: η μηχανή έψαχνε `entry.attribution`, ένα αρχείο που η μουσική δεν έχει.
+   */
+  const CC_BY = { spdx: 'CC-BY-4.0', licenseUrl: 'https://creativecommons.org/licenses/by/4.0/' };
+
+  test('Μ15: CC-BY με πλήρες TASL ⇒ declared-allowed — η αναφορά παράγεται, δεν ζητείται αρχείο', () => {
+    const v = world({ registry: { [TRACK]: entryFor(MP3, CC_BY) } });
+    expect(stateOf(v, TRACK)).toBe(M.STATES.DECLARED_ALLOWED);
+  });
+
+  test('Μ16: CC-BY χωρίς πηγή ⇒ ΔΕΝ περνά — πιάνεται ως ⛔ proof-incomplete, αυστηρότερα από το unattributed', () => {
+    const v = world({ registry: { [TRACK]: entryFor(MP3, { ...CC_BY, sourceUrl: undefined }) } });
+    expect(stateOf(v, TRACK)).toBe(M.STATES.PROOF_INCOMPLETE);
+  });
+
+  test('Μ17: hasCompleteTasl — κάθε πεδίο TASL χωριστά, με τον ελεγκτή του PROOF_FIELDS', () => {
+    expect(M.hasCompleteTasl(entryFor(MP3, CC_BY))).toBe(true);
+    for (const field of M.TASL_FIELDS) {
+      expect([field, M.hasCompleteTasl(entryFor(MP3, { ...CC_BY, [field]: undefined }))]).toEqual([field, false]);
+    }
+    expect(M.hasCompleteTasl(entryFor(MP3, { ...CC_BY, sourceUrl: 'http://insecure.example' }))).toBe(false);
+  });
+
+  test('Μ18: TASL ⊂ PROOF_FIELDS — αν βγει πεδίο από την απόδειξη, το δίχτυ ΠΡΕΠΕΙ να ξαναδοκιμαστεί', () => {
+    for (const field of M.TASL_FIELDS) expect(Object.keys(M.PROOF_FIELDS)).toContain(field);
+  });
+
   test('Μ11: κάθε μορφή που υπόσχεται η απογραφή αναγνωρίζεται από τα bytes της', () => {
     const samples = {
       'a.mp3': Buffer.from([0xff, 0xfb, 0x90, 0x00]),

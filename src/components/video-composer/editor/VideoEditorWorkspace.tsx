@@ -25,6 +25,7 @@
 
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 
+import { findMusicAsset } from '@/config/music-assets';
 import { useCaptionTrack } from '@/hooks/media/useCaptionTrack';
 import { useMixPlayback } from '@/hooks/media/useMixPlayback';
 import { useSafeZones } from '@/hooks/media/useSafeZones';
@@ -78,8 +79,9 @@ function useEditorAudio(source: VideoTimeline) {
   const mix = useTimelineAudioMix(timeline);
   const report = useMemo(() => audioReportOf(mix), [mix]);
   const ready = mix.status === 'ready' ? mix : null;
+  const track = useMemo(() => (settings.musicId === null ? undefined : findMusicAsset(settings.musicId)), [settings.musicId]);
   return {
-    timeline, report, pending: mix.status === 'loading',
+    timeline, report, pending: mix.status === 'loading', track,
     audioAssets: ready?.audioAssets, buffer: ready?.mix.buffer ?? null,
     panel: { settings, onChange: setSettings, mix },
   };
@@ -107,7 +109,7 @@ function useVideoEditorState(props: VideoEditorWorkspaceProps) {
   });
   useMixPlayback({ buffer: exportJob.exporting ? null : audio.buffer, playback: engine.playback, fps: engine.timing.fps });
   const state: EngineTabState = {
-    timeline, zones, poster, exportJob, coverFileName, captions, preflight, audio: audio.panel,
+    timeline, zones, poster, exportJob, coverFileName, captions, preflight, audio: audio.panel, music: audio.track,
   };
   return { state, engine, audioPending: audio.pending };
 }

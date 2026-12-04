@@ -453,7 +453,14 @@
       "seconds": "{value}″",
       "measuring": "Μέτρηση έντασης…",
       "unavailable": "Ο ήχος δεν είναι διαθέσιμος αυτή τη στιγμή.",
-      "loudness": "Ένταση {lufs} LUFS · κορυφή {peak} dBTP"
+      "loudness": "Ένταση {lufs} LUFS · κορυφή {peak} dBTP",
+      "credit": {
+        "required": "Αναφορά δημιουργού (απαιτείται από την άδεια — βάλτε την στην περιγραφή της ανάρτησης)",
+        "notRequired": "Αναφορά δημιουργού: δεν απαιτείται από την άδεια ({license}).",
+        "line": "Μουσική: «{title}» — {composer}, ερμηνεία {performer}, μέσω {via} · {sourceUrl} · Άδεια {license} ({licenseUrl})",
+        "copy": "Αντιγραφή",
+        "copied": "Αντιγράφηκε"
+      }
     },
     "preflight": {
       "title": "Προέλεγχος",

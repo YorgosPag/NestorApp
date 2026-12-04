@@ -18,6 +18,12 @@
  * ⚠️ Η άδεια κρίνεται από τη **ΜΙΑ** πολιτική (`.license-policy.json`) μέσω της μηχανής — καμία
  * δεύτερη λίστα εδώ.
  *
+ * 🔑 **Η ΑΝΑΦΟΡΑ ΔΗΜΙΟΥΡΓΟΥ ΕΙΝΑΙ ΠΑΡΑΓΩΓΗ, ΟΧΙ ΑΡΧΕΙΟ (ADR-957 Δ49)**: η μουσική δεν ταξιδεύει με αρχείο
+ * κειμένου άδειας όπως η γραμματοσειρά. Η αναφορά παράγεται από τα πεδία TASL του μητρώου
+ * (`src/config/music-credit.ts`) και μπαίνει στο συνοδευτικό κείμενο του βίντεο. Άρα «υπάρχει αναφορά;» =
+ * «είναι πλήρες το TASL;» (`attributed`). Πριν, ένα CC-BY κομμάτι με πλήρη απόδειξη έβγαινε ψευδώς
+ * `unattributed` (η μηχανή ζητούσε `entry.attribution`).
+ *
  * @module scripts/lib/music-assets/assets
  */
 
@@ -115,6 +121,20 @@ function invalidProofFields(entry) {
     .map(([field]) => field);
 }
 
+/**
+ * Τα πεδία της αναφοράς δημιουργού κατά Creative Commons (TASL: Title · Author · Source · License). Ο δημιουργός είναι ΔΥΟ: ο
+ * συνθέτης (`artist`) και ο ερμηνευτής (`performer`), γιατί η ηχογράφηση είναι δικό της έργο. Η αναφορά ΠΑΡΑΓΕΤΑΙ από αυτά τα πεδία
+ * (`src/config/music-credit.ts`), άρα «υπάρχει αναφορά» = «είναι έγκυρα». Ελέγχονται με τους ΙΔΙΟΥΣ ελέγχους του `PROOF_FIELDS`,
+ * χωρίς δεύτερο ελεγκτή. ⚠️ Σήμερα είναι υποσύνολο του PROOF_FIELDS, άρα το ελλιπές TASL πιάνεται πρώτα ως ⛔ `proof-incomplete`.
+ * Αυτό εδώ είναι το δίχτυ, αν κάποιο πεδίο βγει ποτέ από την απόδειξη (άγκυρα Μ17/Μ18).
+ */
+const TASL_FIELDS = Object.freeze(['title', 'artist', 'performer', 'sourceUrl', 'spdx', 'licenseUrl']);
+
+function hasCompleteTasl(entry) {
+  const record = isPlainObject(entry) ? entry : {};
+  return TASL_FIELDS.every((field) => PROOF_FIELDS[field](record[field], record));
+}
+
 // ─── Η απόδειξη: τα bytes ─────────────────────────────────────────────────────
 
 /**
@@ -164,6 +184,8 @@ const MUSIC_KIND = Object.freeze({
   shippedOf: (files) => files.filter((f) => AUDIO_EXTENSIONS.test(f)),
   readEvidence,
   verifyDeclared,
+  attributed: hasCompleteTasl,
+  unattributedDetail: 'το μητρώο δεν έχει πλήρες TASL (τίτλος · συνθέτης · ερμηνευτής · πηγή · άδεια) για να παραχθεί η αναφορά',
 });
 
 // ─── Πρόσοψη ──────────────────────────────────────────────────────────────────
@@ -175,6 +197,6 @@ const judge = (inv) => engine.judge(MUSIC_KIND, inv);
 
 module.exports = {
   REGISTRY_FILE, STATES, BLOCKING, RATCHETED, PROOF_FIELDS,
-  invalidProofFields, readEvidence,
+  invalidProofFields, readEvidence, TASL_FIELDS, hasCompleteTasl,
   takeInventory, judge,
 };
