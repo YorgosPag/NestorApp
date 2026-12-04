@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | 🟢 **Φ1 ΥΛΟΠΟΙΗΜΕΝΗ** (2026-12-01): κοινός κωδικοποιητής MP4 `src/lib/media/video-encoding/` (Mediabunny 1.66.5, εγκατάσταση `e512c9376d`) + το 3D `MP4Exporter.ts` πάνω του· το `mp4-muxer` αφαιρέθηκε (package.json + lockfile + NOTICES). 🟡 **Φ2 ΠΥΡΗΝΑΣ** (2026-12-03): `src/lib/media/video-composer/` (χρονολόγιο → καρέ → MP4) · Μ5 (`src/lib/text/` · `src/lib/motion/bezier-easing.ts`) · `VIDEO_OUTPUT_PROFILES` · **§3.12** bitrate από τον πίνακα YouTube + όρια/ζώνες ασφαλείας πλατφορμών (`video-platform-specs.ts`). 🟡 **Οθόνη προεπισκόπησης** (§3.14): Στάδιο 1 ✅ (2026-12-04, `/admin/video-preview`) · Στάδιο 2 ✅ γραμμένο (2026-12-04): εξαγωγή MP4 (§3.15, commit `4b639acbb6`) · ζώνες ασφαλείας + εξώφυλλο (§3.16, commit `f223fd3dbd`) · Στάδιο 3 ✅ γραμμένο (§3.17, 2026-12-04, χωρίς commit): λωρίδα μικρογραφιών · ανάλυση αναπαραγωγής · reduced motion · `TimelineStudioPreview`. **Φ3**: §3.18 ✅ υπότιτλοι + προέλεγχος (Γ1, πυρήνας· το πάνελ εκκρεμεί) · §3.19 ήχος ⏳. Σήμανση: ✅ αποφασισμένο · 🟡 πρόταση, περιμένει έγκριση · ❓ ανοιχτό. |
+| **Status** | 🟢 **Φ1 ΥΛΟΠΟΙΗΜΕΝΗ** (2026-12-01): κοινός κωδικοποιητής MP4 `src/lib/media/video-encoding/` (Mediabunny 1.66.5, εγκατάσταση `e512c9376d`) + το 3D `MP4Exporter.ts` πάνω του· το `mp4-muxer` αφαιρέθηκε (package.json + lockfile + NOTICES). 🟡 **Φ2 ΠΥΡΗΝΑΣ** (2026-12-03): `src/lib/media/video-composer/` (χρονολόγιο → καρέ → MP4) · Μ5 (`src/lib/text/` · `src/lib/motion/bezier-easing.ts`) · `VIDEO_OUTPUT_PROFILES` · **§3.12** bitrate από τον πίνακα YouTube + όρια/ζώνες ασφαλείας πλατφορμών (`video-platform-specs.ts`). 🟡 **Οθόνη προεπισκόπησης** (§3.14): Στάδιο 1 ✅ (2026-12-04, `/admin/video-preview`) · Στάδιο 2 ✅ γραμμένο (2026-12-04): εξαγωγή MP4 (§3.15, commit `4b639acbb6`) · ζώνες ασφαλείας + εξώφυλλο (§3.16, commit `f223fd3dbd`) · Στάδιο 3 ✅ (§3.17, commit `6a177d7dae`): λωρίδα μικρογραφιών · ανάλυση αναπαραγωγής · reduced motion · `TimelineStudioPreview`. **Φ3**: §3.18 ✅ υπότιτλοι + προέλεγχος (Γ1, πυρήνας, commit `6a177d7dae`· το πάνελ εκκρεμεί) · §3.19 ήχος ⏳ · **§3.20 διάταξη επεξεργαστή** ✅ αποφασισμένη (χώρος εργασίας χωρίς κύλιση, εκτός κελύφους) — υλοποίηση = Στάδιο 4, εκκρεμεί. Σήμανση: ✅ αποφασισμένο · 🟡 πρόταση, περιμένει έγκριση · ❓ ανοιχτό. |
 | **Ημερομηνία** | 2026-12-01 |
 | **Γονικό** | **ADR-956** (ομπρέλα «Στούντιο βίντεο & Reels», §10) |
 | **Υλοποιεί** | ADR-956 Δ5 · Δ19 · Δ20α · Δ23 · Δ26 · Δ35 · Δ36 · Δ37 · Δ38 · Δ34 |
@@ -637,6 +637,64 @@ Netflix μέσα στο `COMPANY_VIDEO_TIMING`. Αν η μηχανή είχε δ
 
 **Πηγές.** backlothelp.netflix.com/hc/en-us/articles/235511047 (ελληνικός οδηγός) · …/215758617 (γενικές απαιτήσεις) · …/115001352212 (μέτρηση ταχύτητας) · remotion.dev/docs/captions/exporting (SRT δίπλα στο βίντεο· στο YouTube ανέβασμα SRT) · dap.berkeley.edu/social-media/video-caption-support · support.rev.com/hc/en-us/articles/360034957151 (το Instagram δεν δέχεται αρχείο ⇒ υπότιτλοι στην εικόνα, Δ13/Δ28).
 
+### 3.20 Διάταξη επεξεργαστή: χώρος εργασίας ΧΩΡΙΣ κύλιση σελίδας, ΕΞΩ από το κέλυφος της εφαρμογής (2026-12-04, Giorgio: «η σελίδα είναι δύσκολη για επεξεργασία βίντεο, έχει μεγάλο scrolling· το εσωτερικό sidebar περιορίζει τον χώρο» + «όπως οι μεγάλοι, και παραπάνω»)
+
+**Πρόβλημα (στιγμιότυπα Giorgio 2026-12-04, 1920×1080).** Η `/admin/video-preview` είναι **στοίβα εγγράφου** μέσα σε **δύο**
+πλευρικές μπάρες (κύρια πλοήγηση εφαρμογής ~205 px + Admin Console ~230 px): μένουν ~1.000 px πλάτος για τη δουλειά, και
+καμβάς 9:16 · μπάρα χρόνου · λωρίδα · έλεγχοι · ζώνες ασφαλείας · εξώφυλλο · εξαγωγή στοιβάζονται κάθετα ⇒ για να αλλάξεις
+ζώνη ή εξώφυλλο **χάνεις από την οθόνη τον καμβά που κρίνεις**. Ο καμβάς και η κρίση πάνω του δεν είναι ποτέ ορατά μαζί.
+
+**Τι κάνουν οι μεγάλοι (έρευνα 2026-12-04).**
+- **Clipchamp (Microsoft)**: τέσσερα μέρη — εργαλειοθήκη αριστερά, **πάνελ ιδιοτήτων δεξιά** (καρτέλες ανάλογα με την επιλογή),
+  **χρονολόγιο κάτω**, σκηνή στο κέντρο· τα πάνελ **κλείνουν** για να μεγαλώσει η σκηνή· πλήρης οθόνη προεπισκόπησης, Esc επιστρέφει·
+  ορόσημα προσβασιμότητας: sidebar · timeline · property panel · header (Alt+2 ⇒ πάνελ ιδιοτήτων).
+- **Canva**: πάνω μπάρα ρυθμίσεων έργου · αριστερή μπάρα στοιχείων · **χρονολόγιο κάτω** με αλλαγή ύψους · σκηνή από πάνω· πλήρης οθόνη.
+- **Figma**: το αρχείο ανοίγει ως **χώρος εργασίας χωρίς την πλοήγηση της εφαρμογής** (επιστροφή = «Back to files»)· τα πάνελ
+  ελαχιστοποιούνται (⌘⇧\) ή κρύβεται όλο το UI.
+- Premiere / Descript / CapCut: ίδια σύμβαση (σκηνή · ιδιότητες δεξιά · χρονολόγιο κάτω), καμία κύλιση σελίδας.
+⇒ **Σύμβαση της αγοράς**: ο επεξεργαστής είναι **εφαρμογή-στην-εφαρμογή**, όχι σελίδα· γεμίζει το παράθυρο, δεν κυλά ποτέ, και
+κρατά τη σκηνή ορατή όσο αλλάζεις ιδιότητες.
+
+**Απόφαση (✅ συντονιστής, με εξουσιοδότηση Giorgio).**
+1. **Χώρος εργασίας εκτός κελύφους.** Ο επεξεργαστής ζει σε διαδρομή που **δεν** φορά την κύρια πλοήγηση ούτε το Admin Console
+   (ομάδα διαδρομών χωρίς κέλυφος, δηλωμένη κατά CHECK 3.52/3.63 — ΜΕ ΛΟΓΟ, όχι με CSS που κρύβει μπάρες). Είσοδος από το Admin
+   Console (εργαλείο παρόχου) και από τις οντότητες (Reel, ADR-961)· έξοδος με «← Πίσω» στην πάνω μπάρα (πρότυπο Figma).
+2. **Διάταξη σε πλέγμα ύψους `100dvh`, μηδέν κύλιση σελίδας:**
+   - **Πάνω μπάρα**: Πίσω · τίτλος/οντότητα · γλώσσα/εμφάνιση (Reel) · **«Εξαγωγή MP4» = κύρια ενέργεια πάνω δεξιά** (Canva/Clipchamp).
+   - **Σκηνή (κέντρο)**: ο καμβάς **χωρά πάντα** στον διαθέσιμο χώρο κατά την αναλογία του (9:16 ή 16:9) — ποτέ σταθερό ύψος που σπρώχνει
+     το υπόλοιπο έξω. Πάνω της οι επικαλύψεις (ζώνες ασφαλείας) όπως σήμερα.
+   - **Πάνελ ιδιοτήτων (δεξιά, ~320–360 px, πτυσσόμενο)** με **καρτέλες**: Ζώνες ασφαλείας · Εξώφυλλο · Υπότιτλοι · Ήχος (§3.19) ·
+     Προέλεγχος (ΕΝΑ πάνελ, §3.18) · Εξαγωγή (πρόοδος/λεπτομέρειες). Κάθε καρτέλα κυλά **μέσα της**, ποτέ η σελίδα.
+   - **Κάτω ζώνη**: μεταφορά (play · καρέ · χρόνος · ανάλυση) + μπάρα χρόνου + λωρίδα μικρογραφιών (§3.17).
+   - Τα σημερινά `SafeZonePanel` · `PosterFramePicker` · `TimelineExportPanel` **μετακομίζουν** σε καρτέλες — ΔΕΝ ξαναγράφονται.
+3. **ΕΝΑ κέλυφος επεξεργαστή για όλους (SSoT).** Ένα στοιχείο διάταξης (σκηνή · πάνελ · κάτω ζώνη · πάνω μπάρα) που καταναλώνουν
+   **και** η σελίδα παρόχου **και** το Reel της εταιρείας (ADR-961) **και** οι μελλοντικές οντότητες. Το σημερινό `Dialog` του Reel
+   (`max-h-[90vh]` με κύλιση) έχει το **ίδιο** πρόβλημα ⇒ το Reel ανοίγει τον **ίδιο** χώρο εργασίας, όχι διάλογο.
+4. **Πληκτρολόγιο/προσβασιμότητα**: ορόσημα `header` · `main` (σκηνή) · `aside` (ιδιότητες, `aria-label`) · `region` χρονολογίου·
+   συντόμευση εστίασης στο πάνελ ιδιοτήτων· «F» ⇒ πλήρης οθόνη σκηνής, Esc επιστρέφει· «\\» ⇒ κρύβει/δείχνει τα πάνελ (Figma).
+   Τα υπάρχοντα πλήκτρα του player (§3.14/§3.17) μένουν ως έχουν.
+5. **Μνήμη κατάστασης**: ενεργή καρτέλα · πάνελ ανοιχτό/κλειστό · ύψος κάτω ζώνης — ανά χρήστη, μέσω του υπάρχοντος SSoT
+   προτιμήσεων (grep πριν από κάθε νέο αποθετήριο).
+6. **Κινητό/στενό παράθυρο** (<1024 px): το πάνελ ιδιοτήτων γίνεται κάτω φύλλο· η σκηνή μένει πάνω. Ο επεξεργαστής είναι εργαλείο
+   υπολογιστή (όπως Clipchamp/Premiere)· στο κινητό δουλεύει, δεν βελτιστοποιείται.
+
+**Πού ξεπερνάμε τους μεγάλους.**
+- **Μετρημένο «καμία κύλιση»**: δοκιμή browser (πρότυπο CHECK 3.94) που ελέγχει σε 1366×768 · 1440×900 · 1920×1080 ότι
+  `document.scrollingElement.scrollHeight === innerHeight` **και** ότι η σκηνή είναι ολόκληρη μέσα στο παράθυρο, για 9:16 και 16:9.
+  Οι μεγάλοι το υπόσχονται· εμείς το επαληθεύουμε σε κάθε αλλαγή.
+- **Η κρίση εμφανίζεται ΠΑΝΩ στη σκηνή**: προειδοποιήσεις ζωνών/προελέγχου δένονται με τη στιγμή και την περιοχή στον καμβά και στη
+  λωρίδα (σημάδια στη μπάρα χρόνου) — κλικ ⇒ πάει στο καρέ. Κανένα από τα εργαλεία της έρευνας δεν δείχνει προέλεγχο πλατφόρμας.
+
+**Σειρά υλοποίησης (Στάδιο 4 της προεπισκόπησης).**
+(α) SSoT audit (grep): υπάρχοντα κελύφη πλήρους οθόνης (π.χ. DXF viewer) · ομάδες διαδρομών χωρίς κέλυφος (`(bare)` κ.λπ.) ·
+πτυσσόμενα πάνελ/`Tabs`/`Sheet` · αποθήκευση προτιμήσεων UI· (β) σχέδιο στον συντονιστή· (γ) κέλυφος + μετακόμιση των πάνελ·
+(δ) Reel πάνω στο ίδιο κέλυφος (ADR-961)· (ε) δοκιμή «καμία κύλιση» + browser.
+Ιδιοκτησία: **Α** (`VideoPreviewPageContent` · `TimelineStudioPreview` · player). Το `AudioPanel` (§3.19) μπαίνει **κατευθείαν** ως καρτέλα.
+
+**Πηγές.** support.microsoft.com/…/Clipchamp/how-to-edit-a-video-in-clipchamp · clipchamp.com/blog/floating-toolbar-property-panel-clipchamp ·
+support.microsoft.com/…/Clipchamp/how-to-preview-a-video-in-full-screen-mode · support.microsoft.com/…/use-a-screen-reader-to-explore-and-navigate-in-clipchamp-editor ·
+canva.com/help/creating-and-editing-videos · help.figma.com/hc/en-us/articles/41414918021271 (Hide or minimize the UI) — διαβάστηκαν ως αποσπάσματα αναζήτησης 2026-12-04.
+
 ## 4. Ευρήματα έρευνας (2026-12-01)
 
 ### 4.1 Ο muxer — ✅ ΑΠΟΦΑΣΙΣΤΗΚΕ: Mediabunny (Μ6, Giorgio 2026-12-01)
@@ -751,6 +809,7 @@ Netflix μέσα στο `COMPANY_VIDEO_TIMING`. Αν η μηχανή είχε δ
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-04 | **§3.20 — διάταξη επεξεργαστή (απόφαση, χωρίς κώδικα).** Εύρημα Giorgio: η `/admin/video-preview` είναι στοίβα με μεγάλη κύλιση μέσα σε δύο πλευρικές μπάρες. Απόφαση κατά Clipchamp · Canva · Figma: χώρος εργασίας `100dvh` χωρίς κύλιση σελίδας, εκτός κελύφους της εφαρμογής, σκηνή που χωρά · πάνελ ιδιοτήτων δεξιά με καρτέλες · μεταφορά + λωρίδα κάτω · Εξαγωγή πάνω δεξιά· ΕΝΑ κέλυφος και για το Reel (ADR-961, αντί για Dialog)· μετρημένο «καμία κύλιση» σε 3 αναλύσεις. Status: §3.17/§3.18 → commit `6a177d7dae`. |
 | 2026-12-04 | **§3.18 — Φ3/Γ1: υπότιτλοι (εμφανίσεις · SRT/VTT) και ο ΕΝΑΣ προέλεγχος.** Νέα: `video-composer/captions/{caption-chunks,caption-cues,caption-files,index}.ts` · `video-composer/preflight/{video-preflight,index}.ts`. Αλλαγές: `media-constants.ts` (`VIDEO_CAPTION_RULES`) · `timeline-types.ts` (`TimelineTextLayer.role?: 'caption'`) · `video-composer/index.ts` (2 εξαγωγές) · ADR-956 προσαρμογέας εταιρείας: `company-video-captions.ts` → λεπτό στρώμα πάνω στη μηχανή · `company-video-frame.ts` (οι κανόνες ανάγνωσης έφυγαν από το `COMPANY_VIDEO_TIMING`) · `company-video-scenes.ts` (`lineHeight` στο `CaptionFrame`, `role: 'caption'` στις διαδοχικές εμφανίσεις). Καμία νέα βιβλιοθήκη. Tests (Giorgio «ΝΑΙ»): νέο `captions-and-preflight.test.ts` **12/12** · τα υπάρχοντα του προσαρμογέα εταιρείας **19/19** (η μεταφορά δεν άλλαξε συμπεριφορά) · μετάλλαξη «χωρίς το φίλτρο `role`» ⇒ κόκκινο. Χωρίς commit. |
 | 2026-12-04 | **§3.17 — Στάδιο 3 της προεπισκόπησης: λωρίδα μικρογραφιών · ανάλυση αναπαραγωγής · reduced motion.** Νέα: `video-composer/{filmstrip-frames,playback-resolution}.ts` · `hooks/media/{useFilmstrip,usePlaybackResolution,useTimelineFramePainter}.ts` · `components/video-composer/{TimelineFilmstrip,PlaybackResolutionSelect,TimelineStudioPreview}.tsx` · `filmstrip-pointer.ts`. Αλλαγές: `cover-frame-candidates.ts` (εξαγόμενο `settledLayerCount`) · `index.ts` (2 εξαγωγές) · `TimelinePreviewPlayer.tsx` (`autoPlay` · αναστολή play/shuttle όσο `suspended` · λωρίδα · ανάλυση · ↑/↓) · `TimelinePlayerControls.tsx` (`playDisabled` · `trailing`) · `timeline-player-shortcuts.ts` (`cut` + `adjacentCutFrame`) · `usePosterFrame.ts` (τοπικό `yieldToBrowser` → `sleep(0)` του `lib/async-utils`) · `VideoPreviewPageContent.tsx` (`ReadyPreview` → `TimelineStudioPreview`) · `files-media.json` el/en (`media.playback.*` · `videoPreviewPage.shortcuts`). Χωρίς tests/browser ακόμη. Χωρίς commit. |
 | 2026-12-04 | **§3.16 — ζώνες ασφαλείας + εξώφυλλο στην προεπισκόπηση (Στάδιο 2, σημεία 6+7).** Νέα: `video-composer/cover-frame-candidates.ts` · `render-poster-frame.ts` · `hooks/media/useSafeZones.ts` · `usePosterFrame.ts` · `components/video-composer/SafeZoneOverlay.tsx` · `SafeZonePanel.tsx` · `PosterFramePicker.tsx` · tests `safe-zone-intrusions` · `cover-frame-candidates`. Αλλαγές: `safe-zone-check.ts` (`safeZoneIntrusionsAt` + κοινός βοηθός `forEachIntrusion`) · `image-quality-metrics.ts` (`laplacianVariance`) · `video-poster-frame.ts` (`VIDEO_POSTER_QUALITY` εξάγεται · `posterFrameSize` με `maxEdge`) · `index.ts` · `TimelinePreviewPlayer.tsx` (`renderOverlay` · `renderTools`) · `VideoPreviewPageContent.tsx` (`ReadyPreview`) · `files-media.json` el/en · Status · §3.12 «Καταναλωτές». Tests 22/22 + 13/13. Εκτός: προεπισκόπηση κοπής (καμία επίσημη πηγή). Χωρίς commit. |
