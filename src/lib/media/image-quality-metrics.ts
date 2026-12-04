@@ -99,6 +99,29 @@ export function ssim(a: ArrayLike<number>, b: ArrayLike<number>, width: number, 
   return total / ((cols - 1) * (rows - 1));
 }
 
+/**
+ * ADR-957 §3.16 — **sharpness** of one luma plane: the variance of its 4-neighbour Laplacian (Pech-Pacheco et al.
+ * 2000, the usual no-reference focus measure). Edges and texture raise it; blur, fades and flat plates lower it.
+ * Only interior pixels are used (the border has no full neighbourhood). Comparable between planes of the SAME size.
+ */
+export function laplacianVariance(luma: ArrayLike<number>, width: number, height: number): number {
+  if (luma.length !== width * height) throw new RangeError('image-quality-metrics: plane does not match its size');
+  if (width < 3 || height < 3) throw new RangeError('image-quality-metrics: sharpness needs at least 3×3 pixels');
+  let sum = 0;
+  let sumSq = 0;
+  for (let y = 1; y < height - 1; y++) {
+    for (let x = 1; x < width - 1; x++) {
+      const p = y * width + x;
+      const lap = luma[p - 1] + luma[p + 1] + luma[p - width] + luma[p + width] - 4 * luma[p];
+      sum += lap;
+      sumSq += lap * lap;
+    }
+  }
+  const n = (width - 2) * (height - 2);
+  const mean = sum / n;
+  return sumSq / n - mean * mean;
+}
+
 /** SSIM as decibels, `-10·log10(1 − SSIM)` — the x264 scale, where small SSIM gaps near 1 become readable. */
 export function ssimDb(value: number): number {
   return value >= 1 ? Infinity : -10 * Math.log10(1 - value);

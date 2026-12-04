@@ -359,6 +359,39 @@
         "unknown": "The export failed. Try again."
       }
     },
+    "safeZones": {
+      "title": "Safe zones",
+      "show": "Show on canvas",
+      "notApplicable": "Platforms define safe zones only for vertical 9:16 video.",
+      "platform": "Platform",
+      "platformWithIssues": "{platform}: {count, plural, =0 {no element under the buttons} one {# element under the buttons} other {# elements under the buttons}}",
+      "platforms": {
+        "youtube-shorts": "YouTube Shorts",
+        "instagram-reels": "Instagram Reels",
+        "facebook-reels": "Facebook Reels",
+        "tiktok": "TikTok"
+      },
+      "clear": "No element is hidden by this platform's buttons or caption.",
+      "issues": "Hidden elements",
+      "issue": "“{layer}” under the platform's buttons, {from}–{to}",
+      "layerKinds": {
+        "text": "Text",
+        "image": "Image",
+        "rect": "Shape"
+      }
+    },
+    "poster": {
+      "title": "Cover",
+      "useCurrent": "Use current frame",
+      "download": "Download cover",
+      "coverAlt": "Video cover, frame at {time}",
+      "coverCaption": "Frame {frame} · {time}",
+      "darkWarning": "This frame is very dark — in the feed it will look almost black.",
+      "scoring": "Finding the best frames…",
+      "failed": "No suggestions found. Pick a cover from the player.",
+      "suggestions": "Suggested covers",
+      "suggestion": "Suggestion {index}, frame at {time}"
+    },
     "referenceReel": {
       "chapterExterior": "Exterior",
       "chapterDetails": "Details",

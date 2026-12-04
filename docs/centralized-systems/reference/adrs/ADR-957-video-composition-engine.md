@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | 🟢 **Φ1 ΥΛΟΠΟΙΗΜΕΝΗ** (2026-12-01): κοινός κωδικοποιητής MP4 `src/lib/media/video-encoding/` (Mediabunny 1.66.5, εγκατάσταση `e512c9376d`) + το 3D `MP4Exporter.ts` πάνω του· το `mp4-muxer` αφαιρέθηκε (package.json + lockfile + NOTICES). 🟡 **Φ2 ΠΥΡΗΝΑΣ** (2026-12-03): `src/lib/media/video-composer/` (χρονολόγιο → καρέ → MP4) · Μ5 (`src/lib/text/` · `src/lib/motion/bezier-easing.ts`) · `VIDEO_OUTPUT_PROFILES` · **§3.12** bitrate από τον πίνακα YouTube + όρια/ζώνες ασφαλείας πλατφορμών (`video-platform-specs.ts`). 🟡 **Οθόνη προεπισκόπησης** (§3.14): Στάδιο 1 ✅ (2026-12-04, `/admin/video-preview`) · επόμενα Στάδιο 2 (ζώνες ασφαλείας · εξώφυλλο · εξαγωγή MP4) και 3. Μετά: **Φ3** ήχος/υπότιτλοι/preflight. Σήμανση: ✅ αποφασισμένο · 🟡 πρόταση, περιμένει έγκριση · ❓ ανοιχτό. |
+| **Status** | 🟢 **Φ1 ΥΛΟΠΟΙΗΜΕΝΗ** (2026-12-01): κοινός κωδικοποιητής MP4 `src/lib/media/video-encoding/` (Mediabunny 1.66.5, εγκατάσταση `e512c9376d`) + το 3D `MP4Exporter.ts` πάνω του· το `mp4-muxer` αφαιρέθηκε (package.json + lockfile + NOTICES). 🟡 **Φ2 ΠΥΡΗΝΑΣ** (2026-12-03): `src/lib/media/video-composer/` (χρονολόγιο → καρέ → MP4) · Μ5 (`src/lib/text/` · `src/lib/motion/bezier-easing.ts`) · `VIDEO_OUTPUT_PROFILES` · **§3.12** bitrate από τον πίνακα YouTube + όρια/ζώνες ασφαλείας πλατφορμών (`video-platform-specs.ts`). 🟡 **Οθόνη προεπισκόπησης** (§3.14): Στάδιο 1 ✅ (2026-12-04, `/admin/video-preview`) · Στάδιο 2 ✅ γραμμένο (2026-12-04): εξαγωγή MP4 (§3.15, commit `4b639acbb6`) · ζώνες ασφαλείας + εξώφυλλο (§3.16, χωρίς commit) · επόμενο Στάδιο 3. Μετά: **Φ3** ήχος/υπότιτλοι/preflight. Σήμανση: ✅ αποφασισμένο · 🟡 πρόταση, περιμένει έγκριση · ❓ ανοιχτό. |
 | **Ημερομηνία** | 2026-12-01 |
 | **Γονικό** | **ADR-956** (ομπρέλα «Στούντιο βίντεο & Reels», §10) |
 | **Υλοποιεί** | ADR-956 Δ5 · Δ19 · Δ20α · Δ23 · Δ26 · Δ35 · Δ36 · Δ37 · Δ38 · Δ34 |
@@ -441,8 +441,8 @@ slide-in που περνά από τη ζώνη αναφέρεται μόνο ό
 **κοινό** `estimateEncodedBytes` με το παράγωγο bitrate) · bitrate · fps · codec. **Όλα προειδοποιήσεις (Δ36)** — τίποτα δεν
 κόβεται ούτε μετακινείται: μια πλατφόρμα αλλάζει UI πριν αλλάξουμε εμείς τον αριθμό.
 
-⏳ **Καταναλωτές**: ο έλεγχος ποιότητας (Δ36, Φ3) και η επικάλυψη της προεπισκόπησης (ADR-956 §4.2) δεν υπάρχουν ακόμη· τα
-σύμβολα εξάγονται από την πόρτα `@/lib/media/video-composer`. ⚠️ Ο TikTok δηλώνει ότι η ζώνη αλλάζει με το μήκος της λεζάντας —
+⏳ **Καταναλωτές**: η επικάλυψη + λίστα της προεπισκόπησης (ADR-956 §4.2) υπάρχει από 2026-12-04 → **§3.16**· ο έλεγχος
+ποιότητας (Δ36, Φ3) όχι ακόμη. Τα σύμβολα εξάγονται από την πόρτα `@/lib/media/video-composer`. ⚠️ Ο TikTok δηλώνει ότι η ζώνη αλλάζει με το μήκος της λεζάντας —
 το πρότυπο είναι η τυπική περίπτωση. ⚠️ Keyframe: έχουμε 1″· το YouTube ζητά GOP μισό του frame rate, η Meta κλειστό GOP 2–5″ —
 **δεν** άλλαξε, ανοιχτό για απόφαση → **§3.13**.
 
@@ -542,6 +542,49 @@ i18n: `files-media:media.videoExport.*` (el/en). Όνομα αρχείου: `ref
 ADR-956, το όνομα το δίνει ο προσαρμογέας).
 
 ⚠️ **Δεν έχει επαληθευτεί ακόμη**: κανένα test γράφτηκε/έτρεξε για το hook, καμία δοκιμή στον browser (αναμένουν έγκριση Giorgio).
+
+### 3.16 Οθόνη προεπισκόπησης — Στάδιο 2, σημεία 6+7: ζώνες ασφαλείας · εξώφυλλο (2026-12-04, Giorgio: «όπως οι μεγάλοι, και παραπάνω» · μοιρασιά με §3.15)
+
+**Τι κάνουν οι μεγάλοι** (έρευνα 2026-12-04): **Adobe Express** — επιλογή **μίας** μορφής (Instagram reel, TikTok video…),
+οδηγοί στον καμβά, μόνο στην επεξεργασία, δεν εξάγονται. **DaVinci Resolve** — μενού «Safe Area» με επικαλύψεις social, μία
+κάθε φορά (πηγή τρίτων). **YouTube Shorts** — στο desktop **3 προτεινόμενα καρέ** εξωφύλλου, στο κινητό οποιοδήποτε καρέ, ή
+ανέβασμα. **Αυτόματο thumbnail YouTube** (Google Research 2015) — μοντέλο ποιότητας βαθμολογεί καρέ και κρατά τα καλύτερα· η
+επιλογή συσχετίζεται ισχυρά με την **καθαρότητα** (arXiv 1609.01388). Instagram/TikTok — scrub σε καρέ + προεπισκόπηση κοπής.
+
+**Σημείο 6 — ζώνες ασφαλείας.** Πρότυπο Adobe/Resolve: διακόπτης + **μία** πλατφόρμα. **Παραπάνω**: (α) μετρητής προβλημάτων
+ανά πλατφόρμα στον επιλογέα· (β) λίστα «“στρώμα” κάτω από τα κουμπιά, 0:04–0:06» με μετάβαση στο καρέ (= η προσβάσιμη μορφή
+της επικάλυψης)· (γ) το στρώμα που εισβάλλει **σε αυτό το καρέ** πλαισιώνεται. Κανείς από τους μεγάλους δεν ξέρει *ποιο*
+στοιχείο μπαίνει στη ζώνη — εμείς το ξέρουμε (§3.12).
+
+**Σημείο 7 — εξώφυλλο.** Πρότυπο YouTube: **3 προτάσεις** + «Ορισμός τρέχοντος καρέ» από τον ίδιο τον player (ακρίβεια καρέ,
+χωρίς δεύτερο scrubber). **Παραπάνω**: το YouTube έχει μόνο pixel και μαντεύει αν ένα καρέ είναι μισό fade· η μηχανή **ξέρει**.
+Υποψήφιοι μόνο καρέ όπου **κάθε** ορατό στρώμα είναι σε ηρεμία (ίδιο `layerAppearanceAt` με τον αποδοτή), ένας ανά σκηνή: το
+διάστημα με τα **περισσότερα** στρώματα (λεζάντα που δεν βγήκε ακόμη = λείπει περιεχόμενο), μετά το μακρύτερο, το μέσο του. Μετά
+pixel: φωτεινά πριν από σκοτεινά (`isDarkFrame`, κανόνας του εξωφύλλου ανεβασμένου βίντεο), καθαρότερα πρώτα. Όλα σκοτεινά ⇒
+προτείνονται (το βίντεο **είναι** σκοτεινό). Σκοτεινό επιλεγμένο εξώφυλλο ⇒ προειδοποίηση. Λήψη = WebP πλήρους μεγέθους.
+
+| Στρώμα | Αρχείο | Ευθύνη |
+|---|---|---|
+| μετρική | `lib/media/image-quality-metrics.ts` — `laplacianVariance` | καθαρότητα = διακύμανση Laplacian 4 γειτόνων (Pech-Pacheco 2000), δίπλα στα PSNR/SSIM |
+| εξώφυλλο ανεβάσματος | `lib/media/video-poster-frame.ts` — `VIDEO_POSTER_QUALITY` (εξάγεται) · `posterFrameSize(w, h, maxEdge?)` | **μία** μορφή/ποιότητα/ταβάνι για κάθε εξώφυλλο βίντεο |
+| υποψήφιοι (καθαρό) | `video-composer/cover-frame-candidates.ts` | `coverCandidateFrames` (δομή) · `rankCoverCandidates` (pixel) |
+| απόδοση | `video-composer/render-poster-frame.ts` | `scoreCoverFrame` (δείγμα 256 px) · `renderCoverFrame` (WebP) — με `createFrameCanvas` + **τον ένα** `renderTimelineFrame` |
+| ζώνες τώρα | `video-composer/safe-zone-check.ts` — `safeZoneIntrusionsAt` | ποια στρώματα και πού, σε μία στιγμή· **ένας** κοινός βοηθός (`forEachIntrusion`) με το `safeZoneIssues` ⇒ οι δύο απαντήσεις δεν μπορούν να διαφωνήσουν |
+| hooks | `hooks/media/useSafeZones.ts` · `usePosterFrame.ts` | πλατφόρμες που ισχύουν για την αναλογία (`safeZoneApplies`), θέματα ανά πλατφόρμα · προτάσεις με παραχώρηση στον browser ανά καρέ, εγκατάλειψη σε αλλαγή, ανάκληση κάθε object URL |
+| οθόνη | `components/video-composer/SafeZoneOverlay.tsx` · `SafeZonePanel.tsx` · `PosterFramePicker.tsx` | SVG σε κλάσματα καρέ (`viewBox 0 0 1 1`), διαφάνεια ομάδας (καμία διπλή σκίαση στις γωνίες), `non-scaling-stroke`, `aria-hidden` · `Switch` + `SegmentedControl` + λίστα · `<figure>` + προτάσεις `aria-pressed` |
+| player | `TimelinePreviewPlayer.tsx` — `renderOverlay(frame)` · `renderTools(session)` | επικάλυψη μέσα σε `relative inline-block` περιτύλιγμα του καμβά (ευθυγράμμιση χωρίς μέτρηση)· εργαλεία **μετά** την περιοχή του player, ώστε το πληκτρολόγιό του να μην παίρνει τα πλήκτρα τους |
+
+🔑 **Η επικάλυψη δεν ζωγραφίζεται ποτέ στο καρέ** — ο μόνος ζωγράφος μένει το `renderTimelineFrame`, άρα το MP4 δεν μπορεί να
+κουβαλήσει οδηγούς (κανόνας Adobe Express, εδώ δομικός). i18n: `files-media:media.safeZones.*` · `media.poster.*` (el/en).
+Εξώφυλλο: `reference-reel-cover.webp`.
+
+❌ **Εκτός (απόφαση Giorgio 2026-12-04)**: προεπισκόπηση κοπής εξωφύλλου (πλέγμα Instagram 3:4, ροή Facebook 1:1) — καμία
+**επίσημη** πηγή για τους αριθμούς, και η αρχή του §3.12 δέχεται μόνο επίσημες. ⚠️ TikTok: η ζώνη αλλάζει με το μήκος της
+λεζάντας (§3.12) — η επικάλυψη δείχνει την τυπική περίπτωση.
+
+**Tests** (εγκεκριμένα): `image-quality-metrics.test.ts` (+3) · `safe-zone-intrusions.test.ts` · `cover-frame-candidates.test.ts`
+→ **22/22** · `output-quality-and-platforms.test.ts` (υπάρχον, μετά την αναδιάρθρωση) → **13/13** (2026-12-04).
+⚠️ Δεν έχει γίνει ακόμη επαλήθευση στον browser.
 
 ## 4. Ευρήματα έρευνας (2026-12-01)
 
@@ -657,6 +700,7 @@ ADR-956, το όνομα το δίνει ο προσαρμογέας).
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-04 | **§3.16 — ζώνες ασφαλείας + εξώφυλλο στην προεπισκόπηση (Στάδιο 2, σημεία 6+7).** Νέα: `video-composer/cover-frame-candidates.ts` · `render-poster-frame.ts` · `hooks/media/useSafeZones.ts` · `usePosterFrame.ts` · `components/video-composer/SafeZoneOverlay.tsx` · `SafeZonePanel.tsx` · `PosterFramePicker.tsx` · tests `safe-zone-intrusions` · `cover-frame-candidates`. Αλλαγές: `safe-zone-check.ts` (`safeZoneIntrusionsAt` + κοινός βοηθός `forEachIntrusion`) · `image-quality-metrics.ts` (`laplacianVariance`) · `video-poster-frame.ts` (`VIDEO_POSTER_QUALITY` εξάγεται · `posterFrameSize` με `maxEdge`) · `index.ts` · `TimelinePreviewPlayer.tsx` (`renderOverlay` · `renderTools`) · `VideoPreviewPageContent.tsx` (`ReadyPreview`) · `files-media.json` el/en · Status · §3.12 «Καταναλωτές». Tests 22/22 + 13/13. Εκτός: προεπισκόπηση κοπής (καμία επίσημη πηγή). Χωρίς commit. |
 | 2026-12-04 | **§3.15 — εξαγωγή MP4 από την προεπισκόπηση (Στάδιο 2, σημείο 8).** Νέα: `hooks/media/useTimelineExport.ts` · `components/video-composer/TimelineExportPanel.tsx`. Αλλαγές: `TimelinePreviewPlayer.tsx` (prop `suspended`) · `VideoPreviewPageContent.tsx` (`ReadyPreview`) · `files-media.json` el/en (`media.videoExport.*`). Χωρίς tests/browser ακόμη. Τα σημεία 6–7 (ζώνες · εξώφυλλο) → §3.16, παράλληλη συνεδρία. |
 | 2026-12-04 | **§3.14 — οθόνη προεπισκόπησης, Στάδιο 1.** Νέα: `video-composer/playback-clock.ts` · `load-timeline-assets.ts` · `reference-reel.ts` (εξάγονται από το `index.ts`) · `hooks/media/useTimelinePlayback.ts` · `useTimelineAssets.ts` · `components/video-composer/{TimelinePreviewPlayer,TimelinePlayerControls}.tsx` + `timeline-player-shortcuts.ts` · `components/admin/pages/VideoPreviewPageContent.tsx` · `app/(app)/admin/video-preview/{page,error}.tsx` · 2 tests. Αλλαγές: κωδικός `asset-unavailable` στο `timeline-errors.ts` · το harness του §3.13 χτίζει το χρονολόγιο και φορτώνει τα assets από το κοινό reel (ίδιο αποτέλεσμα) · `TimelineScrubber` → `components/ui/media/timeline-scrubber.tsx` (ADR-682) + `thumbAriaValueText` στο `slider.tsx` · `AdminRoutes.AdminVideoPreview` + στοιχείο πλευρικής μπάρας (super-admin) · locales `files-media` (`timelinePlayer` · `videoPreviewPage` · `referenceReel`) + `admin` (`sidebar.nav.videoPreview`) · ξαναπαράχθηκε το i18n shell slice. 42/42 tests πράσινα· όχι ακόμη στον browser. |
 | 2026-12-03 | **§3.13 — σχέδιο keyframes στον κοινό κωδικοποιητή + keyframe σε κάθε αλλαγή σκηνής + όργανο μέτρησης.** Νέα: `video-encoding/key-frame-plan.ts` (+ test) · `video-encoding/read-encoded-video.ts` · `lib/media/image-quality-metrics.ts` (+ test) · `app/(bare)/test-harness/keyframe-measurement/*`. Αλλαγές: `encode-canvas-video.ts` (ρητό `keyFrame` ανά καρέ από το σχέδιο· `keyFrameIntervalSec` > 0) · `video-encoding-types.ts` (`requiredKeyFrames` · `keyFrameIntervalSec`) · `timeline-timing.ts` `sceneCutFrames` (+ tests) · `compose-timeline-video.ts` (αλλαγές σκηνής στον κωδικοποιητή · `measurementOverrides` · εξαγόμενο `createFrameCanvas`) · barrels. Το 3D (ADR-366) δεν περνά αλλαγές σκηνής ⇒ ίδιο πλέγμα 1″ με πριν. **Μέτρηση + απόφαση Giorgio: `keyFrameIntervalSec` 1 → 2** (`media-constants.ts`) — 2″ = ίδια ποιότητα με 1″ στο −17% μέγεθος· πίνακας στο §3.13. |

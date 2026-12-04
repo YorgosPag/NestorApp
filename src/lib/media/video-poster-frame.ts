@@ -29,8 +29,11 @@ export const VIDEO_POSTER_MIME = 'image/webp';
  */
 export const VIDEO_POSTER_MAX_EDGE = 2560;
 
-/** Υψηλή ποιότητα: το καρέ είναι **πρωτότυπο** για το ράφι, και δεύτερη απωλεστική κωδικοποίηση ακολουθεί. */
-const POSTER_QUALITY = 0.92;
+/**
+ * Υψηλή ποιότητα: το καρέ είναι **πρωτότυπο** για το ράφι, και δεύτερη απωλεστική κωδικοποίηση ακολουθεί. Εξάγεται ώστε
+ * και το εξώφυλλο χρονολογίου (ADR-957 §3.16, `video-composer/render-poster-frame`) να βγαίνει με την ίδια μορφή/ποιότητα.
+ */
+export const VIDEO_POSTER_QUALITY = 0.92;
 
 /** Πόσο περιμένουμε τον αποκωδικοποιητή πριν πούμε «δεν μπόρεσε». Τοπικό αρχείο — δεν είναι δίκτυο. */
 const DECODE_TIMEOUT_MS = 10_000;
@@ -71,9 +74,16 @@ export function isDarkFrame(rgba: Uint8ClampedArray): boolean {
   return sum / pixels < DARK_FRAME_MEAN_LUMA;
 }
 
-/** Οι διαστάσεις του καρέ: του βίντεο, μικρυμένες ώστε η μεγάλη ακμή να μην ξεπερνά το ταβάνι. Ποτέ μεγέθυνση. */
-export function posterFrameSize(width: number, height: number): { readonly width: number; readonly height: number } {
-  const scale = Math.min(1, VIDEO_POSTER_MAX_EDGE / Math.max(width, height));
+/**
+ * Οι διαστάσεις του καρέ: του βίντεο, μικρυμένες ώστε η μεγάλη ακμή να μην ξεπερνά το ταβάνι. Ποτέ μεγέθυνση.
+ * `maxEdge` = άλλο ταβάνι για μικρογραφίες/δείγματα (ADR-957 §3.16)· εξ ορισμού το ταβάνι του ραφιού.
+ */
+export function posterFrameSize(
+  width: number,
+  height: number,
+  maxEdge: number = VIDEO_POSTER_MAX_EDGE,
+): { readonly width: number; readonly height: number } {
+  const scale = Math.min(1, maxEdge / Math.max(width, height));
   return { width: Math.max(1, Math.round(width * scale)), height: Math.max(1, Math.round(height * scale)) };
 }
 
@@ -137,7 +147,7 @@ async function grabFrame(video: HTMLVideoElement, timeSec: number): Promise<Post
   const sample = paintFrame(video, LUMA_SAMPLE_EDGE, LUMA_SAMPLE_EDGE);
   if (frame === null || sample === null) return null;
 
-  const blob = await new Promise<Blob | null>((resolve) => frame.toBlob(resolve, VIDEO_POSTER_MIME, POSTER_QUALITY));
+  const blob = await new Promise<Blob | null>((resolve) => frame.toBlob(resolve, VIDEO_POSTER_MIME, VIDEO_POSTER_QUALITY));
   if (blob === null) return null;
 
   const pixels = sample.getContext('2d')?.getImageData(0, 0, LUMA_SAMPLE_EDGE, LUMA_SAMPLE_EDGE).data;

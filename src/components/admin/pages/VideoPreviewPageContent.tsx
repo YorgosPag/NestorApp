@@ -21,8 +21,13 @@ import { useMemo } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { PosterFramePicker } from '@/components/video-composer/PosterFramePicker';
+import { SafeZoneOverlay } from '@/components/video-composer/SafeZoneOverlay';
+import { SafeZonePanel } from '@/components/video-composer/SafeZonePanel';
 import { TimelineExportPanel } from '@/components/video-composer/TimelineExportPanel';
 import { TimelinePreviewPlayer } from '@/components/video-composer/TimelinePreviewPlayer';
+import { usePosterFrame } from '@/hooks/media/usePosterFrame';
+import { useSafeZones } from '@/hooks/media/useSafeZones';
 import { useTimelineAssets } from '@/hooks/media/useTimelineAssets';
 import { useTimelineExport } from '@/hooks/media/useTimelineExport';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
@@ -36,6 +41,8 @@ import {
 const NS = 'files-media';
 /** Όνομα αρχείου (όχι κείμενο UI): σταθερό, ASCII, ίδιο σε κάθε γλώσσα. */
 const REFERENCE_REEL_FILE_NAME = 'reference-reel.mp4';
+/** Το εξώφυλλο (ADR-957 §3.16): ίδια μορφή με το εξώφυλλο ανεβασμένου βίντεο (`VIDEO_POSTER_MIME` = WebP). */
+const REFERENCE_REEL_COVER_FILE_NAME = 'reference-reel-cover.webp';
 
 export function VideoPreviewPageContent() {
   const { t } = useTranslation(NS);
@@ -99,9 +106,33 @@ interface ReadyPreviewProps {
  */
 function ReadyPreview({ timeline, assets }: ReadyPreviewProps) {
   const exportJob = useTimelineExport({ timeline, assets, fileName: REFERENCE_REEL_FILE_NAME });
+  // ADR-957 §3.16 — ζώνες ασφαλείας + εξώφυλλο: η κατάσταση ζει εδώ, ο player δίνει μόνο καρέ και μετάβαση.
+  const zones = useSafeZones(timeline);
+  const poster = usePosterFrame(timeline, assets);
   return (
     <>
-      <TimelinePreviewPlayer timeline={timeline} assets={assets} suspended={exportJob.exporting} />
+      <TimelinePreviewPlayer
+        timeline={timeline}
+        assets={assets}
+        suspended={exportJob.exporting}
+        renderOverlay={(frame) =>
+          zones.enabled && zones.platform !== null ? (
+            <SafeZoneOverlay timeline={timeline} platform={zones.platform} frame={frame} />
+          ) : null
+        }
+        renderTools={({ frame, fps, seekFrame }) => (
+          <>
+            <SafeZonePanel timeline={timeline} zones={zones} fps={fps} onSeekFrame={seekFrame} />
+            <PosterFramePicker
+              poster={poster}
+              currentFrame={frame}
+              fps={fps}
+              onSeekFrame={seekFrame}
+              fileName={REFERENCE_REEL_COVER_FILE_NAME}
+            />
+          </>
+        )}
+      />
       <TimelineExportPanel job={exportJob} />
     </>
   );

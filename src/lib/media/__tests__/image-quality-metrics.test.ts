@@ -1,6 +1,6 @@
 /** ADR-957 §3.13 — PSNR / SSIM on luma (x264 / FFmpeg definitions). */
 
-import { lumaPlane, meanSquaredError, psnr, ssim, ssimDb } from '../image-quality-metrics';
+import { laplacianVariance, lumaPlane, meanSquaredError, psnr, ssim, ssimDb } from '../image-quality-metrics';
 
 function plane(width: number, height: number, at: (x: number, y: number) => number): Float32Array {
   const out = new Float32Array(width * height);
@@ -53,5 +53,26 @@ describe('image quality metrics (ADR-957 §3.13)', () => {
   it('refuses planes of different size and images under 8×8', () => {
     expect(() => psnr(texture, texture.subarray(1))).toThrow(RangeError);
     expect(() => ssim(new Float32Array(16), new Float32Array(16), 4, 4)).toThrow(RangeError);
+  });
+});
+
+describe('laplacianVariance — sharpness (ADR-957 §3.16)', () => {
+  const flat = plane(W, H, () => 128);
+  const ramp = plane(W, H, (x) => x * 8);
+  const checker = plane(W, H, (x, y) => ((x + y) % 2 === 0 ? 255 : 0));
+  const blurred = plane(W, H, (x, y) => 127.5 + 20 * Math.sin((x + y) / 6));
+
+  it('a flat plate and a linear ramp have no edges at all', () => {
+    expect(laplacianVariance(flat, W, H)).toBe(0);
+    expect(laplacianVariance(ramp, W, H)).toBeCloseTo(0, 6);
+  });
+
+  it('hard detail scores far above a soft gradient', () => {
+    expect(laplacianVariance(checker, W, H)).toBeGreaterThan(1000 * laplacianVariance(blurred, W, H));
+  });
+
+  it('refuses a plane that does not match its size, or one too small for a neighbourhood', () => {
+    expect(() => laplacianVariance(flat, W + 1, H)).toThrow(RangeError);
+    expect(() => laplacianVariance(new Float32Array(4), 2, 2)).toThrow(RangeError);
   });
 });

@@ -23,7 +23,14 @@ import {
 } from '@/config/video-platform-specs';
 import { layerAppearanceAt } from './layer-animation';
 import { animatedBox } from './render-timeline-frame';
-import { frameTimeSec, locateTimelineTime, timelineDurationSec, timelineFrameCount, timelineGeometry } from './timeline-timing';
+import {
+  frameTimeSec,
+  locateTimelineTime,
+  timelineDurationSec,
+  timelineFrameCount,
+  timelineGeometry,
+  type TimelinePosition,
+} from './timeline-timing';
 import type { TimelineLayer, VideoTimeline } from './timeline-types';
 
 export interface SafeZoneIssue {
@@ -86,6 +93,33 @@ interface FrameHits {
   readonly sceneIndex: number;
 }
 
+/** A layer that intrudes into a platform's covered area at one instant, with its box there (frame fractions). */
+interface SafeZoneIntrusion {
+  readonly layerId: string;
+  readonly box: PlatformBox;
+}
+
+/**
+ * The ONE intrusion test: every visible, non-backdrop layer of the scene at `position`, with its animated box,
+ * tested against each zone. Both the time-span report (`safeZoneIssues`) and the «now» answer
+ * (`safeZoneIntrusionsAt`) go through here — a layer cannot be reported by one and missed by the other.
+ */
+function forEachIntrusion(
+  position: TimelinePosition,
+  zones: ReadonlyMap<VideoPlatformId, readonly PlatformBox[]>,
+  visit: (platform: VideoPlatformId, intrusion: SafeZoneIntrusion) => void,
+): void {
+  for (const layer of position.scene.layers) {
+    if (isBackdrop(layer)) continue;
+    const look = layerAppearanceAt(layer, position.localSec, position.scene.durationSec);
+    if (!look || look.opacity <= 0) continue;
+    const box = animatedBox(layer, look, UNIT_FRAME);
+    for (const [platform, covered] of zones) {
+      if (covered.some((c) => overlaps(box, c))) visit(platform, { layerId: layer.id, box });
+    }
+  }
+}
+
 /** Platform × layer pairs that intrude at frame `i`. */
 function hitsAtFrame(
   timeline: VideoTimeline,
@@ -95,15 +129,7 @@ function hitsAtFrame(
   const position = locateTimelineTime(timeline, frameTimeSec(timeline, i));
   if (!position) return null;
   const hits: Hit[] = [];
-  for (const layer of position.scene.layers) {
-    if (isBackdrop(layer)) continue;
-    const look = layerAppearanceAt(layer, position.localSec, position.scene.durationSec);
-    if (!look || look.opacity <= 0) continue;
-    const box = animatedBox(layer, look, UNIT_FRAME);
-    for (const [platform, covered] of zones) {
-      if (covered.some((c) => overlaps(box, c))) hits.push({ platform, layerId: layer.id });
-    }
-  }
+  forEachIntrusion(position, zones, (platform, { layerId }) => hits.push({ platform, layerId }));
   const { chapterIndex, sceneIndex, scene } = position;
   return { key: `${chapterIndex}:${sceneIndex}`, hits, sceneId: scene.id, chapterIndex, sceneIndex };
 }
@@ -151,4 +177,21 @@ export function safeZoneIssues(timeline: VideoTimeline, platforms: readonly Vide
   }
   for (const run of open.values()) done.push(run.issue);
   return done.sort((a, b) => a.fromSec - b.fromSec);
+}
+
+/**
+ * ADR-957 §3.16 — the layers under `platform`'s UI at `timeSec`, with where they are at that instant: what the
+ * preview outlines on the frame on screen. Empty when the zone does not apply to the timeline's aspect.
+ */
+export function safeZoneIntrusionsAt(
+  timeline: VideoTimeline,
+  timeSec: number,
+  platform: VideoPlatformId,
+): readonly SafeZoneIntrusion[] {
+  const zones = applicableZones(timeline, [platform]);
+  const position = locateTimelineTime(timeline, timeSec);
+  if (zones.size === 0 || !position) return [];
+  const found: SafeZoneIntrusion[] = [];
+  forEachIntrusion(position, zones, (_platform, intrusion) => found.push(intrusion));
+  return found;
 }

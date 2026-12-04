@@ -19,7 +19,16 @@
  * @module components/video-composer/TimelinePreviewPlayer
  */
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type KeyboardEvent, type RefObject } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  type KeyboardEvent,
+  type ReactNode,
+  type RefObject,
+} from 'react';
 
 import { TimelineScrubber, type TimelineScrubberMarker } from '@/components/ui/media/timeline-scrubber';
 import { useTimelinePlayback, type TimelinePlayback } from '@/hooks/media/useTimelinePlayback';
@@ -52,12 +61,35 @@ export interface TimelinePreviewPlayerProps {
    * μοιράζεται το CPU με τον κωδικοποιητή. Αναπαραγωγή που ξεκινά στο μεταξύ σταματά αμέσως.
    */
   readonly suspended?: boolean;
+  /**
+   * ADR-957 §3.16 — UI drawn OVER the canvas, in its exact box (e.g. safe-zone guides). It is never painted into
+   * the frame: the only painter stays `renderTimelineFrame`, so the MP4 can never carry it.
+   */
+  readonly renderOverlay?: (frame: number) => ReactNode;
+  /**
+   * ADR-957 §3.16 — tools that need the playhead (cover picker, safe-zone list), rendered right AFTER the player
+   * region — not inside it, so the player's keyboard (Space, ←/→, J/K/L) never takes their keys.
+   */
+  readonly renderTools?: (session: TimelinePlayerSession) => ReactNode;
 }
 
-export function TimelinePreviewPlayer({ timeline, assets, loop = false, suspended = false }: TimelinePreviewPlayerProps) {
+/** What a tool beside the player may read and do: the frame on screen, and go to a frame. */
+export interface TimelinePlayerSession {
+  readonly frame: number;
+  readonly fps: number;
+  readonly seekFrame: (frame: number) => void;
+}
+
+export function TimelinePreviewPlayer({
+  timeline,
+  assets,
+  loop = false,
+  suspended = false,
+  renderOverlay,
+  renderTools,
+}: TimelinePreviewPlayerProps) {
   const { t } = useTranslation('files-media');
   const canvasRef = useRef<HTMLCanvasElement>(null);
-  const geometry = timelineGeometry(timeline);
   const timing = useMemo(() => playbackTiming(timeline, loop), [timeline, loop]);
   const playback = useTimelinePlayback(timing);
   usePauseWhileSuspended(playback, suspended);
@@ -65,16 +97,49 @@ export function TimelinePreviewPlayer({ timeline, assets, loop = false, suspende
   const onKeyDown = usePlayerKeyboard(playback, timing);
 
   return (
-    <section
-      aria-label={t('media.timelinePlayer.region')}
-      aria-roledescription={t('media.timelinePlayer.roleDescription')}
-      aria-busy={suspended}
-      // Η περιοχή παίρνει εστίαση ώστε τα πλήκτρα να δουλεύουν χωρίς να έχει εστιαστεί κάποιο κουμπί πρώτα.
-      tabIndex={0}
-      onKeyDown={onKeyDown}
-      className="flex flex-col gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
-    >
-      <figure className="m-0 flex justify-center rounded-md bg-muted p-2">
+    <>
+      <section
+        aria-label={t('media.timelinePlayer.region')}
+        aria-roledescription={t('media.timelinePlayer.roleDescription')}
+        aria-busy={suspended}
+        // Η περιοχή παίρνει εστίαση ώστε τα πλήκτρα να δουλεύουν χωρίς να έχει εστιαστεί κάποιο κουμπί πρώτα.
+        tabIndex={0}
+        onKeyDown={onKeyDown}
+        className="flex flex-col gap-3 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+      >
+        <PlayerCanvas canvasRef={canvasRef} timeline={timeline} overlay={renderOverlay?.(playback.frame)} />
+        <PreviewScrubber timeline={timeline} timing={timing} playback={playback} />
+        <TimelinePlayerControls
+          frame={playback.frame}
+          frameCount={timing.frameCount}
+          fps={timing.fps}
+          rate={playback.rate}
+          onToggle={playback.toggle}
+          onStep={playback.stepFrames}
+          onSeekEdge={(to) => playback.seekFrame(to === 'start' ? 0 : lastPlaybackFrame(timing))}
+        />
+      </section>
+      {renderTools?.({ frame: playback.frame, fps: timing.fps, seekFrame: playback.seekFrame })}
+    </>
+  );
+}
+
+interface PlayerCanvasProps {
+  readonly canvasRef: RefObject<HTMLCanvasElement | null>;
+  readonly timeline: VideoTimeline;
+  readonly overlay: ReactNode;
+}
+
+/**
+ * The canvas at the profile's real pixel size, scaled by CSS. The `relative inline-block` wrapper takes exactly the
+ * canvas box, so an absolutely positioned overlay lines up with the frame at any scale — no measured size.
+ */
+function PlayerCanvas({ canvasRef, timeline, overlay }: PlayerCanvasProps) {
+  const { t } = useTranslation('files-media');
+  const geometry = timelineGeometry(timeline);
+  return (
+    <figure className="m-0 flex justify-center rounded-md bg-muted p-2">
+      <span className="relative inline-block max-w-full">
         <canvas
           ref={canvasRef}
           width={geometry.width}
@@ -83,18 +148,9 @@ export function TimelinePreviewPlayer({ timeline, assets, loop = false, suspende
           aria-label={t('media.timelinePlayer.canvas')}
           className="block h-auto max-h-[70vh] w-auto max-w-full rounded-sm shadow-sm"
         />
-      </figure>
-      <PreviewScrubber timeline={timeline} timing={timing} playback={playback} />
-      <TimelinePlayerControls
-        frame={playback.frame}
-        frameCount={timing.frameCount}
-        fps={timing.fps}
-        rate={playback.rate}
-        onToggle={playback.toggle}
-        onStep={playback.stepFrames}
-        onSeekEdge={(to) => playback.seekFrame(to === 'start' ? 0 : lastPlaybackFrame(timing))}
-      />
-    </section>
+        {overlay}
+      </span>
+    </figure>
   );
 }
 

@@ -14,6 +14,7 @@ export {
   type ComposeTimelineVideoOptions,
   type KeyFrameMeasurementOverrides,
 } from './compose-timeline-video';
+export { coverCandidateFrames, rankCoverCandidates, type ScoredCoverCandidate } from './cover-frame-candidates';
 export { layerAppearanceAt, layerWindow, type LayerAppearance } from './layer-animation';
 export { loadTimelineAssets, releaseTimelineAssets, type TimelineAssetSources } from './load-timeline-assets';
 export {
@@ -39,7 +40,14 @@ export {
   type VideoFacts,
 } from './platform-constraints';
 export { collectTimelineAssetIds, renderTimelineFrame } from './render-timeline-frame';
-export { safeZoneApplies, safeZoneCoveredBoxes, safeZoneIssues, type SafeZoneIssue } from './safe-zone-check';
+export { renderCoverFrame, scoreCoverFrame } from './render-poster-frame';
+export {
+  safeZoneApplies,
+  safeZoneCoveredBoxes,
+  safeZoneIntrusionsAt,
+  safeZoneIssues,
+  type SafeZoneIssue,
+} from './safe-zone-check';
 export {
   isTimelineCompositionError,
   TIMELINE_COMPOSITION_ERROR_CODES,
