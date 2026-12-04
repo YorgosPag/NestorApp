@@ -526,6 +526,23 @@ super-admin, απόφαση Giorgio 2026-12-03), πάνω στο δοκιμασ�
 εξαγωγή MP4 (`composeTimelineVideo` + πρόοδος + ακύρωση + `triggerExportDownload`). **Στάδιο 3** — λωρίδα μικρογραφιών ·
 προσαρμοστική ανάλυση (χαμηλότερη **μόνο** όσο παίζει) · `prefers-reduced-motion` ⇒ χωρίς αυτόματη αναπαραγωγή.
 
+### 3.15 Οθόνη προεπισκόπησης — Στάδιο 2, σημείο 8: εξαγωγή MP4 (2026-12-04, σχέδιο handoff-18/19 · μοιρασιά με §3.16)
+
+Η εξαγωγή **δεν** προσθέτει μηχανή: καλεί το `composeTimelineVideo` (§3, Μ1) — τον ίδιο ζωγράφο με τον player (Δ20α) — και
+δίνει το αρχείο στο `triggerExportDownload` (`src/lib/exports/trigger-export-download.ts`, SSoT των παραγόμενων αρχείων).
+
+| Στρώμα | Αρχείο | Ευθύνη |
+|---|---|---|
+| δουλειά | `hooks/media/useTimelineExport.ts` | `start` / `cancel` / `state` (`idle` · `exporting{percent}` · `done{sizeBytes}` · `cancelled` · `error{code}`)· **ιδεμποτία**: δεύτερο `start` όσο τρέχει αγνοείται (ποτέ δύο κωδικοποιητές)· `AbortController` — ακύρωση και **unmount** σταματούν τον κωδικοποιητή· το `AbortError` γίνεται `cancelled`, **όχι** σφάλμα· πρόοδος = ένα render ανά αλλαγή **ακέραιου ποσοστού**· σφάλμα ⇒ `exportErrorCode` (κωδικός `TimelineCompositionError` ή `VideoEncodingError`, αλλιώς `unknown`) + log |
+| οθόνη | `components/video-composer/TimelineExportPanel.tsx` | κουμπί «Εξαγωγή MP4» ↔ «Ακύρωση» · `Progress` + `role="status"` · μέγεθος αρχείου (`formatFileSize`) · σφάλμα από **ρητό** χάρτη κωδικός→κλειδί (`Record<TimelineExportErrorCode, …>`: νέος κωδικός χωρίς μετάφραση = σφάλμα τύπου) |
+| player | `TimelinePreviewPlayer.tsx` — νέο prop `suspended` | όσο εξάγει, κάθε αναπαραγωγή σταματά (`usePauseWhileSuspended`) ώστε ο βρόχος rAF να μη μοιράζεται CPU με τον κωδικοποιητή· `aria-busy` |
+| σελίδα | `VideoPreviewPageContent.tsx` — `ReadyPreview` | η δουλειά ζει στον γονέα ⇒ **μία** πηγή για «εξάγει;» (player + panel), καμία δεύτερη συγχρονιζόμενη κατάσταση |
+
+i18n: `files-media:media.videoExport.*` (el/en). Όνομα αρχείου: `reference-reel.mp4` (σταθερό ASCII — όταν έρθουν οι οντότητες του
+ADR-956, το όνομα το δίνει ο προσαρμογέας).
+
+⚠️ **Δεν έχει επαληθευτεί ακόμη**: κανένα test γράφτηκε/έτρεξε για το hook, καμία δοκιμή στον browser (αναμένουν έγκριση Giorgio).
+
 ## 4. Ευρήματα έρευνας (2026-12-01)
 
 ### 4.1 Ο muxer — ✅ ΑΠΟΦΑΣΙΣΤΗΚΕ: Mediabunny (Μ6, Giorgio 2026-12-01)
@@ -640,6 +657,7 @@ super-admin, απόφαση Giorgio 2026-12-03), πάνω στο δοκιμασ�
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-04 | **§3.15 — εξαγωγή MP4 από την προεπισκόπηση (Στάδιο 2, σημείο 8).** Νέα: `hooks/media/useTimelineExport.ts` · `components/video-composer/TimelineExportPanel.tsx`. Αλλαγές: `TimelinePreviewPlayer.tsx` (prop `suspended`) · `VideoPreviewPageContent.tsx` (`ReadyPreview`) · `files-media.json` el/en (`media.videoExport.*`). Χωρίς tests/browser ακόμη. Τα σημεία 6–7 (ζώνες · εξώφυλλο) → §3.16, παράλληλη συνεδρία. |
 | 2026-12-04 | **§3.14 — οθόνη προεπισκόπησης, Στάδιο 1.** Νέα: `video-composer/playback-clock.ts` · `load-timeline-assets.ts` · `reference-reel.ts` (εξάγονται από το `index.ts`) · `hooks/media/useTimelinePlayback.ts` · `useTimelineAssets.ts` · `components/video-composer/{TimelinePreviewPlayer,TimelinePlayerControls}.tsx` + `timeline-player-shortcuts.ts` · `components/admin/pages/VideoPreviewPageContent.tsx` · `app/(app)/admin/video-preview/{page,error}.tsx` · 2 tests. Αλλαγές: κωδικός `asset-unavailable` στο `timeline-errors.ts` · το harness του §3.13 χτίζει το χρονολόγιο και φορτώνει τα assets από το κοινό reel (ίδιο αποτέλεσμα) · `TimelineScrubber` → `components/ui/media/timeline-scrubber.tsx` (ADR-682) + `thumbAriaValueText` στο `slider.tsx` · `AdminRoutes.AdminVideoPreview` + στοιχείο πλευρικής μπάρας (super-admin) · locales `files-media` (`timelinePlayer` · `videoPreviewPage` · `referenceReel`) + `admin` (`sidebar.nav.videoPreview`) · ξαναπαράχθηκε το i18n shell slice. 42/42 tests πράσινα· όχι ακόμη στον browser. |
 | 2026-12-03 | **§3.13 — σχέδιο keyframes στον κοινό κωδικοποιητή + keyframe σε κάθε αλλαγή σκηνής + όργανο μέτρησης.** Νέα: `video-encoding/key-frame-plan.ts` (+ test) · `video-encoding/read-encoded-video.ts` · `lib/media/image-quality-metrics.ts` (+ test) · `app/(bare)/test-harness/keyframe-measurement/*`. Αλλαγές: `encode-canvas-video.ts` (ρητό `keyFrame` ανά καρέ από το σχέδιο· `keyFrameIntervalSec` > 0) · `video-encoding-types.ts` (`requiredKeyFrames` · `keyFrameIntervalSec`) · `timeline-timing.ts` `sceneCutFrames` (+ tests) · `compose-timeline-video.ts` (αλλαγές σκηνής στον κωδικοποιητή · `measurementOverrides` · εξαγόμενο `createFrameCanvas`) · barrels. Το 3D (ADR-366) δεν περνά αλλαγές σκηνής ⇒ ίδιο πλέγμα 1″ με πριν. **Μέτρηση + απόφαση Giorgio: `keyFrameIntervalSec` 1 → 2** (`media-constants.ts`) — 2″ = ίδια ποιότητα με 1″ στο −17% μέγεθος· πίνακας στο §3.13. |
 | 2026-12-03 | **§3.12 — bitrate από τον επίσημο πίνακα του YouTube · όρια και ζώνες ασφαλείας ανά πλατφόρμα, από τις ίδιες τις πλατφόρμες.** `VIDEO_BITRATE_LADDER` (`media-constants.ts`) + `outputBitrate()` — 1080p30 = 8 Mbps (ήταν 5), το `composeTimelineVideo` το περνά σε ανίχνευση και κωδικοποίηση και το επιστρέφει (`ComposedVideo.bitrate`). Νέο `src/config/video-platform-specs.ts` (YouTube Shorts · Instagram Reels · Facebook Reels · TikTok, με πηγή/απόδειξη/ημερομηνία ανά τιμή). Νέα `safe-zone-check.ts` (χρονικά διαστήματα εισβολής ανά στρώμα × πλατφόρμα, με την ίδια `animatedBox` του αποδοτή — έγινε εξαγόμενη) και `platform-constraints.ts`. Ζώνη TikTok μετρημένη από το επίσημο πρότυπο: **όχι ορθογώνιο**. Test: `output-quality-and-platforms.test.ts` — ⏳ **δεν έτρεξε** (περιμένει έγκριση Giorgio). |

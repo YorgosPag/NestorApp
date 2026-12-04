@@ -19,7 +19,7 @@
  * @module components/video-composer/TimelinePreviewPlayer
  */
 
-import { useCallback, useLayoutEffect, useMemo, useRef, type KeyboardEvent, type RefObject } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, type KeyboardEvent, type RefObject } from 'react';
 
 import { TimelineScrubber, type TimelineScrubberMarker } from '@/components/ui/media/timeline-scrubber';
 import { useTimelinePlayback, type TimelinePlayback } from '@/hooks/media/useTimelinePlayback';
@@ -47,14 +47,20 @@ export interface TimelinePreviewPlayerProps {
   readonly assets: TimelineAssets;
   /** Start over at the end. Absent ⇒ `false` (an editor reviews the end frame; social feeds loop). */
   readonly loop?: boolean;
+  /**
+   * Ο player μένει σε παύση όσο είναι `true` — π.χ. όσο εξάγεται MP4 (ADR-957 §3.15), ώστε ο βρόχος rAF να μη
+   * μοιράζεται το CPU με τον κωδικοποιητή. Αναπαραγωγή που ξεκινά στο μεταξύ σταματά αμέσως.
+   */
+  readonly suspended?: boolean;
 }
 
-export function TimelinePreviewPlayer({ timeline, assets, loop = false }: TimelinePreviewPlayerProps) {
+export function TimelinePreviewPlayer({ timeline, assets, loop = false, suspended = false }: TimelinePreviewPlayerProps) {
   const { t } = useTranslation('files-media');
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const geometry = timelineGeometry(timeline);
   const timing = useMemo(() => playbackTiming(timeline, loop), [timeline, loop]);
   const playback = useTimelinePlayback(timing);
+  usePauseWhileSuspended(playback, suspended);
   useFramePainter(canvasRef, timeline, frameTimeSec(timeline, playback.frame), assets);
   const onKeyDown = usePlayerKeyboard(playback, timing);
 
@@ -62,6 +68,7 @@ export function TimelinePreviewPlayer({ timeline, assets, loop = false }: Timeli
     <section
       aria-label={t('media.timelinePlayer.region')}
       aria-roledescription={t('media.timelinePlayer.roleDescription')}
+      aria-busy={suspended}
       // Η περιοχή παίρνει εστίαση ώστε τα πλήκτρα να δουλεύουν χωρίς να έχει εστιαστεί κάποιο κουμπί πρώτα.
       tabIndex={0}
       onKeyDown={onKeyDown}
@@ -133,6 +140,14 @@ function useFramePainter(
     if (!ctx) return;
     renderTimelineFrame(ctx, timeline, timeSec, timelineGeometry(timeline), assets);
   }, [canvasRef, timeline, timeSec, assets]);
+}
+
+/** Όσο `suspended`, κάθε αναπαραγωγή (κουμπί, πλήκτρο, shuttle) σταματά — το καρέ μένει όπου ήταν. */
+function usePauseWhileSuspended(playback: TimelinePlayback, suspended: boolean): void {
+  const { rate, pause } = playback;
+  useEffect(() => {
+    if (suspended && rate !== null) pause();
+  }, [suspended, rate, pause]);
 }
 
 function usePlayerKeyboard(playback: TimelinePlayback, timing: PlaybackTiming) {

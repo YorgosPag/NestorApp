@@ -21,12 +21,21 @@ import { useMemo } from 'react';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
+import { TimelineExportPanel } from '@/components/video-composer/TimelineExportPanel';
 import { TimelinePreviewPlayer } from '@/components/video-composer/TimelinePreviewPlayer';
 import { useTimelineAssets } from '@/hooks/media/useTimelineAssets';
+import { useTimelineExport } from '@/hooks/media/useTimelineExport';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
-import { REFERENCE_REEL_SOURCES, referenceReelTimeline } from '@/lib/media/video-composer';
+import {
+  REFERENCE_REEL_SOURCES,
+  referenceReelTimeline,
+  type TimelineAssets,
+  type VideoTimeline,
+} from '@/lib/media/video-composer';
 
 const NS = 'files-media';
+/** Όνομα αρχείου (όχι κείμενο UI): σταθερό, ASCII, ίδιο σε κάθε γλώσσα. */
+const REFERENCE_REEL_FILE_NAME = 'reference-reel.mp4';
 
 export function VideoPreviewPageContent() {
   const { t } = useTranslation(NS);
@@ -47,8 +56,8 @@ export function VideoPreviewPageContent() {
   );
 
   return (
-    <section aria-labelledby="video-preview-title" className="container mx-auto max-w-4xl px-4 py-8">
-      <header className="mb-6 flex flex-col gap-2">
+    <section aria-labelledby="video-preview-title" className="container mx-auto flex max-w-4xl flex-col gap-6 px-4 py-8">
+      <header className="flex flex-col gap-2">
         <h1 id="video-preview-title" className="m-0 flex items-center gap-3 text-2xl font-bold">
           <Clapperboard aria-hidden="true" className="h-6 w-6" />
           {t('media.videoPreviewPage.title')}
@@ -74,7 +83,26 @@ export function VideoPreviewPageContent() {
           </AlertDescription>
         </Alert>
       )}
-      {state.status === 'ready' && <TimelinePreviewPlayer timeline={timeline} assets={state.assets} />}
+      {state.status === 'ready' && <ReadyPreview timeline={timeline} assets={state.assets} />}
     </section>
+  );
+}
+
+interface ReadyPreviewProps {
+  readonly timeline: VideoTimeline;
+  readonly assets: TimelineAssets;
+}
+
+/**
+ * Player + εξαγωγή MP4 (ADR-957 §3.15) από ΜΙΑ πηγή: η δουλειά εξαγωγής ζει εδώ, ώστε ο player να μένει σε
+ * παύση όσο εξάγει (`suspended`) χωρίς δεύτερη, συγχρονιζόμενη κατάσταση.
+ */
+function ReadyPreview({ timeline, assets }: ReadyPreviewProps) {
+  const exportJob = useTimelineExport({ timeline, assets, fileName: REFERENCE_REEL_FILE_NAME });
+  return (
+    <>
+      <TimelinePreviewPlayer timeline={timeline} assets={assets} suspended={exportJob.exporting} />
+      <TimelineExportPanel job={exportJob} />
+    </>
   );
 }

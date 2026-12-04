@@ -337,6 +337,28 @@
       "loadError": "The video images could not be loaded.",
       "retry": "Try again"
     },
+    "videoExport": {
+      "title": "Export MP4",
+      "start": "Export MP4",
+      "cancel": "Cancel",
+      "hint": "The video is made inside your browser — keep this tab open while it exports.",
+      "progressLabel": "Export progress",
+      "progress": "Exporting… {percent}%",
+      "done": "The MP4 was downloaded ({size}).",
+      "cancelled": "The export was cancelled.",
+      "errors": {
+        "emptyTimeline": "The video has no scenes.",
+        "invalidDuration": "A scene has an invalid duration.",
+        "missingAsset": "A video image is missing.",
+        "assetUnavailable": "A video image could not be loaded.",
+        "canvasUnavailable": "The browser cannot draw the video frames.",
+        "webcodecsUnavailable": "The browser does not support video encoding. Try a recent Chrome or Edge.",
+        "noEncodableCodec": "The browser cannot encode video at this size.",
+        "encoderStalled": "Encoding stopped making progress. Try again.",
+        "encoderFailed": "Encoding failed. Try again.",
+        "unknown": "The export failed. Try again."
+      }
+    },
     "referenceReel": {
       "chapterExterior": "Exterior",
       "chapterDetails": "Details",
