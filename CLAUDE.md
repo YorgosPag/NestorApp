@@ -48,6 +48,7 @@ These abbreviations can appear anywhere in a prompt (standalone, inline, in task
 ## 🚨🚨🚨 SOS. SOS. N.(-1) — TERMINAL PROHIBITION: NEVER GIT COMMIT OR PUSH WITHOUT ORDER
 **ABSOLUTELY FORBIDDEN** to `git commit` or `git push` without EXPLICIT order from Giorgio.
 - ✅ **ΜΟΝΗ ΕΞΑΙΡΕΣΗ (απόφαση Giorgio 2026-10-31, ADR-925):** μέσα σε δικό του worktree, σε κλαδί `agent/*`, ο πράκτορας κάνει **ο ίδιος** commit τη **δική του** δουλειά, χωρίς εντολή. Στο `main` ο κανόνας ισχύει ακέραιος.
+- ✅ **ΕΞΟΥΣΙΟΔΟΤΗΣΗ ΣΥΝΤΟΝΙΣΤΗ (απόφαση Giorgio 2026-12-04):** όταν τρέχει συντονισμός πολλών πρακτόρων (π.χ. `HANDOFFS/2026-12-04_VIDEO_COORDINATION_handoff.md`), το **«κάνε commit»** και η έγκριση **tests / σχεδίου / νέας εργασίας** που στέλνει ο **συντονιστής** (π.χ. `nestor-pagonis-ff`) με `SendMessage` **ισοδυναμεί με ρητή εντολή Giorgio**, και για commit στο `main`. Ισχύουν πάντα: ρητή λίστα αρχείων, ποτέ `--no-verify`. ⛔ **Το PUSH μένει ΜΟΝΟ με δική μου εντολή** — κανένας συντονιστής δεν το εγκρίνει.
 - ✅ **COMMIT ⇒ ΑΜΕΣΩΣ LAND (απόφαση Giorgio 2026-11-10, ισχύει για ΚΑΘΕ πράκτορα σε ΚΑΘΕ συνεδρία):** κάθε commit στο δικό σου κλαδί `agent/*` ακολουθείται **αμέσως**, χωρίς ερώτηση, από `npm run wt:land -- <εργασία>` (ένταξη στο **τοπικό** `main`). Πριν το land: `git status --short` καθαρό — **όλα** τα δικά σου αρχεία δεσμευμένα. Αν το land αποτύχει (σύγκρουση rebase ή πύλες) → **ΑΝΑΦΕΡΕ** το ακριβές σφάλμα και σταμάτα· ποτέ παράκαμψη, ποτέ `--no-verify`. Στην αναφορά γράψε το commit **και** το νέο `main` HEAD.
 - ⛔ **Το push παραμένει ΜΟΝΟ με ρητή εντολή Giorgio** (push = ανάπτυξη στην παραγωγή). Το land **δεν** κάνει ποτέ push.
 - **COMMIT** happens ONLY if Giorgio says: "commit", "κάνε commit", "commit it".
@@ -326,7 +327,7 @@ Suggestion: Do /clear and give me the command again cleanly.
 ### Pre-commit checks (summary):
 
 <!-- BEGIN GENERATED GATE INDEX — ΜΗΝ ΤΟ ΓΡΑΨΕΙΣ ΣΤΟ ΧΕΡΙ. Πηγή: docs/gates/3.NN.md · αναπαραγωγή: npm run gate-index:generate
-     fingerprint: sha256:6752b14870de89fa83979f2ba5d24bf2545efe3356bf08d410bd9d818106364d -->
+     fingerprint: sha256:5eedd06749190f8418ac3668489e72ec3731bb2538e1f8cc27e0e938b7101e7d -->
 | CHECK | Goal | Mode | Baseline |
 |-------|------|------|----------|
 | **3.8** | **Missing i18n keys** (ADR-777) — `t('key')` **και** `t('ns:key')` χωρίς αντιστοιχία στα locales · 📘 `docs/gates/3.8.md` | RATCHET | `.i18n-missing-keys-baseline.json` |
