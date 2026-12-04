@@ -28,6 +28,7 @@ const DEDICATED_SPECS = {
   cameraMotion: '**/test-harness/camera-motion/camera-motion.e2e.spec.ts',
   addressFieldWidth: '**/test-harness/address-field-width/address-field-width.e2e.spec.ts',
   contactEvidenceStates: '**/test-harness/contact-evidence-states/contact-evidence-states.e2e.spec.ts',
+  videoEditorLayout: '**/test-harness/video-editor-layout/video-editor-layout.e2e.spec.ts',
   publicReflow: '**/public-site/reflow/public-reflow.e2e.spec.ts',
   publicFloorplanPixels: '**/public-floorplan/pixel-gate/public-floorplan-pixels.e2e.spec.ts',
 } as const;
@@ -241,6 +242,24 @@ export default defineConfig({
         locale: 'el-GR',
       },
       testMatch: [DEDICATED_SPECS.contactEvidenceStates],
+      timeout: 300000,
+    },
+    {
+      /*
+        CHECK 3.119 (ADR-957 §3.20) - the video editor workspace never scrolls: document scroll AND
+        the box of every region (top bar, stage, transport, panel, canvas) inside the window, in
+        1366x768 / 1440x900 / 1920x1080, 9:16 and 16:9. The spec sets the viewport per case.
+        el-GR: Greek labels are the longest (worst case for the top bar and the tabs).
+        No snapshotPathTemplate: it judges NUMBERS (rectangles), not images.
+      */
+      name: 'video-editor-layout',
+      use: {
+        ...devices['Desktop Chrome'],
+        deviceScaleFactor: 1,
+        navigationTimeout: 120000,
+        locale: 'el-GR',
+      },
+      testMatch: [DEDICATED_SPECS.videoEditorLayout],
       timeout: 300000,
     },
     {

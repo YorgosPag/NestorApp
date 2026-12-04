@@ -49,12 +49,6 @@ export const AdminRoutes = defineLazyRoutes({
     loadingType: 'form', ssr: false,
   },
 
-  // ADR-957 — ο player του χρονολογίου βίντεο (εργαλείο παρόχου, μέχρι το στούντιο του ADR-956).
-  AdminVideoPreview: {
-    load: () => import('@/components/admin/pages/VideoPreviewPageContent').then(mod => ({ default: mod.VideoPreviewPageContent })),
-    loadingType: 'dashboard', ssr: false,
-  },
-
   // ADR-900 §3.8 — η ουρά ελέγχου επαληθεύσεων κατοχής (εργαλείο παρόχου, μόνο super_admin).
   // Οι καρτέλες βάφονται από το `property-market` στο πρώτο καρέ: μετρημένο ζωντανά 2026-10-05, ωμά κλειδιά
   // 560ms → 2.586ms. Το `admin` ταξιδεύει ολόκληρο στο κέλυφος — δεν δηλώνεται.

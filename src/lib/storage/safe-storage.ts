@@ -82,6 +82,10 @@ export const STORAGE_KEYS = {
   // ακινήτου — px όπως τα CAD). Σχήμα: `components/ui/resizable-column-store.ts`.
   PROPERTY_INSPECTOR_COLUMN: 'nestor:property-inspector-column:v1',
 
+  // ADR-957 §3.20 — το πλάτος/κλείσιμο του πάνελ ιδιοτήτων του επεξεργαστή βίντεο, ανά **συσκευή** (ιδιότητα της
+  // οθόνης, όχι του βίντεο ή του χρήστη — όπως Premiere/DaVinci workspaces). Σχήμα: `components/ui/resizable-column-store.ts`.
+  VIDEO_EDITOR_INSPECTOR_COLUMN: 'nestor:video-editor-inspector-column:v1',
+
   // ADR-912 §12.19 — το πλάτος του panel λεπτομερειών δίπλα στο πλέγμα (επαφές · έργα · κτίρια · …), ανά **συσκευή**:
   // ένα για όλη την κλάση, όπως το side peek της Notion. Σχήμα: `components/ui/resizable-column-store.ts`.
   DETAILS_PEEK_COLUMN: 'nestor:details-peek-column:v1',

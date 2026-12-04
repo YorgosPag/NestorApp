@@ -126,6 +126,14 @@
 
 ## 7. Changelog
 
+- **2026-12-04** — **CHECK 3.22 (dead-code): κατάρρευση knip ≠ εύρημα.** Το `readUnusedFiles` πετούσε το stderr του knip·
+  μέσα στον hook το knip τερμάτισε χωρίς JSON 3/3 (μεμονωμένα έγκυρο), και ο hook έγραφε «new dead code introduced» χωρίς
+  αρχείο. Τώρα `KnipCrashError` (status · signal · ουρά stderr 40 γραμμών) + `knipFailureReport` (ΕΝΑ σημείο, πύλη + γεννήτορας
+  baseline): κατάρρευση ⇒ **exit 2 = «καμία ετυμηγορία»**, fail-closed· ο hook γράφει «knip crashed (no verdict)». Άγκυρα
+  `scripts/__tests__/deadcode-knip-crash.test.js` (6 tests· μεταλλάξεις stderr→ignore και crash→exit 1 κοκκινίζουν). Λεπτομέρειες:
+  `docs/gates/3.22.md`. ⚠️ Το σχόλιο του `file-scope.js` παραπέμπει σε «ADR-357», που είναι το DXF Line Tool — λάθος παραπομπή,
+  δεν διορθώθηκε εδώ.
+
 - **2026-11-19** — **G5 type-coverage: heap 8192 → 12288 MB** (`type-coverage-ratchet.yml`). Μετρημένο στο run `44382268382`:
   `Mark-Compact 8060 → 8046 MB` και `heap out of memory` στα ~452s· τελευταία επιτυχία 2026-09-15, το δέντρο μεγάλωσε από τότε.
   Το repo είναι δημόσιο ⇒ ο `ubuntu-latest` έχει 16 GB RAM, άρα 12288 MB αφήνουν ~4 GB στο σύστημα. ⚠️ Αν σκάσει ξανά, το

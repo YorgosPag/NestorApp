@@ -10,7 +10,7 @@
  */
 const fs = require('fs');
 const path = require('path');
-const { readUnusedFiles } = require('./lib/knip/file-scope');
+const { readUnusedFiles, knipFailureReport } = require('./lib/knip/file-scope');
 
 const BASELINE_FILE = path.join(__dirname, '..', '.deadcode-baseline.json');
 const ROOT = path.join(__dirname, '..');
@@ -23,8 +23,9 @@ try {
   // άρα δεν επιτρέπεται να απαντήσει από κρυφή μνήμη προηγούμενης διαμόρφωσης.
   unusedFiles = readUnusedFiles(ROOT);
 } catch (error) {
-  console.error(`❌ ${error.message}`);
-  process.exit(1);
+  const { exitCode, lines } = knipFailureReport(error);
+  lines.forEach((line) => console.error(line));
+  process.exit(exitCode);
 }
 
 const baseline = {

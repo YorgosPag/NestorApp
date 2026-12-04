@@ -326,7 +326,7 @@ Suggestion: Do /clear and give me the command again cleanly.
 ### Pre-commit checks (summary):
 
 <!-- BEGIN GENERATED GATE INDEX — ΜΗΝ ΤΟ ΓΡΑΨΕΙΣ ΣΤΟ ΧΕΡΙ. Πηγή: docs/gates/3.NN.md · αναπαραγωγή: npm run gate-index:generate
-     fingerprint: sha256:5504d4cf14cff5a1831e1be6b998724557a16c2fb6fbe7257a76ae64e6a5c39f -->
+     fingerprint: sha256:21886809d4d083d39f88853e27bfc793ed11e20cd927002884461c0906badfbe -->
 | CHECK | Goal | Mode | Baseline |
 |-------|------|------|----------|
 | **3.8** | **Missing i18n keys** (ADR-777) — `t('key')` **και** `t('ns:key')` χωρίς αντιστοιχία στα locales · 📘 `docs/gates/3.8.md` | RATCHET | `.i18n-missing-keys-baseline.json` |
@@ -429,6 +429,7 @@ Suggestion: Do /clear and give me the command again cleanly.
 | **3.116** | **Πύλη του σιωπηλά πεταμένου modifier** (ADR-940) — «γράφει κάποιος κλάση Tailwind με modifier που ο compiler **ΔΕΝ** θα παραγάγει; — το `bg-[…]/12` δεν αποδόθηκε ΠΟΤΕ και καμία πύλη δεν το είδε» · `npm run test:tailwind-modifier` · `SKIP_TAILWIND_MODIFIER=1` · 📘 `docs/gates/3.116.md` | ⛔ ZERO TOL | — |
 | **3.117** | **Πύλη καταστάσεων του πίνακα «έγγραφο ↔ επαφή»** (ADR-950) — «λέει ο πίνακας την αλήθεια σε ό,τι η παραγωγή ΔΕΝ ξαναπαράγει όταν το ζητήσεις; — λάθος ανάγνωση της AI, χάρτης που δεν απάντησε, κενό που δεν υπάρχε…» · `npm run test:contact-evidence-states` · 📘 `docs/gates/3.117.md` | ⛔ ZERO TOL · μόνο CI (dev server + Chromium) | — |
 | **3.118** | **Πύλη του ενός γραφέα της επαφής του χώρου** (ADR-951) — «γράφει κάποιος τον δεσμό `companies/{id}.selfContact` **έξω από τον ΕΝΑ γραφέα** — χωρίς τις κρίσεις «ίδιος χώρος · εταιρεία · ενεργή · όχι ήδη άλλη»…» · `npm run test:self-contact-authority` · `SKIP_SELF_CONTACT_AUTHORITY=1` · 📘 `docs/gates/3.118.md` | ⛔ ZERO TOL (Κ1+Κ2+Κ3+Κ4+Κ5) | — |
+| **3.119** | **Πύλη «καμία κύλιση» του επεξεργαστή βίντεο** (ADR-957) — «χωράει ΟΛΟΣ ο χώρος εργασίας του επεξεργαστή βίντεο στο παράθυρο — και φαίνεται ΚΑΘΕ περιοχή του; — κύλιση εγγράφου ΚΑΙ κουτί κάθε περιοχής, γιατί το…» · `npm run test:video-editor-layout` · 📘 `docs/gates/3.119.md` | ⛔ ZERO TOL · μόνο CI (dev server + Chromium) | — |
 
 **📘 Πλήρες ιστορικό ανά πύλη** (περιστατικά, μετρήσεις, «⚠️ ΜΗΝ», απορριφθείσες εναλλακτικές):
 `docs/gates/<αριθμός>.md` — ή `npm run gate:explain 3.63`.
@@ -443,7 +444,7 @@ Suggestion: Do /clear and give me the command again cleanly.
 επαληθεύει ότι **λύνεται**. Άνοιξε το JSON.
 
 📊 Πύλες που **τρέχουν**: **107** (εκτελεστής 99 + hook 21) ·
-γραμμές εδώ: **100** · αδήλωτες: **11** (εκστρατεία που τελειώνει στο μηδέν).
+γραμμές εδώ: **101** · αδήλωτες: **11** (εκστρατεία που τελειώνει στο μηδέν).
 *Αυτοί οι αριθμοί είναι **παραγόμενοι** — η προηγούμενη χειρόγραφη εκδοχή τους είχε ήδη*
 *αποκλίνει (έγραφε «48 γραμμές» και «61 πύλες»).*
 

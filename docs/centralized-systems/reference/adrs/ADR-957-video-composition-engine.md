@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | 🟢 **Φ1 ΥΛΟΠΟΙΗΜΕΝΗ** (2026-12-01): κοινός κωδικοποιητής MP4 `src/lib/media/video-encoding/` (Mediabunny 1.66.5, εγκατάσταση `e512c9376d`) + το 3D `MP4Exporter.ts` πάνω του· το `mp4-muxer` αφαιρέθηκε (package.json + lockfile + NOTICES). 🟡 **Φ2 ΠΥΡΗΝΑΣ** (2026-12-03): `src/lib/media/video-composer/` (χρονολόγιο → καρέ → MP4) · Μ5 (`src/lib/text/` · `src/lib/motion/bezier-easing.ts`) · `VIDEO_OUTPUT_PROFILES` · **§3.12** bitrate από τον πίνακα YouTube + όρια/ζώνες ασφαλείας πλατφορμών (`video-platform-specs.ts`). 🟡 **Οθόνη προεπισκόπησης** (§3.14): Στάδιο 1 ✅ (2026-12-04, `/admin/video-preview`) · Στάδιο 2 ✅ γραμμένο (2026-12-04): εξαγωγή MP4 (§3.15, commit `4b639acbb6`) · ζώνες ασφαλείας + εξώφυλλο (§3.16, commit `f223fd3dbd`) · Στάδιο 3 ✅ (§3.17, commit `6a177d7dae`): λωρίδα μικρογραφιών · ανάλυση αναπαραγωγής · reduced motion · `TimelineStudioPreview`. **Φ3**: §3.18 ✅ υπότιτλοι + προέλεγχος (Γ1, πυρήνας, commit `6a177d7dae`· το πάνελ εκκρεμεί) · §3.19 ήχος 🟡 πυρήνας γραμμένος (μίξη · ένταση BS.1770 · AAC στον ίδιο κωδικοποιητή · προέλεγχος· χωρίς δοκιμή browser — με το πάνελ· εκκρεμούν μουσική · καρτέλα «Ήχος» · πύλη μουσικής) · **§3.20 διάταξη επεξεργαστή** ✅ αποφασισμένη (χώρος εργασίας χωρίς κύλιση, εκτός κελύφους) — υλοποίηση = Στάδιο 4, εκκρεμεί. Σήμανση: ✅ αποφασισμένο · 🟡 πρόταση, περιμένει έγκριση · ❓ ανοιχτό. |
+| **Status** | 🟢 **Φ1 ΥΛΟΠΟΙΗΜΕΝΗ** (2026-12-01): κοινός κωδικοποιητής MP4 `src/lib/media/video-encoding/` (Mediabunny 1.66.5, εγκατάσταση `e512c9376d`) + το 3D `MP4Exporter.ts` πάνω του· το `mp4-muxer` αφαιρέθηκε (package.json + lockfile + NOTICES). 🟡 **Φ2 ΠΥΡΗΝΑΣ** (2026-12-03): `src/lib/media/video-composer/` (χρονολόγιο → καρέ → MP4) · Μ5 (`src/lib/text/` · `src/lib/motion/bezier-easing.ts`) · `VIDEO_OUTPUT_PROFILES` · **§3.12** bitrate από τον πίνακα YouTube + όρια/ζώνες ασφαλείας πλατφορμών (`video-platform-specs.ts`). 🟡 **Οθόνη προεπισκόπησης** (§3.14): Στάδιο 1 ✅ (2026-12-04, `/admin/video-preview`) · Στάδιο 2 ✅ γραμμένο (2026-12-04): εξαγωγή MP4 (§3.15, commit `4b639acbb6`) · ζώνες ασφαλείας + εξώφυλλο (§3.16, commit `f223fd3dbd`) · Στάδιο 3 ✅ (§3.17, commit `6a177d7dae`): λωρίδα μικρογραφιών · ανάλυση αναπαραγωγής · reduced motion · `TimelineStudioPreview`. **Φ3**: §3.18 ✅ υπότιτλοι + προέλεγχος (Γ1, πυρήνας, commit `6a177d7dae`· το πάνελ εκκρεμεί) · §3.19 ήχος 🟡 πυρήνας γραμμένος (μίξη · ένταση BS.1770 · AAC στον ίδιο κωδικοποιητή · προέλεγχος· χωρίς δοκιμή browser — με το πάνελ· εκκρεμούν μουσική · καρτέλα «Ήχος» · πύλη μουσικής) · **§3.20 διάταξη επεξεργαστή** ✅ κέλυφος (Στάδιο 4 (γ), 2026-12-04): ομάδα `(studio)` · `VideoEditorWorkspace` · κοινή φρουρά `AdminPageGate` · πύλη CHECK 3.119 «καμία κύλιση» (6/6 πράσινα, μετάλλαξη +200px ⇒ 6/6 κόκκινα) · ⏳ (δ) Reel πάνω στο ίδιο κέλυφος + κάτω φύλλο σε στενή οθόνη. Σήμανση: ✅ αποφασισμένο · 🟡 πρόταση, περιμένει έγκριση · ❓ ανοιχτό. |
 | **Ημερομηνία** | 2026-12-01 |
 | **Γονικό** | **ADR-956** (ομπρέλα «Στούντιο βίντεο & Reels», §10) |
 | **Υλοποιεί** | ADR-956 Δ5 · Δ19 · Δ20α · Δ23 · Δ26 · Δ35 · Δ36 · Δ37 · Δ38 · Δ34 |
@@ -728,8 +728,12 @@ Premiere «Generate Keyframes» · Descript ducking ανά επίπεδο · Can
 4. **Πληκτρολόγιο/προσβασιμότητα**: ορόσημα `header` · `main` (σκηνή) · `aside` (ιδιότητες, `aria-label`) · `region` χρονολογίου·
    συντόμευση εστίασης στο πάνελ ιδιοτήτων· «F» ⇒ πλήρης οθόνη σκηνής, Esc επιστρέφει· «\\» ⇒ κρύβει/δείχνει τα πάνελ (Figma).
    Τα υπάρχοντα πλήκτρα του player (§3.14/§3.17) μένουν ως έχουν.
-5. **Μνήμη κατάστασης**: ενεργή καρτέλα · πάνελ ανοιχτό/κλειστό · ύψος κάτω ζώνης — ανά χρήστη, μέσω του υπάρχοντος SSoT
-   προτιμήσεων (grep πριν από κάθε νέο αποθετήριο).
+5. **Μνήμη κατάστασης**: πάνελ ανοιχτό/κλειστό + πλάτος — **ανά ΣΥΣΚΕΥΗ** (διόρθωση 2026-12-04, συντονιστής Q2· πριν
+   έγραφε «ανά χρήστη»), μέσω του υπάρχοντος SSoT `@/lib/storage` (`STORAGE_KEYS.VIDEO_EDITOR_INSPECTOR_COLUMN`,
+   `createColumnLayoutStore`). **Γιατί συσκευή**: το πλάτος ενός πάνελ είναι ιδιότητα της **οθόνης** (px), όχι του ανθρώπου —
+   1366 px laptop και 2560 px οθόνη γραφείου θέλουν άλλο πλάτος για τον ίδιο άνθρωπο· έτσι κάνουν και τα Premiere/DaVinci
+   workspaces και ο ίδιος ο επιθεωρητής ακινήτων του έργου (ADR-840 Σ3). Η ενεργή καρτέλα **δεν** θυμάται: ανοίγει πάντα στις
+   «Ζώνες» (ή στην «Εξαγωγή» όταν την ζητά η πάνω μπάρα).
 6. **Κινητό/στενό παράθυρο** (<1024 px): το πάνελ ιδιοτήτων γίνεται κάτω φύλλο· η σκηνή μένει πάνω. Ο επεξεργαστής είναι εργαλείο
    υπολογιστή (όπως Clipchamp/Premiere)· στο κινητό δουλεύει, δεν βελτιστοποιείται.
 
@@ -745,6 +749,45 @@ Premiere «Generate Keyframes» · Descript ducking ανά επίπεδο · Can
 πτυσσόμενα πάνελ/`Tabs`/`Sheet` · αποθήκευση προτιμήσεων UI· (β) σχέδιο στον συντονιστή· (γ) κέλυφος + μετακόμιση των πάνελ·
 (δ) Reel πάνω στο ίδιο κέλυφος (ADR-961)· (ε) δοκιμή «καμία κύλιση» + browser.
 Ιδιοκτησία: **Α** (`VideoPreviewPageContent` · `TimelineStudioPreview` · player). Το `AudioPanel` (§3.19) μπαίνει **κατευθείαν** ως καρτέλα.
+
+**«Εκτός κελύφους» — τι σημαίνει ακριβώς (συντονιστής Q1, 2026-12-04).** Για τον **πάροχο** = διαδρομή σε ομάδα χωρίς κέλυφος
+(`(studio)`, ίδια διεύθυνση `/admin/video-preview`). Για τις **οντότητες** (Reel, ADR-961) = **επιφάνεια πλήρους παραθύρου** πάνω από
+την εφαρμογή (`FullscreenOverlay` / `useFullscreenSurface`), **όχι** νέα διαδρομή — ο άνθρωπος μένει στην καρτέλα της εταιρείας. Και
+οι δύο αποδίδουν τον **ίδιο** `VideoEditorWorkspace`.
+
+**Υλοποίηση — βήμα (γ) (2026-12-04).**
+- **Ομάδα `src/app/(studio)/`**: `layout.tsx` = `AdminPageGate` + `TooltipProvider` · `admin/video-preview/{page,error}.tsx` (η παλιά
+  `(app)/admin/video-preview/` σβήστηκε· η `AdminSidebar` δείχνει στην ίδια διεύθυνση· το `AdminRoutes.AdminVideoPreview` αφαιρέθηκε).
+- **Providers — μετρημένοι (grep)**: ο composer καταναλώνει μόνο `I18nProvider` (ρίζα)· το `ShellUtilities` θέλει `AuthProvider` + stores
+  ειδοποιήσεων (ρίζα)· το `ColumnToggleButton` θέλει `Tooltip` ⇒ **μόνο `TooltipProvider`** στην ομάδα. Κανένας από τους 11 του `(app)`
+  (Workspace · WorkspaceIdentity · Floorplan · Cache · WebSocket · SharedProperties · Navigation · PhotoPreview · BuildingsNoUnits ·
+  ActiveJob · Sidebar) δεν καλείται.
+- **Φρουρά = ΜΙΑ**: `src/server/admin/admin-page-gate.tsx` (`AdminPageGate`) — εξαγωγή **αυτούσια** του try/`requireAdminForPage`/catch →
+  `AIInboxUnauthorized` του `(app)/admin/layout.tsx`, που τώρα την καταναλώνει (ίδιο DOM: `AdminSidebar` + `main`). Ο έλεγχος τρέχει
+  **μία** φορά και το context περνά στα παιδιά. ⚠️ **Παρατήρηση (δεν αγγίχθηκε)**: 4 σελίδες (`ai-inbox` · `audit-log` ·
+  `bim-diagnostics` · `operator-inbox`) καλούν **και** μόνες τους `requireAdminForPage`, πάνω από τη φρουρά του layout — διπλός έλεγχος
+  ανά αίτημα.
+- **Player χωρίς αλλαγή συμπεριφοράς**: `use-timeline-player-engine.ts` (ρολόι · ζωγράφος · πληκτρολόγιο · `suspendPlayback`) ·
+  `PlayerStage.tsx` (`fit: 'compact' | 'fill'` — compact = το σημερινό `max-h-[70vh]`, ίδιο DOM· fill = ο καμβάς χωρά στο κελί με
+  μονάδες container `cqh`/`cqw`, γιατί ποσοστιαίο `max-height` πάνω σε auto γονέα δεν λύνεται) · `PlayerTransport.tsx` (scrubber ·
+  λωρίδα · controls + ανάλυση). Το `TimelinePreviewPlayer` μένει compact για το Reel μέχρι το (δ). Το §3.15 «αγνοεί play/shuttle όσο
+  `suspended`» υπήρχε ήδη (`6a177d7dae`)· τώρα είναι καθαρή συνάρτηση με δικό της jest.
+- **Κέλυφος** `components/video-composer/editor/`: `VideoEditorWorkspace` (grid `h-dvh`: `header` · `main` με την περιοχή του player =
+  σκηνή + transport · `aside` ιδιοτήτων, πτυσσόμενο/αλλαγή πλάτους κατά `ViewerInspectorSplit`) · `VideoEditorTopBar` (← Πίσω μέσω
+  `@/lib/workspace/navigation` · τίτλος · Εξαγωγή MP4/Ακύρωση · slot καθολικών) · `VideoEditorInspector` (`StateTabs fillHeight`,
+  καρτέλες **από δεδομένα**: Ζώνες · Εξώφυλλο · Εξαγωγή · Πλήκτρα — §3.18/§3.19 προσθέτουν γραμμή στο `useVideoEditorTabs`, όχι κενές
+  καρτέλες στην οθόνη) · `useVideoEditorShortcuts` + `video-editor-shortcuts.ts` (F = «εστίαση σκηνής»: κρύβει μπάρα + πάνελ, Esc μέσω
+  `escape-layers` · `\` πάνελ · Alt+1/Alt+2 περιοχές, με `code` για ελληνικό/macOS πληκτρολόγιο). Η ρίζα **δεν** έχει `overflow-hidden`.
+- **Απόκλιση από το σχέδιο, με λόγο**: (1) η επιλογή ανάλυσης μένει στον transport (ίδιο σημείο με τον compact player — μηδέν αλλαγή
+  συμπεριφοράς), όχι στην πάνω μπάρα· (2) το «F» είναι **εστίαση σκηνής μέσα στο παράθυρο**, όχι Fullscreen API του browser — το
+  τελευταίο ζητά χειρονομία χρήστη και βγάζει τα πάνελ από τη ροή πληκτρολογίου· (3) ο transport κάθεται κάτω από τη σκηνή, όχι σε όλο
+  το πλάτος κάτω από το πάνελ — το πάνελ κρατά όλο το ύψος για καρτέλες που κυλούν μέσα τους.
+- ⏳ **Εκκρεμεί**: (6) «κάτω φύλλο» σε στενό παράθυρο — σήμερα κάτω από `md` το πάνελ **κρύβεται** (όπως ο επιθεωρητής ακινήτων)· το
+  φύλλο έρχεται με το (δ).
+- **Πύλη CHECK 3.119** («καμία κύλιση»): `(bare)/test-harness/video-editor-layout` + spec + project `video-editor-layout` + workflow
+  `video-editor-layout-gate.yml` (tier 2) · `docs/gates/3.119.md` · `.gate-inventory.json` (μόνο CI). Δηλώσεις `(studio)`: CHECK 3.52
+  (`.shell-boundary.json`) · 3.63 (`.shell-surface.json` `groupsWithoutFrame` + `groupsWithoutCorridor`)· 3.72: η σελίδα φτάνει το
+  `ShellUtilities` ⇒ καμία δήλωση· 3.60: `/admin/*` ήδη εξαιρείται.
 
 **Πηγές.** support.microsoft.com/…/Clipchamp/how-to-edit-a-video-in-clipchamp · clipchamp.com/blog/floating-toolbar-property-panel-clipchamp ·
 support.microsoft.com/…/Clipchamp/how-to-preview-a-video-in-full-screen-mode · support.microsoft.com/…/use-a-screen-reader-to-explore-and-navigate-in-clipchamp-editor ·
@@ -866,6 +909,7 @@ canva.com/help/creating-and-editing-videos · help.figma.com/hc/en-us/articles/4
 | Ημερομηνία | Αλλαγή |
 |---|---|
 | 2026-12-04 | **§3.19 — Φ3/Γ2: ήχος (πυρήνας).** Νέα: `video-composer/audio/{audio-mix-plan,render-audio-mix,loudness,load-timeline-audio,prepare-timeline-audio,index}.ts` · `preflight/audio-preflight.ts` · `video-encoding/audio-track.ts`. Το μητρώο μουσικής (`config/music-assets.ts`) έρχεται με τη μουσική — κενό μητρώο χωρίς καταναλωτή = νεκρός κώδικας (CHECK 3.22). Αλλαγές: `media-constants.ts` (`AUDIO_ENCODING` · `AUDIO_MIX`) · `timeline-types.ts` (`TimelineAudio` · `VideoTimeline.audio?` · `TimelineAudioAssets`) · `preflight/video-preflight.ts` (4 τύποι ήχου · `audio?`) · `preflight/index.ts` · `video-composer/index.ts` (`export * from './audio'`) · `compose-timeline-video.ts` (`audioAssets?` · `ComposedVideo.audio` · `missingTimelineAudio`) · `load-timeline-assets.ts` (κοινό `fetchTimelineAssetBody`) · `encode-canvas-video.ts` · `video-encoding-types.ts` · `video-encoding/index.ts` · `video-platform-specs.ts` (`PlatformAudioSpec`). Οι προσωρινές θέσεις (`audio-constants.ts` · `timeline-audio-types.ts` · `TimelineWithAudio`) καταργήθηκαν. Καμία νέα βιβλιοθήκη. Tests: `audio-loudness-mix-preflight` 19 (+ η σύνδεση `videoPreflight({ audio })`, μετάλλαξη ⇒ κόκκινο) · `fetch-timeline-asset-body` 5 · σύνολο video-composer + video-encoding + useTimelineExport 158/158 · jscpd:diff 0. Η AudioPanel = καρτέλα της §3.20. Χωρίς δοκιμή browser — με το πάνελ. |
+| 2026-12-04 | **§3.20 (γ) — κέλυφος επεξεργαστή υλοποιημένο.** Ομάδα `(studio)` (`AdminPageGate` + `TooltipProvider`, providers μετρημένοι) · κοινή φρουρά `server/admin/admin-page-gate.tsx` (το `(app)/admin/layout.tsx` καταναλωτής, ίδιο DOM) · player σε `use-timeline-player-engine` / `PlayerStage` / `PlayerTransport` χωρίς αλλαγή συμπεριφοράς · `editor/{VideoEditorWorkspace,VideoEditorTopBar,VideoEditorInspector,useVideoEditorTabs,useVideoEditorShortcuts,video-editor-shortcuts}` · `hooks/media/useReferenceReelTimeline` · `STORAGE_KEYS.VIDEO_EDITOR_INSPECTOR_COLUMN` (ανά συσκευή) · locales `media.editor.*` · πύλη **CHECK 3.119** «καμία κύλιση» (harness + spec + project + workflow + tier + `docs/gates/3.119.md`). Jest: `suspend-playback` · `video-editor-shortcuts` · `admin-page-gate`. |
 | 2026-12-04 | **§3.20 — διάταξη επεξεργαστή (απόφαση, χωρίς κώδικα).** Εύρημα Giorgio: η `/admin/video-preview` είναι στοίβα με μεγάλη κύλιση μέσα σε δύο πλευρικές μπάρες. Απόφαση κατά Clipchamp · Canva · Figma: χώρος εργασίας `100dvh` χωρίς κύλιση σελίδας, εκτός κελύφους της εφαρμογής, σκηνή που χωρά · πάνελ ιδιοτήτων δεξιά με καρτέλες · μεταφορά + λωρίδα κάτω · Εξαγωγή πάνω δεξιά· ΕΝΑ κέλυφος και για το Reel (ADR-961, αντί για Dialog)· μετρημένο «καμία κύλιση» σε 3 αναλύσεις. Status: §3.17/§3.18 → commit `6a177d7dae`. |
 | 2026-12-04 | **§3.18 — Φ3/Γ1: υπότιτλοι (εμφανίσεις · SRT/VTT) και ο ΕΝΑΣ προέλεγχος.** Νέα: `video-composer/captions/{caption-chunks,caption-cues,caption-files,index}.ts` · `video-composer/preflight/{video-preflight,index}.ts`. Αλλαγές: `media-constants.ts` (`VIDEO_CAPTION_RULES`) · `timeline-types.ts` (`TimelineTextLayer.role?: 'caption'`) · `video-composer/index.ts` (2 εξαγωγές) · ADR-956 προσαρμογέας εταιρείας: `company-video-captions.ts` → λεπτό στρώμα πάνω στη μηχανή · `company-video-frame.ts` (οι κανόνες ανάγνωσης έφυγαν από το `COMPANY_VIDEO_TIMING`) · `company-video-scenes.ts` (`lineHeight` στο `CaptionFrame`, `role: 'caption'` στις διαδοχικές εμφανίσεις). Καμία νέα βιβλιοθήκη. Tests (Giorgio «ΝΑΙ»): νέο `captions-and-preflight.test.ts` **12/12** · τα υπάρχοντα του προσαρμογέα εταιρείας **19/19** (η μεταφορά δεν άλλαξε συμπεριφορά) · μετάλλαξη «χωρίς το φίλτρο `role`» ⇒ κόκκινο. Χωρίς commit. |
 | 2026-12-04 | **§3.17 — Στάδιο 3 της προεπισκόπησης: λωρίδα μικρογραφιών · ανάλυση αναπαραγωγής · reduced motion.** Νέα: `video-composer/{filmstrip-frames,playback-resolution}.ts` · `hooks/media/{useFilmstrip,usePlaybackResolution,useTimelineFramePainter}.ts` · `components/video-composer/{TimelineFilmstrip,PlaybackResolutionSelect,TimelineStudioPreview}.tsx` · `filmstrip-pointer.ts`. Αλλαγές: `cover-frame-candidates.ts` (εξαγόμενο `settledLayerCount`) · `index.ts` (2 εξαγωγές) · `TimelinePreviewPlayer.tsx` (`autoPlay` · αναστολή play/shuttle όσο `suspended` · λωρίδα · ανάλυση · ↑/↓) · `TimelinePlayerControls.tsx` (`playDisabled` · `trailing`) · `timeline-player-shortcuts.ts` (`cut` + `adjacentCutFrame`) · `usePosterFrame.ts` (τοπικό `yieldToBrowser` → `sleep(0)` του `lib/async-utils`) · `VideoPreviewPageContent.tsx` (`ReadyPreview` → `TimelineStudioPreview`) · `files-media.json` el/en (`media.playback.*` · `videoPreviewPage.shortcuts`). Χωρίς tests/browser ακόμη. Χωρίς commit. |

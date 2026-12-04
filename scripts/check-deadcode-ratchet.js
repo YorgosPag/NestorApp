@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const { compareSets } = require('./lib/ratchet-baseline');
-const { readUnusedFiles, readUntrackedFiles, partitionByIndex } = require('./lib/knip/file-scope');
+const { readUnusedFiles, readUntrackedFiles, partitionByIndex, knipFailureReport } = require('./lib/knip/file-scope');
 
 const BASELINE_FILE = path.join(__dirname, '..', '.deadcode-baseline.json');
 const ROOT = path.join(__dirname, '..');
@@ -29,8 +29,10 @@ try {
     readUntrackedFiles(ROOT),
   ));
 } catch (error) {
-  console.error(`❌ ${error.message}`);
-  process.exit(1);
+  // Κατάρρευση knip ⇒ exit 2 («καμία ετυμηγορία», fail-closed)· ο hook ΔΕΝ το λέει «new dead code».
+  const { exitCode, lines } = knipFailureReport(error);
+  lines.forEach((line) => console.error(line));
+  process.exit(exitCode);
 }
 
 if (outsideIndex.length > 0) {

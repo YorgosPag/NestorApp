@@ -49,17 +49,49 @@ function fileScopeArgs({ cache = false } = {}) {
 }
 
 /**
- * Τρέχει το knip και επιστρέφει τα **ταξινομημένα** μονοπάτια των αχρησιμοποίητων
- * αρχείων. Ρίχνει σε μη αναγνώσιμη έξοδο — fail-closed: ένα σιωπηλό `[]` θα
- * διαβαζόταν ως «καθαρό».
+ * 🔴 ΚΑΤΑΡΡΕΥΣΗ ≠ ΕΥΡΗΜΑ (2026-12-04, ADR-598). Το stderr του knip **πεταγόταν**
+ * (`stdio: ignore`): μέσα στον hook το knip τερμάτιζε χωρίς JSON **τρεις φορές στις
+ * τρεις**, ενώ μεμονωμένα έδινε έγκυρη έξοδο — και ο hook τύπωνε «new dead code
+ * introduced» χωρίς κανένα αρχείο. Ο λόγος ήταν **αόρατος**. Πλέον: exit/signal +
+ * ουρά stderr, και ο καλών ξεχωρίζει «καμία ετυμηγορία» από «εύρημα».
  */
-function readUnusedFiles(root, { cache = false } = {}) {
-  const result = spawnSync('npx', fileScopeArgs({ cache }), {
+const STDERR_TAIL_LINES = 40;
+/** Exit code της πύλης όταν το knip δεν έδωσε ετυμηγορία — fail-closed, ΠΟΤΕ «πέρασε». */
+const KNIP_CRASH_EXIT = 2;
+
+class KnipCrashError extends Error {
+  /** @param {{status: number|null, signal: string|null, stderrTail: string[]}} details */
+  constructor({ status, signal, stderrTail }) {
+    super(`knip: καμία αναγνώσιμη JSON έξοδος (status ${status ?? '—'}, signal ${signal ?? '—'}).`);
+    this.name = 'KnipCrashError';
+    this.status = status;
+    this.signal = signal;
+    this.stderrTail = stderrTail;
+  }
+}
+
+/** Οι τελευταίες `STDERR_TAIL_LINES` μη κενές γραμμές του stderr. */
+function stderrTailOf(stderr) {
+  return String(stderr ?? '').split(/\r?\n/).filter((line) => line.trim() !== '').slice(-STDERR_TAIL_LINES);
+}
+
+/** Η προεπιλεγμένη κλήση· οι δοκιμές περνούν συνθετικό εκτελέσιμο με την ΙΔΙΑ διαδρομή spawn. */
+function knipInvocation({ cache = false } = {}) {
+  return { command: 'npx', args: fileScopeArgs({ cache }), shell: true };
+}
+
+/**
+ * Τρέχει το knip και επιστρέφει τα **ταξινομημένα** μονοπάτια των αχρησιμοποίητων
+ * αρχείων. Ρίχνει `KnipCrashError` σε μη αναγνώσιμη έξοδο — fail-closed: ένα σιωπηλό
+ * `[]` θα διαβαζόταν ως «καθαρό».
+ */
+function readUnusedFiles(root, { cache = false, invocation = knipInvocation({ cache }) } = {}) {
+  const result = spawnSync(invocation.command, invocation.args, {
     cwd: root,
     encoding: 'utf8',
     maxBuffer: 50 * 1024 * 1024,
-    stdio: ['ignore', 'pipe', 'ignore'],
-    shell: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+    shell: invocation.shell,
   });
 
   const raw = result.stdout ?? '';
@@ -67,7 +99,9 @@ function readUnusedFiles(root, { cache = false } = {}) {
   // γραμμές πριν το JSON του knip. Ωμό `JSON.parse` πετά — και το πέταγμα διαβαζόταν
   // ως «νέος νεκρός κώδικας» σε κάθε commit εκτός dxf-viewer.
   const start = raw.indexOf('{');
-  if (start < 0) throw new Error('knip: καμία αναγνώσιμη JSON έξοδος.');
+  if (start < 0) {
+    throw new KnipCrashError({ status: result.status, signal: result.signal, stderrTail: stderrTailOf(result.stderr) });
+  }
 
   const report = JSON.parse(raw.slice(start));
   return (report.issues ?? [])
@@ -115,4 +149,26 @@ function partitionByIndex(unusedFiles, untrackedFiles) {
   return { committed, outsideIndex };
 }
 
-module.exports = { fileScopeArgs, readUnusedFiles, readUntrackedFiles, partitionByIndex };
+/**
+ * Η ετυμηγορία ενός σφάλματος ανάγνωσης: κατάρρευση knip ⇒ `KNIP_CRASH_EXIT` + ουρά stderr·
+ * οτιδήποτε άλλο ⇒ 1. ΕΝΑ σημείο για πύλη και γεννήτορα.
+ * @returns {{exitCode: number, lines: string[]}}
+ */
+function knipFailureReport(error) {
+  if (!(error instanceof KnipCrashError)) return { exitCode: 1, lines: [`❌ ${error.message}`] };
+  const tail = error.stderrTail.length ? error.stderrTail.map((line) => `   │ ${line}`) : ['   │ (κενό stderr)'];
+  return {
+    exitCode: KNIP_CRASH_EXIT,
+    lines: [
+      `⚠️  CHECK 3.22: το knip ΚΑΤΕΡΡΕΥΣΕ — ΚΑΜΙΑ ετυμηγορία, ΔΕΝ είναι εύρημα νεκρού κώδικα.`,
+      `   ${error.message}`,
+      `   Ουρά stderr (≤${STDERR_TAIL_LINES} γραμμές):`,
+      ...tail,
+    ],
+  };
+}
+
+module.exports = {
+  fileScopeArgs, knipInvocation, readUnusedFiles, readUntrackedFiles, partitionByIndex,
+  KnipCrashError, KNIP_CRASH_EXIT, STDERR_TAIL_LINES, knipFailureReport,
+};

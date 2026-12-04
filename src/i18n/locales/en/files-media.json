@@ -345,6 +345,24 @@
       "loadError": "The video images could not be loaded.",
       "retry": "Try again"
     },
+    "editor": {
+      "back": "Back",
+      "exportMp4": "Export MP4",
+      "utilities": "Language, theme and account",
+      "shortcuts": "Workspace: F full stage (Esc to leave) · \\ properties panel · Alt+1 player · Alt+2 properties panel",
+      "inspector": {
+        "label": "Properties",
+        "show": "Show properties panel",
+        "hide": "Hide properties panel",
+        "resize": "Resize properties panel"
+      },
+      "tabs": {
+        "safeZones": "Zones",
+        "poster": "Cover",
+        "export": "Export",
+        "keyboard": "Keys"
+      }
+    },
     "videoExport": {
       "title": "Export MP4",
       "start": "Export MP4",

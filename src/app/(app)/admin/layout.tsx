@@ -12,33 +12,32 @@
  *
  * @see ADR-347 (Admin Console Sidebar)
  * @see ADR-294 (TODO #6: Admin Page Auth Inconsistency)
+ * @see ADR-957 §3.20 (AdminPageGate — shared with the `(studio)` group)
  * @enterprise Google/Vercel standard — layout-level auth gate
  */
 
-import { requireAdminForPage } from '@/server/admin/admin-guards-page-auth';
-import AIInboxUnauthorized from '@/components/admin/ai-inbox/AIInboxUnauthorized';
+import { AdminPageGate } from '@/server/admin/admin-page-gate';
 import { AdminSidebar } from '@/components/admin/layout/AdminSidebar';
 
-export default async function AdminLayout({
+export default function AdminLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
-  try {
-    const adminContext = await requireAdminForPage('ADMIN_SECTION_ACCESS');
-    const isSuperAdmin = adminContext.role === 'super_admin';
-    return (
-      <div className="flex h-screen overflow-hidden bg-background">
-        <AdminSidebar isSuperAdmin={isSuperAdmin} />
-        <main className="flex-1 overflow-auto">
-          {children}
-        </main>
-      </div>
-    );
-  } catch (error) {
-    const msg = error instanceof Error ? error.message : 'Unknown error';
-    return <AIInboxUnauthorized error={msg} />;
-  }
+  // Η φρουρά (έλεγχος + `AIInboxUnauthorized` σε αποτυχία) ζει ΜΙΑ φορά στο `AdminPageGate` (ADR-957 §3.20),
+  // κοινή με την ομάδα `(studio)`· εδώ μένει μόνο το κέλυφος της κονσόλας.
+  return (
+    <AdminPageGate operationId="ADMIN_SECTION_ACCESS">
+      {(adminContext) => (
+        <div className="flex h-screen overflow-hidden bg-background">
+          <AdminSidebar isSuperAdmin={adminContext.role === 'super_admin'} />
+          <main className="flex-1 overflow-auto">
+            {children}
+          </main>
+        </div>
+      )}
+    </AdminPageGate>
+  );
 }
 
 // Το όνομα του προϊόντος το προσθέτει το `title.template` της ρίζας (ADR-857 Φ8α):

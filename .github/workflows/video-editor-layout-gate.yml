@@ -1,0 +1,141 @@
+# ═══════════════════════════════════════════════════════════════════════════════
+# 🎬 CHECK 3.119 — ΠΥΛΗ «ΚΑΜΙΑ ΚΥΛΙΣΗ» ΤΟΥ ΕΠΕΞΕΡΓΑΣΤΗ ΒΙΝΤΕΟ (ADR-957 §3.20)
+# ═══════════════════════════════════════════════════════════════════════════════
+#
+# «Χωράει ΟΛΟΣ ο χώρος εργασίας στο παράθυρο — και φαίνεται ΚΑΘΕ περιοχή του;»
+#   Κ1 το έγγραφο δεν κυλά (scrollHeight ≤ innerHeight · scrollWidth ≤ innerWidth)
+#   Κ2 μπάρα · σκηνή · transport · πάνελ · καμβάς ΟΛΟΚΛΗΡΟΙ μέσα στο παράθυρο (getBoundingClientRect)
+#   σε 1366×768 · 1440×900 · 1920×1080, για 9:16 και 16:9.
+#
+# 🔴 ΓΙΑΤΙ ΥΠΑΡΧΕΙ: ο player στοίβαζε καμβά · scrubber · λωρίδα · controls μέσα στο κέλυφος της εφαρμογής ⇒
+# σε 1366×768 ο άνθρωπος κυλούσε από το καρέ στα κουμπιά. Και ΓΙΑΤΙ ΔΥΟ κριτήρια: στο CHECK 3.94 το
+# `scrollWidth` μετρήθηκε ΨΕΥΔΕΣ (κρυμμένη υπερχείλιση = «όλα καλά») — το κουτί κάθε περιοχής δεν ψεύδεται.
+#
+# ⚠️ Η σελίδα είναι 404 στην παραγωγή (`isTestHarnessRouteEnabled`) και ΔΕΝ συνδέει χρήστη: τρέχει τον
+#    ΠΡΑΓΜΑΤΙΚΟ `VideoEditorWorkspace` πάνω στο reference reel (πρότυπο 3.82 / 3.117).
+# Ίδιο σχήμα με το address-field-width-gate.yml (CHECK 3.82) — εκεί τα πλήρη «γιατί» κάθε βήματος.
+# ═══════════════════════════════════════════════════════════════════════════════
+
+name: T2 🎬 Video Editor Layout Gate (CHECK 3.119)
+
+on:
+  pull_request:
+    paths:
+      - 'src/components/video-composer/**'
+      - 'src/hooks/media/**'
+      - 'src/app/(studio)/**'
+      - 'src/app/**/test-harness/video-editor-layout/**'
+      - 'src/components/ui/navigation/**'
+      - 'src/components/ui/resizable*'
+      - 'src/components/ui/collapsible-column.tsx'
+      - 'src/core/containers/ShellUtilities.tsx'
+      - 'src/i18n/locales/el/files-media.json'
+      - 'src/i18n/locales/en/files-media.json'
+      - 'src/middleware.ts'
+      - 'src/config/test-harness-access.ts'
+      - 'playwright.config.ts'
+      - 'package.json'
+      - '.github/workflows/video-editor-layout-gate.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/components/video-composer/**'
+      - 'src/hooks/media/**'
+      - 'src/app/(studio)/**'
+      - 'src/app/**/test-harness/video-editor-layout/**'
+      - 'src/components/ui/navigation/**'
+      - 'src/components/ui/resizable*'
+      - 'src/components/ui/collapsible-column.tsx'
+      - 'src/core/containers/ShellUtilities.tsx'
+      - 'src/i18n/locales/el/files-media.json'
+      - 'src/i18n/locales/en/files-media.json'
+      - 'src/middleware.ts'
+      - 'src/config/test-harness-access.ts'
+      - 'playwright.config.ts'
+      - 'package.json'
+      - '.github/workflows/video-editor-layout-gate.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: video-editor-layout-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  no-scroll:
+    name: 🎬 CHECK 3.119 — χωράει ο επεξεργαστής βίντεο στο παράθυρο; (2 κριτήρια × 6 περιπτώσεις)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    container:
+      image: mcr.microsoft.com/playwright:v1.57.0-noble
+      options: --user 1001
+
+    # ⚠️ ΔΕΝ είναι μυστικά: ο `getAuth` απαιτεί να ΥΠΑΡΧΕΙ κλειδί, δεν κάνει δικτυακή κλήση (βλ. 3.82).
+    # ⚠️ ΜΗΝ «λύσεις» μελλοντικό κόκκινο βάζοντας εδώ secrets του παραγωγικού project.
+    env:
+      NEXT_PUBLIC_FIREBASE_API_KEY: ci-video-editor-layout-no-network
+      NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN: ci.invalid
+      NEXT_PUBLIC_FIREBASE_PROJECT_ID: ci-video-editor-layout
+      NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET: ci-video-editor-layout.appspot.com
+      NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID: '0'
+      NEXT_PUBLIC_FIREBASE_APP_ID: '1:0:web:0'
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v5
+        with:
+          version: 9.14.0
+          run_install: false
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      - name: 📦 Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: 🚀 Start dev server
+        run: pnpm run dev > /tmp/dev-server.log 2>&1 &
+
+      # Αναμονή για τη ΣΥΓΚΕΚΡΙΜΕΝΗ διαδρομή (και προθέρμανση)· πραγματικός User-Agent, γιατί το
+      # `src/middleware.ts` μπλοκάρει το `headlesschrome` με 403.
+      - name: ⏳ Wait for the harness route
+        run: |
+          UA='Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36'
+          for i in $(seq 1 60); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' -A "$UA" \
+              http://localhost:3000/test-harness/video-editor-layout || echo 000)
+            [ "$code" = "200" ] && echo "harness έτοιμο μετά ${i}0s" && exit 0
+            sleep 10
+          done
+          echo "::error::το harness δεν απάντησε 200 σε 600s (τελευταίος κώδικας $code)"
+          tail -80 /tmp/dev-server.log
+          exit 1
+
+      # ⚠️ Το φίλτρο είναι σκέτο `video-editor-layout` (ποτέ πλήρης διαδρομή με `(bare)`) — βλ. 3.82.
+      - name: 🎬 CHECK 3.119 — καμία κύλιση στον επεξεργαστή βίντεο
+        env:
+          PLAYWRIGHT_WEB_SERVER_URL: http://localhost:3000/test-harness/video-editor-layout
+        run: pnpm run test:video-editor-layout
+
+      - name: 📤 Upload playwright report
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: video-editor-layout-report
+          path: |
+            playwright-report/
+            reports/junit/playwright.xml
+          if-no-files-found: warn
+
+      - name: 📤 Upload dev server log
+        if: failure()
+        uses: actions/upload-artifact@v6
+        with:
+          name: video-editor-layout-dev-server-log
+          path: /tmp/dev-server.log
+          if-no-files-found: warn
