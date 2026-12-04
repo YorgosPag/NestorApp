@@ -1,0 +1,165 @@
+/**
+ * Ο προσαρμογέας «εταιρεία → χρονολόγιο βίντεο» (ADR-956 Λωρίδα Β · Δ14 · Δ15 · Δ17 · Δ19 · Δ50).
+ *
+ * Η μέτρηση κειμένου είναι ντετερμινιστική (πλάτος ∝ χαρακτήρες × μέγεθος) — ό,τι κρίνεται εδώ είναι η ΔΟΜΗ και η
+ * ΓΕΩΜΕΤΡΙΑ, όχι η γραμματοσειρά του browser.
+ */
+
+import type { CompanyBrandLogo } from '@/types/company-brand';
+import type { WorkspaceIdentityResponse } from '@/types/company-self-contact';
+import type { Contact } from '@/types/contacts';
+import { VIDEO_PLATFORM_IDS } from '@/config/video-platform-specs';
+import { safeZoneIssues, type TimelineScene, type VideoTimeline } from '@/lib/media/video-composer';
+import { COMPANY_VIDEO_MIN_PHOTOS } from '../company-video-readiness';
+import { companyVideoTextRegion } from '../company-video-frame';
+import {
+  buildCompanyVideoTimelines,
+  COMPANY_PRESENTATION_MODES,
+  COMPANY_VIDEO_LOGO_ASSET,
+  companyVideoPhotoAsset,
+  type CompanyVideoBuild,
+  type CompanyVideoTimelineInput,
+} from '../company-video-timeline';
+
+const CONTACT_ID = 'cont_self';
+const PHOTO_COUNT = COMPANY_VIDEO_MIN_PHOTOS + 1;
+const url = (n: number) => `https://firebasestorage.googleapis.com/v0/b/x/o/company_${n}.jpg`;
+const LOGO = { fileId: 'file_logo', sizeBytes: 1, updatedAt: '2026-12-03T00:00:00.000Z' } as unknown as CompanyBrandLogo;
+const measure: CompanyVideoTimelineInput['measure'] = (text, fontPx) => text.length * fontPx * 0.55;
+
+const PRESENTATION = {
+  el: 'Χτίζουμε κατοικίες από το 1990. Παραδίδουμε πάντα στην ώρα μας; Ναι, με γραπτή εγγύηση.',
+  en: 'We have built homes since 1990. We always deliver on time, with a written warranty.',
+};
+
+function identity(overrides: Partial<WorkspaceIdentityResponse> = {}): WorkspaceIdentityResponse {
+  return {
+    companyId: 'comp_1',
+    displayName: 'ΑΛΦΑ',
+    selfContact: { contactId: CONTACT_ID, linkedAt: '2026-12-01T00:00:00.000Z', linkedBy: 'usr_1' },
+    brandLogo: LOGO,
+    canEdit: true,
+    ...overrides,
+  };
+}
+
+function company(overrides: Record<string, unknown> = {}): Contact {
+  return {
+    id: CONTACT_ID,
+    type: 'company',
+    status: 'active',
+    companyName: 'ΑΛΦΑ Κατασκευαστική',
+    companyPresentation: PRESENTATION,
+    // Η δεύτερη φωτογραφία έχει λεζάντα ΜΟΝΟ στα ελληνικά.
+    companyPhotos: Array.from({ length: PHOTO_COUNT }, (_, i) => ({
+      url: url(i), fileId: `file_${i}`, subject: null, caption: i === 1 ? { el: 'Η πρόσοψη' } : {},
+    })),
+    photoURL: url(999),
+    ...overrides,
+  } as unknown as Contact;
+}
+
+function build(overrides: Partial<CompanyVideoTimelineInput> = {}): CompanyVideoBuild {
+  return buildCompanyVideoTimelines({ identity: identity(), contact: company(), measure, ...overrides });
+}
+
+function built(overrides: Partial<CompanyVideoTimelineInput> = {}): Extract<CompanyVideoBuild, { kind: 'built' }> {
+  const result = build(overrides);
+  if (result.kind !== 'built') throw new Error(`αναμενόταν built, ήρθε ${result.kind}`);
+  return result;
+}
+
+const scenesOf = (timeline: VideoTimeline): readonly TimelineScene[] => timeline.chapters.flatMap((c) => c.scenes);
+const timelineOf = (result: ReturnType<typeof built>, language: string): VideoTimeline => {
+  const version = result.versions.find((v) => v.language === language);
+  if (!version) throw new Error(`καμία εκδοχή ${language}`);
+  return version.timeline;
+};
+const layerIds = (scene: TimelineScene): string[] => scene.layers.map((l) => l.id);
+const texts = (scenes: readonly TimelineScene[], prefix: string): string[] =>
+  scenes.flatMap((s) => s.layers).flatMap((l) => (l.kind === 'text' && l.id.startsWith(prefix) ? [l.text] : []));
+
+describe('buildCompanyVideoTimelines — πρώτα ο κριτής (Δ17)', () => {
+  it('μη έτοιμη εταιρεία ⇒ η κατάσταση του κριτή αυτούσια, κανένα χρονολόγιο', () => {
+    expect(build({ identity: identity({ brandLogo: null }) })).toEqual({
+      kind: 'incomplete', contactId: CONTACT_ID, gaps: [{ requirement: 'logo' }],
+    });
+    expect(build({ contact: null })).toEqual({ kind: 'self-contact-unusable', reason: 'not-loaded' });
+  });
+});
+
+describe('buildCompanyVideoTimelines — εικόνες και σειρά (Δ50)', () => {
+  it('πηγές = λογότυπο του χώρου + οι φωτογραφίες της συλλογής με τη σειρά τους· ποτέ η φωτογραφία εκπροσώπου', () => {
+    const { sources } = built();
+    expect(Object.keys(sources)).toEqual([
+      COMPANY_VIDEO_LOGO_ASSET, ...Array.from({ length: PHOTO_COUNT }, (_, i) => companyVideoPhotoAsset(i)),
+    ]);
+    Array.from({ length: PHOTO_COUNT }, (_, i) => expect(sources[companyVideoPhotoAsset(i)]).toBe(url(i)));
+    expect(Object.values(sources)).not.toContain(url(999));
+  });
+
+  it('εισαγωγή με εξώφυλλο την ΠΡΩΤΗ φωτογραφία · μετά οι υπόλοιπες με τη σειρά · κλείσιμο στο τέλος', () => {
+    const scenes = scenesOf(timelineOf(built(), 'el'));
+    expect(scenes.map((s) => s.id)).toEqual([
+      'intro', ...Array.from({ length: PHOTO_COUNT - 1 }, (_, i) => `photo-${i + 1}`), 'closing',
+    ]);
+    expect(scenes[0].background).toEqual({ kind: 'image', assetId: companyVideoPhotoAsset(0), fit: 'cover' });
+    expect(layerIds(scenes[0])).toEqual(expect.arrayContaining(['logo', 'name']));
+    expect(layerIds(scenes[scenes.length - 1])).toEqual(expect.arrayContaining(['logo', 'name']));
+  });
+});
+
+describe('buildCompanyVideoTimelines — ένα χρονολόγιο ανά γλώσσα (Δ19)', () => {
+  it('δύο γλώσσες παρουσίασης ⇒ δύο χρονολόγια, το καθένα με το ΔΙΚΟ του κείμενο', () => {
+    const result = built();
+    expect(result.versions.map((v) => v.language)).toEqual(['el', 'en']);
+    expect(texts(scenesOf(timelineOf(result, 'el')), 'body-').join(' ')).toBe(PRESENTATION.el);
+    expect(texts(scenesOf(timelineOf(result, 'en')), 'body-').join(' ')).toBe(PRESENTATION.en);
+  });
+
+  it('λεζάντα που λείπει στη γλώσσα του βίντεο ⇒ καμία επικάλυψη εκεί (όχι πτώση σε άλλη γλώσσα)', () => {
+    const result = built();
+    expect(texts(scenesOf(timelineOf(result, 'el')), 'caption-')).toEqual(['Η πρόσοψη']);
+    expect(texts(scenesOf(timelineOf(result, 'en')), 'caption-')).toEqual([]);
+  });
+});
+
+describe('buildCompanyVideoTimelines — οι τρεις τρόποι εμφάνισης της παρουσίασης', () => {
+  it('over-photos (προεπιλογή): όλο το κείμενο πάνω στις φωτογραφίες, καμία κάρτα, κανένας γάντζος', () => {
+    const result = built();
+    const scenes = scenesOf(timelineOf(result, 'el'));
+    expect(result.presentationMode).toBe('over-photos');
+    expect(texts(scenes, 'hook-')).toEqual([]);
+    expect(scenes.some((s) => s.id.startsWith('card-'))).toBe(false);
+  });
+
+  it('hook-only: ΟΛΟΚΛΗΡΗ η πρώτη πρόταση στην εισαγωγή, τίποτα άλλο από την παρουσίαση', () => {
+    const scenes = scenesOf(timelineOf(built({ presentationMode: 'hook-only' }), 'el'));
+    expect(texts([scenes[0]], 'hook-').join(' ')).toBe('Χτίζουμε κατοικίες από το 1990.');
+    expect(texts(scenes, 'body-')).toEqual([]);
+  });
+
+  it('cards: κάρτες κειμένου ανάμεσα στις φωτογραφίες, με όλο το κείμενο', () => {
+    const scenes = scenesOf(timelineOf(built({ presentationMode: 'cards' }), 'el'));
+    expect(scenes[1].id).toBe('card-0');
+    expect(scenes[1].background).toEqual(expect.objectContaining({ kind: 'color' }));
+    expect(texts(scenes, 'card-').join(' ')).toBe(PRESENTATION.el);
+    expect(texts(scenes, 'body-')).toEqual([]);
+  });
+
+  it.each(COMPANY_PRESENTATION_MODES)('%s: κανένα κείμενο μέσα σε ζώνη πλατφόρμας (ο κριτής της μηχανής)', (mode) => {
+    for (const { timeline } of built({ presentationMode: mode }).versions) {
+      expect(safeZoneIssues(timeline, VIDEO_PLATFORM_IDS)).toEqual([]);
+    }
+  });
+});
+
+describe('companyVideoTextRegion — υπολογισμένη ζώνη κειμένου', () => {
+  it('reel (9:16): η τομή των ζωνών όλων των πλατφορμών + περιθωρίου τίτλων', () => {
+    const region = companyVideoTextRegion('reel');
+    expect(region.x).toBeCloseTo(0.111, 3);
+    expect(region.y).toBeCloseTo(0.15, 3);
+    expect(region.x + region.w).toBeCloseTo(0.822, 3);
+    expect(region.y + region.h).toBeCloseTo(0.4375, 3);
+  });
+});
