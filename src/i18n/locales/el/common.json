@@ -1254,5 +1254,13 @@
     "refused": "Η μετακίνηση του «{label}» δεν επιτρέπεται εδώ.",
     "expand": "Άνοιγμα «{label}»",
     "collapse": "Κλείσιμο «{label}»"
+  },
+  "voiceInput": {
+    "startRecording": "Έναρξη ηχογράφησης",
+    "stopRecording": "Διακοπή ηχογράφησης",
+    "transcribing": "Μεταγραφή...",
+    "polishing": "Επεξεργασία...",
+    "errorPermission": "Απαιτείται πρόσβαση στο μικρόφωνο",
+    "errorGeneric": "Σφάλμα εγγραφής"
   }
 }

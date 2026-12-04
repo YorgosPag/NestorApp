@@ -46,6 +46,7 @@ import { DraftFormShell } from '@/components/shared/forms/DraftFormShell';
 import { MY_OFFERS_ROUTE } from '@/lib/owner-property/owner-property-routes';
 
 import { OwnerListingConflictDialog } from './form/OwnerListingConflictDialog';
+import { ListingIntakePanel } from './intake/ListingIntakePanel';
 import {
   OWNER_LISTING_CREATION_ORDER,
   OwnerListingSectionFields,
@@ -134,10 +135,19 @@ export function OwnerPropertyFormContent(props: OwnerPropertyFormContentProps): 
       // Η σελίδα του γραφείου έχει ήδη το δικό της `h1` («Νέα αγγελία για πελάτη»).
       titledByHost={mandate !== undefined}
       // ADR-959 §4.5 — αφορά **όλη** τη φόρμα, άρα πάνω από τα βήματα, όχι μέσα στο ορατό βήμα.
+      // ADR-960 Φ3 (Α1 · Ε3) — «Έχετε ήδη στοιχεία;»: μόνο στη ΔΗΜΙΟΥΡΓΙΑ και μόνο για τον ιδιώτη (όχι το γραφείο).
       notice={
-        memory.noticeVisible && (
-          <RestoredDraftNotice onKeep={memory.acknowledge} onDiscard={discardRestoredDraft} />
-        )
+        <>
+          {memory.noticeVisible && (
+            <RestoredDraftNotice onKeep={memory.acknowledge} onDiscard={discardRestoredDraft} />
+          )}
+          {creating && mandate === undefined && (
+            <ListingIntakePanel
+              locate={creation.chrome.locateIssue}
+              energyApplies={ownerListingSectionApplies('energy', sectionSubject)}
+            />
+          )}
+        </>
       }
     >
       <OwnerListingConflictDialog

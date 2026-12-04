@@ -1022,6 +1022,8 @@ export const API_ROUTES = {
     BROKERED: '/api/owner-properties/brokered',
     /** Στατιστικά του χαρτοφυλακίου του ιδιοκτήτη. */
     STATS: '/api/owner-properties/stats',
+    /** ADR-960 Φ2 — προσυμπλήρωση αγγελίας από κείμενο/φωνή (υποψήφιες τιμές, τίποτα δεν γράφεται). */
+    INTAKE: '/api/owner-properties/intake',
     /** ADR-900 §3.8 — απόδειξη κυριότητας. */
     OWNERSHIP_VERIFICATION: (ownerPropertyId: string) =>
       `/api/owner-properties/${encodeURIComponent(ownerPropertyId)}/ownership-verification` as const,

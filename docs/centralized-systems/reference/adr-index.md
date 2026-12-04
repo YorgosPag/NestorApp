@@ -7,7 +7,7 @@
 > ⚠️ **AUTO-GENERATED FILE** - Do not edit manually!
 > Run `node docs/centralized-systems/reference/scripts/generate-adr-index.cjs` to regenerate.
 
-**📊 Stats**: 907 ADRs | Last Updated: 2026-12-03
+**📊 Stats**: 908 ADRs | Last Updated: 2026-12-03
 
 ---
 
@@ -28,7 +28,7 @@
 | 🔧 **Backend Systems** | 8 | [View](#backend-systems) |
 | 🛠️ **Infrastructure** | 4 | [View](#infrastructure) |
 | ⚡ **Performance** | 4 | [View](#performance) |
-| 📄 **Uncategorized** | 608 | [View](#uncategorized) |
+| 📄 **Uncategorized** | 609 | [View](#uncategorized) |
 
 ---
 
@@ -939,9 +939,10 @@
 | **ADR-954** | Μητρώα διαδρομών ανά τομέα και όρια φόρτωσης στη χρήση: η μεταγλώττιση μιας σελίδας φτάνει μόνο τον τομέα της | ✅ IN PROGRESS — 2026-11-28 · ✅ πιλότος (6 τομείς) · ✅ όριο θεατή κατόψεων (§2) · ✅ §4 Ε3/Ε4 · ✅ ξαναμέτρηση στο codespace (§5) · ✅ 13 τομείς — το κοινό `LazyRoutes` διαγράφηκε (§6) · ⏸ Ε5 (σφράγιση 3.34, §5.3) | 2026-11-25 | Uncategorized | [📄](./adrs/ADR-954-route-registries-per-domain.md) |
 | **ADR-955** | Επίπεδα σχεδίου στο gallery: PDF (OCG) και DXF, ένας πίνακας, μία πηγή αλήθειας | ✅ 🟡 **ΥΛΟΠΟΙΗΘΗΚΕ — αναμένει επαλήθευση** (2026-12-01). Κώδικας γραμμένος (μοντέλο · προσαρμογείς · απόδοση · έλξεις · μνήμη · πίνακας). Τα στοχευμένα jest, η σουίτα κανόνων και ο ζωντανός έλεγχος **δεν έτρεξαν ακόμη** (N.(-2): μόνο με έγκριση Giorgio). Οι κανόνες Firestore χρειάζονται **χειροκίνητο deploy** (CHECK 3.86). | 2026-01-01 | Uncategorized | [📄](./adrs/ADR-955-drawing-layers-in-gallery.md) |
 | **ADR-956** | Στούντιο βίντεο & Reels: παρουσίαση οντοτήτων και της ίδιας της εφαρμογής (ομπρέλα) | ✅ 📝 **ΣΥΖΗΤΗΣΗ — σχεδιασμός σε εξέλιξη** (2026-12-01). Καμία γραμμή κώδικα. Το έγγραφο καταγράφει τη συζήτηση με τον Giorgio και τις αποφάσεις όσο παίρνονται. Κάθε απόφαση φέρει σήμανση: ✅ αποφασίστηκε · 🟡 πρόταση, αναμένει έγκριση · ❓ ανοιχτό. | 2026-01-01 | Uncategorized | [📄](./adrs/ADR-956-video-reels-studio.md) |
-| **ADR-957** | Μηχανή σύνθεσης βίντεο και κοινός κωδικοποιητής MP4 | ✅ 🟢 **Φ1 ΥΛΟΠΟΙΗΜΕΝΗ** (2026-12-01): κοινός κωδικοποιητής MP4 `src/lib/media/video-encoding/` (Mediabunny 1.66.5, εγκατάσταση `e512c9376d`) + το 3D `MP4Exporter.ts` πάνω του· το `mp4-muxer` αφαιρέθηκε (package.json + lockfile + NOTICES). Επόμενο: **Φ2** χρονολόγιο σκηνών (Δ35 · Μ4 · Μ5) · **Φ3** ήχος/υπότιτλοι/preflight. Σήμανση: ✅ αποφασισμένο · 🟡 πρόταση, περιμένει έγκριση · ❓ ανοιχτό. | 2026-01-01 | Uncategorized | [📄](./adrs/ADR-957-video-composition-engine.md) |
+| **ADR-957** | Μηχανή σύνθεσης βίντεο και κοινός κωδικοποιητής MP4 | ✅ 🟢 **Φ1 ΥΛΟΠΟΙΗΜΕΝΗ** (2026-12-01): κοινός κωδικοποιητής MP4 `src/lib/media/video-encoding/` (Mediabunny 1.66.5, εγκατάσταση `e512c9376d`) + το 3D `MP4Exporter.ts` πάνω του· το `mp4-muxer` αφαιρέθηκε (package.json + lockfile + NOTICES). 🟡 **Φ2 ΠΥΡΗΝΑΣ** (2026-12-03): `src/lib/media/video-composer/` (χρονολόγιο → καρέ → MP4) · Μ5 (`src/lib/text/` · `src/lib/motion/bezier-easing.ts`) · `VIDEO_OUTPUT_PROFILES` · **§3.12** bitrate από τον πίνακα YouTube + όρια/ζώνες ασφαλείας πλατφορμών (`video-platform-specs.ts`). Επόμενο: οθόνη προεπισκόπησης · **Φ3** ήχος/υπότιτλοι/preflight. Σήμανση: ✅ αποφασισμένο · 🟡 πρόταση, περιμένει έγκριση · ❓ ανοιχτό. | 2026-01-01 | Uncategorized | [📄](./adrs/ADR-957-video-composition-engine.md) |
 | **ADR-958** | Κάρτα προεπισκόπησης στο hover: primitive + προεπισκόπηση ακινήτου | ✅ ✅ **ΥΛΟΠΟΙΗΘΗΚΕ** (2026-12-02) · §3.4 μαζική ανάγνωση + §3.5 κεφαλίδα ✅ κώδικας (2026-12-03) — jest/browser **με έγκριση Giorgio** (§8). | 2026-01-01 | Uncategorized | [📄](./adrs/ADR-958-entity-hover-preview.md) |
 | **ADR-959** | Καταχώρηση ακινήτου σε βήματα (μεσίτης + ιδιώτης) | ✅ ✅ **ΥΛΟΠΟΙΗΘΗΚΕ** (2026-12-03) + §4.1–§4.3 · §4.5 · jest ✅ (νέα + επηρεαζόμενα) · browser desktop ✅ · κινητό 390 px ✅ (δες §5) | 2026-01-01 | Uncategorized | [📄](./adrs/ADR-959-stepped-listing-creation.md) |
+| **ADR-960** | «Δώσε μας ό,τι έχεις»: προσυμπλήρωση αγγελίας με AI | ✅ ✅ **ΕΓΚΡΙΘΗΚΕ (Giorgio 2026-12-03)** — Ε1–Ε8 + προτάσεις 1–4 (§6). Κανένας κώδικας ακόμη· υλοποίηση σε Plan Mode ανά φάση (§7). | 2026-01-01 | Uncategorized | [📄](./adrs/ADR-960-ai-listing-intake.md) |
 | **ADR-UI-001** | Visual Primitive Ownership & Semantic Tokens | ✅ APPROVED | 2026-01-01 | Uncategorized | [📄](./adrs/ADR-UI-001.md) |
 
 ---
@@ -1793,9 +1794,10 @@
 | **ADR-954** | Μητρώα διαδρομών ανά τομέα και όρια φόρτωσης στη χρήση: η μεταγλώττιση μιας σελίδας φτάνει μόνο τον τομέα της | ✅ IN PROGRESS — 2026-11-28 · ✅ πιλότος (6 τομείς) · ✅ όριο θεατή κατόψεων (§2) · ✅ §4 Ε3/Ε4 · ✅ ξαναμέτρηση στο codespace (§5) · ✅ 13 τομείς — το κοινό `LazyRoutes` διαγράφηκε (§6) · ⏸ Ε5 (σφράγιση 3.34, §5.3) | [View](./adrs/ADR-954-route-registries-per-domain.md) |
 | **ADR-955** | Επίπεδα σχεδίου στο gallery: PDF (OCG) και DXF, ένας πίνακας, μία πηγή αλήθειας | ✅ 🟡 **ΥΛΟΠΟΙΗΘΗΚΕ — αναμένει επαλήθευση** (2026-12-01). Κώδικας γραμμένος (μοντέλο · προσαρμογείς · απόδοση · έλξεις · μνήμη · πίνακας). Τα στοχευμένα jest, η σουίτα κανόνων και ο ζωντανός έλεγχος **δεν έτρεξαν ακόμη** (N.(-2): μόνο με έγκριση Giorgio). Οι κανόνες Firestore χρειάζονται **χειροκίνητο deploy** (CHECK 3.86). | [View](./adrs/ADR-955-drawing-layers-in-gallery.md) |
 | **ADR-956** | Στούντιο βίντεο & Reels: παρουσίαση οντοτήτων και της ίδιας της εφαρμογής (ομπρέλα) | ✅ 📝 **ΣΥΖΗΤΗΣΗ — σχεδιασμός σε εξέλιξη** (2026-12-01). Καμία γραμμή κώδικα. Το έγγραφο καταγράφει τη συζήτηση με τον Giorgio και τις αποφάσεις όσο παίρνονται. Κάθε απόφαση φέρει σήμανση: ✅ αποφασίστηκε · 🟡 πρόταση, αναμένει έγκριση · ❓ ανοιχτό. | [View](./adrs/ADR-956-video-reels-studio.md) |
-| **ADR-957** | Μηχανή σύνθεσης βίντεο και κοινός κωδικοποιητής MP4 | ✅ 🟢 **Φ1 ΥΛΟΠΟΙΗΜΕΝΗ** (2026-12-01): κοινός κωδικοποιητής MP4 `src/lib/media/video-encoding/` (Mediabunny 1.66.5, εγκατάσταση `e512c9376d`) + το 3D `MP4Exporter.ts` πάνω του· το `mp4-muxer` αφαιρέθηκε (package.json + lockfile + NOTICES). Επόμενο: **Φ2** χρονολόγιο σκηνών (Δ35 · Μ4 · Μ5) · **Φ3** ήχος/υπότιτλοι/preflight. Σήμανση: ✅ αποφασισμένο · 🟡 πρόταση, περιμένει έγκριση · ❓ ανοιχτό. | [View](./adrs/ADR-957-video-composition-engine.md) |
+| **ADR-957** | Μηχανή σύνθεσης βίντεο και κοινός κωδικοποιητής MP4 | ✅ 🟢 **Φ1 ΥΛΟΠΟΙΗΜΕΝΗ** (2026-12-01): κοινός κωδικοποιητής MP4 `src/lib/media/video-encoding/` (Mediabunny 1.66.5, εγκατάσταση `e512c9376d`) + το 3D `MP4Exporter.ts` πάνω του· το `mp4-muxer` αφαιρέθηκε (package.json + lockfile + NOTICES). 🟡 **Φ2 ΠΥΡΗΝΑΣ** (2026-12-03): `src/lib/media/video-composer/` (χρονολόγιο → καρέ → MP4) · Μ5 (`src/lib/text/` · `src/lib/motion/bezier-easing.ts`) · `VIDEO_OUTPUT_PROFILES` · **§3.12** bitrate από τον πίνακα YouTube + όρια/ζώνες ασφαλείας πλατφορμών (`video-platform-specs.ts`). Επόμενο: οθόνη προεπισκόπησης · **Φ3** ήχος/υπότιτλοι/preflight. Σήμανση: ✅ αποφασισμένο · 🟡 πρόταση, περιμένει έγκριση · ❓ ανοιχτό. | [View](./adrs/ADR-957-video-composition-engine.md) |
 | **ADR-958** | Κάρτα προεπισκόπησης στο hover: primitive + προεπισκόπηση ακινήτου | ✅ ✅ **ΥΛΟΠΟΙΗΘΗΚΕ** (2026-12-02) · §3.4 μαζική ανάγνωση + §3.5 κεφαλίδα ✅ κώδικας (2026-12-03) — jest/browser **με έγκριση Giorgio** (§8). | [View](./adrs/ADR-958-entity-hover-preview.md) |
 | **ADR-959** | Καταχώρηση ακινήτου σε βήματα (μεσίτης + ιδιώτης) | ✅ ✅ **ΥΛΟΠΟΙΗΘΗΚΕ** (2026-12-03) + §4.1–§4.3 · §4.5 · jest ✅ (νέα + επηρεαζόμενα) · browser desktop ✅ · κινητό 390 px ✅ (δες §5) | [View](./adrs/ADR-959-stepped-listing-creation.md) |
+| **ADR-960** | «Δώσε μας ό,τι έχεις»: προσυμπλήρωση αγγελίας με AI | ✅ ✅ **ΕΓΚΡΙΘΗΚΕ (Giorgio 2026-12-03)** — Ε1–Ε8 + προτάσεις 1–4 (§6). Κανένας κώδικας ακόμη· υλοποίηση σε Plan Mode ανά φάση (§7). | [View](./adrs/ADR-960-ai-listing-intake.md) |
 | **ADR-UI-001** | Visual Primitive Ownership & Semantic Tokens | ✅ APPROVED | [View](./adrs/ADR-UI-001.md) |
 
 ---

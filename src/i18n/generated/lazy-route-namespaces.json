@@ -1206,6 +1206,11 @@
   "LicenceGradesField": [
     "property-market"
   ],
+  "ListingIntakeReview": [
+    "floors",
+    "properties-enums",
+    "property-market"
+  ],
   "ListingPlotPlans": [
     "common-photos",
     "listing-detail",

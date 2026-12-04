@@ -142,6 +142,20 @@ export async function recordUsage(
 }
 
 /**
+ * **Οι κλήσεις του χρήστη σε ένα κανάλι σήμερα** — ο **ένας** αναγνώστης του `dailyCounts` (ADR-259A · ADR-960 Φ2).
+ *
+ * 🔑 **Ρίχνει** σε αποτυχία ανάγνωσης, όπως το `getCompanyMonthlySpendUsd`: το αν η άγνοια σημαίνει «επιτρέπεται»
+ * (`checkDailyCap`, συνομιλία) ή «όχι» (όριο κόστους, ADR-929 δόγμα) το αποφασίζει ο **καλών**, όχι ο αναγνώστης.
+ */
+export async function readDailyCallCount(userId: string, channel: string): Promise<number> {
+  const docId = enterpriseIdService.generateAiUsageDocId(channel, userId, getCurrentMonth());
+  const snap = await getAdminFirestore().collection(COLLECTIONS.AI_USAGE).doc(docId).get();
+  if (!snap.exists) return 0;
+  const data = snap.data() as Partial<AiUsageDocument>;
+  return data.dailyCounts?.[getTodayKey()] ?? 0;
+}
+
+/**
  * Check if a customer has exceeded their daily message cap.
  * Admin users are always allowed (checked at caller level).
  */
@@ -152,22 +166,7 @@ export async function checkDailyCap(
   const limit = AI_COST_CONFIG.LIMITS.CUSTOMER_DAILY_MESSAGE_CAP;
 
   try {
-    const db = getAdminFirestore();
-    const month = getCurrentMonth();
-    const today = getTodayKey();
-    const idService = enterpriseIdService;
-    const docId = idService.generateAiUsageDocId(channel, userId, month);
-
-    const docRef = db.collection(COLLECTIONS.AI_USAGE).doc(docId);
-    const snap = await docRef.get();
-
-    if (!snap.exists) {
-      return { allowed: true, used: 0, limit };
-    }
-
-    const data = snap.data() as Partial<AiUsageDocument>;
-    const used = data.dailyCounts?.[today] ?? 0;
-
+    const used = await readDailyCallCount(userId, channel);
     return {
       allowed: used < limit,
       used,

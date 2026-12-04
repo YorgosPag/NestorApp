@@ -100,6 +100,13 @@ export const AI_COST_CONFIG = {
     PLAN_READING_PAGE_CAP_USD: 0.25,
     /** ADR-929 Δ16 #2 — όριο ασφαλείας ανά εταιρεία και ημερολογιακό μήνα (USD) για την ανάγνωση κατόψεων. */
     PLAN_READING_COMPANY_MONTHLY_CAP_USD: 25,
+    /**
+     * ADR-960 Φ2 — προσυμπλήρωση αγγελίας από κείμενο/φωνή. Ο ιδιώτης **δεν** έχει εταιρεία, άρα το όριο είναι ανά
+     * **χρήστη**: κλήσεις την ημέρα (fail-closed), μέγιστο **εκτιμώμενο** κόστος μίας κλήσης, μέγιστο μήκος κειμένου.
+     */
+    LISTING_INTAKE_USER_DAILY_CALLS: 20,
+    LISTING_INTAKE_CALL_CAP_USD: 0.01,
+    LISTING_INTAKE_MAX_TEXT_CHARS: 4000,
   },
 } as const;
 

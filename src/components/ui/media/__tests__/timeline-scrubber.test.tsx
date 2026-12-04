@@ -1,5 +1,5 @@
 /**
- * ADR-366 §C.1.b — TimelineScrubber anchors.
+ * ADR-366 §C.1.b · ADR-957 — TimelineScrubber anchors.
  *
  * ΤΙ ΦΥΛΑΕΙ ΑΥΤΟ ΤΟ ΑΡΧΕΙΟ (και γιατί κάθε anchor έχει αντικείμενο):
  *
@@ -15,11 +15,11 @@
 
 import React from 'react';
 import { render, cleanup } from '@testing-library/react';
-import { TimelineScrubber, tickLeftFromPercent } from '../TimelineScrubber';
+import { TimelineScrubber, tickLeftFromPercent } from '../timeline-scrubber';
 
 afterEach(cleanup);
 
-/** Τα ticks είναι το ΜΟΝΟ `aria-hidden` overlay μέσα στον scrubber. */
+/** Τα ticks είναι το ΠΡΩΤΟ `aria-hidden` overlay μέσα στον scrubber (οι ετικέτες, όταν υπάρχουν, έρχονται μετά). */
 function countTicks(container: HTMLElement): number {
   const overlay = container.querySelector('[aria-hidden]');
   return overlay === null ? 0 : overlay.querySelectorAll('span').length;
@@ -31,7 +31,8 @@ function renderScrubber(durationSec: number, waypointSecs: readonly number[]) {
       valueSec={0}
       durationSec={durationSec}
       onChange={() => undefined}
-      waypoints={waypointSecs.map((timeSec) => ({ timeSec }))}
+      markers={waypointSecs.map((timeSec) => ({ timeSec }))}
+      formatValue={(sec) => `${sec}`}
       ariaLabel="scrubber"
     />
   );
@@ -67,6 +68,52 @@ describe('TimelineScrubber — tick count', () => {
   it('keeps out-of-range waypoints as ticks (clamped, not dropped)', () => {
     const { container } = renderScrubber(10, [-5, 3, 42]);
     expect(countTicks(container)).toBe(3);
+  });
+});
+
+describe('TimelineScrubber — ADR-957 labels and spoken value', () => {
+  it('speaks the consumer-formatted value, not raw seconds (aria-valuetext)', () => {
+    const { getByRole } = render(
+      <TimelineScrubber valueSec={65} durationSec={120} onChange={() => undefined} formatValue={() => '1:05'} ariaLabel="s" />,
+    );
+    expect(getByRole('slider').getAttribute('aria-valuetext')).toBe('1:05');
+  });
+
+  it('prefers an explicit valueText over the formatted value', () => {
+    const { getByRole } = render(
+      <TimelineScrubber
+        valueSec={65}
+        durationSec={120}
+        onChange={() => undefined}
+        formatValue={() => '1:05'}
+        valueText="1:05 / 2:00"
+        ariaLabel="s"
+      />,
+    );
+    expect(getByRole('slider').getAttribute('aria-valuetext')).toBe('1:05 / 2:00');
+  });
+
+  it('renders one visible label per labelled marker, none for unlabelled ones', () => {
+    const { container } = render(
+      <TimelineScrubber
+        valueSec={0}
+        durationSec={10}
+        onChange={() => undefined}
+        formatValue={(sec) => `${sec}`}
+        markers={[{ timeSec: 0, label: 'A', tone: 'chapter' }, { timeSec: 4, tone: 'cut' }, { timeSec: 6, label: 'B' }]}
+        ariaLabel="s"
+      />,
+    );
+    const overlays = container.querySelectorAll('[aria-hidden]');
+    expect(overlays).toHaveLength(2);
+    expect(overlays[1].textContent).toBe('AB');
+  });
+
+  it('hides the readout when the consumer shows the time elsewhere', () => {
+    const { container } = render(
+      <TimelineScrubber valueSec={0} durationSec={10} onChange={() => undefined} formatValue={() => 'T'} readout="hidden" ariaLabel="s" />,
+    );
+    expect(container.querySelector('output')).toBeNull();
   });
 });
 

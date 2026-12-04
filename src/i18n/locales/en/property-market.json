@@ -443,6 +443,59 @@
     }
   },
   "offer": {
+    "intake": {
+      "legend": "Already have the details?",
+      "help": "Write or say in your own words what you know about the property. We will suggest values for the form — nothing goes in without your click.",
+      "collapse": "Hide",
+      "expand": "Show",
+      "textLabel": "The property in your own words",
+      "placeholder": "e.g. 3-room flat, 95 m² in Ampelokipoi, 2nd floor, for sale at €280,000",
+      "voiceNote": "Your recording is now text — check it before asking for a suggestion",
+      "chars": "{used} / {max} characters",
+      "propose": "Suggest values",
+      "proposeAgain": "Suggest again",
+      "proposing": "Reading…",
+      "textChanged": "You changed the text after the suggestion — press “Suggest again” to update it.",
+      "refused": {
+        "dailyLimit": "You have reached today’s suggestion limit.",
+        "tooLong": "The text is too long for a suggestion — please shorten it.",
+        "unavailable": "Suggestions are not available right now."
+      },
+      "failed": "We could not read the text right now.",
+      "fillNormally": "Fill in the form as usual — nothing is lost.",
+      "nothingFound": "We found nothing in the text that matches a field of the form.",
+      "review": {
+        "heading": "What we found",
+        "lead": "Choose which values go into the form. Anything you have already written does not change without your click."
+      },
+      "status": {
+        "fill": "New — the field is empty",
+        "matches": "Same as the form",
+        "conflictsWithYou": "Differs from what you wrote"
+      },
+      "current": "Now",
+      "currentEmpty": "—",
+      "suggested": "Suggestion",
+      "source": {
+        "text": "from your text",
+        "voice": "from your voice",
+        "document": "from a document",
+        "photo": "from a photo"
+      },
+      "sourcesDisagree": "Your sources say different things: {values}",
+      "showInForm": "Show in the form",
+      "apply": "{count, plural, =0 {Apply} one {Apply # value} other {Apply # values}}",
+      "applied": "The values are now in the form.",
+      "undo": "Undo",
+      "effects": {
+        "addsOfferKinds": "This also selects: {kinds}.",
+        "clearsPlacePoint": "The map point will be cleared — you will confirm it again for the new address."
+      },
+      "energy": {
+        "note": "We read the energy class only from the certificate itself (EPC), never from a description.",
+        "go": "Upload EPC"
+      }
+    },
     "door": {
       "label": "Offer",
       "hint": "Own a property? List it with a few structured details — and the people looking for it will find it.",

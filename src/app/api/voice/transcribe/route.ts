@@ -7,18 +7,18 @@
  * Receives audio blob from client MediaRecorder → sends to Whisper API → returns text.
  *
  * Following existing patterns:
- * - Auth: withAuth from @/lib/auth (same as error-report)
+ * - Auth: withPersonalOrOrgAuth (ADR-817) — ΟΧΙ withAuth: ο ιδιώτης χωρίς εταιρεία (/offers/new, ADR-960 Φ2)
+ *   έπαιρνε 401. Δεν διαβάζει ούτε γράφει δεδομένα χρήστη/εταιρείας· το uid μόνο για logs + ιδεμποτία.
  * - Rate limit: withHeavyRateLimit (10 req/min — audio processing is expensive)
  * - Whisper config: AI_ANALYSIS_DEFAULTS.OPENAI (same as ADR-156)
  *
  * @endpoint POST /api/voice/transcribe
  * @enterprise ADR-161 - Global Voice Assistant
- * @security Authenticated users only, rate limited, file validation
+ * @security Authenticated users (organization OR personal scope), rate limited, file validation
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { withAuth } from '@/lib/auth';
-import type { AuthContext, PermissionCache } from '@/lib/auth';
+import { withPersonalOrOrgAuth, type ApiActor } from '@/lib/auth/personal-scope-middleware';
 import { withHeavyRateLimit } from '@/lib/middleware/with-rate-limit';
 import { AI_ANALYSIS_DEFAULTS } from '@/config/ai-analysis-config';
 import { createModuleLogger } from '@/lib/telemetry';
@@ -61,12 +61,12 @@ const ALLOWED_MIME_PREFIX = 'audio/';
  * Returns JSON with transcribed text.
  */
 export const POST = withHeavyRateLimit(
-  withAuth<TranscribeResponse>(
+  withPersonalOrOrgAuth<TranscribeResponse>(
     async (
       request: NextRequest,
-      authCtx: AuthContext,
-      _cache: PermissionCache
+      actor: ApiActor
     ): Promise<NextResponse<TranscribeResponse>> => {
+      const uid = actor.ctx.uid;
       // 1. Parse FormData
       let formData: FormData;
       try {
@@ -159,7 +159,7 @@ export const POST = withHeavyRateLimit(
         const transcribedText = result.text?.trim() ?? '';
 
         if (!transcribedText) {
-          logger.warn(`Empty transcription for user ${authCtx.uid}`);
+          logger.warn(`Empty transcription for user ${uid}`);
           return NextResponse.json(
             { success: false, text: '', error: 'No speech detected' },
             { status: 200 }
@@ -167,7 +167,7 @@ export const POST = withHeavyRateLimit(
         }
 
         logger.info(
-          `Transcribed ${transcribedText.length} chars for user ${authCtx.uid}`
+          `Transcribed ${transcribedText.length} chars for user ${uid}`
         );
 
         return NextResponse.json({

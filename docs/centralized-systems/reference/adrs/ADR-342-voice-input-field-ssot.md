@@ -95,15 +95,20 @@ Any state ──error──> error ──toggle()──> idle (via done/error ch
 ## Current Consumers
 
 - `src/components/crm/calendar/CalendarCreateDialog.tsx` — description field
+- `src/components/owner-property/intake/ListingIntakePanel.tsx` — «Έχετε ήδη στοιχεία;» της `/offers/new`, με
+  `skipPolish` (ADR-960 Φ3: το polish ξαναγράφει τα λόγια και χαλά την επαλήθευση αποσπάσματος)
 
 ---
 
 ## i18n
 
-Namespace: `crm-inbox` → `calendarPage.dialog.voiceInput`
+Namespace: `common` → `voiceInput` (μέσω `@/i18n/hooks/useTranslation`, πλήρη κλειδιά `common:voiceInput.*`).
 
-Keys: `startRecording`, `stopRecording`, `recording`, `transcribing`, `polishing`,
-`errorPermission`, `errorGeneric`
+Keys: `startRecording`, `stopRecording`, `transcribing`, `polishing`, `errorPermission`, `errorGeneric`
+
+⚠️ **Μέχρι 2026-12-04 ζούσαν στο `crm-inbox:calendarPage.dialog.voiceInput`**, μέσω ωμού `react-i18next`: το component
+ήταν κοινό αλλά οι λέξεις του ανήκαν στο ημερολόγιο του CRM. Μια οθόνη που δεν φορτώνει `crm-inbox` (π.χ. η
+`/offers/new` του ιδιώτη) θα έδειχνε ωμά κλειδιά σε tooltip και `aria-label`. Το αχρησιμοποίητο `recording` αφαιρέθηκε.
 
 ---
 
@@ -128,3 +133,4 @@ Keys: `startRecording`, `stopRecording`, `recording`, `transcribing`, `polishing
 | Date | Change |
 |------|--------|
 | 2026-05-09 | Initial implementation — hook + component + API route |
+| 2026-12-04 | ADR-960 Φ3: οι ετικέτες μεταφέρθηκαν από `crm-inbox:calendarPage.dialog.voiceInput` στο `common:voiceInput` (το component κουβαλά τις λέξεις του)· `VoiceMicButton` → `@/i18n/hooks/useTranslation`· αφαιρέθηκε το αχρησιμοποίητο `recording`· δεύτερος καταναλωτής: `ListingIntakePanel` (`skipPolish`) |

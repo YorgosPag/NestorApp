@@ -1254,5 +1254,13 @@
     "refused": "“{label}” cannot be moved here.",
     "expand": "Expand “{label}”",
     "collapse": "Collapse “{label}”"
+  },
+  "voiceInput": {
+    "startRecording": "Start recording",
+    "stopRecording": "Stop recording",
+    "transcribing": "Transcribing...",
+    "polishing": "Processing...",
+    "errorPermission": "Microphone access required",
+    "errorGeneric": "Recording error"
   }
 }

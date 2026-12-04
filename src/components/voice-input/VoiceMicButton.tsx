@@ -21,7 +21,7 @@
 
 import { cn } from '@/lib/utils';
 import { Mic, MicOff, Loader2 } from 'lucide-react';
-import { useTranslation } from 'react-i18next';
+import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { Button } from '@/components/ui/button';
 import {
   Tooltip,
@@ -52,7 +52,9 @@ export function VoiceMicButton({
   className,
   skipPolish = false,
 }: VoiceMicButtonProps) {
-  const { t } = useTranslation('crm-inbox');
+  // ADR-960 Φ3 — οι ετικέτες ανήκουν στο component, όχι στο ημερολόγιο του CRM: ζουν στο `common`, ώστε κάθε οθόνη
+  // που βάζει μικρόφωνο (και η `/offers/new` του ιδιώτη) να τις έχει χωρίς να φορτώνει ξένο namespace.
+  const { t } = useTranslation(['common']);
   const { status, toggle, error } = useVoiceInput({ onResult, skipPolish });
 
   const isProcessing = status === 'transcribing' || status === 'polishing';
@@ -62,14 +64,13 @@ export function VoiceMicButton({
 
   const tooltipLabel = (() => {
     if (isError) {
-      if (error === 'PERMISSION_DENIED')
-        return t('calendarPage.dialog.voiceInput.errorPermission');
-      return t('calendarPage.dialog.voiceInput.errorGeneric');
+      if (error === 'PERMISSION_DENIED') return t('common:voiceInput.errorPermission');
+      return t('common:voiceInput.errorGeneric');
     }
-    if (isRecording) return t('calendarPage.dialog.voiceInput.stopRecording');
-    if (status === 'transcribing') return t('calendarPage.dialog.voiceInput.transcribing');
-    if (status === 'polishing') return t('calendarPage.dialog.voiceInput.polishing');
-    return t('calendarPage.dialog.voiceInput.startRecording');
+    if (isRecording) return t('common:voiceInput.stopRecording');
+    if (status === 'transcribing') return t('common:voiceInput.transcribing');
+    if (status === 'polishing') return t('common:voiceInput.polishing');
+    return t('common:voiceInput.startRecording');
   })();
 
   const icon = (() => {

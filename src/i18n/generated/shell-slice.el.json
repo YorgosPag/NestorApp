@@ -2576,6 +2576,14 @@
       "messages": {
         "updateSuccess": "Η ενημέρωση ολοκληρώθηκε"
       }
+    },
+    "voiceInput": {
+      "errorGeneric": "Σφάλμα εγγραφής",
+      "errorPermission": "Απαιτείται πρόσβαση στο μικρόφωνο",
+      "polishing": "Επεξεργασία...",
+      "startRecording": "Έναρξη ηχογράφησης",
+      "stopRecording": "Διακοπή ηχογράφησης",
+      "transcribing": "Μεταγραφή..."
     }
   },
   "common-account": {

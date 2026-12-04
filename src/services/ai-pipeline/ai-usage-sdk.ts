@@ -9,6 +9,8 @@
  * @see SPEC-259A (OpenAI Usage Tracking + Cost Protection)
  */
 
+import type { ResponsesUsage } from '@/services/ai/openai-responses';
+
 import type { OpenAIUsage } from './agentic-openai-client';
 
 /** Το σχήμα usage του Vercel AI SDK (`result.usage`, `step.usage`): κάθε πεδίο μπορεί να λείπει. */
@@ -23,6 +25,14 @@ export function usageFromSdk(usage: SdkUsageLike | undefined): OpenAIUsage {
   const prompt = usage?.inputTokens ?? 0;
   const completion = usage?.outputTokens ?? 0;
   return { prompt_tokens: prompt, completion_tokens: completion, total_tokens: usage?.totalTokens ?? prompt + completion };
+}
+
+/**
+ * Η χρήση του **Responses API** (`requestStructuredDocument` · `extractResponsesUsage`) — ADR-960 Φ2.
+ * `null` (η απάντηση δεν ανέφερε χρήση) ⇒ μηδενικά tokens: η κλήση **μετριέται** ως κλήση, το κόστος της όχι.
+ */
+export function usageFromResponses(usage: ResponsesUsage | null): OpenAIUsage {
+  return usageFromSdk(usage ?? undefined);
 }
 
 /** Το άθροισμα των βημάτων ενός `generateText` με εργαλεία (κάθε βήμα είναι χωριστή χρεωμένη κλήση). */

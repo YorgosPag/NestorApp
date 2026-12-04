@@ -55,7 +55,7 @@ Global voice button στο header, χρήση **MediaRecorder API** (browser) �
 
 ## Security
 
-- **Auth**: `withAuth` middleware — only authenticated users
+- **Auth**: `/api/voice/transcribe` = `withPersonalOrOrgAuth` (ADR-817) — οργανισμός **ή** ιδιώτης χωρίς εταιρεία (από 2026-12-04, ADR-960 Φ2 Δ2)· `/api/voice/polish` = `withAuth`
 - **Rate limit**: `withHeavyRateLimit` (10 req/min) — audio processing is resource-intensive
 - **File validation**: Max 25MB, `audio/*` MIME only
 - **No storage**: Audio is transcribed and discarded — never persisted
@@ -63,7 +63,7 @@ Global voice button στο header, χρήση **MediaRecorder API** (browser) �
 ## Reused Enterprise Patterns
 
 - **Whisper config**: `AI_ANALYSIS_DEFAULTS.OPENAI` (same as ADR-156)
-- **Auth**: `withAuth` from `@/lib/auth`
+- **Auth**: `withPersonalOrOrgAuth` από `@/lib/auth/personal-scope-middleware` (transcribe) · `withAuth` από `@/lib/auth` (polish)
 - **Rate limit**: `withHeavyRateLimit` from `@/lib/middleware`
 - **UI**: `useIconSizes()`, `Dialog`, `Button`, `useTranslation('common')`
 - **Header pattern**: Same structure as `help-button.tsx`, `NotificationBell`
@@ -73,3 +73,4 @@ Global voice button στο header, χρήση **MediaRecorder API** (browser) �
 | Date | Change |
 |------|--------|
 | 2026-02-09 | Initial implementation: hook + API + component + header integration |
+| 2026-12-04 | `/api/voice/transcribe`: `withAuth` → `withPersonalOrOrgAuth` (ADR-960 Φ2 Δ2) — ο ιδιώτης της `/offers/new` έπαιρνε 401. Δηλωμένο στο κλειστό σύνολο του ADR-817 §5. Το polish μένει `withAuth`. |

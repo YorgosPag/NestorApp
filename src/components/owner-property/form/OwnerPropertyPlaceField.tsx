@@ -44,6 +44,10 @@ import { PlaceIdentityField } from '@/components/geo/PlaceIdentityField';
 import { ResolvedPlaceConfirmation } from '@/components/geo/ResolvedPlaceConfirmation';
 import { FormFieldset } from '@/components/shared/forms/form-field-primitives';
 import type { OwnerPropertyFormValues } from '@/lib/owner-property/owner-property-form-values';
+import {
+  PLACE_QUERY_BOUND_FIELDS,
+  placeQueryInvalidates,
+} from '@/lib/owner-property/owner-property-place-form';
 import { addressToPositionCandidate } from '@/services/listings/public-listing-position';
 import type { ListingPosition } from '@/types/public-listing';
 
@@ -93,6 +97,24 @@ const CoverageReachNotice = dynamic(
   () => import('@/components/mandate/CoverageReachNotice').then((m) => m.CoverageReachNotice),
   { ssr: false },
 );
+
+/**
+ * 🔑 ADR-960 Φ3 — «δεν βρέθηκε» / «απέτυχε» αφορούν το κείμενο που ζητήθηκε. Αλλάζει το κείμενο — από το
+ * πληκτρολόγιο, από αποδοχή πρότασης ή από επαναφορά — και το μήνυμα παύει να ισχύει. Ο ΕΝΑΣ κάτοχος, για κάθε
+ * γραφέα· το `reset` αλλάζει μόνο την κατάσταση του geocoder, **ποτέ** το σημείο.
+ */
+function useResolverResetOnQueryChange(
+  query: string | undefined,
+  state: ReturnType<typeof usePlaceResolver>['state'],
+  reset: () => void,
+): void {
+  const lastQuery = React.useRef(query);
+  React.useEffect(() => {
+    if (lastQuery.current === query) return;
+    lastQuery.current = query;
+    if (state !== 'idle') reset();
+  }, [query, state, reset]);
+}
 
 interface OwnerPropertyPlaceFieldProps {
   /**
@@ -161,6 +183,8 @@ export function OwnerPropertyPlaceField({
   });
 
   const busy = state === 'resolving';
+
+  useResolverResetOnQueryChange(query, state, reset);
 
   /**
    * **Η ΑΠΑΝΤΗΣΗ ΤΟΥ ΠΑΡΟΧΟΥ, ΑΝ ΑΦΟΡΑ ΑΚΟΜΗ ΤΟ ΤΡΕΧΟΝ ΣΗΜΕΙΟ** — αλλιώς `null`.
@@ -246,14 +270,11 @@ export function OwnerPropertyPlaceField({
                 // Το σημείο ανήκει στο **προηγούμενο** κείμενο· μόλις αλλάξει το
                 // κείμενο, παύει να είναι αλήθεια. Χωρίς αυτό, η φόρμα θα δεχόταν
                 // υποβολή με συντεταγμένες που δεν αντιστοιχούν σε ό,τι διαβάζει ο
-                // άνθρωπος.
-                onChange: () => {
-                  if (point !== null) {
-                    form.setValue('placePoint', null, { shouldDirty: true });
-                    form.setValue('placeAccuracy', null, { shouldDirty: true });
-                    form.setValue('placeAreaId', null, { shouldDirty: true });
-                  }
-                  if (state !== 'idle') reset();
+                // άνθρωπος. 🔑 ADR-960 Φ3: ο κανόνας είναι ΕΝΑΣ (`placeQueryEditPatch`),
+                // κοινός με την αποδοχή πρότασης· το `query` εδώ είναι ακόμη το προηγούμενο.
+                onChange: (event: React.ChangeEvent<HTMLInputElement>) => {
+                  if (!placeQueryInvalidates({ placeQuery: query ?? '', placePoint: point }, event.target.value)) return;
+                  for (const name of PLACE_QUERY_BOUND_FIELDS) form.setValue(name, null, { shouldDirty: true });
                 },
               })}
               placeholder={t(`${K}.form.placeQueryPlaceholder`)}

@@ -1,7 +1,7 @@
 {
   "adr": "ADR-744",
   "artifacts": {
-    "src/i18n/generated/lazy-route-namespaces.json": "f528bb965a0c762db8c6b47906e69cbea6b5595aefbab6a3bbcfd4d20ff488dc",
+    "src/i18n/generated/lazy-route-namespaces.json": "95d0ebe71ed38881eacde9bca9440f82849902df1aa3687d0f14af3e71f30dc8",
     "src/i18n/generated/routes/area__id.el.json": "f106788944901e33ca37a741bad7fde9ee19ecf6a4b23b7b13a19e0fb03cbc8e",
     "src/i18n/generated/routes/attendance__check-in__token.el.json": "af686715d4e95402e34557c4f76aee9febb17dad10fe1fd6ec35f36bf58b1d31",
     "src/i18n/generated/routes/auth__action.el.json": "43a49dcb69050c49113a98b2a32eef16dcb6a4ed4f843ee9401ee65ab7ab5c00",
@@ -55,7 +55,7 @@
     "src/i18n/generated/routes/o__workspace__dashboard.el.json": "263a3349d6e3f1e2badbab37f08d81836a102b89054c44e5ffac29cfacafffd0",
     "src/i18n/generated/routes/o__workspace__document-expiry.el.json": "02a55fa4088aedb5a2de36f30951a3e5429d1e0a5744a94111d4d7175ce28e7b",
     "src/i18n/generated/routes/o__workspace__listings__mandates.el.json": "f2b0212cf0909081143453962ba0bfec2a47dc8753dc81a009ee34c12579b137",
-    "src/i18n/generated/routes/o__workspace__listings__mandates__new.el.json": "268b8b25b0cdec28167e770f94ee13e99baa842643478830ecb7599724f5505d",
+    "src/i18n/generated/routes/o__workspace__listings__mandates__new.el.json": "3a92a84b553b1f93c5c6cf46de9c329f50039b66b3b00f4943d1f8e65ee98e7d",
     "src/i18n/generated/routes/o__workspace__listings__mandates__ownerPropertyId.el.json": "e1c5896ab910b7f5515ef0a3991a4daae3ba7fc776c6291815cfeaddb51e2398",
     "src/i18n/generated/routes/o__workspace__listings__mandates__requests.el.json": "3b685808152db56cfc0ce4d50912bcd6166e986921ebb92e601cbef9936c0a0b",
     "src/i18n/generated/routes/o__workspace__procurement.el.json": "d5d58fa34feb73a2fdfc6e96648fbdedcaa3359341aa24c30ebbed729f489ef3",
@@ -91,7 +91,7 @@
     "src/i18n/generated/routes/o__workspace__settings__brokerage.el.json": "debcbb4f81b54b13b2fd4218a808c207f838bf54216be5fd94a25a0133328d2b",
     "src/i18n/generated/routes/offers.el.json": "9bb55581ec319b22e1ed3f0c129711b788413d1e8ba9a2e0173802e2d5a4e817",
     "src/i18n/generated/routes/offers__mandate__new.el.json": "dc84dd07a782be53464ec354d3118008b440496ef37cecbc4240aff92b68046e",
-    "src/i18n/generated/routes/offers__new.el.json": "0f9f446c2a0168b73ecc13fe7af33cb58483a9254f68e715c60802f3d74410e2",
+    "src/i18n/generated/routes/offers__new.el.json": "be6c12a6935b0e44daf16ed530addb7955a255eadffd9dcfd15e958a7cbad3b3",
     "src/i18n/generated/routes/offers__offerId.el.json": "99690ab738e7c06ec6c243b5e1b80c4ab334782deec0667b1679471c9b7d3221",
     "src/i18n/generated/routes/offers__offerId__calendar.el.json": "9a3202cadc030b777130a2bbada041272f02fbf2d4d38dc66a2ba28ebb793c40",
     "src/i18n/generated/routes/offers__offerId__improve.el.json": "6fe97c4109de4404a20de286fcf5bfcdeb870a8d81fd39620b91956bbac1967d",
@@ -125,7 +125,7 @@
     "src/i18n/generated/routes/tour-invite__token.el.json": "e45f06e8af44370d125a47684c157ad22a75322ee394c594ed7f31242e315a58",
     "src/i18n/generated/routes/vendor__quote.el.json": "9008d70d1eecfbd00d960c695b3edd9299aca580f46373c00ccfc67a4c2bd9cf",
     "src/i18n/generated/routes/workspace__new.el.json": "66003c6d2319e32e6182a5efd1777723f5eb494396b60b757a07c995a17518a9",
-    "src/i18n/generated/shell-slice.el.json": "771406cd2fb747f22a4bc91286c4efccacfb90b4f8008896a91b6d63f112cfc8",
+    "src/i18n/generated/shell-slice.el.json": "4d7088b7d7203765e2980ba8ef9c3881a9ccebdfce7d48c2d476ff826575bd17",
     "src/i18n/generated/shell-slice.whole.json": "71d5fc675e12854a92fff0afd679457a5eb4a079b39e207276873dc5fe6b439d"
   },
   "generator": "scripts/generate-i18n-shell-slice.js",
@@ -138,7 +138,7 @@
       "keyConstants": "db6b5eab44ffe652bbc9ca7d3aafb873bdac2ed339eaca29eeb35744177c6be7",
       "languages": "afe30b1f6e4e52b9eee8baf27b28a75ced4d23a86538e022f9e2d9708d2c51af",
       "lazyRouteOpaqueNamespaces": "ea809d3dd5036454f9723797b38acf84a96410a2cf8d926571c41a507acb0063",
-      "lazyRouteRegistries": "14a275613d4414f53b2f8ff2389ee4bd444d5ca30f994a8ceca77d4f55fac41d",
+      "lazyRouteRegistries": "da019fbd1acdd5c4e6760398869497a4b5f567434424b9a3eb2d8305cc39e7a1",
       "localesDir": "a7045bc6e57a2ccd3b4834f975b27f55d6b1b2ace4e9df3ac06ebeced4b9590d",
       "outputDir": "3912195b17692b5eaf099bb5accb2bcf870fd0f9f4bd626e02929a8fa741d7ba",
       "routeSlices": "3463fd9666b61d2a3e504b0560c1e2c1bd9a491651a34eb68fd035adda7836af",
@@ -150,7 +150,7 @@
     },
     "lazyRoutes": {
       "compatNamespaces": "d7374cc4cc25adc3ae5ab1e4f74812d0f003be9b57b1ce1a9e39ae68e76de7f5",
-      "registries": "b4c8667a3989ad892ad64a118501b75a70f09e35b2cf0e183498f9492c514787",
+      "registries": "258c458b974c50afc379bc13daafff78a433096a1f50a6c62d4c4028121cbb41",
       "supportedNamespaces": "b3dec606cde1f3d914e3206109aa7c4447c6c17882103a096a8fe306e756a38f"
     },
     "namespaceBundles": {
@@ -165,7 +165,7 @@
       "scripts/lib/gate-trap.js": "fb3dee19dd96ed85be2b1c2233e0d6e39ee8d39eeafa26be299a17c5ca709b77",
       "scripts/lib/git-index-snapshot.js": "4d7aea351f65ad8b1ecf40ed8e6c2d55991cb260154053bf8908319daad8c7c9",
       "scripts/lib/i18n-namespace-extract.js": "6d98ca31338ee20e8f830df7ab806a0c2eb50a219b9c4412c80881860015baf8",
-      "scripts/lib/i18n-shell-slice/config.js": "fa754207b149272c51966cfd2b0c628cf343ab39b0f4c2fefd19a82829718102",
+      "scripts/lib/i18n-shell-slice/config.js": "03fe2558b95c55f446f3689b94171f9fe3bd3ce32dded872ddb343c3aa8143da",
       "scripts/lib/i18n-shell-slice/constant-resolution.js": "48ea41bcc60262e92a0f02c29b6e487af01ef41621b7ed08bcaad7b88d13e48c",
       "scripts/lib/i18n-shell-slice/global-inputs.js": "32900f30571b332116a434afe36f4ec7b2bf71f7b818fa37f8e4ba39b453816d",
       "scripts/lib/i18n-shell-slice/key-extract.js": "302abf827ed96c1595c2facb1a755ed855123418e9d910ee86ccb80e1f73e71c",
@@ -211,7 +211,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "c981450e7facfc133c3dddb2e766ee94bbd93dac5ac30b3d414ff67b4ebdcecb",
+  "inputsSha256": "b5bfbef4ec4d2e7f140b2998f0538a833caed71653647f0d65ef2341a3024db0",
   "languages": [
     "el"
   ],
@@ -14316,7 +14316,13 @@
             "map.gestures.mac",
             "map.gestures.mobile",
             "map.gestures.windows",
-            "placeholders.noResults"
+            "placeholders.noResults",
+            "voiceInput.errorGeneric",
+            "voiceInput.errorPermission",
+            "voiceInput.polishing",
+            "voiceInput.startRecording",
+            "voiceInput.stopRecording",
+            "voiceInput.transcribing"
           ],
           "prefixes": [],
           "whole": false
@@ -14597,6 +14603,25 @@
             "offer.formBlocker.mandate-expiry-unset",
             "offer.formBlocker.mandate-term-illegal",
             "offer.formBlocker.place-unresolved",
+            "offer.intake.chars",
+            "offer.intake.collapse",
+            "offer.intake.energy.go",
+            "offer.intake.energy.note",
+            "offer.intake.expand",
+            "offer.intake.failed",
+            "offer.intake.fillNormally",
+            "offer.intake.help",
+            "offer.intake.legend",
+            "offer.intake.placeholder",
+            "offer.intake.propose",
+            "offer.intake.proposeAgain",
+            "offer.intake.proposing",
+            "offer.intake.refused.dailyLimit",
+            "offer.intake.refused.tooLong",
+            "offer.intake.refused.unavailable",
+            "offer.intake.textChanged",
+            "offer.intake.textLabel",
+            "offer.intake.voiceNote",
             "offer.invariant.area-not-positive",
             "offer.invariant.bedrooms-negative",
             "offer.invariant.duplicate-offer-kind",
@@ -36683,7 +36708,13 @@
             "loading.form",
             "map.gestures.mac",
             "map.gestures.mobile",
-            "map.gestures.windows"
+            "map.gestures.windows",
+            "voiceInput.errorGeneric",
+            "voiceInput.errorPermission",
+            "voiceInput.polishing",
+            "voiceInput.startRecording",
+            "voiceInput.stopRecording",
+            "voiceInput.transcribing"
           ],
           "prefixes": [],
           "whole": false
@@ -36945,6 +36976,25 @@
             "offer.formBlocker.mandate-expiry-unset",
             "offer.formBlocker.mandate-term-illegal",
             "offer.formBlocker.place-unresolved",
+            "offer.intake.chars",
+            "offer.intake.collapse",
+            "offer.intake.energy.go",
+            "offer.intake.energy.note",
+            "offer.intake.expand",
+            "offer.intake.failed",
+            "offer.intake.fillNormally",
+            "offer.intake.help",
+            "offer.intake.legend",
+            "offer.intake.placeholder",
+            "offer.intake.propose",
+            "offer.intake.proposeAgain",
+            "offer.intake.proposing",
+            "offer.intake.refused.dailyLimit",
+            "offer.intake.refused.tooLong",
+            "offer.intake.refused.unavailable",
+            "offer.intake.textChanged",
+            "offer.intake.textLabel",
+            "offer.intake.voiceNote",
             "offer.invariant.area-not-positive",
             "offer.invariant.bedrooms-negative",
             "offer.invariant.duplicate-offer-kind",
@@ -41686,7 +41736,7 @@
   ],
   "stats": {
     "matchedKeys": 281,
-    "sliceBytes": 1400373
+    "sliceBytes": 1404902
   },
   "unresolvableKeys": [
     "a11y.addFavorite",
