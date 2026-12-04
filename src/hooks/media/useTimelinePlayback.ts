@@ -73,12 +73,19 @@ export function useTimelinePlayback(timing: PlaybackTiming): TimelinePlayback {
 
   const start = useCallback((next: PlaybackRate) => {
     commitFrame(playbackStartFrame(frameRef.current, timingRef.current, next));
+    // Re-anchor NOW: a pause + play in the same batch leaves `rate` unchanged ⇒ the clock effect does not re-run.
+    anchorRef.current = anchorPlayback(frameRef.current, performance.now(), next);
     setRate(next);
   }, [commitFrame]);
 
   const play = useCallback(() => start(1), [start]);
-  const pause = useCallback(() => setRate(null), []);
-  const toggle = useCallback(() => (rateRef.current === null ? start(1) : setRate(null)), [start]);
+  // ADR-957 §3.15 — the clock stops HERE, synchronously: a frame already requested before React commits
+  // `rate = null` finds no anchor and moves nothing.
+  const pause = useCallback(() => {
+    anchorRef.current = null;
+    setRate(null);
+  }, []);
+  const toggle = useCallback(() => (rateRef.current === null ? start(1) : pause()), [start, pause]);
   const shuttle = useCallback((direction: 1 | -1) => start(shuttleRate(rateRef.current, direction)), [start]);
 
   useRunningClock(rate, { frameRef, anchorRef, timingRef }, commitFrame, pause);
@@ -119,7 +126,11 @@ function useRunningClock(
     let handle = 0;
     const tick = (now: number) => {
       const anchor = anchorRef.current;
-      if (anchor === null) return;
+      // Paused, not yet committed: move nothing, but stay alive — a `start` in the same batch re-anchors.
+      if (anchor === null) {
+        handle = requestAnimationFrame(tick);
+        return;
+      }
       const result = playbackFrameAt(anchor, now, timingRef.current);
       commitFrame(result.frame);
       if (result.ended) stop();
