@@ -4,6 +4,13 @@
  */
 
 export {
+  audioFormatViolations,
+  audioPreflightIssues,
+  type AudioFormatViolation,
+  type AudioOutputFacts,
+  type AudioPreflightIssue,
+} from './audio-preflight';
+export {
   captionPreflightIssues,
   videoPreflight,
   type VideoPreflightInput,

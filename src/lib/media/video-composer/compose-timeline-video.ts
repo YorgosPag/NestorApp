@@ -6,6 +6,9 @@
  * `encodeCanvasVideo`. Codec detection runs at the REAL output geometry AND bitrate (Μ3) — the rate is derived
  * from the geometry (`outputBitrate`, ADR-957 §3.12), so the probe asks exactly what the encoder will do.
  *
+ * Audio (ADR-957 §3.19): the timeline's audio is mixed offline and normalised (`./audio`), then muxed by the SAME
+ * encoder call as the picture. No AAC encoder in this browser ⇒ a silent video and `audio.status === 'dropped'`.
+ *
  * @module lib/media/video-composer/compose-timeline-video
  */
 
@@ -15,15 +18,22 @@ import {
   type EncodableVideoCodec,
   type VideoFrameCanvas,
 } from '@/lib/media/video-encoding';
+import {
+  collectTimelineAudioIds,
+  prepareTimelineAudio,
+  type TimelineAudioReport,
+} from './audio';
 import { outputBitrate } from './output-bitrate';
 import { collectTimelineAssetIds, renderTimelineFrame } from './render-timeline-frame';
 import { TimelineCompositionError } from './timeline-errors';
 import { frameTimeSec, sceneCutFrames, timelineFrameCount, timelineGeometry } from './timeline-timing';
-import type { TimelineAssets, TimelineCanvasContext, VideoTimeline } from './timeline-types';
+import type { TimelineAssets, TimelineAudioAssets, TimelineCanvasContext, VideoTimeline } from './timeline-types';
 
 export interface ComposeTimelineVideoOptions {
   readonly timeline: VideoTimeline;
   readonly assets: TimelineAssets;
+  /** Decoded audio of `timeline.audio` (`loadTimelineAudio`). Required when the timeline has audio. */
+  readonly audioAssets?: TimelineAudioAssets;
   readonly signal?: AbortSignal;
   readonly onProgress?: (completedFrames: number, totalFrames: number) => void;
   /**
@@ -45,6 +55,8 @@ export interface ComposedVideo {
   /** Target bitrate the video was encoded at (bits/s, VBR). */
   readonly bitrate: number;
   readonly frameCount: number;
+  /** ADR-957 §3.19 — whether the video has sound, and if not, why. */
+  readonly audio: TimelineAudioReport;
 }
 
 /** Structural problems that make a timeline unrenderable. Empty list ⇒ renderable. */
@@ -82,22 +94,39 @@ export function createFrameCanvas(width: number, height: number): { canvas: Vide
   throw new TimelineCompositionError('canvas-unavailable');
 }
 
-function assertComposable(timeline: VideoTimeline, assets: TimelineAssets): void {
+/** Audio asset ids the timeline's audio uses but the map does not hold. */
+export function missingTimelineAudio(timeline: VideoTimeline, audioAssets: TimelineAudioAssets): readonly string[] {
+  return collectTimelineAudioIds(timeline.audio).filter((id) => !audioAssets.has(id));
+}
+
+const NO_AUDIO_ASSETS: TimelineAudioAssets = new Map();
+
+function assertComposable(opts: ComposeTimelineVideoOptions): void {
+  const { timeline, assets } = opts;
   const [problem] = timelineStructureProblems(timeline);
   if (problem) throw problem;
-  const [missing] = missingTimelineAssets(timeline, assets);
+  const [missing] = [
+    ...missingTimelineAssets(timeline, assets),
+    ...missingTimelineAudio(timeline, opts.audioAssets ?? NO_AUDIO_ASSETS),
+  ];
   if (missing) throw new TimelineCompositionError('missing-asset', missing);
 }
 
 /** Composes the timeline into an MP4. Fails fast — before any encoding — on a broken timeline or missing asset. */
 export async function composeTimelineVideo(opts: ComposeTimelineVideoOptions): Promise<ComposedVideo> {
   const { timeline, assets } = opts;
-  assertComposable(timeline, assets);
+  assertComposable(opts);
   const { width, height, fps } = timelineGeometry(timeline);
   const bitrate = outputBitrate({ width, height, fps });
   const codec = await detectEncodableVideoCodec({ width, height, frameRate: fps, bitrate });
   const { canvas, ctx } = createFrameCanvas(width, height);
   const frameCount = timelineFrameCount(timeline);
+  const audio = await prepareTimelineAudio({
+    audio: timeline.audio,
+    assets: opts.audioAssets ?? NO_AUDIO_ASSETS,
+    durationSec: frameCount / fps,
+    signal: opts.signal,
+  });
   const blob = await encodeCanvasVideo({
     canvas,
     codec,
@@ -109,6 +138,7 @@ export async function composeTimelineVideo(opts: ComposeTimelineVideoOptions): P
     signal: opts.signal,
     onProgress: opts.onProgress,
     renderFrame: (i) => renderTimelineFrame(ctx, timeline, frameTimeSec(timeline, i), { width, height }, assets),
+    audio: audio.track,
   });
-  return { blob, codec, bitrate, frameCount };
+  return { blob, codec, bitrate, frameCount, audio: audio.report };
 }

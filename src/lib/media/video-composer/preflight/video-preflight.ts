@@ -4,7 +4,8 @@
  *
  * It does not re-implement a single check: platform limits come from `platformConstraintIssues`, safe zones from
  * `safeZoneIssues`, caption timing from the cues (`timelineCaptionCues`) and the caption rules
- * (`VIDEO_CAPTION_RULES`). New checks (contrast, loudness — ADR-957 §3.19) join HERE as new issue kinds.
+ * (`VIDEO_CAPTION_RULES`), audio from `audioPreflightIssues` (ADR-957 §3.19: AAC dropped · format · loudness ·
+ * true peak). New checks (contrast…) join HERE as new issue kinds.
  *
  * Every issue is a WARNING (Δ36): the video is still produced — a platform may change its limit before we do, and a
  * caption one character too fast is the author's call, not ours.
@@ -24,11 +25,13 @@
 import { VIDEO_CAPTION_RULES } from '@/config/media-constants';
 import type { VideoPlatformId } from '@/config/video-platform-specs';
 import type { EncodableVideoCodec } from '@/lib/media/video-encoding';
+import type { TimelineAudioReport } from '../audio/prepare-timeline-audio';
 import { captionCharCount } from '../captions/caption-chunks';
 import { timelineCaptionCues, type CaptionCue } from '../captions/caption-cues';
 import { platformConstraintIssues, timelineVideoFacts, type PlatformConstraintIssue } from '../platform-constraints';
 import { safeZoneIssues, type SafeZoneIssue } from '../safe-zone-check';
 import type { VideoTimeline } from '../timeline-types';
+import { audioPreflightIssues, type AudioPreflightIssue } from './audio-preflight';
 
 /** Rounding slack: a cue exactly at the limit, give or take float noise, passes. */
 const TIMING_EPSILON_SEC = 1e-3;
@@ -48,7 +51,8 @@ export type VideoPreflightIssue =
       readonly cue: CaptionCue;
       readonly durationSec: number;
       readonly limit: number;
-    };
+    }
+  | AudioPreflightIssue;
 
 export type VideoPreflightIssueKind = VideoPreflightIssue['kind'];
 
@@ -58,6 +62,11 @@ export interface VideoPreflightInput {
   readonly platforms: readonly VideoPlatformId[];
   /** Known only once detected at the real geometry; absent ⇒ the codec is not judged yet. */
   readonly codec?: EncodableVideoCodec;
+  /**
+   * ADR-957 §3.19 — what happened to the sound (`ComposedVideo.audio`, or `prepareTimelineAudio` ahead of the
+   * render); absent ⇒ the audio is not judged yet.
+   */
+  readonly audio?: TimelineAudioReport;
 }
 
 function captionIssues(cue: CaptionCue): VideoPreflightIssue[] {
@@ -79,12 +88,13 @@ export function captionPreflightIssues(timeline: VideoTimeline): readonly VideoP
   return timelineCaptionCues(timeline).flatMap(captionIssues);
 }
 
-/** Every warning for this timeline and these destinations, grouped: platform · safe zone · captions. */
+/** Every warning for this timeline and these destinations, grouped: platform · safe zone · captions · audio. */
 export function videoPreflight(input: VideoPreflightInput): readonly VideoPreflightIssue[] {
-  const { timeline, platforms, codec } = input;
+  const { timeline, platforms, codec, audio } = input;
   const platform = platformConstraintIssues(timelineVideoFacts(timeline, codec), platforms)
     .map((issue): VideoPreflightIssue => ({ kind: 'platform', ...issue }));
   const safeZone = safeZoneIssues(timeline, platforms)
     .map((issue): VideoPreflightIssue => ({ kind: 'safe-zone', ...issue }));
-  return [...platform, ...safeZone, ...captionPreflightIssues(timeline)];
+  const sound = audio ? audioPreflightIssues(audio, platforms) : [];
+  return [...platform, ...safeZone, ...captionPreflightIssues(timeline), ...sound];
 }

@@ -119,12 +119,56 @@ export interface TimelineChapter {
   readonly scenes: readonly TimelineScene[];
 }
 
+/**
+ * ADR-957 §3.19 — the music bed: ONE track under the whole video, looped if shorter, faded in/out, ducked under
+ * the voice (Audacity Auto Duck · Premiere/CapCut «ducking»). Defaults live in `AUDIO_MIX`.
+ */
+export interface TimelineMusicBed {
+  /** Key into the audio asset map (a `music-assets` registry id, resolved to a URL by the caller). */
+  readonly assetId: string;
+  /** Bed level before ducking, dB (≤ 0). Absent ⇒ `AUDIO_MIX.musicGainDb`. */
+  readonly gainDb?: number;
+  /** Absent ⇒ `AUDIO_MIX.musicFadeInSec` / `musicFadeOutSec`. */
+  readonly fadeInSec?: number;
+  readonly fadeOutSec?: number;
+  /** Repeat the track when it is shorter than the video. Absent ⇒ true. */
+  readonly loop?: boolean;
+}
+
+/**
+ * ADR-957 §3.19 — a voice clip (narration · voice-over, ADR-956 Δ24/Δ27) on the VIDEO clock. A voice clip DUCKS
+ * the music. The voice itself (TTS / clone, Δ27/Ε15) is out of scope: only its place in the mix is defined here.
+ */
+export interface TimelineVoiceClip {
+  readonly id: string;
+  readonly assetId: string;
+  /** Seconds on the VIDEO clock where the clip starts. */
+  readonly startSec: number;
+  /** Seconds into the source to start from. Absent ⇒ 0. */
+  readonly offsetSec?: number;
+  /** Absent ⇒ until the end of the source (or the video). */
+  readonly durationSec?: number;
+  /** dB. Absent ⇒ 0. */
+  readonly gainDb?: number;
+}
+
+/**
+ * ADR-957 §3.19 — the audio of the video, two buses (music · voice). Plain data like the rest of the timeline: the
+ * mix is a function of this description and the decoded buffers alone (Μ4).
+ */
+export interface TimelineAudio {
+  readonly music?: TimelineMusicBed;
+  readonly voice?: readonly TimelineVoiceClip[];
+}
+
 export interface VideoTimeline {
   readonly schemaVersion: typeof TIMELINE_SCHEMA_VERSION;
   readonly profile: VideoOutputProfileId;
   /** CSS font family used by every text layer. */
   readonly fontFamily: string;
   readonly chapters: readonly TimelineChapter[];
+  /** ADR-957 §3.19 — absent ⇒ a silent video. Optional ⇒ stored v1 timelines stay valid (no schema bump). */
+  readonly audio?: TimelineAudio;
 }
 
 /** A pre-loaded, decoded image the renderer may draw synchronously. */
@@ -136,6 +180,9 @@ export interface TimelineImage {
 
 /** Assets by `assetId`. Rendering is synchronous and deterministic ⇒ everything is loaded beforehand. */
 export type TimelineAssets = ReadonlyMap<string, TimelineImage>;
+
+/** ADR-957 §3.19 — decoded audio by `assetId`. The mix is offline and deterministic ⇒ everything is decoded beforehand. */
+export type TimelineAudioAssets = ReadonlyMap<string, AudioBuffer>;
 
 /** 2D context the renderer paints on: on-screen preview or off-screen export. */
 export type TimelineCanvasContext = CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D;

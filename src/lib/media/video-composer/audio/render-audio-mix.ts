@@ -1,0 +1,108 @@
+/**
+ * ADR-957 §3.19 — plays an `AudioMixPlan` OFFLINE into one `AudioBuffer`, then normalises its loudness.
+ *
+ * `OfflineAudioContext` renders as fast as the CPU allows and the result depends only on the plan and the decoded
+ * buffers (Μ4) — no real-time clock, no device. The buffer goes to the shared encoder as ONE audio track, so the
+ * picture and the sound are muxed by the same `Output` and cannot drift apart.
+ *
+ * Loudness: measured (ITU BS.1770, `loudness.ts`) and brought to `AUDIO_MIX.targetLufs` with a single gain, capped
+ * so the true peak stays under `AUDIO_MIX.truePeakCeilingDbtp`. The FINAL measurement is returned for the preflight.
+ *
+ * @module lib/media/video-composer/audio/render-audio-mix
+ */
+
+import { AUDIO_ENCODING, AUDIO_MIX } from '@/config/media-constants';
+import type { AudioMixPlan, GainPoint, ScheduledAudioSource } from './audio-mix-plan';
+import { dbToGain } from './audio-mix-plan';
+import { measureLoudness, normalizationGainDb, type LoudnessMeasurement, type PcmAudio } from './loudness';
+import type { TimelineAudioAssets } from '../timeline-types';
+
+export interface RenderedAudioMix {
+  readonly buffer: AudioBuffer;
+  /** Loudness AFTER normalisation. */
+  readonly loudness: LoudnessMeasurement;
+  /** Gain the normaliser applied, dB. */
+  readonly normalizationGainDb: number;
+}
+
+function applyEnvelope(param: AudioParam, envelope: readonly GainPoint[]): void {
+  const [first, ...rest] = envelope;
+  if (!first) return;
+  param.setValueAtTime(first.gain, first.timeSec);
+  for (const point of rest) param.linearRampToValueAtTime(point.gain, point.timeSec);
+}
+
+function scheduleSource(
+  ctx: OfflineAudioContext,
+  source: ScheduledAudioSource,
+  buffer: AudioBuffer,
+  destination: AudioNode,
+): void {
+  const node = ctx.createBufferSource();
+  node.buffer = buffer;
+  node.loop = source.loop;
+  const gain = ctx.createGain();
+  gain.gain.value = source.gain;
+  node.connect(gain).connect(destination);
+  if (source.loop) {
+    node.start(source.whenSec);
+    node.stop(source.whenSec + source.durationSec);
+  } else {
+    node.start(source.whenSec, source.offsetSec, source.durationSec);
+  }
+}
+
+function requireBuffer(assets: TimelineAudioAssets, assetId: string): AudioBuffer {
+  const buffer = assets.get(assetId);
+  if (!buffer) throw new RangeError(`renderAudioMix: audio asset "${assetId}" is not loaded`);
+  return buffer;
+}
+
+function pcmOf(buffer: AudioBuffer): PcmAudio {
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+  return { sampleRate: buffer.sampleRate, channels };
+}
+
+/** Scales every channel in place by `gainDb`. */
+function applyGain(buffer: AudioBuffer, gainDb: number): void {
+  if (gainDb === 0) return;
+  const gain = dbToGain(gainDb);
+  for (let c = 0; c < buffer.numberOfChannels; c++) {
+    const data = buffer.getChannelData(c);
+    for (let i = 0; i < data.length; i++) data[i] *= gain;
+  }
+}
+
+async function renderPlan(plan: AudioMixPlan, assets: TimelineAudioAssets): Promise<AudioBuffer> {
+  const { sampleRate, numberOfChannels } = AUDIO_ENCODING;
+  const length = Math.max(1, Math.ceil(plan.durationSec * sampleRate));
+  const ctx = new OfflineAudioContext({ numberOfChannels, length, sampleRate });
+  const musicBus = ctx.createGain();
+  musicBus.connect(ctx.destination);
+  applyEnvelope(musicBus.gain, plan.musicEnvelope);
+  for (const source of plan.sources) {
+    const bus = source.bus === 'music' ? musicBus : ctx.destination;
+    scheduleSource(ctx, source, requireBuffer(assets, source.assetId), bus);
+  }
+  return ctx.startRendering();
+}
+
+/** Renders the plan, normalises it, and returns the buffer the encoder muxes. */
+export async function renderAudioMix(
+  plan: AudioMixPlan,
+  assets: TimelineAudioAssets,
+  signal?: AbortSignal,
+): Promise<RenderedAudioMix> {
+  signal?.throwIfAborted();
+  const buffer = await renderPlan(plan, assets);
+  signal?.throwIfAborted();
+  const measured = measureLoudness(pcmOf(buffer));
+  const gainDb = normalizationGainDb(measured, AUDIO_MIX.targetLufs, AUDIO_MIX.truePeakCeilingDbtp);
+  applyGain(buffer, gainDb);
+  // A single linear gain shifts both measures by exactly `gainDb` — no second pass over the samples.
+  const loudness = {
+    integratedLufs: measured.integratedLufs + gainDb,
+    truePeakDbtp: measured.truePeakDbtp + gainDb,
+  };
+  return { buffer, loudness, normalizationGainDb: gainDb };
+}

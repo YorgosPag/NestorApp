@@ -85,3 +85,4 @@ export {
   type VideoFrameGeometry,
 } from './timeline-timing';
 export * from './timeline-types';
+export * from './audio';

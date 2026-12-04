@@ -20,6 +20,26 @@ export interface VideoCodecProbe {
   readonly bitrate?: number;
 }
 
+/** Audio codecs the shared encoder may emit (ADR-957 §3.19: AAC only — the platforms' requirement). */
+export type EncodableAudioCodec = 'aac';
+
+/** The audio format a codec must be able to encode. */
+export interface AudioCodecProbe {
+  readonly codec: EncodableAudioCodec;
+  readonly sampleRate: number;
+  readonly numberOfChannels: number;
+  /** Bits per second. */
+  readonly bitrate: number;
+}
+
+/** A finished mix to mux next to the video (ADR-957 §3.19). Its rate/channels are the buffer's own. */
+export interface EncodeAudioTrack {
+  readonly buffer: AudioBuffer;
+  readonly codec: EncodableAudioCodec;
+  /** Bits per second. */
+  readonly bitrate: number;
+}
+
 /** Source canvas accepted by the encoder (the same surface the caller paints frames on). */
 export type VideoFrameCanvas = HTMLCanvasElement | OffscreenCanvas;
 
@@ -52,4 +72,9 @@ export interface EncodeCanvasVideoOptions {
    * Overridden only by the key-frame measurement harness (ADR-957 §3.13), never by a product caller.
    */
   readonly keyFrameIntervalSec?: number;
+  /**
+   * ADR-957 §3.19 — optional audio track, fed INTERLEAVED with the frames (`audio-track.ts`). The caller has already
+   * checked `canEncodeAudioTrack`; absent ⇒ a video without sound (the 3D export).
+   */
+  readonly audio?: EncodeAudioTrack;
 }

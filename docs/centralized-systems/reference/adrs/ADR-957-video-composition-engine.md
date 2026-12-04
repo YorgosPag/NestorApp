@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Status** | 🟢 **Φ1 ΥΛΟΠΟΙΗΜΕΝΗ** (2026-12-01): κοινός κωδικοποιητής MP4 `src/lib/media/video-encoding/` (Mediabunny 1.66.5, εγκατάσταση `e512c9376d`) + το 3D `MP4Exporter.ts` πάνω του· το `mp4-muxer` αφαιρέθηκε (package.json + lockfile + NOTICES). 🟡 **Φ2 ΠΥΡΗΝΑΣ** (2026-12-03): `src/lib/media/video-composer/` (χρονολόγιο → καρέ → MP4) · Μ5 (`src/lib/text/` · `src/lib/motion/bezier-easing.ts`) · `VIDEO_OUTPUT_PROFILES` · **§3.12** bitrate από τον πίνακα YouTube + όρια/ζώνες ασφαλείας πλατφορμών (`video-platform-specs.ts`). 🟡 **Οθόνη προεπισκόπησης** (§3.14): Στάδιο 1 ✅ (2026-12-04, `/admin/video-preview`) · Στάδιο 2 ✅ γραμμένο (2026-12-04): εξαγωγή MP4 (§3.15, commit `4b639acbb6`) · ζώνες ασφαλείας + εξώφυλλο (§3.16, commit `f223fd3dbd`) · Στάδιο 3 ✅ (§3.17, commit `6a177d7dae`): λωρίδα μικρογραφιών · ανάλυση αναπαραγωγής · reduced motion · `TimelineStudioPreview`. **Φ3**: §3.18 ✅ υπότιτλοι + προέλεγχος (Γ1, πυρήνας, commit `6a177d7dae`· το πάνελ εκκρεμεί) · §3.19 ήχος ⏳ · **§3.20 διάταξη επεξεργαστή** ✅ αποφασισμένη (χώρος εργασίας χωρίς κύλιση, εκτός κελύφους) — υλοποίηση = Στάδιο 4, εκκρεμεί. Σήμανση: ✅ αποφασισμένο · 🟡 πρόταση, περιμένει έγκριση · ❓ ανοιχτό. |
+| **Status** | 🟢 **Φ1 ΥΛΟΠΟΙΗΜΕΝΗ** (2026-12-01): κοινός κωδικοποιητής MP4 `src/lib/media/video-encoding/` (Mediabunny 1.66.5, εγκατάσταση `e512c9376d`) + το 3D `MP4Exporter.ts` πάνω του· το `mp4-muxer` αφαιρέθηκε (package.json + lockfile + NOTICES). 🟡 **Φ2 ΠΥΡΗΝΑΣ** (2026-12-03): `src/lib/media/video-composer/` (χρονολόγιο → καρέ → MP4) · Μ5 (`src/lib/text/` · `src/lib/motion/bezier-easing.ts`) · `VIDEO_OUTPUT_PROFILES` · **§3.12** bitrate από τον πίνακα YouTube + όρια/ζώνες ασφαλείας πλατφορμών (`video-platform-specs.ts`). 🟡 **Οθόνη προεπισκόπησης** (§3.14): Στάδιο 1 ✅ (2026-12-04, `/admin/video-preview`) · Στάδιο 2 ✅ γραμμένο (2026-12-04): εξαγωγή MP4 (§3.15, commit `4b639acbb6`) · ζώνες ασφαλείας + εξώφυλλο (§3.16, commit `f223fd3dbd`) · Στάδιο 3 ✅ (§3.17, commit `6a177d7dae`): λωρίδα μικρογραφιών · ανάλυση αναπαραγωγής · reduced motion · `TimelineStudioPreview`. **Φ3**: §3.18 ✅ υπότιτλοι + προέλεγχος (Γ1, πυρήνας, commit `6a177d7dae`· το πάνελ εκκρεμεί) · §3.19 ήχος 🟡 πυρήνας γραμμένος (μίξη · ένταση BS.1770 · AAC στον ίδιο κωδικοποιητή · προέλεγχος· χωρίς δοκιμή browser — με το πάνελ· εκκρεμούν μουσική · καρτέλα «Ήχος» · πύλη μουσικής) · **§3.20 διάταξη επεξεργαστή** ✅ αποφασισμένη (χώρος εργασίας χωρίς κύλιση, εκτός κελύφους) — υλοποίηση = Στάδιο 4, εκκρεμεί. Σήμανση: ✅ αποφασισμένο · 🟡 πρόταση, περιμένει έγκριση · ❓ ανοιχτό. |
 | **Ημερομηνία** | 2026-12-01 |
 | **Γονικό** | **ADR-956** (ομπρέλα «Στούντιο βίντεο & Reels», §10) |
 | **Υλοποιεί** | ADR-956 Δ5 · Δ19 · Δ20α · Δ23 · Δ26 · Δ35 · Δ36 · Δ37 · Δ38 · Δ34 |
@@ -637,6 +637,61 @@ Netflix μέσα στο `COMPANY_VIDEO_TIMING`. Αν η μηχανή είχε δ
 
 **Πηγές.** backlothelp.netflix.com/hc/en-us/articles/235511047 (ελληνικός οδηγός) · …/215758617 (γενικές απαιτήσεις) · …/115001352212 (μέτρηση ταχύτητας) · remotion.dev/docs/captions/exporting (SRT δίπλα στο βίντεο· στο YouTube ανέβασμα SRT) · dap.berkeley.edu/social-media/video-caption-support · support.rev.com/hc/en-us/articles/360034957151 (το Instagram δεν δέχεται αρχείο ⇒ υπότιτλοι στην εικόνα, Δ13/Δ28).
 
+### 3.19 Φ3 / Γ2 — ήχος: μουσική + φωνή → μίξη offline → ένταση ITU BS.1770 → ΕΝΑ κομμάτι AAC στον ΙΔΙΟ κωδικοποιητή (2026-12-04, Giorgio: σχέδιο Γ «ΟΚ» · χωρίς AAC ⇒ βίντεο χωρίς ήχο · εγκρίσεις μέσω συντονιστή)
+
+**Γιατί.** Το Δ24/Δ27 ζητά αφήγηση και μουσική, το Δ36 έλεγχο ποιότητας πριν από τη δημοσίευση, και οι πλατφόρμες (Instagram · Facebook)
+ζητούν **AAC**. Ο ήχος πρέπει να είναι μέρος της **συνταγής** (Δ53): ίδιο χρονολόγιο ⇒ ίδιος ήχος, χωρίς ρολόι πραγματικού χρόνου.
+
+**Ροή.** `timeline.audio` → σχέδιο μίξης (καθαρά δεδομένα) → `OfflineAudioContext` → μέτρηση ITU BS.1770 (LUFS με πύλες, true peak 4× — παράθυρο Hann αντί του πίνακα 48 συντελεστών του Παραρτήματος 2, εκτίμηση μέσα σε κλάσμα του dB) →
+κανονικοποίηση σε −14 LUFS με όριο −1 dBTP (**ΕΝΑ** gain) → **ΕΝΑ** κομμάτι AAC 48 kHz / 2 κανάλια / 128 kbps → μίξη στο **ΙΔΙΟ**
+`Output` του Mediabunny με την εικόνα, **interleaved** ανά 1″ (ο muxer βάζει σε ουρά ανά κομμάτι και εκδίδει με σειρά χρονοσφραγίδας·
+όλος ο ήχος μαζί θα έμενε όλος στη μνήμη). Εικόνα και ήχος από την ίδια κλήση ⇒ **δεν μπορούν να αποσυγχρονιστούν**.
+
+**Τι έγινε.**
+1. **Σχήμα = μέρος του χρονολογίου**: `TimelineAudio` (`music?: TimelineMusicBed` · `voice?: TimelineVoiceClip[]`) και `VideoTimeline.audio?`
+   στο `timeline-types.ts`, μαζί με `TimelineAudioAssets` (αποκωδικοποιημένα `AudioBuffer` ανά `assetId`). Προαιρετικό ⇒ τα
+   αποθηκευμένα χρονολόγια v1 μένουν έγκυρα (καμία αύξηση έκδοσης σχήματος). Δύο δίαυλοι, όπως σε κάθε εργαλείο με ducking: μουσική
+   (ΕΝΑ κομμάτι, επανάληψη αν είναι μικρότερο, fade in/out) και φωνή (κλιπ στο ρολόι του βίντεο). Η ίδια η φωνή (TTS/κλώνος, Δ27/Ε15) είναι εκτός.
+2. **Σταθερές = ΕΝΑ σημείο**: `AUDIO_ENCODING` · `AUDIO_MIX` στο `src/config/media-constants.ts`, δίπλα στο `VIDEO_ENCODING`.
+   Ducking = προεπιλογές Audacity **Auto Duck** (το μόνο εργαλείο που τις δημοσιεύει, manual.audacityteam.org/man/auto_duck.html):
+   −12 dB · fade κάτω/πάνω 0,5″ · κενά φωνής < 1″ μένουν χαμηλωμένα. Στόχος −14 LUFS / −1 dBTP: καμία κοινωνική πλατφόρμα δεν
+   δημοσιεύει επίσημη τιμή ⇒ ο προέλεγχος **μόνο προειδοποιεί** (Δ36).
+3. **Μηχανή** `video-composer/audio/`: `audio-mix-plan.ts` (`planAudioMix` · `duckIntervals` · `gainAt` · `dbToGain` — καθαρή αριθμητική
+   που διαβάζει ένα test) · `render-audio-mix.ts` (`renderAudioMix`, OfflineAudioContext + κανονικοποίηση) · `loudness.ts`
+   (`integratedLoudness` · `truePeak` · `normalizationGainDb` · `measureLoudness`) · `load-timeline-audio.ts` (`loadTimelineAudio` ·
+   `collectTimelineAudioIds`) · `prepare-timeline-audio.ts` (`prepareTimelineAudio` · `TimelineAudioReport`). Το ducking
+   **προγραμματίζεται** από τα γνωστά παράθυρα της φωνής, δεν ανιχνεύεται από το σήμα (Μ4: ντετερμινιστικό).
+4. **Λήψη = ΕΝΑ fetch**: νέο κοινό `fetchTimelineAssetBody<T>` στο `load-timeline-assets.ts` για εικόνες **και** ήχο (ένα συμβόλαιο
+   σφάλματος, ακύρωση ⇒ `signal.reason`)· διαφέρει μόνο η αποκωδικοποίηση.
+5. **Κωδικοποιητής**: `video-encoding/audio-track.ts` (`canEncodeAudioTrack` · `createAudioFeeder`) = το **μόνο** σημείο Mediabunny για ήχο·
+   `encodeCanvasVideo` δέχεται `audio?: EncodeAudioTrack` και τροφοδοτεί μέσα στο loop των καρέ. Το codec **ρωτιέται πριν** από τη μίξη.
+   **Χωρίς AAC στον browser ⇒ βίντεο ΧΩΡΙΣ ήχο** και `ComposedVideo.audio = { status: 'dropped', reason: 'aac-unavailable' }`
+   (απόφαση Giorgio) — ποτέ κομμάτι άλλου codec, ποτέ σιωπηλή έκπληξη. Απαντά το ❓ της §4.3 σχεδιαστικά· η μέτρηση στο Netcup μένει.
+6. **Πλατφόρμες**: `PlatformAudioSpec` + `audio` για Instagram/Facebook στο `video-platform-specs.ts`, αυτολεξεί από τις σελίδες της Meta
+   (διαβάστηκαν 2026-12-04). Το AAC-LC 48 kHz stereo 128 kbps ικανοποιεί **και τα δύο** ταυτόχρονα.
+7. **Στον ΕΝΑ προέλεγχο (§3.18)**: `preflight/audio-preflight.ts` (`audioPreflightIssues` · `audioFormatViolations`)· οι τύποι
+   `audio-dropped` · `audio-format` · `loudness-off-target` · `true-peak-over` μπαίνουν στην ένωση `VideoPreflightIssue` και το
+   `videoPreflight({ …, audio?: TimelineAudioReport })` τους επιστρέφει μετά τους υπόλοιπους. Όλοι προειδοποιήσεις.
+8. Εξαγωγή από `@/lib/media/video-composer` (`export * from './audio'`). Καμία νέα βιβλιοθήκη (N.5).
+
+**Τι δεν έγινε ακόμη (σειρά συντονιστή).**
+- **Δοκιμή browser με πραγματικό κομμάτι**: η διαδρομή OfflineAudioContext → Mediabunny δεν έχει εκτελεστεί σε browser — χωρίς αυτήν ΔΕΝ είναι «done».
+- **Μουσική (υλικό ΔΟΚΙΜΗΣ)**: 3 κομμάτια CC0-1.0 (FMA · Monplaisir · «Free To Use» #1/#3/#9) στο `public/audio/music/`, με απόδειξη
+  ανά κομμάτι καρφωμένη στο sha256, `curated: false` μέχρι να τα ακούσει ο Giorgio· ΧΩΡΙΣΤΟ commit (δυαδικά ≠ κώδικας).
+  Το **μητρώο μουσικής** (`src/config/music-assets.ts`) μπαίνει **μαζί** με τη μουσική ή την πύλη, εκεί όπου αποκτά καταναλωτή.
+- **Πάνελ ήχου (`AudioPanel`)**: **καρτέλα «Ήχος» του πάνελ ιδιοτήτων της §3.20** — όχι στην παλιά στοίβα. Μουσική από το μητρώο ·
+  ένταση σε % στο UI / dB στη συνταγή (μετατροπή σε ΕΝΑ σημείο) · ducking ναι/όχι + ήπια/κανονική/έντονη (−6/−12/−18 dB, νέο
+  `TimelineAudio.ducking?`) · fade 0–3″ · μέτρηση έντασης **αυτόματα** (debounce · ακύρωση · κερδίζει το τελευταίο) · ΕΝΑ στοιχείο
+  ακρόασης · προειδοποιήσεις στην καρτέλα «Προέλεγχος» · i18n `files-media:media.audio.*`. Μετά: η προεπισκόπηση παίζει την ΙΔΙΑ μίξη.
+- **Πύλη μουσικής**: γενίκευση του CHECK 3.69 (ADR-805) σε μητρώο assets που διανέμουμε (γραμματοσειρές + μουσική), ΧΩΡΙΣ δίδυμη πύλη.
+
+**Tests.** `audio-loudness-mix-preflight.test.ts` (19, μαζί με τη σύνδεση στο `videoPreflight` · άγκυρα έντασης EBU Tech 3341: −23 dBFS ⇒ −23 LUFS) ·
+`fetch-timeline-asset-body.test.ts` (5). Μεταλλάξεις: σχετική πύλη LUFS · ducking 0 dB · κλάδος ακύρωσης ⇒ κόκκινο.
+
+**Πηγές.** ITU-R BS.1770-4 · EBU Tech 3341 · manual.audacityteam.org/man/auto_duck.html · σελίδες προδιαγραφών βίντεο της Meta
+(Instagram Graph API · Facebook Page Reels), διαβάστηκαν 2026-12-04. Αποσπάσματα (Adobe 403 ⇒ προεπιλογές Premiere ανεπιβεβαίωτες):
+Premiere «Generate Keyframes» · Descript ducking ανά επίπεδο · Canva «Balance all» · CapCut αυτόματο μόνο στο κινητό.
+
 ### 3.20 Διάταξη επεξεργαστή: χώρος εργασίας ΧΩΡΙΣ κύλιση σελίδας, ΕΞΩ από το κέλυφος της εφαρμογής (2026-12-04, Giorgio: «η σελίδα είναι δύσκολη για επεξεργασία βίντεο, έχει μεγάλο scrolling· το εσωτερικό sidebar περιορίζει τον χώρο» + «όπως οι μεγάλοι, και παραπάνω»)
 
 **Πρόβλημα (στιγμιότυπα Giorgio 2026-12-04, 1920×1080).** Η `/admin/video-preview` είναι **στοίβα εγγράφου** μέσα σε **δύο**
@@ -735,6 +790,7 @@ canva.com/help/creating-and-editing-videos · help.figma.com/hc/en-us/articles/4
 
 - ❓ Δεν ξέρω με βεβαιότητα αν το `AudioEncoder` του Chrome κωδικοποιεί **AAC** σε όλες τις πλατφόρμες (Linux χωρίς οθόνη)·
   το Instagram θέλει H.264 + AAC (ο `inspectMp4` μας ήδη απορρίπτει άλλους). Θέλει έρευνα/μέτρηση μαζί με το §4.2.
+- ✅ Σχεδιαστική απάντηση (§3.19): το codec ρωτιέται πριν από τη μίξη· χωρίς AAC ⇒ βίντεο χωρίς ήχο + προειδοποίηση `audio-dropped`. Η μέτρηση μένει.
 
 ### 4.4 C2PA (Δ34)
 
@@ -809,6 +865,7 @@ canva.com/help/creating-and-editing-videos · help.figma.com/hc/en-us/articles/4
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-04 | **§3.19 — Φ3/Γ2: ήχος (πυρήνας).** Νέα: `video-composer/audio/{audio-mix-plan,render-audio-mix,loudness,load-timeline-audio,prepare-timeline-audio,index}.ts` · `preflight/audio-preflight.ts` · `video-encoding/audio-track.ts`. Το μητρώο μουσικής (`config/music-assets.ts`) έρχεται με τη μουσική — κενό μητρώο χωρίς καταναλωτή = νεκρός κώδικας (CHECK 3.22). Αλλαγές: `media-constants.ts` (`AUDIO_ENCODING` · `AUDIO_MIX`) · `timeline-types.ts` (`TimelineAudio` · `VideoTimeline.audio?` · `TimelineAudioAssets`) · `preflight/video-preflight.ts` (4 τύποι ήχου · `audio?`) · `preflight/index.ts` · `video-composer/index.ts` (`export * from './audio'`) · `compose-timeline-video.ts` (`audioAssets?` · `ComposedVideo.audio` · `missingTimelineAudio`) · `load-timeline-assets.ts` (κοινό `fetchTimelineAssetBody`) · `encode-canvas-video.ts` · `video-encoding-types.ts` · `video-encoding/index.ts` · `video-platform-specs.ts` (`PlatformAudioSpec`). Οι προσωρινές θέσεις (`audio-constants.ts` · `timeline-audio-types.ts` · `TimelineWithAudio`) καταργήθηκαν. Καμία νέα βιβλιοθήκη. Tests: `audio-loudness-mix-preflight` 19 (+ η σύνδεση `videoPreflight({ audio })`, μετάλλαξη ⇒ κόκκινο) · `fetch-timeline-asset-body` 5 · σύνολο video-composer + video-encoding + useTimelineExport 158/158 · jscpd:diff 0. Η AudioPanel = καρτέλα της §3.20. Χωρίς δοκιμή browser — με το πάνελ. |
 | 2026-12-04 | **§3.20 — διάταξη επεξεργαστή (απόφαση, χωρίς κώδικα).** Εύρημα Giorgio: η `/admin/video-preview` είναι στοίβα με μεγάλη κύλιση μέσα σε δύο πλευρικές μπάρες. Απόφαση κατά Clipchamp · Canva · Figma: χώρος εργασίας `100dvh` χωρίς κύλιση σελίδας, εκτός κελύφους της εφαρμογής, σκηνή που χωρά · πάνελ ιδιοτήτων δεξιά με καρτέλες · μεταφορά + λωρίδα κάτω · Εξαγωγή πάνω δεξιά· ΕΝΑ κέλυφος και για το Reel (ADR-961, αντί για Dialog)· μετρημένο «καμία κύλιση» σε 3 αναλύσεις. Status: §3.17/§3.18 → commit `6a177d7dae`. |
 | 2026-12-04 | **§3.18 — Φ3/Γ1: υπότιτλοι (εμφανίσεις · SRT/VTT) και ο ΕΝΑΣ προέλεγχος.** Νέα: `video-composer/captions/{caption-chunks,caption-cues,caption-files,index}.ts` · `video-composer/preflight/{video-preflight,index}.ts`. Αλλαγές: `media-constants.ts` (`VIDEO_CAPTION_RULES`) · `timeline-types.ts` (`TimelineTextLayer.role?: 'caption'`) · `video-composer/index.ts` (2 εξαγωγές) · ADR-956 προσαρμογέας εταιρείας: `company-video-captions.ts` → λεπτό στρώμα πάνω στη μηχανή · `company-video-frame.ts` (οι κανόνες ανάγνωσης έφυγαν από το `COMPANY_VIDEO_TIMING`) · `company-video-scenes.ts` (`lineHeight` στο `CaptionFrame`, `role: 'caption'` στις διαδοχικές εμφανίσεις). Καμία νέα βιβλιοθήκη. Tests (Giorgio «ΝΑΙ»): νέο `captions-and-preflight.test.ts` **12/12** · τα υπάρχοντα του προσαρμογέα εταιρείας **19/19** (η μεταφορά δεν άλλαξε συμπεριφορά) · μετάλλαξη «χωρίς το φίλτρο `role`» ⇒ κόκκινο. Χωρίς commit. |
 | 2026-12-04 | **§3.17 — Στάδιο 3 της προεπισκόπησης: λωρίδα μικρογραφιών · ανάλυση αναπαραγωγής · reduced motion.** Νέα: `video-composer/{filmstrip-frames,playback-resolution}.ts` · `hooks/media/{useFilmstrip,usePlaybackResolution,useTimelineFramePainter}.ts` · `components/video-composer/{TimelineFilmstrip,PlaybackResolutionSelect,TimelineStudioPreview}.tsx` · `filmstrip-pointer.ts`. Αλλαγές: `cover-frame-candidates.ts` (εξαγόμενο `settledLayerCount`) · `index.ts` (2 εξαγωγές) · `TimelinePreviewPlayer.tsx` (`autoPlay` · αναστολή play/shuttle όσο `suspended` · λωρίδα · ανάλυση · ↑/↓) · `TimelinePlayerControls.tsx` (`playDisabled` · `trailing`) · `timeline-player-shortcuts.ts` (`cut` + `adjacentCutFrame`) · `usePosterFrame.ts` (τοπικό `yieldToBrowser` → `sleep(0)` του `lib/async-utils`) · `VideoPreviewPageContent.tsx` (`ReadyPreview` → `TimelineStudioPreview`) · `files-media.json` el/en (`media.playback.*` · `videoPreviewPage.shortcuts`). Χωρίς tests/browser ακόμη. Χωρίς commit. |

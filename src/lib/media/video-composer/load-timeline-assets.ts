@@ -19,16 +19,32 @@ import type { TimelineAssets, TimelineImage } from './timeline-types';
 /** `assetId → URL` of every image to load (normally the ids of `collectTimelineAssetIds`). */
 export type TimelineAssetSources = Readonly<Record<string, string>>;
 
-async function loadTimelineImage(assetId: string, url: string, signal: AbortSignal | undefined): Promise<TimelineImage> {
-  let blob: Blob;
+/**
+ * The ONE download of a timeline asset (SSoT): `fetch` → `read` the body, with ONE error contract —
+ * HTTP failure, network failure or unreadable body ⇒ `TimelineCompositionError('asset-unavailable', assetId)`;
+ * cancellation ⇒ `signal.reason` (never `asset-unavailable`).
+ *
+ * Consumers: `loadTimelineImage` here (`r => r.blob()`) and `loadTimelineAudio` (`audio/load-timeline-audio.ts`,
+ * `r => r.arrayBuffer()`, ADR-957 §3.19). Decoding stays with each caller.
+ */
+export async function fetchTimelineAssetBody<T>(
+  assetId: string,
+  url: string,
+  signal: AbortSignal | undefined,
+  read: (response: Response) => Promise<T>,
+): Promise<T> {
   try {
     const response = await fetch(url, { credentials: 'same-origin', signal });
     if (!response.ok) throw new TimelineCompositionError('asset-unavailable', assetId);
-    blob = await response.blob();
+    return await read(response);
   } catch (error) {
     if (signal?.aborted) throw signal.reason;
     throw error instanceof TimelineCompositionError ? error : new TimelineCompositionError('asset-unavailable', assetId);
   }
+}
+
+async function loadTimelineImage(assetId: string, url: string, signal: AbortSignal | undefined): Promise<TimelineImage> {
+  const blob = await fetchTimelineAssetBody(assetId, url, signal, (response) => response.blob());
   try {
     const bitmap = await createImageBitmap(blob);
     return { source: bitmap, width: bitmap.width, height: bitmap.height };

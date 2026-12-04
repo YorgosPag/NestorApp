@@ -40,6 +40,21 @@ export interface PlatformSafeZone {
   readonly source: string;
 }
 
+/** Audio codec ids as the platforms name them. */
+export type PlatformAudioCodec = 'aac';
+
+/** ADR-957 §3.19 — what the platform's OWN page requires of the audio track. Absent ⇒ no stated requirement. */
+export interface PlatformAudioSpec {
+  readonly acceptedCodecs: readonly PlatformAudioCodec[];
+  readonly maxSampleRate?: number;
+  /** Exact required sample rate (Hz), when the page names one value instead of a ceiling. */
+  readonly sampleRate?: number;
+  readonly maxChannels?: number;
+  readonly minChannels?: number;
+  /** Lowest audio bitrate the platform asks for (bits/s). */
+  readonly minBitrate?: number;
+}
+
 export interface VideoPlatformSpec {
   readonly minDurationSec?: number;
   readonly maxDurationSec?: number;
@@ -49,6 +64,7 @@ export interface VideoPlatformSpec {
   readonly fpsRange?: { readonly min: number; readonly max: number };
   /** Absent ⇒ the platform names no codec restriction. */
   readonly acceptedCodecs?: readonly PlatformVideoCodec[];
+  readonly audio?: PlatformAudioSpec;
   readonly safeZone: PlatformSafeZone;
   readonly sources: readonly string[];
   readonly verifiedOn: string;
@@ -97,6 +113,8 @@ export const VIDEO_PLATFORM_SPECS = {
     maxBitrate: 25_000_000,
     fpsRange: { min: 23, max: 60 },
     acceptedCodecs: ['avc', 'hevc'],
+    /** Same page, verbatim: «Audio codec: AAC, 48khz sample rate maximum, 1 or 2 channels (mono or stereo)» · bitrate 128 kbps (read 2026-12-04). */
+    audio: { acceptedCodecs: ['aac'], maxSampleRate: 48_000, minChannels: 1, maxChannels: 2, minBitrate: 128_000 },
     safeZone: META_SAFE_ZONE,
     sources: [
       'https://developers.facebook.com/docs/instagram-platform/instagram-graph-api/reference/ig-user/media',
@@ -110,6 +128,8 @@ export const VIDEO_PLATFORM_SPECS = {
     maxDurationSec: 90,
     fpsRange: { min: 24, max: 60 },
     acceptedCodecs: ['avc', 'hevc', 'vp9', 'av1'],
+    /** Same page, verbatim: «Audio bitrate – 128kbs+, Channels – Stereo, Codec – AAC Low Complexity, Sample rate – 48kHz» (read 2026-12-04). */
+    audio: { acceptedCodecs: ['aac'], sampleRate: 48_000, minChannels: 2, maxChannels: 2, minBitrate: 128_000 },
     safeZone: META_SAFE_ZONE,
     sources: ['https://developers.facebook.com/docs/video-api/guides/reels-publishing', META_SAFE_ZONE.source],
     verifiedOn: '2026-12-03',

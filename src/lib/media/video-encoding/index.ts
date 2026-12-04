@@ -5,6 +5,7 @@
  * (`dxf-viewer/bim-3d/animation/MP4Exporter.ts`, ADR-366) and, next, the video composer (ADR-957 Φ2).
  */
 
+export { canEncodeAudioTrack } from './audio-track';
 export { encodeCanvasVideo } from './encode-canvas-video';
 export { estimateEncodedBytes, type EncodedBytesEstimateInput } from './estimate-output-bytes';
 export { keyFrameIntervalFrames, planKeyFrames, type KeyFramePlanInput } from './key-frame-plan';
@@ -21,6 +22,9 @@ export {
   type VideoEncodingErrorCode,
 } from './video-encoding-errors';
 export type {
+  AudioCodecProbe,
+  EncodableAudioCodec,
+  EncodeAudioTrack,
   EncodableVideoCodec,
   EncodeCanvasVideoOptions,
   VideoCodecProbe,

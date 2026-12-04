@@ -106,3 +106,41 @@ export const VIDEO_BITRATE_LADDER = {
 export const RENDER_STILL = {
   projectStillMaxBytes: 2048 * 1024 * 1024,
 } as const;
+
+/**
+ * ADR-957 §3.19 — the ONE audio output format of the composed video, read by the composer
+ * (`src/lib/media/video-composer/audio/`) and probed by the shared encoder (`canEncodeAudioTrack`).
+ *
+ * AAC-LC 48 kHz stereo 128 kbps satisfies BOTH Meta targets at once: Instagram Graph API (AAC · ≤ 48 kHz ·
+ * 1–2 channels) and Facebook Page Reels (AAC-LC · 48 kHz · stereo · ≥ 128 kbps) — `VIDEO_PLATFORM_SPECS[id].audio`.
+ * Only AAC is encoded: a platform that wants AAC rejects anything else, and our own `inspectMp4` refuses non-`mp4a`.
+ */
+export const AUDIO_ENCODING = {
+  codec: 'aac',
+  sampleRate: 48_000,
+  numberOfChannels: 2,
+  bitrate: 128_000,
+} as const;
+
+/**
+ * ADR-957 §3.19 — mix and loudness of the composed video.
+ *
+ * - Ducking = Audacity «Auto Duck» defaults (the only editor that publishes them, manual.audacityteam.org/man/
+ *   auto_duck.html): −12 dB, outer fade down 0.5 s before the voice, outer fade up 0.5 s after, voice gaps under
+ *   1 s stay ducked. SCHEDULED from the voice clips' windows, never detected from the signal (Μ4).
+ * - Loudness target −14 LUFS / −1 dBTP (ITU BS.1770): the normalisation level of the big streaming players; NO social
+ *   platform publishes an official value ⇒ the preflight only WARNS (Δ36).
+ * - `loudnessToleranceLu`: |measured − target| above this ⇒ preflight warning.
+ */
+export const AUDIO_MIX = {
+  musicGainDb: 0,
+  musicFadeInSec: 0.5,
+  musicFadeOutSec: 1.5,
+  duckDb: -12,
+  duckFadeDownSec: 0.5,
+  duckFadeUpSec: 0.5,
+  duckMaxPauseSec: 1,
+  targetLufs: -14,
+  truePeakCeilingDbtp: -1,
+  loudnessToleranceLu: 1,
+} as const;

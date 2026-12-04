@@ -3,6 +3,8 @@
  *
  * Frame loop over a caller-painted canvas → H.264/VP9 → MP4 (`moov` in front, `fastStart: 'in-memory'`).
  * Knows nothing about 3D, scenes or timelines: the caller's `renderFrame(i)` paints frame `i`.
+ * Optional audio (ADR-957 §3.19): a finished `AudioBuffer`, fed in 1-second chunks just ahead of each frame
+ * (`audio-track.ts`) so the muxer interleaves the two tracks instead of queueing the whole mix.
  *
  * Contract (kept from the original 3D exporter, ADR-366 C.1.c):
  *  - key frames from ONE plan (`key-frame-plan.ts`, ADR-957 §3.13): the first frame, every `requiredKeyFrames`
@@ -27,6 +29,7 @@
 import { BufferTarget, Mp4OutputFormat, Output, VideoSample, VideoSampleSource } from 'mediabunny';
 import { VIDEO_ENCODING } from '@/config/media-constants';
 import { withTimeout } from '@/lib/async-utils';
+import { createAudioBufferSource, createAudioFeeder, type AudioFeeder } from './audio-track';
 import { createCanvasFrameReader, type CanvasFrameReader } from './canvas-frame-readback';
 import { guardEncoderStep, renderCancelledError } from './encoder-step-guard';
 import { planKeyFrames } from './key-frame-plan';
@@ -45,6 +48,8 @@ interface EncodeSession {
   readonly guard: <T>(step: Promise<T>) => Promise<T>;
   /** Frame indices encoded as key frames — every other frame is explicitly a delta frame. */
   readonly keyFrames: ReadonlySet<number>;
+  /** ADR-957 §3.19 — the interleaved audio feeder; absent ⇒ no audio track. */
+  readonly audio?: AudioFeeder;
 }
 
 function validateOptions(opts: EncodeCanvasVideoOptions): number {
@@ -64,6 +69,17 @@ function validateOptions(opts: EncodeCanvasVideoOptions): number {
   return start;
 }
 
+type StepGuard = <T>(step: Promise<T>) => Promise<T>;
+
+/** Adds the audio track (before `output.start()`, as Mediabunny requires) starting at the first encoded frame. */
+function attachAudio(output: Mp4BufferOutput, opts: EncodeCanvasVideoOptions, start: number, guard: StepGuard): AudioFeeder | undefined {
+  if (!opts.audio) return undefined;
+  const startSec = start / opts.fps;
+  const source = createAudioBufferSource(opts.audio, startSec);
+  output.addAudioTrack(source);
+  return createAudioFeeder(source, opts.audio, startSec, guard);
+}
+
 function createSession(opts: EncodeCanvasVideoOptions, start: number): EncodeSession {
   const intervalSec = opts.keyFrameIntervalSec ?? VIDEO_ENCODING.keyFrameIntervalSec;
   const output = new Output({
@@ -79,11 +95,13 @@ function createSession(opts: EncodeCanvasVideoOptions, start: number): EncodeSes
   });
   output.addVideoTrack(source, { frameRate: opts.fps });
   const stallMs = opts.stallTimeoutMs ?? VIDEO_ENCODING.stallTimeoutMs;
+  const guard: StepGuard = (step) => guardEncoderStep(step, { signal: opts.signal, stallMs });
   return {
     output,
     source,
     reader: createCanvasFrameReader(opts.canvas),
-    guard: (step) => guardEncoderStep(step, { signal: opts.signal, stallMs }),
+    guard,
+    audio: attachAudio(output, opts, start, guard),
     keyFrames: new Set(
       planKeyFrames({
         frameCount: opts.frameCount,
@@ -129,11 +147,14 @@ async function encodeFrames(opts: EncodeCanvasVideoOptions, session: EncodeSessi
   for (let i = start; i < opts.frameCount; i++) {
     throwIfAborted(opts.signal);
     await opts.renderFrame(i);
+    // Audio up to the END of this frame first, so the muxer always has both tracks to interleave.
+    await session.audio?.feedUntil((i + 1) * frameDuration);
     await addFrame(session, i, i * frameDuration, frameDuration);
     opts.onProgress?.(i + 1, opts.frameCount);
     await yieldBetweenFrames();
   }
   throwIfAborted(opts.signal);
+  await session.audio?.feedRest();
 }
 
 async function cancelQuietly(output: Mp4BufferOutput): Promise<void> {
