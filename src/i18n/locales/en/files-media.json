@@ -360,6 +360,8 @@
         "safeZones": "Zones",
         "poster": "Cover",
         "export": "Export",
+        "subtitles": "Subtitles",
+        "preflight": "Preflight",
         "keyboard": "Keys"
       }
     },
@@ -417,6 +419,52 @@
       "failed": "No suggestions found. Pick a cover from the player.",
       "suggestions": "Suggested covers",
       "suggestion": "Suggestion {index}, frame at {time}"
+    },
+    "subtitles": {
+      "title": "Subtitles",
+      "show": "Show in preview",
+      "showHint": "Affects the preview only — the MP4 and the cover keep the subtitles.",
+      "count": "{count, plural, =0 {This video has no subtitles.} one {# subtitle cue} other {# subtitle cues}}",
+      "files": "Subtitle files",
+      "filesHint": "SRT is read by most editing programs; VTT by web players.",
+      "downloadSrt": "Download SRT",
+      "downloadVtt": "Download VTT"
+    },
+    "preflight": {
+      "title": "Preflight",
+      "hint": "Everything here is a warning — the video still exports.",
+      "clear": "No findings for this video's platforms.",
+      "listLabel": "Preflight findings",
+      "groups": {
+        "platform": "Platform limits",
+        "safeZone": "Safe zones",
+        "captions": "Subtitles",
+        "audio": "Audio"
+      },
+      "issues": {
+        "platform": {
+          "too-short": "{platform}: the video runs {actual}, the platform needs at least {limit}.",
+          "too-long": "{platform}: the video runs {actual}, the platform accepts up to {limit}.",
+          "too-large": "{platform}: estimated size {actual}, limit {limit}.",
+          "bitrate-too-high": "{platform}: bitrate {actual}, limit {limit}.",
+          "fps-out-of-range": "{platform}: {actual} frames/s, outside the limit {limit}.",
+          "codec-not-accepted": "{platform}: codec {actual} is not accepted (accepted: {limit})."
+        },
+        "safeZone": "{platform}: “{layer}” under the platform's buttons, {from}–{to}",
+        "captionTooFast": "“{text}” at {at}: {rate} characters/s, limit {limit}",
+        "captionTooBrief": "“{text}” at {at}: {duration}″ on screen, minimum {limit}″",
+        "audioDropped": "This browser cannot encode AAC audio — the video will have no sound.",
+        "audioDroppedPlatforms": "This browser cannot encode AAC audio — the video will have no sound. AAC is required by: {platforms}.",
+        "audioFormat": "{platform}: the audio format does not match ({violations}).",
+        "loudness": "Loudness {lufs} LUFS — the target is {target} LUFS.",
+        "truePeak": "Peak {peak} dBTP — above the {ceiling} dBTP ceiling."
+      },
+      "audioViolations": {
+        "codec": "codec",
+        "sample-rate": "sample rate",
+        "channels": "channels",
+        "bitrate": "bitrate"
+      }
     },
     "referenceReel": {
       "chapterExterior": "Exterior",

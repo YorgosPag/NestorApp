@@ -360,6 +360,8 @@
         "safeZones": "Ζώνες",
         "poster": "Εξώφυλλο",
         "export": "Εξαγωγή",
+        "subtitles": "Υπότιτλοι",
+        "preflight": "Προέλεγχος",
         "keyboard": "Πλήκτρα"
       }
     },
@@ -417,6 +419,52 @@
       "failed": "Δεν βρέθηκαν προτάσεις. Ορίστε εξώφυλλο από τον player.",
       "suggestions": "Προτεινόμενα εξώφυλλα",
       "suggestion": "Πρόταση {index}, καρέ στο {time}"
+    },
+    "subtitles": {
+      "title": "Υπότιτλοι",
+      "show": "Εμφάνιση στην προεπισκόπηση",
+      "showHint": "Αφορά μόνο την προεπισκόπηση — το MP4 και το εξώφυλλο κρατούν τους υπότιτλους.",
+      "count": "{count, plural, =0 {Το βίντεο δεν έχει υπότιτλους.} one {# εμφάνιση υποτίτλων} other {# εμφανίσεις υποτίτλων}}",
+      "files": "Αρχεία υποτίτλων",
+      "filesHint": "Το SRT το διαβάζουν τα περισσότερα προγράμματα επεξεργασίας· το VTT οι players στο web.",
+      "downloadSrt": "Λήψη SRT",
+      "downloadVtt": "Λήψη VTT"
+    },
+    "preflight": {
+      "title": "Προέλεγχος",
+      "hint": "Όλα είναι προειδοποιήσεις — το βίντεο εξάγεται κανονικά.",
+      "clear": "Κανένα εύρημα για τις πλατφόρμες αυτού του βίντεο.",
+      "listLabel": "Ευρήματα προελέγχου",
+      "groups": {
+        "platform": "Όρια πλατφόρμας",
+        "safeZone": "Ζώνες ασφαλείας",
+        "captions": "Υπότιτλοι",
+        "audio": "Ήχος"
+      },
+      "issues": {
+        "platform": {
+          "too-short": "{platform}: το βίντεο διαρκεί {actual}, η πλατφόρμα ζητά τουλάχιστον {limit}.",
+          "too-long": "{platform}: το βίντεο διαρκεί {actual}, η πλατφόρμα δέχεται έως {limit}.",
+          "too-large": "{platform}: εκτιμώμενο μέγεθος {actual}, όριο {limit}.",
+          "bitrate-too-high": "{platform}: ρυθμός {actual}, όριο {limit}.",
+          "fps-out-of-range": "{platform}: {actual} καρέ/δευτ., εκτός του ορίου {limit}.",
+          "codec-not-accepted": "{platform}: ο κωδικοποιητής {actual} δεν γίνεται δεκτός (δεκτοί: {limit})."
+        },
+        "safeZone": "{platform}: «{layer}» κάτω από τα κουμπιά της πλατφόρμας, {from}–{to}",
+        "captionTooFast": "«{text}» στο {at}: {rate} χαρακτήρες/δευτ., όριο {limit}",
+        "captionTooBrief": "«{text}» στο {at}: {duration}″ στην οθόνη, ελάχιστο {limit}″",
+        "audioDropped": "Ο browser δεν μπορεί να κωδικοποιήσει ήχο AAC — το βίντεο θα βγει χωρίς ήχο.",
+        "audioDroppedPlatforms": "Ο browser δεν μπορεί να κωδικοποιήσει ήχο AAC — το βίντεο θα βγει χωρίς ήχο. Ζητούν AAC: {platforms}.",
+        "audioFormat": "{platform}: η μορφή ήχου δεν ταιριάζει ({violations}).",
+        "loudness": "Ένταση {lufs} LUFS — ο στόχος είναι {target} LUFS.",
+        "truePeak": "Κορυφή {peak} dBTP — πάνω από το όριο {ceiling} dBTP."
+      },
+      "audioViolations": {
+        "codec": "κωδικοποιητής",
+        "sample-rate": "συχνότητα δειγματοληψίας",
+        "channels": "κανάλια",
+        "bitrate": "ρυθμός"
+      }
     },
     "referenceReel": {
       "chapterExterior": "Εξωτερικά",

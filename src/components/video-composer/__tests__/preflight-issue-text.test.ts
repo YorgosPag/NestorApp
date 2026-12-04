@@ -1,0 +1,66 @@
+/**
+ * ADR-957 §3.18 · §3.19 — every preflight kind has a group, a sentence (its own key) and, only when it points at a
+ * moment, a time to seek to. The translator is an echo, so the test sees the key and the parameters.
+ */
+
+import type { VideoPreflightIssue, VideoTimeline } from '@/lib/media/video-composer';
+
+import { PREFLIGHT_GROUPS, preflightIssueView } from '../preflight-issue-text';
+
+const t = (key: string, params?: Record<string, string | number>) => `${key}${params ? ` ${JSON.stringify(params)}` : ''}`;
+const emptyTimeline = { chapters: [] } as unknown as VideoTimeline;
+const ctx = { t, language: 'en', timeline: emptyTimeline };
+const cue = { startSec: 4.5, endSec: 5, text: 'Θέα στη θάλασσα\nδεύτερη', sceneId: 's', layerId: 'l' };
+
+const ISSUES: readonly VideoPreflightIssue[] = [
+  { kind: 'platform', platform: 'tiktok', code: 'too-long', actual: 200, limit: 180 },
+  { kind: 'platform', platform: 'tiktok', code: 'codec-not-accepted', actual: 'av1', limit: 'avc,hevc' },
+  { kind: 'safe-zone', platform: 'tiktok', chapterIndex: 0, sceneIndex: 0, sceneId: 's', layerId: 'l', fromSec: 2, toSec: 3 },
+  { kind: 'caption-too-fast', cue, charsPerSec: 30, limit: 17 },
+  { kind: 'caption-too-brief', cue, durationSec: 0.5, limit: 5 / 6 },
+  { kind: 'audio-dropped', reason: 'aac-unavailable', platforms: [] },
+  { kind: 'audio-dropped', reason: 'aac-unavailable', platforms: ['tiktok', 'youtube-shorts'] },
+  { kind: 'audio-format', platform: 'tiktok', violations: ['codec', 'sample-rate'] },
+  { kind: 'loudness-off-target', integratedLufs: -20, targetLufs: -14 },
+  { kind: 'true-peak-over', truePeakDbtp: 0.4, ceilingDbtp: -1 },
+];
+
+describe('preflightIssueView', () => {
+  const views = ISSUES.map((issue) => preflightIssueView(issue, ctx));
+
+  it('puts every kind in a known group, in the order videoPreflight builds the list', () => {
+    expect(views.map((v) => v.group)).toEqual([
+      'platform', 'platform', 'safeZone', 'captions', 'captions', 'audio', 'audio', 'audio', 'audio', 'audio',
+    ]);
+    for (const v of views) expect(PREFLIGHT_GROUPS).toContain(v.group);
+  });
+
+  it('points at a moment ONLY for safe zones and captions', () => {
+    expect(views.map((v) => v.atSec)).toEqual([null, null, 2, 4.5, 4.5, null, null, null, null, null]);
+  });
+
+  it('uses each kind its own sentence key', () => {
+    expect(views.map((v) => v.text.split(' ')[0])).toEqual([
+      'media.preflight.issues.platform.too-long',
+      'media.preflight.issues.platform.codec-not-accepted',
+      'media.preflight.issues.safeZone',
+      'media.preflight.issues.captionTooFast',
+      'media.preflight.issues.captionTooBrief',
+      'media.preflight.issues.audioDropped',
+      'media.preflight.issues.audioDroppedPlatforms',
+      'media.preflight.issues.audioFormat',
+      'media.preflight.issues.loudness',
+      'media.preflight.issues.truePeak',
+    ]);
+  });
+
+  it('formats a duration bound as a clock and keeps a codec list as text', () => {
+    expect(views[0].text).toContain('"actual":"3:20"');
+    expect(views[0].text).toContain('"limit":"3:00"');
+    expect(views[1].text).toContain('"limit":"avc,hevc"');
+  });
+
+  it('quotes the FIRST line of a caption', () => {
+    expect(views[3].text).toContain('"text":"Θέα στη θάλασσα"');
+  });
+});

@@ -24,8 +24,26 @@ export interface CaptionCue {
   readonly layerId: string;
 }
 
-function isCaptionLayer(layer: TimelineLayer): layer is TimelineTextLayer {
+/** A caption = a text layer marked `role: 'caption'` that says something (an empty one paints nothing). */
+export function isCaptionLayer(layer: TimelineLayer): layer is TimelineTextLayer {
   return layer.kind === 'text' && layer.role === 'caption' && layer.text.trim().length > 0;
+}
+
+/**
+ * The timeline WITHOUT its captions — what the editor's preview shows when the user hides them. Durations, scenes
+ * and every other layer stay ⇒ the same frame count and clock, so the player keeps its frame. The MP4 and the cover
+ * are rendered from the full timeline. Returns the SAME object when there is nothing to hide (stable identity).
+ */
+export function withoutCaptions(timeline: VideoTimeline): VideoTimeline {
+  const hasCaptions = timeline.chapters.some((c) => c.scenes.some((s) => s.layers.some(isCaptionLayer)));
+  if (!hasCaptions) return timeline;
+  return {
+    ...timeline,
+    chapters: timeline.chapters.map((chapter) => ({
+      ...chapter,
+      scenes: chapter.scenes.map((scene) => ({ ...scene, layers: scene.layers.filter((l) => !isCaptionLayer(l)) })),
+    })),
+  };
 }
 
 /** Every caption cue of the video, ordered by start time (ties keep paint order). Empty ⇒ no captions. */

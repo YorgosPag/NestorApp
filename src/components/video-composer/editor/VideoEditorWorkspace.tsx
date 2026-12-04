@@ -25,7 +25,9 @@
 
 import { useRef, type ReactNode, type RefObject } from 'react';
 
+import { useCaptionTrack } from '@/hooks/media/useCaptionTrack';
 import { useSafeZones } from '@/hooks/media/useSafeZones';
+import { useVideoPreflight } from '@/hooks/media/useVideoPreflight';
 import { usePosterFrame } from '@/hooks/media/usePosterFrame';
 import { useTimelineExport } from '@/hooks/media/useTimelineExport';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
@@ -38,7 +40,7 @@ import { useTimelinePlayerEngine } from '../use-timeline-player-engine';
 import { VideoEditorInspector, type VideoEditorTab } from './VideoEditorInspector';
 import { VideoEditorSplit, useInspectorHost } from './VideoEditorSplit';
 import { VideoEditorTopBar, type VideoEditorExit } from './VideoEditorTopBar';
-import { EXPORT_TAB_ID, useVideoEditorTabs } from './useVideoEditorTabs';
+import { EXPORT_TAB_ID, useVideoEditorTabs, type EngineTabState } from './useVideoEditorTabs';
 import { useVideoEditorShortcuts } from './useVideoEditorShortcuts';
 
 export interface VideoEditorWorkspaceProps {
@@ -58,21 +60,34 @@ export interface VideoEditorWorkspaceProps {
   readonly autoPlay?: boolean;
 }
 
-export function VideoEditorWorkspace(props: VideoEditorWorkspaceProps) {
+/**
+ * The editor's state: export · safe zones · cover · captions · preflight, and the player. The player paints
+ * `captions.displayTimeline` (captions hidden ⇒ preview only, §3.18); export and cover always use the full timeline.
+ */
+function useVideoEditorState(props: VideoEditorWorkspaceProps) {
   const { timeline, assets, fileName, coverFileName } = props;
   const exportJob = useTimelineExport({ timeline, assets, fileName });
   const zones = useSafeZones(timeline);
   const poster = usePosterFrame(timeline, assets);
+  const captions = useCaptionTrack(timeline, fileName);
+  const preflight = useVideoPreflight(timeline, zones.platforms);
   const engine = useTimelinePlayerEngine({
-    timeline, assets, loop: false, autoPlay: props.autoPlay ?? false, suspended: exportJob.exporting,
+    timeline: captions.displayTimeline, assets, loop: false, autoPlay: props.autoPlay ?? false,
+    suspended: exportJob.exporting,
   });
+  const state: EngineTabState = { timeline, zones, poster, exportJob, coverFileName, captions, preflight };
+  return { state, engine };
+}
+
+export function VideoEditorWorkspace(props: VideoEditorWorkspaceProps) {
+  const { timeline, assets } = props;
+  const { state, engine } = useVideoEditorState(props);
+  const { exportJob, zones } = state;
   const inspectorHost = useInspectorHost();
   const playerRegion = useRef<HTMLElement>(null);
   const inspectorRegion = useRef<HTMLElement>(null);
   const shortcuts = useVideoEditorShortcuts({ playerRegion, inspectorRegion, toggleInspector: inspectorHost.toggle });
-  const tabs = useVideoEditorTabs({
-    timeline, zones, poster, exportJob, coverFileName, engine, leadingTabs: props.leadingTabs,
-  });
+  const tabs = useVideoEditorTabs({ state, engine, leadingTabs: props.leadingTabs });
   const onExportRequested = () => {
     tabs.setValue(EXPORT_TAB_ID);
     inspectorHost.reveal();

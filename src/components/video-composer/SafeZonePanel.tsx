@@ -22,6 +22,7 @@ import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { formatMediaClock } from '@/lib/media/media-clock';
 import type { SafeZoneIssue, TimelineLayer, VideoTimeline } from '@/lib/media/video-composer';
 import type { VideoPlatformId } from '@/config/video-platform-specs';
+import { timelineLayerName } from './timeline-layer-name';
 
 export interface SafeZonePanelProps {
   readonly timeline: VideoTimeline;
@@ -108,7 +109,7 @@ function IssueList({ timeline, issues, fps, onSeekFrame }: IssueListProps) {
             onClick={() => onSeekFrame(Math.round(issue.fromSec * fps))}
           >
             {t('media.safeZones.issue', {
-              layer: layerName(timeline, issue, kindName),
+              layer: timelineLayerName(timeline, issue, kindName),
               from: formatMediaClock(issue.fromSec),
               to: formatMediaClock(issue.toSec),
             })}
@@ -117,16 +118,4 @@ function IssueList({ timeline, issues, fps, onSeekFrame }: IssueListProps) {
       ))}
     </ul>
   );
-}
-
-/** A human name for the layer: its own text (first line) for a caption, its kind otherwise. */
-function layerName(
-  timeline: VideoTimeline,
-  issue: SafeZoneIssue,
-  kindName: (kind: TimelineLayer['kind']) => string,
-): string {
-  const layer = timeline.chapters[issue.chapterIndex]?.scenes[issue.sceneIndex]?.layers.find((l) => l.id === issue.layerId);
-  if (!layer) return issue.layerId;
-  if (layer.kind === 'text') return layer.text.split('\n')[0];
-  return kindName(layer.kind);
 }

@@ -12,7 +12,7 @@ export {
   readingDurationSec,
   type CaptionFrame,
 } from './caption-chunks';
-export { timelineCaptionCues, type CaptionCue } from './caption-cues';
+export { isCaptionLayer, timelineCaptionCues, withoutCaptions, type CaptionCue } from './caption-cues';
 export {
   CAPTION_FILE_MIME,
   captionFileLines,
