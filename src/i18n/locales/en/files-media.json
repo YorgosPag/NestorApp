@@ -348,6 +348,7 @@
     "editor": {
       "back": "Back",
       "exportMp4": "Export MP4",
+      "audioPreparing": "Preparing audio…",
       "utilities": "Language, theme and account",
       "shortcuts": "Workspace: F full stage (Esc to leave) · \\ properties panel · Alt+1 player · Alt+2 properties panel",
       "inspector": {
@@ -361,6 +362,7 @@
         "poster": "Cover",
         "export": "Export",
         "subtitles": "Subtitles",
+        "audio": "Audio",
         "preflight": "Preflight",
         "keyboard": "Keys"
       }
@@ -384,6 +386,7 @@
         "noEncodableCodec": "The browser cannot encode video at this size.",
         "encoderStalled": "Encoding stopped making progress. Try again.",
         "encoderFailed": "Encoding failed. Try again.",
+        "audioPending": "The audio is still being prepared. Try the export again in a moment.",
         "unknown": "The export failed. Try again."
       }
     },
@@ -430,6 +433,28 @@
       "downloadSrt": "Download SRT",
       "downloadVtt": "Download VTT"
     },
+    "audio": {
+      "title": "Audio",
+      "listen": "Listen to the track",
+      "music": "Music",
+      "noMusic": "No music",
+      "trackLabel": "{title} — {artist}",
+      "volume": "Music volume",
+      "percent": "{value}%",
+      "ducking": {
+        "label": "Duck under the voice",
+        "off": "Off",
+        "gentle": "Gentle",
+        "normal": "Normal",
+        "strong": "Strong"
+      },
+      "fadeIn": "Fade in",
+      "fadeOut": "Fade out",
+      "seconds": "{value}″",
+      "measuring": "Measuring loudness…",
+      "unavailable": "Audio is unavailable right now.",
+      "loudness": "Loudness {lufs} LUFS · peak {peak} dBTP"
+    },
     "preflight": {
       "title": "Preflight",
       "hint": "Everything here is a warning — the video still exports.",
@@ -457,6 +482,7 @@
         "audioDroppedPlatforms": "This browser cannot encode AAC audio — the video will have no sound. AAC is required by: {platforms}.",
         "audioFormat": "{platform}: the audio format does not match ({violations}).",
         "loudness": "Loudness {lufs} LUFS — the target is {target} LUFS.",
+        "loudnessLimited": "Loudness {lufs} LUFS: below the {target} LUFS target on purpose, so the peaks stay clean.",
         "truePeak": "Peak {peak} dBTP — above the {ceiling} dBTP ceiling."
       },
       "audioViolations": {

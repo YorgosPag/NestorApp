@@ -137,10 +137,21 @@ export const AUDIO_MIX = {
   musicFadeInSec: 0.5,
   musicFadeOutSec: 1.5,
   duckDb: -12,
+  /** The panel's ducking levels (ADR-957 §3.19): gentle / normal (= Audacity Auto Duck default) / strong. */
+  duckLevelsDb: { gentle: -6, normal: -12, strong: -18 },
   duckFadeDownSec: 0.5,
   duckFadeUpSec: 0.5,
   duckMaxPauseSec: 1,
   targetLufs: -14,
   truePeakCeilingDbtp: -1,
   loudnessToleranceLu: 1,
+  /**
+   * True-peak limiter (ADR-957 §3.19), used ONLY when gain alone cannot reach `targetLufs` under the ceiling — the
+   * FFmpeg `loudnorm` linear → dynamic fallback. Attack (= look-ahead) 5 ms and release 100 ms are Spotify's
+   * published limiter times; the ceiling is TRUE peak (Spotify's is sample peak). `maxReductionDb` caps how hard
+   * it may work, so piano never pumps: past it the mix stays quieter and the preflight says why (`limitedBy`).
+   */
+  limiter: { lookaheadSec: 0.005, releaseSec: 0.1, maxReductionDb: 6 },
+  /** At most this far under the target after limiting ⇒ one corrective pass (deterministic, never a loop). */
+  limiterCorrectionLu: 0.1,
 } as const;

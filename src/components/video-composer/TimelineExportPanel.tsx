@@ -34,6 +34,7 @@ const EXPORT_ERROR_KEYS: Readonly<Record<TimelineExportErrorCode, string>> = {
   'no-encodable-codec': 'media.videoExport.errors.noEncodableCodec',
   'encoder-stalled': 'media.videoExport.errors.encoderStalled',
   'encoder-failed': 'media.videoExport.errors.encoderFailed',
+  'audio-pending': 'media.videoExport.errors.audioPending',
   unknown: 'media.videoExport.errors.unknown',
 };
 

@@ -348,6 +348,7 @@
     "editor": {
       "back": "Πίσω",
       "exportMp4": "Εξαγωγή MP4",
+      "audioPreparing": "Προετοιμασία ήχου…",
       "utilities": "Γλώσσα, θέμα και λογαριασμός",
       "shortcuts": "Χώρος εργασίας: F πλήρης σκηνή (Esc έξοδος) · \\ πάνελ ιδιοτήτων · Alt+1 player · Alt+2 πάνελ ιδιοτήτων",
       "inspector": {
@@ -361,6 +362,7 @@
         "poster": "Εξώφυλλο",
         "export": "Εξαγωγή",
         "subtitles": "Υπότιτλοι",
+        "audio": "Ήχος",
         "preflight": "Προέλεγχος",
         "keyboard": "Πλήκτρα"
       }
@@ -384,6 +386,7 @@
         "noEncodableCodec": "Ο browser δεν μπορεί να κωδικοποιήσει βίντεο σε αυτό το μέγεθος.",
         "encoderStalled": "Η κωδικοποίηση σταμάτησε να προχωρά. Δοκιμάστε ξανά.",
         "encoderFailed": "Η κωδικοποίηση απέτυχε. Δοκιμάστε ξανά.",
+        "audioPending": "Ο ήχος ετοιμάζεται ακόμη. Δοκιμάστε την εξαγωγή σε λίγο.",
         "unknown": "Η εξαγωγή απέτυχε. Δοκιμάστε ξανά."
       }
     },
@@ -430,6 +433,28 @@
       "downloadSrt": "Λήψη SRT",
       "downloadVtt": "Λήψη VTT"
     },
+    "audio": {
+      "title": "Ήχος",
+      "listen": "Ακρόαση του κομματιού",
+      "music": "Μουσική",
+      "noMusic": "Χωρίς μουσική",
+      "trackLabel": "{title} — {artist}",
+      "volume": "Ένταση μουσικής",
+      "percent": "{value}%",
+      "ducking": {
+        "label": "Χαμήλωμα κάτω από τη φωνή",
+        "off": "Όχι",
+        "gentle": "Ήπιο",
+        "normal": "Κανονικό",
+        "strong": "Έντονο"
+      },
+      "fadeIn": "Σταδιακή είσοδος",
+      "fadeOut": "Σταδιακή έξοδος",
+      "seconds": "{value}″",
+      "measuring": "Μέτρηση έντασης…",
+      "unavailable": "Ο ήχος δεν είναι διαθέσιμος αυτή τη στιγμή.",
+      "loudness": "Ένταση {lufs} LUFS · κορυφή {peak} dBTP"
+    },
     "preflight": {
       "title": "Προέλεγχος",
       "hint": "Όλα είναι προειδοποιήσεις — το βίντεο εξάγεται κανονικά.",
@@ -457,6 +482,7 @@
         "audioDroppedPlatforms": "Ο browser δεν μπορεί να κωδικοποιήσει ήχο AAC — το βίντεο θα βγει χωρίς ήχο. Ζητούν AAC: {platforms}.",
         "audioFormat": "{platform}: η μορφή ήχου δεν ταιριάζει ({violations}).",
         "loudness": "Ένταση {lufs} LUFS — ο στόχος είναι {target} LUFS.",
+        "loudnessLimited": "Ένταση {lufs} LUFS: χαμηλότερα από τον στόχο των {target} LUFS, επίτηδες, για να μείνουν καθαρές οι κορυφές του ήχου.",
         "truePeak": "Κορυφή {peak} dBTP — πάνω από το όριο {ceiling} dBTP."
       },
       "audioViolations": {

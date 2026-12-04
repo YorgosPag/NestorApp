@@ -63,4 +63,12 @@ describe('preflightIssueView', () => {
   it('quotes the FIRST line of a caption', () => {
     expect(views[3].text).toContain('"text":"Θέα στη θάλασσα"');
   });
+
+  it('a mix quieter ON PURPOSE (limited by the true peak) says why, not just «off target» (§3.19)', () => {
+    const limited = preflightIssueView(
+      { kind: 'loudness-off-target', integratedLufs: -17.27, targetLufs: -14, limitedBy: 'true-peak' }, ctx,
+    );
+    expect(limited.text).toBe('media.preflight.issues.loudnessLimited {"lufs":"-17.3","target":"-14"}');
+    expect(limited.group).toBe('audio');
+  });
 });

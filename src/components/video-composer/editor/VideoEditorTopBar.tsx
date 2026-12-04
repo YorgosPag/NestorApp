@@ -13,12 +13,14 @@
  *   `(bare)` «no utilities» declaration would become false (CHECK 3.72 Κ2).
  * 🔑 Export state stays in ONE place (`useTimelineExport`, owned by the workspace): this button and the export tab's
  *   `TimelineExportPanel` read the same job — no second start/cancel logic.
+ * 🔑 §3.19 — while the sound is still being mixed the button is DISABLED with its reason as VISIBLE text
+ *   (`aria-describedby`, never `title=`: CHECK 3.23); `useTimelineExport` refuses with `audio-pending` as the net.
  *
  * @module components/video-composer/editor/VideoEditorTopBar
  */
 
 import { ArrowLeft, Download, X } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { useId, type ReactNode } from 'react';
 
 import { Button } from '@/components/ui/button';
 import type { TimelineExport } from '@/hooks/media/useTimelineExport';
@@ -39,10 +41,14 @@ export interface VideoEditorTopBarProps {
   readonly onExportRequested: () => void;
   /** Omitted on a surface over an app page: the page beneath already offers them (CHECK 3.72 judges pages). */
   readonly utilities?: ReactNode;
+  /** Already translated. Present ⇒ «Export» is disabled and this text says why (e.g. the audio is still mixing). */
+  readonly exportBlockedReason?: string;
 }
 
-export function VideoEditorTopBar({ title, exit, exportJob, onExportRequested, utilities }: VideoEditorTopBarProps) {
+export function VideoEditorTopBar(props: VideoEditorTopBarProps) {
+  const { title, exit, exportJob, onExportRequested, utilities, exportBlockedReason } = props;
   const { t } = useTranslation('files-media');
+  const reasonId = useId();
   const { exporting, start, cancel } = exportJob;
   const onExport = () => {
     onExportRequested();
@@ -58,10 +64,16 @@ export function VideoEditorTopBar({ title, exit, exportJob, onExportRequested, u
           {t('media.videoExport.cancel')}
         </Button>
       ) : (
-        <Button size="sm" onClick={onExport}>
-          <Download aria-hidden="true" className="mr-2 h-4 w-4" />
-          {t('media.editor.exportMp4')}
-        </Button>
+        <>
+          {exportBlockedReason === undefined ? null : (
+            <p id={reasonId} role="status" className="m-0 shrink-0 text-xs text-muted-foreground">{exportBlockedReason}</p>
+          )}
+          <Button size="sm" onClick={onExport} disabled={exportBlockedReason !== undefined}
+            aria-describedby={exportBlockedReason === undefined ? undefined : reasonId}>
+            <Download aria-hidden="true" className="mr-2 h-4 w-4" />
+            {t('media.editor.exportMp4')}
+          </Button>
+        </>
       )}
       {utilities === undefined ? null : (
         <nav aria-label={t('media.editor.utilities')} className="flex shrink-0 items-center gap-1">

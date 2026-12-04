@@ -5,24 +5,28 @@
  * buffers (Μ4) — no real-time clock, no device. The buffer goes to the shared encoder as ONE audio track, so the
  * picture and the sound are muxed by the same `Output` and cannot drift apart.
  *
- * Loudness: measured (ITU BS.1770, `loudness.ts`) and brought to `AUDIO_MIX.targetLufs` with a single gain, capped
- * so the true peak stays under `AUDIO_MIX.truePeakCeilingDbtp`. The FINAL measurement is returned for the preflight.
+ * Loudness: `normalize-loudness.ts` — one gain to `AUDIO_MIX.targetLufs` under `AUDIO_MIX.truePeakCeilingDbtp`, and the
+ * true-peak limiter only when gain alone cannot reach it. The FINAL measurement is returned for the preflight.
  *
  * @module lib/media/video-composer/audio/render-audio-mix
  */
 
 import { AUDIO_ENCODING, AUDIO_MIX } from '@/config/media-constants';
 import type { AudioMixPlan, GainPoint, ScheduledAudioSource } from './audio-mix-plan';
-import { dbToGain } from './audio-mix-plan';
-import { measureLoudness, normalizationGainDb, type LoudnessMeasurement, type PcmAudio } from './loudness';
+import type { LoudnessMeasurement, PcmAudio } from './loudness';
+import { normalizeLoudness, type LoudnessLimit } from './normalize-loudness';
 import type { TimelineAudioAssets } from '../timeline-types';
 
 export interface RenderedAudioMix {
   readonly buffer: AudioBuffer;
   /** Loudness AFTER normalisation. */
   readonly loudness: LoudnessMeasurement;
-  /** Gain the normaliser applied, dB. */
+  /** Gain the normaliser applied (before the limiter), dB. */
   readonly normalizationGainDb: number;
+  /** Deepest reduction of the true-peak limiter, dB. `0` ⇒ gain alone was enough. */
+  readonly limiterReductionDb: number;
+  /** `'true-peak'` ⇒ the loudness target was out of reach without pumping (ADR-957 §3.19). */
+  readonly limitedBy: LoudnessLimit | null;
 }
 
 function applyEnvelope(param: AudioParam, envelope: readonly GainPoint[]): void {
@@ -63,14 +67,12 @@ function pcmOf(buffer: AudioBuffer): PcmAudio {
   return { sampleRate: buffer.sampleRate, channels };
 }
 
-/** Scales every channel in place by `gainDb`. */
-function applyGain(buffer: AudioBuffer, gainDb: number): void {
-  if (gainDb === 0) return;
-  const gain = dbToGain(gainDb);
-  for (let c = 0; c < buffer.numberOfChannels; c++) {
-    const data = buffer.getChannelData(c);
-    for (let i = 0; i < data.length; i++) data[i] *= gain;
-  }
+/** Writes the normalised samples back into the rendered buffer (no-op for a channel returned as it was). */
+function writeChannels(buffer: AudioBuffer, channels: readonly Float32Array[]): void {
+  channels.forEach((channel, c) => {
+    const target = buffer.getChannelData(c);
+    if (channel !== target) target.set(channel);
+  });
 }
 
 async function renderPlan(plan: AudioMixPlan, assets: TimelineAudioAssets): Promise<AudioBuffer> {
@@ -96,13 +98,13 @@ export async function renderAudioMix(
   signal?.throwIfAborted();
   const buffer = await renderPlan(plan, assets);
   signal?.throwIfAborted();
-  const measured = measureLoudness(pcmOf(buffer));
-  const gainDb = normalizationGainDb(measured, AUDIO_MIX.targetLufs, AUDIO_MIX.truePeakCeilingDbtp);
-  applyGain(buffer, gainDb);
-  // A single linear gain shifts both measures by exactly `gainDb` — no second pass over the samples.
-  const loudness = {
-    integratedLufs: measured.integratedLufs + gainDb,
-    truePeakDbtp: measured.truePeakDbtp + gainDb,
+  const normalized = normalizeLoudness(pcmOf(buffer));
+  writeChannels(buffer, normalized.channels);
+  return {
+    buffer,
+    loudness: normalized.loudness,
+    normalizationGainDb: normalized.gainDb,
+    limiterReductionDb: normalized.limiterReductionDb,
+    limitedBy: normalized.limitedBy,
   };
-  return { buffer, loudness, normalizationGainDb: gainDb };
 }

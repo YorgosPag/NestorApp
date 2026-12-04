@@ -10,6 +10,9 @@
  * 🔑 **Το unmount ακυρώνει**: έξοδος από τη σελίδα ⇒ ο κωδικοποιητής σταματά, δεν μένει να καίει CPU.
  * 🔑 **Πρόοδος ανά ποσοστό**: ένα render ανά αλλαγή ακέραιου ποσοστού, όχι ανά καρέ.
  * 🔑 **Σφάλματα με κωδικό**: ο χρήστης βλέπει μετάφραση του `code`, ποτέ ωμό μήνυμα browser (ADR-957 §3.3).
+ * 🔑 **Ήχος σε εκκρεμότητα (§3.19)**: όσο η μίξη ακόμη ετοιμάζεται (`audioPending`), το `start` ΔΕΝ ξεκινά — γίνεται
+ *   `audio-pending`. Ποτέ βίντεο χωρίς τη μουσική που διάλεξε ο χρήστης, ποτέ το παραπλανητικό `missing-asset`.
+ *   Δίχτυ ασφαλείας: ο κύριος δρόμος είναι το κουμπί, απενεργοποιημένο με ορατή αιτία όσο φορτώνει η μίξη.
  *
  * @module hooks/media/useTimelineExport
  */
@@ -21,6 +24,7 @@ import {
   composeTimelineVideo,
   isTimelineCompositionError,
   type TimelineAssets,
+  type TimelineAudioAssets,
   type TimelineCompositionErrorCode,
   type VideoTimeline,
 } from '@/lib/media/video-composer';
@@ -29,7 +33,7 @@ import { createModuleLogger } from '@/lib/telemetry';
 
 const logger = createModuleLogger('TIMELINE_EXPORT');
 
-export type TimelineExportErrorCode = TimelineCompositionErrorCode | VideoEncodingErrorCode | 'unknown';
+export type TimelineExportErrorCode = TimelineCompositionErrorCode | VideoEncodingErrorCode | 'audio-pending' | 'unknown';
 
 export type TimelineExportState =
   | { readonly status: 'idle' }
@@ -41,6 +45,10 @@ export type TimelineExportState =
 export interface TimelineExportInput {
   readonly timeline: VideoTimeline;
   readonly assets: TimelineAssets;
+  /** ADR-957 §3.19 — decoded audio of `timeline.audio`; absent ⇒ the timeline must be silent. */
+  readonly audioAssets?: TimelineAudioAssets;
+  /** §3.19 — η μίξη του `timeline.audio` ετοιμάζεται ακόμη ⇒ καμία εξαγωγή (`audio-pending`). */
+  readonly audioPending?: boolean;
   /** Όνομα του αρχείου που κατεβαίνει, με την κατάληξη (`.mp4`). */
   readonly fileName: string;
 }
@@ -54,7 +62,8 @@ export interface TimelineExport {
 
 const IDLE: TimelineExportState = { status: 'idle' };
 
-export function useTimelineExport({ timeline, assets, fileName }: TimelineExportInput): TimelineExport {
+export function useTimelineExport(input: TimelineExportInput): TimelineExport {
+  const { timeline, assets, audioAssets, audioPending = false, fileName } = input;
   const [state, setState] = useState<TimelineExportState>(IDLE);
   const controllerRef = useRef<AbortController | null>(null);
 
@@ -62,13 +71,17 @@ export function useTimelineExport({ timeline, assets, fileName }: TimelineExport
 
   const start = useCallback(() => {
     if (controllerRef.current !== null) return;
+    if (audioPending) {
+      setState({ status: 'error', code: 'audio-pending' });
+      return;
+    }
     const controller = new AbortController();
     controllerRef.current = controller;
     setState({ status: 'exporting', percent: 0 });
-    void runExport({ timeline, assets, fileName }, controller.signal, setState).finally(() => {
+    void runExport({ timeline, assets, audioAssets, fileName }, controller.signal, setState).finally(() => {
       if (controllerRef.current === controller) controllerRef.current = null;
     });
-  }, [timeline, assets, fileName]);
+  }, [timeline, assets, audioAssets, audioPending, fileName]);
 
   const cancel = useCallback(() => controllerRef.current?.abort(), []);
 
@@ -83,6 +96,7 @@ async function runExport(input: TimelineExportInput, signal: AbortSignal, setSta
     const { blob } = await composeTimelineVideo({
       timeline: input.timeline,
       assets: input.assets,
+      audioAssets: input.audioAssets,
       signal,
       onProgress: percentReporter(setState),
     });

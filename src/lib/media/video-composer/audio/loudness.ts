@@ -148,11 +148,13 @@ function interpolatorPhases(): Float64Array[] {
   return phases;
 }
 
-function channelTruePeak(channel: Float32Array, phases: readonly Float64Array[]): number {
-  const half = INTERPOLATOR_TAPS_PER_PHASE / 2;
-  let peak = 0;
+/** Samples on either side of `n` that the interpolator reads for the points between `n` and `n + 1`. */
+export const TRUE_PEAK_SUPPORT_SAMPLES = INTERPOLATOR_TAPS_PER_PHASE / 2;
+
+function channelPeakEnvelope(channel: Float32Array, phases: readonly Float64Array[], out: Float32Array): void {
+  const half = TRUE_PEAK_SUPPORT_SAMPLES;
   for (let n = 0; n < channel.length; n++) {
-    peak = Math.max(peak, Math.abs(channel[n]));
+    let peak = Math.abs(channel[n]);
     for (let p = 1; p < phases.length; p++) {
       let acc = 0;
       for (let j = 0; j < INTERPOLATOR_TAPS_PER_PHASE; j++) {
@@ -161,14 +163,28 @@ function channelTruePeak(channel: Float32Array, phases: readonly Float64Array[])
       }
       peak = Math.max(peak, Math.abs(acc));
     }
+    if (peak > out[n]) out[n] = peak;
   }
-  return peak;
+}
+
+/**
+ * Linear true-peak magnitude at every sample position (the sample and its 3 oversampled successors), as the
+ * maximum over ALL channels (stereo-linked). The ONE interpolator: `truePeak` is its maximum and the true-peak
+ * limiter (`true-peak-limiter.ts`) reads it, so the limiter cannot pass what the measurement then flags.
+ */
+export function truePeakEnvelope(audio: PcmAudio): Float32Array {
+  const length = audio.channels[0]?.length ?? 0;
+  const envelope = new Float32Array(length);
+  const phases = interpolatorPhases();
+  for (const channel of audio.channels) channelPeakEnvelope(channel, phases, envelope);
+  return envelope;
 }
 
 /** True peak, dBTP (BS.1770-4 Annex 2 structure: 4× oversampling, absolute maximum). */
 export function truePeak(audio: PcmAudio): number {
-  const phases = interpolatorPhases();
-  const peak = Math.max(0, ...audio.channels.map((channel) => channelTruePeak(channel, phases)));
+  const envelope = truePeakEnvelope(audio);
+  let peak = 0;
+  for (let i = 0; i < envelope.length; i++) if (envelope[i] > peak) peak = envelope[i];
   return peak > 0 ? 20 * Math.log10(peak) : Number.NEGATIVE_INFINITY;
 }
 

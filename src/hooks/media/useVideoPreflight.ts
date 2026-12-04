@@ -5,7 +5,8 @@
  * (`useSafeZones.platforms`: the vertical destinations whose rules apply to this timeline), so the «Zones» and
  * «Preflight» tabs can never judge different platforms. Every issue is a warning: the export is never blocked.
  *
- * Audio is not judged here yet (`videoPreflight` without `audio`): the sound joins with ADR-957 §3.19.
+ * Audio (§3.19): the editor's mix report (`audioReportOf`); absent ⇒ not judged yet. Pass a STABLE object (memoised
+ * by the caller), or the list is rebuilt every render.
  *
  * @module hooks/media/useVideoPreflight
  */
@@ -13,11 +14,17 @@
 import { useMemo } from 'react';
 
 import type { VideoPlatformId } from '@/config/video-platform-specs';
-import { videoPreflight, type VideoPreflightIssue, type VideoTimeline } from '@/lib/media/video-composer';
+import {
+  videoPreflight,
+  type TimelineAudioReport,
+  type VideoPreflightIssue,
+  type VideoTimeline,
+} from '@/lib/media/video-composer';
 
 export function useVideoPreflight(
   timeline: VideoTimeline,
   platforms: readonly VideoPlatformId[],
+  audio?: TimelineAudioReport,
 ): readonly VideoPreflightIssue[] {
-  return useMemo(() => videoPreflight({ timeline, platforms }), [timeline, platforms]);
+  return useMemo(() => videoPreflight({ timeline, platforms, audio }), [timeline, platforms, audio]);
 }

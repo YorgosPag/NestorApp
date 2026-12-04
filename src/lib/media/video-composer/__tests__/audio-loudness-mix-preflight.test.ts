@@ -146,6 +146,8 @@ describe('audioPreflightIssues', () => {
       status: 'included',
       loudness: { integratedLufs: AUDIO_MIX.targetLufs, truePeakDbtp: -3 },
       normalizationGainDb: 0,
+      limiterReductionDb: 0,
+      limitedBy: null,
     };
     expect(audioPreflightIssues(included, VIDEO_PLATFORM_IDS)).toEqual([]);
   });
@@ -168,8 +170,27 @@ describe('audioPreflightIssues', () => {
       status: 'included',
       loudness: { integratedLufs: AUDIO_MIX.targetLufs - 4, truePeakDbtp: -0.2 },
       normalizationGainDb: 3,
+      limiterReductionDb: 0,
+      limitedBy: null,
     };
-    expect(audioPreflightIssues(report, []).map((issue) => issue.kind)).toEqual(['loudness-off-target', 'true-peak-over']);
+    const issues = audioPreflightIssues(report, []);
+    expect(issues.map((issue) => issue.kind)).toEqual(['loudness-off-target', 'true-peak-over']);
+    expect(issues[0]).not.toHaveProperty('limitedBy');
+  });
+
+  it('quiet ON PURPOSE (the peaks capped the limiter) says why — and only when quieter, never louder', () => {
+    const quiet: TimelineAudioReport = {
+      status: 'included',
+      loudness: { integratedLufs: AUDIO_MIX.targetLufs - 3, truePeakDbtp: AUDIO_MIX.truePeakCeilingDbtp },
+      normalizationGainDb: 5,
+      limiterReductionDb: AUDIO_MIX.limiter.maxReductionDb,
+      limitedBy: 'true-peak',
+    };
+    expect(audioPreflightIssues(quiet, [])).toEqual([
+      { kind: 'loudness-off-target', integratedLufs: AUDIO_MIX.targetLufs - 3, targetLufs: AUDIO_MIX.targetLufs, limitedBy: 'true-peak' },
+    ]);
+    const loud = { ...quiet, loudness: { ...quiet.loudness, integratedLufs: AUDIO_MIX.targetLufs + 3 } };
+    expect(audioPreflightIssues(loud, [])[0]).not.toHaveProperty('limitedBy');
   });
 
   it('no audio ⇒ no audio warning', () => {

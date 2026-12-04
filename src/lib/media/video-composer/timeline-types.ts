@@ -156,9 +156,14 @@ export interface TimelineVoiceClip {
  * ADR-957 §3.19 — the audio of the video, two buses (music · voice). Plain data like the rest of the timeline: the
  * mix is a function of this description and the decoded buffers alone (Μ4).
  */
+/** How far the music dips under the voice (`AUDIO_MIX.duckLevelsDb`); `off` ⇒ it never dips. */
+export type TimelineDuckingLevel = 'off' | 'gentle' | 'normal' | 'strong';
+
 export interface TimelineAudio {
   readonly music?: TimelineMusicBed;
   readonly voice?: readonly TimelineVoiceClip[];
+  /** Absent ⇒ `AUDIO_MIX.duckDb` (= `normal`). Optional ⇒ stored timelines stay valid (no schema bump). */
+  readonly ducking?: TimelineDuckingLevel;
 }
 
 export interface VideoTimeline {

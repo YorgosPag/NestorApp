@@ -23,15 +23,23 @@
  * @module components/video-composer/editor/VideoEditorWorkspace
  */
 
-import { useRef, type ReactNode, type RefObject } from 'react';
+import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { useCaptionTrack } from '@/hooks/media/useCaptionTrack';
+import { useMixPlayback } from '@/hooks/media/useMixPlayback';
 import { useSafeZones } from '@/hooks/media/useSafeZones';
 import { useVideoPreflight } from '@/hooks/media/useVideoPreflight';
 import { usePosterFrame } from '@/hooks/media/usePosterFrame';
+import { audioReportOf, useTimelineAudioMix } from '@/hooks/media/useTimelineAudioMix';
 import { useTimelineExport } from '@/hooks/media/useTimelineExport';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
-import type { TimelineAssets, VideoTimeline } from '@/lib/media/video-composer';
+import {
+  DEFAULT_AUDIO_SETTINGS,
+  withAudioSettings,
+  type TimelineAssets,
+  type TimelineAudioSettings,
+  type VideoTimeline,
+} from '@/lib/media/video-composer';
 
 import { PlayerStage } from '../PlayerStage';
 import { PlayerTransport } from '../PlayerTransport';
@@ -61,28 +69,54 @@ export interface VideoEditorWorkspaceProps {
 }
 
 /**
- * The editor's state: export · safe zones · cover · captions · preflight, and the player. The player paints
- * `captions.displayTimeline` (captions hidden ⇒ preview only, §3.18); export and cover always use the full timeline.
+ * §3.19 — the editor's sound: the panel's settings → THE timeline with audio (`withAudioSettings`) → ONE mix that the
+ * meter shows, the preview plays (`useMixPlayback`, after the first gesture) and the export encodes (`audioAssets`).
+ */
+function useEditorAudio(source: VideoTimeline) {
+  const [settings, setSettings] = useState<TimelineAudioSettings>(DEFAULT_AUDIO_SETTINGS);
+  const timeline = useMemo(() => withAudioSettings(source, settings), [source, settings]);
+  const mix = useTimelineAudioMix(timeline);
+  const report = useMemo(() => audioReportOf(mix), [mix]);
+  const ready = mix.status === 'ready' ? mix : null;
+  return {
+    timeline, report, pending: mix.status === 'loading',
+    audioAssets: ready?.audioAssets, buffer: ready?.mix.buffer ?? null,
+    panel: { settings, onChange: setSettings, mix },
+  };
+}
+
+/**
+ * The editor's state: sound · export · safe zones · cover · captions · preflight, and the player. ONE timeline — the
+ * source with the panel's audio — feeds all of them. The player paints `captions.displayTimeline` (captions hidden ⇒
+ * preview only, §3.18); export and cover always use the full timeline.
  */
 function useVideoEditorState(props: VideoEditorWorkspaceProps) {
-  const { timeline, assets, fileName, coverFileName } = props;
-  const exportJob = useTimelineExport({ timeline, assets, fileName });
+  const { assets, fileName, coverFileName } = props;
+  const audio = useEditorAudio(props.timeline);
+  const { timeline } = audio;
+  const exportJob = useTimelineExport({
+    timeline, assets, audioAssets: audio.audioAssets, audioPending: audio.pending, fileName,
+  });
   const zones = useSafeZones(timeline);
   const poster = usePosterFrame(timeline, assets);
   const captions = useCaptionTrack(timeline, fileName);
-  const preflight = useVideoPreflight(timeline, zones.platforms);
+  const preflight = useVideoPreflight(timeline, zones.platforms, audio.report);
   const engine = useTimelinePlayerEngine({
     timeline: captions.displayTimeline, assets, loop: false, autoPlay: props.autoPlay ?? false,
     suspended: exportJob.exporting,
   });
-  const state: EngineTabState = { timeline, zones, poster, exportJob, coverFileName, captions, preflight };
-  return { state, engine };
+  useMixPlayback({ buffer: exportJob.exporting ? null : audio.buffer, playback: engine.playback, fps: engine.timing.fps });
+  const state: EngineTabState = {
+    timeline, zones, poster, exportJob, coverFileName, captions, preflight, audio: audio.panel,
+  };
+  return { state, engine, audioPending: audio.pending };
 }
 
 export function VideoEditorWorkspace(props: VideoEditorWorkspaceProps) {
-  const { timeline, assets } = props;
-  const { state, engine } = useVideoEditorState(props);
-  const { exportJob, zones } = state;
+  const { assets } = props;
+  const { state, engine, audioPending } = useVideoEditorState(props);
+  const { timeline, exportJob, zones } = state;
+  const { t } = useTranslation('files-media');
   const inspectorHost = useInspectorHost();
   const playerRegion = useRef<HTMLElement>(null);
   const inspectorRegion = useRef<HTMLElement>(null);
@@ -98,7 +132,8 @@ export function VideoEditorWorkspace(props: VideoEditorWorkspaceProps) {
       className="grid h-dvh w-full grid-rows-[auto_minmax(0,1fr)] bg-background text-foreground">
       {shortcuts.stageFocus ? <span aria-hidden="true" /> : (
         <VideoEditorTopBar title={props.title} exit={props.exit} exportJob={exportJob}
-          onExportRequested={onExportRequested} utilities={props.utilities} />
+          onExportRequested={onExportRequested} utilities={props.utilities}
+          exportBlockedReason={audioPending ? t('media.editor.audioPreparing') : undefined} />
       )}
       <VideoEditorSplit host={inspectorHost} hideInspector={shortcuts.stageFocus}
         stage={

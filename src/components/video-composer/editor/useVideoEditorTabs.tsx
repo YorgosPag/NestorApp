@@ -2,10 +2,10 @@
 
 /**
  * ADR-957 §3.20 — the tabs of the editor's properties panel, built from the panels that ALREADY exist (§3.15 export ·
- * §3.16 safe zones + cover · §3.18 subtitles + preflight), plus the keyboard reference the old page header carried.
+ * §3.16 safe zones + cover · §3.18 subtitles + preflight · §3.19 audio), plus the keyboard reference the old page header carried.
  *
  * 🔑 §3.18 — **ONE registry** (`ENGINE_TABS`): a new tab is ONE line there, plus — if its panel needs state the
- *   others do not — ONE field of `EngineTabContext`. Nothing else learns about it (§3.19 audio joins the same way).
+ *   others do not — ONE field of `EngineTabContext`. Nothing else learns about it (§3.19 audio = one line + the `audio` field).
  * 🔑 §3.20 (δ) — **the selected tab lives HERE**, above both placements (panel · bottom sheet): resizing across the
  *   breakpoint moves the inspector, never resets the tab the user was on.
  * 🔑 **Leading tabs** belong to the surface that hosts the editor (the company Reel's language + mode): they come first
@@ -21,6 +21,7 @@ import {
   Image as ImageIcon,
   Keyboard,
   ListChecks,
+  Music,
   type LucideIcon,
 } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -32,6 +33,7 @@ import type { TimelineExport } from '@/hooks/media/useTimelineExport';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import type { VideoPreflightIssue, VideoTimeline } from '@/lib/media/video-composer';
 
+import { AudioPanel, type AudioPanelProps } from '../AudioPanel';
 import { CaptionsPanel } from '../CaptionsPanel';
 import { PosterFramePicker } from '../PosterFramePicker';
 import { PreflightPanel } from '../PreflightPanel';
@@ -43,6 +45,7 @@ import type { VideoEditorTab } from './VideoEditorInspector';
 export const SAFE_ZONES_TAB_ID = 'safe-zones';
 export const POSTER_TAB_ID = 'poster';
 export const SUBTITLES_TAB_ID = 'subtitles';
+export const AUDIO_TAB_ID = 'audio';
 export const PREFLIGHT_TAB_ID = 'preflight';
 export const EXPORT_TAB_ID = 'export';
 export const KEYBOARD_TAB_ID = 'keyboard';
@@ -56,6 +59,8 @@ export interface EngineTabContext {
   readonly exportJob: TimelineExport;
   readonly coverFileName: string;
   readonly captions: CaptionTrack;
+  /** §3.19 — the «Ήχος» panel's controlled state + THE mix. */
+  readonly audio: AudioPanelProps;
   readonly preflight: readonly VideoPreflightIssue[];
   readonly frame: number;
   readonly fps: number;
@@ -75,6 +80,7 @@ export const ENGINE_TABS: readonly EngineTabSpec[] = [
   { id: SAFE_ZONES_TAB_ID, labelKey: 'media.editor.tabs.safeZones', icon: Frame, render: (c) => <SafeZonePanel timeline={c.timeline} zones={c.zones} fps={c.fps} onSeekFrame={c.seekFrame} /> },
   { id: POSTER_TAB_ID, labelKey: 'media.editor.tabs.poster', icon: ImageIcon, render: (c) => <PosterFramePicker poster={c.poster} currentFrame={c.frame} fps={c.fps} onSeekFrame={c.seekFrame} fileName={c.coverFileName} /> },
   { id: SUBTITLES_TAB_ID, labelKey: 'media.editor.tabs.subtitles', icon: Captions, render: (c) => <CaptionsPanel captions={c.captions} /> },
+  { id: AUDIO_TAB_ID, labelKey: 'media.editor.tabs.audio', icon: Music, render: (c) => <AudioPanel {...c.audio} /> },
   { id: PREFLIGHT_TAB_ID, labelKey: 'media.editor.tabs.preflight', icon: ListChecks, render: (c) => <PreflightPanel timeline={c.timeline} issues={c.preflight} fps={c.fps} onSeekFrame={c.seekFrame} /> },
   { id: EXPORT_TAB_ID, labelKey: 'media.editor.tabs.export', icon: Download, render: (c) => <TimelineExportPanel job={c.exportJob} /> },
   { id: KEYBOARD_TAB_ID, labelKey: 'media.editor.tabs.keyboard', icon: Keyboard, render: () => <KeyboardReference /> },

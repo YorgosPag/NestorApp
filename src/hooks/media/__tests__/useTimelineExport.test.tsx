@@ -146,6 +146,22 @@ describe('useTimelineExport', () => {
     await act(async () => result.current.start());
     expect(result.current.state).toEqual({ status: 'error', code: 'no-encodable-codec' });
   });
+
+  it('audio still mixing ⇒ audio-pending: no encoder, no silent video, no misleading missing-asset (§3.19)', async () => {
+    composer.composeTimelineVideo.mockClear();
+    const { result, rerender } = renderHook((pending: boolean) => useTimelineExport({ ...INPUT, audioPending: pending }), {
+      initialProps: true,
+    });
+    await act(async () => result.current.start());
+    expect(result.current.state).toEqual({ status: 'error', code: 'audio-pending' });
+    expect(composer.composeTimelineVideo).not.toHaveBeenCalled();
+    // The mix is ready ⇒ the same hook exports normally.
+    controllableCompose();
+    rerender(false);
+    act(() => result.current.start());
+    expect(result.current.state).toEqual({ status: 'exporting', percent: 0 });
+    expect(composer.composeTimelineVideo).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('exportErrorCode', () => {

@@ -6,7 +6,7 @@
 import el from '@/i18n/locales/el/files-media.json';
 import en from '@/i18n/locales/en/files-media.json';
 
-import { DEFAULT_TAB_ID, ENGINE_TABS, PREFLIGHT_TAB_ID, SUBTITLES_TAB_ID } from '../useVideoEditorTabs';
+import { AUDIO_TAB_ID, DEFAULT_TAB_ID, ENGINE_TABS, PREFLIGHT_TAB_ID, SUBTITLES_TAB_ID } from '../useVideoEditorTabs';
 
 function lookup(json: unknown, key: string): unknown {
   return key.split('.').reduce<unknown>(
@@ -25,6 +25,11 @@ describe('ENGINE_TABS', () => {
 
   it('offers subtitles and preflight (§3.18)', () => {
     expect(ids).toEqual(expect.arrayContaining([SUBTITLES_TAB_ID, PREFLIGHT_TAB_ID]));
+  });
+
+  it('offers audio between subtitles and preflight (§3.19)', () => {
+    expect(ids.indexOf(AUDIO_TAB_ID)).toBe(ids.indexOf(SUBTITLES_TAB_ID) + 1);
+    expect(ids.indexOf(PREFLIGHT_TAB_ID)).toBe(ids.indexOf(AUDIO_TAB_ID) + 1);
   });
 
   it.each(['el', 'en'] as const)('every label key exists in %s', (language) => {

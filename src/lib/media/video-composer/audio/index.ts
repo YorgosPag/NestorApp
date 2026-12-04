@@ -8,7 +8,19 @@
  */
 
 export {
+  AUDIO_DUCKING_LEVELS,
+  AUDIO_FADE_RANGE_SEC,
+  clampFadeSec,
+  DEFAULT_AUDIO_SETTINGS,
+  dbToVolumePercent,
+  timelineAudioOf,
+  volumePercentToDb,
+  withAudioSettings,
+  type TimelineAudioSettings,
+} from './audio-settings';
+export {
   dbToGain,
+  duckDepthDb,
   duckIntervals,
   gainAt,
   planAudioMix,
@@ -27,9 +39,12 @@ export {
   type PcmAudio,
 } from './loudness';
 export {
+  mixTimelineAudio,
   prepareTimelineAudio,
   type PreparedTimelineAudio,
   type PrepareTimelineAudioInput,
   type TimelineAudioReport,
 } from './prepare-timeline-audio';
+export { normalizeLoudness, type LoudnessLimit, type NormalizedLoudness } from './normalize-loudness';
 export { renderAudioMix, type RenderedAudioMix } from './render-audio-mix';
+export { limitTruePeak, type LimitedAudio, type TruePeakLimiterParams } from './true-peak-limiter';

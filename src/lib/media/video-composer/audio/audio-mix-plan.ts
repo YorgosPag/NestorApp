@@ -11,7 +11,7 @@
  */
 
 import { AUDIO_MIX } from '@/config/media-constants';
-import type { TimelineAudio, TimelineMusicBed, TimelineVoiceClip } from '../timeline-types';
+import type { TimelineAudio, TimelineDuckingLevel, TimelineMusicBed, TimelineVoiceClip } from '../timeline-types';
 
 /** A point of a gain curve; the curve is linear in GAIN between consecutive points. */
 export interface GainPoint {
@@ -105,8 +105,16 @@ export function gainAt(curve: readonly GainPoint[], timeSec: number): number {
   return curve[curve.length - 1].gain;
 }
 
-function duckCurve(intervals: readonly Interval[]): GainPoint[] {
-  const ducked = dbToGain(AUDIO_MIX.duckDb);
+/** The duck depth of the chosen level, dB; `off` ⇒ `null` (no ducking at all). Absent ⇒ `AUDIO_MIX.duckDb`. */
+export function duckDepthDb(level: TimelineDuckingLevel | undefined): number | null {
+  if (level === undefined) return AUDIO_MIX.duckDb;
+  return level === 'off' ? null : AUDIO_MIX.duckLevelsDb[level];
+}
+
+function duckCurve(intervals: readonly Interval[], level: TimelineDuckingLevel | undefined): GainPoint[] {
+  const depthDb = duckDepthDb(level);
+  if (depthDb === null) return [];
+  const ducked = dbToGain(depthDb);
   return intervals.flatMap(({ start, end }) => [
     { timeSec: Math.max(0, start - AUDIO_MIX.duckFadeDownSec), gain: 1 },
     { timeSec: start, gain: ducked },
@@ -127,10 +135,15 @@ function fadeCurve(music: TimelineMusicBed, durationSec: number): GainPoint[] {
 }
 
 /** Product of the fade and duck curves, sampled at the union of their breakpoints. */
-function musicEnvelope(music: TimelineMusicBed, voice: readonly ScheduledAudioSource[], durationSec: number): GainPoint[] {
+function musicEnvelope(
+  music: TimelineMusicBed,
+  voice: readonly ScheduledAudioSource[],
+  durationSec: number,
+  ducking: TimelineDuckingLevel | undefined,
+): GainPoint[] {
   const bed = dbToGain(music.gainDb ?? AUDIO_MIX.musicGainDb);
   const fades = fadeCurve(music, durationSec);
-  const ducks = duckCurve(duckIntervals(voice));
+  const ducks = duckCurve(duckIntervals(voice), ducking);
   const times = [...new Set([...fades, ...ducks].map((p) => p.timeSec))]
     .filter((t) => t >= 0 && t <= durationSec)
     .sort((a, b) => a - b);
@@ -147,6 +160,6 @@ export function planAudioMix(input: AudioMixPlanInput): AudioMixPlan {
   return {
     durationSec,
     sources: music ? [musicSource(music, durationSec), ...voice] : voice,
-    musicEnvelope: music ? musicEnvelope(music, voice, durationSec) : [],
+    musicEnvelope: music ? musicEnvelope(music, voice, durationSec, audio.ducking) : [],
   };
 }

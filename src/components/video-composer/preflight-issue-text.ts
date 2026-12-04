@@ -100,8 +100,11 @@ function audioText(issue: IssueOf<'audio-dropped' | 'audio-format' | 'loudness-o
       const violations = issue.violations.map((v) => t(`media.preflight.audioViolations.${v}`)).join(', ');
       return t('media.preflight.issues.audioFormat', { platform: platformName(t, issue.platform), violations });
     }
-    case 'loudness-off-target':
-      return t('media.preflight.issues.loudness', { lufs: n(issue.integratedLufs), target: n(issue.targetLufs) });
+    case 'loudness-off-target': {
+      // §3.19 — quieter ON PURPOSE (the peaks capped the limiter): information, not a fault.
+      const key = issue.limitedBy ? 'media.preflight.issues.loudnessLimited' : 'media.preflight.issues.loudness';
+      return t(key, { lufs: n(issue.integratedLufs), target: n(issue.targetLufs) });
+    }
     case 'true-peak-over':
       return t('media.preflight.issues.truePeak', { peak: n(issue.truePeakDbtp), ceiling: n(issue.ceilingDbtp) });
   }

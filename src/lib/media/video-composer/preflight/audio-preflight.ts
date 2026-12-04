@@ -7,14 +7,17 @@
  * - `audio-format`: our output format does not meet a destination's stated audio requirement. Impossible with the
  *   current `AUDIO_ENCODING` (AAC 48 kHz stereo 128 kbps) — the check exists so a future change of either side
  *   cannot pass silently.
- * - `loudness-off-target` / `true-peak-over`: after normalisation the mix is still away from −14 LUFS or above
- *   −1 dBTP (a quiet mix with a hot transient — gain alone could not fix it).
+ * - `loudness-off-target` / `true-peak-over`: after normalisation (gain, then the true-peak limiter) the mix is
+ *   still away from −14 LUFS or above −1 dBTP. `limitedBy: 'true-peak'` ⇒ the mix is quieter ON PURPOSE: reaching
+ *   the target would need more than `AUDIO_MIX.limiter.maxReductionDb` of limiting (it would pump) — information to
+ *   present as such, not a fault.
  *
  * @module lib/media/video-composer/preflight/audio-preflight
  */
 
 import { AUDIO_ENCODING, AUDIO_MIX } from '@/config/media-constants';
 import { VIDEO_PLATFORM_SPECS, type PlatformAudioSpec, type VideoPlatformId } from '@/config/video-platform-specs';
+import type { LoudnessLimit } from '../audio/normalize-loudness';
 import type { TimelineAudioReport } from '../audio/prepare-timeline-audio';
 
 /** The audio format we emit, as a platform judges it. */
@@ -30,7 +33,13 @@ export type AudioFormatViolation = 'codec' | 'sample-rate' | 'channels' | 'bitra
 export type AudioPreflightIssue =
   | { readonly kind: 'audio-dropped'; readonly reason: 'aac-unavailable'; readonly platforms: readonly VideoPlatformId[] }
   | { readonly kind: 'audio-format'; readonly platform: VideoPlatformId; readonly violations: readonly AudioFormatViolation[] }
-  | { readonly kind: 'loudness-off-target'; readonly integratedLufs: number; readonly targetLufs: number }
+  | {
+      readonly kind: 'loudness-off-target';
+      readonly integratedLufs: number;
+      readonly targetLufs: number;
+      /** Present ⇒ quieter on purpose (the peaks), not a fault. */
+      readonly limitedBy?: LoudnessLimit;
+    }
   | { readonly kind: 'true-peak-over'; readonly truePeakDbtp: number; readonly ceilingDbtp: number };
 
 function platformAudio(id: VideoPlatformId): PlatformAudioSpec | undefined {
@@ -64,7 +73,14 @@ function loudnessIssues(report: Extract<TimelineAudioReport, { status: 'included
   const { integratedLufs, truePeakDbtp } = report.loudness;
   const issues: AudioPreflightIssue[] = [];
   if (Number.isFinite(integratedLufs) && Math.abs(integratedLufs - AUDIO_MIX.targetLufs) > AUDIO_MIX.loudnessToleranceLu) {
-    issues.push({ kind: 'loudness-off-target', integratedLufs, targetLufs: AUDIO_MIX.targetLufs });
+    // Only "too quiet" can be on purpose: a limiter never makes a mix LOUDER than the target.
+    const limitedBy = integratedLufs < AUDIO_MIX.targetLufs ? report.limitedBy : null;
+    issues.push({
+      kind: 'loudness-off-target',
+      integratedLufs,
+      targetLufs: AUDIO_MIX.targetLufs,
+      ...(limitedBy ? { limitedBy } : {}),
+    });
   }
   if (truePeakDbtp > AUDIO_MIX.truePeakCeilingDbtp + 1e-6) {
     issues.push({ kind: 'true-peak-over', truePeakDbtp, ceilingDbtp: AUDIO_MIX.truePeakCeilingDbtp });
