@@ -46,7 +46,7 @@ export {
   type PlaybackTiming,
 } from './playback-clock';
 export { REFERENCE_REEL_SOURCES, referenceReelTimeline, type ReferenceReelTexts } from './reference-reel';
-export { outputBitrate, type BitrateGeometry } from './output-bitrate';
+export { outputBitrate, timelineCodecProbe, type BitrateGeometry } from './output-bitrate';
 export {
   platformConstraintIssues,
   timelineVideoFacts,

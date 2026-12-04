@@ -8,12 +8,15 @@
  * Audio (§3.19): the editor's mix report (`audioReportOf`); absent ⇒ not judged yet. Pass a STABLE object (memoised
  * by the caller), or the list is rebuilt every render.
  *
+ * Codec: the one this browser will encode with (`useEncodableVideoCodec`); absent ⇒ not judged yet.
+ *
  * @module hooks/media/useVideoPreflight
  */
 
 import { useMemo } from 'react';
 
 import type { VideoPlatformId } from '@/config/video-platform-specs';
+import type { EncodableVideoCodec } from '@/lib/media/video-encoding';
 import {
   videoPreflight,
   type TimelineAudioReport,
@@ -25,6 +28,7 @@ export function useVideoPreflight(
   timeline: VideoTimeline,
   platforms: readonly VideoPlatformId[],
   audio?: TimelineAudioReport,
+  codec?: EncodableVideoCodec,
 ): readonly VideoPreflightIssue[] {
-  return useMemo(() => videoPreflight({ timeline, platforms, audio }), [timeline, platforms, audio]);
+  return useMemo(() => videoPreflight({ timeline, platforms, audio, codec }), [timeline, platforms, audio, codec]);
 }

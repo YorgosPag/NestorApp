@@ -117,6 +117,18 @@ describe('preflight', () => {
     expect(kinds).toEqual(['platform', 'safe-zone']);
   });
 
+  it('judges the codec only once it is known (ADR-957 §3.18): VP9 for Instagram ⇒ codec-not-accepted', () => {
+    const tl = timeline([chapter('a', [scene('s', 5, [])])]);
+    const codecIssues = (codec?: 'avc' | 'vp9') =>
+      videoPreflight({ timeline: tl, platforms: ['instagram-reels'], codec })
+        .filter((i) => i.kind === 'platform' && i.code === 'codec-not-accepted');
+    expect(codecIssues('vp9')).toEqual([
+      expect.objectContaining({ platform: 'instagram-reels', actual: 'vp9', limit: 'avc,hevc' }),
+    ]);
+    expect(codecIssues('avc')).toEqual([]);
+    expect(codecIssues()).toEqual([]);
+  });
+
   it('no platforms ⇒ captions only', () => {
     const tl = timeline([chapter('a', [scene('s', 1, [caption('fast', 'α'.repeat(40), 0, 1)])])]);
     expect(videoPreflight({ timeline: tl, platforms: [] }).map((i) => i.kind)).toEqual(['caption-too-fast']);

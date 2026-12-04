@@ -27,6 +27,7 @@ import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react
 
 import { findMusicAsset } from '@/config/music-assets';
 import { useCaptionTrack } from '@/hooks/media/useCaptionTrack';
+import { useEncodableVideoCodec } from '@/hooks/media/useEncodableVideoCodec';
 import { useMixPlayback } from '@/hooks/media/useMixPlayback';
 import { useSafeZones } from '@/hooks/media/useSafeZones';
 import { useVideoPreflight } from '@/hooks/media/useVideoPreflight';
@@ -102,7 +103,8 @@ function useVideoEditorState(props: VideoEditorWorkspaceProps) {
   const zones = useSafeZones(timeline);
   const poster = usePosterFrame(timeline, assets);
   const captions = useCaptionTrack(timeline, fileName);
-  const preflight = useVideoPreflight(timeline, zones.platforms, audio.report);
+  const codec = useEncodableVideoCodec(timeline);
+  const preflight = useVideoPreflight(timeline, zones.platforms, audio.report, codec);
   const engine = useTimelinePlayerEngine({
     timeline: captions.displayTimeline, assets, loop: false, autoPlay: props.autoPlay ?? false,
     suspended: exportJob.exporting,

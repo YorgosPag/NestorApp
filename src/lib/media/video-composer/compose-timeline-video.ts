@@ -4,7 +4,7 @@
  * The composer adds no encoding logic of its own: it validates the timeline, checks every asset is loaded,
  * creates the canvas at the profile size and hands `renderFrame(i)` = `renderTimelineFrame(t = i / fps)` to
  * `encodeCanvasVideo`. Codec detection runs at the REAL output geometry AND bitrate (Μ3) — the rate is derived
- * from the geometry (`outputBitrate`, ADR-957 §3.12), so the probe asks exactly what the encoder will do.
+ * from the geometry (`timelineCodecProbe`, ADR-957 §3.12), so the probe asks exactly what the encoder will do.
  *
  * Audio (ADR-957 §3.19): the timeline's audio is mixed offline and normalised (`./audio`), then muxed by the SAME
  * encoder call as the picture. No AAC encoder in this browser ⇒ a silent video and `audio.status === 'dropped'`.
@@ -23,10 +23,10 @@ import {
   prepareTimelineAudio,
   type TimelineAudioReport,
 } from './audio';
-import { outputBitrate } from './output-bitrate';
+import { timelineCodecProbe } from './output-bitrate';
 import { collectTimelineAssetIds, renderTimelineFrame } from './render-timeline-frame';
 import { TimelineCompositionError } from './timeline-errors';
-import { frameTimeSec, sceneCutFrames, timelineFrameCount, timelineGeometry } from './timeline-timing';
+import { frameTimeSec, sceneCutFrames, timelineFrameCount } from './timeline-timing';
 import type { TimelineAssets, TimelineAudioAssets, TimelineCanvasContext, VideoTimeline } from './timeline-types';
 
 export interface ComposeTimelineVideoOptions {
@@ -116,9 +116,9 @@ function assertComposable(opts: ComposeTimelineVideoOptions): void {
 export async function composeTimelineVideo(opts: ComposeTimelineVideoOptions): Promise<ComposedVideo> {
   const { timeline, assets } = opts;
   assertComposable(opts);
-  const { width, height, fps } = timelineGeometry(timeline);
-  const bitrate = outputBitrate({ width, height, fps });
-  const codec = await detectEncodableVideoCodec({ width, height, frameRate: fps, bitrate });
+  const probe = timelineCodecProbe(timeline);
+  const { width, height, frameRate: fps, bitrate } = probe;
+  const codec = await detectEncodableVideoCodec(probe);
   const { canvas, ctx } = createFrameCanvas(width, height);
   const frameCount = timelineFrameCount(timeline);
   const audio = await prepareTimelineAudio({

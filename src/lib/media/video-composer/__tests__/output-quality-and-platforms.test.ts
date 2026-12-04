@@ -7,7 +7,7 @@
  */
 
 import { VIDEO_PLATFORM_SPECS } from '@/config/video-platform-specs';
-import { outputBitrate } from '../output-bitrate';
+import { outputBitrate, timelineCodecProbe } from '../output-bitrate';
 import { platformConstraintIssues, timelineVideoFacts } from '../platform-constraints';
 import { safeZoneCoveredBoxes, safeZoneIssues } from '../safe-zone-check';
 import type { TimelineRectLayer } from '../timeline-types';
@@ -16,6 +16,17 @@ import { chapter, scene, timeline } from './timeline-fixtures';
 function rect(id: string, box: TimelineRectLayer['box'], extra: Partial<TimelineRectLayer> = {}): TimelineRectLayer {
   return { id, kind: 'rect', fill: '#fff', box, ...extra };
 }
+
+describe('timelineCodecProbe — the ONE probe of export and preflight', () => {
+  it('is the profile geometry plus the bitrate derived from it', () => {
+    expect(timelineCodecProbe(timeline([chapter('a', [scene('s', 1, [])])]))).toEqual({
+      width: 1080, height: 1920, frameRate: 30, bitrate: 8_000_000,
+    });
+    expect(timelineCodecProbe(timeline([chapter('a', [scene('s', 1, [])])], 'long'))).toEqual({
+      width: 1920, height: 1080, frameRate: 30, bitrate: 8_000_000,
+    });
+  });
+});
 
 describe('outputBitrate — YouTube official SDR table', () => {
   it('1080p at 24–30 fps = 8 Mbps, for portrait and landscape alike', () => {
