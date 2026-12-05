@@ -656,6 +656,31 @@ zero-tol **επειδή μετρήθηκε** ότι το ίδιο ρεύμα δ�
 🔶 **Γνωστό όριο:** αν το Firebase Auth δεν απαντήσει, ο handler πέφτει στο Firestore και το `previousClaims` είναι
 κενό ⇒ ο στόχος κρίνεται ως εκκρεμής. Ο έλεγχος «άλλου χώρου» τότε δεν έχει δεδομένα· τα υπόλοιπα τρία όρια ισχύουν.
 
+#### 2.13.1 C-β — οι πόρτες της κονσόλας ρόλων δηλώνουν **σταθερά**, όχι literal (2026-12-05)
+
+Νέο `lib/auth/role-management-route-policies.ts` (πρότυπο §2.12 `workspace-route-policies.ts`, **χωρίς** `server-only`).
+Πέντε δηλώσεις, μία ανά πράξη, η καθεμία με **ονομαστό αναγνώστη**:
+
+| Σταθερά | Τιμή | Πόρτες (σύνορο) | Αναγνώστης affordance (C-γ) |
+|---|---|---|---|
+| `ROLE_MANAGEMENT_READ` | `ADMINISTRATIVE_ROLES` | users GET · audit-log GET · project-members GET | πρόσβαση στη σελίδα |
+| `PLATFORM_ACCOUNT_WRITE` | `BYPASS_ROLES` | users/[uid]/role · status · permission-sets (PATCH) | `capabilities.canEditPlatform` · `canChangeRole` · `canSuspend` |
+| `AUDIT_LOG_EXPORT` | `BYPASS_ROLES` | audit-log/export GET | `capabilities.canExport` |
+| `PROJECT_MEMBERS_WRITE` | `BYPASS_ROLES` | project-members POST | `capabilities.canWrite` |
+| `MEMBER_APPROVAL` | `{ permissions: MEMBER_MANAGEMENT_PERMISSION }` | set-user-claims POST · workspace-access-requests/deny POST | `capabilities.canApprove` |
+
+**Καμία αλλαγή συμπεριφοράς**: το `ADMINISTRATIVE_ROLES` λύνεται **ακριβώς** σε `super_admin` + `company_admin`, το
+literal που δήλωναν οι τρεις πόρτες ανάγνωσης. Το `MEMBER_APPROVAL` **εισάγει** το `MEMBER_MANAGEMENT_PERMISSION`
+(`lib/workspace/member-exit-policy.ts`), ποτέ δεύτερο literal `'users:users:manage'`. Δεν υπάρχει κύκλος module: καμία
+εξάρτηση του `member-exit-policy` (`authority` · `roles` · `types`) δεν εισάγει το νέο αρχείο. Οι δύο σταθερές με
+`BYPASS_ROLES` (`AUDIT_LOG_EXPORT` · `PROJECT_MEMBERS_WRITE`) είναι **χωριστές** από το `PLATFORM_ACCOUNT_WRITE`, παρότι
+έχουν ίδια τιμή: διαφορετική πράξη ⇒ διαφορετικό affordance, και το ταβάνι της μιας αλλάζει χωρίς να συμπαρασύρει τις άλλες.
+
+**Άγκυρα** `lib/auth/__tests__/role-management-route-policies.test.ts`: φορτώνει τα **αληθινά** route modules με
+`withAuth` που κρατά τα options και ελέγχει **ταυτότητα αναφοράς** (`toBe`) ανά πόρτα και ρήμα. Αντίγραφο ίδιας τιμής
+θα συμφωνούσε σήμερα και θα απέκλινε σιωπηλά αύριο. Εκτός εύρους, αμετάβλητα: `identity-remediation`
+(`['super_admin']` literal) και `membership` (`MEMBER_MANAGEMENT_PERMISSION`).
+
 ## 3. Η έρευνα — τι κάνουν οι μεγάλοι
 
 
@@ -874,6 +899,7 @@ commit**.* Το ίδιο ισχύει και για τον αριθμό ADR.
 
 | Ημ/νία | Τι |
 |---|---|
+| 2026-12-05 | **§2.13.1 — C-β: οι πόρτες της κονσόλας ρόλων δηλώνουν σταθερά.** Νέο `lib/auth/role-management-route-policies.ts` με 5 δηλώσεις (`ROLE_MANAGEMENT_READ` · `PLATFORM_ACCOUNT_WRITE` · `AUDIT_LOG_EXPORT` · `PROJECT_MEMBERS_WRITE` · `MEMBER_APPROVAL`), η καθεμία με αναγνώστη affordance στο C-γ. 9 route modules / 10 πόρτες τις δηλώνουν στο `withAuth`. Καμία αλλαγή συμπεριφοράς (`ADMINISTRATIVE_ROLES` = ακριβώς το παλιό literal). Το `MEMBER_APPROVAL` εισάγει το `MEMBER_MANAGEMENT_PERMISSION`, όχι δεύτερο literal. Άγκυρα ταυτότητας αναφοράς ανά πόρτα. |
 | 2026-12-05 | **§2.12 — ΕΝΑΣ κριτής για το «θα με άφηνε το σύνορο;» (Φ-Α + Φ-Β).** Το `canEdit` τεσσάρων διαδρομών (`companies/identity` · `brand-logo/versions` · `self-contact` · `settings/ai-processing`) ξανάγραφε το Βήμα 4 του `withAuth` (`ADMINISTRATIVE_ROLES.includes(ctx.globalRole)`) — πέντε αντίγραφα μαζί με το `middleware.ts`. Νέο `lib/auth/route-policy.ts` (`RoutePolicy` · `decideBoundaryCeiling` με ρητή ετυμηγορία · `affordanceOf`) το **καλεί** ο ίδιος ο `withAuth` (Βήματα 4/4b, ίδια logs/απαντήσεις)· νέο `lib/auth/workspace-route-policies.ts` (`WORKSPACE_IDENTITY_WRITE` · `AI_PROCESSING_WRITE`, μία δήλωση ανά πράξη). 6 routes ρωτούν **τη δήλωση** και στην πόρτα και στο `canEdit` — καμία αλλαγή συμπεριφοράς. Πρότυπα: Odoo `groups` · Drive `capabilities` · AuthZEN 1.0 · Cedar · Zanzibar. Άγκυρα χαρακτηρισμού 72 κελιά πράσινη **πριν και μετά** · ισοδυναμία 120 κελιά · `canEdit ≡ πόρτα` σε 4 route σουίτες (μία νέα) · **3/3 μεταλλάξεις κόκκινες**, με την παρατήρηση ότι η ισοδυναμία είναι **τυφλή** σε μετάλλαξη του κοινού κριτή (την πιάνει μόνο ο χαρακτηρισμός). Η κατάσταση `inline-affordance` του CHECK 3.68 ακολουθεί σε χωριστό commit. |
 | 2026-12-05 | **§2.12 Φ-Γ — CHECK 3.68/Κ5 ⛔ `inline-affordance`: για να μη γυρίσει πίσω.** Ερώτημα: «ρωτά κάποιος *"θα με άφηνε το σύνορο;"* μόνος του;». Μορφή: `X.includes\|has(<καλών>.globalRole)` με `X` αναγνωριστικό. Θεραπεία: `affordanceOf(ctx, <δήλωση>, cache)`. **Χωριστή σάρωση AST, όχι σημαία στον Κ1′**: μετρήθηκε ότι και τα 4 παλιά `canEdit` (τιμή ιδιότητας · σώμα arrow · `return`) ήταν **αόρατα** στον Κ1′, που βλέπει μόνο συνθήκες `if`/ternary. **Ο δέκτης μετρά μόνο εδώ** (αντίθετα με το Κ13): `callerRoleReceivers` στο μητρώο (`ctx` · `authCtx` · `auth` · `caller`, μετρημένα 144/57/10/4). Κενή λίστα ⇒ η πύλη ρίχνει. Το `member.`/`input.globalRole` είναι ρόλος **δεδομένου** ⇒ 0 ψευδώς θετικά. Εξαίρεση **μόνο** το SSoT `ssot.routePolicy` (πίνακας, άρα το ratchet του Κ1 δεν αλλάζει: inline **8**, αμετάβλητο). Ανιχνευτής μέσα σε φρουρό που αρνείται (ή σε μεταβλητή που τον τροφοδοτεί) ανήκει στον Κ1′. Αναφορά: `inline-affordance` **0**. Άγκυρες `Κ5-*` + Λ4: **87/87** πράσινα. Καρφωμένο `7e06ea8484` ⇒ και τα 4 κόκκινα· παρονομαστής σήμερα ⇒ 0. **3/3 μεταλλάξεις κόκκινες** (εκτός `BLOCKING` 1 · ανιχνευτής πάντα false 6 · εξαίρεση όλου του `src/app` 1). Γνωστό όριο: γυμνός `globalRole` στον client (`RoleManagementPageContent.tsx`) εκτός κριτηρίου. |
 | 2026-12-05 | **§2.13 — ταβάνι στην ανάθεση ρόλου (C-α, ασφάλεια).** Το `set-user-claims` επέτρεπε στον `company_admin` να δώσει `super_admin`, ίσο ρόλο, permissions πέρα από τα δικά του, και να «τραβήξει» χρήστη άλλου χώρου. Αποδείχθηκε με **4/4 κόκκινα** σενάρια (`set-user-claims-escalation.test.ts`). Νέος καθαρός κριτής `lib/auth/role-grant.ts` (`decideRoleGrant` · `grantableRoles`), με ταβάνι από τον κατάλογο και ρητή ετυμηγορία. Ο παλιός έλεγχος ονόματος ρόλου καταργήθηκε. Πρότυπα: Google Workspace · Atlassian · Figma· αντι-παράδειγμα Odoo. Ακολουθούν C-β (σταθερές πολιτικής στις πόρτες) και C-γ (`capabilities` μέσα στον πόρο). |

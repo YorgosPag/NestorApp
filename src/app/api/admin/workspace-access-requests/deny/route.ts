@@ -20,6 +20,7 @@ import { z } from 'zod';
 import { ENTITY_TYPES } from '@/config/domain-constants';
 import { readJsonBody } from '@/lib/api/json-body';
 import { withAuth } from '@/lib/auth';
+import { MEMBER_APPROVAL } from '@/lib/auth/role-management-route-policies';
 import type { AuthContext, PermissionCache } from '@/lib/auth';
 import { getErrorMessage } from '@/lib/error-utils';
 import { withSensitiveRateLimit } from '@/lib/middleware/with-rate-limit';
@@ -63,6 +64,6 @@ async function handler(request: NextRequest, ctx: AuthContext): Promise<NextResp
 export const POST = withSensitiveRateLimit(
   withAuth(
     async (request: NextRequest, ctx: AuthContext, _cache: PermissionCache): Promise<NextResponse> => handler(request, ctx),
-    { permissions: 'users:users:manage' },
+    MEMBER_APPROVAL,
   ),
 );

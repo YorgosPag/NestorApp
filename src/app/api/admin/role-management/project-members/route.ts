@@ -17,7 +17,7 @@ import 'server-only';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { withAuth } from '@/lib/auth';
-import { BYPASS_ROLES } from '@/lib/auth/roles';
+import { PROJECT_MEMBERS_WRITE, ROLE_MANAGEMENT_READ } from '@/lib/auth/role-management-route-policies';
 import type { AuthContext, PermissionCache } from '@/lib/auth';
 import { withSensitiveRateLimit } from '@/lib/middleware/with-rate-limit';
 import { getAdminFirestore } from '@/lib/firebaseAdmin';
@@ -208,7 +208,7 @@ export const GET = withSensitiveRateLimit(
         );
       }
     },
-    { requiredGlobalRoles: ['super_admin', 'company_admin'] }
+    ROLE_MANAGEMENT_READ
   )
 );
 
@@ -269,6 +269,6 @@ export const POST = withSensitiveRateLimit(
         );
       }
     },
-    { requiredGlobalRoles: BYPASS_ROLES }
+    PROJECT_MEMBERS_WRITE
   )
 );

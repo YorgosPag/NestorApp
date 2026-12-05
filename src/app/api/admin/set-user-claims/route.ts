@@ -20,6 +20,7 @@ import 'server-only';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { withAuth } from '@/lib/auth';
+import { MEMBER_APPROVAL } from '@/lib/auth/role-management-route-policies';
 import type { AuthContext, PermissionCache } from '@/lib/auth';
 import { withSensitiveRateLimit, withStandardRateLimit } from '@/lib/middleware/with-rate-limit';
 
@@ -44,7 +45,7 @@ export const POST = withSensitiveRateLimit(
     async (req: NextRequest, ctx: AuthContext, _cache: PermissionCache): Promise<NextResponse<SetUserClaimsResponse>> => {
       return handleSetUserClaims(req, ctx);
     },
-    { permissions: 'users:users:manage' }
+    MEMBER_APPROVAL
   )
 );
 

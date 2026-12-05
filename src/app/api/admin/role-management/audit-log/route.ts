@@ -24,6 +24,7 @@ import 'server-only';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { withAuth } from '@/lib/auth';
+import { ROLE_MANAGEMENT_READ } from '@/lib/auth/role-management-route-policies';
 import type { AuthContext, PermissionCache, AuditAction } from '@/lib/auth';
 import { withSensitiveRateLimit } from '@/lib/middleware/with-rate-limit';
 import { getAdminFirestore } from '@/lib/firebaseAdmin';
@@ -242,6 +243,6 @@ export const GET = withSensitiveRateLimit(
         );
       }
     },
-    { requiredGlobalRoles: ['super_admin', 'company_admin'] }
+    ROLE_MANAGEMENT_READ
   )
 );

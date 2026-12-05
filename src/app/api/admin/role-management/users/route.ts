@@ -19,6 +19,7 @@ import 'server-only';
 
 import { NextRequest, NextResponse } from 'next/server';
 import { withAuth, logAuditEvent, isValidGlobalRole } from '@/lib/auth';
+import { ROLE_MANAGEMENT_READ } from '@/lib/auth/role-management-route-policies';
 import type { AuthContext, PermissionCache, GlobalRole } from '@/lib/auth';
 // 🎫 ADR-787 Κ-2 — η ΜΙΑ μετάφραση του εγγράφου μέλους χώρου.
 import { normalizeMembership } from '@/lib/auth/workspace-membership';
@@ -285,6 +286,6 @@ export const GET = withSensitiveRateLimit(
         return NextResponse.json({ success: false, error: message }, { status: 500 });
       }
     },
-    { requiredGlobalRoles: ['super_admin', 'company_admin'] }
+    ROLE_MANAGEMENT_READ
   )
 );
