@@ -13,8 +13,9 @@
  * @module components/video-composer/lanes/TimelineLane
  */
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useRef, useState, type ReactNode, type RefObject } from 'react';
 
+import { useFractionalPlacement } from '@/hooks/layout/useFractionalPlacement';
 import { useSizeObserver } from '@/hooks/media/useElementSize';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { formatNumberIn } from '@/lib/intl-formatting';
@@ -46,16 +47,6 @@ export interface TimelineLaneProps<T extends TimelineLaneItem = TimelineLaneItem
   readonly renderItem?: (item: T, span: LaneSpan, laneWidthPx: number) => ReactNode;
   /** A control on the boundary between two neighbouring boxes (outside the boxes — never a button inside a button). */
   readonly renderBoundary?: (pair: { readonly before: T; readonly after: T }) => ReactNode;
-}
-
-/** Places an element at a span of its lane — imperatively, a continuous position is not a class (as the filmstrip). */
-function usePlacement(ref: RefObject<HTMLElement | null>, span: LaneSpan, withWidth: boolean): void {
-  useLayoutEffect(() => {
-    const element = ref.current;
-    if (!element) return;
-    element.style.left = `${span.start * 100}%`;
-    if (withWidth) element.style.width = `${span.width * 100}%`;
-  }, [ref, span.start, span.width, withWidth]);
 }
 
 function useLaneWidth(ref: RefObject<HTMLElement | null>): number {
@@ -108,7 +99,8 @@ interface LaneBoxProps<T extends TimelineLaneItem> {
 function LaneBox<T extends TimelineLaneItem>({ item, span, selected, editable, edge, describedBy, handlers, onSelect, children }: LaneBoxProps<T>) {
   const { t, i18n } = useTranslation('files-media');
   const ref = useRef<HTMLLIElement>(null);
-  usePlacement(ref, span, true);
+  // A continuous position is not a class: placed imperatively, as the filmstrip.
+  useFractionalPlacement(ref, span);
   const name = t('media.lanes.item', {
     label: item.label, start: seconds(item.startSec, i18n.language), end: seconds(item.endSec, i18n.language),
   });
@@ -138,8 +130,7 @@ function LaneBox<T extends TimelineLaneItem>({ item, span, selected, editable, e
 
 function LaneBoundary({ at, children }: { readonly at: number; readonly children: ReactNode }) {
   const ref = useRef<HTMLSpanElement>(null);
-  const span = useMemo(() => ({ start: at, width: 0 }), [at]);
-  usePlacement(ref, span, false);
+  useFractionalPlacement(ref, { start: at });
   return <span ref={ref} className="absolute top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">{children}</span>;
 }
 
