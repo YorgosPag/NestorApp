@@ -1,5 +1,6 @@
 /**
- * ADR-957 §3.19 — the panel's settings → the recipe (ONE % ↔ dB conversion) and the ducking levels of the mix plan.
+ * ADR-957 §3.19 — the panel's units (ONE % ↔ dB conversion, fade bounds) and the ducking levels of the mix plan.
+ * Panel change → recipe is `audio-edit.test.ts`.
  * Absolute values, not the constants: −6/−12/−18 dB and «off» are decisions — a changed constant must go red.
  */
 
@@ -7,16 +8,12 @@ import {
   clampFadeSec,
   dbToGain,
   dbToVolumePercent,
-  DEFAULT_AUDIO_SETTINGS,
   duckDepthDb,
   gainAt,
   planAudioMix,
-  timelineAudioOf,
   volumePercentToDb,
-  withAudioSettings,
   type TimelineDuckingLevel,
 } from '../audio';
-import { chapter, scene, timeline } from './timeline-fixtures';
 
 const sourceDurationSec = (id: string) => ({ bed: 30, voice: 2 } as Record<string, number>)[id] ?? 0;
 
@@ -64,32 +61,10 @@ describe('volume % ↔ dB — the ONE conversion', () => {
   });
 });
 
-describe('settings → recipe', () => {
-  const base = timeline([chapter('c', [scene('s', 2)])]);
-
+describe('fade bounds', () => {
   it('clamps fades to 0–3 s', () => {
     expect(clampFadeSec(-1)).toBe(0);
     expect(clampFadeSec(1.5)).toBe(1.5);
     expect(clampFadeSec(9)).toBe(3);
-  });
-
-  it('no music ⇒ no audio in the recipe (a silent video), and an existing bed is removed', () => {
-    expect(timelineAudioOf(DEFAULT_AUDIO_SETTINGS)).toBeUndefined();
-    expect(withAudioSettings(base, DEFAULT_AUDIO_SETTINGS)).toBe(base);
-    const withMusic = withAudioSettings(base, { ...DEFAULT_AUDIO_SETTINGS, musicId: 'bed' });
-    expect(withAudioSettings(withMusic, DEFAULT_AUDIO_SETTINGS)).not.toHaveProperty('audio');
-  });
-
-  it('writes level, fades and ducking into ONE music clip from 0 to the end of the video', () => {
-    const audio = timelineAudioOf({ musicId: 'bed', volumePercent: 50, ducking: 'off', fadeInSec: 5, fadeOutSec: 1 });
-    expect(audio?.musicClips).toHaveLength(1);
-    const clip = audio?.musicClips?.[0];
-    expect(clip?.assetId).toBe('bed');
-    expect(clip?.startSec).toBe(0);
-    expect(clip?.durationSec).toBeUndefined();
-    expect(clip?.gainDb).toBeCloseTo(-6.02, 2);
-    expect(clip?.fadeInSec).toBe(3);
-    expect(clip?.fadeOutSec).toBe(1);
-    expect(audio?.ducking).toBe('off');
   });
 });

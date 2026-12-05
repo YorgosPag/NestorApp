@@ -1,6 +1,6 @@
 /**
  * ADR-957 §3.21 Κ1β — the editor's scene transitions as SETTINGS over a source timeline, the way the audio panel works
- * (`withAudioSettings`): the editor keeps overrides per scene id, and ONE pure function applies them ⇒ the SAME
+ * (`withTimelineAudio`): the editor keeps overrides per scene id, and ONE pure function applies them ⇒ the SAME
  * timeline feeds the player, the preflight and the export.
  *
  * 🔑 The duration limit the UI offers is asked of `effectiveTransitionSec` — the engine's ONE answer — never recomputed.

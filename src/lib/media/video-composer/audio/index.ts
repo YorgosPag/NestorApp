@@ -11,13 +11,16 @@ export {
   AUDIO_DUCKING_LEVELS,
   AUDIO_FADE_RANGE_SEC,
   clampFadeSec,
-  DEFAULT_AUDIO_SETTINGS,
   dbToVolumePercent,
-  timelineAudioOf,
   volumePercentToDb,
-  withAudioSettings,
-  type TimelineAudioSettings,
 } from './audio-settings';
+export {
+  applyAudioEdit,
+  EMPTY_TIMELINE_AUDIO,
+  nextMusicClipId,
+  withTimelineAudio,
+  type TimelineAudioEdit,
+} from './audio-edit';
 export {
   dbToGain,
   duckDepthDb,

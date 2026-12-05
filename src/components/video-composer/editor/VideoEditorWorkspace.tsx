@@ -23,7 +23,7 @@
  * @module components/video-composer/editor/VideoEditorWorkspace
  */
 
-import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
+import { useCallback, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 
 import { findMusicAsset, type RegisteredMusic } from '@/config/music-assets';
 import { useCaptionTrack } from '@/hooks/media/useCaptionTrack';
@@ -37,11 +37,18 @@ import { audioReportOf, useTimelineAudioMix } from '@/hooks/media/useTimelineAud
 import { useTimelineExport } from '@/hooks/media/useTimelineExport';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import {
+  applyAudioEdit,
   collectTimelineMusicIds,
-  DEFAULT_AUDIO_SETTINGS,
-  withAudioSettings,
+  EMPTY_TIMELINE_AUDIO,
+  frameTimeSec,
+  nextMusicClipId,
+  timelineDurationSec,
+  timelineGeometry,
+  withTimelineAudio,
+  type MusicLaneContext,
   type TimelineAssets,
-  type TimelineAudioSettings,
+  type TimelineAudio,
+  type TimelineAudioEdit,
   type VideoTimeline,
 } from '@/lib/media/video-composer';
 
@@ -76,12 +83,51 @@ export interface VideoEditorWorkspaceProps {
 }
 
 /**
- * §3.19 — the editor's sound: the panel's settings → THE timeline with audio (`withAudioSettings`) → ONE mix that the
+ * §3.19 — the music lane's limits for THIS source: its length, each registered track's length (the registry knows it
+ * BEFORE any decode) and one frame as the shortest clip.
+ */
+function laneContextOf(source: VideoTimeline): MusicLaneContext {
+  return {
+    durationSec: timelineDurationSec(source),
+    sourceDurationSec: (assetId) => findMusicAsset(assetId)?.durationSec ?? 0,
+    minClipSec: 1 / timelineGeometry(source).fps,
+  };
+}
+
+/**
+ * §3.19 — the editor's audio as ONE reducer (`applyAudioEdit`): every change is a `TimelineAudioEdit`, the state is the
+ * recipe itself (plain JSON). The selected clip is UI only — never part of the recipe or of the history.
+ * 🔑 The lane context and the playhead are read at EVENT time (refs / getter), never from a stale render.
+ */
+function useAudioEdits(source: VideoTimeline, playheadSec: RefObject<() => number>) {
+  const [audio, setAudio] = useState<TimelineAudio>(EMPTY_TIMELINE_AUDIO);
+  const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
+  const ctx = useMemo(() => laneContextOf(source), [source]);
+  const latest = useRef({ audio, ctx });
+  latest.current = { audio, ctx };
+  const onEdit = useCallback((edit: TimelineAudioEdit) => {
+    setAudio((current) => applyAudioEdit(current, edit, latest.current.ctx));
+  }, []);
+  /** Adds the track at the playhead and selects it; `false` ⇒ no room on the lane there (nothing changed). */
+  const onAddMusic = useCallback((assetId: string): boolean => {
+    const { audio: current, ctx: laneCtx } = latest.current;
+    const edit: TimelineAudioEdit = { kind: 'add-music', id: nextMusicClipId(current), assetId, atSec: playheadSec.current() };
+    if (applyAudioEdit(current, edit, laneCtx) === current) return false;
+    onEdit(edit);
+    setSelectedClipId(edit.id);
+    return true;
+  }, [onEdit, playheadSec]);
+  const selectedClip = audio.musicClips?.find((clip) => clip.id === selectedClipId);
+  return { audio, selectedClip, onEdit, onAddMusic, onSelectClip: setSelectedClipId };
+}
+
+/**
+ * §3.19 — the editor's sound: the edited audio → THE timeline with audio (`withTimelineAudio`) → ONE mix that the
  * meter shows, the preview plays (`useMixPlayback`, after the first gesture) and the export encodes (`audioAssets`).
  */
-function useEditorAudio(source: VideoTimeline) {
-  const [settings, setSettings] = useState<TimelineAudioSettings>(DEFAULT_AUDIO_SETTINGS);
-  const timeline = useMemo(() => withAudioSettings(source, settings), [source, settings]);
+function useEditorAudio(source: VideoTimeline, playheadSec: RefObject<() => number>) {
+  const { audio: edited, ...edits } = useAudioEdits(source, playheadSec);
+  const timeline = useMemo(() => withTimelineAudio(source, edited), [source, edited]);
   const mix = useTimelineAudioMix(timeline);
   const report = useMemo(() => audioReportOf(mix), [mix]);
   const ready = mix.status === 'ready' ? mix : null;
@@ -93,7 +139,7 @@ function useEditorAudio(source: VideoTimeline) {
   return {
     timeline, report, pending: mix.status === 'loading', tracks,
     audioAssets: ready?.audioAssets, buffer: ready?.mix.buffer ?? null,
-    panel: { settings, onChange: setSettings, mix },
+    panel: { audio: edited, ...edits, mix },
   };
 }
 
@@ -105,7 +151,9 @@ function useEditorAudio(source: VideoTimeline) {
 function useVideoEditorState(props: VideoEditorWorkspaceProps) {
   const { assets, fileName, coverFileName } = props;
   const transitions = useSceneTransitions(props.timeline);
-  const audio = useEditorAudio(transitions.timeline);
+  // The engine is built below, from the audio's timeline ⇒ the audio reads the playhead through a getter, at event time.
+  const playheadSec = useRef<() => number>(() => 0);
+  const audio = useEditorAudio(transitions.timeline, playheadSec);
   const { timeline } = audio;
   const exportJob = useTimelineExport({
     timeline, assets, audioAssets: audio.audioAssets, audioPending: audio.pending, fileName,
@@ -120,6 +168,7 @@ function useVideoEditorState(props: VideoEditorWorkspaceProps) {
     timeline: captions.displayTimeline, assets, loop: false, autoPlay: props.autoPlay ?? false,
     suspended: exportJob.exporting,
   });
+  playheadSec.current = () => frameTimeSec(timeline, engine.playback.frame);
   useMixPlayback({ buffer: exportJob.exporting ? null : audio.buffer, playback: engine.playback, fps: engine.timing.fps });
   const state: EngineTabState = {
     timeline, zones, poster, exportJob, coverFileName, captions, preflight, audio: audio.panel, music: audio.tracks,
