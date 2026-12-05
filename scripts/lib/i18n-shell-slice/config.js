@@ -224,6 +224,9 @@ const DEFAULTS = Object.freeze({
     // ADR-866 §2.13 — το εξώφυλλο της κάρτας «Οι φάκελοί μου»: τα κείμενά του φτάνουν μόνο στον πελάτη, μετά την ανάγνωση
     // των αρχείων. Στατικά το slice της `/dossiers` έβγαινε 6210 > 6192· με σκέτο `next/dynamic` +2 τριάδες χρέους εισδοχής.
     'src/components/property-dossier/dossier-card-surfaces.tsx',
+    // ADR-957 §3.25 Β3 · ADR-880 §4.8 — το σημείο εστίασης μιας φωτογραφίας εταιρείας: μόνο μέσα στον διάλογο λεπτομερειών,
+    // με `property-market` · `video-studio` στο chunk — στατικά, χρέος εισδοχής 335 > 332 (μετρημένο, μέσω `TabbedAddNewContactDialog`).
+    'src/components/contacts/details/company/company-photo-surfaces.tsx',
     // ADR-954 — τα μητρώα διαδρομών ΑΝΑ ΤΟΜΕΑ (feature modules): η σελίδα εισάγει μόνο το μητρώο του τομέα της,
     // ώστε η μεταγλώττισή της να μη φτάνει σε άλλους τομείς (το κοινό `LazyRoutes` έφερνε ΟΛΗ την εφαρμογή).
     'src/components/building-management/building-routes.tsx',

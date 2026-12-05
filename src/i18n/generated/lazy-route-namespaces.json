@@ -622,6 +622,10 @@
   "CatalogXChangeReport": [
     "catalog-import"
   ],
+  "CompanyPhotoFocalPointField": [
+    "property-market",
+    "video-studio"
+  ],
   "CompanyReelDialog": [
     "common",
     "common-account",

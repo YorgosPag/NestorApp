@@ -47,7 +47,7 @@ const ITEMS: Readonly<Partial<Record<ContactCollectionField, Readonly<Record<str
   contactPersons: { name: 'Νίκος', position: 'Διευθυντής', isPrimary: true } satisfies Pick<ContactPerson, 'name' | 'position' | 'isPrimary'>,
   responsiblePersons: { name: 'Νίκος', position: 'Διευθυντής', isPrimary: true } satisfies Pick<ResponsiblePerson, 'name' | 'position' | 'isPrimary'>,
   personas: { personaType: 'supplier', status: 'active' } satisfies Pick<PersonaData, 'personaType' | 'status'>,
-  companyPhotos: { fileId: 'file_1', url: 'https://firebasestorage.googleapis.com/o/team.jpg', subject: 'team', caption: { el: 'Η ομάδα' } } satisfies CompanyPhoto,
+  companyPhotos: { fileId: 'file_1', url: 'https://firebasestorage.googleapis.com/o/team.jpg', subject: 'team', caption: { el: 'Η ομάδα' }, focalPoint: null } satisfies CompanyPhoto,
   escoSkills: { uri: 'http://data.europa.eu/esco/skill/1', label: 'Java' } satisfies EscoSkill,
   // Ολόκληρο στοιχείο: η ετικέτα διαβάζει φωλιασμένες διαδρομές (`attestation.registration.number`, ADR-915 §40.5).
   licences: {

@@ -94,6 +94,7 @@
       "relationshipType": "Τύπος Σχέσης",
       "relatedContact": "Συνδεδεμένη Επαφή",
       "street": "Οδός",
+      "focalPoint": "Σημείο εστίασης",
       "number": "Αριθμός",
       "city": "Πόλη",
       "postalCode": "Τ.Κ.",

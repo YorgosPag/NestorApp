@@ -3,9 +3,10 @@
 /**
  * **Το ένα χειριστήριο σημείου εστίασης** — κουμπί + διάλογος + πρόταση, για **κάθε** επεξεργαστή (ADR-880).
  *
- * 🔑 **Τρεις φιλοξενούμενοι, ένα component** (N.0.2): γραφείο (`ListingMediaOrderPanel`), φάκελος ιδιώτη
- * (`OwnerPropertyDossierItem`), παλιό `media[]` (`OwnerPropertyMediaItem`). Διαφέρουν **μόνο** στο πού
- * αποθηκεύεται η δήλωση — γι' αυτό το `onApply` είναι του φιλοξενούμενου και όλα τα άλλα ζουν εδώ.
+ * 🔑 **Τέσσερις φιλοξενούμενοι, ένα component** (N.0.2): γραφείο (`ListingMediaOrderPanel`), φάκελος ιδιώτη
+ * (`OwnerPropertyDossierItem`), παλιό `media[]` (`OwnerPropertyMediaItem`), φωτογραφίες εταιρείας
+ * (`CompanyPhotoDetailsDialog`, ADR-957 §3.25 Β3). Διαφέρουν στο πού αποθηκεύεται η δήλωση (`onApply`) και — η
+ * εταιρεία — στη **σημασία του `null`** (`policy`) και στα πλαίσια προεπισκόπησης (`frames`): βλ. `focal-point-policy`.
  *
  * 🔑 **Μία δήλωση προέλευσης** (`photo`): από αυτήν βγαίνουν **και** τα bytes **και** η πρόταση του διακομιστή —
  * δύο χωριστά props θα μπορούσαν να δείχνουν σε διαφορετικά αρχεία. Βλ. `use-photo-source`.
@@ -18,6 +19,7 @@ import { Crosshair } from 'lucide-react';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { Button } from '@/components/ui/button';
 import type { PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
+import type { FocalPointPolicy, FocalPointPreviewFrame } from './focal-point-policy';
 import { useFocalPointSuggestion, type FocalPointSuggestionTarget } from './use-focal-point-suggestion';
 import { usePhotoSource, type FocalPointPhoto } from './use-photo-source';
 
@@ -43,6 +45,25 @@ interface PhotoFocalPointControlProps {
   /** Από πού διαβάζεται η φωτογραφία — `file` (με πρόταση διακομιστή) ή `storage` (παλιό `media[]`). */
   readonly photo: FocalPointPhoto;
   readonly disabled?: boolean;
+  /** Τι σημαίνει `null` — απόν ⇒ `auto-fallback` (αυτόματο). Η εταιρεία δηλώνει `declared-only` (κέντρο). */
+  readonly policy?: FocalPointPolicy;
+  /** Πλαίσια προεπισκόπησης — απόντα ⇒ της αγγελίας. */
+  readonly frames?: readonly FocalPointPreviewFrame[];
+}
+
+type TriggerState = 'manual' | 'auto' | 'center';
+
+/** Κλειστός πίνακας: η `t()` δέχεται **μέλος πίνακα**, ώστε ο γεννήτορας του slice (ADR-744) να βλέπει τα κλειδιά. */
+const STATE_KEYS: Readonly<Record<TriggerState, string>> = {
+  manual: `${K}.stateManual`,
+  auto: `${K}.stateAuto`,
+  center: `${K}.stateCenter`,
+};
+
+/** Η ένδειξη του κουμπιού: χωρίς δήλωση η φωτογραφία είναι «αυτόματη» ή «στο κέντρο», ανάλογα με την πολιτική. */
+function triggerState(props: PhotoFocalPointControlProps): TriggerState {
+  if (props.declared !== null) return 'manual';
+  return props.policy === 'declared-only' ? 'center' : 'auto';
 }
 
 /** Πρόταση υπάρχει μόνο όπου υπάρχει `FileRecord` — το παλιό `media[]` την παίρνει στο ράφι. */
@@ -68,7 +89,7 @@ export function PhotoFocalPointControl(props: PhotoFocalPointControlProps): Reac
         <Crosshair aria-hidden="true" />
         {t(`${K}.trigger`)}
         <span className="text-xs text-muted-foreground">
-          {t(props.declared === null ? `${K}.stateAuto` : `${K}.stateManual`)}
+          {t(STATE_KEYS[triggerState(props)])}
         </span>
       </Button>
       <PhotoFocalPointDialog
@@ -79,6 +100,8 @@ export function PhotoFocalPointControl(props: PhotoFocalPointControlProps): Reac
         declared={props.declared}
         suggestion={suggestion}
         onApply={props.onApply}
+        policy={props.policy}
+        frames={props.frames}
       />
     </>
   );

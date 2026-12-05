@@ -631,6 +631,7 @@
     },
     "photoFocalPoint": {
       "stateAuto": "Αυτόματη",
+      "stateCenter": "Κέντρο",
       "stateManual": "Δική σας",
       "trigger": "Εστίαση",
       "triggerAria": "Σημείο εστίασης για «{name}»"

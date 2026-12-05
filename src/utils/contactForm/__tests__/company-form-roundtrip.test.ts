@@ -309,9 +309,10 @@ const LOGO_URL = 'https://firebasestorage.googleapis.com/v0/b/x/o/logo.png';
 
 function galleryPhotos(): CompanyPhoto[] {
   return [
-    { fileId: 'file_1', url: GALLERY_URL(1), subject: 'team', caption: { el: 'Η ομάδα', en: 'The team' } },
-    { fileId: 'file_2', url: GALLERY_URL(2), subject: 'atWork', caption: {} },
-    { fileId: null, url: GALLERY_URL(3), subject: null, caption: { en: 'Site' } },
+    // ADR-957 §3.25 Β3: το σημείο εστίασης ταξιδεύει μέσα από τον ΕΝΑ γραφέα (`writeCompanyGallery`).
+    { fileId: 'file_1', url: GALLERY_URL(1), subject: 'team', caption: { el: 'Η ομάδα', en: 'The team' }, focalPoint: { x: 0.3, y: 0.7 } },
+    { fileId: 'file_2', url: GALLERY_URL(2), subject: 'atWork', caption: {}, focalPoint: null },
+    { fileId: null, url: GALLERY_URL(3), subject: null, caption: { en: 'Site' }, focalPoint: null },
   ];
 }
 
@@ -327,7 +328,7 @@ function companyWithGallery(overrides: Partial<ContactFormData> = {}): ContactFo
 }
 
 describe('company photo gallery — form → document → form (ADR-956 (α))', () => {
-  it('create: η συλλογή επιβιώνει ΑΥΤΟΥΣΙΑ (σειρά · είδος · λεζάντα · fileId) + παράγωγο multiplePhotoURLs', () => {
+  it('create: η συλλογή επιβιώνει ΑΥΤΟΥΣΙΑ (σειρά · είδος · λεζάντα · σημείο εστίασης · fileId) + παράγωγο multiplePhotoURLs', () => {
     const { stored, reloaded } = saveAndReload(companyWithGallery());
     expect(reloaded.companyPhotos).toEqual(galleryPhotos());
     expect(stored.multiplePhotoURLs).toEqual([GALLERY_URL(1), GALLERY_URL(2), GALLERY_URL(3)]);

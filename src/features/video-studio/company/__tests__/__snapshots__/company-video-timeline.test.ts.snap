@@ -9,6 +9,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) long: 
     "cover": {
       "caption": {},
       "fileId": "file_0",
+      "focalPoint": null,
       "subject": null,
       "url": "https://firebasestorage.googleapis.com/v0/b/x/o/company_0.jpg",
     },
@@ -581,6 +582,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) square
     "cover": {
       "caption": {},
       "fileId": "file_0",
+      "focalPoint": null,
       "subject": null,
       "url": "https://firebasestorage.googleapis.com/v0/b/x/o/company_0.jpg",
     },
@@ -1153,6 +1155,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
     "cover": {
       "caption": {},
       "fileId": "file_0",
+      "focalPoint": null,
       "subject": null,
       "url": "https://firebasestorage.googleapis.com/v0/b/x/o/company_0.jpg",
     },
@@ -1733,6 +1736,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
     "cover": {
       "caption": {},
       "fileId": "file_0",
+      "focalPoint": null,
       "subject": null,
       "url": "https://firebasestorage.googleapis.com/v0/b/x/o/company_0.jpg",
     },
@@ -2293,6 +2297,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
     "cover": {
       "caption": {},
       "fileId": "file_0",
+      "focalPoint": null,
       "subject": null,
       "url": "https://firebasestorage.googleapis.com/v0/b/x/o/company_0.jpg",
     },

@@ -208,6 +208,7 @@ export function CompanyPhotoGallery({ formData, setFormData, disabled, onStartEd
       </ul>
       <CompanyPhotoDetailsDialog
         photo={editing}
+        name={editing === null ? '' : altOf(editing)}
         onClose={() => setEditing(null)}
         onApply={(url, details) => update((current) => withCompanyPhotoDetails(current, url, details))}
       />

@@ -94,6 +94,7 @@
       "relationshipType": "Relationship Type",
       "relatedContact": "Related Contact",
       "street": "Street",
+      "focalPoint": "Focal point",
       "number": "Number",
       "city": "City",
       "postalCode": "Postal Code",

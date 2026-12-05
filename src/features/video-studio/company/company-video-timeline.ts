@@ -14,6 +14,8 @@
  * 🔑 **Εικόνες** (Δ50): εξώφυλλο = η πρώτη της συλλογής, μετά οι υπόλοιπες **με τη σειρά της συλλογής** · λογότυπο =
  *    **μόνο** του χώρου (`brandLogo`, δημόσια αμετάβλητη διαδρομή) · φωτογραφία εκπροσώπου **ποτέ** (δεν είναι μέρος
  *    της συλλογής, άρα δεν φτάνει καν εδώ).
+ * 🔑 **Σημείο εστίασης** (ADR-957 §3.25 Β3): κάθε φωτογραφία, και το εξώφυλλο, κόβεται γύρω από το `focalPoint` που
+ *    δήλωσε ο άνθρωπος (ήδη διαβασμένο από το `readCompanyPhotos`)· απόν ⇒ κέντρο, όπως στο Β2.
  * 🔑 **Τρόπος εμφάνισης της παρουσίασης = επιλογή του χρήστη** (Giorgio 2026-12-03, «όλα τα παραπάνω»):
  *    `over-photos` (προτάσεις πάνω στις φωτογραφίες, σαν υπότιτλοι) · `hook-only` (μόνο η πρώτη πρόταση, ως «γάντζος»
  *    στο εναρκτήριο πλάνο, Δ14 — το υπόλοιπο μένει για την αφήγηση) · `cards` (κάρτες κειμένου ανάμεσα στις
@@ -153,7 +155,7 @@ function photoCaptions(ctx: LanguageContext, photo: CompanyPhoto): string[] {
 function photoScenes(ctx: LanguageContext, bodyByPhoto: readonly (readonly string[])[]): TimelineScene[] {
   return ctx.data.photos.slice(1).map((photo, i) => photoScene(ctx.kit, {
     id: `photo-${i + 1}`, assetId: companyVideoPhotoAsset(i + 1),
-    bodyChunks: bodyByPhoto[i] ?? [], captionChunks: photoCaptions(ctx, photo),
+    bodyChunks: bodyByPhoto[i] ?? [], captionChunks: photoCaptions(ctx, photo), focalPoint: photo.focalPoint,
   }));
 }
 
@@ -187,7 +189,8 @@ function timelineFor(ctx: LanguageContext, mode: CompanyPresentationMode): Video
   const { data, kit } = ctx;
   const scenes: TimelineScene[] = [
     introScene(kit, {
-      coverAssetId: companyVideoPhotoAsset(0), logoAssetId: COMPANY_VIDEO_LOGO_ASSET, companyName: data.name,
+      coverAssetId: companyVideoPhotoAsset(0), coverFocalPoint: data.photos[0]?.focalPoint,
+      logoAssetId: COMPANY_VIDEO_LOGO_ASSET, companyName: data.name,
       hookChunks: mode === 'hook-only' ? hookChunks(ctx) : [],
     }),
     ...middleScenes(ctx, mode),

@@ -16,7 +16,7 @@ import {
   legacyLabelMap,
 } from '@/lib/audit/audit-diff';
 import { formatAuditCoordinates } from '@/lib/audit/audit-coordinates';
-import { formatCompanyPhotoCaption } from '@/lib/contacts/company-photos';
+import { formatCompanyPhotoCaption, formatCompanyPhotoFocalPoint } from '@/lib/contacts/company-photos';
 import { AUDIT_VALUE_CATALOGS } from '@/config/audit-value-catalogs';
 import { CONTACT_COLLECTION_IDENTITY } from '@/config/audit-collection-identity';
 import {
@@ -631,8 +631,9 @@ const CONTACT_COLLECTION_DEFS: Record<string, CollectionDef> = {
     kind: 'collection',
     ...CONTACT_COLLECTION_IDENTITY.companyPhotos,
     label: 'companyPhotos',
-    trackSubFields: ['subject', 'caption'],
-    subFieldValues: { caption: formatCompanyPhotoCaption },
+    // ADR-957 §3.25 Β3 — το σημείο εστίασης (ADR-880) ως ταυτοτικό κείμενο, όχι ωμό JSON.
+    trackSubFields: ['subject', 'caption', 'focalPoint'],
+    subFieldValues: { caption: formatCompanyPhotoCaption, focalPoint: formatCompanyPhotoFocalPoint },
   },
   responsiblePersons: {
     kind: 'collection',

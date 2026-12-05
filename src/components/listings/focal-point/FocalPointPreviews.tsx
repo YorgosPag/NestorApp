@@ -6,6 +6,8 @@
  * 🔑 **WYSIWYG εκ κατασκευής, όχι εκ προσοχής**: η μικρογραφία παίρνει κλάση από το `photoPositionClass` —
  * την ίδια που καλεί το `listingPhotoPositionClass` της δημόσιας κάρτας. Δεν υπάρχει δεύτερος υπολογισμός
  * που να μπορεί να διαφωνήσει.
+ * 🔑 **Πλαίσια από τον οικοδεσπότη** (`frames`, ADR-957 §3.25 Β3): απόντα ⇒ τα πλαίσια της αγγελίας, **ακριβώς** όπως
+ * πριν· δοσμένα (π.χ. τα σχήματα του Reel) ⇒ η ίδια απόφαση προσαρμογής με τον ζωγράφο (`previewFitClass`).
  */
 
 import React from 'react';
@@ -19,6 +21,7 @@ import {
   photoPositionClass,
   type ListingPhotoFrame,
 } from '@/components/search-results/listing-photo-position-class';
+import { previewFitClass, type FocalPointPolicy, type FocalPointPreviewFrame } from './focal-point-policy';
 import type { FocalPointSuggestionState } from './use-focal-point-suggestion';
 import type { ImageSize } from './FocalPointSurface';
 
@@ -36,6 +39,9 @@ interface FocalPointPreviewsProps {
   readonly point: PhotoFocalPoint;
   readonly suggestion: FocalPointSuggestionState;
   readonly onAxis: (axis: 'x' | 'y', percent: number) => void;
+  readonly policy: FocalPointPolicy;
+  /** Απόντα ⇒ τα πλαίσια της αγγελίας. */
+  readonly frames?: readonly FocalPointPreviewFrame[];
 }
 
 type SuggestionStatus = 'loading' | 'unavailable' | 'none' | 'ready';
@@ -49,6 +55,12 @@ const SUGGESTION_KEYS: Readonly<Record<SuggestionStatus, string>> = {
   unavailable: `${K}.suggestionUnavailable`,
   none: `${K}.suggestionNone`,
   ready: `${K}.suggestionReady`,
+};
+
+/** `declared-only`: κανείς δεν υπολογίζει αργότερα — «υπολογίζεται κατά τη δημοσίευση» θα ήταν ψέμα. */
+const DECLARED_ONLY_SUGGESTION_KEYS: Readonly<Record<SuggestionStatus, string>> = {
+  ...SUGGESTION_KEYS,
+  unavailable: `${K}.suggestionUnavailableCenter`,
 };
 
 function suggestionStatus(suggestion: FocalPointSuggestionState): SuggestionStatus {
@@ -80,13 +92,39 @@ function AxisField({ axis, value, label, onAxis }: {
   );
 }
 
-export function FocalPointPreviews({ src, size, point, suggestion, onAxis }: FocalPointPreviewsProps) {
+/** Πλαίσια του οικοδεσπότη — μικρογραφία με την απόφαση του ζωγράφου, πλάτος ανά σχήμα. */
+function HostFrames({ src, size, point, frames }: {
+  readonly src: string;
+  readonly size: ImageSize;
+  readonly point: PhotoFocalPoint;
+  readonly frames: readonly FocalPointPreviewFrame[];
+}) {
+  return (
+    <>
+      {frames.map((frame) => (
+        <figure key={frame.id} className="m-0 flex flex-col gap-1">
+          {/* eslint-disable-next-line @next/next/no-img-element -- ίδιο πρωτότυπο με την επιφάνεια */}
+          <img
+            src={src}
+            alt=""
+            className={`${frame.aspectClass} ${frame.widthClass} rounded-md border border-border ${previewFitClass(frame, size, point)}`}
+          />
+          <figcaption className="text-xs text-muted-foreground">{frame.label}</figcaption>
+        </figure>
+      ))}
+    </>
+  );
+}
+
+export function FocalPointPreviews({ src, size, point, suggestion, onAxis, policy, frames }: FocalPointPreviewsProps) {
   const { t } = useTranslation([NS]);
+  const suggestionKeys = policy === 'declared-only' ? DECLARED_ONLY_SUGGESTION_KEYS : SUGGESTION_KEYS;
 
   return (
     <aside className="flex flex-col gap-3">
       <h3 className="m-0 text-sm font-semibold text-foreground">{t(`${K}.previewTitle`)}</h3>
-      {size !== null && LISTING_PHOTO_FRAMES.map((frame) => (
+      {size !== null && frames !== undefined && <HostFrames src={src} size={size} point={point} frames={frames} />}
+      {size !== null && frames === undefined && LISTING_PHOTO_FRAMES.map((frame) => (
         <figure key={frame.id} className="m-0 flex flex-col gap-1">
           {/* eslint-disable-next-line @next/next/no-img-element -- ίδιο πρωτότυπο με την επιφάνεια */}
           <img
@@ -101,7 +139,7 @@ export function FocalPointPreviews({ src, size, point, suggestion, onAxis }: Foc
         <AxisField axis="x" value={point.x} label={t(`${K}.xLabel`)} onAxis={onAxis} />
         <AxisField axis="y" value={point.y} label={t(`${K}.yLabel`)} onAxis={onAxis} />
       </fieldset>
-      <p aria-live="polite" className="m-0 text-xs text-muted-foreground">{t(SUGGESTION_KEYS[suggestionStatus(suggestion)])}</p>
+      <p aria-live="polite" className="m-0 text-xs text-muted-foreground">{t(suggestionKeys[suggestionStatus(suggestion)])}</p>
     </aside>
   );
 }

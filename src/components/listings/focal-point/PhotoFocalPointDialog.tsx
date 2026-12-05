@@ -9,6 +9,10 @@
  * βελτιωθεί)· «Εφαρμογή» ⇒ το σημείο του ανθρώπου **μόνο αν το άγγιξε** (αλλιώς πάλι `null`)· «Ακύρωση» ⇒
  * τίποτα. Το σημείο δεν «παγώνει» ποτέ κατά λάθος — πρότυπο Cloudinary: ο άνθρωπος **παρακάμπτει**, δεν αντιγράφει.
  *
+ * 🔑 **Η πολιτική είναι του οικοδεσπότη** (`focal-point-policy`): τα παραπάνω ισχύουν για `auto-fallback`. Σε
+ *    `declared-only` (εταιρεία: `null` = κέντρο) η «Εφαρμογή» δίνει **ό,τι φαίνεται** και το πρώτο κουμπί είναι
+ *    «Κέντρο» — αλλιώς η πρόταση που βλέπει ο άνθρωπος θα χανόταν σιωπηλά.
+ *
  * ⚠️ **Το περιεχόμενο γεννιέται σε κάθε άνοιγμα** (Radix αποσυνδέει το `DialogContent` όταν κλείνει): το
  * πρόχειρο σημείο δεν επιβιώνει μιας ακύρωσης.
  */
@@ -27,6 +31,12 @@ import {
 } from '@/components/ui/dialog';
 import type { PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
 import { FocalPointPreviews } from './FocalPointPreviews';
+import {
+  appliedFocalPoint,
+  DEFAULT_FOCAL_POINT_POLICY,
+  type FocalPointPolicy,
+  type FocalPointPreviewFrame,
+} from './focal-point-policy';
 import { FocalPointSurface, type ImageSize } from './FocalPointSurface';
 import { useFocalPointPicker } from './use-focal-point-picker';
 import type { FocalPointSuggestionState } from './use-focal-point-suggestion';
@@ -44,8 +54,12 @@ interface PhotoFocalPointDialogProps {
   /** Η **δήλωση** του ανθρώπου — `null` ⇒ αυτόματο. */
   readonly declared: PhotoFocalPoint | null;
   readonly suggestion: FocalPointSuggestionState;
-  /** `null` ⇒ «άφησε το αυτόματο». */
+  /** `null` ⇒ «άφησε το αυτόματο» (`auto-fallback`) ή «κέντρο» (`declared-only`). */
   readonly onApply: (next: PhotoFocalPoint | null) => void;
+  /** Απόν ⇒ `auto-fallback`. */
+  readonly policy?: FocalPointPolicy;
+  /** Απόν ⇒ τα πλαίσια της αγγελίας. */
+  readonly frames?: readonly FocalPointPreviewFrame[];
 }
 
 const suggestedPoint = (suggestion: FocalPointSuggestionState): PhotoFocalPoint | null =>
@@ -58,13 +72,16 @@ interface FooterProps {
   readonly onClose: (next: PhotoFocalPoint | null | undefined) => void;
   /** Τι επιστρέφει η «Εφαρμογή» — αποφασισμένο από τον επεξεργαστή (άγγιγμα ή υπάρχουσα δήλωση). */
   readonly applied: PhotoFocalPoint | null;
+  readonly policy: FocalPointPolicy;
 }
 
-function FocalPointFooter({ onClose, applied }: FooterProps) {
+function FocalPointFooter({ onClose, applied, policy }: FooterProps) {
   const { t } = useTranslation([NS, 'common']);
   return (
     <DialogFooter className="gap-2 sm:justify-between">
-      <Button type="button" variant="outline" onClick={() => onClose(null)}>{t(`${K}.useAuto`)}</Button>
+      <Button type="button" variant="outline" onClick={() => onClose(null)}>
+        {t(policy === 'declared-only' ? `${K}.useCenter` : `${K}.useAuto`)}
+      </Button>
       <span className="flex gap-2">
         <Button type="button" variant="ghost" onClick={() => onClose(undefined)}>{t('common:buttons.cancel')}</Button>
         <Button type="button" onClick={() => onClose(applied)}>{t(`${K}.apply`)}</Button>
@@ -73,7 +90,7 @@ function FocalPointFooter({ onClose, applied }: FooterProps) {
   );
 }
 
-function FocalPointEditor({ src, name, declared, suggestion, onApply, onOpenChange }: EditorProps) {
+function FocalPointEditor({ src, name, declared, suggestion, onApply, onOpenChange, frames, policy = DEFAULT_FOCAL_POINT_POLICY }: EditorProps) {
   const { t } = useTranslation([NS]);
   const picker = useFocalPointPicker(declared ?? suggestedPoint(suggestion));
   const [size, setSize] = useState<ImageSize | null>(null);
@@ -104,9 +121,12 @@ function FocalPointEditor({ src, name, declared, suggestion, onApply, onOpenChan
             onSize={setSize} onError={() => setFailed(true)}
           />
         )}
-        <FocalPointPreviews src={src} size={size} point={picker.point} suggestion={suggestion} onAxis={picker.setAxis} />
+        <FocalPointPreviews
+          src={src} size={size} point={picker.point} suggestion={suggestion} onAxis={picker.setAxis}
+          policy={policy} frames={frames}
+        />
       </section>
-      <FocalPointFooter onClose={close} applied={touched || declared !== null ? picker.point : null} />
+      <FocalPointFooter onClose={close} policy={policy} applied={appliedFocalPoint(policy, picker.point, touched, declared)} />
     </>
   );
 }
@@ -120,7 +140,9 @@ export function PhotoFocalPointDialog(props: PhotoFocalPointDialogProps): React.
       <DialogContent size="xl">
         <DialogHeader>
           <DialogTitle>{t(`${K}.title`)}</DialogTitle>
-          <DialogDescription>{t(`${K}.description`)}</DialogDescription>
+          <DialogDescription>
+            {t(editor.policy === 'declared-only' ? `${K}.descriptionVideo` : `${K}.description`)}
+          </DialogDescription>
         </DialogHeader>
         {source.kind === 'ready' ? (
           <FocalPointEditor {...editor} onOpenChange={onOpenChange} src={source.src} />

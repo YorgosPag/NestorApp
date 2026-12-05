@@ -9,6 +9,7 @@ import {
   bareCompanyPhoto,
   companyPhotoUrls,
   formatCompanyPhotoCaption,
+  formatCompanyPhotoFocalPoint,
   missingCompanyPhotoSubjects,
   moveCompanyPhotoFirst,
   readCompanyPhotos,
@@ -24,12 +25,12 @@ const photo = (n: number, extra: Partial<CompanyPhoto> = {}): CompanyPhoto => ({
 describe('readCompanyPhotos — η μία ανάγνωση, ποτέ δεν πετά', () => {
   it('διαβάζει έγκυρες εγγραφές με τη σειρά τους', () => {
     const raw = [
-      { fileId: 'file_1', url: url(1), subject: 'team', caption: { el: 'Η ομάδα', en: 'The team' } },
+      { fileId: 'file_1', url: url(1), subject: 'team', caption: { el: 'Η ομάδα', en: 'The team' }, focalPoint: { x: 0.3, y: 0.6 } },
       { fileId: 'file_2', url: url(2), subject: null, caption: {} },
     ];
     expect(readCompanyPhotos(raw)).toEqual([
-      { fileId: 'file_1', url: url(1), subject: 'team', caption: { el: 'Η ομάδα', en: 'The team' } },
-      { fileId: 'file_2', url: url(2), subject: null, caption: {} },
+      { fileId: 'file_1', url: url(1), subject: 'team', caption: { el: 'Η ομάδα', en: 'The team' }, focalPoint: { x: 0.3, y: 0.6 } },
+      { fileId: 'file_2', url: url(2), subject: null, caption: {}, focalPoint: null },
     ]);
   });
 
@@ -40,7 +41,17 @@ describe('readCompanyPhotos — η μία ανάγνωση, ποτέ δεν πε
 
   it('άγνωστο είδος ⇒ null (ποτέ μαντεψιά)· κενό fileId ⇒ null', () => {
     const [read] = readCompanyPhotos([{ fileId: '  ', url: url(1), subject: 'kitchen' }]);
-    expect(read).toEqual({ fileId: null, url: url(1), subject: null, caption: {} });
+    expect(read).toEqual({ fileId: null, url: url(1), subject: null, caption: {}, focalPoint: null });
+  });
+
+  it('σημείο εστίασης (ADR-957 §3.25 Β3): άκυρο ⇒ null («κανείς δεν δήλωσε» = κέντρο), η φωτογραφία ΜΕΝΕΙ', () => {
+    const raw = [
+      { url: url(1), focalPoint: { x: 1.2, y: 0.5 } },
+      { url: url(2), focalPoint: 'center' },
+      { url: url(3), focalPoint: { x: 0.5, y: 0.5, extra: 1 } },
+      { url: url(4), focalPoint: { x: 0, y: 1 } },
+    ];
+    expect(readCompanyPhotos(raw).map((read) => read.focalPoint)).toEqual([null, null, null, { x: 0, y: 1 }]);
   });
 
   it('λεζάντα: κενά φεύγουν, άγνωστη γλώσσα φεύγει, κόβεται στο όριο', () => {
@@ -90,10 +101,18 @@ describe('πράξεις — καθαρές, χωρίς μετάλλαξη', () 
     expect(companyPhotoUrls(withoutCompanyPhoto(base, url(2)))).toEqual([url(1), url(3)]);
   });
 
-  it('withCompanyPhotoDetails: αλλάζει είδος/λεζάντα μόνο της ζητούμενης, κανονικοποιημένα', () => {
-    const next = withCompanyPhotoDetails(base, url(2), { subject: 'equipment', caption: { el: '  Γερανός  ' } });
-    expect(next[1]).toEqual({ ...photo(2), subject: 'equipment', caption: { el: 'Γερανός' } });
+  it('withCompanyPhotoDetails: αλλάζει είδος/λεζάντα/σημείο μόνο της ζητούμενης, κανονικοποιημένα', () => {
+    const next = withCompanyPhotoDetails(base, url(2), {
+      subject: 'equipment', caption: { el: '  Γερανός  ' }, focalPoint: { x: 0.25, y: 0.75 },
+    });
+    expect(next[1]).toEqual({ ...photo(2), subject: 'equipment', caption: { el: 'Γερανός' }, focalPoint: { x: 0.25, y: 0.75 } });
     expect(next[0]).toBe(base[0]);
+  });
+
+  it('withCompanyPhotoDetails: focalPoint null ⇒ η δήλωση ΦΕΥΓΕΙ (πίσω στο κέντρο)', () => {
+    const declared = [photo(1, { focalPoint: { x: 0.1, y: 0.2 } })];
+    const next = withCompanyPhotoDetails(declared, url(1), { subject: null, caption: {}, focalPoint: null });
+    expect(next[0].focalPoint).toBeNull();
   });
 });
 
@@ -110,5 +129,11 @@ describe('συμβουλή και ιστορικό', () => {
     expect(formatCompanyPhotoCaption({ caption: { el: 'Ομάδα' } })).not.toBe(formatCompanyPhotoCaption({ caption: { en: 'Ομάδα' } }));
     expect(formatCompanyPhotoCaption({ caption: {} })).toBeNull();
     expect(formatCompanyPhotoCaption({})).toBeNull();
+  });
+
+  it('formatCompanyPhotoFocalPoint: ταυτοτικό κείμενο σε ποσοστά· χωρίς έγκυρο σημείο ⇒ null', () => {
+    expect(formatCompanyPhotoFocalPoint({ focalPoint: { x: 0.3, y: 0.625 } })).toBe('x 30% · y 63%');
+    expect(formatCompanyPhotoFocalPoint({ focalPoint: { x: 2, y: 0 } })).toBeNull();
+    expect(formatCompanyPhotoFocalPoint({})).toBeNull();
   });
 });

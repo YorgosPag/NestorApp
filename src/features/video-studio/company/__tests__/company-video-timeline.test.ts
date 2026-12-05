@@ -105,10 +105,33 @@ describe('buildCompanyVideoTimelines — εικόνες και σειρά (Δ50)
     expect(scenes.map((s) => s.id)).toEqual([
       'intro', ...Array.from({ length: PHOTO_COUNT - 1 }, (_, i) => `photo-${i + 1}`), 'closing',
     ]);
-    // ADR-957 §3.25 Β2 — συνειδητή αλλαγή: `adaptive` χωρίς σημείο εστίασης (κέντρο) ως το Β3.
+    // ADR-957 §3.25 Β2 — `adaptive`· χωρίς δηλωμένο σημείο εστίασης ⇒ κανένα κλειδί `focalPoint` (κέντρο).
     expect(scenes[0].background).toEqual({ kind: 'image', assetId: companyVideoPhotoAsset(0), fit: 'adaptive' });
     expect(layerIds(scenes[0])).toEqual(expect.arrayContaining(['logo', 'name']));
     expect(layerIds(scenes[scenes.length - 1])).toEqual(expect.arrayContaining(['logo', 'name']));
+  });
+});
+
+describe('buildCompanyVideoTimelines — σημείο εστίασης (ADR-957 §3.25 Β3)', () => {
+  const withFocal = (points: Readonly<Record<number, unknown>>): Contact => company({
+    companyPhotos: Array.from({ length: PHOTO_COUNT }, (_, i) => ({
+      url: url(i), fileId: `file_${i}`, subject: null, caption: {}, ...(i in points ? { focalPoint: points[i] } : {}),
+    })),
+  });
+  const backgrounds = (contact: Contact) =>
+    new Map(scenesOf(timelineOf(built({ contact }), 'el')).map((scene) => [scene.id, scene.background]));
+
+  it('το δηλωμένο σημείο φτάνει στο ΕΞΩΦΥΛΛΟ (εισαγωγή) και σε κάθε σκηνή φωτογραφίας', () => {
+    const byId = backgrounds(withFocal({ 0: { x: 0.2, y: 0.8 }, 2: { x: 0.9, y: 0.1 } }));
+    expect(byId.get('intro')).toEqual({ kind: 'image', assetId: companyVideoPhotoAsset(0), fit: 'adaptive', focalPoint: { x: 0.2, y: 0.8 } });
+    expect(byId.get('photo-2')).toEqual({ kind: 'image', assetId: companyVideoPhotoAsset(2), fit: 'adaptive', focalPoint: { x: 0.9, y: 0.1 } });
+    expect(byId.get('photo-1')).toEqual({ kind: 'image', assetId: companyVideoPhotoAsset(1), fit: 'adaptive' });
+  });
+
+  it('άκυρο σημείο ⇒ κέντρο (κανένα κλειδί), όχι σκουπίδι στη μηχανή', () => {
+    const byId = backgrounds(withFocal({ 0: { x: 7, y: 0 }, 1: 'center' }));
+    expect(byId.get('intro')).toEqual({ kind: 'image', assetId: companyVideoPhotoAsset(0), fit: 'adaptive' });
+    expect(byId.get('photo-1')).toEqual({ kind: 'image', assetId: companyVideoPhotoAsset(1), fit: 'adaptive' });
   });
 });
 

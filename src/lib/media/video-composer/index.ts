@@ -29,7 +29,7 @@ export {
   type PlaybackResolutionSetting,
   type PlaybackScale,
 } from './playback-resolution';
-export { timelineCanvasFont } from './paint-layers';
+export { coverKeptFraction, timelineCanvasFont } from './paint-layers';
 export { layerAppearanceAt, layerWindow, type LayerAppearance } from './layer-animation';
 export { loadTimelineAssets, releaseTimelineAssets, type TimelineAssetSources } from './load-timeline-assets';
 export {

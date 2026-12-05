@@ -175,3 +175,67 @@ describe('PhotoFocalPointControl', () => {
     expect(screen.getByText(`${K}.stateManual`)).toBeTruthy();
   });
 });
+
+/** Η εικόνα της επιφάνειας «φορτώνει» — το jsdom δεν αποκωδικοποιεί, άρα ορίζουμε τις φυσικές διαστάσεις. */
+function loadSurfaceImage(width: number, height: number): void {
+  const img = screen.getByRole('img', { name: 'Σαλόνι' });
+  Object.defineProperty(img, 'naturalWidth', { value: width });
+  Object.defineProperty(img, 'naturalHeight', { value: height });
+  fireEvent.load(img);
+}
+
+const REEL_FRAMES = [
+  { id: 'reel', aspect: { w: 1080, h: 1920 }, aspectClass: 'aspect-[9/16]', widthClass: 'w-28', label: 'Κάθετο', adaptiveMinKept: 0.7 },
+  { id: 'long', aspect: { w: 1920, h: 1080 }, aspectClass: 'aspect-video', widthClass: 'w-full', label: 'Οριζόντιο', adaptiveMinKept: 0.7 },
+] as const;
+
+describe('PhotoFocalPointControl — πολιτική του οικοδεσπότη (ADR-957 §3.25 Β3)', () => {
+  it('🔒 `auto-fallback` ρητά ≡ προεπιλογή: «Εφαρμογή» χωρίς άγγιγμα ⇒ `null`, κουμπί «Αυτόματο», ένδειξη «Αυτόματη»', async () => {
+    mockSuggestion.mockResolvedValue({ kind: 'ready', point: { x: 0.7, y: 0.2 } });
+    const onApply = renderControl({ policy: 'auto-fallback', photo: { kind: 'file', fileId: 'file_af', custody: 'company' } });
+    expect(screen.getByText(`${K}.stateAuto`)).toBeTruthy();
+    await openDialog();
+    expect(await screen.findByText(`${K}.suggestionReady`)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: `${K}.useCenter` })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: `${K}.apply` }));
+    expect(onApply).toHaveBeenCalledWith(null);
+  });
+
+  it('🔴 `declared-only`: «Εφαρμογή» χωρίς άγγιγμα ⇒ η ΠΡΟΤΑΣΗ που φαίνεται, ΠΟΤΕ `null` (εδώ `null` = κέντρο)', async () => {
+    mockSuggestion.mockResolvedValue({ kind: 'ready', point: { x: 0.7, y: 0.2 } });
+    const onApply = renderControl({ policy: 'declared-only', photo: { kind: 'file', fileId: 'file_do', custody: 'company' } });
+    await openDialog();
+    expect(await screen.findByText(`${K}.suggestionReady`)).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: `${K}.apply` }));
+    expect(onApply).toHaveBeenCalledWith({ x: 0.7, y: 0.2 });
+  });
+
+  it('`declared-only`: ένδειξη «Κέντρο», κουμπί «Κέντρο» ⇒ `null`, κανένα «Αυτόματο», ουδέτερο κείμενο χωρίς πρόταση', async () => {
+    const onApply = renderControl({ policy: 'declared-only', declared: null });
+    expect(screen.getByText(`${K}.stateCenter`)).toBeTruthy();
+    await openDialog();
+    expect(screen.getByText(`${K}.descriptionVideo`)).toBeTruthy();
+    expect(screen.getByText(`${K}.suggestionUnavailableCenter`)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: `${K}.useAuto` })).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: `${K}.useCenter` }));
+    expect(onApply).toHaveBeenCalledWith(null);
+  });
+
+  it('`frames`: τα πλαίσια του οικοδεσπότη αντί για την κάρτα — με την απόφαση `adaptive` του ζωγράφου', async () => {
+    renderControl({ policy: 'declared-only', frames: REEL_FRAMES });
+    await openDialog();
+    loadSurfaceImage(900, 1200); // 3:4 — κρατά 75% σε 9:16 (cover), 42% σε 16:9 (ολόκληρη)
+
+    const thumb = (label: string) => screen.getByText(label).closest('figure')?.querySelector('img');
+    expect(thumb('Κάθετο')?.className).toContain('object-cover');
+    expect(thumb('Οριζόντιο')?.className).toContain('object-contain');
+    expect(screen.queryByText(`${K}.frameCard`)).toBeNull();
+  });
+
+  it('🔒 χωρίς `frames` ⇒ η κάρτα αγγελίας, όπως πριν', async () => {
+    renderControl();
+    await openDialog();
+    loadSurfaceImage(900, 1200);
+    expect(screen.getByText(`${K}.frameCard`)).toBeTruthy();
+  });
+});

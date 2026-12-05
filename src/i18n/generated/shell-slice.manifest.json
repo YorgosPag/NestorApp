@@ -1,7 +1,7 @@
 {
   "adr": "ADR-744",
   "artifacts": {
-    "src/i18n/generated/lazy-route-namespaces.json": "9e40558b349fcad2f84203527452fafa9b57b9b60707ac7c2f96448f6c4dc2bf",
+    "src/i18n/generated/lazy-route-namespaces.json": "6c1d3115dffaec977dacc65d8ce60d30380bb51f38efb842286bf5c16f7df4c3",
     "src/i18n/generated/routes/area__id.el.json": "f106788944901e33ca37a741bad7fde9ee19ecf6a4b23b7b13a19e0fb03cbc8e",
     "src/i18n/generated/routes/attendance__check-in__token.el.json": "af686715d4e95402e34557c4f76aee9febb17dad10fe1fd6ec35f36bf58b1d31",
     "src/i18n/generated/routes/auth__action.el.json": "43a49dcb69050c49113a98b2a32eef16dcb6a4ed4f843ee9401ee65ab7ab5c00",
@@ -55,7 +55,7 @@
     "src/i18n/generated/routes/o__workspace__dashboard.el.json": "263a3349d6e3f1e2badbab37f08d81836a102b89054c44e5ffac29cfacafffd0",
     "src/i18n/generated/routes/o__workspace__document-expiry.el.json": "02a55fa4088aedb5a2de36f30951a3e5429d1e0a5744a94111d4d7175ce28e7b",
     "src/i18n/generated/routes/o__workspace__listings__mandates.el.json": "f2b0212cf0909081143453962ba0bfec2a47dc8753dc81a009ee34c12579b137",
-    "src/i18n/generated/routes/o__workspace__listings__mandates__new.el.json": "3a92a84b553b1f93c5c6cf46de9c329f50039b66b3b00f4943d1f8e65ee98e7d",
+    "src/i18n/generated/routes/o__workspace__listings__mandates__new.el.json": "05648e796db08a95975c2b044d878a156471bb913430e0419dca2d3259d48190",
     "src/i18n/generated/routes/o__workspace__listings__mandates__ownerPropertyId.el.json": "d632a921ba3c0a85fd1118a869d8be27f56ce21e3aa49deea30c1b3e854fa007",
     "src/i18n/generated/routes/o__workspace__listings__mandates__requests.el.json": "3b685808152db56cfc0ce4d50912bcd6166e986921ebb92e601cbef9936c0a0b",
     "src/i18n/generated/routes/o__workspace__procurement.el.json": "d5d58fa34feb73a2fdfc6e96648fbdedcaa3359341aa24c30ebbed729f489ef3",
@@ -91,8 +91,8 @@
     "src/i18n/generated/routes/o__workspace__settings__brokerage.el.json": "debcbb4f81b54b13b2fd4218a808c207f838bf54216be5fd94a25a0133328d2b",
     "src/i18n/generated/routes/offers.el.json": "9bb55581ec319b22e1ed3f0c129711b788413d1e8ba9a2e0173802e2d5a4e817",
     "src/i18n/generated/routes/offers__mandate__new.el.json": "dc84dd07a782be53464ec354d3118008b440496ef37cecbc4240aff92b68046e",
-    "src/i18n/generated/routes/offers__new.el.json": "be6c12a6935b0e44daf16ed530addb7955a255eadffd9dcfd15e958a7cbad3b3",
-    "src/i18n/generated/routes/offers__offerId.el.json": "bac5589f012de6ec9847874c4a89175f2a9bb24ef1b3ddbfb2b8d8e0a26be638",
+    "src/i18n/generated/routes/offers__new.el.json": "65994ef59d1e6274f72224b96b3d1056d80f39461e370fbeeafa78775cdbcede",
+    "src/i18n/generated/routes/offers__offerId.el.json": "f7b05187a69b5a2e00ab23e1ea96b2f8d7da4738844e6fbf3c7ae25354ca087a",
     "src/i18n/generated/routes/offers__offerId__calendar.el.json": "9a3202cadc030b777130a2bbada041272f02fbf2d4d38dc66a2ba28ebb793c40",
     "src/i18n/generated/routes/offers__offerId__improve.el.json": "6fe97c4109de4404a20de286fcf5bfcdeb870a8d81fd39620b91956bbac1967d",
     "src/i18n/generated/routes/offers__offerId__tour.el.json": "84643b1347f58873468eede91adc022cdbf69f7863d5185d5533355c3e6944d8",
@@ -138,7 +138,7 @@
       "keyConstants": "db6b5eab44ffe652bbc9ca7d3aafb873bdac2ed339eaca29eeb35744177c6be7",
       "languages": "afe30b1f6e4e52b9eee8baf27b28a75ced4d23a86538e022f9e2d9708d2c51af",
       "lazyRouteOpaqueNamespaces": "ea809d3dd5036454f9723797b38acf84a96410a2cf8d926571c41a507acb0063",
-      "lazyRouteRegistries": "dc8ecd30c8ed2e7ebeb8b518da54696aa2ccc002c64cd213e0dbd1beac8f3175",
+      "lazyRouteRegistries": "dc05d4b7fb5210af8c135393a35732a4d7ced5a17bc3a50cf39a79fa76480bd1",
       "localesDir": "a7045bc6e57a2ccd3b4834f975b27f55d6b1b2ace4e9df3ac06ebeced4b9590d",
       "outputDir": "3912195b17692b5eaf099bb5accb2bcf870fd0f9f4bd626e02929a8fa741d7ba",
       "routeSlices": "3463fd9666b61d2a3e504b0560c1e2c1bd9a491651a34eb68fd035adda7836af",
@@ -150,7 +150,7 @@
     },
     "lazyRoutes": {
       "compatNamespaces": "d7374cc4cc25adc3ae5ab1e4f74812d0f003be9b57b1ce1a9e39ae68e76de7f5",
-      "registries": "105c7b57e260e88dadc51be9d3e00cff78a8e964fb82ba04c1f0ee3381e6f70b",
+      "registries": "7b0d24003254c1ac3227259109ffbb250d28f6e27435e8175038eb4428157bf8",
       "supportedNamespaces": "615ccd21875c8de3ee5ffc5bc855e18a9c63ae42a3620c83982909362c75c3ca"
     },
     "namespaceBundles": {
@@ -165,7 +165,7 @@
       "scripts/lib/gate-trap.js": "fb3dee19dd96ed85be2b1c2233e0d6e39ee8d39eeafa26be299a17c5ca709b77",
       "scripts/lib/git-index-snapshot.js": "4d7aea351f65ad8b1ecf40ed8e6c2d55991cb260154053bf8908319daad8c7c9",
       "scripts/lib/i18n-namespace-extract.js": "6d98ca31338ee20e8f830df7ab806a0c2eb50a219b9c4412c80881860015baf8",
-      "scripts/lib/i18n-shell-slice/config.js": "340ee3c8c10966425be68a1b9c3461bc6fdc3180676f237654280bcbc0cb01cb",
+      "scripts/lib/i18n-shell-slice/config.js": "852e657319457fa36363cae7a154761715ddb413bf7067b3df45f2b027bcadc7",
       "scripts/lib/i18n-shell-slice/constant-resolution.js": "48ea41bcc60262e92a0f02c29b6e487af01ef41621b7ed08bcaad7b88d13e48c",
       "scripts/lib/i18n-shell-slice/global-inputs.js": "32900f30571b332116a434afe36f4ec7b2bf71f7b818fa37f8e4ba39b453816d",
       "scripts/lib/i18n-shell-slice/key-extract.js": "302abf827ed96c1595c2facb1a755ed855123418e9d910ee86ccb80e1f73e71c",
@@ -211,7 +211,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "26c7c114709e1248eb3319f132400b14e6cd64fccff78b4e71f77657cb455b6e",
+  "inputsSha256": "0ba85ff3da06ac37f8c29791f8ddf22fc166fef7d2ccadfbea3b7ab482b719e9",
   "languages": [
     "el"
   ],
@@ -14745,6 +14745,7 @@
             "photoCaptureSpots.row.triggerAria",
             "photoCaptureSpots.trigger",
             "photoFocalPoint.stateAuto",
+            "photoFocalPoint.stateCenter",
             "photoFocalPoint.stateManual",
             "photoFocalPoint.trigger",
             "photoFocalPoint.triggerAria"
@@ -37124,6 +37125,7 @@
             "photoCaptureSpots.row.triggerAria",
             "photoCaptureSpots.trigger",
             "photoFocalPoint.stateAuto",
+            "photoFocalPoint.stateCenter",
             "photoFocalPoint.stateManual",
             "photoFocalPoint.trigger",
             "photoFocalPoint.triggerAria"
@@ -37766,6 +37768,7 @@
             "photoCaptureSpots.row.triggerAria",
             "photoCaptureSpots.trigger",
             "photoFocalPoint.stateAuto",
+            "photoFocalPoint.stateCenter",
             "photoFocalPoint.stateManual",
             "photoFocalPoint.trigger",
             "photoFocalPoint.triggerAria"
@@ -41747,7 +41750,7 @@
   ],
   "stats": {
     "matchedKeys": 281,
-    "sliceBytes": 1405030
+    "sliceBytes": 1405141
   },
   "unresolvableKeys": [
     "a11y.addFavorite",

@@ -16,6 +16,9 @@
  * 🔑 **Λεζάντα πολύγλωσση** (`LocalizedText`) — ρητή απόκλιση από τη μονόγλωσση λεζάντα αγγελίας: το βίντεο εταιρείας
  *    βγαίνει **ανά γλώσσα** (ADR-956 Δ19), όπως η `companyPresentation`. Διπλή χρήση, όπως στο Houzz: κείμενο
  *    προσβασιμότητας (alt) **και** λεζάντα.
+ * 🔑 **Σημείο εστίασης** (ADR-880 · ADR-957 §3.25 Β3) — «πού είναι το θέμα;», η ΙΔΙΑ έννοια και η ΙΔΙΑ ανάγνωση
+ *    ({@link readPhotoFocalPoint}) με τις αγγελίες. Αποθηκεύεται **μόνο ό,τι δήλωσε ο άνθρωπος** (το αυτόματο είναι
+ *    πρόταση στον διάλογο)· `null` ⇒ κέντρο. Το Reel εταιρείας κόβει γύρω του.
  * 🔑 `multiplePhotoURLs` = **παράγωγο** ({@link companyPhotoUrls}) για όσους το διαβάζουν ήδη (lightbox, παλιές οθόνες).
  *
  * ⚠️ **Καθαρό module** — κανένα React, κανένα Firestore.
@@ -23,6 +26,7 @@
 
 import { HUMAN_LANGUAGES } from '@/i18n/languages';
 import { normalizeLocalizedText, type LocalizedText } from '@/i18n/localized-text';
+import { readPhotoFocalPoint, type PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
 import { storageObjectFromUrl } from '@/lib/storage/storage-object-url';
 
 /** Τι δείχνει μια φωτογραφία εταιρείας — **η σειρά είναι η σειρά του επιλογέα**. */
@@ -44,6 +48,8 @@ export interface CompanyPhoto {
   readonly url: string;
   readonly subject: CompanyPhotoSubject | null;
   readonly caption: LocalizedText;
+  /** Δηλωμένο σημείο εστίασης· `null` = κανείς δεν δήλωσε ⇒ κέντρο. */
+  readonly focalPoint: PhotoFocalPoint | null;
 }
 
 function isSubject(value: unknown): value is CompanyPhotoSubject {
@@ -88,12 +94,13 @@ function readOne(raw: unknown): CompanyPhoto | null {
     url: record.url.trim(),
     subject: isSubject(record.subject) ? record.subject : null,
     caption: captionOf(record.caption),
+    focalPoint: readPhotoFocalPoint(record.focalPoint),
   };
 }
 
 /** Διεύθυνση χωρίς δηλώσεις — για παλιά έγγραφα και για ένα μόλις ανεβασμένο αρχείο. */
 export function bareCompanyPhoto(url: string, fileId: string | null = null): CompanyPhoto {
-  return { fileId, url: url.trim(), subject: null, caption: {} };
+  return { fileId, url: url.trim(), subject: null, caption: {}, focalPoint: null };
 }
 
 /**
@@ -130,14 +137,24 @@ export function moveCompanyPhotoFirst(photos: readonly CompanyPhoto[], url: stri
   return target === undefined ? [...photos] : [target, ...photos.filter((photo) => photo.url !== url)];
 }
 
-/** Αλλαγή δηλώσεων (είδος / λεζάντα) μίας φωτογραφίας. */
+/** Οι δηλώσεις μιας φωτογραφίας που αλλάζει ο άνθρωπος στον διάλογο. */
+export type CompanyPhotoDetails = Pick<CompanyPhoto, 'subject' | 'caption' | 'focalPoint'>;
+
+/** Αλλαγή δηλώσεων (είδος / λεζάντα / σημείο εστίασης) μίας φωτογραφίας. */
 export function withCompanyPhotoDetails(
   photos: readonly CompanyPhoto[],
   url: string,
-  details: Pick<CompanyPhoto, 'subject' | 'caption'>,
+  details: CompanyPhotoDetails,
 ): CompanyPhoto[] {
   return photos.map((photo) =>
-    photo.url === url ? { ...photo, subject: details.subject, caption: captionOf(details.caption) } : photo,
+    photo.url === url
+      ? {
+        ...photo,
+        subject: details.subject,
+        caption: captionOf(details.caption),
+        focalPoint: readPhotoFocalPoint(details.focalPoint),
+      }
+      : photo,
   );
 }
 
@@ -156,4 +173,13 @@ export function formatCompanyPhotoCaption(item: Readonly<Record<string, unknown>
   const parts = HUMAN_LANGUAGES.filter((language) => caption[language] !== undefined)
     .map((language) => `${language}: ${caption[language]}`);
   return parts.length > 0 ? parts.join(' · ') : null;
+}
+
+/**
+ * Το σημείο εστίασης μιας αποθηκευμένης φωτογραφίας ως **ταυτοτικό** κείμενο για το Ιστορικό (`x 30% · y 60%`) —
+ * αντί για ωμό JSON. Χωρίς δήλωση ⇒ `null` («δεν υπάρχει»).
+ */
+export function formatCompanyPhotoFocalPoint(item: Readonly<Record<string, unknown>>): string | null {
+  const point = readPhotoFocalPoint(item.focalPoint);
+  return point === null ? null : `x ${Math.round(point.x * 100)}% · y ${Math.round(point.y * 100)}%`;
 }
