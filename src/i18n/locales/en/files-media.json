@@ -510,6 +510,18 @@
       "caption4": "4 bedrooms · 3 bathrooms",
       "caption5": "Energy class A+",
       "caption6": "Contact us"
+    },
+    "lanes": {
+      "item": "{label}: from {start} to {end} seconds",
+      "instructions": "Arrows: move by one frame. Shift and arrows: by one second. [ or ]: pick the start or the end. Esc: the whole item.",
+      "announce": {
+        "change": "{label}: from {start} to {end} seconds",
+        "edge": {
+          "move": "{label}: moving the whole item",
+          "start": "{label}: changing the start",
+          "end": "{label}: changing the end"
+        }
+      }
     }
   },
   "capture": {

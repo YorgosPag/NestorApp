@@ -22,6 +22,8 @@ import {
   type VideoTimeline,
 } from '@/lib/media/video-composer';
 
+import { ratioAtClientX } from './lanes/timeline-lane-geometry';
+
 export interface FilmstripPointerRefs {
   readonly strip: RefObject<HTMLDivElement | null>;
   readonly preview: RefObject<HTMLSpanElement | null>;
@@ -51,7 +53,7 @@ interface StripPoint {
 function pointOn(strip: HTMLElement, clientX: number, frameCount: number): StripPoint {
   const rect = strip.getBoundingClientRect();
   const x = clientX - rect.left;
-  return { frame: frameAtRatio(rect.width > 0 ? x / rect.width : 0, frameCount), x, width: rect.width };
+  return { frame: frameAtRatio(ratioAtClientX(rect, clientX), frameCount), x, width: rect.width };
 }
 
 /** Moves the preview box over the pointer, kept inside the strip. */
