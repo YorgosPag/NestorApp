@@ -25,6 +25,7 @@ export {
   dbToGain,
   duckDepthDb,
   duckIntervals,
+  effectiveFadesSec,
   gainAt,
   musicClipLoops,
   placedClipSpan,
@@ -32,6 +33,7 @@ export {
   type AudioMixPlan,
   type AudioMixPlanInput,
   type AudioPlacementInput,
+  type EffectiveFades,
   type GainPoint,
   type PlacedSpan,
   type ScheduledAudioSource,
@@ -54,6 +56,15 @@ export {
   type PeakSource,
   type PeakSpan,
 } from './audio-peaks';
+export {
+  columnGains,
+  duckShades,
+  heardLine,
+  loopSeams,
+  waveformPath,
+  type ClipFraction,
+  type TimeInterval,
+} from './waveform-path';
 export {
   addMusicClip,
   applyMusicClipEdit,

@@ -95,11 +95,31 @@ function voiceSource(clip: TimelineAudioClip, input: AudioMixPlanInput): Schedul
   return { bus: 'voice', clipId: clip.id, assetId: clip.assetId, whenSec: clip.startSec, ...span, loop: false, envelope };
 }
 
+/** The fades a music clip is HEARD with, seconds. */
+export interface EffectiveFades {
+  readonly fadeInSec: number;
+  readonly fadeOutSec: number;
+}
+
+/**
+ * The fades a placed music clip is heard with: its own (absent ⇒ `AUDIO_MIX` defaults), never crossing the middle of
+ * the clip. 🔑 The ONE answer: the mixer's envelope and the lane's fade handles both ask it.
+ */
+export function effectiveFadesSec(
+  clip: Pick<TimelineMusicClip, 'fadeInSec' | 'fadeOutSec'>,
+  durationSec: number,
+): EffectiveFades {
+  const half = Math.max(0, durationSec / 2);
+  return {
+    fadeInSec: Math.min(clip.fadeInSec ?? AUDIO_MIX.musicFadeInSec, half),
+    fadeOutSec: Math.min(clip.fadeOutSec ?? AUDIO_MIX.musicFadeOutSec, half),
+  };
+}
+
 /** Level × fade-in × fade-out of ONE music clip, on the video clock. Fades never cross the middle of the clip. */
 function clipEnvelope(clip: TimelineMusicClip, durationSec: number): GainPoint[] {
   const level = dbToGain(clip.gainDb ?? AUDIO_MIX.musicGainDb);
-  const fadeIn = Math.min(clip.fadeInSec ?? AUDIO_MIX.musicFadeInSec, durationSec / 2);
-  const fadeOut = Math.min(clip.fadeOutSec ?? AUDIO_MIX.musicFadeOutSec, durationSec / 2);
+  const { fadeInSec: fadeIn, fadeOutSec: fadeOut } = effectiveFadesSec(clip, durationSec);
   const start = clip.startSec;
   const end = start + durationSec;
   return [

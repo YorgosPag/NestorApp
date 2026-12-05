@@ -62,6 +62,7 @@ import { LayerEditOverlay } from '../frame-edit/LayerEditOverlay';
 import { SafeZoneOverlay } from '../SafeZoneOverlay';
 import { timelineLayerName } from '../timeline-layer-name';
 import { useTimelinePlayerEngine } from '../use-timeline-player-engine';
+import { AudioLane } from '../audio/AudioLane';
 import { TimelineLanes } from '../lanes/TimelineLanes';
 import { SceneLane } from '../transitions/SceneLane';
 import { useSceneTransitions } from '../transitions/use-scene-transitions';
@@ -125,7 +126,7 @@ function useAudioEdits(source: VideoTimeline, playheadSec: RefObject<() => numbe
     return true;
   }, [onEdit, playheadSec]);
   const selectedClip = audio.musicClips?.find((clip) => clip.id === selectedClipId);
-  return { audio, selectedClip, onEdit, onAddMusic, onSelectClip: setSelectedClipId };
+  return { audio, selectedClip, selectedClipId, ctx, onEdit, onAddMusic, onSelectClip: setSelectedClipId };
 }
 
 /**
@@ -133,9 +134,12 @@ function useAudioEdits(source: VideoTimeline, playheadSec: RefObject<() => numbe
  * meter shows, the preview plays (`useMixPlayback`, after the first gesture) and the export encodes (`audioAssets`).
  */
 function useEditorAudio(source: VideoTimeline, playheadSec: RefObject<() => number>) {
-  const { audio: edited, ...edits } = useAudioEdits(source, playheadSec);
+  const { audio: edited, selectedClipId, ctx, ...edits } = useAudioEdits(source, playheadSec);
   const timeline = useMemo(() => withTimelineAudio(source, edited), [source, edited]);
   const mix = useTimelineAudioMix(timeline);
+  // §3.19 Σ3 — the music lane reads the SAME recipe, lane context, selection and decoded tracks as the panel and the mix.
+  const decoded = mix.status === 'ready' || mix.status === 'loading' ? mix.decoded : undefined;
+  const lane = { audio: edited, ctx, decoded, selectedClipId, onSelectClip: edits.onSelectClip, onEdit: edits.onEdit };
   const report = useMemo(() => audioReportOf(mix), [mix]);
   const ready = mix.status === 'ready' ? mix : null;
   // Δ49 — the credits come from THE timeline that is mixed and exported, never from the panel: they cannot diverge.
@@ -146,7 +150,7 @@ function useEditorAudio(source: VideoTimeline, playheadSec: RefObject<() => numb
   return {
     timeline, report, pending: mix.status === 'loading', tracks,
     audioAssets: ready?.audioAssets, buffer: ready?.mix.buffer ?? null,
-    panel: { audio: edited, ...edits, mix },
+    panel: { audio: edited, ...edits, mix }, lane,
   };
 }
 
@@ -185,7 +189,10 @@ function useVideoEditorState(props: VideoEditorWorkspaceProps) {
   const state: EngineTabState = {
     timeline, zones, poster, exportJob, coverFileName, captions, preflight, audio: audio.panel, music: audio.tracks,
   };
-  return { state, engine, transitions, audioPending: audio.pending, layerEdits, displayTimeline: captions.displayTimeline };
+  return {
+    state, engine, transitions, audioPending: audio.pending, musicLane: audio.lane, layerEdits,
+    displayTimeline: captions.displayTimeline,
+  };
 }
 
 interface FrameOverlaysProps {
@@ -216,7 +223,7 @@ function FrameOverlays({ timeline, engine, zones, layerEdits }: FrameOverlaysPro
 
 export function VideoEditorWorkspace(props: VideoEditorWorkspaceProps) {
   const { assets } = props;
-  const { state, engine, transitions, audioPending, layerEdits, displayTimeline } = useVideoEditorState(props);
+  const { state, engine, transitions, audioPending, musicLane, layerEdits, displayTimeline } = useVideoEditorState(props);
   const { timeline, exportJob, zones } = state;
   const { t } = useTranslation('files-media');
   const inspectorHost = useInspectorHost();
@@ -244,9 +251,11 @@ export function VideoEditorWorkspace(props: VideoEditorWorkspaceProps) {
           <PlayerRegion regionRef={playerRegion} engine={engine} timeline={timeline} assets={assets}
             suspended={exportJob.exporting}
             lanes={
-              <TimelineLanes label={t('media.transitions.lanes')}>
+              <TimelineLanes label={t('media.transitions.lanes')}
+                playheadSec={frameTimeSec(timeline, engine.playback.frame)} durationSec={musicLane.ctx.durationSec}>
                 <SceneLane timeline={timeline} frame={engine.playback.frame} onSeekFrame={engine.playback.seekFrame}
                   onTransitionChange={transitions.setTransition} onApplyToAll={transitions.applyToAll} />
+                <AudioLane {...musicLane} fps={engine.timing.fps} />
               </TimelineLanes>
             }
             overlay={<FrameOverlays timeline={displayTimeline} engine={engine} zones={zones} layerEdits={layerEdits} />} />
