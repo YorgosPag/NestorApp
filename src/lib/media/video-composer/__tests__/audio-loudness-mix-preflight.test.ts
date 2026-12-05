@@ -81,7 +81,7 @@ describe('normalizationGainDb', () => {
 });
 
 function voiceAt(whenSec: number, durationSec: number): ScheduledAudioSource {
-  return { bus: 'voice', assetId: 'v', whenSec, offsetSec: 0, durationSec, loop: false, gain: 1 };
+  return { bus: 'voice', assetId: 'v', whenSec, offsetSec: 0, durationSec, loop: false, envelope: [] };
 }
 
 describe('duckIntervals — Audacity «maximum pause»', () => {
@@ -99,21 +99,22 @@ describe('planAudioMix', () => {
   const durations: Record<string, number> = { bed: 30, voice: 2, long: 60 };
   const sourceDurationSec = (id: string) => durations[id] ?? 0;
 
-  it('ducks the music by the Audacity amount under a voice, with outer fades', () => {
+  it('ducks the music BUS by the Audacity amount under a voice; the CLIP carries its own outer fades', () => {
     const plan = planAudioMix({
-      audio: { music: { assetId: 'bed' }, voice: [{ id: 'v1', assetId: 'voice', startSec: 4 }] },
+      audio: { musicClips: [{ id: 'm', assetId: 'bed', startSec: 0 }], voice: [{ id: 'v1', assetId: 'voice', startSec: 4 }] },
       durationSec: 10,
       sourceDurationSec,
     });
-    const env = plan.musicEnvelope;
+    const bus = plan.musicEnvelope;
     // Absolute value, NOT the constant: −12 dB is Giorgio's decision (Audacity default), a changed constant must go red.
-    expect(gainAt(env, 5)).toBeCloseTo(0.2512, 3);
+    expect(gainAt(bus, 5)).toBeCloseTo(0.2512, 3);
     expect(dbToGain(-12)).toBeCloseTo(0.2512, 3);
-    expect(gainAt(env, 4 - AUDIO_MIX.duckFadeDownSec)).toBeCloseTo(1);
-    expect(gainAt(env, 6 + AUDIO_MIX.duckFadeUpSec)).toBeCloseTo(1);
-    expect(gainAt(env, 0)).toBe(0);
-    expect(gainAt(env, 10)).toBe(0);
-    expect(gainAt(env, 2)).toBeCloseTo(1);
+    expect(gainAt(bus, 4 - AUDIO_MIX.duckFadeDownSec)).toBeCloseTo(1);
+    expect(gainAt(bus, 6 + AUDIO_MIX.duckFadeUpSec)).toBeCloseTo(1);
+    const clip = plan.sources.find((source) => source.bus === 'music')?.envelope ?? [];
+    expect(gainAt(clip, 0)).toBe(0);
+    expect(gainAt(clip, 10)).toBe(0);
+    expect(gainAt(clip, 2)).toBeCloseTo(dbToGain(AUDIO_MIX.musicGainDb));
   });
 
   it('clips a voice to the video and to its source, and drops one that starts after the end', () => {

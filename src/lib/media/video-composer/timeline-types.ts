@@ -120,37 +120,42 @@ export interface TimelineChapter {
 }
 
 /**
- * ADR-957 §3.19 — the music bed: ONE track under the whole video, looped if shorter, faded in/out, ducked under
- * the voice (Audacity Auto Duck · Premiere/CapCut «ducking»). Defaults live in `AUDIO_MIX`.
+ * ADR-957 §3.19 — a piece of a source placed on the VIDEO clock: the ONE shape of every audio clip (music · voice).
+ * Plain JSON (numbers and strings only) ⇒ it travels into a stored recipe unchanged.
  */
-export interface TimelineMusicBed {
-  /** Key into the audio asset map (a `music-assets` registry id, resolved to a URL by the caller). */
+export interface TimelineAudioClip {
+  readonly id: string;
+  /** Key into the audio asset map (a `music-assets` registry id for music, resolved to a URL by the caller). */
   readonly assetId: string;
-  /** Bed level before ducking, dB (≤ 0). Absent ⇒ `AUDIO_MIX.musicGainDb`. */
+  /** Seconds on the VIDEO clock where the clip starts. */
+  readonly startSec: number;
+  /** Seconds into the source to start from (trimmed head). Absent ⇒ 0. */
+  readonly offsetSec?: number;
+  /** Absent ⇒ as long as it can run: to the end of the video, and for a non-looping clip also of its source. */
+  readonly durationSec?: number;
+  /** Clip level, dB (≤ 0). Absent ⇒ the bus default (voice 0 · music `AUDIO_MIX.musicGainDb`). */
   readonly gainDb?: number;
+}
+
+/**
+ * ADR-957 §3.19 — a music clip on the ONE music lane (Clipchamp · iMovie background music): placed, trimmed, faded,
+ * looped if its source is shorter, and ducked under the voice (Audacity Auto Duck · Premiere/CapCut «ducking»).
+ * Clips of the lane do not overlap — the lane's owner keeps each inside its neighbours; a gap is silence.
+ * Defaults live in `AUDIO_MIX`.
+ */
+export interface TimelineMusicClip extends TimelineAudioClip {
   /** Absent ⇒ `AUDIO_MIX.musicFadeInSec` / `musicFadeOutSec`. */
   readonly fadeInSec?: number;
   readonly fadeOutSec?: number;
-  /** Repeat the track when it is shorter than the video. Absent ⇒ true. */
+  /** Repeat the source when it is shorter than the clip. Absent ⇒ true. */
   readonly loop?: boolean;
 }
 
 /**
- * ADR-957 §3.19 — a voice clip (narration · voice-over, ADR-956 Δ24/Δ27) on the VIDEO clock. A voice clip DUCKS
- * the music. The voice itself (TTS / clone, Δ27/Ε15) is out of scope: only its place in the mix is defined here.
+ * ADR-957 §3.19 — a voice clip (narration · voice-over, ADR-956 Δ24/Δ27). A voice clip DUCKS the music. The voice
+ * itself (TTS / clone, Δ27/Ε15) is out of scope: only its place in the mix is defined here.
  */
-export interface TimelineVoiceClip {
-  readonly id: string;
-  readonly assetId: string;
-  /** Seconds on the VIDEO clock where the clip starts. */
-  readonly startSec: number;
-  /** Seconds into the source to start from. Absent ⇒ 0. */
-  readonly offsetSec?: number;
-  /** Absent ⇒ until the end of the source (or the video). */
-  readonly durationSec?: number;
-  /** dB. Absent ⇒ 0. */
-  readonly gainDb?: number;
-}
+export type TimelineVoiceClip = TimelineAudioClip;
 
 /**
  * ADR-957 §3.19 — the audio of the video, two buses (music · voice). Plain data like the rest of the timeline: the
@@ -160,7 +165,8 @@ export interface TimelineVoiceClip {
 export type TimelineDuckingLevel = 'off' | 'gentle' | 'normal' | 'strong';
 
 export interface TimelineAudio {
-  readonly music?: TimelineMusicBed;
+  /** The music lane, in time order. Absent or empty ⇒ no music. */
+  readonly musicClips?: readonly TimelineMusicClip[];
   readonly voice?: readonly TimelineVoiceClip[];
   /** Absent ⇒ `AUDIO_MIX.duckDb` (= `normal`). Optional ⇒ stored timelines stay valid (no schema bump). */
   readonly ducking?: TimelineDuckingLevel;

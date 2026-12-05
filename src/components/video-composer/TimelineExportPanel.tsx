@@ -43,8 +43,11 @@ const EXPORT_ERROR_KEYS: Readonly<Record<TimelineExportErrorCode, string>> = {
 
 export interface TimelineExportPanelProps {
   readonly job: TimelineExport;
-  /** Δ49 — the track under the video; its credit (when the licence requires one) goes WITH the file, as text. */
-  readonly music?: MusicAsset;
+  /**
+   * Δ49 — every track of the music lane, once each, in lane order; each credit (when its licence requires one) goes
+   * WITH the file, as text. Empty ⇒ no music.
+   */
+  readonly music: readonly MusicAsset[];
 }
 
 export function TimelineExportPanel({ job, music }: TimelineExportPanelProps) {
@@ -74,7 +77,7 @@ export function TimelineExportPanel({ job, music }: TimelineExportPanelProps) {
         )}
       </header>
       <ExportStatus state={state} />
-      {music && <MusicCreditNote track={music} />}
+      {music.map((track) => <MusicCreditNote key={track.id} track={track} />)}
     </section>
   );
 }

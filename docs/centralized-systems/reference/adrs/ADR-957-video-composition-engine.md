@@ -659,10 +659,29 @@ Netflix μέσα στο `COMPANY_VIDEO_TIMING`. Αν η μηχανή είχε δ
 όλος ο ήχος μαζί θα έμενε όλος στη μνήμη). Εικόνα και ήχος από την ίδια κλήση ⇒ **δεν μπορούν να αποσυγχρονιστούν**.
 
 **Τι έγινε.**
-1. **Σχήμα = μέρος του χρονολογίου**: `TimelineAudio` (`music?: TimelineMusicBed` · `voice?: TimelineVoiceClip[]`) και `VideoTimeline.audio?`
-   στο `timeline-types.ts`, μαζί με `TimelineAudioAssets` (αποκωδικοποιημένα `AudioBuffer` ανά `assetId`). Προαιρετικό ⇒ τα
-   αποθηκευμένα χρονολόγια v1 μένουν έγκυρα (καμία αύξηση έκδοσης σχήματος). Δύο δίαυλοι, όπως σε κάθε εργαλείο με ducking: μουσική
-   (ΕΝΑ κομμάτι, επανάληψη αν είναι μικρότερο, fade in/out) και φωνή (κλιπ στο ρολόι του βίντεο). Η ίδια η φωνή (TTS/κλώνος, Δ27/Ε15) είναι εκτός.
+1. **Σχήμα = μέρος του χρονολογίου**: `TimelineAudio` (`musicClips?: TimelineMusicClip[]` · `voice?: TimelineVoiceClip[]` · `ducking?`) και
+   `VideoTimeline.audio?` στο `timeline-types.ts`, μαζί με `TimelineAudioAssets` (αποκωδικοποιημένα `AudioBuffer` ανά `assetId`). Προαιρετικό ⇒
+   τα αποθηκευμένα χρονολόγια v1 μένουν έγκυρα (καμία αύξηση έκδοσης σχήματος). **ΕΝΑ σχήμα clip** (`TimelineAudioClip`: `id · assetId ·
+   startSec · offsetSec? · durationSec? · gainDb?`, καθαρό JSON)· `TimelineMusicClip` = +`fadeInSec? · fadeOutSec? · loop?`·
+   `TimelineVoiceClip` = το ίδιο σχήμα. Δύο δίαυλοι, όπως σε κάθε εργαλείο με ducking: **λωρίδα μουσικής** (τοποθετημένα clips χωρίς
+   επικάλυψη — τα όρια τα κρατά ο κάτοχος της λωρίδας· κενό = σιωπή· επανάληψη αν η πηγή είναι μικρότερη) και φωνή (κλιπ στο ρολόι του
+   βίντεο). Στάθμη + fades = του **clip**, ducking = του **διαύλου** (κονσόλα μίξης). Η ίδια η φωνή (TTS/κλώνος, Δ27/Ε15) είναι εκτός.
+   ⏳ **Πάνω από τους μεγάλους** (2026-12-05, απόφαση ed: όχι τώρα): snap στα όρια σκηνών (`snapTargetsSec` του κελύφους λωρίδων) ·
+   «ταίριαξε στη διάρκεια» τύπου Adobe Remix (helpx.adobe.com/premiere-elements/…/music-remix.html) · beats ως σημεία snap (Canva Beat
+   Sync, CapCut «Auto mark beats») · ρητό crossfade μεταξύ γειτονικών clips (Final Cut Pro Option-T).
+   ⏳ **Λωρίδα στην οθόνη** (κομμάτι 2: `AudioLane` + κυματομορφή): περιμένει το κέλυφος `lanes/` (Α)· **επιμονή** στη «συνταγή» (Κ5)·
+   το μητρώο θα επεκταθεί (το μοντέλο δεν υποθέτει μέγεθος καταλόγου).
+   **Πηγές μουσικής — απόφαση Giorgio (2026-12-05):** (α) βιβλιοθήκη **ΜΟΝΟ CC0 / CC-BY**· CC-BY ⇒ πλήρες TASL στην αναφορά (Δ49 ·
+   CHECK 3.69). (β) **Κλασική μουσική**: η σύνθεση είναι κοινό κτήμα, η **εκτέλεση όχι** ⇒ μόνο **ηχογραφήσεις** με CC0/CC-BY.
+   (γ) Πηγές: Musopen, Wikimedia Commons. (δ) Τα κομμάτια **ΚΑΤΕΒΑΙΝΟΥΝ και φυλάσσονται στον δικό μας χώρο**, ποτέ απευθείας σύνδεσμος
+   σε ξένο διακομιστή — λόγοι: CORS/διαθεσιμότητα την ώρα της εξαγωγής · απόδειξη της άδειας όπως ήταν τη μέρα λήψης · αμετάβλητο
+   κομμάτι · ιδιωτικότητα (κανένα αίτημα του θεατή σε τρίτο) · προμέτρηση έντασης (LUFS) μία φορά. (ε) **Επιμελημένη συλλογή ~20–40**
+   κομματιών, όχι ανοιχτός κατάλογος. (στ) Το βίντεο **εξάγεται και χωρίς μουσική**. (ζ) **ΚΑΜΙΑ προεπιλεγμένη μουσική.**
+   (η) **Φύλαξη = `public/audio/music`, μέσα στο repo** (απόφαση συντονιστή, έρευνα κομματιού 2): η απόδειξη άδειας της CHECK 3.69
+   δένεται στο sha256 των bytes **του ευρετηρίου git** (κλειδί μητρώου = διαδρομή στο repo) ⇒ κομμάτι στο Storage θα ήταν αόρατο στην
+   πύλη (το τυφλό σημείο του ADR-805)· ίδιο origin ⇒ μηδέν CORS στην εξαγωγή· η μουσική είναι του προϊόντος, όχι χώρου (κανένα
+   `companyId`). Κόστος = bytes για πάντα στο ιστορικό git ⇒ **όριο μεγέθους ανά κομμάτι + AAC ~128 kbps** μέσω του υπάρχοντος κρίκου
+   `transcode` του μητρώου. Git LFS: **ΟΧΙ** (δεν είναι γνωστό αν το deploy του Netcup τραβά αντικείμενα LFS).
 2. **Σταθερές = ΕΝΑ σημείο**: `AUDIO_ENCODING` · `AUDIO_MIX` στο `src/config/media-constants.ts`, δίπλα στο `VIDEO_ENCODING`.
    Ducking = προεπιλογές Audacity **Auto Duck** (το μόνο εργαλείο που τις δημοσιεύει, manual.audacityteam.org/man/auto_duck.html):
    −12 dB · fade κάτω/πάνω 0,5″ · κενά φωνής < 1″ μένουν χαμηλωμένα. Στόχος −14 LUFS / −1 dBTP: καμία κοινωνική πλατφόρμα δεν
@@ -1044,6 +1063,7 @@ canva.com/help/creating-and-editing-videos · help.figma.com/hc/en-us/articles/4
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-05 | **§3.19 κομμάτι 1 της λωρίδας μουσικής — μοντέλο + μίξη + εξαγωγή + Δ49 (Γ2).** Το `TimelineMusicBed` (ΕΝΑ κομμάτι, πάντα από το 0) αντικαταστάθηκε από `musicClips?: TimelineMusicClip[]`. Χωρίς shim: αποδείχθηκε με grep ότι κανένα αποθηκευμένο `TimelineAudio` δεν υπάρχει (μόνο `useState` + inline δεδομένα tests). Νέο κοινό σχήμα `TimelineAudioClip` (φωνή = το ίδιο). `audio-mix-plan`: ΕΝΑ `placedSpan` για μουσική και φωνή· στάθμη + fades στο `envelope` κάθε πηγής, ducking στο `musicEnvelope` του διαύλου (δύο γειτονικά clips δεν μοιράζονται σημείο καμπύλης). `render-audio-mix`: `envelope` ανά πηγή· το loop ξεκινά πια από το `offsetSec` (κομμένη αρχή). `collectTimelineMusicIds` ⇒ Δ49 για ΠΟΛΛΑ κομμάτια: `TimelineExportPanel.music` / `EngineTabContext.music` = `readonly MusicAsset[]`, ένα `MusicCreditNote` ανά κομμάτι, από το ΙΔΙΟ timeline που μιξάρεται (όχι από το πάνελ). Το πάνελ ήχου βγάζει ΕΝΑ clip [0, τέλος]· η επεξεργασία ανά clip = κομμάτι 2 (⏳, κέλυφος `lanes/` της Α). Tests: `music-lane-mix-plan.test.ts` (νέο: round-trip JSON · κενά · γειτονικά clips · όρια πηγής/loop/κομμένη αρχή · ids Δ49) + `audio-loudness-mix-preflight` · `audio-settings-and-ducking` στο νέο σχήμα. Locale: καμία αλλαγή. **Απόφαση Giorgio για τις πηγές μουσικής** (§3.19 σημ. 1): μόνο CC0/CC-BY (CC-BY ⇒ πλήρες TASL, CHECK 3.69) · κλασική = μόνο CC0/CC-BY **ηχογραφήσεις** (η εκτέλεση δεν είναι κοινό κτήμα) · Musopen/Wikimedia Commons · κατέβασμα και φύλαξη στον δικό μας χώρο (CORS/διαθεσιμότητα · απόδειξη άδειας · αμετάβλητο · ιδιωτικότητα · προμέτρηση έντασης) · επιμελημένη συλλογή ~20–40 · εξαγωγή και χωρίς μουσική · καμία προεπιλογή · φύλαξη στο `public/audio/music` (απόδειξη sha256 της 3.69 στο ευρετήριο git · ίδιο origin · χωρίς tenant) με όριο μεγέθους + AAC ~128 kbps μέσω `transcode`, όχι LFS. |
 | 2026-12-05 | **§3.18 σημείο 8 — αντίθεση κειμένου στον ΕΝΑ προέλεγχο** (`text-contrast`, ομάδα «Αναγνωσιμότητα»). Νέα: `lib/color/wcag-contrast.ts` (SSoT αριθμητικής WCAG + `WCAG_LARGE_TEXT`) · `video-composer/preflight/text-contrast.ts` (στόχοι · κατώφλι μεγέθους · κρίση χειρότερου 5% ανά εικονοστοιχείο) · `hooks/media/useTextContrastProbe.ts` · tests `wcag-contrast-parity` · `text-contrast` · `useTextContrastProbe`. Αλλαγές: `render-poster-frame.ts` (εξάγει `sampleTimelineFrame`, ο ΕΝΑΣ ζωγράφος εκτός οθόνης) · `config/media-constants.ts` (`VIDEO_TEXT_REFERENCE_CSS_PX = 320`, WCAG 1.4.10· ⚠️ αύξηση = λιγότερη αυστηρότητα) · `preflight/video-preflight.ts` (input `contrast?`· εύρημα με τη διεύθυνση στρώματος, όπως το safe-zone) · `useVideoPreflight` (5η παράμετρος) · `VideoEditorWorkspace` · `preflight-issue-text.ts` (ομάδα `readability`, κλικ ⇒ καρέ) · `files-media.json` el/en · `lib/landing/hero-legibility.ts` (λεπτό στρώμα, ίδιοι αριθμοί — ADR-881). Δηλωμένο ζεύγος node↔runtime με `scripts/lib/contrast/wcag-contrast.js` + εκτελεστική άγκυρα (ADR-770). Μπαγιάτικα ⚠️ §3.17 (τα tests υπάρχουν) και §3.18 (ο ήχος περνά) διορθώθηκαν. Στοχευμένα jest πράσινα· ⚠️ **δεν** έγινε δοκιμή στον browser. |
 | 2026-12-05 | **§3.19 πάνελ ήχου — αριθμοί στη γλώσσα του ανθρώπου.** Το `AudioPanel` τύπωνε `toFixed(1)` («-14.0 LUFS», «0.5″») ενώ ο προέλεγχος τυπώνει «-24,6» ⇒ δύο μορφές για τον ίδιο αριθμό στην ίδια οθόνη. Τώρα `formatNumberIn(i18n.language, …)` (`@/lib/intl-formatting`), ίδια πηγή γλώσσας με τον `PreflightPanel`, με **σταθερό** ένα δεκαδικό (`min=max=1`: ο μετρητής δεν πηδά από «-14,0» σε «-14»). Αφορά ένταση LUFS, κορυφή dBTP, fade in/out. Νέο: `components/video-composer/audio-readout-format.ts` (`formatAudioReadout`). Locale: καμία αλλαγή. Άγκυρα: `__tests__/audio-readout-format.test.ts` (el «-14,0» · en «-14.0» · -14 ⇒ «-14,0»)· μετάλλαξη `toFixed(1)` ⇒ 2/2 κόκκινα. |
 | 2026-12-04 | **§3.19 audit των ⏳.** Το «ταβάνι true-peak κόβει την κανονικοποίηση» ⇒ ✅ (το έλυσε ο limiter, ζωντανά −14,0/−1,0). Το `limitedBy: 'true-peak'` μένει ⏳ ζωντανά: έτοιμη δοκιμή με **προσομοιωμένο** σήμα (`page.route` + συνθετικό WAV), με την αριθμητική μετρημένη στο Node (−24,6 LUFS / −1,0 dBTP, `limitedBy`). Αλλαγή κώδικα: καμία. |

@@ -25,7 +25,7 @@
 
 import { useMemo, useRef, useState, type ReactNode, type RefObject } from 'react';
 
-import { findMusicAsset } from '@/config/music-assets';
+import { findMusicAsset, type RegisteredMusic } from '@/config/music-assets';
 import { useCaptionTrack } from '@/hooks/media/useCaptionTrack';
 import { useEncodableVideoCodec } from '@/hooks/media/useEncodableVideoCodec';
 import { useMixPlayback } from '@/hooks/media/useMixPlayback';
@@ -37,6 +37,7 @@ import { audioReportOf, useTimelineAudioMix } from '@/hooks/media/useTimelineAud
 import { useTimelineExport } from '@/hooks/media/useTimelineExport';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import {
+  collectTimelineMusicIds,
   DEFAULT_AUDIO_SETTINGS,
   withAudioSettings,
   type TimelineAssets,
@@ -81,9 +82,13 @@ function useEditorAudio(source: VideoTimeline) {
   const mix = useTimelineAudioMix(timeline);
   const report = useMemo(() => audioReportOf(mix), [mix]);
   const ready = mix.status === 'ready' ? mix : null;
-  const track = useMemo(() => (settings.musicId === null ? undefined : findMusicAsset(settings.musicId)), [settings.musicId]);
+  // Δ49 — the credits come from THE timeline that is mixed and exported, never from the panel: they cannot diverge.
+  const tracks = useMemo(
+    () => collectTimelineMusicIds(timeline.audio).map(findMusicAsset).filter((asset): asset is RegisteredMusic => asset !== undefined),
+    [timeline.audio],
+  );
   return {
-    timeline, report, pending: mix.status === 'loading', track,
+    timeline, report, pending: mix.status === 'loading', tracks,
     audioAssets: ready?.audioAssets, buffer: ready?.mix.buffer ?? null,
     panel: { settings, onChange: setSettings, mix },
   };
@@ -113,7 +118,7 @@ function useVideoEditorState(props: VideoEditorWorkspaceProps) {
   });
   useMixPlayback({ buffer: exportJob.exporting ? null : audio.buffer, playback: engine.playback, fps: engine.timing.fps });
   const state: EngineTabState = {
-    timeline, zones, poster, exportJob, coverFileName, captions, preflight, audio: audio.panel, music: audio.track,
+    timeline, zones, poster, exportJob, coverFileName, captions, preflight, audio: audio.panel, music: audio.tracks,
   };
   return { state, engine, audioPending: audio.pending };
 }

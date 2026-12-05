@@ -1,8 +1,12 @@
 /**
- * ADR-957 §3.19 — the mix as PURE data: what plays where, and the gain curve of the music bus.
+ * ADR-957 §3.19 — the mix as PURE data: what plays where, each clip's own gain curve, and the curve of the music bus.
  *
  * Planning is separated from playing (`render-audio-mix.ts`) so that «when does the music duck, and by how much»
  * is answered by plain arithmetic that a test can read, not by Web Audio nodes it cannot.
+ *
+ * Gain lives where a mixing desk puts it: the CLIP carries its level and its fades (they belong to the piece of
+ * music, and move with it), the BUS carries the ducking (it belongs to the voice, whatever music plays under it).
+ * Two neighbouring clips therefore never fight over one breakpoint on a shared curve.
  *
  * Ducking is SCHEDULED from the voice clips' own windows, never detected from the signal: the timeline already
  * knows when someone speaks, and a schedule is deterministic (Μ4) where a side-chain detector is not.
@@ -11,7 +15,7 @@
  */
 
 import { AUDIO_MIX } from '@/config/media-constants';
-import type { TimelineAudio, TimelineDuckingLevel, TimelineMusicBed, TimelineVoiceClip } from '../timeline-types';
+import type { TimelineAudio, TimelineAudioClip, TimelineDuckingLevel, TimelineMusicClip } from '../timeline-types';
 
 /** A point of a gain curve; the curve is linear in GAIN between consecutive points. */
 export interface GainPoint {
@@ -26,14 +30,14 @@ export interface ScheduledAudioSource {
   readonly offsetSec: number;
   readonly durationSec: number;
   readonly loop: boolean;
-  /** Linear gain of the source itself (the music bus curve is applied on top). */
-  readonly gain: number;
+  /** The clip's own linear gain on the VIDEO clock (level × fades); the bus curve is applied on top. */
+  readonly envelope: readonly GainPoint[];
 }
 
 export interface AudioMixPlan {
   readonly durationSec: number;
   readonly sources: readonly ScheduledAudioSource[];
-  /** Fades × ducking × bed level, sampled at every breakpoint. Empty ⇒ no music. */
+  /** The music BUS: ducking under the voice, sampled at every breakpoint. Empty ⇒ no music, or no ducking. */
   readonly musicEnvelope: readonly GainPoint[];
 }
 
@@ -49,29 +53,57 @@ interface Interval {
   readonly end: number;
 }
 
+interface PlacedSpan {
+  readonly offsetSec: number;
+  readonly durationSec: number;
+}
+
 export function dbToGain(db: number): number {
   return 10 ** (db / 20);
 }
 
-function voiceSource(clip: TimelineVoiceClip, input: AudioMixPlanInput): ScheduledAudioSource | null {
+/**
+ * Where a clip actually plays: inside the video, and — unless it loops — inside its source. `null` ⇒ nothing
+ * audible (starts before 0 or after the end, or the trimmed head swallows the whole source).
+ */
+function placedSpan(clip: TimelineAudioClip, loop: boolean, input: AudioMixPlanInput): PlacedSpan | null {
   const offsetSec = Math.max(0, clip.offsetSec ?? 0);
   const available = input.sourceDurationSec(clip.assetId) - offsetSec;
-  const wanted = clip.durationSec ?? available;
-  const durationSec = Math.min(wanted, available, input.durationSec - clip.startSec);
-  if (!(durationSec > 0) || clip.startSec < 0) return null;
-  return {
-    bus: 'voice',
-    assetId: clip.assetId,
-    whenSec: clip.startSec,
-    offsetSec,
-    durationSec,
-    loop: false,
-    gain: dbToGain(clip.gainDb ?? 0),
-  };
+  const room = input.durationSec - clip.startSec;
+  const limit = loop ? room : Math.min(room, available);
+  const durationSec = Math.min(clip.durationSec ?? limit, limit);
+  if (clip.startSec < 0 || !(available > 0) || !(durationSec > 0)) return null;
+  return { offsetSec, durationSec };
 }
 
-function musicSource(music: TimelineMusicBed, durationSec: number): ScheduledAudioSource {
-  return { bus: 'music', assetId: music.assetId, whenSec: 0, offsetSec: 0, durationSec, loop: music.loop ?? true, gain: 1 };
+function voiceSource(clip: TimelineAudioClip, input: AudioMixPlanInput): ScheduledAudioSource | null {
+  const span = placedSpan(clip, false, input);
+  if (span === null) return null;
+  const envelope = [{ timeSec: clip.startSec, gain: dbToGain(clip.gainDb ?? 0) }];
+  return { bus: 'voice', assetId: clip.assetId, whenSec: clip.startSec, ...span, loop: false, envelope };
+}
+
+/** Level × fade-in × fade-out of ONE music clip, on the video clock. Fades never cross the middle of the clip. */
+function clipEnvelope(clip: TimelineMusicClip, durationSec: number): GainPoint[] {
+  const level = dbToGain(clip.gainDb ?? AUDIO_MIX.musicGainDb);
+  const fadeIn = Math.min(clip.fadeInSec ?? AUDIO_MIX.musicFadeInSec, durationSec / 2);
+  const fadeOut = Math.min(clip.fadeOutSec ?? AUDIO_MIX.musicFadeOutSec, durationSec / 2);
+  const start = clip.startSec;
+  const end = start + durationSec;
+  return [
+    { timeSec: start, gain: fadeIn > 0 ? 0 : level },
+    { timeSec: start + fadeIn, gain: level },
+    { timeSec: end - fadeOut, gain: level },
+    { timeSec: end, gain: fadeOut > 0 ? 0 : level },
+  ];
+}
+
+function musicSource(clip: TimelineMusicClip, input: AudioMixPlanInput): ScheduledAudioSource | null {
+  const loop = clip.loop ?? true;
+  const span = placedSpan(clip, loop, input);
+  if (span === null) return null;
+  const envelope = clipEnvelope(clip, span.durationSec);
+  return { bus: 'music', assetId: clip.assetId, whenSec: clip.startSec, ...span, loop, envelope };
 }
 
 /** Voice windows, merged when the pause between them is shorter than `duckMaxPauseSec` (Audacity «maximum pause»). */
@@ -123,43 +155,29 @@ function duckCurve(intervals: readonly Interval[], level: TimelineDuckingLevel |
   ]);
 }
 
-function fadeCurve(music: TimelineMusicBed, durationSec: number): GainPoint[] {
-  const fadeIn = Math.min(music.fadeInSec ?? AUDIO_MIX.musicFadeInSec, durationSec / 2);
-  const fadeOut = Math.min(music.fadeOutSec ?? AUDIO_MIX.musicFadeOutSec, durationSec / 2);
-  return [
-    { timeSec: 0, gain: fadeIn > 0 ? 0 : 1 },
-    { timeSec: fadeIn, gain: 1 },
-    { timeSec: durationSec - fadeOut, gain: 1 },
-    { timeSec: durationSec, gain: fadeOut > 0 ? 0 : 1 },
-  ];
-}
-
-/** Product of the fade and duck curves, sampled at the union of their breakpoints. */
-function musicEnvelope(
-  music: TimelineMusicBed,
+/** The bus curve, sampled at its own breakpoints inside the video, in time order (Web Audio ramps forward only). */
+function busEnvelope(
   voice: readonly ScheduledAudioSource[],
   durationSec: number,
   ducking: TimelineDuckingLevel | undefined,
 ): GainPoint[] {
-  const bed = dbToGain(music.gainDb ?? AUDIO_MIX.musicGainDb);
-  const fades = fadeCurve(music, durationSec);
   const ducks = duckCurve(duckIntervals(voice), ducking);
-  const times = [...new Set([...fades, ...ducks].map((p) => p.timeSec))]
+  const times = [...new Set(ducks.map((p) => p.timeSec))]
     .filter((t) => t >= 0 && t <= durationSec)
     .sort((a, b) => a - b);
-  return times.map((timeSec) => ({ timeSec, gain: bed * gainAt(fades, timeSec) * gainAt(ducks, timeSec) }));
+  return times.map((timeSec) => ({ timeSec, gain: gainAt(ducks, timeSec) }));
 }
+
+const isScheduled = (source: ScheduledAudioSource | null): source is ScheduledAudioSource => source !== null;
 
 /** The whole mix plan. No music and no playable voice ⇒ no sources (the caller encodes a silent video). */
 export function planAudioMix(input: AudioMixPlanInput): AudioMixPlan {
   const { audio, durationSec } = input;
-  const voice = (audio.voice ?? [])
-    .map((clip) => voiceSource(clip, input))
-    .filter((source): source is ScheduledAudioSource => source !== null);
-  const music = audio.music;
+  const voice = (audio.voice ?? []).map((clip) => voiceSource(clip, input)).filter(isScheduled);
+  const music = (audio.musicClips ?? []).map((clip) => musicSource(clip, input)).filter(isScheduled);
   return {
     durationSec,
-    sources: music ? [musicSource(music, durationSec), ...voice] : voice,
-    musicEnvelope: music ? musicEnvelope(music, voice, durationSec, audio.ducking) : [],
+    sources: [...music, ...voice],
+    musicEnvelope: music.length > 0 ? busEnvelope(voice, durationSec, audio.ducking) : [],
   };
 }

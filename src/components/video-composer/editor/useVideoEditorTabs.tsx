@@ -62,8 +62,8 @@ export interface EngineTabContext {
   readonly captions: CaptionTrack;
   /** §3.19 — the «Ήχος» panel's controlled state + THE mix. */
   readonly audio: AudioPanelProps;
-  /** Δ49 — the chosen track (registry), so the export panel can carry its creator credit. */
-  readonly music?: MusicAsset;
+  /** Δ49 — the tracks of the music lane (registry), so the export panel can carry each creator credit. */
+  readonly music: readonly MusicAsset[];
   readonly preflight: readonly VideoPreflightIssue[];
   readonly frame: number;
   readonly fps: number;

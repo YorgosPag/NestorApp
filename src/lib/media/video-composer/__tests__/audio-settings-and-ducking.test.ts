@@ -22,7 +22,7 @@ const sourceDurationSec = (id: string) => ({ bed: 30, voice: 2 } as Record<strin
 
 function musicGainUnderVoice(ducking: TimelineDuckingLevel | undefined): number {
   const plan = planAudioMix({
-    audio: { music: { assetId: 'bed' }, voice: [{ id: 'v1', assetId: 'voice', startSec: 4 }], ducking },
+    audio: { musicClips: [{ id: 'm', assetId: 'bed', startSec: 0 }], voice: [{ id: 'v1', assetId: 'voice', startSec: 4 }], ducking },
     durationSec: 10,
     sourceDurationSec,
   });
@@ -80,12 +80,16 @@ describe('settings → recipe', () => {
     expect(withAudioSettings(withMusic, DEFAULT_AUDIO_SETTINGS)).not.toHaveProperty('audio');
   });
 
-  it('writes level, fades and ducking into the music bed', () => {
+  it('writes level, fades and ducking into ONE music clip from 0 to the end of the video', () => {
     const audio = timelineAudioOf({ musicId: 'bed', volumePercent: 50, ducking: 'off', fadeInSec: 5, fadeOutSec: 1 });
-    expect(audio?.music?.assetId).toBe('bed');
-    expect(audio?.music?.gainDb).toBeCloseTo(-6.02, 2);
-    expect(audio?.music?.fadeInSec).toBe(3);
-    expect(audio?.music?.fadeOutSec).toBe(1);
+    expect(audio?.musicClips).toHaveLength(1);
+    const clip = audio?.musicClips?.[0];
+    expect(clip?.assetId).toBe('bed');
+    expect(clip?.startSec).toBe(0);
+    expect(clip?.durationSec).toBeUndefined();
+    expect(clip?.gainDb).toBeCloseTo(-6.02, 2);
+    expect(clip?.fadeInSec).toBe(3);
+    expect(clip?.fadeOutSec).toBe(1);
     expect(audio?.ducking).toBe('off');
   });
 });

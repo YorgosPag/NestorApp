@@ -46,10 +46,11 @@ function scheduleSource(
   node.buffer = buffer;
   node.loop = source.loop;
   const gain = ctx.createGain();
-  gain.gain.value = source.gain;
+  applyEnvelope(gain.gain, source.envelope);
   node.connect(gain).connect(destination);
   if (source.loop) {
-    node.start(source.whenSec);
+    // A trimmed head plays once from `offsetSec`, then the whole source repeats (`loopStart` 0) until the clip ends.
+    node.start(source.whenSec, source.offsetSec);
     node.stop(source.whenSec + source.durationSec);
   } else {
     node.start(source.whenSec, source.offsetSec, source.durationSec);

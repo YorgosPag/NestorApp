@@ -29,7 +29,12 @@ export {
   type GainPoint,
   type ScheduledAudioSource,
 } from './audio-mix-plan';
-export { collectTimelineAudioIds, loadTimelineAudio, type TimelineAudioSources } from './load-timeline-audio';
+export {
+  collectTimelineAudioIds,
+  collectTimelineMusicIds,
+  loadTimelineAudio,
+  type TimelineAudioSources,
+} from './load-timeline-audio';
 export {
   integratedLoudness,
   measureLoudness,

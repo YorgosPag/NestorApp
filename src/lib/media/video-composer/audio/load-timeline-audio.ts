@@ -20,8 +20,12 @@ export type TimelineAudioSources = Readonly<Record<string, string>>;
 /** Every audio asset id the timeline's audio uses, deduplicated, in first-use order. */
 export function collectTimelineAudioIds(audio: TimelineAudio | undefined): readonly string[] {
   if (!audio) return [];
-  const ids = [audio.music?.assetId, ...(audio.voice ?? []).map((clip) => clip.assetId)];
-  return [...new Set(ids.filter((id): id is string => typeof id === 'string'))];
+  return [...new Set([...collectTimelineMusicIds(audio), ...(audio.voice ?? []).map((clip) => clip.assetId)])];
+}
+
+/** The music tracks of the lane, deduplicated, in lane order — what the creator credit (Δ49) must name. */
+export function collectTimelineMusicIds(audio: TimelineAudio | undefined): readonly string[] {
+  return [...new Set((audio?.musicClips ?? []).map((clip) => clip.assetId))];
 }
 
 async function decodeAudio(assetId: string, bytes: ArrayBuffer): Promise<AudioBuffer> {

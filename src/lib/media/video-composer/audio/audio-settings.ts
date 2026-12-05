@@ -55,16 +55,24 @@ export const DEFAULT_AUDIO_SETTINGS: TimelineAudioSettings = {
   fadeOutSec: AUDIO_MIX.musicFadeOutSec,
 };
 
-/** The panel's settings as the recipe's `TimelineAudio`; no music ⇒ `undefined` (a silent video). */
+/** Id of the panel's one clip. Until the music lane edits clips one by one, the panel owns exactly one. */
+const PANEL_MUSIC_CLIP_ID = 'music-1';
+
+/**
+ * The panel's settings as the recipe's `TimelineAudio`: ONE clip from 0 to the end of the video, looped if shorter.
+ * No music ⇒ `undefined` (a silent video).
+ */
 export function timelineAudioOf(settings: TimelineAudioSettings): TimelineAudio | undefined {
   if (settings.musicId === null) return undefined;
   return {
-    music: {
+    musicClips: [{
+      id: PANEL_MUSIC_CLIP_ID,
       assetId: settings.musicId,
+      startSec: 0,
       gainDb: volumePercentToDb(settings.volumePercent),
       fadeInSec: clampFadeSec(settings.fadeInSec),
       fadeOutSec: clampFadeSec(settings.fadeOutSec),
-    },
+    }],
     ducking: settings.ducking,
   };
 }
