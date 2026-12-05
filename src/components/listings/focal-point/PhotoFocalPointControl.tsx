@@ -19,7 +19,7 @@ import { Crosshair } from 'lucide-react';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { Button } from '@/components/ui/button';
 import type { PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
-import type { FocalPointPolicy, FocalPointPreviewFrame } from './focal-point-policy';
+import type { FocalPointPolicy, FocalPointPreviewFrame, FocalPointSurfaceKind } from './focal-point-policy';
 import { useFocalPointSuggestion, type FocalPointSuggestionTarget } from './use-focal-point-suggestion';
 import { usePhotoSource, type FocalPointPhoto } from './use-photo-source';
 
@@ -45,8 +45,10 @@ interface PhotoFocalPointControlProps {
   /** Από πού διαβάζεται η φωτογραφία — `file` (με πρόταση διακομιστή) ή `storage` (παλιό `media[]`). */
   readonly photo: FocalPointPhoto;
   readonly disabled?: boolean;
-  /** Τι σημαίνει `null` — απόν ⇒ `auto-fallback` (αυτόματο). Η εταιρεία δηλώνει `declared-only` (κέντρο). */
+  /** Τι σημαίνει `null` — απόν ⇒ `auto-fallback` (αυτόματο). */
   readonly policy?: FocalPointPolicy;
+  /** Τα κείμενα του διαλόγου: κάρτα αγγελίας ή σχήμα βίντεο — απόν ⇒ `listing`. */
+  readonly surface?: FocalPointSurfaceKind;
   /** Πλαίσια προεπισκόπησης — απόντα ⇒ της αγγελίας. */
   readonly frames?: readonly FocalPointPreviewFrame[];
 }
@@ -101,6 +103,7 @@ export function PhotoFocalPointControl(props: PhotoFocalPointControlProps): Reac
         suggestion={suggestion}
         onApply={props.onApply}
         policy={props.policy}
+        surface={props.surface}
         frames={props.frames}
       />
     </>

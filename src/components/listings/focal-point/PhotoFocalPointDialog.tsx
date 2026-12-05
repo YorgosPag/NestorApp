@@ -12,6 +12,7 @@
  * 🔑 **Η πολιτική είναι του οικοδεσπότη** (`focal-point-policy`): τα παραπάνω ισχύουν για `auto-fallback`. Σε
  *    `declared-only` (εταιρεία: `null` = κέντρο) η «Εφαρμογή» δίνει **ό,τι φαίνεται** και το πρώτο κουμπί είναι
  *    «Κέντρο» — αλλιώς η πρόταση που βλέπει ο άνθρωπος θα χανόταν σιωπηλά.
+ * 🔑 **Τα κείμενα είναι της επιφάνειας** (`surface`: κάρτα αγγελίας · σχήμα βίντεο), όχι της πολιτικής (ADR-957 §3.25 Β4).
  *
  * ⚠️ **Το περιεχόμενο γεννιέται σε κάθε άνοιγμα** (Radix αποσυνδέει το `DialogContent` όταν κλείνει): το
  * πρόχειρο σημείο δεν επιβιώνει μιας ακύρωσης.
@@ -34,8 +35,10 @@ import { FocalPointPreviews } from './FocalPointPreviews';
 import {
   appliedFocalPoint,
   DEFAULT_FOCAL_POINT_POLICY,
+  DEFAULT_FOCAL_POINT_SURFACE,
   type FocalPointPolicy,
   type FocalPointPreviewFrame,
+  type FocalPointSurfaceKind,
 } from './focal-point-policy';
 import { FocalPointSurface, type ImageSize } from './FocalPointSurface';
 import { useFocalPointPicker } from './use-focal-point-picker';
@@ -58,9 +61,17 @@ interface PhotoFocalPointDialogProps {
   readonly onApply: (next: PhotoFocalPoint | null) => void;
   /** Απόν ⇒ `auto-fallback`. */
   readonly policy?: FocalPointPolicy;
+  /** Τα κείμενα: κάρτα αγγελίας ή σχήμα βίντεο. Απόν ⇒ `listing`. */
+  readonly surface?: FocalPointSurfaceKind;
   /** Απόν ⇒ τα πλαίσια της αγγελίας. */
   readonly frames?: readonly FocalPointPreviewFrame[];
 }
+
+/** Κλειστός πίνακας: η `t()` δέχεται **μέλος πίνακα**, ώστε ο γεννήτορας του slice (ADR-744) να βλέπει τα κλειδιά. */
+const DESCRIPTION_KEYS: Readonly<Record<FocalPointSurfaceKind, string>> = {
+  listing: `${K}.description`,
+  video: `${K}.descriptionVideo`,
+};
 
 const suggestedPoint = (suggestion: FocalPointSuggestionState): PhotoFocalPoint | null =>
   suggestion.kind === 'ready' ? suggestion.point : null;
@@ -90,7 +101,10 @@ function FocalPointFooter({ onClose, applied, policy }: FooterProps) {
   );
 }
 
-function FocalPointEditor({ src, name, declared, suggestion, onApply, onOpenChange, frames, policy = DEFAULT_FOCAL_POINT_POLICY }: EditorProps) {
+function FocalPointEditor({
+  src, name, declared, suggestion, onApply, onOpenChange, frames,
+  policy = DEFAULT_FOCAL_POINT_POLICY, surface = DEFAULT_FOCAL_POINT_SURFACE,
+}: EditorProps) {
   const { t } = useTranslation([NS]);
   const picker = useFocalPointPicker(declared ?? suggestedPoint(suggestion));
   const [size, setSize] = useState<ImageSize | null>(null);
@@ -123,7 +137,7 @@ function FocalPointEditor({ src, name, declared, suggestion, onApply, onOpenChan
         )}
         <FocalPointPreviews
           src={src} size={size} point={picker.point} suggestion={suggestion} onAxis={picker.setAxis}
-          policy={policy} frames={frames}
+          policy={policy} surface={surface} frames={frames}
         />
       </section>
       <FocalPointFooter onClose={close} policy={policy} applied={appliedFocalPoint(policy, picker.point, touched, declared)} />
@@ -141,7 +155,7 @@ export function PhotoFocalPointDialog(props: PhotoFocalPointDialogProps): React.
         <DialogHeader>
           <DialogTitle>{t(`${K}.title`)}</DialogTitle>
           <DialogDescription>
-            {t(editor.policy === 'declared-only' ? `${K}.descriptionVideo` : `${K}.description`)}
+            {t(DESCRIPTION_KEYS[editor.surface ?? DEFAULT_FOCAL_POINT_SURFACE])}
           </DialogDescription>
         </DialogHeader>
         {source.kind === 'ready' ? (

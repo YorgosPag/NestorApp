@@ -17,6 +17,7 @@ import {
   dimensionsRecordVerdict,
   imageDimensionsIn,
   imageFactsRecordUpdate,
+  probeImageFocalPoint,
   probeImageRaster,
   type ImageMetadataReader,
   type ImageRasterFacts,
@@ -142,5 +143,56 @@ describe('dimensionsRecordVerdict', () => {
     expect(dimensionsRecordVerdict({ storagePath: NAME, imageDimensions: DIMENSIONS }, NAME, NO_COLOUR)).toBe('already-recorded');
     expect(imageFactsRecordUpdate(NO_COLOUR)).toEqual({ imageDimensions: DIMENSIONS });
     expect(imageFactsRecordUpdate(MEASURED)).toEqual({ imageDimensions: DIMENSIONS, imageColour: COLOUR });
+  });
+});
+
+/**
+ * 🎯 ADR-957 §3.25 Β4 — το σημείο εστίασης ως γεγονός του asset. Μεταλλάξεις: σημείο χωρίς ολόκληρο αντικείμενο · πάνω από
+ * το όριο · «δεν ρωτήθηκε» γραμμένο (σβήνει σημείο που υπάρχει) · «κανένα σήμα» ξαναγράφεται σε κάθε γεγονός · αποτυχία
+ * του κινητήρα σπάει τη μέτρηση.
+ */
+describe('σημείο εστίασης (Π6)', () => {
+  const NAME = 'companies/c/entities/property/p/domains/d/categories/photos/files/file_a.jpg';
+  const DIMENSIONS = { width: 1200, height: 1600 };
+  const POINT = { x: 0.3, y: 0.7 };
+  const facts = (focalPoint?: { x: number; y: number } | null): ImageRasterFacts =>
+    (focalPoint === undefined ? { dimensions: DIMENSIONS, colour: null } : { dimensions: DIMENSIONS, colour: null, focalPoint });
+
+  it('🔴 Π6 ΟΛΟΚΛΗΡΟ το αντικείμενο στον κινητήρα · πάνω από το όριο / άγνωστο ⇒ `undefined` (δεν ρωτήθηκε), καμία ανάγνωση', async () => {
+    const detect = jest.fn(async () => POINT);
+    const object = reader();
+    expect(await probeImageFocalPoint(object, detect)).toEqual(POINT);
+    expect(detect).toHaveBeenCalledWith(WHOLE);
+    expect(object.readHeader).not.toHaveBeenCalled();
+
+    for (const size of [IMAGE_PROBE_MAX_BYTES + 1, null]) {
+      const big = reader({ size });
+      expect(await probeImageFocalPoint(big, detect)).toBeUndefined();
+      expect(big.readWhole).not.toHaveBeenCalled();
+    }
+  });
+
+  it('🔴 Π6 «κανένα σήμα» = `null` · χαμένο αντικείμενο / κινητήρας που πετά ⇒ `undefined`, ποτέ εξαίρεση', async () => {
+    expect(await probeImageFocalPoint(reader(), async () => null)).toBeNull();
+    expect(await probeImageFocalPoint(reader({ readWhole: jest.fn(async () => null) }), async () => POINT)).toBeUndefined();
+    expect(await probeImageFocalPoint(reader(), async () => { throw new Error('vips'); })).toBeUndefined();
+  });
+
+  it('🔴 Π6 εγγραφή: «δεν ρωτήθηκε» ΔΕΝ γράφεται · `null` γράφεται ως `null` · σημείο ως σημείο', () => {
+    expect(imageFactsRecordUpdate(facts())).toEqual({ imageDimensions: DIMENSIONS });
+    expect(imageFactsRecordUpdate(facts(null))).toEqual({ imageDimensions: DIMENSIONS, imageFocalPoint: null });
+    expect(imageFactsRecordUpdate(facts(POINT))).toEqual({ imageDimensions: DIMENSIONS, imageFocalPoint: POINT });
+  });
+
+  it('🔴 Π6 ιδεμποτία: ίδια απάντηση (και `null`) ⇒ already-recorded · απόν/άλλο ⇒ write · μη ρωτημένο δεν διαφωνεί', () => {
+    const stored = (imageFocalPoint?: unknown) => ({ storagePath: NAME, imageDimensions: DIMENSIONS, imageFocalPoint });
+    expect(dimensionsRecordVerdict(stored(POINT), NAME, facts({ ...POINT }))).toBe('already-recorded');
+    expect(dimensionsRecordVerdict(stored(null), NAME, facts(null))).toBe('already-recorded');
+    expect(dimensionsRecordVerdict(stored(), NAME, facts(null))).toBe('write');
+    expect(dimensionsRecordVerdict(stored(), NAME, facts(POINT))).toBe('write');
+    expect(dimensionsRecordVerdict(stored(null), NAME, facts(POINT))).toBe('write');
+    expect(dimensionsRecordVerdict(stored({ x: 0.31, y: 0.7 }), NAME, facts(POINT))).toBe('write');
+    expect(dimensionsRecordVerdict(stored(POINT), NAME, facts(null))).toBe('write');
+    expect(dimensionsRecordVerdict(stored(), NAME, facts())).toBe('already-recorded');
   });
 });

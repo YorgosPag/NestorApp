@@ -6847,8 +6847,11 @@ service cloud.firestore {
     //    σφραγίδες (ποιος · πότε), CAS στο `revision` και έλεγχο χώρου που κάνει ΜΟΝΟ ο γραφέας
     //    (`server/files/file-measurement-scale.server`, Admin SDK). Ένας πελάτης που το έγραφε θα πλαστογραφούσε τον
     //    βαθμονομητή και θα έκανε κάθε μέτρηση του γραφείου λάθος χωρίς ίχνος ⇒ ίδιος φράχτης με τα μετρημένα.
+    // 🎯 ADR-957 §3.25 Β4 — `imageFocalPoint`: το αυτόματο σημείο εστίασης που βρήκε ο κινητήρας στα bytes (γεγονός του
+    //    asset). Ένας πελάτης που το έγραφε θα «αποφάσιζε» την περικοπή κάθε χρήσης χωρίς ίχνος — η ανθρώπινη δήλωση ζει
+    //    στη ΧΡΗΣΗ (π.χ. `CompanyPhoto.focalPoint`) ⇒ ΜΟΝΟ ο finalize trigger και η συμπλήρωση (Admin SDK).
     function measuredKeys() {
-      return ['imageDimensions', 'publishRaster', 'imageColour', 'catalogRenditions', 'plotOutline', 'thumbnailMethod', 'thumbnailSourceRevision', 'thumbnailViewDigest', 'measurementScale'];
+      return ['imageDimensions', 'publishRaster', 'imageColour', 'catalogRenditions', 'plotOutline', 'thumbnailMethod', 'thumbnailSourceRevision', 'thumbnailViewDigest', 'measurementScale', 'imageFocalPoint'];
     }
 
     function measuredUnchanged() {

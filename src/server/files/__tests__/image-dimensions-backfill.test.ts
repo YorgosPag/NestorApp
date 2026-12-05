@@ -10,6 +10,8 @@
  * - Σ4: η κεφαλίδα διαβάζεται χωρίς καρφωμένη γενιά ή ως ολόκληρο αρχείο.
  * - Σ5: γενιά που άλλαξε στο μεταξύ ⇒ η εγγραφή γράφεται παρ' όλα αυτά · άγνωστη θέση μαντεύεται.
  * - Σ6: εγγραφή με διαστάσεις αλλά χωρίς χρώμα (πριν τη 2γ) δεν ξαναμετριέται, ή ξαναγράφει metadata που ο trigger έγραψε.
+ * - Σ7 (ADR-957 §3.25 Β4): εγγραφή χωρίς σημείο εστίασης δεν ρωτιέται · «κανένα σήμα» (`null`) ξαναρωτιέται · το dry-run
+ *   κατεβάζει ολόκληρες εικόνες · πάνω από το όριο γράφεται `null` αντί για τίποτα.
  */
 
 const mockStat = jest.fn();
@@ -27,6 +29,12 @@ jest.mock('@/server/files/file-record-bucket', () => ({ fileRecordBucket: (recor
 
 const mockMetadata = jest.fn();
 jest.mock('@/server/images/image-metadata', () => ({ readImageMetadata: (bytes: unknown) => mockMetadata(bytes) }));
+
+const mockFocal = jest.fn();
+jest.mock('@/services/listings/public-shelf-focal-point', () => ({
+  detectFocalPointInBytes: (bytes: unknown) => mockFocal(bytes),
+}));
+const FOCAL = { x: 0.3, y: 0.6 };
 
 import type { DocumentReference, Firestore } from 'firebase-admin/firestore';
 
@@ -49,14 +57,19 @@ beforeEach(() => {
   mockRead.mockResolvedValue(Buffer.alloc(128 * 1024));
   mockMetadata.mockResolvedValue({ width: 4000, height: 3000, orientation: 6 });
   mockWriteMetadata.mockResolvedValue('written');
+  mockFocal.mockResolvedValue(FOCAL);
   txGet.mockResolvedValue({ exists: true, data: () => RECORD });
 });
 
 describe('needsImageMeasurement', () => {
-  it('🔴 Σ1 μόνο raster · με μονοπάτι · χωρίς έγκυρες διαστάσεις ή χωρίς χρώμα', () => {
+  it('🔴 Σ1 Σ7 μόνο raster · με μονοπάτι · χωρίς έγκυρες διαστάσεις ή χωρίς χρώμα ή χωρίς σημείο', () => {
+    const MEASURED = { ...RECORD, imageDimensions: { width: 3000, height: 4000 }, imageColour: COLOUR };
     expect(needsImageMeasurement(RECORD)).toBe(true);
-    expect(needsImageMeasurement({ ...RECORD, imageDimensions: { width: 0, height: 5 }, imageColour: COLOUR })).toBe(true);
-    expect(needsImageMeasurement({ ...RECORD, imageDimensions: { width: 3000, height: 4000 }, imageColour: COLOUR })).toBe(false);
+    expect(needsImageMeasurement({ ...RECORD, imageDimensions: { width: 0, height: 5 }, imageColour: COLOUR, imageFocalPoint: FOCAL })).toBe(true);
+    expect(needsImageMeasurement({ ...MEASURED, imageFocalPoint: FOCAL })).toBe(false);
+    // 🔴 Σ7 «κανένα σήμα» = ρωτήθηκε ⇒ ΟΧΙ ξανά· απόν = δεν ρωτήθηκε ⇒ ΝΑΙ
+    expect(needsImageMeasurement({ ...MEASURED, imageFocalPoint: null })).toBe(false);
+    expect(needsImageMeasurement(MEASURED)).toBe(true);
     // 🔴 Σ6 διαστάσεις χωρίς χρώμα ⇒ ΧΡΕΙΑΖΕΤΑΙ μέτρηση
     expect(needsImageMeasurement({ ...RECORD, imageDimensions: { width: 3000, height: 4000 } })).toBe(true);
     expect(needsImageMeasurement({ ...RECORD, contentType: 'application/pdf' })).toBe(false);
@@ -65,23 +78,43 @@ describe('needsImageMeasurement', () => {
 });
 
 describe('backfillImageDimensions', () => {
-  it('🔴 Σ4 εκτέλεση: κεφαλίδα καρφωμένης γενιάς → metadata → εγγραφή (διαστάσεις ΘΕΑΤΗ)', async () => {
+  it('🔴 Σ4 Σ7 εκτέλεση: κεφαλίδα + ολόκληρο της καρφωμένης γενιάς → metadata → εγγραφή (διαστάσεις ΘΕΑΤΗ + σημείο)', async () => {
     expect(await backfillImageDimensions(db, REF, RECORD, false)).toBe('write');
-    expect(mockRead).toHaveBeenCalledTimes(1);
-    expect(mockRead).toHaveBeenCalledWith(PATH, GENERATION, { bucket: BUCKET, range: { start: 0, end: 128 * 1024 - 1 } });
+    expect(mockRead).toHaveBeenCalledTimes(2);
+    expect(mockRead).toHaveBeenNthCalledWith(1, PATH, GENERATION, { bucket: BUCKET, range: { start: 0, end: 128 * 1024 - 1 } });
+    expect(mockRead).toHaveBeenNthCalledWith(2, PATH, GENERATION, { bucket: BUCKET });
     expect(mockWriteMetadata).toHaveBeenCalledWith(PATH, GENERATION, { imageWidth: '3000', imageHeight: '4000' }, { bucket: BUCKET });
-    expect(txUpdate).toHaveBeenCalledWith(REF, { imageDimensions: { width: 3000, height: 4000 } });
+    expect(txUpdate).toHaveBeenCalledWith(REF, { imageDimensions: { width: 3000, height: 4000 }, imageFocalPoint: FOCAL });
   });
 
-  it('🔴 Σ2 dry-run: μέτρηση, ΚΑΜΙΑ γραφή', async () => {
+  it('🔴 Σ2 Σ7 dry-run: μέτρηση, ΚΑΜΙΑ γραφή — και ΚΑΜΙΑ πλήρης λήψη για το σημείο', async () => {
     expect(await backfillImageDimensions(db, REF, RECORD, true)).toBe('write');
+    expect(mockRead).toHaveBeenCalledTimes(1);
+    expect(mockFocal).not.toHaveBeenCalled();
     expect(mockWriteMetadata).not.toHaveBeenCalled();
     expect(txUpdate).not.toHaveBeenCalled();
   });
 
-  it('🔴 Σ3 ο trigger πρόλαβε (metadata γενιάς) και το χρώμα υπάρχει ⇒ κανένα byte, καμία γραφή metadata, μόνο η εγγραφή', async () => {
+  it('🔴 Σ7 διαστάσεις + χρώμα υπάρχουν, σημείο όχι ⇒ ΜΟΝΟ η πλήρης λήψη, γράφεται το σημείο · πάνω από το όριο ⇒ τίποτα', async () => {
+    const MEASURED = { ...RECORD, imageDimensions: { width: 1013, height: 1800 }, imageColour: COLOUR };
     mockStat.mockResolvedValue({ kind: 'found', generation: GENERATION, contentType: 'image/jpeg', size: 1, dimensions: { width: 1013, height: 1800 } });
-    expect(await backfillImageDimensions(db, REF, { ...RECORD, imageColour: COLOUR }, false)).toBe('write');
+    txGet.mockResolvedValue({ exists: true, data: () => MEASURED });
+    expect(await backfillImageDimensions(db, REF, MEASURED, false)).toBe('write');
+    expect(mockRead).toHaveBeenCalledTimes(1);
+    expect(mockRead).toHaveBeenCalledWith(PATH, GENERATION, { bucket: BUCKET });
+    expect(txUpdate).toHaveBeenCalledWith(REF, { imageDimensions: { width: 1013, height: 1800 }, imageFocalPoint: FOCAL });
+
+    jest.clearAllMocks();
+    mockBucketOf.mockReturnValue(BUCKET);
+    mockStat.mockResolvedValue({ kind: 'found', generation: GENERATION, contentType: 'image/jpeg', size: 50 * 1024 * 1024 + 1, dimensions: { width: 1013, height: 1800 } });
+    expect(await backfillImageDimensions(db, REF, MEASURED, false)).toBe('already-recorded');
+    expect(mockRead).not.toHaveBeenCalled();
+    expect(txUpdate).not.toHaveBeenCalled();
+  });
+
+  it('🔴 Σ3 ο trigger πρόλαβε (metadata γενιάς) και χρώμα + σημείο υπάρχουν ⇒ κανένα byte, καμία γραφή metadata, μόνο η εγγραφή', async () => {
+    mockStat.mockResolvedValue({ kind: 'found', generation: GENERATION, contentType: 'image/jpeg', size: 1, dimensions: { width: 1013, height: 1800 } });
+    expect(await backfillImageDimensions(db, REF, { ...RECORD, imageColour: COLOUR, imageFocalPoint: null }, false)).toBe('write');
     expect(mockRead).not.toHaveBeenCalled();
     expect(mockWriteMetadata).not.toHaveBeenCalled();
     expect(txUpdate).toHaveBeenCalledWith(REF, { imageDimensions: { width: 1013, height: 1800 } });
@@ -91,7 +124,7 @@ describe('backfillImageDimensions', () => {
     mockStat.mockResolvedValue({ kind: 'found', generation: GENERATION, contentType: 'image/jpeg', size: 1, dimensions: { width: 3000, height: 4000 } });
     mockMetadata.mockResolvedValue({ width: 4000, height: 3000, orientation: 6, space: 'srgb', channels: 3, depth: 'uchar', density: 72 });
     txGet.mockResolvedValue({ exists: true, data: () => ({ ...RECORD, imageDimensions: { width: 3000, height: 4000 } }) });
-    expect(await backfillImageDimensions(db, REF, { ...RECORD, imageDimensions: { width: 3000, height: 4000 } }, false)).toBe('write');
+    expect(await backfillImageDimensions(db, REF, { ...RECORD, imageDimensions: { width: 3000, height: 4000 }, imageFocalPoint: FOCAL }, false)).toBe('write');
     expect(mockRead).toHaveBeenCalledTimes(1);
     expect(mockWriteMetadata).not.toHaveBeenCalled();
     expect(txUpdate).toHaveBeenCalledWith(REF, {

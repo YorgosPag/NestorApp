@@ -11,10 +11,14 @@
  *    ταυτότητα), όχι από την επιλογή τρόπου εμφάνισης ή σχήματος — η αλλαγή τρόπου, σχήματος ή γλώσσας ΔΕΝ
  *    ξαναφορτώνει εικόνες (ADR-957 §3.24).
  * 🔑 **Μέτρηση με την ίδια γραμματοσειρά που ζωγραφίζει ο αποδότης** (`createCanvasTextMeasure`, ADR-957 Δ20α).
+ * 🎯 **Αυτόματα σημεία εστίασης** (ADR-957 §3.25 Β4): η **μόνη** νέα ανάγνωση — τα `FileRecord.imageFocalPoint` των
+ *    φωτογραφιών της συλλογής (≤ 12, `useDetectedFocalPoints`). Φτάνουν **μετά** το πρώτο χρονολόγιο και το ξαναχτίζουν·
+ *    οι **πηγές** των εικόνων βγαίνουν από τη βασική κατασκευή **χωρίς** αυτά, άρα η άφιξή τους **δεν** ξαναφορτώνει εικόνες.
  */
 
 import { useMemo, useState } from 'react';
 
+import { useDetectedFocalPoints } from '@/hooks/files/useDetectedFocalPoints';
 import { useTimelineAssets, type UseTimelineAssets } from '@/hooks/media/useTimelineAssets';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { resolveHumanLanguage, type HumanLanguage } from '@/i18n/languages';
@@ -28,9 +32,15 @@ import {
   type CompanyPresentationMode,
   type CompanyVideoBuild,
 } from './company-video-timeline';
+import { companyGalleryPhotos } from './company-video-readiness';
 
 const DEFAULT_MODE: CompanyPresentationMode = 'over-photos';
 const NO_SOURCES: TimelineAssetSources = {};
+
+/** Τα `fileId` της συλλογής — φωτογραφίες χωρίς εγγραφή αρχείου (παλιό `multiplePhotoURLs`) δεν έχουν αυτόματο σημείο. */
+function galleryFileIds(contact: Contact): string[] {
+  return companyGalleryPhotos(contact).flatMap((photo) => (photo.fileId === null ? [] : [photo.fileId]));
+}
 
 /**
  * Η γλώσσα του reel: η επιλογή του χρήστη αν υπάρχει παρουσίαση σε αυτή, αλλιώς η γλώσσα της οθόνης, αλλιώς η
@@ -73,12 +83,15 @@ export function useCompanyReel({ identity, contact }: UseCompanyReelInput): Comp
   const [aspect, setAspect] = useState<ReelAspect>(DEFAULT_REEL_ASPECT);
   const measure = useMemo(() => createCanvasTextMeasure(REEL_FONT_FAMILY), []);
 
+  const fileIds = useMemo(() => galleryFileIds(contact), [contact]);
+  const detectedFocalPoints = useDetectedFocalPoints(fileIds);
+
   const base = useMemo(() => buildCompanyVideoTimelines({ identity, contact, measure }), [identity, contact, measure]);
   const build = useMemo(
-    () => (mode === DEFAULT_MODE && aspect === DEFAULT_REEL_ASPECT
+    () => (mode === DEFAULT_MODE && aspect === DEFAULT_REEL_ASPECT && detectedFocalPoints.size === 0
       ? base
-      : buildCompanyVideoTimelines({ identity, contact, measure, presentationMode: mode, profile: aspect })),
-    [base, mode, aspect, identity, contact, measure],
+      : buildCompanyVideoTimelines({ identity, contact, measure, presentationMode: mode, profile: aspect, detectedFocalPoints })),
+    [base, mode, aspect, identity, contact, measure, detectedFocalPoints],
   );
   const assets = useTimelineAssets(base.kind === 'built' ? base.sources : NO_SOURCES);
 

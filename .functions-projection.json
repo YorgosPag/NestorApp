@@ -33,6 +33,7 @@
     "lib/images/icc-profile-name.ts",
     "lib/images/image-colour.ts",
     "lib/images/image-dimensions.ts",
+    "lib/images/image-focal-point.ts",
     "lib/images/stored-image-dimensions.ts",
     "lib/search/search-index-version.ts",
     "lib/search/search.ts",

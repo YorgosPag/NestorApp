@@ -56,6 +56,25 @@ JPEG ≡ PNG · κάθετη (θέμα 0,70·0,20 ⇒ 0,69·0,19) · τετρά�
 - Ποιο υλικό ρωτιέται: νέο κελί `RasterShelfKind.detectsFocalPoint(material)` (ιδίωμα του `framingOf`): φωτογραφία αγγελίας
   ναι · κάτοψη όχι (αποδίδεται ολόκληρη) · σήμα γραφείου όχι · ήρωας «μέρας» ναι (ADR-881).
 
+#### 4.2.1 🔄 ΑΝΑΤΡΟΠΗ (2026-12-05, ADR-957 §3.25 Β4): **και** στο ανέβασμα — το ADR-899 άλλαξε την υπόθεση
+Η §4.2 στηριζόταν σε μία υπόθεση: *«ο διακομιστής δεν βλέπει bytes στο ανέβασμα»*. Το **ADR-899 §3.7** την ανέτρεψε: ο κάδος
+(`onFinalize`) βλέπει πλέον τα bytes **κάθε** ανεβάσματος και γράφει ήδη γεγονότα του asset (`imageDimensions` · `imageColour`).
+Το σημείο εστίασης είναι **ίδιο είδος γεγονότος** (ιδιότητα των pixel, όχι της χρήσης) ⇒ μπαίνει **εκεί**:
+- **Ένας κινητήρας**: `lib/images/image-focal-point.ts` (`focalPointDetector(sharp)`), καθαρός και **προβαλλόμενος** στα
+  Functions (ADR-874)· το `sharp` **εγχέεται**, γιατί τα δύο `package.json` το δηλώνουν σε διαφορετικό εύρος (CHECK 3.65).
+  Μετακόμισε **αυτούσιος** από το `services/listings/public-shelf-focal-point` (που μένει ως το δέσιμο της εφαρμογής, με
+  logger — οι καταναλωτές του ραφιού **δεν** άλλαξαν). Οι τρεις παγίδες της §3 μένουν ως είχαν.
+- **Ένας γραφέας**: ο trigger `functions/storage/image-dimensions-onfinalize` γράφει **και** `FileRecord.imageFocalPoint`,
+  στην **ίδια** transaction (`imageFactsRecordUpdate`), την ίδια ιδεμποτία (`dimensionsRecordVerdict`) και την ίδια περιοχή
+  ΕΕ· η συμπλήρωση (`/api/admin/backfill-image-dimensions`) για ό,τι ανέβηκε πριν. **Τρεις** καταστάσεις, όπως το
+  `shelfFocalPoint`: απόν = δεν ρωτήθηκε · `null` = κανένα σήμα · σημείο. Ο client **δεν** το γράφει (`measuredKeys()`).
+- Θέλει **ολόκληρο** το αντικείμενο (αποκωδικοποίηση, όχι κεφαλίδα) ⇒ μόνο ως `IMAGE_PROBE_MAX_BYTES`. Μετρημένο 2026-12-05
+  (4 παράλληλα): JPEG 6000×4000/17MB 0,7s +14MB · PNG 6000×4000 +101MB · JPEG 12000×8000/71MB 2,5s +49MB ⇒ το βάρος είναι το
+  κατέβασμα· `FINALIZE_RUNTIME.imageDimensions.concurrency` 4 → **2** (512MiB).
+- **Τι ΔΕΝ άλλαξε**: το ράφι συνεχίζει να υπολογίζει στη γέννηση των δημόσιων bytes (§4.2), και η ανθρώπινη δήλωση ζει
+  **στη χρήση** (§4.3) και υπερισχύει **πάντα** (`resolvePhotoFocalPoint`). Το ράφι μπορεί αργότερα να διαβάζει το γεγονός
+  του asset αντί να ξαναϋπολογίζει (§6 #4).
+
 ### 4.3 Πού ζει η ανθρώπινη δήλωση: **δίπλα στις υπάρχουσες δηλώσεις** κάθε παραγωγού (πρότυπο Sanity)
 
 | Παραγωγός | Πεδίο | Πόρτα | Επαναπροβολή |
@@ -136,14 +155,24 @@ JPEG ≡ PNG · κάθετη (θέμα 0,70·0,20 ⇒ 0,69·0,19) · τετρά�
 | Οικοδεσπότης | `policy` | `null` σημαίνει | «Εφαρμογή» χωρίς άγγιγμα | Δεύτερο κουμπί | Ένδειξη χωρίς δήλωση | Πλαίσια προεπισκόπησης |
 |---|---|---|---|---|---|---|
 | Γραφείο · φάκελος ιδιώτη · παλιό `media[]` | `auto-fallback` (προεπιλογή, **byte-ίδιο** με πριν) | αυτόματο (ράφι) | `null` | «Αυτόματο» ⇒ `null` | «Αυτόματη» | κάρτα αγγελίας (`LISTING_PHOTO_FRAMES`) |
-| Φωτογραφίες εταιρείας | `declared-only` | **κέντρο** | **ό,τι φαίνεται** (και η πρόταση) | «Κέντρο» ⇒ `null` | «Κέντρο» | τα σχήματα του Reel (`REEL_ASPECT_CHOICES`, `use-reel-focal-frames`) |
+| Φωτογραφίες εταιρείας (από τη Β4, §4.2.1) | `auto-fallback` · `surface="video"` | αυτόματο του **asset** (`FileRecord.imageFocalPoint`) | `null` | «Αυτόματο» ⇒ `null` | «Αυτόματη» | τα σχήματα του Reel (`REEL_ASPECT_CHOICES`, `use-reel-focal-frames`) |
+| *(κανένας σήμερα· η εταιρεία ως τη Β4)* | `declared-only` | **κέντρο** | **ό,τι φαίνεται** (και η πρόταση) | «Κέντρο» ⇒ `null` | «Κέντρο» | — |
 
 - Τα πλαίσια του Reel προεπισκοπούνται με την **ίδια** απόφαση `adaptive` του ζωγράφου (`coverKeptFraction` ≥
   `VIDEO_ADAPTIVE_FIT.minCoverKeptFraction` ⇒ κόψιμο γύρω από το σημείο· αλλιώς ολόκληρη η εικόνα): καμία προεπισκόπηση δεν
   υπόσχεται κόψιμο που το βίντεο δεν θα κάνει.
 - Χειριστήριο **μόνο** με `fileId`: η παλιά διεύθυνση χωρίς `FileRecord` δεν έχει φρουρούμενο δρόμο bytes ούτε πρόταση.
-- 🔜 **Β4 — το σημείο ενοποίησης**: αν αποκτήσει η εταιρεία αυτόματο σημείο **στο ανέβασμα** (κινητήρας στον server, ένας
-  γραφέας), το `null` της θα σημαίνει «αυτόματο» και ο οικοδεσπότης περνά σε `auto-fallback` — μία γραμμή, καμία αλλαγή εδώ.
+- ✅ **Β4 (2026-12-05)**: η εταιρεία πέρασε σε `auto-fallback` (§4.2.1). ⚠️ **Δεν ήταν «μία γραμμή»**, όπως έγραφε εδώ: τα
+  **κείμενα** του διαλόγου τα επέλεγε η **πολιτική** (`declared-only` ⇒ «σχήμα βίντεο»), άρα η εταιρεία με `auto-fallback`
+  θα διάβαζε «κάθε **κάρτα**» και «υπολογίζεται κατά τη **δημοσίευση**» — ψευδή. Δεύτερος, **δηλωμένος** άξονας
+  `FocalPointSurfaceKind` (`listing` · `video`, προεπιλογή `listing`): η **επιφάνεια** διαλέγει περιγραφή
+  (`description`/`descriptionVideo`), η **πολιτική** τη σημασία του `null`, και τα **δύο** μαζί το «χωρίς πρόταση»
+  (`autoComputedOnPublish`: μόνο αγγελία-με-αυτόματο υπόσχεται υπολογισμό στη δημοσίευση). Το `descriptionVideo` έχασε το
+  «χωρίς σημείο, κεντράρεται» — το λέει πλέον η γραμμή πρότασης, σωστά για κάθε πολιτική.
+- Ανάγνωση: `useCompanyReel` → `useDetectedFocalPoints` (`FileRecordService.getFileRecord` ανά `fileId`, ≤ 12 — `get`, όχι
+  λίστα, άρα ούτε φράχτης ορατότητας, CHECK 3.87 Κ5· μέσα από το `normalizeFileRecord`, CHECK 3.74) →
+  `buildCompanyVideoTimelines({ detectedFocalPoints })` → `resolvePhotoFocalPoint(δήλωση, αυτόματο)`. Οι **πηγές** των
+  εικόνων βγαίνουν **χωρίς** τα αυτόματα σημεία ⇒ η άφιξή τους δεν ξαναφορτώνει εικόνες (ADR-957 Μ4).
 - i18n (el + en): `stateCenter` · `useCenter` · `descriptionVideo` · `suggestionUnavailableCenter`.
 
 ## 5. Επαλήθευση
@@ -182,7 +211,11 @@ JPEG ≡ PNG · κάθετη (θέμα 0,70·0,20 ⇒ 0,69·0,19) · τετρά�
 
 ## 6. Ανοιχτά — με όνομα
 0. **Φωτογραφίες εταιρείας (§4.8)** — ζωντανή δοκιμή του διαλόγου (εμφωλευμένος διάλογος πάνω στον διάλογο λεπτομερειών) και
-   των πλαισίων Reel σε πραγματικό browser· το jsdom δεν έχει διάταξη. Β4 (αυτόματο στο ανέβασμα) = επόμενη εργασία.
+   των πλαισίων Reel σε πραγματικό browser· το jsdom δεν έχει διάταξη. Β4 (αυτόματο στο ανέβασμα) **γράφτηκε** (§4.2.1)·
+   ⛔ **δεν τρέχει ακόμη**: θέλει **deploy** των Functions **και** των κανόνων (`measuredKeys()`) και **εκτέλεση** της
+   συμπλήρωσης — μόνο με ρητή εντολή του Giorgio. Ως τότε το `imageFocalPoint` λείπει παντού ⇒ η εταιρεία κόβει στο κέντρο
+   (όπως πριν) εκτός αν δηλώσει ο άνθρωπος.
+4. **Το ράφι να διαβάζει το γεγονός του asset** (§4.2.1) αντί να ξαναϋπολογίζει — πρόταση, όχι απόφαση.
 1. **Ιδιώτης με φάκελο** — ζωντανή δοκιμή όταν υπάρξει φάκελος με δημοσιευμένες φωτογραφίες (§5.2).
 2. Η **εικόνα κοινοποίησης** (og:image) κόβεται από τις πλατφόρμες (1,91:1) — εκτός ελέγχου μας· αν αποκτήσουμε δικό μας
    παράγωγο κοινοποίησης, θα κοπεί με το ίδιο σημείο (νέα γραμμή στο `LISTING_PHOTO_FRAMES` + παράγωγο στο ράφι).
@@ -214,3 +247,12 @@ JPEG ≡ PNG · κάθετη (θέμα 0,70·0,20 ⇒ 0,69·0,19) · τετρά�
   `focal-point-policy.ts` (`FocalPointPolicy` · `FocalPointPreviewFrame` · `appliedFocalPoint` · `previewFitClass`)·
   `PhotoFocalPointControl`/`PhotoFocalPointDialog`/`FocalPointPreviews` δέχονται `policy` + `frames` — απόντα ⇒ οι τρεις
   υπάρχοντες οικοδεσπότες **ίδιοι**, κλειδωμένο με test. 4 κλειδιά i18n. Tests: `photo-focal-point-control.test.tsx` (+5).
+- **2026-12-05** — **Β4: αυτόματο σημείο στο ανέβασμα — ανατροπή της §4.2** (§4.2.1 · ADR-957 §3.25 Β4 · ADR-899 §3.7).
+  Κινητήρας → `lib/images/image-focal-point.ts` (προβολή Functions, `sharp` εγχεόμενο· το `services/listings/
+  public-shelf-focal-point` = δέσιμο εφαρμογής, καταναλωτές αμετάβλητοι). Γραφέας: `stored-image-dimensions`
+  (`probeImageFocalPoint` · `imageFactsRecordUpdate` · `dimensionsRecordVerdict`) + `image-dimensions-onfinalize` +
+  συμπλήρωση· `FINALIZE_RUNTIME.imageDimensions.concurrency` 4 → 2. `FileRecord.imageFocalPoint` (τύπος · `measuredKeys()`).
+  Ανάγνωση: `hooks/files/useDetectedFocalPoints` → `useCompanyReel` → `company-video-timeline` (`resolvePhotoFocalPoint`).
+  Εταιρεία → `auto-fallback` + νέος άξονας `surface` (§4.8). Tests: onfinalize (Η7 +4) · backfill (Σ7) · stored-image-dimensions
+  (Π6 +4) · company-video-timeline (+3) · useDetectedFocalPoints (νέο, 3) · photo-focal-point-control (+2) · κανόνες
+  (`files` + `files_personal`, γραμμή `imageFocalPoint`). ⛔ **Χωρίς deploy / backfill** (Giorgio).

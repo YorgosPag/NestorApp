@@ -195,6 +195,14 @@ ETag παραγώγων άθικτο, κανένα νέο finalize.
 ίδιο πλέγμα, αλλιώς δέχεται σφαίρα που ο tiler βλέπει 1:2. Σχόλιο-φράχτης στο αρχείο. **Ratchet** (CHECK 3.7): module
 `image-dimensions` απαγορεύει `[5, 6, 7, 8]` και `orientation >= 5` εκτός SSoT· baseline **χειρουργικά** 1 (το `ImageProvider`, §9).
 
+**🎯 Τρίτο γεγονός του asset: το σημείο εστίασης (2026-12-05, ADR-957 §3.25 Β4 · ADR-880 §4.2.1).** Ο ίδιος γραφέας γράφει και
+`FileRecord.imageFocalPoint`, με τον κινητήρα του ADR-880 (`lib/images/image-focal-point`, προβαλλόμενο, `sharp` εγχεόμενο), στην
+**ίδια** transaction και ιδεμποτία (`imageFactsRecordUpdate` · `dimensionsRecordVerdict`) και στη συμπλήρωση. Τρεις καταστάσεις
+(απόν = δεν ρωτήθηκε · `null` = κανένα σήμα · σημείο)· «δεν ρωτήθηκε» **δεν** γράφεται ποτέ, ώστε ένα αρχείο πάνω από το όριο να
+μη σβήνει σημείο. ⚠️ **Αλλάζει το κόστος του trigger**: το σημείο θέλει **ολόκληρο** το αντικείμενο (≤ `IMAGE_PROBE_MAX_BYTES`) σε
+**κάθε** ανέβασμα raster, όχι μόνο την κεφαλίδα ⇒ `FINALIZE_RUNTIME.imageDimensions.concurrency` 4 → **2** (μετρήσεις στο
+ADR-880 §4.2.1). Η συμπλήρωση δεν κατεβάζει ολόκληρα σε `dryRun`.
+
 ## 4. Η γκαλερί της κεφαλίδας (Φ.Γ)
 
 - **Κέλυφος** `components/shared/gallery/SnapGallery.tsx` (+ `use-gallery-scroller.ts`, μετακόμισε): ul/li scroll-snap, βελάκια, βαθμίδωση,
@@ -1073,6 +1081,9 @@ File is in the owner's trash»* — **μήνυμα, όχι προβολή**· τ
 
 ## Changelog
 
+- **2026-12-05** — §3.7: τρίτο γεγονός του asset, `imageFocalPoint` (ADR-957 §3.25 Β4 · ADR-880 §4.2.1): ίδιος γραφέας
+  (`image-dimensions-onfinalize` + συμπλήρωση), ίδια transaction/ιδεμποτία· ολόκληρο αντικείμενο ⇒ concurrency 4 → 2.
+  `measuredKeys()` +`imageFocalPoint`. ⛔ Deploy Functions/κανόνων και εκτέλεση συμπλήρωσης **μόνο** με εντολή Giorgio.
 - **2026-11-30** — §9 θέμα 3 (`useZoomPan` SSoT): τρεις προαιρετικές επεκτάσεις για τον **επεξεργαστή** θέσεων λήψης (ADR-897 §3.11), με την προεπιλογή αμετάβλητη για κάθε θεατή. (1) `panGesture: 'auxiliary'`: μεσαίο πλήκτρο ή Space + σύρσιμο, αφή μόνο με 2 δάχτυλα (`use-drag-pan.startsPan`, `use-space-pan.ts`)· το αριστερό ανήκει στο εργαλείο. (2) `animate: false`: χωρίς μετάβαση, για επιφάνειες που διαβάζουν τον πίνακα οθόνης. (3) `centerOn(clientX, clientY, zoom)` (`zoom-pan-math.centerAbout`, ο ίδιος τύπος με τον τροχό), μαζί με το `panArmed`.
 - **2026-11-29** — Η μηχανή πηγών (§4.1) πήρε προαιρετικό `fit: 'cover' | 'contain'` (`ThumbnailFit`) στα `thumbnailSizesOf` / `thumbnailCandidatesOf`. Με `contain` το `sizes` βγαίνει από το `containedWidth`, ώστε μια κάθετη λήψη σε οριζόντιο κουτί να μη ζητά πλάτος που δεν ζωγραφίζεται. Η προεπιλογή μένει `cover`, άρα οι υπάρχοντες καταναλωτές δεν αλλάζουν. Πρώτος καταναλωτής: `CaptureSpotPhotoPreview` (ADR-897 §3.8).
 - **2026-11-29** — Νέος καταναλωτής της μηχανής πηγών (§4.1) με **μη τετράγωνο** κουτί: `ListingMediaThumbnail` (ADR-866 §2.12), κουτί `{width:96,height:64}` ⇒ `sizes` από το `thumbnailSizesOf`. Subject **χωρίς** `downloadUrl` ⇒ ο αναγνώστης δίνει τη διαδρομή του proxy για αρχεία κατόχου (`own-user`). Καμία αλλαγή στη μηχανή.

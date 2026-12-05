@@ -19,6 +19,7 @@
 import type { FileStoragePlacement } from '@/lib/files/file-storage-placement';
 import type { ImageColour } from '@/lib/images/image-colour';
 import type { ImageDimensions } from '@/lib/images/image-dimensions';
+import type { ImageFocalPoint } from '@/lib/images/image-focal-point';
 import type { PublishRaster } from '@/services/floorplans/publish-raster';
 import type { FileMeasurementScale } from '@/lib/files/measurement-scale';
 import type { CatalogRenditions } from '@/subapps/catalog/renditions/catalog-renditions';
@@ -472,6 +473,16 @@ export interface FileRecord {
    * ⚠️ Η πυκνότητα είναι **δήλωση**, όχι ποιότητα: αν αρκεί για εκτύπωση το κρίνει η έκδοση, στο τυπωμένο μέγεθος (Δ10).
    */
   imageColour?: ImageColour;
+
+  /**
+   * 🎯 **Το αυτόματο σημείο εστίασης της εικόνας** — γεγονός του **asset**, όχι της χρήσης (ADR-957 §3.25 Β4 · ADR-880 §4.2
+   * ανατροπή). Από τον **ίδιο** γραφέα και την ίδια ανάγνωση με το `imageDimensions` (finalize trigger · συμπλήρωση), με
+   * τον κινητήρα `lib/images/image-focal-point`· ο client **δεν** το γράφει (`measuredKeys()`).
+   * Τρεις καταστάσεις: **απόν** = δεν ρωτήθηκε · **`null`** = ρωτήθηκε, κανένα σήμα · σημείο ∈ [0,1]². Είναι **πρόταση**:
+   * η ανθρώπινη δήλωση της χρήσης (π.χ. `CompanyPhoto.focalPoint`) υπερισχύει πάντα (`resolvePhotoFocalPoint`).
+   * Διαβάζεται **μόνο** μέσω `readPhotoFocalPoint` (`lib/listings/photo-focal-point`).
+   */
+  imageFocalPoint?: ImageFocalPoint | null;
 
   /**
    * 🗂️ **Οι αποδόσεις ενός μέσου καταλόγου** (ADR-923 §5.10.3) — web (sRGB, 2048) και εκτύπωση (ο χώρος της πηγής,

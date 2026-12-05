@@ -12,6 +12,8 @@ import 'server-only';
  * 🔑 **Πρώτα το metadata του αντικειμένου**: αν ο trigger πρόλαβε να μετρήσει (εγγραφή που γράφτηκε **μετά** το
  *   ανέβασμα), η μέτρηση **δεν** ξαναγίνεται — αντιγράφεται. Το χρώμα **δεν** ζει στο metadata του αντικειμένου: εγγραφή
  *   χωρίς `imageColour` διαβάζει την κεφαλίδα ούτως ή άλλως.
+ * 🎯 **Και το σημείο εστίασης** (ADR-957 §3.25 Β4): ό,τι ανέβηκε πριν γράφει ο trigger το `imageFocalPoint`. Ίδιος
+ *   κινητήρας, ίδιος πυρήνας· `null` («κανένα σήμα») μετρά ως «ρωτήθηκε» και **δεν** ξαναρωτιέται.
  * ⛔ **Γράφει στην παραγωγή** ⇒ τρέχει μόνο με ρητή εντολή (POST)· το GET μετρά και αναφέρει χωρίς καμία γραφή.
  */
 
@@ -29,10 +31,12 @@ import {
 import {
   dimensionsRecordVerdict,
   imageFactsRecordUpdate,
+  probeImageFocalPoint,
   probeImageRaster,
   type DimensionsRecordVerdict,
   type ImageRasterFacts,
 } from '@/lib/images/stored-image-dimensions';
+import { detectFocalPointInBytes } from '@/services/listings/public-shelf-focal-point';
 import {
   readStorageObjectGeneration,
   statStorageObject,
@@ -48,6 +52,7 @@ export interface BackfillCandidate {
   readonly contentType?: unknown;
   readonly imageDimensions?: unknown;
   readonly imageColour?: unknown;
+  readonly imageFocalPoint?: unknown;
 }
 
 /** Η έκβαση **ανά εγγραφή** — κλειστό σύνολο, για την αναφορά. */
@@ -58,14 +63,19 @@ export type ImageDimensionsBackfillOutcome =
   | 'unknown-placement'
   | 'generation-changed';
 
-/** Χρειάζεται μέτρηση; raster · με μονοπάτι · χωρίς έγκυρες διαστάσεις **ή** χωρίς χρώμα. */
+/** Χρειάζεται μέτρηση; raster · με μονοπάτι · χωρίς έγκυρες διαστάσεις **ή** χωρίς χρώμα **ή** χωρίς σημείο εστίασης. */
 export function needsImageMeasurement(record: BackfillCandidate): boolean {
   return (
     isRasterImageContentType(record.contentType) &&
     typeof record.storagePath === 'string' &&
     record.storagePath.length > 0 &&
-    (imageDimensionsOf(record.imageDimensions) === null || !hasRecordedColour(record))
+    (imageDimensionsOf(record.imageDimensions) === null || !hasRecordedColour(record) || !focalPointAsked(record))
   );
+}
+
+/** Ρωτήθηκε ήδη ο κινητήρας; `null` («κανένα σήμα») = **ναι** — μόνο το απόν σημαίνει «δεν ρωτήθηκε» (ADR-957 §3.25 Β4). */
+function focalPointAsked(record: BackfillCandidate): boolean {
+  return record.imageFocalPoint !== undefined;
 }
 
 function hasRecordedColour(record: BackfillCandidate): boolean {
@@ -85,9 +95,10 @@ type Measurement = Measured | { readonly kind: 'absent' | 'not-measurable' | 'un
 
 /**
  * Η μέτρηση της **τρέχουσας** γενιάς — οι διαστάσεις από το metadata αν υπάρχουν **και** η εγγραφή έχει ήδη χρώμα·
- * αλλιώς από την κεφαλίδα (μία ανάγνωση δίνει και τα δύο).
+ * αλλιώς από την κεφαλίδα (μία ανάγνωση δίνει και τα δύο). 🎯 Το σημείο εστίασης **μόνο** όπου δεν ρωτήθηκε, και **όχι**
+ * σε `dryRun`: θέλει ολόκληρο το αντικείμενο, και η καταμέτρηση δεν πρέπει να κατεβάζει όλες τις εικόνες του χώρου.
  */
-async function measure(path: string, record: BackfillCandidate): Promise<Measurement> {
+async function measure(path: string, record: BackfillCandidate, dryRun: boolean): Promise<Measurement> {
   let bucket: Bucket;
   try {
     bucket = fileRecordBucket(record);
@@ -96,21 +107,18 @@ async function measure(path: string, record: BackfillCandidate): Promise<Measure
   }
   const stat = await statStorageObject(path, { bucket });
   if (stat.kind === 'absent') return { kind: 'absent' };
-  const fromMetadata = stat.dimensions !== null;
-  if (stat.dimensions !== null && hasRecordedColour(record)) {
-    return { kind: 'measured', facts: { dimensions: stat.dimensions, colour: null }, fromMetadata, generation: stat.generation, bucket };
-  }
-  const facts = await probeImageRaster(
-    {
-      size: stat.size,
-      readHeader: (byteCount) => readStorageObjectGeneration(path, stat.generation, { bucket, range: { start: 0, end: byteCount - 1 } }),
-      readWhole: () => readStorageObjectGeneration(path, stat.generation, { bucket }),
-    },
-    readImageMetadata,
-  );
-  return facts === null
-    ? { kind: 'not-measurable' }
-    : { kind: 'measured', facts, fromMetadata, generation: stat.generation, bucket };
+  const object = {
+    size: stat.size,
+    readHeader: (byteCount: number) => readStorageObjectGeneration(path, stat.generation, { bucket, range: { start: 0, end: byteCount - 1 } }),
+    readWhole: () => readStorageObjectGeneration(path, stat.generation, { bucket }),
+  };
+  const raster = stat.dimensions !== null && hasRecordedColour(record)
+    ? { dimensions: stat.dimensions, colour: null }
+    : await probeImageRaster(object, readImageMetadata);
+  if (raster === null) return { kind: 'not-measurable' };
+  const focalPoint = dryRun || focalPointAsked(record) ? undefined : await probeImageFocalPoint(object, detectFocalPointInBytes);
+  const facts = { ...raster, focalPoint };
+  return { kind: 'measured', facts, fromMetadata: stat.dimensions !== null, generation: stat.generation, bucket };
 }
 
 /** Η εγγραφή — transaction, η ΙΔΙΑ ετυμηγορία με τον trigger (δείχνει ακόμη αυτό το αντικείμενο;). */
@@ -134,7 +142,7 @@ export async function backfillImageDimensions(
   dryRun: boolean,
 ): Promise<ImageDimensionsBackfillOutcome> {
   const path = record.storagePath as string;
-  const measured = await measure(path, record);
+  const measured = await measure(path, record, dryRun);
   if (measured.kind !== 'measured') return measured.kind;
   if (dryRun) return 'write';
   if (!measured.fromMetadata) {
@@ -163,7 +171,8 @@ async function backfillCollection(db: Firestore, collection: string, dryRun: boo
   const tally: ImageDimensionsBackfillTally = { collection, scanned: 0, candidates: 0, outcomes: {}, failed: 0, errors: [] };
   await processAdminBatch(db.collection(collection).orderBy('__name__'), BATCH_SIZE_READ, async (docs) => {
     tally.scanned += docs.length;
-    // Σειριακά: λίγες δεκάδες εικόνες, και κάθε μία = 1 stat + 128 KiB — καμία πίεση στον κάδο ή στη μνήμη.
+    // Σειριακά: λίγες δεκάδες εικόνες, και κάθε μία = 1 stat + 128 KiB (+ μία φορά ολόκληρη για το σημείο εστίασης, ≤ 50 MB)
+    // — μία εικόνα στη μνήμη κάθε φορά.
     for (const doc of docs) {
       const record = doc.data();
       if (!needsImageMeasurement(record)) continue;

@@ -95,6 +95,8 @@ const MEASURED_FIELD_CASES = [
   { key: 'thumbnailSourceRevision', stored: 3, forged: 9_999 },
   // ADR-922 §3.15 — το αποτύπωμα όψης: ο πελάτης δεν δηλώνει «αποδόθηκε με τις σημερινές ρυθμίσεις/πένες».
   { key: 'thumbnailViewDigest', stored: '0123456789abcdef', forged: 'fedcba9876543210' },
+  // ADR-957 §3.25 Β4 — το αυτόματο σημείο εστίασης: ο πελάτης δεν «μετακινεί» την περικοπή κάθε χρήσης του asset.
+  { key: 'imageFocalPoint', stored: { x: 0.3, y: 0.6 }, forged: { x: 0, y: 0 } },
 ] as const;
 
 const UPDATE_LEGS = [

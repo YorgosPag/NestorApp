@@ -33,9 +33,11 @@ export interface FinalizeRuntime {
 export const FINALIZE_RUNTIME: Readonly<Record<FinalizeHandlerId, FinalizeRuntime>> = {
   orphanMarker: { timeoutSeconds: 60, memoryMiB: 256 },
   dxfThumbnail: { timeoutSeconds: 120, memoryMiB: 512, concurrency: 1 },
-  // ADR-899 §3.7 — συνήθως 128 KiB κεφαλίδας· η εφεδρεία «ολόκληρο» φτάνει τα 50 MB ⇒ 512MiB, και 4 ταυτόχρονα
-  // (μόνο μεταδεδομένα, καμία αποκωδικοποίηση pixel — 4 × 50 MB χωρούν).
-  imageDimensions: { timeoutSeconds: 60, memoryMiB: 512, concurrency: 4 },
+  // ADR-899 §3.7 — μεταδεδομένα από 128 KiB κεφαλίδας. ADR-957 §3.25 Β4: και σημείο εστίασης ⇒ **ολόκληρο** το
+  // αντικείμενο (≤ 50 MB) **σε κάθε** ανέβασμα + αποκωδικοποίηση `inside 512` (μετρημένο 2026-12-05, 4 παράλληλα:
+  // JPEG 71MB +49MB / 2,5s · PNG 6000×4000 +101MB). Με 4 ταυτόχρονα: 4×50MB bytes + ~100MB αποκωδικοποίησης + βάση
+  // ⇒ στο όριο των 512MiB. Με 2 ⇒ ~200MB περιθώριο. Η καθυστέρηση δεν μετρά (γεγονός ασύγχρονο).
+  imageDimensions: { timeoutSeconds: 60, memoryMiB: 512, concurrency: 2 },
 };
 
 /** Η ίδια μνήμη στο λεξιλόγιο του gen1 (`runWith`). */

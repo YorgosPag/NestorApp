@@ -8,6 +8,9 @@
  * - Η4: metadata χωρίς `ifGenerationMatch` · εγγραφή παρότι η γενιά άλλαξε (412).
  * - Η5: εγγραφή για άλλο αντικείμενο ή σε άλλο κάδο.
  * - Η6 (§9 θέμα 6): συνοδευτικό (`_thumb.webp`) μετριέται σαν πρωτότυπο · το log λέει «recorded» χωρίς να γράφτηκε εγγραφή.
+ * - Η7 (ADR-957 §3.25 Β4): σημείο εστίασης χωρίς ολόκληρο αντικείμενο · πάνω από το όριο bytes · «δεν ρωτήθηκε» γραμμένο
+ *   ως «κανένα σήμα» (ή σβήνει σημείο που υπάρχει) · «κανένα σήμα» ξαναγράφεται σε κάθε γεγονός · αποτυχία του κινητήρα
+ *   ρίχνει τη μέτρηση διαστάσεων.
  */
 
 import * as functionsV1 from 'firebase-functions/v1';
@@ -54,6 +57,13 @@ jest.mock('sharp', () => ({
   default: () => ({ metadata: () => metadataSpy() }),
 }));
 
+// Ο κινητήρας έχει τις δικές του άγκυρες (`services/listings/__tests__/public-shelf-focal-point`)· εδώ κρίνεται ο ΓΡΑΦΕΑΣ.
+const focalSpy = jest.fn();
+jest.mock('../../generated/lib/images/image-focal-point', () => ({
+  focalPointDetector: () => ({ detectFocalPointInBytes: (bytes: Uint8Array) => focalSpy(bytes) }),
+}));
+const FOCAL = { x: 0.25, y: 0.4 };
+
 import { fileRecordRefOf, recordImageDimensionsOnFinalize } from '../image-dimensions-onfinalize';
 import type { FinalizedObject } from '../finalized-object';
 
@@ -82,6 +92,7 @@ beforeEach(() => {
   download.mockResolvedValue([Buffer.alloc(128 * 1024)]);
   setMetadata.mockResolvedValue([{}]);
   metadataSpy.mockResolvedValue({ width: 4000, height: 3000, orientation: 6 });
+  focalSpy.mockResolvedValue(FOCAL);
   recordSnapshot({ storagePath: NAME });
 });
 
@@ -106,17 +117,22 @@ describe('fileRecordRefOf', () => {
 });
 
 describe('recordImageDimensionsOnFinalize', () => {
-  it('🔴 Η3 Η4 κεφαλίδα καρφωμένης γενιάς → metadata με ifGenerationMatch → εγγραφή με διαστάσεις ΘΕΑΤΗ', async () => {
+  it('🔴 Η3 Η4 Η7 κεφαλίδα + ολόκληρο της καρφωμένης γενιάς → metadata με ifGenerationMatch → εγγραφή ΘΕΑΤΗ + σημείο', async () => {
     await recordImageDimensionsOnFinalize(object());
     expect(fileSpy).toHaveBeenCalledWith(NAME, { generation: '1727000000123456789' });
-    expect(download).toHaveBeenCalledTimes(1);
-    expect(download).toHaveBeenCalledWith({ start: 0, end: 128 * 1024 - 1 });
+    expect(download).toHaveBeenCalledTimes(2);
+    expect(download).toHaveBeenNthCalledWith(1, { start: 0, end: 128 * 1024 - 1 });
+    expect(download).toHaveBeenNthCalledWith(2, undefined);
+    expect(focalSpy).toHaveBeenCalledTimes(1);
     expect(setMetadata).toHaveBeenCalledWith(
       { metadata: { imageWidth: '3000', imageHeight: '4000' } },
       { ifGenerationMatch: '1727000000123456789' },
     );
     expect(docSpy).toHaveBeenCalledWith('files', 'file_a');
-    expect(txUpdate).toHaveBeenCalledWith({ collection: 'files', id: 'file_a' }, { imageDimensions: { width: 3000, height: 4000 } });
+    expect(txUpdate).toHaveBeenCalledWith(
+      { collection: 'files', id: 'file_a' },
+      { imageDimensions: { width: 3000, height: 4000 }, imageFocalPoint: FOCAL },
+    );
   });
 
   it('🔴 Η2 μη-raster / ήδη μετρημένο / χωρίς γενιά ⇒ ΚΑΜΙΑ ανάγνωση', async () => {
@@ -147,7 +163,7 @@ describe('recordImageDimensionsOnFinalize', () => {
       { storagePath: `${NAME}_thumb.png` },
       { storagePath: NAME, storagePlacement: 'eu-originals' },
       null,
-      { storagePath: NAME, imageDimensions: { width: 3000, height: 4000 } },
+      { storagePath: NAME, imageDimensions: { width: 3000, height: 4000 }, imageFocalPoint: FOCAL },
     ]) {
       recordSnapshot(data);
       await recordImageDimensionsOnFinalize(object());
@@ -166,7 +182,7 @@ describe('recordImageDimensionsOnFinalize', () => {
     const info = functionsV1.logger.info as jest.Mock;
     const cases: ReadonlyArray<readonly [Record<string, unknown> | null, string, boolean]> = [
       [{ storagePath: NAME }, 'write', true],
-      [{ storagePath: NAME, imageDimensions: { width: 3000, height: 4000 } }, 'already-recorded', false],
+      [{ storagePath: NAME, imageDimensions: { width: 3000, height: 4000 }, imageFocalPoint: FOCAL }, 'already-recorded', false],
       [null, 'no-record', false],
       [{ storagePath: `${NAME}.other` }, 'not-this-object', false],
     ];
@@ -190,5 +206,52 @@ describe('recordImageDimensionsOnFinalize', () => {
     metadataSpy.mockRejectedValue(new Error('unsupported image format'));
     await expect(recordImageDimensionsOnFinalize(object())).resolves.toBeUndefined();
     expect(setMetadata).not.toHaveBeenCalled();
+  });
+
+  describe('Η7 σημείο εστίασης — γεγονός του asset (ADR-957 §3.25 Β4)', () => {
+    const DIMENSIONS = { width: 3000, height: 4000 };
+    const FILE = { collection: 'files', id: 'file_a' };
+
+    it('🔴 πάνω από το όριο / άγνωστο μέγεθος ⇒ ΚΑΜΙΑ πλήρης λήψη, το πεδίο ΔΕΝ γράφεται (όχι `null`)', async () => {
+      for (const size of [50 * 1024 * 1024 + 1, null]) {
+        jest.clearAllMocks();
+        setMetadata.mockResolvedValue([{}]);
+        recordSnapshot({ storagePath: NAME, imageFocalPoint: FOCAL });
+        await recordImageDimensionsOnFinalize(object({ size }));
+        expect(download).toHaveBeenCalledTimes(1);
+        expect(focalSpy).not.toHaveBeenCalled();
+        expect(txUpdate).toHaveBeenCalledWith(FILE, { imageDimensions: DIMENSIONS });
+      }
+    });
+
+    it('🔴 «κανένα σήμα» γράφεται ως `null` — και δεν ξαναγράφεται στο επόμενο γεγονός', async () => {
+      focalSpy.mockResolvedValue(null);
+      await recordImageDimensionsOnFinalize(object());
+      expect(txUpdate).toHaveBeenCalledWith(FILE, { imageDimensions: DIMENSIONS, imageFocalPoint: null });
+      txUpdate.mockClear();
+      recordSnapshot({ storagePath: NAME, imageDimensions: DIMENSIONS, imageFocalPoint: null });
+      await recordImageDimensionsOnFinalize(object());
+      expect(txUpdate).not.toHaveBeenCalled();
+    });
+
+    it('🔴 άλλο σημείο από το αποθηκευμένο ⇒ γράφεται (νέα γενιά = άλλη εικόνα)', async () => {
+      recordSnapshot({ storagePath: NAME, imageDimensions: DIMENSIONS, imageFocalPoint: { x: 0.9, y: 0.1 } });
+      await recordImageDimensionsOnFinalize(object());
+      expect(txUpdate).toHaveBeenCalledWith(FILE, { imageDimensions: DIMENSIONS, imageFocalPoint: FOCAL });
+    });
+
+    it('🔴 ο κινητήρας πετά / το αντικείμενο χάθηκε ⇒ οι διαστάσεις γράφονται κανονικά, το σημείο όχι', async () => {
+      focalSpy.mockRejectedValue(new Error('vips: out of memory'));
+      await recordImageDimensionsOnFinalize(object());
+      expect(txUpdate).toHaveBeenLastCalledWith(FILE, { imageDimensions: DIMENSIONS });
+
+      download
+        .mockResolvedValueOnce([Buffer.alloc(128 * 1024)])
+        .mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 404 }));
+      focalSpy.mockClear();
+      await recordImageDimensionsOnFinalize(object());
+      expect(focalSpy).not.toHaveBeenCalled();
+      expect(txUpdate).toHaveBeenLastCalledWith(FILE, { imageDimensions: DIMENSIONS });
+    });
   });
 });

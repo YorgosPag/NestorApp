@@ -133,6 +133,34 @@ describe('buildCompanyVideoTimelines — σημείο εστίασης (ADR-957 
     expect(byId.get('intro')).toEqual({ kind: 'image', assetId: companyVideoPhotoAsset(0), fit: 'adaptive' });
     expect(byId.get('photo-1')).toEqual({ kind: 'image', assetId: companyVideoPhotoAsset(1), fit: 'adaptive' });
   });
+
+  describe('αυτόματο σημείο του asset (Β4) — `resolvePhotoFocalPoint`: ο άνθρωπος υπερισχύει', () => {
+    const AUTO = { x: 0.6, y: 0.3 };
+    const backgroundsWith = (contact: Contact, detectedFocalPoints: ReadonlyMap<string, { x: number; y: number }>) =>
+      new Map(scenesOf(timelineOf(built({ contact, detectedFocalPoints }), 'el')).map((scene) => [scene.id, scene.background]));
+
+    it('🔴 χωρίς δήλωση ⇒ το αυτόματο του `fileId` · με δήλωση ⇒ ΠΑΝΤΑ η δήλωση', () => {
+      const detected = new Map([['file_0', AUTO], ['file_1', AUTO], ['file_2', AUTO]]);
+      const byId = backgroundsWith(withFocal({ 0: { x: 0.2, y: 0.8 } }), detected);
+      expect(byId.get('intro')).toEqual({ kind: 'image', assetId: companyVideoPhotoAsset(0), fit: 'adaptive', focalPoint: { x: 0.2, y: 0.8 } });
+      expect(byId.get('photo-1')).toEqual({ kind: 'image', assetId: companyVideoPhotoAsset(1), fit: 'adaptive', focalPoint: AUTO });
+      expect(byId.get('photo-2')).toEqual({ kind: 'image', assetId: companyVideoPhotoAsset(2), fit: 'adaptive', focalPoint: AUTO });
+    });
+
+    it('🔴 αυτόματο ΑΛΛΟΥ αρχείου / φωτογραφία χωρίς `fileId` ⇒ κέντρο (κανένα δανεικό σημείο)', () => {
+      const contact = company({
+        companyPhotos: Array.from({ length: PHOTO_COUNT }, (_, i) => ({ url: url(i), subject: null, caption: {} })),
+      });
+      const byId = backgroundsWith(contact, new Map([['file_other', AUTO]]));
+      expect(byId.get('intro')).toEqual({ kind: 'image', assetId: companyVideoPhotoAsset(0), fit: 'adaptive' });
+      expect(byId.get('photo-1')).toEqual({ kind: 'image', assetId: companyVideoPhotoAsset(1), fit: 'adaptive' });
+    });
+
+    it('🔒 οι ΠΗΓΕΣ δεν εξαρτώνται από τα αυτόματα σημεία (η άφιξή τους δεν ξαναφορτώνει εικόνες)', () => {
+      const contact = withFocal({});
+      expect(built({ contact, detectedFocalPoints: new Map([['file_1', AUTO]]) }).sources).toEqual(built({ contact }).sources);
+    });
+  });
 });
 
 describe('buildCompanyVideoTimelines — ένα χρονολόγιο ανά γλώσσα (Δ19)', () => {

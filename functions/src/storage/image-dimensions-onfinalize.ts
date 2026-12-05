@@ -12,8 +12,11 @@
  *   (α) custom metadata του αντικειμένου με `ifGenerationMatch` — η μέτρηση **ζει με τη γενιά**· ο server τη διαβάζει
  *       δωρεάν από την κλήση μεταδεδομένων που κάνει ήδη (ADR-899 §3.3). Αλλαγή metadata = νέα *metageneration*, όχι
  *       γενιά ⇒ ETag παραγώγων άθικτο, **κανένα** νέο finalize.
- *   (β) `imageDimensions` + `imageColour` (ADR-923 §5.10.3) στην εγγραφή, σε transaction, **μόνο** αν η εγγραφή δείχνει **αυτό** το αντικείμενο
- *       (`dimensionsRecordVerdict`) **στον ίδιο κάδο**.
+ *   (β) `imageDimensions` + `imageColour` (ADR-923 §5.10.3) + `imageFocalPoint` (ADR-957 §3.25 Β4) στην εγγραφή, σε
+ *       transaction, **μόνο** αν η εγγραφή δείχνει **αυτό** το αντικείμενο (`dimensionsRecordVerdict`) **στον ίδιο κάδο**.
+ * 🎯 **Σημείο εστίασης = γεγονός του asset, στην εισαγωγή** (ανατροπή ADR-880 §4.2: το ADR-899 έδωσε στον κάδο τα bytes
+ *   **κάθε** ανεβάσματος). Ο **ίδιος** κινητήρας με το ράφι (`generated/lib/images/image-focal-point`). Είναι **πρόταση**:
+ *   ο άνθρωπος υπερισχύει πάντα (`resolvePhotoFocalPoint`). Θέλει ολόκληρο το αντικείμενο ⇒ μόνο ως `IMAGE_PROBE_MAX_BYTES`.
  *
  * IDEMPOTENCY: επανάληψη γεγονότος ⇒ το metadata υπάρχει ήδη ⇒ έξοδος πριν από κάθε ανάγνωση· ίδια τιμή στην εγγραφή ⇒
  *   καμία γραφή. Εγγραφή που δεν υπάρχει ακόμη (Admin γραφείς γράφουν μετά το ανέβασμα) ⇒ `no-record`· τη γεμίζει η
@@ -37,9 +40,11 @@ import {
   imageDimensionsToMetadata,
   isRasterImageContentType,
 } from '../generated/lib/images/image-dimensions';
+import { focalPointDetector } from '../generated/lib/images/image-focal-point';
 import {
   dimensionsRecordVerdict,
   imageFactsRecordUpdate,
+  probeImageFocalPoint,
   probeImageRaster,
   type DimensionsRecordVerdict,
   type ImageRasterFacts,
@@ -79,6 +84,9 @@ export function fileRecordRefOf(objectName: string): FileRecordRef | null {
   const fileId = segments[segments.length - 1].split('.')[0];
   return fileId ? { collection, fileId } : null;
 }
+
+/** Ο κινητήρας δεμένος στο `sharp` των Functions — σιωπηλή αποτυχία: το σημείο είναι βελτίωση, όχι μέτρηση. */
+const focalPoints = focalPointDetector(sharp);
 
 type StorageFile = ReturnType<ReturnType<ReturnType<typeof admin.storage>['bucket']>['file']>;
 
@@ -143,18 +151,17 @@ export async function recordImageDimensionsOnFinalize(object: FinalizedObject): 
   if (ref === null) return;
 
   const file = admin.storage().bucket(object.bucket).file(name, { generation });
-  const measured = await probeImageRaster(
-    {
-      size: object.size,
-      readHeader: (byteCount) => downloadOrNull(file, { start: 0, end: byteCount - 1 }),
-      readWhole: () => downloadOrNull(file),
-    },
-    (bytes) => sharp(bytes).metadata(),
-  );
-  if (measured === null) {
+  const reader = {
+    size: object.size,
+    readHeader: (byteCount: number) => downloadOrNull(file, { start: 0, end: byteCount - 1 }),
+    readWhole: () => downloadOrNull(file),
+  };
+  const raster = await probeImageRaster(reader, (bytes) => sharp(bytes).metadata());
+  if (raster === null) {
     functions.logger.warn('Image dimensions: not measurable', { name, generation, contentType: object.contentType });
     return;
   }
+  const measured = { ...raster, focalPoint: await probeImageFocalPoint(reader, focalPoints.detectFocalPointInBytes) };
 
   try {
     await file.setMetadata({ metadata: imageDimensionsToMetadata(measured.dimensions) }, { ifGenerationMatch: generation });
@@ -166,7 +173,9 @@ export async function recordImageDimensionsOnFinalize(object: FinalizedObject): 
 
   const verdict = await recordOnDocument(ref, { ...object, name }, measured);
   const { width, height } = measured.dimensions;
-  functions.logger.info(RECORD_OUTCOME[verdict], { name, verdict, width, height, colour: measured.colour?.model ?? null });
+  functions.logger.info(RECORD_OUTCOME[verdict], {
+    name, verdict, width, height, colour: measured.colour?.model ?? null, focalPoint: measured.focalPoint ?? null,
+  });
 }
 
 /** gen1 — ο κανονικός κάδος. Το gen2 της ΕΕ ζει στο `regional-storage-triggers.ts` (ίδιο σώμα). */

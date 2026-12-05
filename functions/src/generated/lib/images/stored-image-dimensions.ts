@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/lib/images/stored-image-dimensions.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:2a810fd18675ca6a970c6eb378050b5fbf467434080ec70d83d4ca10e4b9adb8
+// sha256:fcd42a8a03b1fbd0b0587ea797ec492e3db1f40d64b3b019bba8242e052f12fb
 
 /**
  * @fileoverview 🧭 **Ο ΓΡΑΦΕΑΣ ΔΙΑΣΤΑΣΕΩΝ ΚΑΙ ΧΡΩΜΑΤΟΣ, ΧΩΡΙΣ I/O** — «πόσο μεγάλη είναι η εικόνα σε αυτό το αντικείμενο,
@@ -18,10 +18,16 @@
  *   (`image-colour.ts`). Δεύτερη ανάγνωση για το χρώμα θα διπλασίαζε το I/O και θα μπορούσε να διαφωνήσει για τη γενιά.
  *   ⚠️ **Μετρημένο 2026-10-26**: ένα CMYK JPEG με ενσωματωμένο προφίλ (~650–960 KB) **δεν** διαβάζεται από κεφαλίδα
  *   128 KiB (`premature end of JPEG`) ⇒ ο δρόμος «ολόκληρο αν η κεφαλίδα δεν αρκεί» είναι **ο** δρόμος του CMYK.
+ * 🎯 **Και το σημείο εστίασης** (ADR-957 §3.25 Β4): γεγονός του **asset**, από τον ίδιο γραφέα, στην ίδια transaction
+ *   και την ίδια ιδεμποτία (`probeImageFocalPoint` · `imageFactsRecordUpdate` · `dimensionsRecordVerdict`). Θέλει
+ *   ολόκληρο το αντικείμενο (αποκωδικοποίηση, όχι κεφαλίδα) — μετρημένο 2026-12-05: 4 παράλληλα JPEG 6000×4000 / 17MB
+ *   σε 0,7s με +14MB, PNG 6000×4000 +101MB, JPEG 12000×8000 / 71MB 2,5s +49MB. Το βάρος είναι το **κατέβασμα**, όχι η
+ *   αποκωδικοποίηση (το `inside 512` κάνει shrink-on-load).
  * ⚠️ **Καθαρό, χωρίς Node/React**: προβάλλεται στα Cloud Functions (ADR-874)· το `sharp` **εγχέεται**.
  */
 
 import { imageColourOf, sameImageColour, type ImageColour, type RawColourMetadata } from './image-colour';
+import type { ImageFocalPoint } from './image-focal-point';
 import { orientedDimensions, type ImageDimensions } from './image-dimensions';
 
 /** Πόσα bytes κεφαλίδας αρκούν σε κάθε κοινή φωτογραφία/κάτοψη (μετρημένο 2026-10-02: 6/6 με 128 KiB). */
@@ -37,10 +43,16 @@ export interface RawImageMetadata extends RawColourMetadata {
   readonly orientation?: number;
 }
 
-/** Ό,τι μετρά ο αναγνώστης για **ένα** αντικείμενο. `colour: null` = ο αναγνώστης δεν είπε χώρο/κανάλια. */
+/**
+ * Ό,τι μετρά ο αναγνώστης για **ένα** αντικείμενο. `colour: null` = ο αναγνώστης δεν είπε χώρο/κανάλια.
+ * 🎯 `focalPoint` (ADR-957 §3.25 Β4) — **τρεις** καταστάσεις, ποτέ δύο: απόν = **δεν ρωτήθηκε** (π.χ. πάνω από το όριο
+ * bytes) · `null` = ρωτήθηκε, **κανένα σήμα** · σημείο = η πρόταση του κινητήρα. Η διάκριση κρατά την ιδεμποτία: ό,τι
+ * ρωτήθηκε δεν ξαναρωτιέται, ό,τι δεν ρωτήθηκε δεν «διαφωνεί».
+ */
 export interface ImageRasterFacts {
   readonly dimensions: ImageDimensions;
   readonly colour: ImageColour | null;
+  readonly focalPoint?: ImageFocalPoint | null;
 }
 
 /** Ο αναγνώστης μεταδεδομένων — εγχέεται (`(bytes) => sharp(bytes).metadata()`). */
@@ -94,21 +106,48 @@ export async function probeImageRaster(
   return whole === null ? null : imageRasterFactsIn(whole, readMetadata);
 }
 
+/** Ο κινητήρας σημείου εστίασης — εγχέεται (`focalPointDetector(sharp).detectFocalPointInBytes`). */
+type ImageFocalPointReader = (bytes: Uint8Array) => Promise<ImageFocalPoint | null>;
+
+/**
+ * 🎯 **Το σημείο εστίασης ενός αποθηκευμένου αντικειμένου** (ADR-957 §3.25 Β4 · ADR-880 §4.2 ανατροπή) — θέλει
+ * αποκωδικοποίηση **όλης** της εικόνας, άρα **ολόκληρο** το αντικείμενο, μέσα στο ίδιο όριο με τη μέτρηση.
+ * `undefined` = **δεν ρωτήθηκε** (άγνωστο/υπερβολικό μέγεθος, αντικείμενο που χάθηκε) · `null` = κανένα σήμα.
+ * Ποτέ δεν πετά: το σημείο είναι βελτίωση, δεν εμποδίζει τη μέτρηση των διαστάσεων.
+ */
+export async function probeImageFocalPoint(
+  object: Pick<StoredImageReader, 'size' | 'readWhole'>,
+  detect: ImageFocalPointReader,
+): Promise<ImageFocalPoint | null | undefined> {
+  if (object.size === null || object.size > IMAGE_PROBE_MAX_BYTES) return undefined;
+  try {
+    const whole = await object.readWhole();
+    return whole === null ? undefined : await detect(whole);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Ό,τι χρειάζεται από την εγγραφή για να κριθεί η γραφή — δομικό. */
 export interface DimensionsRecordSnapshot {
   readonly storagePath?: unknown;
   readonly imageDimensions?: unknown;
   readonly imageColour?: unknown;
+  readonly imageFocalPoint?: unknown;
 }
 
 /** Τα πεδία που γράφει η μέτρηση στην εγγραφή — **ένα** σημείο για trigger και συμπλήρωση. */
 export function imageFactsRecordUpdate(measured: ImageRasterFacts): {
   readonly imageDimensions: ImageDimensions;
   readonly imageColour?: ImageColour;
+  readonly imageFocalPoint?: ImageFocalPoint | null;
 } {
-  return measured.colour === null
-    ? { imageDimensions: measured.dimensions }
-    : { imageDimensions: measured.dimensions, imageColour: measured.colour };
+  return {
+    imageDimensions: measured.dimensions,
+    ...(measured.colour === null ? {} : { imageColour: measured.colour }),
+    // «Δεν ρωτήθηκε» δεν γράφεται ποτέ — αλλιώς ένα πολύ μεγάλο αρχείο θα έσβηνε σημείο που μετρήθηκε άλλοτε.
+    ...(measured.focalPoint === undefined ? {} : { imageFocalPoint: measured.focalPoint }),
+  };
 }
 
 /**
@@ -127,7 +166,9 @@ export function dimensionsRecordVerdict(
 ): DimensionsRecordVerdict {
   if (record === null) return 'no-record';
   if (record.storagePath !== objectName) return 'not-this-object';
-  return sameDimensions(record.imageDimensions, measured.dimensions) && colourRecorded(record.imageColour, measured.colour)
+  return sameDimensions(record.imageDimensions, measured.dimensions)
+    && colourRecorded(record.imageColour, measured.colour)
+    && focalPointRecorded(record.imageFocalPoint, measured.focalPoint)
     ? 'already-recorded'
     : 'write';
 }
@@ -141,4 +182,12 @@ function sameDimensions(stored: unknown, measured: ImageDimensions): boolean {
 /** Χρώμα που δεν μετρήθηκε δεν «διαφωνεί» — αλλιώς κάθε εικόνα χωρίς χώρο θα ξαναγραφόταν σε κάθε γεγονός. */
 function colourRecorded(stored: unknown, measured: ImageColour | null): boolean {
   return measured === null || sameImageColour(measured, stored);
+}
+
+/** Σημείο που δεν ρωτήθηκε δεν «διαφωνεί»· ρωτημένο συμφωνεί μόνο με την **ίδια** απάντηση (και το «κανένα σήμα»). */
+function focalPointRecorded(stored: unknown, measured: ImageFocalPoint | null | undefined): boolean {
+  if (measured === undefined) return true;
+  if (measured === null || stored === null || typeof stored !== 'object') return stored === measured;
+  const { x, y } = stored as { readonly x?: unknown; readonly y?: unknown };
+  return x === measured.x && y === measured.y;
 }

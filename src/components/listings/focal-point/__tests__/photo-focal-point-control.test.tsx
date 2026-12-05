@@ -210,8 +210,27 @@ describe('PhotoFocalPointControl — πολιτική του οικοδεσπό�
     expect(onApply).toHaveBeenCalledWith({ x: 0.7, y: 0.2 });
   });
 
+  it('🔴 `auto-fallback` + `video` (εταιρεία, Β4): κείμενο ΒΙΝΤΕΟ, «Αυτόματο» ⇒ `null`, ΠΟΤΕ «υπολογίζεται κατά τη δημοσίευση»', async () => {
+    const onApply = renderControl({ policy: 'auto-fallback', surface: 'video', declared: null });
+    expect(screen.getByText(`${K}.stateAuto`)).toBeTruthy();
+    await openDialog();
+    expect(screen.getByText(`${K}.descriptionVideo`)).toBeTruthy();
+    expect(screen.queryByText(`${K}.description`)).toBeNull();
+    expect(screen.getByText(`${K}.suggestionUnavailableCenter`)).toBeTruthy();
+    expect(screen.queryByText(`${K}.suggestionUnavailable`)).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: `${K}.useAuto` }));
+    expect(onApply).toHaveBeenCalledWith(null);
+  });
+
+  it('🔒 χωρίς `surface` ⇒ τα κείμενα της αγγελίας, όπως πριν', async () => {
+    renderControl({ declared: null });
+    await openDialog();
+    expect(screen.getByText(`${K}.description`)).toBeTruthy();
+    expect(screen.getByText(`${K}.suggestionUnavailable`)).toBeTruthy();
+  });
+
   it('`declared-only`: ένδειξη «Κέντρο», κουμπί «Κέντρο» ⇒ `null`, κανένα «Αυτόματο», ουδέτερο κείμενο χωρίς πρόταση', async () => {
-    const onApply = renderControl({ policy: 'declared-only', declared: null });
+    const onApply = renderControl({ policy: 'declared-only', surface: 'video', declared: null });
     expect(screen.getByText(`${K}.stateCenter`)).toBeTruthy();
     await openDialog();
     expect(screen.getByText(`${K}.descriptionVideo`)).toBeTruthy();

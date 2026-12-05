@@ -251,6 +251,8 @@ describe('files_personal.rules — το προσωπικό αρχείο το α�
       ['catalogRenditions', { status: 'ready', recipe: 1, renderedAt: '2026-10-26T00:00:00.000Z' }],
       // 🗺️ ADR-920 §14.11 Ζ3 — το επιβεβαιωμένο περίγραμμα το γράφει μόνο η πόρτα εδάφους (Admin SDK).
       ['plotOutline', { version: 1, ring: [{ x: 5e9, y: 0 }, { x: 5e9, y: 1e6 }, { x: 0, y: 1e6 }], showInListing: true }],
+      // 🎯 ADR-957 §3.25 Β4 — το αυτόματο σημείο εστίασης το γράφει μόνο ο finalize trigger / η συμπλήρωση (Admin SDK).
+      ['imageFocalPoint', { x: 0, y: 0 }],
     ] as const)('🔑 ο κάτοχος δεν γράφει `%s`: γέννηση · οριστικοποίηση · αλλαγή → deny', async (key, value) => {
       const forged = { [key]: value };
       await assertFails(citizen().collection(COLLECTION).doc(`born-${key}`).set({ ...personalFilePayload(CITIZEN_UID, `born-${key}`), ...forged }));

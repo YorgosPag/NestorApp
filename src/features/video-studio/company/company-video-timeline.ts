@@ -14,8 +14,10 @@
  * 🔑 **Εικόνες** (Δ50): εξώφυλλο = η πρώτη της συλλογής, μετά οι υπόλοιπες **με τη σειρά της συλλογής** · λογότυπο =
  *    **μόνο** του χώρου (`brandLogo`, δημόσια αμετάβλητη διαδρομή) · φωτογραφία εκπροσώπου **ποτέ** (δεν είναι μέρος
  *    της συλλογής, άρα δεν φτάνει καν εδώ).
- * 🔑 **Σημείο εστίασης** (ADR-957 §3.25 Β3): κάθε φωτογραφία, και το εξώφυλλο, κόβεται γύρω από το `focalPoint` που
- *    δήλωσε ο άνθρωπος (ήδη διαβασμένο από το `readCompanyPhotos`)· απόν ⇒ κέντρο, όπως στο Β2.
+ * 🔑 **Σημείο εστίασης** (ADR-957 §3.25 Β3 · Β4): κάθε φωτογραφία, και το εξώφυλλο, κόβεται γύρω από το
+ *    `resolvePhotoFocalPoint(δήλωση, αυτόματο)` — ο ΕΝΑΣ κανόνας «ο άνθρωπος υπερισχύει». Δήλωση = το `focalPoint` που
+ *    έβαλε ο άνθρωπος (`readCompanyPhotos`)· αυτόματο = το `FileRecord.imageFocalPoint` του `fileId` (γεγονός του asset,
+ *    το φέρνει ο καλών)· κανένα ⇒ κέντρο.
  * 🔑 **Τρόπος εμφάνισης της παρουσίασης = επιλογή του χρήστη** (Giorgio 2026-12-03, «όλα τα παραπάνω»):
  *    `over-photos` (προτάσεις πάνω στις φωτογραφίες, σαν υπότιτλοι) · `hook-only` (μόνο η πρώτη πρόταση, ως «γάντζος»
  *    στο εναρκτήριο πλάνο, Δ14 — το υπόλοιπο μένει για την αφήγηση) · `cards` (κάρτες κειμένου ανάμεσα στις
@@ -34,6 +36,7 @@ import {
   type VideoTimeline,
 } from '@/lib/media/video-composer';
 import type { CompanyPhoto } from '@/lib/contacts/company-photos';
+import { resolvePhotoFocalPoint, type PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
 import { splitSentences } from '@/lib/text/sentence-segments';
 import { resolveCompanyName } from '@/services/company/company-name-resolver';
 import { isCompanyContact, type CompanyContact } from '@/types/contacts/contracts';
@@ -74,6 +77,8 @@ export interface CompanyVideoTimelineInput extends CompanyVideoReadinessInput {
   readonly profile?: VideoOutputProfileId;
   /** Απόν ⇒ `over-photos`. */
   readonly presentationMode?: CompanyPresentationMode;
+  /** `fileId → αυτόματο σημείο` (ADR-957 §3.25 Β4). Απόν ⇒ μόνο οι δηλώσεις του ανθρώπου. */
+  readonly detectedFocalPoints?: ReadonlyMap<string, PhotoFocalPoint>;
 }
 
 export interface CompanyVideoLanguageVersion {
@@ -123,8 +128,19 @@ export function companyClosingCard(contact: CompanyContact): CompanyClosingCard 
   return { name, phone: getPrimaryPhone(contact) ?? null, website: displayWebsite(contact.websites?.[0]?.url) };
 }
 
-function companyDataOf(contact: CompanyContact): CompanyData {
-  return { contact, photos: companyGalleryPhotos(contact), ...companyClosingCard(contact) };
+/** Το σημείο που θα κόψει κάθε φωτογραφία: η δήλωση, αλλιώς το αυτόματο του asset (`resolvePhotoFocalPoint`). */
+function withResolvedFocalPoints(
+  photos: readonly CompanyPhoto[],
+  detected: ReadonlyMap<string, PhotoFocalPoint> | undefined,
+): CompanyPhoto[] {
+  return photos.map((photo) => {
+    const auto = photo.fileId === null ? null : detected?.get(photo.fileId) ?? null;
+    return { ...photo, focalPoint: resolvePhotoFocalPoint(photo.focalPoint, auto) };
+  });
+}
+
+function companyDataOf(contact: CompanyContact, detected?: ReadonlyMap<string, PhotoFocalPoint>): CompanyData {
+  return { contact, photos: withResolvedFocalPoints(companyGalleryPhotos(contact), detected), ...companyClosingCard(contact) };
 }
 
 function sourcesOf(logoFileId: string, photos: readonly CompanyPhoto[]): TimelineAssetSources {
@@ -213,7 +229,7 @@ export function buildCompanyVideoTimelines(input: CompanyVideoTimelineInput): Co
   }
   const mode = input.presentationMode ?? 'over-photos';
   const kit = reelSceneKit(input.profile ?? DEFAULT_REEL_ASPECT, input.measure);
-  const data = companyDataOf(contact);
+  const data = companyDataOf(contact, input.detectedFocalPoints);
   const versions = readiness.presentationLanguages.map((language) => ({
     language,
     timeline: timelineFor({ kit, data, language, presentation: contact.companyPresentation?.[language] ?? '' }, mode),

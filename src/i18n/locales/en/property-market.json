@@ -2853,7 +2853,7 @@
     "stateCenter": "Centre",
     "title": "Where is the subject of this photo?",
     "description": "Tap or drag to the spot that must always stay visible. Every card crops the photo so that this spot stays centred.",
-    "descriptionVideo": "Tap or drag to the spot that must always stay visible. Every video shape crops the photo around this spot; without a spot, it is centred.",
+    "descriptionVideo": "Tap or drag to the spot that must always stay visible. Every video shape crops the photo around this spot.",
     "surfaceAria": "Focal point. Arrow keys move by 1%, with Shift by 10%, Home: centre.",
     "valueText": "Horizontal {x}%, vertical {y}%",
     "xLabel": "Horizontal (%)",

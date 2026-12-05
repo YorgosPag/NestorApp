@@ -21,7 +21,13 @@ import {
   photoPositionClass,
   type ListingPhotoFrame,
 } from '@/components/search-results/listing-photo-position-class';
-import { previewFitClass, type FocalPointPolicy, type FocalPointPreviewFrame } from './focal-point-policy';
+import {
+  autoComputedOnPublish,
+  previewFitClass,
+  type FocalPointPolicy,
+  type FocalPointPreviewFrame,
+  type FocalPointSurfaceKind,
+} from './focal-point-policy';
 import type { FocalPointSuggestionState } from './use-focal-point-suggestion';
 import type { ImageSize } from './FocalPointSurface';
 
@@ -40,6 +46,7 @@ interface FocalPointPreviewsProps {
   readonly suggestion: FocalPointSuggestionState;
   readonly onAxis: (axis: 'x' | 'y', percent: number) => void;
   readonly policy: FocalPointPolicy;
+  readonly surface: FocalPointSurfaceKind;
   /** Απόντα ⇒ τα πλαίσια της αγγελίας. */
   readonly frames?: readonly FocalPointPreviewFrame[];
 }
@@ -57,8 +64,8 @@ const SUGGESTION_KEYS: Readonly<Record<SuggestionStatus, string>> = {
   ready: `${K}.suggestionReady`,
 };
 
-/** `declared-only`: κανείς δεν υπολογίζει αργότερα — «υπολογίζεται κατά τη δημοσίευση» θα ήταν ψέμα. */
-const DECLARED_ONLY_SUGGESTION_KEYS: Readonly<Record<SuggestionStatus, string>> = {
+/** Εκτός αγγελίας-με-αυτόματο κανείς δεν υπολογίζει στη δημοσίευση — εκείνο το κείμενο θα ήταν ψέμα (`autoComputedOnPublish`). */
+const CENTER_FALLBACK_SUGGESTION_KEYS: Readonly<Record<SuggestionStatus, string>> = {
   ...SUGGESTION_KEYS,
   unavailable: `${K}.suggestionUnavailableCenter`,
 };
@@ -116,9 +123,9 @@ function HostFrames({ src, size, point, frames }: {
   );
 }
 
-export function FocalPointPreviews({ src, size, point, suggestion, onAxis, policy, frames }: FocalPointPreviewsProps) {
+export function FocalPointPreviews({ src, size, point, suggestion, onAxis, policy, surface, frames }: FocalPointPreviewsProps) {
   const { t } = useTranslation([NS]);
-  const suggestionKeys = policy === 'declared-only' ? DECLARED_ONLY_SUGGESTION_KEYS : SUGGESTION_KEYS;
+  const suggestionKeys = autoComputedOnPublish(policy, surface) ? SUGGESTION_KEYS : CENTER_FALLBACK_SUGGESTION_KEYS;
 
   return (
     <aside className="flex flex-col gap-3">
