@@ -7,6 +7,10 @@
  *
  * 🔑 **Καμία διαρροή**: αποτυχία ⇒ ο loader έχει ήδη κλείσει ό,τι φόρτωσε· αποπροσάρτηση στη μέση ⇒ `abort`· επιτυχία ⇒
  *   τα bitmaps κλείνουν στο cleanup. Ένα `reload` ξεκινά νέα φόρτωση και απελευθερώνει την προηγούμενη.
+ * 🔑 **Ένα αποτέλεσμα ανήκει στο κλειδί του** (`sources` + προσπάθεια), όπως τα δεδομένα στο κλειδί ερωτήματος
+ *   (TanStack Query · SWR). Το κλειδί άλλαξε ⇒ `loading` **στο ΙΔΙΟ render**, πριν τρέξει οποιοδήποτε effect. Αλλιώς ο
+ *   οικοδεσπότης ζευγάρωνε το ΠΑΛΙΟ `ready` με το ΝΕΟ χρονολόγιο ⇒ `missing-asset: photo-0` (Reel αγγελίας, σφάλμα
+ *   παραγωγής) — και στο `reload` έδινε για ένα render bitmaps που κλείνουν στο ίδιο commit.
  * ⚠️ Το `sources` πρέπει να είναι σταθερό (σταθερά ή `useMemo`) — αλλιώς φορτώνει σε κάθε render.
  */
 import { useCallback, useEffect, useState } from 'react';
@@ -33,23 +37,34 @@ export interface UseTimelineAssets {
 
 const LOADING: TimelineAssetsState = { status: 'loading' };
 
+/** Το κλειδί μιας φόρτωσης: οι πηγές (κατά ταυτότητα) και η προσπάθεια (`reload`). */
+interface LoadKey {
+  readonly sources: TimelineAssetSources;
+  readonly attempt: number;
+}
+
+/** Ένα αποτέλεσμα μαζί με το κλειδί της φόρτωσης που το έδωσε. */
+interface KeyedResult extends LoadKey {
+  readonly state: TimelineAssetsState;
+}
+
 export function useTimelineAssets(sources: TimelineAssetSources): UseTimelineAssets {
-  const [state, setState] = useState<TimelineAssetsState>(LOADING);
   const [attempt, setAttempt] = useState(0);
+  const [result, setResult] = useState<KeyedResult | null>(null);
 
   useEffect(() => {
     const controller = new AbortController();
     let loaded: TimelineAssets | null = null;
-    setState(LOADING);
+    const settle = (state: TimelineAssetsState) => setResult({ sources, attempt, state });
     loadTimelineAssets(sources, controller.signal).then(
       (assets) => {
         if (controller.signal.aborted) return releaseTimelineAssets(assets);
         loaded = assets;
-        setState({ status: 'ready', assets });
+        settle({ status: 'ready', assets });
       },
       (error: unknown) => {
         if (controller.signal.aborted) return;
-        setState({ status: 'error', code: isTimelineCompositionError(error) ? error.code : null });
+        settle({ status: 'error', code: isTimelineCompositionError(error) ? error.code : null });
       },
     );
     return () => {
@@ -59,5 +74,6 @@ export function useTimelineAssets(sources: TimelineAssetSources): UseTimelineAss
   }, [sources, attempt]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
-  return { state, reload };
+  const current = result !== null && result.sources === sources && result.attempt === attempt;
+  return { state: current ? result.state : LOADING, reload };
 }
