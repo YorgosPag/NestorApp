@@ -8,7 +8,10 @@
  * @module lib/media/video-composer/paint-layers
  */
 
+import { VIDEO_ADAPTIVE_FIT } from '@/config/media-constants';
+import { coverObjectPosition, type ObjectPosition, type PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
 import { wrapTextToLines } from '@/lib/text/text-wrap-lines';
+import { backdropScratchCanvas } from './frame-canvas';
 import type {
   TimelineCanvasContext,
   TimelineImage,
@@ -60,20 +63,73 @@ export function paintRectLayer(ctx: TimelineCanvasContext, layer: TimelineRectLa
   ctx.fill();
 }
 
-/** Draws `image` into `box` (cover = fill and crop · contain = fit whole, letterboxed). */
+/** `object-position` of a crop without a focal point — the centre, exactly as before focal points existed. */
+const CENTRED: ObjectPosition = { x: 50, y: 50 };
+
+/**
+ * ADR-957 §3.25 — the share of the picture `cover` keeps along the axis it cuts (1 = nothing cut). The ONE answer
+ * to «is the crop acceptable?» of `fit: 'adaptive'`.
+ */
+export function coverKeptFraction(image: Pick<TimelineImage, 'width' | 'height'>, box: Pick<PixelBox, 'w' | 'h'>): number {
+  const imageAspect = image.width / image.height;
+  const boxAspect = box.w / box.h;
+  return Math.min(imageAspect, boxAspect) / Math.max(imageAspect, boxAspect);
+}
+
+/** Fill and crop, the kept part chosen by the ONE focal-point geometry of the repo (ADR-880 `coverObjectPosition`). */
+function drawCover(ctx: TimelineCanvasContext, image: TimelineImage, box: PixelBox, focal?: PhotoFocalPoint): void {
+  const scale = Math.max(box.w / image.width, box.h / image.height);
+  const w = image.width * scale;
+  const h = image.height * scale;
+  const position = focal ? coverObjectPosition(image, box, focal) : CENTRED;
+  ctx.drawImage(image.source, box.x + (box.w - w) * (position.x / 100), box.y + (box.h - h) * (position.y / 100), w, h);
+}
+
+function drawContain(ctx: TimelineCanvasContext, image: TimelineImage, box: PixelBox): void {
+  const scale = Math.min(box.w / image.width, box.h / image.height);
+  const w = image.width * scale;
+  const h = image.height * scale;
+  ctx.drawImage(image.source, box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h);
+}
+
+/**
+ * The blurred, shaded fill of `adaptive`: the picture shrunk onto a small canvas, then enlarged with smoothing.
+ * ⚠️ Every size comes from `box` — NEVER from `ctx.canvas`: inside a transition `ctx` is the scene scratch.
+ */
+function drawBlurredBackdrop(ctx: TimelineCanvasContext, image: TimelineImage, box: PixelBox, focal?: PhotoFocalPoint): void {
+  const { blurLongSidePx, shade } = VIDEO_ADAPTIVE_FIT;
+  const k = blurLongSidePx / Math.max(box.w, box.h);
+  const small = backdropScratchCanvas(Math.max(1, Math.round(box.w * k)), Math.max(1, Math.round(box.h * k)));
+  small.ctx.imageSmoothingEnabled = true;
+  small.ctx.imageSmoothingQuality = 'high';
+  drawCover(small.ctx, image, { x: 0, y: 0, w: small.canvas.width, h: small.canvas.height }, focal);
+  ctx.save();
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(small.canvas, box.x, box.y, box.w, box.h);
+  ctx.fillStyle = shade;
+  ctx.fillRect(box.x, box.y, box.w, box.h);
+  ctx.restore();
+}
+
+/**
+ * Draws `image` into `box` — `cover` (fill and crop, around `focal`) · `contain` (whole, letterboxed) · `adaptive`
+ * (ADR-957 §3.25: cover if it keeps ≥ `VIDEO_ADAPTIVE_FIT.minCoverKeptFraction`, else whole over its blurred fill).
+ */
 export function drawFittedImage(
   ctx: TimelineCanvasContext,
   image: TimelineImage,
   box: PixelBox,
   fit: TimelineImageFit,
+  focal?: PhotoFocalPoint,
 ): void {
   if (!(image.width > 0 && image.height > 0)) return;
-  const scale = fit === 'cover'
-    ? Math.max(box.w / image.width, box.h / image.height)
-    : Math.min(box.w / image.width, box.h / image.height);
-  const w = image.width * scale;
-  const h = image.height * scale;
-  ctx.drawImage(image.source, box.x + (box.w - w) / 2, box.y + (box.h - h) / 2, w, h);
+  if (fit === 'contain') return drawContain(ctx, image, box);
+  if (fit === 'cover' || coverKeptFraction(image, box) >= VIDEO_ADAPTIVE_FIT.minCoverKeptFraction) {
+    return drawCover(ctx, image, box, focal);
+  }
+  drawBlurredBackdrop(ctx, image, box, focal);
+  drawContain(ctx, image, box);
 }
 
 export function paintImageLayer(
@@ -85,7 +141,7 @@ export function paintImageLayer(
   ctx.save();
   roundedRectPath(ctx, box, cornerRadiusPx(box, layer.cornerRadius));
   ctx.clip();
-  drawFittedImage(ctx, image, box, layer.fit);
+  drawFittedImage(ctx, image, box, layer.fit, layer.focalPoint);
   ctx.restore();
 }
 

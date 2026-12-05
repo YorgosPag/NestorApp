@@ -18,6 +18,7 @@
  */
 
 import type { VIDEO_OUTPUT_PROFILES } from '@/config/media-constants';
+import type { PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
 
 /** Version of the stored shape. Bump ⇒ write a reader for the previous one (tolerant reader). */
 export const TIMELINE_SCHEMA_VERSION = 1;
@@ -96,13 +97,23 @@ export interface TimelineTextLayer extends TimelineLayerBase {
   readonly role?: 'caption';
 }
 
-export type TimelineImageFit = 'cover' | 'contain';
+/**
+ * How a picture fills its box: `cover` = fill and crop · `contain` = whole, letterboxed · `adaptive` (ADR-957 §3.25)
+ * = `cover` when the crop keeps enough of the picture, otherwise the whole picture over a blurred, shaded fill of
+ * itself. `adaptive` is decided by the PAINTER from the decoded image's real size, never by the adapter.
+ */
+export type TimelineImageFit = 'cover' | 'contain' | 'adaptive';
 
 export interface TimelineImageLayer extends TimelineLayerBase {
   readonly kind: 'image';
   /** Key into the asset map the caller pre-loads (`collectTimelineAssetIds`). */
   readonly assetId: string;
   readonly fit: TimelineImageFit;
+  /**
+   * ADR-957 §3.25 · ADR-880 — the point of the picture a crop keeps in view (the ONE `PhotoFocalPoint`).
+   * Absent ⇒ the centre ⇒ exactly the frame painted before focal points existed.
+   */
+  readonly focalPoint?: PhotoFocalPoint;
   /** Corner radius as a fraction of the shorter box side (0 … 0.5). */
   readonly cornerRadius?: number;
 }
@@ -117,7 +128,13 @@ export type TimelineLayer = TimelineTextLayer | TimelineImageLayer | TimelineRec
 
 export type TimelineBackground =
   | { readonly kind: 'color'; readonly color: string }
-  | { readonly kind: 'image'; readonly assetId: string; readonly fit: TimelineImageFit };
+  | {
+    readonly kind: 'image';
+    readonly assetId: string;
+    readonly fit: TimelineImageFit;
+    /** ADR-957 §3.25 — as `TimelineImageLayer.focalPoint`. */
+    readonly focalPoint?: PhotoFocalPoint;
+  };
 
 export interface TimelineScene {
   readonly id: string;

@@ -52,7 +52,7 @@ function paintBackground(
     ctx.fillRect(frame.x, frame.y, frame.w, frame.h);
     return;
   }
-  drawFittedImage(ctx, requireAsset(assets, background.assetId), frame, background.fit);
+  drawFittedImage(ctx, requireAsset(assets, background.assetId), frame, background.fit, background.focalPoint);
 }
 
 /**

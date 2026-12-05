@@ -1062,11 +1062,53 @@ snapshot της αγγελίας, 3 σχήματα × γραφείο/ιδιώτ�
 Πρακτική CapCut/Clipchamp = χώρεμα + θολό φόντο από την ίδια εικόνα (`'contain-blur'`, αυτόματα πάνω από κατώφλι
 απόκλισης). Μαζί: σημείο εστίασης `focal {x,y}` 0..1 ανά φωτογραφία (απόφαση Giorgio 2026-12-05), προεπιλογή κέντρο,
 που σέβεται το `cover` σε κάθε σχήμα. Αγγίζουν `TimelineImageFit`/`paint-layers` ⇒ μετά το Κ1 και με συνεννόηση με την Α.
+→ Υλοποιείται στην **§3.25**· το όνομα έγινε `'adaptive'`.
 ⏳ Πραγματικά καρέ 16:9/1:1 στον browser — στο τέλος, προς Giorgio.
 
 **Πηγές.** helpx.adobe.com/premiere-pro/using/auto-reframe.html · support.microsoft.com/en-us/clipchamp/how-to-change-the-aspect-ratio-of-a-video ·
 capcut.com/resource/change-video-aspect-ratio · homejab.com/maximizing-real-estate-video-impact-when-to-go-horizontal-vs-vertical/ ·
 virtuance.com/social-media-video/ — αποσπάσματα αναζήτησης 2026-12-05.
+
+### 3.25 Φάση Β — σημείο εστίασης + `fit: 'adaptive'` (2026-12-05, εγκρίσεις Β1/Β2 μέσω συντονιστή)
+
+**Πρόβλημα.** Μετά την §3.24 η ίδια φωτογραφία μπαίνει σε 9:16, 16:9 και 1:1. Το `cover` κόβει πάντα **γύρω από το
+κέντρο**: σε 16:9 μια κάθετη 3:4 χάνει ~58% του ύψους της, και ό,τι είναι το θέμα (πρόσοψη, σαλόνι) μπορεί να φύγει.
+
+**SSoT που ΗΔΗ υπήρχε (ADR-880) — δεν φτιάχτηκε δεύτερο.** `lib/listings/photo-focal-point.ts`: `PhotoFocalPoint`
+`{x,y}` 0..1 · `coverObjectPosition(image, frame, point)` (κεντράρει το σημείο, σφηνώνει στις άκρες — η ΙΔΙΑ γεωμετρία
+με τις κάρτες web). Ο ζωγράφος του βίντεο τη ρωτά ⇒ το βίντεο και η κάρτα κρατούν **το ίδιο** κομμάτι της φωτογραφίας.
+
+**Απόφαση — Β1 (μηχανή).**
+- `timeline-types.ts`: `TimelineImageFit` += `'adaptive'`· προαιρετικό `focalPoint?: PhotoFocalPoint` στο background
+  `image` και στο `TimelineImageLayer`. Απόν ⇒ κέντρο ⇒ **ίδια καρέ με πριν** (απόδειξη: το snapshot 9:16 της εταιρείας
+  μένει αμετάβλητο χωρίς `-u`). Το σχήμα μένει απλά δεδομένα (συνταγή ADR-956 Δ53).
+- `paint-layers.ts` `drawFittedImage(ctx, image, box, fit, focal?)`: `cover` = θέση από `coverObjectPosition` · `contain`
+  αμετάβλητο · `adaptive` αποφασίζεται **στον ζωγράφο**, με τις πραγματικές διαστάσεις της φορτωμένης εικόνας:
+  `coverKeptFraction` (το μερίδιο που κρατά το cover στον άξονα που κόβει) ≥ κατώφλι ⇒ cover με focal· αλλιώς θολό,
+  σκιασμένο γέμισμα από την ίδια εικόνα + ολόκληρη η εικόνα `contain` από πάνω (πρακτική CapCut/Clipchamp/Instagram).
+- Θόλωση = **σμίκρυνση** σε μικρό καμβά + **μεγέθυνση με smoothing** — **όχι** `ctx.filter` (δεν το υποστηρίζει κάθε
+  καμβάς στον οποίο τρέχει η εξαγωγή). Ο μικρός καμβάς είναι **χωριστό** στιγμιότυπο, `frame-canvas.ts`
+  `backdropScratchCanvas` (κοινός κατασκευαστής `reusableScratch` με το `sceneScratchCanvas`): μέσα σε μετάβαση η
+  σκηνή ζωγραφίζεται ήδη στο scratch σκηνής, που δεν πρέπει να καθαριστεί.
+- ⚠️ Όλα τα μεγέθη από το `box` — **ποτέ** από `ctx.canvas` (συμφωνία με την Α, §3.21: μέσα σε crossfade/zoom το `ctx`
+  είναι ο βοηθητικός καμβάς της σκηνής).
+- `media-constants.ts` `VIDEO_ADAPTIVE_FIT` = **ΕΝΑ** σημείο: `minCoverKeptFraction 0.7` · `blurLongSidePx 48` ·
+  `shade rgba(0,0,0,0.35)`. ⚠️ **Κρίση πράκτορα, ΧΩΡΙΣ δημοσιευμένη πηγή**: CapCut/Clipchamp/Instagram δείχνουν το θολό
+  γέμισμα αλλά δεν δημοσιεύουν κατώφλι. Το 0.7 αφήνει 4:3 να γεμίζει 16:9 και 1:1 (κρατά 75%) και στέλνει 3:4 σε 16:9
+  (42%) ή 3:2 σε 9:16 (37,5%) στο θολό γέμισμα.
+- `render-timeline-frame.ts` (μία γραμμή, με ενημέρωση της Α): το `paintBackground` περνά το `background.focalPoint`·
+  το `paintImageLayer` περνά το `layer.focalPoint`.
+
+**Tests Β1.** Νέο `__tests__/paint-layers.test.ts`: cover χωρίς focal = ακριβώς οι παλιές συντεταγμένες · ρητό κέντρο ≡
+χωρίς focal · το focal μετακινεί το κόψιμο και σφηνώνει στις άκρες · `contain` αγνοεί το focal · `adaptive`: 4:3 σε
+16:9 ⇒ cover χωρίς γέμισμα, 3:4 σε 16:9 ⇒ γέμισμα + contain με τη σωστή σειρά · μέγεθος γεμίσματος από το `box`.
+Jest 5 suites (`paint-layers` · `render-timeline-frame` · `scene-transition` · `listing-video-timeline` ·
+`company-video-timeline`), **77/77 · 11/11 snapshots χωρίς `-u`** — το 9:16 της εταιρείας byte-ταυτόσημο.
+Μετάλλαξη 1/1 (με `trap`): focal αγνοείται (`position = CENTRED`) ⇒ 2 tests κόκκινα· επαναφορά επαληθευμένη με `cmp`.
+
+**⏳ Β2 (αγγελία).** `listing-video-timeline.ts`/`reel-scenes.ts`: φωτογραφίες αγγελίας ⇒ `adaptive` + focal από το
+`ListingImage` (μέσω ADR-880)· εταιρεία ⇒ `adaptive` με κέντρο ως **συνειδητή** αλλαγή snapshot (απόφαση συντονιστή).
+⛔ Β3 (focal για φωτογραφίες εταιρείας: πεδίο στο `CompanyPhoto` + picker) = αργότερα, χωριστή έγκριση.
 
 ## 4. Ευρήματα έρευνας (2026-12-01)
 
@@ -1183,6 +1225,7 @@ virtuance.com/social-media-video/ — αποσπάσματα αναζήτηση�
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-05 | **§3.25 Β1 — σημείο εστίασης + `fit: 'adaptive'` (μηχανή).** Το `cover` κόβει γύρω από το `PhotoFocalPoint` μέσω του ΕΝΟΣ `coverObjectPosition` (ADR-880)· το `adaptive` κρίνεται στον ζωγράφο (`coverKeptFraction` ≥ `VIDEO_ADAPTIVE_FIT.minCoverKeptFraction` ⇒ cover, αλλιώς θολό γέμισμα με σμίκρυνση/μεγέθυνση + `contain`). Αλλαγές: `timeline-types.ts` · `paint-layers.ts` · `frame-canvas.ts` (`backdropScratchCanvas`, κοινός `reusableScratch`) · `render-timeline-frame.ts` (μία γραμμή) · `media-constants.ts` (`VIDEO_ADAPTIVE_FIT`, κρίση πράκτορα). Νέο `paint-layers.test.ts`. Χωρίς focal = ίδια καρέ. |
 | 2026-12-05 | **§3.21 Κ1α — μεταβάσεις σκηνών (μηχανή).** Μοντέλο handles κεντραρισμένο στο κόψιμο: η διάρκεια του βίντεο, οι υπότιτλοι, ο ήχος, τα κεφάλαια και τα keyframes δεν μετακινούνται. Απορρίφθηκε η επικάλυψη που μικραίνει το βίντεο (εφεδρεία FCP/iMovie όταν λείπει υλικό). Νέα: `scene-transition.ts` (`frameCompositionAt` · `effectiveTransitionSec` · `heldLocalSec` · `sceneBoxOnFrame` · `isInSceneTransition`) · `frame-canvas.ts` (`createFrameCanvas` εκεί + `sceneScratchCanvas`). Αλλαγές: `timeline-types.ts` (`SceneTransitionKind` · `SceneTransition` · `TimelineScene.transitionIn?`) · `timeline-timing.ts` (`timelineSceneSpans`) · `layer-animation.ts` (export `TIMELINE_EASING`) · `render-timeline-frame.ts` · `safe-zone-check.ts` · `cover-frame-candidates.ts` · `captions/caption-cues.ts` · `preflight/text-contrast.ts` · `compose-timeline-video.ts`. Χωρίς μετάβαση = ίδια καρέ. Tests 15 + 5 νέα· 13 suites, 109/109· μεταλλάξεις 2/2. Το UI (Κ1β) περιμένει το κέλυφος `lanes/`. |
 | 2026-12-05 | **§3.24 Φάση Α — σχήμα του Reel οντότητας (9:16 · 16:9 · 1:1).** Νέα: `features/video-studio/reel-kit/reel-aspect.ts` (`REEL_ASPECT_CHOICES` · `DEFAULT_REEL_ASPECT` · `reelAspectFileSuffix`) · `components/video-studio/ReelAspectChoice.tsx` (ο ΕΝΑΣ `ChoiceField`, ετικέτα = προορισμός). Αλλαγές: `company-video-timeline` · `listing-video-timeline` (προεπιλογή από το SSoT) · `useCompanyReel` · `useListingReel` (state `aspect`· πηγές από τη βασική κατασκευή ⇒ καμία επαναφόρτωση εικόνων) · `CompanyReelOptions` · `CompanyReelDialog` · `ListingReelDialog` (καρτέλα «Επιλογές βίντεο») · `video-studio.json` el/en (`reelAspect.*` · `listingReel.options` · περιγραφές χωρίς «κάθετο»). Διάταξη αμετάβλητη: `reelSceneKit(profile)` ήδη υπολογίζει περιοχή + μέγεθος ανά σχήμα. Tests: jest 49/49 · snapshots 3 υπάρχοντα 9:16 byte-ταυτόσημα + 8 νέα. ⚠️ Μετάλλαξη ΔΕΝ μετρήθηκε· τα tests ήταν πράσινα από την αρχή, γιατί οι builders δέχονταν ήδη `profile`· το κενό ήταν στα hooks/UI, που ΔΕΝ καλύπτονται από αυτά τα tests. ⏳ καρέ στον browser · Φάση Β (`contain-blur` + σημείο εστίασης). |
 | 2026-12-05 | **§3.19 κομμάτι 1 της λωρίδας μουσικής — μοντέλο + μίξη + εξαγωγή + Δ49 (Γ2).** Το `TimelineMusicBed` (ΕΝΑ κομμάτι, πάντα από το 0) αντικαταστάθηκε από `musicClips?: TimelineMusicClip[]`. Χωρίς shim: αποδείχθηκε με grep ότι κανένα αποθηκευμένο `TimelineAudio` δεν υπάρχει (μόνο `useState` + inline δεδομένα tests). Νέο κοινό σχήμα `TimelineAudioClip` (φωνή = το ίδιο). `audio-mix-plan`: ΕΝΑ `placedSpan` για μουσική και φωνή· στάθμη + fades στο `envelope` κάθε πηγής, ducking στο `musicEnvelope` του διαύλου (δύο γειτονικά clips δεν μοιράζονται σημείο καμπύλης). `render-audio-mix`: `envelope` ανά πηγή· το loop ξεκινά πια από το `offsetSec` (κομμένη αρχή). `collectTimelineMusicIds` ⇒ Δ49 για ΠΟΛΛΑ κομμάτια: `TimelineExportPanel.music` / `EngineTabContext.music` = `readonly MusicAsset[]`, ένα `MusicCreditNote` ανά κομμάτι, από το ΙΔΙΟ timeline που μιξάρεται (όχι από το πάνελ). Το πάνελ ήχου βγάζει ΕΝΑ clip [0, τέλος]· η επεξεργασία ανά clip = κομμάτι 2 (⏳, κέλυφος `lanes/` της Α). Tests: `music-lane-mix-plan.test.ts` (νέο: round-trip JSON · κενά · γειτονικά clips · όρια πηγής/loop/κομμένη αρχή · ids Δ49) + `audio-loudness-mix-preflight` · `audio-settings-and-ducking` στο νέο σχήμα. Locale: καμία αλλαγή. **Απόφαση Giorgio για τις πηγές μουσικής** (§3.19 σημ. 1): μόνο CC0/CC-BY (CC-BY ⇒ πλήρες TASL, CHECK 3.69) · κλασική = μόνο CC0/CC-BY **ηχογραφήσεις** (η εκτέλεση δεν είναι κοινό κτήμα) · Musopen/Wikimedia Commons · κατέβασμα και φύλαξη στον δικό μας χώρο (CORS/διαθεσιμότητα · απόδειξη άδειας · αμετάβλητο · ιδιωτικότητα · προμέτρηση έντασης) · επιμελημένη συλλογή ~20–40 · εξαγωγή και χωρίς μουσική · καμία προεπιλογή · φύλαξη στο `public/audio/music` (απόδειξη sha256 της 3.69 στο ευρετήριο git · ίδιο origin · χωρίς tenant) με όριο μεγέθους + AAC ~128 kbps μέσω `transcode`, όχι LFS. |

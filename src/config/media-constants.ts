@@ -166,3 +166,21 @@ export const AUDIO_MIX = {
   /** At most this far under the target after limiting ⇒ one corrective pass (deterministic, never a loop). */
   limiterCorrectionLu: 0.1,
 } as const;
+
+/**
+ * ADR-957 §3.25 — `fit: 'adaptive'` of the composed video: when is a crop acceptable, and how the blurred fill is
+ * made. ⚠️ AGENT JUDGEMENT, NOT A MEASUREMENT: no published source fixes these numbers (CapCut, Clipchamp and
+ * Instagram show the blurred fill but publish no threshold). Change them HERE only.
+ *
+ * - `minCoverKeptFraction`: the share of the picture `cover` keeps along the axis it cuts. At or above it ⇒ cover.
+ *   0.7 lets a 4:3 photo fill 16:9 and 1:1 (keeps 75%), and sends a 3:4 portrait in 16:9 (42%) or a 3:2 landscape
+ *   in 9:16 (37.5%) to the blurred fill.
+ * - `blurLongSidePx`: the long side of the small canvas the fill is shrunk to; enlarging it back with smoothing IS
+ *   the blur (no `ctx.filter`: not supported by every canvas the export runs on). Smaller = softer.
+ * - `shade`: painted over the fill so the whole picture on top reads as the subject.
+ */
+export const VIDEO_ADAPTIVE_FIT = {
+  minCoverKeptFraction: 0.7,
+  blurLongSidePx: 48,
+  shade: 'rgba(0, 0, 0, 0.35)',
+} as const;
