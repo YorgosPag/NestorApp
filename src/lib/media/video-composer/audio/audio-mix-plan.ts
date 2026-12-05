@@ -25,6 +25,8 @@ export interface GainPoint {
 
 export interface ScheduledAudioSource {
   readonly bus: 'music' | 'voice';
+  /** The `TimelineAudioClip.id` this source plays — how the lane finds «what is heard» for one of its boxes. */
+  readonly clipId: string;
   readonly assetId: string;
   readonly whenSec: number;
   readonly offsetSec: number;
@@ -53,9 +55,18 @@ interface Interval {
   readonly end: number;
 }
 
-interface PlacedSpan {
+/** Where a clip actually plays (see `placedClipSpan`). */
+export interface PlacedSpan {
   readonly offsetSec: number;
   readonly durationSec: number;
+}
+
+/** The input every placement question needs: the video's length and each source's length. */
+export type AudioPlacementInput = Pick<AudioMixPlanInput, 'durationSec' | 'sourceDurationSec'>;
+
+/** Does a music clip repeat its source? Absent ⇒ true — the ONE place this default lives. */
+export function musicClipLoops(clip: Pick<TimelineMusicClip, 'loop'>): boolean {
+  return clip.loop ?? true;
 }
 
 export function dbToGain(db: number): number {
@@ -65,8 +76,9 @@ export function dbToGain(db: number): number {
 /**
  * Where a clip actually plays: inside the video, and — unless it loops — inside its source. `null` ⇒ nothing
  * audible (starts before 0 or after the end, or the trimmed head swallows the whole source).
+ * 🔑 The ONE answer to «where does this clip end»: the mixer and the music lane both ask it.
  */
-function placedSpan(clip: TimelineAudioClip, loop: boolean, input: AudioMixPlanInput): PlacedSpan | null {
+export function placedClipSpan(clip: TimelineAudioClip, loop: boolean, input: AudioPlacementInput): PlacedSpan | null {
   const offsetSec = Math.max(0, clip.offsetSec ?? 0);
   const available = input.sourceDurationSec(clip.assetId) - offsetSec;
   const room = input.durationSec - clip.startSec;
@@ -77,10 +89,10 @@ function placedSpan(clip: TimelineAudioClip, loop: boolean, input: AudioMixPlanI
 }
 
 function voiceSource(clip: TimelineAudioClip, input: AudioMixPlanInput): ScheduledAudioSource | null {
-  const span = placedSpan(clip, false, input);
+  const span = placedClipSpan(clip, false, input);
   if (span === null) return null;
   const envelope = [{ timeSec: clip.startSec, gain: dbToGain(clip.gainDb ?? 0) }];
-  return { bus: 'voice', assetId: clip.assetId, whenSec: clip.startSec, ...span, loop: false, envelope };
+  return { bus: 'voice', clipId: clip.id, assetId: clip.assetId, whenSec: clip.startSec, ...span, loop: false, envelope };
 }
 
 /** Level × fade-in × fade-out of ONE music clip, on the video clock. Fades never cross the middle of the clip. */
@@ -99,11 +111,11 @@ function clipEnvelope(clip: TimelineMusicClip, durationSec: number): GainPoint[]
 }
 
 function musicSource(clip: TimelineMusicClip, input: AudioMixPlanInput): ScheduledAudioSource | null {
-  const loop = clip.loop ?? true;
-  const span = placedSpan(clip, loop, input);
+  const loop = musicClipLoops(clip);
+  const span = placedClipSpan(clip, loop, input);
   if (span === null) return null;
   const envelope = clipEnvelope(clip, span.durationSec);
-  return { bus: 'music', assetId: clip.assetId, whenSec: clip.startSec, ...span, loop, envelope };
+  return { bus: 'music', clipId: clip.id, assetId: clip.assetId, whenSec: clip.startSec, ...span, loop, envelope };
 }
 
 /** Voice windows, merged when the pause between them is shorter than `duckMaxPauseSec` (Audacity «maximum pause»). */

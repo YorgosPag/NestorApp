@@ -81,7 +81,7 @@ describe('normalizationGainDb', () => {
 });
 
 function voiceAt(whenSec: number, durationSec: number): ScheduledAudioSource {
-  return { bus: 'voice', assetId: 'v', whenSec, offsetSec: 0, durationSec, loop: false, envelope: [] };
+  return { bus: 'voice', clipId: `v-${whenSec}`, assetId: 'v', whenSec, offsetSec: 0, durationSec, loop: false, envelope: [] };
 }
 
 describe('duckIntervals — Audacity «maximum pause»', () => {
