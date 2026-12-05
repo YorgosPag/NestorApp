@@ -522,6 +522,27 @@
           "end": "{label}: changing the end"
         }
       }
+    },
+    "transitions": {
+      "lanes": "Timeline lanes",
+      "lane": "Scenes",
+      "scene": "Scene {number}",
+      "boundary": "Transition from scene {from} to scene {to}: {kind}",
+      "title": "Transition from scene {from} to scene {to}",
+      "kind": "Type",
+      "duration": "Duration",
+      "seconds": "{value} s",
+      "limited": "Here the transition can last up to {value} s, because it cannot be longer than the shorter of the two scenes.",
+      "applyToAll": "Apply to all scenes",
+      "kinds": {
+        "cut": "Cut",
+        "crossfade": "Crossfade",
+        "dipBlack": "Dip to black",
+        "dipWhite": "Dip to white",
+        "wipe": "Wipe",
+        "slide": "Slide",
+        "zoom": "Zoom"
+      }
     }
   },
   "capture": {

@@ -49,6 +49,9 @@ import { PlayerStage } from '../PlayerStage';
 import { PlayerTransport } from '../PlayerTransport';
 import { SafeZoneOverlay } from '../SafeZoneOverlay';
 import { useTimelinePlayerEngine } from '../use-timeline-player-engine';
+import { TimelineLanes } from '../lanes/TimelineLanes';
+import { SceneLane } from '../transitions/SceneLane';
+import { useSceneTransitions } from '../transitions/use-scene-transitions';
 import { VideoEditorInspector, type VideoEditorTab } from './VideoEditorInspector';
 import { VideoEditorSplit, useInspectorHost } from './VideoEditorSplit';
 import { VideoEditorTopBar, type VideoEditorExit } from './VideoEditorTopBar';
@@ -95,13 +98,14 @@ function useEditorAudio(source: VideoTimeline) {
 }
 
 /**
- * The editor's state: sound · export · safe zones · cover · captions · preflight, and the player. ONE timeline — the
- * source with the panel's audio — feeds all of them. The player paints `captions.displayTimeline` (captions hidden ⇒
+ * The editor's state: transitions · sound · export · safe zones · cover · captions · preflight, and the player. ONE timeline — the
+ * source with the editor's transitions (§3.21 Κ1β) and the panel's audio — feeds all of them. The player paints `captions.displayTimeline` (captions hidden ⇒
  * preview only, §3.18); export and cover always use the full timeline.
  */
 function useVideoEditorState(props: VideoEditorWorkspaceProps) {
   const { assets, fileName, coverFileName } = props;
-  const audio = useEditorAudio(props.timeline);
+  const transitions = useSceneTransitions(props.timeline);
+  const audio = useEditorAudio(transitions.timeline);
   const { timeline } = audio;
   const exportJob = useTimelineExport({
     timeline, assets, audioAssets: audio.audioAssets, audioPending: audio.pending, fileName,
@@ -120,12 +124,12 @@ function useVideoEditorState(props: VideoEditorWorkspaceProps) {
   const state: EngineTabState = {
     timeline, zones, poster, exportJob, coverFileName, captions, preflight, audio: audio.panel, music: audio.tracks,
   };
-  return { state, engine, audioPending: audio.pending };
+  return { state, engine, transitions, audioPending: audio.pending };
 }
 
 export function VideoEditorWorkspace(props: VideoEditorWorkspaceProps) {
   const { assets } = props;
-  const { state, engine, audioPending } = useVideoEditorState(props);
+  const { state, engine, transitions, audioPending } = useVideoEditorState(props);
   const { timeline, exportJob, zones } = state;
   const { t } = useTranslation('files-media');
   const inspectorHost = useInspectorHost();
@@ -150,6 +154,12 @@ export function VideoEditorWorkspace(props: VideoEditorWorkspaceProps) {
         stage={
           <PlayerRegion regionRef={playerRegion} engine={engine} timeline={timeline} assets={assets}
             suspended={exportJob.exporting}
+            lanes={
+              <TimelineLanes label={t('media.transitions.lanes')}>
+                <SceneLane timeline={timeline} frame={engine.playback.frame} onSeekFrame={engine.playback.seekFrame}
+                  onTransitionChange={transitions.setTransition} onApplyToAll={transitions.applyToAll} />
+              </TimelineLanes>
+            }
             overlay={zones.enabled && zones.platform !== null ? (
               <SafeZoneOverlay timeline={timeline} platform={zones.platform} frame={engine.playback.frame} />
             ) : null} />
@@ -170,10 +180,12 @@ interface PlayerRegionProps {
   readonly assets: TimelineAssets;
   readonly suspended: boolean;
   readonly overlay: ReactNode;
+  /** §3.21 — the accessible lanes under the transport (scenes and their transitions), outside the keyboard region. */
+  readonly lanes: ReactNode;
 }
 
 /** The player's keyboard region (same keys and roles as the compact player): stage over transport. */
-function PlayerRegion({ regionRef, engine, timeline, assets, suspended, overlay }: PlayerRegionProps) {
+function PlayerRegion({ regionRef, engine, timeline, assets, suspended, overlay, lanes }: PlayerRegionProps) {
   const { t } = useTranslation('files-media');
   const { canvasRef, timing, playback, resolution, onKeyDown } = engine;
   return (
@@ -190,6 +202,9 @@ function PlayerRegion({ regionRef, engine, timeline, assets, suspended, overlay 
             suspended={suspended} resolution={resolution} />
         </div>
       </section>
+      {/* Outside the player's keyboard region: keys inside a lane or its popover (a portal — React bubbles through it)
+          must never reach the player's J/K/L. */}
+      <div className="shrink-0 border-t px-3 py-2" data-editor-region="lanes">{lanes}</div>
     </main>
   );
 }

@@ -1000,15 +1000,40 @@ canva.com/help/creating-and-editing-videos · help.figma.com/hc/en-us/articles/4
   το ΕΝΑ σημείο όπου αθροίζονται οι αρχές των σκηνών.
 - **Ήχος (Γ2)**: κανένα `startSec` δεν είναι δεμένο σε όρια σκηνών (επιβεβαίωση Γ2)· η διάρκεια δεν αλλάζει ⇒ καμία επίδραση.
 
+**Κέλυφος λωρίδων** (`lanes/`, commit `774387c1a4`). Η **ΜΙΑ** αντιστοίχιση χρόνου↔θέσης (`timeline-lane-geometry.ts`:
+`ratioAtClientX` · `laneSpan` · `secAtRatio`) και η καθαρή άλγεβρα επεξεργασίας (`applyLaneEdit` · `nudgeEdit` · `dragEdit` ·
+`snapSec` · `laneBoundaries`: κλείδωμα στο `[0, διάρκεια]`, ελάχιστο ένα καρέ, πλέγμα καρέ, καμία επικάλυψη)· `use-lane-item-edit.ts`
+(δείκτης με pointer capture + πληκτρολόγιο ← → · Shift · [ ] · Esc)· `TimelineLane` (κουτιά = `<button>` σε λίστα, θέση ΜΟΝΟ από
+`laneSpan`, `aria-live`)· το `pointOn` του filmstrip καλεί το ίδιο `ratioAtClientX`. Το `TimelineLanes` (στοίβα) έμεινε έξω από εκείνο
+το commit (CHECK 3.19, χωρίς καταναλωτή) και μπήκε με το Κ1β. Tests: geometry 18 + `TimelineLane` 6.
+
+**Κ1β — UI μεταβάσεων** (2026-12-05).
+- `scene-transition-settings.ts` (lib, καθαρό): οι μεταβάσεις του επεξεργαστή είναι **ρυθμίσεις πάνω στο χρονολόγιο-πηγή**, όπως
+  ο ήχος (§3.19): `withSceneTransitions` (καμία ρύθμιση ⇒ το **ΙΔΙΟ** αντικείμενο) · `transitionForAll` (όλες εκτός από την πρώτη
+  σκηνή) · `sceneTransitionMaxSec` = το όριο της μηχανής (`effectiveTransitionSec`), **όχι** νέος υπολογισμός ·
+  `SCENE_TRANSITION_KINDS` · `SCENE_TRANSITION_DURATION` (0,1–2 s, βήμα 0,1, προεπιλογή 0,5).
+- `transitions/use-scene-transitions.ts`: πηγή → μεταβάσεις → ήχος ⇒ **ΕΝΑ** χρονολόγιο για player, προέλεγχο και εξαγωγή.
+- `transitions/SceneLane.tsx`: η **προσβάσιμη** λωρίδα σκηνών πάνω στο κέλυφος (όχι στο `aria-hidden` `TimelineFilmstrip`)· η σκηνή
+  της οθόνης πατημένη· το πάτημα πάει στο πρώτο της καρέ· **μόνο ανάγνωση** διάρκειας.
+- `transitions/SceneTransitionPopover.tsx`: ⧓ σε κάθε κόψιμο → είδος (Radix Select, ADR-001) · slider με την **ΠΡΑΓΜΑΤΙΚΗ** διάρκεια
+  και μέγιστο το όριο του κοψίματος (ο όρος UI παραπάνω τηρήθηκε) · «Εφαρμογή σε όλες τις σκηνές».
+- `lanes/TimelineLane.tsx`: τα δευτερόλεπτα με το SSoT `formatNumberIn` αντί για τοπικό `Intl.NumberFormat`.
+- `index.ts`: `timelineSceneSpans` · `effectiveTransitionSec` · τα settings — όλα με καταναλωτή (CHECK 3.30). i18n `media.transitions.*` (el + en).
+- ⚠️ **Ρίσκο CHECK 3.119 («καμία κύλιση»)**: νέα περιοχή `data-editor-region="lanes"` στη `<main>` του `VideoEditorWorkspace`,
+  κάτω από το transport, **ΕΞΩ** από το `<section>` του player. Λόγος: το popover είναι portal ⇒ τα J/K/L μέσα του δεν πρέπει να
+  φτάνουν στον player. Η λωρίδα προσθέτει ύψος στη στήλη του player· η πύλη 3.119 τρέχει **μόνο στο CI** και **ΔΕΝ** έχει τρέξει με
+  τη νέα περιοχή. Αν κοκκινίσει (Κ1/Κ2 κουτί περιοχής), η λωρίδα παίρνει χώρο από τη σκηνή, όχι από τη σελίδα.
+- **Tests.** `scene-transition-settings.test.ts` 6 · `SceneTransitionPopover.test.tsx` 4· μαζί με τα `lanes/` (18 + 6): 4 suites,
+  34/34 πράσινα, χωρίς `-u`. Μετάλλαξη: το `.slice(1)` αφαιρέθηκε από το `transitionForAll` ⇒ 1 κόκκινο· επαναφέρθηκε.
+
 ⏳ **Εκκρεμεί**
-- **Κ1β — UI**: ⧓ σε κάθε όριο, σε **προσβάσιμη** λωρίδα σκηνών (όχι στο `TimelineFilmstrip`, που είναι `aria-hidden`) → περιμένει
-  το κέλυφος `lanes/`. Popover: είδος (Radix Select, ADR-001) · διάρκεια (slider με την πραγματική τιμή) · «Εφαρμογή σε όλα» · i18n el+en.
-  Τα νέα exports του `index.ts` μπαίνουν με τον πρώτο τους καταναλωτή (αλλιώς CHECK 3.30).
+- **Trim σκηνών** στη λωρίδα (το κέλυφος το υποστηρίζει ήδη· η `SceneLane` είναι μόνο ανάγνωση) — ξεχωριστή εργασία.
+- **Αποθήκευση** των μεταβάσεων: σήμερα ζουν σε `useState` του επεξεργαστή (όπως οι ρυθμίσεις ήχου) ⇒ χάνονται με reload.
 - **Απόφαση του Κ2 (Ken Burns)**: το «πάγωμα» παγώνει και το φόντο. Ένα **κινούμενο** φόντο πρέπει μάλλον να **συνεχίζει** την κίνησή
   του μέσα στη μετάβαση (αληθινά handles, όπως το FCP). Το αποφασίζει το Κ2.
 - Ο προέλεγχος αντίθεσης δειγματίζει στο μέσο της ηρεμίας του στρώματος. Σε σκηνή όπου μια μετάβαση φτάνει ως το μέσο της, το δείγμα
   μπορεί να πέσει μέσα στη μετάβαση· σπάνιο, δεν αντιμετωπίστηκε.
-- Δοκιμή σε browser: όχι ακόμη (χωρίς UI για να οριστεί μετάβαση).
+- Δοκιμή σε browser: όχι ακόμη (το UI υπάρχει πλέον με το Κ1β· η ζωντανή δοκιμή δεν έχει γίνει).
 
 **Tests.** `scene-transition.test.ts` 15 (σε όλα: διάρκεια/κοψίματα/κεφάλαια αμετάβλητα · παράθυρο · πρόοδος · πάγωμα · όριο
 διάρκειας · πρώτη σκηνή · όριο κεφαλαίου · όψεις ανά είδος · `sceneBoxOnFrame` · renderer: ίδιες κλήσεις χωρίς μετάβαση, crossfade
@@ -1225,6 +1250,7 @@ Jest 5 suites (`paint-layers` · `render-timeline-frame` · `scene-transition` �
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-05 | **§3.21 κέλυφος λωρίδων + Κ1β — UI μεταβάσεων σκηνών.** Κέλυφος `lanes/` (commit `774387c1a4`): ΕΝΑ χρόνος↔θέση (`timeline-lane-geometry.ts`) · επεξεργασία με δείκτη και πληκτρολόγιο (`use-lane-item-edit.ts`) · `TimelineLane`. Κ1β: `scene-transition-settings.ts` (ρυθμίσεις πάνω στην πηγή, όριο = `effectiveTransitionSec`) · `transitions/{SceneLane,SceneTransitionPopover,use-scene-transitions}` · `TimelineLanes` (1ος καταναλωτής) · `TimelineLane` (`formatNumberIn`) · `VideoEditorWorkspace` · `index.ts` · i18n `media.transitions.*`. ⚠️ Ρίσκο CHECK 3.119: νέα περιοχή `data-editor-region="lanes"` έξω από τον player (portal popover ⇒ J/K/L όχι στον player)· η πύλη (μόνο CI) δεν έχει τρέξει. Tests 4 suites, 34/34· μετάλλαξη 1/1. ⏳ trim σκηνών · αποθήκευση μεταβάσεων · ζωντανή δοκιμή. |
 | 2026-12-05 | **§3.25 Β1 — σημείο εστίασης + `fit: 'adaptive'` (μηχανή).** Το `cover` κόβει γύρω από το `PhotoFocalPoint` μέσω του ΕΝΟΣ `coverObjectPosition` (ADR-880)· το `adaptive` κρίνεται στον ζωγράφο (`coverKeptFraction` ≥ `VIDEO_ADAPTIVE_FIT.minCoverKeptFraction` ⇒ cover, αλλιώς θολό γέμισμα με σμίκρυνση/μεγέθυνση + `contain`). Αλλαγές: `timeline-types.ts` · `paint-layers.ts` · `frame-canvas.ts` (`backdropScratchCanvas`, κοινός `reusableScratch`) · `render-timeline-frame.ts` (μία γραμμή) · `media-constants.ts` (`VIDEO_ADAPTIVE_FIT`, κρίση πράκτορα). Νέο `paint-layers.test.ts`. Χωρίς focal = ίδια καρέ. |
 | 2026-12-05 | **§3.21 Κ1α — μεταβάσεις σκηνών (μηχανή).** Μοντέλο handles κεντραρισμένο στο κόψιμο: η διάρκεια του βίντεο, οι υπότιτλοι, ο ήχος, τα κεφάλαια και τα keyframes δεν μετακινούνται. Απορρίφθηκε η επικάλυψη που μικραίνει το βίντεο (εφεδρεία FCP/iMovie όταν λείπει υλικό). Νέα: `scene-transition.ts` (`frameCompositionAt` · `effectiveTransitionSec` · `heldLocalSec` · `sceneBoxOnFrame` · `isInSceneTransition`) · `frame-canvas.ts` (`createFrameCanvas` εκεί + `sceneScratchCanvas`). Αλλαγές: `timeline-types.ts` (`SceneTransitionKind` · `SceneTransition` · `TimelineScene.transitionIn?`) · `timeline-timing.ts` (`timelineSceneSpans`) · `layer-animation.ts` (export `TIMELINE_EASING`) · `render-timeline-frame.ts` · `safe-zone-check.ts` · `cover-frame-candidates.ts` · `captions/caption-cues.ts` · `preflight/text-contrast.ts` · `compose-timeline-video.ts`. Χωρίς μετάβαση = ίδια καρέ. Tests 15 + 5 νέα· 13 suites, 109/109· μεταλλάξεις 2/2. Το UI (Κ1β) περιμένει το κέλυφος `lanes/`. |
 | 2026-12-05 | **§3.24 Φάση Α — σχήμα του Reel οντότητας (9:16 · 16:9 · 1:1).** Νέα: `features/video-studio/reel-kit/reel-aspect.ts` (`REEL_ASPECT_CHOICES` · `DEFAULT_REEL_ASPECT` · `reelAspectFileSuffix`) · `components/video-studio/ReelAspectChoice.tsx` (ο ΕΝΑΣ `ChoiceField`, ετικέτα = προορισμός). Αλλαγές: `company-video-timeline` · `listing-video-timeline` (προεπιλογή από το SSoT) · `useCompanyReel` · `useListingReel` (state `aspect`· πηγές από τη βασική κατασκευή ⇒ καμία επαναφόρτωση εικόνων) · `CompanyReelOptions` · `CompanyReelDialog` · `ListingReelDialog` (καρτέλα «Επιλογές βίντεο») · `video-studio.json` el/en (`reelAspect.*` · `listingReel.options` · περιγραφές χωρίς «κάθετο»). Διάταξη αμετάβλητη: `reelSceneKit(profile)` ήδη υπολογίζει περιοχή + μέγεθος ανά σχήμα. Tests: jest 49/49 · snapshots 3 υπάρχοντα 9:16 byte-ταυτόσημα + 8 νέα. ⚠️ Μετάλλαξη ΔΕΝ μετρήθηκε· τα tests ήταν πράσινα από την αρχή, γιατί οι builders δέχονταν ήδη `profile`· το κενό ήταν στα hooks/UI, που ΔΕΝ καλύπτονται από αυτά τα tests. ⏳ καρέ στον browser · Φάση Β (`contain-blur` + σημείο εστίασης). |

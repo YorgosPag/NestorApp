@@ -17,6 +17,7 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode
 
 import { useSizeObserver } from '@/hooks/media/useElementSize';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
+import { formatNumberIn } from '@/lib/intl-formatting';
 import { cn } from '@/lib/utils';
 
 import {
@@ -72,7 +73,7 @@ const EDGE_ANNOUNCEMENT_KEY = {
 } as const satisfies Record<LaneEdge, string>;
 
 function seconds(value: number, locale: string): string {
-  return new Intl.NumberFormat(locale, { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
+  return formatNumberIn(locale, value, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 /** The live region's sentence for a keyboard edit. */

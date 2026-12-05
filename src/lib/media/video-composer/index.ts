@@ -80,9 +80,21 @@ export {
   timelineDurationSec,
   timelineFrameCount,
   timelineGeometry,
+  timelineSceneSpans,
   type ChapterMarker,
   type TimelinePosition,
   type VideoFrameGeometry,
 } from './timeline-timing';
+export { effectiveTransitionSec } from './scene-transition';
+export {
+  isSceneTransitionKind,
+  SCENE_TRANSITION_DURATION,
+  SCENE_TRANSITION_KINDS,
+  sceneTransitionMaxSec,
+  sceneTransitionOf,
+  transitionForAll,
+  withSceneTransitions,
+  type SceneTransitionOverrides,
+} from './scene-transition-settings';
 export * from './timeline-types';
 export * from './audio';
