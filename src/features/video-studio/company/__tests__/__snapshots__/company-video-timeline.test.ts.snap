@@ -45,7 +45,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) long: 
               {
                 "background": {
                   "assetId": "photo-0",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -109,7 +109,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) long: 
               {
                 "background": {
                   "assetId": "photo-1",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 5.517647058823529,
@@ -185,7 +185,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) long: 
               {
                 "background": {
                   "assetId": "photo-2",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -195,7 +195,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) long: 
               {
                 "background": {
                   "assetId": "photo-3",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -325,7 +325,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) long: 
               {
                 "background": {
                   "assetId": "photo-0",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -389,7 +389,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) long: 
               {
                 "background": {
                   "assetId": "photo-1",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 5.282352941176471,
@@ -438,7 +438,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) long: 
               {
                 "background": {
                   "assetId": "photo-2",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -448,7 +448,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) long: 
               {
                 "background": {
                   "assetId": "photo-3",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -617,7 +617,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) square
               {
                 "background": {
                   "assetId": "photo-0",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -681,7 +681,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) square
               {
                 "background": {
                   "assetId": "photo-1",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 5.517647058823529,
@@ -757,7 +757,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) square
               {
                 "background": {
                   "assetId": "photo-2",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -767,7 +767,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) square
               {
                 "background": {
                   "assetId": "photo-3",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -897,7 +897,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) square
               {
                 "background": {
                   "assetId": "photo-0",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -961,7 +961,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) square
               {
                 "background": {
                   "assetId": "photo-1",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 5.282352941176471,
@@ -1010,7 +1010,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) square
               {
                 "background": {
                   "assetId": "photo-2",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -1020,7 +1020,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) square
               {
                 "background": {
                   "assetId": "photo-3",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -1189,7 +1189,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-0",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -1290,7 +1290,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-1",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -1339,7 +1339,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-2",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -1349,7 +1349,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-3",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -1479,7 +1479,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-0",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -1580,7 +1580,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-1",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -1590,7 +1590,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-2",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -1600,7 +1600,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-3",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -1769,7 +1769,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-0",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -1860,7 +1860,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-1",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -1909,7 +1909,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-2",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -1919,7 +1919,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-3",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -2049,7 +2049,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-0",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -2140,7 +2140,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-1",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -2150,7 +2150,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-2",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -2160,7 +2160,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-3",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -2329,7 +2329,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-0",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -2393,7 +2393,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-1",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 5.517647058823529,
@@ -2469,7 +2469,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-2",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -2479,7 +2479,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-3",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -2609,7 +2609,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-0",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -2673,7 +2673,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-1",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 5.282352941176471,
@@ -2722,7 +2722,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-2",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,
@@ -2732,7 +2732,7 @@ exports[`ταυτότητα εξόδου μετά την εξαγωγή στο r
               {
                 "background": {
                   "assetId": "photo-3",
-                  "fit": "cover",
+                  "fit": "adaptive",
                   "kind": "image",
                 },
                 "durationSec": 3,

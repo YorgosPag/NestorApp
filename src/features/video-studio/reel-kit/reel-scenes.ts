@@ -11,7 +11,9 @@
  *    τη δημόσια σελίδα. Με λογότυπο οι στρώσεις είναι **ταυτόσημες** με το βίντεο εταιρείας πριν το ADR-961 Φ2 (snapshot).
  */
 
+import type { PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
 import type {
+  TimelineBackground,
   TimelineBox,
   TimelineLayer,
   TimelineScene,
@@ -115,8 +117,19 @@ function markLayer(kit: ReelSceneKit, slot: Slot, id: 'logo' | 'qr', assetId: st
 
 const SCRIM: TimelineLayer = { id: 'scrim', kind: 'rect', box: { x: 0, y: 0, w: 1, h: 1 }, fill: REEL_PALETTE.scrim };
 
+/**
+ * ADR-957 §3.25 — the ONE background of a reel photo: `adaptive` (the painter chooses cover or the whole picture over
+ * its blurred fill, from the real image size, in every aspect), around the focal point when there is one. No point ⇒
+ * no key ⇒ the centre.
+ */
+function photoBackground(assetId: string, focalPoint: PhotoFocalPoint | null | undefined): TimelineBackground {
+  return { kind: 'image', assetId, fit: 'adaptive', ...(focalPoint ? { focalPoint } : {}) };
+}
+
 export interface IntroSceneInput {
   readonly coverAssetId: string;
+  /** ADR-957 §3.25 · ADR-880 — το θέμα του εξωφύλλου· απόν/`null` ⇒ κέντρο (π.χ. εταιρεία, ως το Β3). */
+  readonly coverFocalPoint?: PhotoFocalPoint | null;
   /** `null` ⇒ καμία στρώση λογοτύπου (αγγελία ιδιώτη, Δ55). */
   readonly logoAssetId: string | null;
   readonly companyName: string;
@@ -131,7 +144,7 @@ export function introScene(kit: ReelSceneKit, input: IntroSceneInput): TimelineS
   return {
     id: 'intro',
     durationSec: Math.max(REEL_TIMING.introSec, hook.endSec),
-    background: { kind: 'image', assetId: input.coverAssetId, fit: 'cover' },
+    background: photoBackground(input.coverAssetId, input.coverFocalPoint),
     layers: [
       SCRIM,
       ...(input.logoAssetId !== null ? [markLayer(kit, 'introLogo', 'logo', input.logoAssetId)] : []),
@@ -144,6 +157,8 @@ export function introScene(kit: ReelSceneKit, input: IntroSceneInput): TimelineS
 export interface PhotoSceneInput {
   readonly id: string;
   readonly assetId: string;
+  /** ADR-957 §3.25 · ADR-880 — το θέμα της φωτογραφίας· απόν/`null` ⇒ κέντρο. */
+  readonly focalPoint?: PhotoFocalPoint | null;
   /** Κομμάτια της παρουσίασης για αυτή τη φωτογραφία (στο {@link presentationFrame}). */
   readonly bodyChunks: readonly string[];
   /** Η λεζάντα της φωτογραφίας **στη γλώσσα του βίντεο** (στο {@link photoCaptionFrame}) — κενό ⇒ καμία επικάλυψη. */
@@ -159,7 +174,7 @@ export function photoScene(kit: ReelSceneKit, input: PhotoSceneInput): TimelineS
   return {
     id: input.id,
     durationSec: Math.max(REEL_TIMING.photoDwellSec, body.endSec, caption.endSec),
-    background: { kind: 'image', assetId: input.assetId, fit: 'cover' },
+    background: photoBackground(input.assetId, input.focalPoint),
     layers: [...(hasText ? [SCRIM] : []), ...body.layers, ...caption.layers],
   };
 }

@@ -1131,8 +1131,25 @@ Jest 5 suites (`paint-layers` · `render-timeline-frame` · `scene-transition` �
 `company-video-timeline`), **77/77 · 11/11 snapshots χωρίς `-u`** — το 9:16 της εταιρείας byte-ταυτόσημο.
 Μετάλλαξη 1/1 (με `trap`): focal αγνοείται (`position = CENTRED`) ⇒ 2 tests κόκκινα· επαναφορά επαληθευμένη με `cmp`.
 
-**⏳ Β2 (αγγελία).** `listing-video-timeline.ts`/`reel-scenes.ts`: φωτογραφίες αγγελίας ⇒ `adaptive` + focal από το
-`ListingImage` (μέσω ADR-880)· εταιρεία ⇒ `adaptive` με κέντρο ως **συνειδητή** αλλαγή snapshot (απόφαση συντονιστή).
+**Απόφαση — Β2 (Reel αγγελίας και εταιρείας).**
+- `reel-kit/reel-scenes.ts`: **ΕΝΑ** `photoBackground(assetId, focal)` για εισαγωγή και φωτογραφίες = `fit: 'adaptive'`
+  + προαιρετικό σημείο (`IntroSceneInput.coverFocalPoint` · `PhotoSceneInput.focalPoint`, `PhotoFocalPoint | null`).
+  Χωρίς σημείο ⇒ **κανένα** κλειδί `focalPoint` στη σκηνή (κέντρο). Η κάτοψη μένει `contain` σε λευκό.
+- `listing/listing-video-timeline.ts`: κάθε φωτογραφία (και το εξώφυλλο) φέρνει το σημείο της **ΙΔΙΑΣ** φωτογραφίας
+  μέσω του ΕΝΟΣ αναγνώστη `readPhotoFocalPoint` (ADR-880) — όπως οι κάρτες web· άκυρο σημείο ⇒ κέντρο, ποτέ ωμό πεδίο.
+- Εταιρεία: ο κώδικάς της **δεν** αλλάζει· παίρνει `adaptive` με κέντρο από τις κοινές σκηνές — **συνειδητή** αλλαγή
+  snapshot (απόφαση συντονιστή).
+- ⚠️ **Απόκλιση από το handoff, με λόγο** (εγκρίθηκε από τον συντονιστή): το handoff πρότεινε προαιρετικό `fit` **και**
+  `focalPoint` στις εισόδους. **Κανένα** `fit` στην είσοδο: εταιρεία και αγγελία παίρνουν **την ίδια** τιμή, άρα μια
+  επιλογή θα είχε πάντα μία τιμή — δεύτερο σημείο απόφασης χωρίς λόγο ύπαρξης. Η απόφαση μένει μία, στο `reel-scenes`.
+
+**Tests Β2.** `listing-video-timeline.test.ts`: εξώφυλλο + φωτογραφία κρατούν το ΔΙΚΟ τους σημείο · χωρίς ή με άκυρο
+σημείο ⇒ `adaptive` χωρίς κλειδί. `company-video-timeline.test.ts:108` ⇒ `'adaptive'` (συνειδητή). Πρώτα **χωρίς** `-u`:
+8 αποτυχίες, **όλες** snapshot (ταξινομημένες με `--json`). Μετά `-u` **μόνο** στα 2 αρχεία: 51/51 · 11 snapshots.
+Diff των 2 `.snap`: οι 64 γραμμές που άλλαξαν είναι **ΟΛΕΣ** `"fit": "cover"` → `"fit": "adaptive"` — τίποτε άλλο.
+Μετάλλαξη 1/1 (με `trap`): η αγγελία αγνοεί το σημείο (`focalPoint: null`) ⇒ 1 test κόκκινο· επαναφορά επαληθευμένη με `cmp`.
+⏳ Πραγματικά καρέ (κάθετη σε 16:9 με θολό γέμισμα) στον browser — προς Giorgio.
+
 ⛔ Β3 (focal για φωτογραφίες εταιρείας: πεδίο στο `CompanyPhoto` + picker) = αργότερα, χωριστή έγκριση.
 
 ## 4. Ευρήματα έρευνας (2026-12-01)
@@ -1250,6 +1267,7 @@ Jest 5 suites (`paint-layers` · `render-timeline-frame` · `scene-transition` �
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-05 | **§3.25 Β2 — Reel αγγελίας και εταιρείας σε `fit: 'adaptive'`.** `reel-scenes.ts`: ένα `photoBackground` (adaptive + προαιρετικό focal) για εισαγωγή και φωτογραφίες. `listing-video-timeline.ts`: focal κάθε φωτογραφίας μέσω `readPhotoFocalPoint` (ADR-880). Εταιρεία: adaptive με κέντρο (συνειδητή αλλαγή snapshot). Απόκλιση από το handoff (κανένα `fit` στην είσοδο), με λόγο. Snapshots: 64 γραμμές, όλες `cover` → `adaptive`. Jest 51/51 · μετάλλαξη 1/1. |
 | 2026-12-05 | **§3.21 κέλυφος λωρίδων + Κ1β — UI μεταβάσεων σκηνών.** Κέλυφος `lanes/` (commit `774387c1a4`): ΕΝΑ χρόνος↔θέση (`timeline-lane-geometry.ts`) · επεξεργασία με δείκτη και πληκτρολόγιο (`use-lane-item-edit.ts`) · `TimelineLane`. Κ1β: `scene-transition-settings.ts` (ρυθμίσεις πάνω στην πηγή, όριο = `effectiveTransitionSec`) · `transitions/{SceneLane,SceneTransitionPopover,use-scene-transitions}` · `TimelineLanes` (1ος καταναλωτής) · `TimelineLane` (`formatNumberIn`) · `VideoEditorWorkspace` · `index.ts` · i18n `media.transitions.*`. ⚠️ Ρίσκο CHECK 3.119: νέα περιοχή `data-editor-region="lanes"` έξω από τον player (portal popover ⇒ J/K/L όχι στον player)· η πύλη (μόνο CI) δεν έχει τρέξει. Tests 4 suites, 34/34· μετάλλαξη 1/1. ⏳ trim σκηνών · αποθήκευση μεταβάσεων · ζωντανή δοκιμή. |
 | 2026-12-05 | **§3.25 Β1 — σημείο εστίασης + `fit: 'adaptive'` (μηχανή).** Το `cover` κόβει γύρω από το `PhotoFocalPoint` μέσω του ΕΝΟΣ `coverObjectPosition` (ADR-880)· το `adaptive` κρίνεται στον ζωγράφο (`coverKeptFraction` ≥ `VIDEO_ADAPTIVE_FIT.minCoverKeptFraction` ⇒ cover, αλλιώς θολό γέμισμα με σμίκρυνση/μεγέθυνση + `contain`). Αλλαγές: `timeline-types.ts` · `paint-layers.ts` · `frame-canvas.ts` (`backdropScratchCanvas`, κοινός `reusableScratch`) · `render-timeline-frame.ts` (μία γραμμή) · `media-constants.ts` (`VIDEO_ADAPTIVE_FIT`, κρίση πράκτορα). Νέο `paint-layers.test.ts`. Χωρίς focal = ίδια καρέ. |
 | 2026-12-05 | **§3.21 Κ1α — μεταβάσεις σκηνών (μηχανή).** Μοντέλο handles κεντραρισμένο στο κόψιμο: η διάρκεια του βίντεο, οι υπότιτλοι, ο ήχος, τα κεφάλαια και τα keyframes δεν μετακινούνται. Απορρίφθηκε η επικάλυψη που μικραίνει το βίντεο (εφεδρεία FCP/iMovie όταν λείπει υλικό). Νέα: `scene-transition.ts` (`frameCompositionAt` · `effectiveTransitionSec` · `heldLocalSec` · `sceneBoxOnFrame` · `isInSceneTransition`) · `frame-canvas.ts` (`createFrameCanvas` εκεί + `sceneScratchCanvas`). Αλλαγές: `timeline-types.ts` (`SceneTransitionKind` · `SceneTransition` · `TimelineScene.transitionIn?`) · `timeline-timing.ts` (`timelineSceneSpans`) · `layer-animation.ts` (export `TIMELINE_EASING`) · `render-timeline-frame.ts` · `safe-zone-check.ts` · `cover-frame-candidates.ts` · `captions/caption-cues.ts` · `preflight/text-contrast.ts` · `compose-timeline-video.ts`. Χωρίς μετάβαση = ίδια καρέ. Tests 15 + 5 νέα· 13 suites, 109/109· μεταλλάξεις 2/2. Το UI (Κ1β) περιμένει το κέλυφος `lanes/`. |

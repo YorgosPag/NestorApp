@@ -128,6 +128,28 @@ describe('buildListingVideoTimeline — σκηνές', () => {
   });
 });
 
+// ADR-957 §3.25 Β2: κάθε φωτογραφία της αγγελίας = `adaptive` + το σημείο εστίασης της ΙΔΙΑΣ φωτογραφίας, μέσω του
+// ΕΝΟΣ αναγνώστη του ADR-880 (`readPhotoFocalPoint`) — άκυρο σημείο ⇒ κέντρο, ποτέ ωμό πεδίο.
+describe('σημείο εστίασης + adaptive (ADR-957 §3.25 Β2)', () => {
+  const focused = (n: number, focalPoint: unknown): ListingImage => ({ ...image(n), focalPoint } as unknown as ListingImage);
+  const withFocal = listing({
+    coverImage: focused(0, { x: 0.2, y: 0.8 }),
+    gallery: [focused(0, { x: 0.2, y: 0.8 }), image(1), focused(2, { x: 0.9, y: 0.1 }), focused(3, { x: 7, y: 0.5 })],
+  });
+
+  it('το εξώφυλλο και κάθε φωτογραφία κρατούν το ΔΙΚΟ τους σημείο', () => {
+    const byId = new Map(scenes(build({ listing: withFocal })).map((scene) => [scene.id, scene.background]));
+    expect(byId.get('intro')).toEqual({ kind: 'image', assetId: 'photo-0', fit: 'adaptive', focalPoint: { x: 0.2, y: 0.8 } });
+    expect(byId.get('photo-2')).toEqual({ kind: 'image', assetId: 'photo-2', fit: 'adaptive', focalPoint: { x: 0.9, y: 0.1 } });
+  });
+
+  it('χωρίς σημείο, ή με άκυρο σημείο ⇒ adaptive χωρίς κλειδί focalPoint (κέντρο)', () => {
+    const byId = new Map(scenes(build({ listing: withFocal })).map((scene) => [scene.id, scene.background]));
+    expect(byId.get('photo-1')).toEqual({ kind: 'image', assetId: 'photo-1', fit: 'adaptive' });
+    expect(byId.get('photo-3')).toEqual({ kind: 'image', assetId: 'photo-3', fit: 'adaptive' });
+  });
+});
+
 // ADR-957 §3.24: ο άνθρωπος διαλέγει σχήμα. Η αγγελία δεν είχε snapshot — αποκτά ένα ανά σχήμα και κλείσιμο, ώστε
 // κάθε μελλοντική αλλαγή διάταξης (σειρά φωτογραφιών, μεταβάσεις, σημείο εστίασης) να φαίνεται σε ΟΛΑ τα σχήματα.
 describe('σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24)', () => {

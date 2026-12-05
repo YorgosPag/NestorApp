@@ -12,9 +12,12 @@
  * 🔑 **Κλείσιμο (Δ55)**: γραφείο ⇒ η κάρτα της εταιρείας (λογότυπο χώρου · όνομα · τηλέφωνο · ιστοσελίδα), χωρίς QR·
  *    ιδιώτης ⇒ ουδέτερη, **χωρίς** λογότυπο και **χωρίς** τηλέφωνο, μόνο QR προς τη δημόσια σελίδα + μία φράση.
  * 🔑 Οι σκηνές και η παλέτα είναι οι ΚΟΙΝΕΣ του `reel-kit` — καμία δεύτερη γεωμετρία.
+ * 🔑 **Σημείο εστίασης (ADR-957 §3.25 · ADR-880)**: κάθε φωτογραφία φέρνει το `focalPoint` της αγγελίας μέσω του ΕΝΟΣ
+ *    αναγνώστη `readPhotoFocalPoint` — ίδιο κάδρο με τις κάρτες web, σε κάθε σχήμα.
  */
 
 import type { HumanLanguage } from '@/i18n/languages';
+import { readPhotoFocalPoint } from '@/lib/listings/photo-focal-point';
 import {
   TIMELINE_SCHEMA_VERSION,
   type TimelineAssetSources,
@@ -112,11 +115,13 @@ function scenesOf(kit: ReelSceneKit, ready: Ready, input: ListingVideoTimelineIn
   const logo = closing.kind === 'agency' && closing.logoUrl !== null ? LISTING_VIDEO_LOGO_ASSET : null;
   return [
     introScene(kit, {
-      coverAssetId: listingVideoPhotoAsset(0), logoAssetId: logo, companyName: listing.title,
+      coverAssetId: listingVideoPhotoAsset(0), coverFocalPoint: readPhotoFocalPoint(photos[0].focalPoint),
+      logoAssetId: logo, companyName: listing.title,
       hookChunks: captionChunks(input.texts.price, input.language, hookFrame(kit), kit.measure),
     }),
-    ...photos.slice(1).map((_, i) => photoScene(kit, {
-      id: `photo-${i + 1}`, assetId: listingVideoPhotoAsset(i + 1), bodyChunks: [], captionChunks: [],
+    ...photos.slice(1).map((photo, i) => photoScene(kit, {
+      id: `photo-${i + 1}`, assetId: listingVideoPhotoAsset(i + 1), focalPoint: readPhotoFocalPoint(photo.focalPoint),
+      bodyChunks: [], captionChunks: [],
     })),
     ...(floorplan !== null ? [figureCardScene('floorplan', LISTING_VIDEO_FLOORPLAN_ASSET)] : []),
     ...factCards(kit, input.language, input.texts.facts),

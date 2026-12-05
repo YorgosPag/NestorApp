@@ -105,7 +105,8 @@ describe('buildCompanyVideoTimelines — εικόνες και σειρά (Δ50)
     expect(scenes.map((s) => s.id)).toEqual([
       'intro', ...Array.from({ length: PHOTO_COUNT - 1 }, (_, i) => `photo-${i + 1}`), 'closing',
     ]);
-    expect(scenes[0].background).toEqual({ kind: 'image', assetId: companyVideoPhotoAsset(0), fit: 'cover' });
+    // ADR-957 §3.25 Β2 — συνειδητή αλλαγή: `adaptive` χωρίς σημείο εστίασης (κέντρο) ως το Β3.
+    expect(scenes[0].background).toEqual({ kind: 'image', assetId: companyVideoPhotoAsset(0), fit: 'adaptive' });
     expect(layerIds(scenes[0])).toEqual(expect.arrayContaining(['logo', 'name']));
     expect(layerIds(scenes[scenes.length - 1])).toEqual(expect.arrayContaining(['logo', 'name']));
   });

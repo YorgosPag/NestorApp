@@ -173,7 +173,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) long: 
           {
             "background": {
               "assetId": "photo-0",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -264,7 +264,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) long: 
           {
             "background": {
               "assetId": "photo-1",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -274,7 +274,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) long: 
           {
             "background": {
               "assetId": "photo-2",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -284,7 +284,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) long: 
           {
             "background": {
               "assetId": "photo-3",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -616,7 +616,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) long: 
           {
             "background": {
               "assetId": "photo-0",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -691,7 +691,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) long: 
           {
             "background": {
               "assetId": "photo-1",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -701,7 +701,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) long: 
           {
             "background": {
               "assetId": "photo-2",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -711,7 +711,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) long: 
           {
             "background": {
               "assetId": "photo-3",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -1017,7 +1017,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) reel: 
           {
             "background": {
               "assetId": "photo-0",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -1108,7 +1108,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) reel: 
           {
             "background": {
               "assetId": "photo-1",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -1118,7 +1118,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) reel: 
           {
             "background": {
               "assetId": "photo-2",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -1128,7 +1128,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) reel: 
           {
             "background": {
               "assetId": "photo-3",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -1460,7 +1460,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) reel: 
           {
             "background": {
               "assetId": "photo-0",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -1535,7 +1535,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) reel: 
           {
             "background": {
               "assetId": "photo-1",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -1545,7 +1545,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) reel: 
           {
             "background": {
               "assetId": "photo-2",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -1555,7 +1555,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) reel: 
           {
             "background": {
               "assetId": "photo-3",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -1861,7 +1861,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) square
           {
             "background": {
               "assetId": "photo-0",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -1952,7 +1952,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) square
           {
             "background": {
               "assetId": "photo-1",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -1962,7 +1962,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) square
           {
             "background": {
               "assetId": "photo-2",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -1972,7 +1972,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) square
           {
             "background": {
               "assetId": "photo-3",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -2304,7 +2304,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) square
           {
             "background": {
               "assetId": "photo-0",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -2379,7 +2379,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) square
           {
             "background": {
               "assetId": "photo-1",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -2389,7 +2389,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) square
           {
             "background": {
               "assetId": "photo-2",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
@@ -2399,7 +2399,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) square
           {
             "background": {
               "assetId": "photo-3",
-              "fit": "cover",
+              "fit": "adaptive",
               "kind": "image",
             },
             "durationSec": 3,
