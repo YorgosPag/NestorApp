@@ -150,6 +150,11 @@ const PHASE_C_PERIMETER: Readonly<Record<string, Classification>> = {
  * **3/3 κόκκινα**, μετρημένα (ADR-742 §7terdecies).
  */
 const PROVEN_AFTER_PHASE_C: Readonly<Record<string, Classification>> = {
+  // ADR-801 §2.13 — ο κριτής της ανάθεσης ρόλου (χώρος σώματος + τωρινός χώρος του στόχου).
+  'lib/auth/role-grant.ts': {
+    kind: 'empty-pair',
+    suite: 'src/app/api/admin/set-user-claims/__tests__/set-user-claims-escalation.test.ts',
+  },
   'lib/agency/showcase-canonical-segment.ts': {
     kind: 'empty-pair',
     suite: 'src/lib/agency/__tests__/showcase-canonical-segment.test.ts',

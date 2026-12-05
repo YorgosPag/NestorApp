@@ -9,6 +9,7 @@ import type { AuthContext, GlobalRole, PermissionId } from '@/lib/auth';
 import { getAdminAuth, getAdminFirestore } from '@/lib/firebaseAdmin';
 import { setClaimsWithMirror } from '@/lib/auth/set-claims-with-mirror';
 import { composeClaimPayload, checkClaimFits } from '@/lib/auth/claim-payload';
+import { decideRoleGrant, type RoleGrantVerdict } from '@/lib/auth/role-grant';
 import { FieldValue as AdminFieldValue } from 'firebase-admin/firestore';
 import { COLLECTIONS } from '@/config/firestore-collections';
 // ADR-853 Φ3 — ο ΕΝΑΣ γραφέας της ιδιότητας μέλους (άγκυρα Μ2).
@@ -22,6 +23,19 @@ import { notifyAccessDecision } from '@/server/auth/workspace-access-decision-no
 import type { SetUserClaimsRequest, SetUserClaimsResponse } from './types';
 
 const logger = createModuleLogger('SET_USER_CLAIMS');
+
+/** Ο χώρος στον οποίο ανήκει ΣΗΜΕΡΑ ο στόχος, κατά το claim του (`null` = εκκρεμής). */
+function claimedCompanyOf(claims: Record<string, unknown>): string | null {
+  const value = claims.companyId;
+  return typeof value === 'string' && value.length > 0 ? value : null;
+}
+
+/** 403 με το ΟΝΟΜΑ του ορίου που χτυπήθηκε (ρητή ετυμηγορία, ADR-801 §4.1) — ή `null`. */
+function denyGrant(verdict: RoleGrantVerdict, ctx: AuthContext, uid: string): NextResponse<SetUserClaimsResponse> | null {
+  if (verdict.kind === 'granted') return null;
+  logger.warn('ROLE GRANT DENIED', { callerEmail: ctx.email, callerCompanyId: ctx.companyId, targetUid: uid, verdict: verdict.kind });
+  return NextResponse.json({ success: false, message: 'Forbidden', error: verdict.kind }, { status: 403 });
+}
 
 async function resolveFirebaseUser(
   uid: string,
@@ -173,15 +187,25 @@ export async function handleSetUserClaims(
       return NextResponse.json({ success: false, message: 'Invalid permissions', error: 'permissions must be a valid PermissionId array' }, { status: 400 });
     }
 
-    if (ctx.globalRole === 'company_admin' && companyId !== ctx.companyId) {
-      logger.warn('TENANT ISOLATION VIOLATION', { callerEmail: ctx.email, callerCompanyId: ctx.companyId, targetCompanyId: companyId });
-      return NextResponse.json({ success: false, message: 'Forbidden', error: 'company_admin can only manage users within their own company' }, { status: 403 });
-    }
-
-    logger.info('Setting claims', { targetUid: uid, targetEmail: email, targetCompanyId: companyId, targetGlobalRole: globalRole });
+    // ADR-801 §2.13 — ΤΟ ΤΑΒΑΝΙ ΤΗΣ ΑΝΑΘΕΣΗΣ, από τον ΕΝΑ κριτή (τον ίδιο που ρωτά η οθόνη).
+    //   Πριν: ο μόνος έλεγχος ήταν «ίδιο companyId» ⇒ ο company_admin μπορούσε να δώσει
+    //   `super_admin`, permissions που δεν έχει, και να «τραβήξει» χρήστη άλλου χώρου.
+    //   ⚠️ ΔΥΟ κλήσεις, επίτηδες: η πρώτη ΠΡΙΝ την αναζήτηση του στόχου, ώστε ξένος χώρος να
+    //   μη μαθαίνει αν υπάρχει ένα uid (404 έναντι 403)· η δεύτερη με τον ΤΩΡΙΝΟ χώρο του στόχου.
+    const granter = { globalRole: ctx.globalRole, companyId: ctx.companyId };
+    const grantRequest = { role: globalRole, companyId, permissions };
+    const early = denyGrant(decideRoleGrant(granter, grantRequest), ctx, uid);
+    if (early) return early;
 
     const { user: firebaseUser, previousClaims, authLookupFailed, errorResponse } = await resolveFirebaseUser(uid, email);
     if (errorResponse) return errorResponse;
+
+    const targeted = denyGrant(
+      decideRoleGrant(granter, { ...grantRequest, targetCurrentCompanyId: claimedCompanyOf(previousClaims) }), ctx, uid,
+    );
+    if (targeted) return targeted;
+
+    logger.info('Setting claims', { targetUid: uid, targetEmail: email, targetCompanyId: companyId, targetGlobalRole: globalRole });
 
     // =========================================================================
     // ΤΟ CLAIM ΚΟΥΒΑΛΑ ΤΑΥΤΟΤΗΤΑ, ΟΧΙ ΑΝΤΙΓΡΑΦΟ ΤΟΥ ΚΑΤΑΛΟΓΟΥ (ADR-813 Φάση Β)
