@@ -27,6 +27,7 @@ import { PUBLISHED_MEDIA_LIMIT } from '@/services/upload/utils/storage-path-publ
 import { orderByDeclaration } from '@/lib/ordering/declared-order';
 import { LISTING_VIDEO_MAX_COUNT } from '@/lib/listings/listing-video-policy';
 import type { PublicShelfSource } from '@/services/upload/utils/storage-path-public-shelf';
+import { assetFocalPointField } from '@/lib/listings/photo-focal-point';
 
 import {
   NO_AGENCY_DECLARATION,
@@ -96,6 +97,8 @@ export function publishedAgencyMediaSources(
       storagePlacement: file.storagePlacement,
       material,
       focalPoint,
+      // 🤖 ADR-880 §6 #4 — το αυτόματο του asset· απόν όταν δεν ρωτήθηκε (το ράφι κάνει τότε ό,τι πριν).
+      ...assetFocalPointField(file.imageFocalPoint),
       sourceFileId: file.id,
       captureSpot,
       northRad,

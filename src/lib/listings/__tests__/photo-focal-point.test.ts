@@ -7,10 +7,12 @@
  */
 
 import {
+  assetFocalPointField,
   CENTER_FOCAL_POINT,
   coverObjectPosition,
   coverVisibleRect,
   readDeclaredFocalPoints,
+  readAssetFocalPoint,
   readPhotoFocalPoint,
   resolvePhotoFocalPoint,
   sameFocalPoint,
@@ -46,6 +48,25 @@ describe('readDeclaredFocalPoints — άκυρη γραμμή δεν ακυρώ�
 
   it.each([undefined, null, 'x', [{ x: 0, y: 0 }]])('%p ⇒ κενό', (value) => {
     expect(readDeclaredFocalPoints(value).size).toBe(0);
+  });
+});
+
+describe('readAssetFocalPoint — ΤΡΕΙΣ καταστάσεις, και το σκουπίδι είναι «δεν ξέρω» (ADR-880 §6 #4)', () => {
+  it('σημείο ⇒ σημείο · `null` ⇒ `null` (κανένα σήμα) · απόν ⇒ `undefined` (δεν ρωτήθηκε)', () => {
+    expect(readAssetFocalPoint({ x: 0.3, y: 0.6 })).toEqual({ x: 0.3, y: 0.6 });
+    expect(readAssetFocalPoint(null)).toBeNull();
+    expect(readAssetFocalPoint(undefined)).toBeUndefined();
+  });
+
+  it('🔴 σκουπίδι ⇒ `undefined`, ΠΟΤΕ `null` — αλλιώς θα έκοβε σιωπηλά την εφεδρεία του ραφιού', () => {
+    for (const junk of [{ x: 7, y: 0.5 }, { x: 'a' }, 'none', 0, []]) expect(readAssetFocalPoint(junk)).toBeUndefined();
+  });
+
+  it('assetFocalPointField: η απουσία ΔΕΝ γεννά κλειδί', () => {
+    expect(assetFocalPointField(undefined)).toEqual({});
+    expect(assetFocalPointField({ x: 7 })).toEqual({});
+    expect(assetFocalPointField(null)).toEqual({ assetFocalPoint: null });
+    expect(assetFocalPointField({ x: 0.3, y: 0.6 })).toEqual({ assetFocalPoint: { x: 0.3, y: 0.6 } });
   });
 });
 

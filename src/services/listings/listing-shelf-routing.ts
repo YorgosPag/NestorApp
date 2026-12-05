@@ -24,6 +24,8 @@ import {
 import { terrainShelfRecipe } from '@/services/upload/utils/public-shelf-terrain-kind';
 import type { PublicShelfSource } from '@/services/upload/utils/storage-path-public-shelf';
 
+import { encodeFocalPointMeta } from './public-shelf-plan';
+
 /** Τα τέσσερα ράφια μιας αγγελίας (μία ρίζα, τέσσερις καταλήξεις — άγκυρα Α-1ε). */
 export type ListingShelfLane = 'raster' | 'model' | 'video' | 'terrain';
 
@@ -87,7 +89,19 @@ function rasterRecipeOf(material: ListingMaterial): string {
 export function listingShelfRecipesOf(source: PublicShelfSource<ListingMaterial>): readonly string[] {
   // 🍞 ADR-922 §3.8 — οι είσοδοι ψησίματος (ταυτότητα παραγώγου) ακολουθούν τις συνταγές του ραφιού, ως ΧΩΡΙΣΤΑ
   //    στοιχεία: η συνταγή του ραφιού μένει η ΙΔΙΑ συμβολοσειρά που γράφει το ράφι.
-  return [...shelfRecipesOf(source.material), ...(source.bakeInputs ?? [])];
+  return [...shelfRecipesOf(source.material), ...(source.bakeInputs ?? []), ...assetFocalRecipeOf(source)];
+}
+
+/**
+ * 🤖 **Το αυτόματο σημείο του asset ως είσοδος ψησίματος** (ADR-880 §6 #4) — **μόνο** όταν το raster ράφι το ρωτά
+ * γι' αυτό το υλικό (`detectsFocalPoint`) **και** το asset απάντησε. Κάτοψη με `imageFocalPoint` (ο trigger μετρά κάθε
+ * raster) **δεν** αλλάζει συνταγή — το ράφι δεν θα το διάβαζε, άρα επαναπροβολή εκεί θα ήταν θόρυβος.
+ * Απόν ⇒ **κανένα** στοιχείο ⇒ συνταγές byte-ίδιες με πριν το §6 #4. Μορφή = του μεταδεδομένου ραφιού (ένας γραφέας).
+ */
+function assetFocalRecipeOf(source: PublicShelfSource<ListingMaterial>): readonly string[] {
+  const asset = source.assetFocalPoint;
+  if (asset === undefined || !LISTING_SHELF.detectsFocalPoint(source.material)) return [];
+  return [`focal:${encodeFocalPointMeta(asset)}`];
 }
 
 /** Οι συνταγές των ραφιών που ψήνουν αυτό το υλικό — μία ανά ράφι. */

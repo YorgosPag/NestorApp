@@ -61,6 +61,12 @@ describe('ADR-845 §7.17 Α5 — η κανονική μορφή του αποτ�
     expect(mediaFingerprintInput([photo('a', { bakeInputs: ['dxf-publish-raster:sha256:1'] })])).toBe(base);
     expect(mediaFingerprintInput([photo('a', { bakeInputs: ['dxf-publish-raster:sha256:2'] })])).toBe(base);
   });
+
+  it('🤖 ADR-880 §6 #4 — η συμπλήρωση του αυτόματου σημείου ΔΕΝ αλλάζει τις πηγές (κανένα ψευδές «ΠΟΡΤΑ ΠΟΥ ΞΕΦΥΓΕ»)', () => {
+    const base = mediaFingerprintInput([photo('a')]);
+    expect(mediaFingerprintInput([photo('a', { assetFocalPoint: { x: 0.3, y: 0.6 } })])).toBe(base);
+    expect(mediaFingerprintInput([photo('a', { assetFocalPoint: null })])).toBe(base);
+  });
 });
 
 const SRC_A = 'a'.repeat(64);

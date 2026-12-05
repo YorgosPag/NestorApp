@@ -13,6 +13,8 @@
 import sharp from 'sharp';
 
 import { detectFocalPoint, detectFocalPointInBytes } from '../public-shelf-focal-point';
+import { sanitiseShelfImage } from '../public-shelf-sanitise';
+import { LISTING_SHELF } from '@/services/upload/utils/public-shelf-kinds';
 
 type Format = 'png' | 'jpeg';
 
@@ -99,5 +101,33 @@ describe('detectFocalPoint — πάνω στον ΙΔΙΟ αγωγό του κα
       .png({ bitdepth: 16 } as sharp.PngOptions)
       .toBuffer();
     expectNear(await detectFocalPointInBytes(rgba16), 0.25, 0.5);
+  });
+});
+
+/**
+ * 🤖 **ΙΣΟΤΙΜΙΑ asset ⇄ ράφι** (ADR-880 §6 #4) — το ράφι πλέον **προτιμά** το `FileRecord.imageFocalPoint` (trigger
+ * ανεβάσματος: `detectFocalPointInBytes`) από τον δικό του υπολογισμό στην αργή διαδρομή (`sanitiseShelfImage`). Αυτό
+ * είναι ασφαλές **μόνο** αν οι δύο δρόμοι δίνουν το **ίδιο** σημείο στα ίδια bytes — αλλιώς θα είχαμε δύο συστήματα
+ * συντεταγμένων και η επαναπροβολή μετά τη συμπλήρωση θα μετακινούσε κάρτες. Ακριβής ισότητα, όχι ανοχή.
+ * ⚠️ Ελέγχει τον κινητήρα με το `sharp` **της εφαρμογής**· το Function δηλώνει δικό του εύρος (CHECK 3.65) — άλλη
+ * έκδοση libvips εκεί δεν φαίνεται από εδώ.
+ */
+describe('ισοτιμία: δρόμος trigger (bytes) ≡ αργή διαδρομή ραφιού (αγωγός καθαριστή)', () => {
+  async function bothPaths(bytes: Buffer) {
+    const photo = { kind: 'photo' } as const;
+    const shelf = await sanitiseShelfImage(bytes, LISTING_SHELF.encoding, LISTING_SHELF.framingOf(photo), true);
+    return { asset: await detectFocalPointInBytes(bytes), shelf: shelf.focalPoint };
+  }
+
+  it.each<[string, () => Promise<Buffer>]>([
+    ['κάθετη PNG', () => subjectAt(1000, 1500, 0.7, 0.2, 'png')],
+    ['οριζόντια JPEG', () => subjectAt(3000, 2000, 0.85, 0.5, 'jpeg')],
+    ['πλάγια JPEG με EXIF 6', async () =>
+      sharp(await subjectAt(1000, 1500, 0.2, 0.3, 'png')).rotate(-90).withMetadata({ orientation: 6 }).jpeg().toBuffer()],
+    ['επίπεδη (κανένα σήμα)', () =>
+      sharp({ create: { width: 900, height: 600, channels: 3, background: '#808080' } }).jpeg().toBuffer()],
+  ])('%s', async (_label, make) => {
+    const { asset, shelf } = await bothPaths(await make());
+    expect(shelf).toEqual(asset);
   });
 });

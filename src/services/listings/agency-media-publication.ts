@@ -83,6 +83,8 @@ export type AgencyMediaCandidate = Pick<
   | 'isDeleted'
   // ADR-845 Ο-27 — *«ποιο πράγμα δημοσιεύει;»*. Απόν ⇒ **ποτέ** συγχώνευση.
   | 'publicationIdentity'
+  // ADR-880 §6 #4 — το αυτόματο σημείο του asset (trigger ανεβάσματος)· διαβάζεται **μόνο** μέσω `assetFocalPointField`.
+  | 'imageFocalPoint'
 >;
 
 /**

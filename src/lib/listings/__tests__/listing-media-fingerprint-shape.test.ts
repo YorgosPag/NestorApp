@@ -37,6 +37,8 @@ const COMMON = {
   storagePlacement: 'eu-originals',
   // 🍞 ADR-922 §3.8 — πηγαίνει στις ΣΥΝΤΑΓΕΣ, άρα ΔΕΝ εμφανίζεται στη μορφή των πηγών (Μ3).
   bakeInputs: ['dxf-publish-raster:sha256:abc'],
+  // 🤖 ADR-880 §6 #4 — το αυτόματο του asset: ΣΥΝΤΑΓΕΣ, όπως το `bakeInputs` ⇒ ούτε αυτό στη μορφή των πηγών (Μ3).
+  assetFocalPoint: { x: 0.2, y: 0.8 },
 } as const;
 
 const SAMPLES: { readonly [K in ListingMaterialKind]: FullSource<K> } = {
@@ -112,7 +114,9 @@ describe('ADR-845 §7.17 Α5 — η μορφή του αποτυπώματος �
     },
   );
 
-  it('🍞 Μ3 (ADR-922 §3.8) — οι είσοδοι ψησίματος ΔΕΝ μπαίνουν στη μορφή των πηγών', () => {
-    for (const sample of Object.values(SAMPLES)) expect(shapeOf(sample).some((path) => path.startsWith('bakeInputs'))).toBe(false);
+  it('🍞 Μ3 (ADR-922 §3.8 · ADR-880 §6 #4) — οι είσοδοι ψησίματος ΚΑΙ το αυτόματο του asset ΔΕΝ μπαίνουν στη μορφή των πηγών', () => {
+    for (const sample of Object.values(SAMPLES)) {
+      expect(shapeOf(sample).some((path) => path.startsWith('bakeInputs') || path.startsWith('assetFocalPoint'))).toBe(false);
+    }
   });
 });

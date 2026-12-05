@@ -539,3 +539,27 @@ describe('Κ9 — Η ΟΥΡΑ ΕΧΕΙ ΑΚΟΜΗ ΤΟΝ ΔΙΚΟ ΤΗΣ ΚΑΝ�
     ]);
   });
 });
+
+describe('🤖 ADR-880 §6 #4 — το αυτόματο σημείο του ASSET ταξιδεύει από το `FileRecord` στην πηγή του ραφιού', () => {
+  it('σημείο · `null` · απόν — η απουσία ΔΕΝ γεννά κλειδί (αποτύπωμα byte-ίδιο με πριν)', () => {
+    const point = fileDoc({ id: 'file_a', createdAt: '2026-08-01T10:00:00.000Z', imageFocalPoint: { x: 0.3, y: 0.6 } });
+    const none = fileDoc({ id: 'file_b', createdAt: '2026-08-02T10:00:00.000Z', imageFocalPoint: null });
+    const absent = fileDoc({ id: 'file_c', createdAt: '2026-08-03T10:00:00.000Z' });
+
+    const [p, n, a] = publishedAgencyMediaSources([point, none, absent], { order: [], floorplans: [] });
+
+    expect(p?.assetFocalPoint).toEqual({ x: 0.3, y: 0.6 });
+    expect(n?.assetFocalPoint).toBeNull();
+    expect(a).not.toHaveProperty('assetFocalPoint');
+  });
+
+  it('η δήλωση του ανθρώπου μένει ΧΩΡΙΣΤΗ από το αυτόματο — καμία δεν γράφει πάνω στην άλλη', () => {
+    const point = fileDoc({ id: 'file_a', imageFocalPoint: { x: 0.3, y: 0.6 } });
+    const declared = new Map([['file_a', { x: 0.9, y: 0.1 }]]);
+
+    const [source] = publishedAgencyMediaSources([point], { order: [], floorplans: [], focalPoints: declared });
+
+    expect(source?.focalPoint).toEqual({ x: 0.9, y: 0.1 });
+    expect(source?.assetFocalPoint).toEqual({ x: 0.3, y: 0.6 });
+  });
+});

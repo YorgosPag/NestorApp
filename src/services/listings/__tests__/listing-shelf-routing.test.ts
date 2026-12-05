@@ -67,4 +67,25 @@ describe('listingShelfRecipesOf — η ΙΔΙΑ συνταγή με το ράφ�
     expect(listingShelfRecipesOf({ ...dxf, bakeInputs: ['dxf-publish-raster:sha256:def'] }))
       .not.toEqual(listingShelfRecipesOf(dxf));
   });
+
+  describe('🤖 ADR-880 §6 #4 — το αυτόματο του asset είναι είσοδος ψησίματος ΜΟΝΟ όπου το ράφι το ρωτά', () => {
+    it('φωτογραφία: σημείο ⇒ `focal:x,y` · `null` ⇒ `focal:none` · απόν ⇒ συνταγές byte-ίδιες με πριν', () => {
+      expect(listingShelfRecipesOf({ ...sourceOf('photo'), assetFocalPoint: { x: 0.3, y: 0.6 } }))
+        .toEqual([RASTER, 'focal:0.3,0.6']);
+      expect(listingShelfRecipesOf({ ...sourceOf('photo'), assetFocalPoint: null })).toEqual([RASTER, 'focal:none']);
+      expect(listingShelfRecipesOf(sourceOf('photo'))).toEqual([RASTER]);
+    });
+
+    it('άλλο σημείο ⇒ άλλη συνταγή ⇒ η αγγελία ξαναψήνεται (με ρυθμό)', () => {
+      expect(listingShelfRecipesOf({ ...sourceOf('photo'), assetFocalPoint: { x: 0.3, y: 0.6 } }))
+        .not.toEqual(listingShelfRecipesOf({ ...sourceOf('photo'), assetFocalPoint: { x: 0.4, y: 0.6 } }));
+    });
+
+    it('κάτοψη · βίντεο · μοντέλο με σημείο ⇒ ΚΑΜΙΑ αλλαγή (το ράφι δεν το διαβάζει — επαναπροβολή εκεί = θόρυβος)', () => {
+      for (const kind of ['floorplan', 'video', 'model'] as const) {
+        expect(listingShelfRecipesOf({ ...sourceOf(kind), assetFocalPoint: { x: 0.3, y: 0.6 } }))
+          .toEqual(listingShelfRecipesOf(sourceOf(kind)));
+      }
+    });
+  });
 });

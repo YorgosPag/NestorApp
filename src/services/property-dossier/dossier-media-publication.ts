@@ -40,7 +40,7 @@ import {
 import { publishRasterFrameOf, publishRasterPathOf, publishRasterRevisionOf } from '@/services/floorplans/publish-raster';
 import { reprojectCaptureSpot, type FloorplanFrameOf } from '@/lib/listings/capture-spot-frame';
 import type { DeclaredFileIds } from '@/lib/listings/declared-file-ids';
-import type { PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
+import { assetFocalPointField, type PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
 import type { PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
 import type { PhotoCaption } from '@/lib/listings/photo-caption';
 import type { DeclaredFloorplanNorth } from '@/lib/listings/floorplan-north';
@@ -78,7 +78,9 @@ export interface DossierMediaDeclaration {
 export type DossierMediaCandidate = ListingFileCandidate &
   Pick<FileRecord, 'entityId' | 'userId' | 'domain' | 'category' | 'purpose' | 'classification' | 'publicationIdentity'> &
   // 🖼️ ADR-922 — είδος + κατάσταση της εικόνας δημοσίευσης ενός σχεδίου DXF · PDF (ο κριτής ρωτά `publishRasterPathOf`).
-  Pick<FileRecord, 'ext' | 'publishRaster'>;
+  Pick<FileRecord, 'ext' | 'publishRaster'> &
+  // ADR-880 §6 #4 — το αυτόματο σημείο του asset· διαβάζεται **μόνο** μέσω `assetFocalPointField`.
+  Pick<FileRecord, 'imageFocalPoint'>;
 
 /** Ο φάκελος όσο τον χρειάζεται η απόφαση. */
 export type DossierMediaOwner = Pick<PropertyDossier, 'id' | 'label' | 'userId' | 'type'>;
@@ -254,6 +256,9 @@ export function publishedDossierMediaSources(
     material,
     // 🎯 ADR-880 — δεμένο στο **αρχείο**, ποτέ στη θέση.
     focalPoint: declaration.focalPoints?.get(file.id) ?? null,
+    // 🤖 ADR-880 §6 #4 — το γεγονός περιγράφει τα bytes του `file.storagePath`· **μόνο** αν αυτά είναι η εικόνα του ραφιού
+    //    (όχι το PNG δημοσίευσης ενός DXF/PDF) — ποτέ γεγονός του Α δεμένο σε bytes του Β.
+    ...(imagePath === file.storagePath ? assetFocalPointField(file.imageFocalPoint) : {}),
     // 📍 ADR-897 — ταυτότητα + σημείο λήψης, δεμένα στο **αρχείο** όπως το σημείο εστίασης.
     sourceFileId: file.id,
     // 📍 ADR-897 §3.7 — στην **τρέχουσα** εικόνα της κάτοψης (ο ΙΔΙΟΣ κριτής με τον επεξεργαστή)· εκτός εικόνας ⇒ καμία θέση.

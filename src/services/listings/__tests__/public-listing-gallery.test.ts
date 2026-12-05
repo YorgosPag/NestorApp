@@ -166,3 +166,18 @@ describe('Γ3 — ΤΟ `altKey` ΜΠΑΙΝΕΙ ΕΔΩ, ΜΙΑ ΦΟΡΑ, ΚΑΙ �
     expect(new Set(listing.gallery.map((image) => image.altKey)).size).toBe(1);
   });
 });
+
+describe('🤖 Γ-ΕΣΤ — ADR-880 §6 #4: ο άνθρωπος υπερισχύει του αυτόματου (που πλέον έρχεται και από το asset)', () => {
+  const ASSET = { x: 0.15, y: 0.85 };
+
+  it('δήλωση + αυτόματο ⇒ η ΔΗΛΩΣΗ', () => {
+    const image = { ...shelfImage('a', [640]), declaredFocalPoint: { x: 0.9, y: 0.1 }, detectedFocalPoint: ASSET };
+    expect(withPublishedGallery(built(), [image]).gallery[0].focalPoint).toEqual({ x: 0.9, y: 0.1 });
+  });
+
+  it('μόνο αυτόματο ⇒ το αυτόματο · κανένα ⇒ `null` (κέντρο στον αναγνώστη)', () => {
+    const auto = { ...shelfImage('a', [640]), detectedFocalPoint: ASSET };
+    expect(withPublishedGallery(built(), [auto]).gallery[0].focalPoint).toEqual(ASSET);
+    expect(withPublishedGallery(built(), [shelfImage('b', [640])]).gallery[0].focalPoint).toBeNull();
+  });
+});

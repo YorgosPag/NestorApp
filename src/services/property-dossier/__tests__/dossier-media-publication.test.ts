@@ -365,3 +365,36 @@ describe('📍 ADR-897 §3.7 — το σημείο λήψης φτάνει στ�
     expect(sources.find((source) => source.sourceFileId === 'file_view')?.captureSpot).toBeNull();
   });
 });
+
+describe('🤖 ADR-880 §6 #4 — το αυτόματο σημείο του ASSET φτάνει στο ράφι, τρεις καταστάσεις, ποτέ σε ξένα bytes', () => {
+  it('σημείο ⇒ ταξιδεύει · `null` ⇒ ταξιδεύει ως «κανένα σήμα» · απόν/σκουπίδι ⇒ ΚΑΝΕΝΑ κλειδί (ό,τι πριν)', () => {
+    const point = file('file_point', { imageFocalPoint: { x: 0.3, y: 0.6 } });
+    const none = file('file_none', { imageFocalPoint: null });
+    const absent = file('file_absent');
+    const junk = file('file_junk', { imageFocalPoint: { x: 7, y: 'a' } as never });
+    const ids = [point, none, absent, junk].map((f) => f.id);
+
+    const [p, n, a, j] = publishedDossierMediaSources(DOSSIER, [point, none, absent, junk], ids);
+
+    expect(p?.assetFocalPoint).toEqual({ x: 0.3, y: 0.6 });
+    expect(n?.assetFocalPoint).toBeNull();
+    expect(a).not.toHaveProperty('assetFocalPoint');
+    expect(j).not.toHaveProperty('assetFocalPoint');
+  });
+
+  it('DXF: το γεγονός περιγράφει το DXF, το ράφι παίρνει το PNG ⇒ ΔΕΝ ταξιδεύει', () => {
+    const ready = file('file_topo_dxf', {
+      domain: 'admin',
+      category: 'documents',
+      purpose: 'study-topographic',
+      contentType: 'application/dxf',
+      ext: 'dxf',
+      storagePath: 'people/user-1/x/file_topo_dxf.dxf',
+      publishRaster: { status: 'ready', width: 3000, height: 2000, renderedAt: AT },
+      imageFocalPoint: { x: 0.3, y: 0.6 },
+    });
+    const [source] = publishedDossierMediaSources(DOSSIER, [ready], ['file_topo_dxf']);
+    expect(source?.privateStoragePath).toBe('people/user-1/x/file_topo_dxf.dxf.publish.png');
+    expect(source).not.toHaveProperty('assetFocalPoint');
+  });
+});

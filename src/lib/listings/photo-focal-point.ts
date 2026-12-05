@@ -67,6 +67,32 @@ export function readPhotoFocalPoint(value: unknown): PhotoFocalPoint | null {
 }
 
 /**
+ * **Το αυτόματο σημείο του ASSET** (`FileRecord.imageFocalPoint`, ADR-880 §4.2.1 · §6 #4) — **τρεις** καταστάσεις.
+ *
+ * - σημείο ⇒ ο κινητήρας ρωτήθηκε στο ανέβασμα και βρήκε
+ * - `null` ⇒ ρωτήθηκε, **κανένα σήμα** (απάντηση: κέντρο — κανείς δεν ξαναρωτά)
+ * - `undefined` ⇒ **δεν ρωτήθηκε** (πριν το deploy/τη συμπλήρωση, πάνω από το όριο bytes) ⇒ ο καταναλωτής κάνει ό,τι πριν
+ *
+ * ⚠️ **Σκουπίδι ⇒ `undefined`, ΟΧΙ `null`**: το `null` θα έκοβε σιωπηλά την εφεδρεία του ραφιού εξαιτίας χαλασμένου
+ * πεδίου. Το «δεν ξέρω» δεν γίνεται ποτέ «ξέρω ότι δεν υπάρχει».
+ */
+export function readAssetFocalPoint(value: unknown): PhotoFocalPoint | null | undefined {
+  if (value === null) return null;
+  return readPhotoFocalPoint(value) ?? undefined;
+}
+
+/**
+ * **Το πεδίο `assetFocalPoint` μιας πηγής ραφιού** — παρόν **μόνο** όταν το asset απάντησε (ADR-880 §6 #4).
+ *
+ * 🔑 Η απουσία είναι το περιεχόμενο: πηγή χωρίς απάντηση **δεν** αποκτά κλειδί, άρα το αποτύπωμα και οι συνταγές της
+ * μένουν **byte-ίδια** με πριν — όσο δεν έχει γίνει deploy/συμπλήρωση, τίποτα δεν κινείται.
+ */
+export function assetFocalPointField(value: unknown): { readonly assetFocalPoint?: PhotoFocalPoint | null } {
+  const asset = readAssetFocalPoint(value);
+  return asset === undefined ? {} : { assetFocalPoint: asset };
+}
+
+/**
  * **Δηλωμένα σημεία ανά ταυτότητα αρχείου** (`FileRecord.id` → σημείο) — ωμό πεδίο εγγράφου.
  *
  * ⚠️ Ίδια πειθαρχία με το `declaredFileIds`: η πόρτα είναι `.passthrough()`, άρα το **ιστορικό**

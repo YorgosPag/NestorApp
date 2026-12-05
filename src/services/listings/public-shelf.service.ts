@@ -229,14 +229,17 @@ function carriedFactsOf<M>(source: PublicShelfSource<M>): CarriedFacts<M> {
 async function fromCache<M>(
   kind: RasterShelfKind<M>,
   existing: readonly File[],
-  plan: Pick<ShelfPlanInputs, 'sourceRef' | 'recipe' | 'detects'>,
+  plan: Pick<ShelfPlanInputs, 'sourceRef' | 'recipe' | 'detects' | 'asset'>,
 ): Promise<Omit<AddressedImage<M>, keyof CarriedFacts<M>> | null> {
   const hit = fullCacheHit(kind, cachedVariants(existing, plan.sourceRef, plan.recipe));
   if (hit === null) return null;
   const variants = distinctByKey(hit);
-  const focalPoint = plan.detects
-    ? await rememberedFocalPoint(existing, plan.sourceRef, plan.recipe, variants)
-    : null;
+  // 🤖 ADR-880 §6 #4 — το asset απάντησε ⇒ καμία ανάγνωση μνήμης, κανένα κατέβασμα αυτοθεραπείας.
+  const focalPoint = !plan.detects
+    ? null
+    : plan.asset !== undefined
+      ? plan.asset
+      : await rememberedFocalPoint(existing, plan.sourceRef, plan.recipe, variants);
   return { variants, uploads: [], focalPoint };
 }
 
@@ -277,13 +280,13 @@ async function addressOne<M>(
     const framing = kind.framingOf(source.material);
     const recipe = shelfRecipe(kind.encoding, framing);
     const detects = kind.detectsFocalPoint(source.material);
+    // 🤖 ADR-880 §6 #4 — το γεγονός του asset μετρά **μόνο** όπου το ράφι ρωτά (ίδιο κελί `detectsFocalPoint`).
+    const plan = { sourceRef, recipe, framing, detects, asset: detects ? source.assetFocalPoint : undefined };
     const carried = carriedFactsOf(source);
-
-    const cached = await fromCache(kind, existing, { sourceRef, recipe, detects });
+    const cached = await fromCache(kind, existing, plan);
     if (cached !== null) return { ...cached, ...carried };
-
     const [raw] = await original.download();
-    return { ...(await freshlyAddressed(kind, subjectId, raw, { sourceRef, recipe, framing, detects })), ...carried };
+    return { ...(await freshlyAddressed(kind, subjectId, raw, plan)), ...carried };
   } catch (error) {
     logger.warn('Πηγή δεν δημοσιεύεται — δεν διαβάστηκε ή δεν καθαρίστηκε', {
       subjectId,
@@ -300,11 +303,17 @@ interface ShelfPlanInputs {
   readonly recipe: string;
   readonly framing: ShelfFraming;
   readonly detects: boolean;
+  /**
+   * 🤖 Το αυτόματο σημείο του asset (ADR-880 §6 #4): σημείο · `null` · `undefined` (δεν ρωτήθηκε ⇒ ό,τι πριν).
+   * Πάντα `undefined` όταν `detects === false`.
+   */
+  readonly asset: PhotoFocalPoint | null | undefined;
 }
 
 /**
  * **Η αργή διαδρομή**: καθαρισμός, διευθυνσιοδότηση, σημείο εστίασης — από **μία** αποκωδικοποίηση.
  * ⚠️ «Δεν ρωτήθηκε» (`detects === false`) ⇒ `undefined` προς τον κάδο, ώστε να μη γραφτεί ψευδές «none».
+ * 🤖 Το asset απάντησε ⇒ ο κινητήρας **δεν** τρέχει, και η μνήμη του ραφιού γράφεται με **την ίδια** τιμή.
  */
 async function freshlyAddressed<M>(
   kind: RasterShelfKind<M>,
@@ -312,10 +321,12 @@ async function freshlyAddressed<M>(
   raw: Buffer,
   plan: ShelfPlanInputs,
 ): Promise<Pick<AddressedImage<M>, 'variants' | 'uploads' | 'focalPoint'>> {
-  const sanitised = await sanitiseShelfImage(raw, kind.encoding, plan.framing, plan.detects);
-  const remembered = plan.detects ? sanitised.focalPoint : undefined;
+  const detectsHere = plan.detects && plan.asset === undefined;
+  const sanitised = await sanitiseShelfImage(raw, kind.encoding, plan.framing, detectsHere);
+  const focalPoint = plan.asset !== undefined ? plan.asset : sanitised.focalPoint;
+  const remembered = plan.detects ? focalPoint : undefined;
   const uploads = groupUploads(kind, subjectId, plan.sourceRef, plan.recipe, sanitised.variants, remembered);
-  return { variants: distinctByKey(uploads.map(toObject)), uploads, focalPoint: sanitised.focalPoint };
+  return { variants: distinctByKey(uploads.map(toObject)), uploads, focalPoint };
 }
 
 /**

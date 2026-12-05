@@ -55,20 +55,22 @@ const HEX_64 = /^[0-9a-f]{64}$/u;
 /**
  * **Η κανονική συμβολοσειρά** — ό,τι ζητήθηκε από το ράφι, με τη σειρά του, κλειδιά ταξινομημένα.
  *
- * 🍞 **Η ΜΙΑ εξαίρεση στο «ολόκληρη η έξοδος»** (ADR-922 §3.8): το `bakeInputs` λέει *«πώς ψήθηκε»* (ταυτότητα
- * παραγώγου), όχι *«τι διαλέχτηκε»* — ζει στις **συνταγές** (`listingShelfRecipesOf`), όπως το Bazel χωρίζει input
- * digest από action key. Στις πηγές θα έκανε κάθε αγγελία με DXF `stale` ⇒ ψευδές «ΠΟΡΤΑ ΠΟΥ ΞΕΦΥΓΕ» (§3.7).
+ * 🍞 **ΟΙ ΔΥΟ εξαιρέσεις στο «ολόκληρη η έξοδος»** — λένε *«πώς ψήθηκε»*, όχι *«τι διαλέχτηκε»*, και ζουν στις
+ * **συνταγές** (`listingShelfRecipesOf`), όπως το Bazel χωρίζει input digest από action key:
+ * - `bakeInputs` (ADR-922 §3.8) — ταυτότητα παραγώγου· στις πηγές θα έκανε κάθε αγγελία με DXF `stale` (§3.7).
+ * - `assetFocalPoint` (ADR-880 §6 #4) — το αυτόματο σημείο του asset· στις πηγές η συμπλήρωση θα έκανε κάθε αγγελία
+ *   `stale`. Και τα δύο θα ήταν ψευδές «ΠΟΡΤΑ ΠΟΥ ΞΕΦΥΓΕ».
  * Κάθε **άλλο** πεδίο —και κάθε μελλοντικό— μπαίνει εδώ αυτόματα.
  */
 export function mediaFingerprintInput(
   sources: readonly PublicShelfSource<ListingMaterial>[],
 ): string {
-  return canonicalJson(sources.map(withoutBakeInputs));
+  return canonicalJson(sources.map(withoutRecipeSide));
 }
 
-/** Η πηγή χωρίς τις εισόδους ψησίματος — ο ΜΟΝΟΣ τόπος που τις αφαιρεί. */
-function withoutBakeInputs(source: PublicShelfSource<ListingMaterial>): PublicShelfSource<ListingMaterial> {
-  const { bakeInputs: _recipeSide, ...chosen } = source;
+/** Η πηγή χωρίς ό,τι ανήκει στην πλευρά των συνταγών — ο ΜΟΝΟΣ τόπος που το αφαιρεί. */
+function withoutRecipeSide(source: PublicShelfSource<ListingMaterial>): PublicShelfSource<ListingMaterial> {
+  const { bakeInputs: _bake, assetFocalPoint: _asset, ...chosen } = source;
   return chosen;
 }
 
