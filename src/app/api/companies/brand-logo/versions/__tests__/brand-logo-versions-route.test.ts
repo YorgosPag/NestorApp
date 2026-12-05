@@ -99,6 +99,18 @@ describe('Ι — ιστορικό', () => {
     if (status === 200) expect(await res.json()).toEqual({ currentFileId: 'file_new', versions: [], canEdit: true });
   });
 
+  /** ADR-801 §2.12 — η οθόνη δεν δείχνει κουμπί που η πόρτα θα αρνηθεί, ούτε κρύβει κουμπί που θα άφηνε. */
+  it.each(['super_admin', 'company_admin', 'internal_user', 'external_user', 'admin', ''])(
+    'Ι7 canEdit του GET ≡ απόφαση της πόρτας του POST · ρόλος «%s»',
+    async (role) => {
+      authCtx.globalRole = role;
+      versions.restore.mockResolvedValue({ kind: 'unchanged' });
+      const canEdit = (await (await call(GET)).json()).canEdit;
+      const doorOpens = (await call(POST, { fileId: 'file_old' })).status !== 403;
+      expect(canEdit).toBe(doorOpens);
+    },
+  );
+
   it('Ι6 POST περνά χώρο, fileId και φορέα στον γραφέα', async () => {
     versions.restore.mockResolvedValue({ kind: 'unchanged' });
     await call(POST, { fileId: ' file_old ' });

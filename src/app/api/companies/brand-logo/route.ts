@@ -16,8 +16,9 @@ import 'server-only';
 
 import { NextResponse, type NextRequest } from 'next/server';
 
-import { ADMINISTRATIVE_ROLES, withAuth } from '@/lib/auth';
+import { withAuth } from '@/lib/auth';
 import type { AuthContext, PermissionCache } from '@/lib/auth';
+import { WORKSPACE_IDENTITY_WRITE } from '@/lib/auth/workspace-route-policies';
 import { BRAND_LOGO_FORM_FIELD, BRAND_LOGO_MAX_INPUT_BYTES } from '@/lib/company/brand-logo-policy';
 import { userPerformer, type AuditPerformer } from '@/lib/audit/audit-performer';
 import { withHeavyRateLimit, withSensitiveRateLimit, withStandardRateLimit } from '@/lib/middleware/with-rate-limit';
@@ -69,6 +70,6 @@ async function handleDelete(_req: NextRequest, ctx: AuthContext, _cache: Permiss
 
 export const GET = withStandardRateLimit(withAuth(handleGet));
 
-export const PUT = withHeavyRateLimit(withAuth(handlePut, { requiredGlobalRoles: ADMINISTRATIVE_ROLES }));
+export const PUT = withHeavyRateLimit(withAuth(handlePut, WORKSPACE_IDENTITY_WRITE));
 
-export const DELETE = withSensitiveRateLimit(withAuth(handleDelete, { requiredGlobalRoles: ADMINISTRATIVE_ROLES }));
+export const DELETE = withSensitiveRateLimit(withAuth(handleDelete, WORKSPACE_IDENTITY_WRITE));

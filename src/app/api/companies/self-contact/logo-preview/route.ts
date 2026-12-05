@@ -13,8 +13,9 @@ import 'server-only';
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 
-import { ADMINISTRATIVE_ROLES, withAuth } from '@/lib/auth';
+import { withAuth } from '@/lib/auth';
 import type { AuthContext, PermissionCache } from '@/lib/auth';
+import { WORKSPACE_IDENTITY_WRITE } from '@/lib/auth/workspace-route-policies';
 import { withHeavyRateLimit } from '@/lib/middleware/with-rate-limit';
 import { readSelfContactLogoPreview } from '@/server/company/self-contact-logo-preview.server';
 import { selfContactRefusalStatus } from '@/server/company/self-contact-refusal-status';
@@ -38,4 +39,4 @@ async function handleGet(req: NextRequest, ctx: AuthContext, _cache: PermissionC
   );
 }
 
-export const GET = withHeavyRateLimit(withAuth(handleGet, { requiredGlobalRoles: ADMINISTRATIVE_ROLES }));
+export const GET = withHeavyRateLimit(withAuth(handleGet, WORKSPACE_IDENTITY_WRITE));

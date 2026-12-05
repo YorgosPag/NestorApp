@@ -21,8 +21,10 @@ import 'server-only';
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 
-import { ADMINISTRATIVE_ROLES, withAuth } from '@/lib/auth';
+import { withAuth } from '@/lib/auth';
 import type { AuthContext, PermissionCache } from '@/lib/auth';
+import { affordanceOf } from '@/lib/auth/route-policy';
+import { WORKSPACE_IDENTITY_WRITE } from '@/lib/auth/workspace-route-policies';
 import { userPerformer, type AuditPerformer } from '@/lib/audit/audit-performer';
 import { withHeavyRateLimit, withSensitiveRateLimit, withStandardRateLimit } from '@/lib/middleware/with-rate-limit';
 import { readSelfContactState } from '@/server/company/self-contact-read.server';
@@ -54,24 +56,25 @@ const LinkBodySchema = z.object({
 /** `POST` — κενό σώμα = χωρίς επιβεβαίωση (συμβατό με τον παλιό πελάτη που έστελνε `{}`). */
 const CreateBodySchema = z.object({ confirmDuplicateTaxId: z.boolean().optional() }).strict();
 
-/** Το ΙΔΙΟ ταβάνι με τις εγγραφές, ώστε η οθόνη να μη δείχνει ενέργεια που ο server θα αρνηθεί. */
-const canEdit = (ctx: AuthContext): boolean => ADMINISTRATIVE_ROLES.includes(ctx.globalRole);
-
 const performerOf = (ctx: AuthContext): AuditPerformer => userPerformer(ctx.uid, ctx.email);
 
 const errorOf = (error: 'NOT_FOUND' | 'UNAVAILABLE') =>
   NextResponse.json<SelfContactError>({ error }, { status: error === 'NOT_FOUND' ? 404 : 503 });
 
-/** Η όψη του `GET` — η ΙΔΙΑ απάντηση για ανάγνωση και για κάθε επιτυχή πράξη. */
-async function viewResponse(ctx: AuthContext) {
+/**
+ * Η όψη του `GET` — η ΙΔΙΑ απάντηση για ανάγνωση και για κάθε επιτυχή πράξη. Το `canEdit` ρωτά την ΙΔΙΑ δήλωση με
+ * τις εγγραφές (ADR-801 §2.12): η οθόνη δεν δείχνει ενέργεια που ο server θα αρνηθεί.
+ */
+async function viewResponse(ctx: AuthContext, cache: PermissionCache) {
   const read = await readSelfContactState(ctx.companyId);
   if (read.kind === 'absent') return errorOf('NOT_FOUND');
   if (read.kind === 'unavailable') return errorOf('UNAVAILABLE');
-  return NextResponse.json<SelfContactResponse>({ ...read.view, canEdit: canEdit(ctx) });
+  const canEdit = await affordanceOf(ctx, WORKSPACE_IDENTITY_WRITE, cache);
+  return NextResponse.json<SelfContactResponse>({ ...read.view, canEdit });
 }
 
 /** Κάθε επιτυχής πράξη απαντά με την ΙΔΙΑ όψη με το `GET` — ο browser δεν συνθέτει κατάσταση μόνος του. */
-async function respond(ctx: AuthContext, outcome: SelfContactWriteOutcome) {
+async function respond(ctx: AuthContext, cache: PermissionCache, outcome: SelfContactWriteOutcome) {
   if (outcome.kind === 'absent') return errorOf('NOT_FOUND');
   if (outcome.kind === 'unavailable') return errorOf('UNAVAILABLE');
   if (outcome.kind === 'tax-id-taken') {
@@ -84,35 +87,33 @@ async function respond(ctx: AuthContext, outcome: SelfContactWriteOutcome) {
       { error: 'REFUSED', refusal: outcome.refusal }, { status: selfContactRefusalStatus(outcome.refusal) },
     );
   }
-  return viewResponse(ctx);
+  return viewResponse(ctx, cache);
 }
 
-async function handleGet(_req: NextRequest, ctx: AuthContext, _cache: PermissionCache) {
-  return viewResponse(ctx);
+async function handleGet(_req: NextRequest, ctx: AuthContext, cache: PermissionCache) {
+  return viewResponse(ctx, cache);
 }
 
-async function handlePut(req: NextRequest, ctx: AuthContext, _cache: PermissionCache) {
+async function handlePut(req: NextRequest, ctx: AuthContext, cache: PermissionCache) {
   const parsed = LinkBodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return NextResponse.json<SelfContactError>({ error: 'INVALID_BODY' }, { status: 400 });
   const { contactId, logoChoice } = parsed.data;
-  return respond(ctx, await linkSelfContact(ctx.companyId, contactId, logoChoice, performerOf(ctx)));
+  return respond(ctx, cache, await linkSelfContact(ctx.companyId, contactId, logoChoice, performerOf(ctx)));
 }
 
-async function handlePost(req: NextRequest, ctx: AuthContext, _cache: PermissionCache) {
+async function handlePost(req: NextRequest, ctx: AuthContext, cache: PermissionCache) {
   const raw: unknown = await req.json().catch(() => ({}));
   const parsed = CreateBodySchema.safeParse(raw ?? {});
   if (!parsed.success) return NextResponse.json<SelfContactError>({ error: 'INVALID_BODY' }, { status: 400 });
   const confirmed = parsed.data.confirmDuplicateTaxId === true;
-  return respond(ctx, await createSelfContactFromWorkspace(ctx.companyId, performerOf(ctx), confirmed));
+  return respond(ctx, cache, await createSelfContactFromWorkspace(ctx.companyId, performerOf(ctx), confirmed));
 }
 
-async function handleDelete(_req: NextRequest, ctx: AuthContext, _cache: PermissionCache) {
-  return respond(ctx, await unlinkSelfContact(ctx.companyId, performerOf(ctx)));
+async function handleDelete(_req: NextRequest, ctx: AuthContext, cache: PermissionCache) {
+  return respond(ctx, cache, await unlinkSelfContact(ctx.companyId, performerOf(ctx)));
 }
-
-const ADMIN_ONLY = { requiredGlobalRoles: ADMINISTRATIVE_ROLES } as const;
 
 export const GET = withStandardRateLimit(withAuth(handleGet));
-export const PUT = withHeavyRateLimit(withAuth(handlePut, ADMIN_ONLY));
-export const POST = withSensitiveRateLimit(withAuth(handlePost, ADMIN_ONLY));
-export const DELETE = withSensitiveRateLimit(withAuth(handleDelete, ADMIN_ONLY));
+export const PUT = withHeavyRateLimit(withAuth(handlePut, WORKSPACE_IDENTITY_WRITE));
+export const POST = withSensitiveRateLimit(withAuth(handlePost, WORKSPACE_IDENTITY_WRITE));
+export const DELETE = withSensitiveRateLimit(withAuth(handleDelete, WORKSPACE_IDENTITY_WRITE));

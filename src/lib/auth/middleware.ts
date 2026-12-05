@@ -17,6 +17,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import type { AuthContext, GlobalRole, PermissionId } from './types';
 import { isAuthenticated } from './types';
+import { decideBoundaryCeiling, listOf, type RoutePolicy } from './route-policy';
 import { buildRequestContext } from './auth-context';
 import { extractBearerToken } from './token-credentials';
 import {
@@ -66,9 +67,11 @@ export type AuthenticatedHandler<T = unknown, R = unknown> = (
 /**
  * WithAuth options.
  */
-export interface WithAuthOptions<R = unknown> {
-  /** Required permission(s) - all must be granted */
-  permissions?: PermissionId | PermissionId[];
+/**
+ * Τα `requiredGlobalRoles` (Step 4) · `requireMfa` (Step 4b, ADR-868) · `permissions` (Step 5) ορίζονται **μία** φορά
+ * στο `RoutePolicy` (ADR-801 §2.12): η ίδια δήλωση περνά στο σύνορο **και** στο affordance (`affordanceOf`).
+ */
+export interface WithAuthOptions<R = unknown> extends RoutePolicy {
   /** Permission check options (projectId, propertyId, etc.) */
   permissionOptions?: PermissionCheckOptions | ((request: NextRequest) => PermissionCheckOptions);
   /**
@@ -76,17 +79,6 @@ export interface WithAuthOptions<R = unknown> {
    * φράχτη χώρου: ξένος πόρος ρίχνει 404, ίδιο με το ανύπαρκτο. Δες `lib/auth/resource-project`.
    */
   permissionResource?: (request: NextRequest, ctx: AuthContext, routeContext?: R) => Promise<PermissionResource>;
-  /** Required global role(s) - user must have at least one of these roles */
-  requiredGlobalRoles?: GlobalRole | GlobalRole[];
-  /**
-   * Require an MFA-enrolled session (claim `mfaEnrolled`) — ADR-868.
-   *
-   * 🔑 **Η δίδυμη πόρτα του `requireAdminForPage`**: η σελίδα της κονσόλας κρίνει ρόλο
-   *    **και** MFA· μια διαδρομή που την εξυπηρετεί χωρίς MFA θα ήταν **πιο χαλαρή από την
-   *    οθόνη της** — ακριβώς το σχήμα «η σελίδα φυλάει, το endpoint όχι» που κλείνει το ADR-868.
-   *    Δηλώνεται στο σύνορο, όπως το ταβάνι ρόλου — ποτέ `if` μέσα στον handler.
-   */
-  requireMfa?: boolean;
   /** Allow unauthenticated access (handler receives RequestContext) */
   allowUnauthenticated?: boolean;
   /**
@@ -211,31 +203,23 @@ export function withAuth<T = unknown, R = unknown>(
     // Step 3: Create permission cache
     const cache = createPermissionCache();
 
-    // Step 4: Check global role requirement if specified
-    if (options.requiredGlobalRoles) {
-      const requiredRoles = Array.isArray(options.requiredGlobalRoles)
-        ? options.requiredGlobalRoles
-        : [options.requiredGlobalRoles];
+    // Step 4 (ταβάνι ρόλου) → Step 4b (MFA, ADR-868) — ΕΝΑΣ κριτής, ο ίδιος που ρωτά το affordance
+    // (ADR-801 §2.12). ΜΕΤΑ τον ρόλο το MFA: ο χρήστης χωρίς τον ρόλο μαθαίνει «όχι ρόλος», όχι «λείπει MFA»
+    // (η πόρτα δεν αποκαλύπτει τι θα χρειαζόταν κάποιος που ούτως ή άλλως δεν δικαιούται).
+    const ceiling = decideBoundaryCeiling(ctx, options);
+    if (ceiling.verdict === 'denied-role-ceiling') {
+      const { requiredRoles } = ceiling;
+      logger.warn(
+        `[withAuth] Role denied: user ${ctx.uid} (role: ${ctx.globalRole}) ` +
+        `tried to access route requiring one of: ${requiredRoles.join(', ')}`
+      );
+      const errorResponse = options.roleRequiredResponse
+        ? options.roleRequiredResponse(requiredRoles)
+        : createRoleRequiredResponse(requiredRoles);
 
-      // User must have at least one of the required roles
-      const hasRequiredRole = requiredRoles.includes(ctx.globalRole);
-      if (!hasRequiredRole) {
-        logger.warn(
-          `[withAuth] Role denied: user ${ctx.uid} (role: ${ctx.globalRole}) ` +
-          `tried to access route requiring one of: ${requiredRoles.join(', ')}`
-        );
-        const errorResponse = options.roleRequiredResponse
-          ? options.roleRequiredResponse(requiredRoles)
-          : createRoleRequiredResponse(requiredRoles);
-
-        return errorResponse as NextResponse<ErrorResponse>;
-      }
+      return errorResponse as NextResponse<ErrorResponse>;
     }
-
-    // Step 4b: Second factor, declared at the boundary (ADR-868). ΜΕΤΑ τον ρόλο: ο
-    // χρήστης χωρίς τον ρόλο μαθαίνει «όχι ρόλος», όχι «λείπει MFA» (η πόρτα δεν
-    // αποκαλύπτει τι θα χρειαζόταν κάποιος που ούτως ή άλλως δεν δικαιούται).
-    if (options.requireMfa && ctx.mfaEnrolled !== true) {
+    if (ceiling.verdict === 'denied-mfa') {
       logger.warn(`[withAuth] MFA denied: user ${ctx.uid} (role: ${ctx.globalRole}) has no second factor`);
       return createMfaRequiredResponse() as NextResponse<ErrorResponse>;
     }
@@ -243,9 +227,7 @@ export function withAuth<T = unknown, R = unknown>(
     // Step 5: Check permissions if specified
     const projectGrants: ProjectGrant[] = [];
     if (options.permissions) {
-      const permissions = Array.isArray(options.permissions)
-        ? options.permissions
-        : [options.permissions];
+      const permissions = listOf(options.permissions) ?? [];
 
       // Resolve permission options — ο πόρος ΠΡΙΝ τον ρόλο: ξένο ⇒ 404, όχι 403 (ADR-926 Κ3)
       let permissionOpts: PermissionCheckOptions;

@@ -16,8 +16,10 @@ import 'server-only';
 import { NextResponse, type NextRequest } from 'next/server';
 import { z } from 'zod';
 
-import { ADMINISTRATIVE_ROLES, withAuth } from '@/lib/auth';
+import { withAuth } from '@/lib/auth';
 import type { AuthContext, PermissionCache } from '@/lib/auth';
+import { affordanceOf } from '@/lib/auth/route-policy';
+import { WORKSPACE_IDENTITY_WRITE } from '@/lib/auth/workspace-route-policies';
 import { userPerformer } from '@/lib/audit/audit-performer';
 import { withSensitiveRateLimit, withStandardRateLimit } from '@/lib/middleware/with-rate-limit';
 import { listBrandLogoVersions, restoreBrandLogoVersion } from '@/server/company/brand-logo-versions.server';
@@ -27,31 +29,31 @@ type VersionsError = { readonly error: 'NOT_FOUND' | 'INVALID_BODY' | 'UNAVAILAB
 
 const RestoreBodySchema = z.object({ fileId: z.string().trim().min(1).max(200) }).strict();
 
-/** Το ΙΔΙΟ ταβάνι με την επαναφορά, ώστε η οθόνη να μη δείχνει κουμπί που ο server θα αρνηθεί. */
-const canEdit = (ctx: AuthContext): boolean => ADMINISTRATIVE_ROLES.includes(ctx.globalRole);
-
 const errorOf = (error: VersionsError['error'], status: number) => NextResponse.json<VersionsError>({ error }, { status });
 
-async function viewResponse(ctx: AuthContext) {
+/** Το `canEdit` ρωτά την ΙΔΙΑ δήλωση με την επαναφορά (ADR-801 §2.12): η οθόνη δεν δείχνει κουμπί που ο server θα αρνηθεί. */
+async function viewResponse(ctx: AuthContext, cache: PermissionCache) {
   const read = await listBrandLogoVersions(ctx.companyId);
   if (read.kind === 'absent') return errorOf('NOT_FOUND', 404);
   return NextResponse.json<CompanyBrandLogoVersionsResponse>({
-    currentFileId: read.currentFileId, versions: read.versions, canEdit: canEdit(ctx),
+    currentFileId: read.currentFileId,
+    versions: read.versions,
+    canEdit: await affordanceOf(ctx, WORKSPACE_IDENTITY_WRITE, cache),
   });
 }
 
-async function handleGet(_req: NextRequest, ctx: AuthContext, _cache: PermissionCache) {
-  return viewResponse(ctx);
+async function handleGet(_req: NextRequest, ctx: AuthContext, cache: PermissionCache) {
+  return viewResponse(ctx, cache);
 }
 
-async function handlePost(req: NextRequest, ctx: AuthContext, _cache: PermissionCache) {
+async function handlePost(req: NextRequest, ctx: AuthContext, cache: PermissionCache) {
   const parsed = RestoreBodySchema.safeParse(await req.json().catch(() => null));
   if (!parsed.success) return errorOf('INVALID_BODY', 400);
   const outcome = await restoreBrandLogoVersion(ctx.companyId, parsed.data.fileId, userPerformer(ctx.uid, ctx.email));
   if (outcome.kind === 'not-found' || outcome.kind === 'absent') return errorOf('NOT_FOUND', 404);
   if (outcome.kind === 'unavailable') return errorOf('UNAVAILABLE_BYTES', 409);
-  return viewResponse(ctx);
+  return viewResponse(ctx, cache);
 }
 
 export const GET = withStandardRateLimit(withAuth(handleGet));
-export const POST = withSensitiveRateLimit(withAuth(handlePost, { requiredGlobalRoles: ADMINISTRATIVE_ROLES }));
+export const POST = withSensitiveRateLimit(withAuth(handlePost, WORKSPACE_IDENTITY_WRITE));

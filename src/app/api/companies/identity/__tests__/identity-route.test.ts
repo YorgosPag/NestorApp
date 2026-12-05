@@ -24,6 +24,9 @@ jest.mock('@/server/company/workspace-identity-read.server', () => ({ readWorksp
 
 import type { NextRequest } from 'next/server';
 import { ADMINISTRATIVE_ROLES } from '@/lib/auth/roles';
+import { decideBoundaryCeiling } from '@/lib/auth/route-policy';
+import type { GlobalRole } from '@/lib/auth/types';
+import { WORKSPACE_IDENTITY_WRITE } from '@/lib/auth/workspace-route-policies';
 import { GET } from '../route';
 
 interface Envelope {
@@ -57,4 +60,14 @@ describe('GET /api/companies/identity', () => {
     await call();
     expect(readIdentity).toHaveBeenCalledWith('comp_a');
   });
+
+  /** ADR-801 §2.12 — το `canEdit` ΔΙΑΦΗΜΙΖΕΙ πράξη άλλων διαδρομών: ρωτά τη ΔΗΛΩΣΗ τους, όχι αντίγραφο του ταβανιού. */
+  it.each(['super_admin', 'company_admin', 'internal_user', 'external_user', 'admin', ''])(
+    'Τ4 canEdit ≡ απόφαση της πόρτας WORKSPACE_IDENTITY_WRITE · ρόλος «%s»',
+    async (role) => {
+      authCtx.globalRole = role;
+      const door = decideBoundaryCeiling({ globalRole: role as GlobalRole, mfaEnrolled: false }, WORKSPACE_IDENTITY_WRITE);
+      expect((await (await call()).json()).canEdit).toBe(door.verdict === 'granted');
+    },
+  );
 });

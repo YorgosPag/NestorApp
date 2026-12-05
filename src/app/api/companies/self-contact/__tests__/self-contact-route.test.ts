@@ -91,6 +91,18 @@ describe('Ρ — ποιος μπορεί', () => {
     expect(store.create).not.toHaveBeenCalled();
     expect(store.unlink).not.toHaveBeenCalled();
   });
+
+  /** ADR-801 §2.12 — η οθόνη δεν δείχνει ενέργεια που η πόρτα θα αρνηθεί, ούτε κρύβει ενέργεια που θα άφηνε. */
+  it.each(['super_admin', 'company_admin', 'internal_user', 'external_user', 'admin', ''])(
+    'Ρ4 canEdit του GET ≡ απόφαση της πόρτας του DELETE · ρόλος «%s»',
+    async (role) => {
+      authCtx.globalRole = role;
+      store.unlink.mockResolvedValue({ kind: 'unlinked' });
+      const canEdit = (await (await call(GET)).json()).canEdit;
+      const doorOpens = (await call(DELETE)).status !== 403;
+      expect(canEdit).toBe(doorOpens);
+    },
+  );
 });
 
 describe('Σ — τι δέχεται το PUT', () => {
