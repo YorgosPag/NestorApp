@@ -6,6 +6,8 @@
  *            Premiere «Maximize frame»). Esc leaves it (escape layer, see `useVideoEditorShortcuts`).
  *   \      — show / hide the properties panel (Premiere / Figma «toggle UI» habit).
  *   Alt+2  — move focus to the properties panel (F6-style region hop; Alt+1 = the player).
+ *   Ctrl/Cmd+Z · Ctrl/Cmd+Shift+Z · Ctrl+Y — undo / redo of the ONE editor history (§3.27, `editor-history`). Never
+ *            from a text field: a field keeps its own undo (the frame's inline textarea included).
  *
  * 🔑 Single-character keys never fire from a text field, and never with Ctrl/Meta (WCAG 2.1.4 — they stay scoped to
  *   the workspace and cannot shadow browser shortcuts).
@@ -19,7 +21,9 @@
 export type VideoEditorCommand =
   | { readonly kind: 'toggle-stage-focus' }
   | { readonly kind: 'toggle-inspector' }
-  | { readonly kind: 'focus-region'; readonly region: 'player' | 'inspector' };
+  | { readonly kind: 'focus-region'; readonly region: 'player' | 'inspector' }
+  | { readonly kind: 'undo' }
+  | { readonly kind: 'redo' };
 
 export interface EditorShortcutKey {
   readonly key: string;
@@ -27,14 +31,27 @@ export interface EditorShortcutKey {
   readonly ctrlKey: boolean;
   readonly metaKey: boolean;
   readonly altKey: boolean;
+  readonly shiftKey: boolean;
   /** The event comes from a field that takes text (input · textarea · select · contenteditable). */
   readonly fromTextField: boolean;
   /** The target is NOT inside the workspace's own DOM (a portal: Sheet · Select list · dialog). */
   readonly fromOtherSurface: boolean;
 }
 
+/**
+ * Undo / redo by the PHYSICAL key (`code`): on a Greek layout Ctrl+Z types «ζ» — the key is still KeyZ.
+ * Alt held ⇒ not ours.
+ */
+function historyCommand(event: EditorShortcutKey): VideoEditorCommand | null {
+  if (event.altKey || event.fromTextField) return null;
+  if (event.code === 'KeyZ') return { kind: event.shiftKey ? 'redo' : 'undo' };
+  if (event.code === 'KeyY' && event.ctrlKey && !event.shiftKey) return { kind: 'redo' };
+  return null;
+}
+
 export function videoEditorCommand(event: EditorShortcutKey): VideoEditorCommand | null {
-  if (event.fromOtherSurface || event.ctrlKey || event.metaKey) return null;
+  if (event.fromOtherSurface) return null;
+  if (event.ctrlKey || event.metaKey) return historyCommand(event);
   if (event.altKey) {
     // `code`, not `key`: on macOS Alt+2 types «™» and on Greek layouts the key differs — the PHYSICAL key is stable.
     if (event.code === 'Digit1') return { kind: 'focus-region', region: 'player' };

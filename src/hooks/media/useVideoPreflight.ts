@@ -12,6 +12,8 @@
  *
  * Text contrast (§3.18): one measurement per text layer (`useTextContrastProbe`); absent ⇒ not judged yet.
  *
+ * Fonts (§3.26 · §3.27): what `useTimelineFonts` could not load; absent ⇒ not judged yet.
+ *
  * @module hooks/media/useVideoPreflight
  */
 
@@ -23,6 +25,7 @@ import {
   videoPreflight,
   type TextContrastMeasurement,
   type TimelineAudioReport,
+  type TimelineFontReport,
   type VideoPreflightIssue,
   type VideoTimeline,
 } from '@/lib/media/video-composer';
@@ -33,9 +36,10 @@ export function useVideoPreflight(
   audio?: TimelineAudioReport,
   codec?: EncodableVideoCodec,
   contrast?: readonly TextContrastMeasurement[],
+  fonts?: TimelineFontReport,
 ): readonly VideoPreflightIssue[] {
   return useMemo(
-    () => videoPreflight({ timeline, platforms, audio, codec, contrast }),
-    [timeline, platforms, audio, codec, contrast],
+    () => videoPreflight({ timeline, platforms, audio, codec, contrast, fonts }),
+    [timeline, platforms, audio, codec, contrast, fonts],
   );
 }

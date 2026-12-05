@@ -29,7 +29,7 @@ export {
   type PlaybackResolutionSetting,
   type PlaybackScale,
 } from './playback-resolution';
-export { coverKeptFraction, timelineCanvasFont } from './paint-layers';
+export { coverKeptFraction, textLayerMetrics, timelineCanvasFont } from './paint-layers';
 export { layerAppearanceAt, layerWindow, type LayerAppearance } from './layer-animation';
 export { loadTimelineAssets, releaseTimelineAssets, type TimelineAssetSources } from './load-timeline-assets';
 export {
@@ -85,7 +85,7 @@ export {
   type TimelinePosition,
   type VideoFrameGeometry,
 } from './timeline-timing';
-export { effectiveTransitionSec } from './scene-transition';
+export { effectiveTransitionSec, isInSceneTransition } from './scene-transition';
 export {
   isSceneTransitionKind,
   SCENE_TRANSITION_DURATION,
@@ -98,4 +98,42 @@ export {
 } from './scene-transition-settings';
 export * from './timeline-types';
 export type { TimelineSpanEdge, TimelineSpanEdit } from './timeline-span-edit';
+// ADR-957 §3.26 · §3.27 — fonts of the preview, and editing the layers on the frame (Φ2α).
+export {
+  collectTimelineFontRequests,
+  loadTimelineFonts,
+  resolveLayerFontFamily,
+  type TimelineFontReport,
+} from './video-font-loading';
+export type { LayerOnScreen } from './layers-on-screen';
+export {
+  applyLayerEdit,
+  EMPTY_LAYER_EDITS,
+  layerEditKey,
+  withLayerEdits,
+  withLayerTextHidden,
+  type LayerEdit,
+  type LayerEditsDocument,
+} from './layer-edits';
+export {
+  BOX_HANDLES,
+  handlePoint,
+  hitTestLayer,
+  layersOnScreenAt,
+  snapLinesAt,
+  type BoxHandle,
+  type FramePoint,
+  type SnapGuide,
+  type SnapLines,
+} from './frame-box-edit';
+export {
+  cycleLayerOnScreen,
+  frameAspect,
+  framePointAt,
+  gestureFrameAt,
+  nudgeLayerEdit,
+  type FrameEditGesture,
+  type GestureFrame,
+} from './frame-edit-session';
+export { applyEditorStep, layerEditsStep, type VideoEditorHistoryState } from './editor-history';
 export * from './audio';

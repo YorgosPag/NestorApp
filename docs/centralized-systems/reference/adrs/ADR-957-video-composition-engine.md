@@ -1217,6 +1217,67 @@ Snapshots εταιρείας: οι σκηνές **αμετάβλητες** (χω
 περνά `fonts` στο `videoPreflight`. ⚠️ Να μετρηθεί στο network panel ότι το ίδιο URL Roboto δεν κατεβαίνει δεύτερη
 φορά για την οικογένεια του βίντεο (ίδιο URL, ίδιο CORS mode — αναμένεται από το HTTP cache, μη μετρημένο).
 
+### 3.27 Επεξεργασία στρωμάτων πάνω στο καρέ — επιλογή · μετακίνηση · μέγεθος · κείμενο στη θέση του (Φ2α)
+
+**Τι δίνει.** Κλικ σε στρώμα του καρέ ⇒ επιλογή με 8 λαβές· σύρσιμο ⇒ θέση· λαβή ⇒ μέγεθος (η γωνία κρατά αναλογία
+και κλιμακώνει το μέγεθος γραμματοσειράς, Figma/Canva)· διπλό κλικ ή Enter σε κείμενο ⇒ πληκτρολόγηση στη θέση του.
+Μία ιστορία αναίρεσης για ολόκληρο τον επεξεργαστή.
+
+**Αρχές.**
+1. **Ένα έγγραφο αλλαγών πάνω στην πηγή** (§3.26 `layer-edits`): `withLayerEdits(props.timeline, doc, measure)`
+   κουμπώνει ΠΡΩΤΟ, πριν από μεταβάσεις και ήχο ⇒ ΕΝΑ timeline για player · preflight · export.
+   `applyLayerEdit` επιστρέφει το **ίδιο** έγγραφο όταν τίποτα δεν αλλάζει ⇒ κανένα κενό βήμα αναίρεσης.
+2. **Η ΜΙΑ ιστορία** (`lib/history/edit-history`, μεταφορά του `lib/spreadsheet/grid-history` — το spreadsheet το
+   επανεξάγει). Βήμα = discriminated union ανά είδος (`editor-history`: σήμερα `layer-edits`· ήχος/μεταβάσεις στο
+   Κ5/#6) με handler ανά είδος (`applyEditorStep` — είδος χωρίς handler δεν μεταγλωττίζεται). Μία χειρονομία = ΕΝΑ
+   βήμα: pointerup · τέλος πληκτρολόγησης · ένα πάτημα βέλους. Επιλογή και πληκτρολόγηση = κατάσταση UI, ποτέ στην
+   ιστορία (`editor/use-layer-edits`, καθαρός reducer).
+3. **Η γεωμετρία είναι μία** (`layersOnScreenAt`): ό,τι πιάνει ο δείκτης είναι ακριβώς ό,τι ζωγραφίζει ο ζωγράφος και
+   ελέγχει ο προέλεγχος. Ο δείκτης δουλεύει πάνω σε ό,τι ΦΑΙΝΕΤΑΙ (κίνηση στρώματος + look σκηνής)· η αλλαγή γράφεται
+   στο ΔΙΚΟ του κουτί (`toBaseBox`, ακριβές αντίστροφο ευθυγραμμισμένης κλίμακας + μετατόπισης).
+4. **Μόνο σε ακίνητο καρέ.** Πάτημα ενώ παίζει ⇒ παύση και επεξεργασία του καρέ που πατήθηκε. Μέσα σε μετάβαση
+   σκηνής (`isInSceneTransition`) ⇒ άρνηση με ορατή εξήγηση (μια σάρωση μπορεί να κόβει το κουτί).
+5. **Snap** στις άκρες/κέντρο καρέ, στις εσωτερικές άκρες των ζωνών UI πλατφόρμας και στα άλλα στρώματα·
+   απόσταση 6 CSS px της προεπισκόπησης· Ctrl/Cmd αναστέλλει, Shift κλειδώνει άξονα, Alt = από το κέντρο. Γραμμές
+   και κατώφλι μετρώνται ΜΙΑ φορά στο πάτημα.
+6. **Κείμενο στη θέση του = πραγματικό `<textarea>`** (Excalidraw/Google Docs): IME, ορθογραφία, AT. Ίδια οικογένεια
+   (`resolveLayerFontFamily`), μέγεθος, διάστιχο, στοίχιση, χρώμα· τοποθέτηση και τυπογραφία από ref (CSSOM, N.3).
+   Κάθε πλήκτρο σταματά εκεί (`stopPropagation`). Δέσμευση ΜΙΑ φορά στην έξοδο (Esc **κρατά** · Ctrl/Cmd+Enter ·
+   κλικ έξω)· ποτέ όσο `isComposing`. Enter = νέα γραμμή. Όσο γράφεις, ο καμβάς δεν ζωγραφίζει το ίδιο κείμενο
+   (`withLayerTextHidden` — ΜΟΝΟ προεπισκόπηση, ποτέ εξαγωγή).
+7. **Πληκτρολόγιο και προσβασιμότητα** (`frame-edit-keys`, καθαρό): το overlay είναι εστιάσιμη ομάδα μέσα στο region
+   του player και καταναλώνει (με `preventDefault`) ΜΟΝΟ τα δικά του πλήκτρα — τα υπόλοιπα φτάνουν στον player, που
+   σέβεται το `defaultPrevented`. Tab/Shift+Tab = επόμενο/προηγούμενο στρώμα (σειρά πάνελ στρωμάτων) και στο τέλος
+   **φεύγει** (καμία παγίδα, WCAG 2.1.2) · βέλη = 1 px εξόδου (Shift ×10) · Enter = κείμενο · Esc = ακύρωση συρσίματος,
+   αλλιώς αποεπιλογή.
+   **Esc = ΕΝΑΣ ιδιοκτήτης, δύο στάδια** (`consumeFrameEditEscape`, το ΜΟΝΟ σημείο που ρωτά «είναι Escape;» — το
+   καλούν το overlay ΚΑΙ το textarea· allowlist `escape-command-bus` με T1/T2/T3, όπως το `terrain-inspect-escape.ts`).
+   Ακολουθεί το συμβόλαιο `escape-layers` (βαθμίδα 3, «ιδιοκτήτης στο στοιχείο»): τίποτα αν το πάτημα έχει ήδη
+   ιδιοκτήτη (`defaultPrevented`), μέσα σε σύνθεση IME ή πίσω από modal. Καταναλώνει **μόνο** όταν κάτι έκλεισε
+   (σύρσιμο · επιλογή · πληκτρολόγηση), και τότε `preventDefault` **+ `stopPropagation` + `claimEscape`**
+   (`video-composer/frame-edit`). Χωρίς τίποτα ανοιχτό το Esc ανεβαίνει, και το επόμενο βγάζει από την εστίαση σκηνής
+   (στρώση `escape-layers` του `useVideoEditorShortcuts`) — Figma · VS Code · Revit. Η επιλογή και η γεωμετρία της (px εξόδου) ανακοινώνονται σε polite live region. Κάθε σύρσιμο
+   έχει εναλλακτική χωρίς σύρσιμο (βέλη· πεδία X/Y/Π/Υ στο Φ2β) — WCAG 2.5.7. Οι λαβές είναι στόχοι δείκτη μόνο.
+8. **Γραμματοσειρές στον player** (`useTimelineFonts`): φόρτωση με ακύρωση, κλειδί = τα αιτήματα (μια μετακίνηση δεν
+   ξαναφορτώνει), αναφορά ανήκει στο κλειδί της· `version` ⇒ `repaintKey` του `useTimelineFramePainter` (μέσω
+   `use-timeline-player-engine`)· `report` ⇒ `useVideoPreflight(…, fonts)`.
+
+**Απόκλιση από το σχέδιο.** Το overlay ζωγραφίζει κουτί/λαβές/οδηγούς ως HTML στοιχεία σε κλάσματα του καρέ
+(`useFractionalPlacement`), όχι SVG με viewBox σε px καρέ: η λαβή μένει 8 CSS px σε κάθε μέγεθος χωρίς μέτρηση και
+είναι πραγματικός στόχος δείκτη για το `usePointerDrag` (HTMLElement).
+
+**Αρχεία.** `lib/history/edit-history.ts` · `lib/media/video-composer/{frame-edit-session,editor-history}.ts` ·
+`layer-edits.ts` (+`withLayerTextHidden`, ίδιο έγγραφο χωρίς αλλαγή) · `frame-box-edit.ts` (εξάγει `layersOnScreenAt`) ·
+`components/video-composer/frame-edit/{LayerEditOverlay,SelectionFrame,InlineTextEditor}.tsx` ·
+`frame-edit/{frame-edit-keys,use-frame-edit-gesture}.ts` · `editor/use-layer-edits.ts` (+ `useEditedTimeline`: ο
+μετρητής καμβά γεννιέται στην πρώτη μέτρηση, ποτέ στο SSR) · `editor/VideoEditorWorkspace.tsx` (σύνδεση · `FrameOverlays`:
+ζώνες κάτω, επεξεργασία πάνω) · `editor/video-editor-shortcuts.ts` + `useVideoEditorShortcuts.ts` (Ctrl/Cmd+Z ·
+Ctrl/Cmd+Shift+Z · Ctrl+Y με το ΦΥΣΙΚΟ πλήκτρο — σε ελληνική διάταξη το Ctrl+Z γράφει «ζ»· ποτέ από πεδίο κειμένου) ·
+`hooks/media/useVideoPreflight.ts` (+`fonts`) · `hooks/media/useTimelineFonts.ts` ·
+`hooks/media/useTimelineFramePainter.ts` + `use-timeline-player-engine.ts` (`repaintKey`) · i18n `media.frameEdit.*`.
+
+**Εκτός Φ2α.** Αποθήκευση εγγράφου (Κ5) · πάνελ ιδιοτήτων (Φ2β) · περιστροφή (Φ3) · σετ OFL (Φ4).
+
 ## 4. Ευρήματα έρευνας (2026-12-01)
 
 ### 4.1 Ο muxer — ✅ ΑΠΟΦΑΣΙΣΤΗΚΕ: Mediabunny (Μ6, Giorgio 2026-12-01)
@@ -1332,6 +1393,7 @@ Snapshots εταιρείας: οι σκηνές **αμετάβλητες** (χω
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-05 | **§3.27 Φ2α.** επιλογή/μετακίνηση/μέγεθος στρώματος πάνω στο καρέ, κείμενο στη θέση του σε πραγματικό textarea, η ΜΙΑ ιστορία αναίρεσης του επεξεργαστή, γραμματοσειρές στον player με `repaintKey`. |
 | 2026-12-05 | **§3.19 λωρίδα μουσικής Σ3 βήμα 1 — πυραμίδα peaks σε τεμάχια + ουδέτερος τύπος αλλαγής κουτιού (Γ2).** `audio-peaks.ts`: ΜΙΑ `fillBaseRange` για τη σύγχρονη και την τμηματική κατασκευή (δεν μπορούν να διαφωνήσουν σε τιμή)· `buildPeakPyramidAsync` σε τεμάχια 2^16 δειγμάτων, με παραχώρηση στο κύριο νήμα **μόνο** όταν περάσει η προθεσμία `PEAK_YIELD_DEADLINE_MS = 16` (web.dev «Optimize long tasks» προτείνει 50 ms· εδώ ένα καρέ 60 Hz, γιατί το βίντεο παίζει ταυτόχρονα)· `yieldToMain` = `scheduler.yield()`, αλλιώς `setTimeout(0)`· ακύρωση με `signal`· `peakPyramidOfAsync` + `knownPeakPyramid` στο ΙΔΙΟ `WeakMap` με το `peakPyramidOf`. Όχι worker: το αντίγραφο θα ήταν ~56 MB/κανάλι για 5′. Νέο `timeline-span-edit.ts` (`TimelineSpanEdge` / `TimelineSpanEdit` = ο ΕΝΑΣ τύπος «σύρθηκε κουτί»· το `MusicClipEdit` γίνεται alias). `useTimelineAudioMix`: `decoded` και στο `loading` και στο `ready` (η κυματομορφή δεν αναβοσβήνει σε re-mix). Νέο `hooks/media/usePeakPyramid.ts`: ακύρωση σε αλλαγή buffer και σε unmount, ποτέ η πυραμίδα παλιού buffer. Tests: `audio-peaks-async` 11/11 (async ≡ sync σε όλα τα επίπεδα · παραχώρηση στην προθεσμία, όχι ανά τεμάχιο · ακύρωση πριν/κατά · κοινό memo · scheduler.yield/setTimeout) · `usePeakPyramid` 4/4 · επανεκτέλεση υπαρχουσών: `audio-peaks` 10/10 · `music-lane-edit` 12/12 · `audio-edit` 7/7 · `useMixPlayback` 7/7. Κόστος ανά τεμάχιο: ΟΧΙ assertion (θόρυβος σε αδύναμο PC). Locale: καμία αλλαγή. |
 | 2026-12-05 | **§3.25 Β4 — αυτόματο σημείο εστίασης στο ανέβασμα: γεγονός του asset, ένας κινητήρας, ο άνθρωπος υπερισχύει** (ADR-880 §4.2.1 · ADR-899 §3.7). Ανατροπή του ADR-880 §4.2: το ADR-899 έδωσε στον κάδο τα bytes κάθε ανεβάσματος. Κινητήρας → `lib/images/image-focal-point.ts`, αυτούσιος, προβαλλόμενος στα Functions με το `sharp` εγχεόμενο. Γραφέας: ο `image-dimensions-onfinalize` (+ η συμπλήρωση) γράφει το `FileRecord.imageFocalPoint` στην ίδια transaction και ιδεμποτία με τις διαστάσεις. Τρεις καταστάσεις: απόν = δεν ρωτήθηκε · `null` = κανένα σήμα · σημείο. `measuredKeys()` +`imageFocalPoint`· concurrency 4 → 2. Reel εταιρείας: `useDetectedFocalPoints` (get ανά `fileId`, ≤ 12) → `buildCompanyVideoTimelines({ detectedFocalPoints })` → `resolvePhotoFocalPoint(δήλωση, αυτόματο)`. Οι πηγές των εικόνων δεν εξαρτώνται από τα σημεία, άρα δεν ξαναφορτώνονται (Μ4). Η εταιρεία πέρασε σε `auto-fallback`, με νέο άξονα `surface` (`listing` · `video`) για τα κείμενα του διαλόγου. Tests: 8 σουίτες, 116/116 ✅. ⛔ Χωρίς deploy Functions/κανόνων και χωρίς εκτέλεση της συμπλήρωσης (Giorgio)· ως τότε το πεδίο λείπει και το Reel κόβει όπως πριν. |
 | 2026-12-05 | **§3.21 · §3.27 — ΕΝΑ σύρσιμο δείκτη με capture (`usePointerDrag`).** Νέο `hooks/gestures/usePointerDrag.ts`: `begin(event, arg)` από το `onPointerDown` + `handlers` (move · up · cancel · lostpointercapture)· ο καταναλωτής κρίνει στο `onStart` (context ή `null` ⇒ κανένα capture)· μόνο κύριο κουμπί· διαφορά από το σημείο πατήματος· ξένο `pointerId` αγνοείται· τέλος = `commit` ή `cancel` (pointercancel · lostpointercapture χωρίς up · `cancel()`/Esc · αποπροσάρτηση) — κανένα σύρσιμο δεν μένει ανοιχτό. Το `useLaneDrag` (`lanes/use-lane-item-edit.ts`) μεταφέρθηκε πάνω του, μηδέν αλλαγή συμπεριφοράς· το ίδιο θα χρησιμοποιούν η λαβή fade της λωρίδας ήχου (Σ3) και τα πλαίσια στο καρέ (Φ2α). Διαφορετικό από το `useDraggable` (θέση πάνελ). Jest: `usePointerDrag` 5/5 (νέο) · `TimelineLane` 7/7 (+Λ7: σύρσιμο κουτιού και λαβής — πρώτο test συρσίματος λωρίδας)· μετάλλαξη 1/1 (`cmp`). |

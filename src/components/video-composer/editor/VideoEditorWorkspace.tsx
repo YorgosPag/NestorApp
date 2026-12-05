@@ -35,6 +35,7 @@ import { useVideoPreflight } from '@/hooks/media/useVideoPreflight';
 import { usePosterFrame } from '@/hooks/media/usePosterFrame';
 import { audioReportOf, useTimelineAudioMix } from '@/hooks/media/useTimelineAudioMix';
 import { useTimelineExport } from '@/hooks/media/useTimelineExport';
+import { useTimelineFonts } from '@/hooks/media/useTimelineFonts';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import {
   applyAudioEdit,
@@ -44,17 +45,22 @@ import {
   nextMusicClipId,
   timelineDurationSec,
   timelineGeometry,
+  withLayerTextHidden,
   withTimelineAudio,
+  type LayerOnScreen,
   type MusicLaneContext,
   type TimelineAssets,
   type TimelineAudio,
   type TimelineAudioEdit,
+  type TimelineLayer,
   type VideoTimeline,
 } from '@/lib/media/video-composer';
 
 import { PlayerStage } from '../PlayerStage';
 import { PlayerTransport } from '../PlayerTransport';
+import { LayerEditOverlay } from '../frame-edit/LayerEditOverlay';
 import { SafeZoneOverlay } from '../SafeZoneOverlay';
+import { timelineLayerName } from '../timeline-layer-name';
 import { useTimelinePlayerEngine } from '../use-timeline-player-engine';
 import { TimelineLanes } from '../lanes/TimelineLanes';
 import { SceneLane } from '../transitions/SceneLane';
@@ -63,6 +69,7 @@ import { VideoEditorInspector, type VideoEditorTab } from './VideoEditorInspecto
 import { VideoEditorSplit, useInspectorHost } from './VideoEditorSplit';
 import { VideoEditorTopBar, type VideoEditorExit } from './VideoEditorTopBar';
 import { EXPORT_TAB_ID, useVideoEditorTabs, type EngineTabState } from './useVideoEditorTabs';
+import { useEditedTimeline, useLayerEdits, type LayerEditsController } from './use-layer-edits';
 import { useVideoEditorShortcuts } from './useVideoEditorShortcuts';
 
 export interface VideoEditorWorkspaceProps {
@@ -144,13 +151,15 @@ function useEditorAudio(source: VideoTimeline, playheadSec: RefObject<() => numb
 }
 
 /**
- * The editor's state: transitions · sound · export · safe zones · cover · captions · preflight, and the player. ONE timeline — the
- * source with the editor's transitions (§3.21 Κ1β) and the panel's audio — feeds all of them. The player paints `captions.displayTimeline` (captions hidden ⇒
- * preview only, §3.18); export and cover always use the full timeline.
+ * The editor's state: layer edits · transitions · sound · export · safe zones · cover · captions · preflight, and the player.
+ * ONE timeline — the source with the person's layer edits (§3.27), the editor's transitions (§3.21 Κ1β) and the panel's
+ * audio — feeds all of them. The player paints `captions.displayTimeline` (captions hidden ⇒ preview only, §3.18) without
+ * the text being typed on the frame (§3.27); export and cover always use the full timeline.
  */
 function useVideoEditorState(props: VideoEditorWorkspaceProps) {
   const { assets, fileName, coverFileName } = props;
-  const transitions = useSceneTransitions(props.timeline);
+  const layerEdits = useLayerEdits();
+  const transitions = useSceneTransitions(useEditedTimeline(props.timeline, layerEdits.state.doc));
   // The engine is built below, from the audio's timeline ⇒ the audio reads the playhead through a getter, at event time.
   const playheadSec = useRef<() => number>(() => 0);
   const audio = useEditorAudio(transitions.timeline, playheadSec);
@@ -163,28 +172,59 @@ function useVideoEditorState(props: VideoEditorWorkspaceProps) {
   const captions = useCaptionTrack(timeline, fileName);
   const codec = useEncodableVideoCodec(timeline);
   const contrast = useTextContrastProbe(timeline, assets);
-  const preflight = useVideoPreflight(timeline, zones.platforms, audio.report, codec, contrast);
+  const fonts = useTimelineFonts(timeline);
+  const preflight = useVideoPreflight(timeline, zones.platforms, audio.report, codec, contrast, fonts.report);
+  const { typingKey } = layerEdits.state;
+  const painted = useMemo(() => withLayerTextHidden(captions.displayTimeline, typingKey), [captions.displayTimeline, typingKey]);
   const engine = useTimelinePlayerEngine({
-    timeline: captions.displayTimeline, assets, loop: false, autoPlay: props.autoPlay ?? false,
-    suspended: exportJob.exporting,
+    timeline: painted, assets, loop: false, autoPlay: props.autoPlay ?? false,
+    suspended: exportJob.exporting, repaintKey: fonts.version,
   });
   playheadSec.current = () => frameTimeSec(timeline, engine.playback.frame);
   useMixPlayback({ buffer: exportJob.exporting ? null : audio.buffer, playback: engine.playback, fps: engine.timing.fps });
   const state: EngineTabState = {
     timeline, zones, poster, exportJob, coverFileName, captions, preflight, audio: audio.panel, music: audio.tracks,
   };
-  return { state, engine, transitions, audioPending: audio.pending };
+  return { state, engine, transitions, audioPending: audio.pending, layerEdits, displayTimeline: captions.displayTimeline };
+}
+
+interface FrameOverlaysProps {
+  readonly timeline: VideoTimeline;
+  readonly engine: ReturnType<typeof useTimelinePlayerEngine>;
+  readonly zones: EngineTabState['zones'];
+  readonly layerEdits: LayerEditsController;
+}
+
+/** Over the canvas: the platform UI zones under, the frame editor (§3.27) on top. */
+function FrameOverlays({ timeline, engine, zones, layerEdits }: FrameOverlaysProps) {
+  const { t } = useTranslation('files-media');
+  const { playback } = engine;
+  const kindName = (kind: TimelineLayer['kind']) => t(`media.safeZones.layerKinds.${kind}`);
+  const layerName = (on: LayerOnScreen) =>
+    timelineLayerName(timeline, { chapterIndex: on.chapterIndex, sceneIndex: on.sceneIndex, layerId: on.layer.id }, kindName);
+  return (
+    <>
+      {zones.enabled && zones.platform !== null ? (
+        <SafeZoneOverlay timeline={timeline} platform={zones.platform} frame={playback.frame} />
+      ) : null}
+      <LayerEditOverlay timeline={timeline} timeSec={frameTimeSec(timeline, playback.frame)}
+        playing={playback.rate !== null} onPause={playback.pause} platforms={zones.platforms}
+        edits={layerEdits} layerName={layerName} />
+    </>
+  );
 }
 
 export function VideoEditorWorkspace(props: VideoEditorWorkspaceProps) {
   const { assets } = props;
-  const { state, engine, transitions, audioPending } = useVideoEditorState(props);
+  const { state, engine, transitions, audioPending, layerEdits, displayTimeline } = useVideoEditorState(props);
   const { timeline, exportJob, zones } = state;
   const { t } = useTranslation('files-media');
   const inspectorHost = useInspectorHost();
   const playerRegion = useRef<HTMLElement>(null);
   const inspectorRegion = useRef<HTMLElement>(null);
-  const shortcuts = useVideoEditorShortcuts({ playerRegion, inspectorRegion, toggleInspector: inspectorHost.toggle });
+  const shortcuts = useVideoEditorShortcuts({
+    playerRegion, inspectorRegion, toggleInspector: inspectorHost.toggle, undo: layerEdits.undo, redo: layerEdits.redo,
+  });
   const tabs = useVideoEditorTabs({ state, engine, leadingTabs: props.leadingTabs });
   const onExportRequested = () => {
     tabs.setValue(EXPORT_TAB_ID);
@@ -209,9 +249,7 @@ export function VideoEditorWorkspace(props: VideoEditorWorkspaceProps) {
                   onTransitionChange={transitions.setTransition} onApplyToAll={transitions.applyToAll} />
               </TimelineLanes>
             }
-            overlay={zones.enabled && zones.platform !== null ? (
-              <SafeZoneOverlay timeline={timeline} platform={zones.platform} frame={engine.playback.frame} />
-            ) : null} />
+            overlay={<FrameOverlays timeline={displayTimeline} engine={engine} zones={zones} layerEdits={layerEdits} />} />
         }
         inspector={
           <InspectorRegion regionRef={inspectorRegion}>

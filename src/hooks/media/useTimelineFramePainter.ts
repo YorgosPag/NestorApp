@@ -31,6 +31,11 @@ export interface FramePaintRequest {
   readonly scale: PlaybackScale;
   /** Μόνο τα καρέ αναπαραγωγής μετρούν (`null` = μη μετράς — π.χ. σε παύση). */
   readonly onPainted: ((paintMs: number, scale: PlaybackScale) => void) | null;
+  /**
+   * Αλλάζει όταν κάτι ΕΚΤΟΣ αιτήματος άλλαξε το τι ζωγραφίζεται — π.χ. φορτώθηκε γραμματοσειρά (`useTimelineFonts`
+   * → `version`, ADR-957 §3.27): ίδιο timeline/χρόνος, άλλα pixels ⇒ ξαναζωγράφισε. Απών = ποτέ.
+   */
+  readonly repaintKey?: number;
 }
 
 /** Ο καμβάς εκτός οθόνης για `width × height` — ξαναχρησιμοποιείται όσο δεν αλλάζει μέγεθος. */
@@ -60,12 +65,13 @@ export function useTimelineFramePainter(
   request: FramePaintRequest,
 ): void {
   const cache = useRef<FrameCanvas | null>(null);
-  const { timeline, timeSec, assets, scale, onPainted } = request;
+  const { timeline, timeSec, assets, scale, onPainted, repaintKey } = request;
   useLayoutEffect(() => {
     const ctx = canvasRef.current?.getContext('2d');
     if (!ctx) return;
     const started = performance.now();
     paintFrame(ctx, { timeline, timeSec, assets, scale, onPainted }, cache);
     onPainted?.(performance.now() - started, scale);
-  }, [canvasRef, timeline, timeSec, assets, scale, onPainted]);
+    // `repaintKey` is read only as a dependency: its change alone must repaint.
+  }, [canvasRef, timeline, timeSec, assets, scale, onPainted, repaintKey]);
 }

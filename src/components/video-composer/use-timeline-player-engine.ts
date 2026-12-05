@@ -36,13 +36,16 @@ export interface TimelinePlayerEngineInput {
   readonly loop: boolean;
   readonly autoPlay: boolean;
   readonly suspended: boolean;
+  /** Repaint the frame when it changes with nothing else changed — e.g. a font arrived (`useTimelineFonts().version`). */
+  readonly repaintKey?: number;
 }
 
 /**
  * Clock + painter + keyboard of the player. The frame is painted by THE renderer (`renderTimelineFrame`) at the
  * playback resolution (§3.17): full when paused, possibly lower while playing — measured only while playing.
  */
-export function useTimelinePlayerEngine({ timeline, assets, loop, autoPlay, suspended }: TimelinePlayerEngineInput) {
+export function useTimelinePlayerEngine(input: TimelinePlayerEngineInput) {
+  const { timeline, assets, loop, autoPlay, suspended, repaintKey } = input;
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const timing = useMemo(() => playbackTiming(timeline, loop), [timeline, loop]);
   const playback = useSuspendablePlayback(useTimelinePlayback(timing), suspended);
@@ -55,6 +58,7 @@ export function useTimelinePlayerEngine({ timeline, assets, loop, autoPlay, susp
     assets,
     scale: resolution.scale,
     onPainted: playing ? resolution.recordPaint : null,
+    repaintKey,
   });
   const onKeyDown = usePlayerKeyboard(playback, timing, timeline);
   return { canvasRef, timing, playback, resolution, onKeyDown };

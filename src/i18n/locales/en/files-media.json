@@ -548,6 +548,31 @@
         "slide": "Slide",
         "zoom": "Zoom"
       }
+    },
+    "frameEdit": {
+      "region": "Edit frame layers",
+      "instructions": "Click a layer to select it. Drag to move it, or drag the handles to resize. Tab: next layer · arrows: move (Shift ×10) · Enter: edit text · Esc: deselect.",
+      "layer": "Layer: {name}",
+      "selected": "Selected: {name}",
+      "deselected": "Nothing selected",
+      "geometry": "Position {x}, {y} — size {w} × {h}",
+      "inTransition": "Editing is not available inside a scene transition — move the playhead.",
+      "undone": "Last change undone",
+      "redone": "Change redone",
+      "handles": {
+        "nw": "Top-left handle",
+        "n": "Top handle",
+        "ne": "Top-right handle",
+        "e": "Right handle",
+        "se": "Bottom-right handle",
+        "s": "Bottom handle",
+        "sw": "Bottom-left handle",
+        "w": "Left handle"
+      },
+      "text": {
+        "label": "Text of layer {name}",
+        "hint": "Enter: new line · Esc, Ctrl+Enter or click outside: finish editing"
+      }
     }
   },
   "capture": {

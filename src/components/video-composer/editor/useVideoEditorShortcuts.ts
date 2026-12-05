@@ -26,6 +26,9 @@ export interface VideoEditorShortcutTargets {
   readonly playerRegion: RefObject<HTMLElement | null>;
   readonly inspectorRegion: RefObject<HTMLElement | null>;
   readonly toggleInspector: () => void;
+  /** The ONE editor history (§3.27). */
+  readonly undo: () => void;
+  readonly redo: () => void;
 }
 
 export interface VideoEditorShortcuts {
@@ -38,7 +41,7 @@ export function useVideoEditorShortcuts(targets: VideoEditorShortcutTargets): Vi
   const [stageFocus, setStageFocus] = useState(false);
   const toggleStageFocus = useCallback(() => setStageFocus((on) => !on), []);
   useStageFocusEscape(stageFocus, setStageFocus);
-  const { playerRegion, inspectorRegion, toggleInspector } = targets;
+  const { playerRegion, inspectorRegion, toggleInspector, undo, redo } = targets;
 
   const run = useCallback(
     (command: VideoEditorCommand) => {
@@ -49,9 +52,13 @@ export function useVideoEditorShortcuts(targets: VideoEditorShortcutTargets): Vi
           return toggleInspector();
         case 'focus-region':
           return (command.region === 'player' ? playerRegion : inspectorRegion).current?.focus();
+        case 'undo':
+          return undo();
+        case 'redo':
+          return redo();
       }
     },
-    [toggleStageFocus, toggleInspector, playerRegion, inspectorRegion],
+    [toggleStageFocus, toggleInspector, playerRegion, inspectorRegion, undo, redo],
   );
 
   const onKeyDown = useCallback(
@@ -63,6 +70,7 @@ export function useVideoEditorShortcuts(targets: VideoEditorShortcutTargets): Vi
         ctrlKey: event.ctrlKey,
         metaKey: event.metaKey,
         altKey: event.altKey,
+        shiftKey: event.shiftKey,
         fromTextField: isTextFieldTarget(event.target),
         fromOtherSurface: isFromOtherSurface(event.currentTarget, event.target),
       });

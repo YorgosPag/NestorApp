@@ -6,7 +6,7 @@
 import { isFromOtherSurface, videoEditorCommand, type EditorShortcutKey } from '../video-editor-shortcuts';
 
 function key(k: string, code: string, mods: Partial<Omit<EditorShortcutKey, 'key' | 'code'>> = {}): EditorShortcutKey {
-  return { key: k, code, ctrlKey: false, metaKey: false, altKey: false, fromTextField: false, fromOtherSurface: false, ...mods };
+  return { key: k, code, ctrlKey: false, metaKey: false, altKey: false, shiftKey: false, fromTextField: false, fromOtherSurface: false, ...mods };
 }
 
 describe('videoEditorCommand', () => {
@@ -33,7 +33,21 @@ describe('videoEditorCommand', () => {
     expect(videoEditorCommand(key('\\', 'Backslash', { fromTextField: true }))).toBeNull();
   });
 
-  it('never takes a key with Ctrl or Meta (browser shortcuts stay the browser’s)', () => {
+  it('Ctrl/Cmd+Z undo · Ctrl/Cmd+Shift+Z and Ctrl+Y redo (§3.27) — by the PHYSICAL key, Greek layout included', () => {
+    expect(videoEditorCommand(key('z', 'KeyZ', { ctrlKey: true }))).toEqual({ kind: 'undo' });
+    expect(videoEditorCommand(key('ζ', 'KeyZ', { metaKey: true }))).toEqual({ kind: 'undo' });
+    expect(videoEditorCommand(key('Z', 'KeyZ', { ctrlKey: true, shiftKey: true }))).toEqual({ kind: 'redo' });
+    expect(videoEditorCommand(key('y', 'KeyY', { ctrlKey: true }))).toEqual({ kind: 'redo' });
+  });
+
+  it('undo/redo never from a text field (it keeps its own undo), another surface, or with Alt', () => {
+    expect(videoEditorCommand(key('z', 'KeyZ', { ctrlKey: true, fromTextField: true }))).toBeNull();
+    expect(videoEditorCommand(key('z', 'KeyZ', { ctrlKey: true, fromOtherSurface: true }))).toBeNull();
+    expect(videoEditorCommand(key('z', 'KeyZ', { ctrlKey: true, altKey: true }))).toBeNull();
+    expect(videoEditorCommand(key('z', 'KeyZ'))).toBeNull();
+  });
+
+  it('never takes another key with Ctrl or Meta (browser shortcuts stay the browser’s)', () => {
     expect(videoEditorCommand(key('f', 'KeyF', { ctrlKey: true }))).toBeNull();
     expect(videoEditorCommand(key('f', 'KeyF', { metaKey: true }))).toBeNull();
     expect(videoEditorCommand(key('2', 'Digit2', { altKey: true, ctrlKey: true }))).toBeNull();
