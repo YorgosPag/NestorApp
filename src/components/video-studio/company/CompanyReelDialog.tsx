@@ -28,6 +28,7 @@ import type { VideoEditorTab } from '@/components/video-composer/editor/VideoEdi
 import type { VideoEditorExit } from '@/components/video-composer/editor/VideoEditorTopBar';
 import { useWorkspaceIdentity } from '@/contexts/WorkspaceIdentityContext';
 import { useCompanyReel, type CompanyReelState } from '@/features/video-studio/company/useCompanyReel';
+import { reelAspectFileSuffix } from '@/features/video-studio/reel-kit/reel-aspect';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import type { HumanLanguage } from '@/i18n/languages';
 import type { CompanyPhotoSubject } from '@/lib/contacts/company-photos';
@@ -96,10 +97,10 @@ interface ReelEditorProps {
   readonly exit: VideoEditorExit;
 }
 
-/** Ο επεξεργαστής της μηχανής· η γλώσσα + ο τρόπος = η πρώτη καρτέλα (η προεπιλογή του πάνελ). */
+/** Ο επεξεργαστής της μηχανής· η γλώσσα + ο τρόπος + το σχήμα = η πρώτη καρτέλα (η προεπιλογή του πάνελ). */
 function ReelEditor({ reel, language, timeline, assets, missingSubjects, presentationLanguages, exit }: ReelEditorProps) {
   const { t } = useTranslation('video-studio');
-  const { mode, setLanguage, setMode } = reel;
+  const { mode, setLanguage, setMode, aspect, setAspect } = reel;
   const leadingTabs = useMemo<readonly VideoEditorTab[]>(() => [{
     id: OPTIONS_TAB_ID,
     label: t(`${K}.options.legend`),
@@ -107,14 +108,15 @@ function ReelEditor({ reel, language, timeline, assets, missingSubjects, present
     content: (
       <section className="flex flex-col gap-4 p-4">
         <CompanyReelOptions languages={presentationLanguages} language={language} onLanguage={setLanguage}
-          mode={mode} onMode={setMode} />
+          mode={mode} onMode={setMode} aspect={aspect} onAspect={setAspect} />
         <CompanyReelSubjectAdvice subjects={missingSubjects} />
       </section>
     ),
-  }], [t, presentationLanguages, language, setLanguage, mode, setMode, missingSubjects]);
-  // Ονόματα αρχείων (όχι κείμενο UI): σταθερά, ASCII, ένα ανά γλώσσα — `company-reel-<γλώσσα>.mp4` / `-cover.webp`.
+  }], [t, presentationLanguages, language, setLanguage, mode, setMode, aspect, setAspect, missingSubjects]);
+  // Ονόματα αρχείων (όχι κείμενο UI): σταθερά, ASCII, ένα ανά γλώσσα και σχήμα — `company-reel-<γλώσσα>[-16x9].mp4`.
   return (
-    <ReelEditorShell prefix={K} timeline={timeline} assets={assets} fileBase={`company-reel-${language}`}
+    <ReelEditorShell prefix={K} timeline={timeline} assets={assets}
+      fileBase={`company-reel-${language}${reelAspectFileSuffix(aspect)}`}
       exit={exit} leadingTabs={leadingTabs} />
   );
 }

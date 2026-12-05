@@ -948,6 +948,55 @@ Premiere «Generate Keyframes» · Descript ducking ανά επίπεδο · Can
 support.microsoft.com/…/Clipchamp/how-to-preview-a-video-in-full-screen-mode · support.microsoft.com/…/use-a-screen-reader-to-explore-and-navigate-in-clipchamp-editor ·
 canva.com/help/creating-and-editing-videos · help.figma.com/hc/en-us/articles/41414918021271 (Hide or minimize the UI) — διαβάστηκαν ως αποσπάσματα αναζήτησης 2026-12-04.
 
+### 3.24 Σχήμα του Reel οντότητας: 9:16 · 16:9 · 1:1 (2026-12-05, Giorgio: «στο YouTube έχουμε και οριζόντια» · έγκριση Φάσης Α μέσω συντονιστή)
+
+**Πρόβλημα.** Το Reel εταιρείας και αγγελίας έβγαινε ΜΟΝΟ 9:16: οι builders δέχονταν ήδη `profile?`, αλλά τα hooks
+(`useCompanyReel` · `useListingReel`) δεν το περνούσαν και δεν υπήρχε επιλογέας ούτε κείμενο.
+
+**Έρευνα (2026-12-05).** Clipchamp: ένα έργο, η αναλογία αλλάζει οποτεδήποτε από κουμπί δίπλα στην εξαγωγή (fill/fit).
+CapCut: «Canvas» → αναλογία + γέμισμα κενού. Premiere: «Auto Reframe Sequence» = διπλότυπη ακολουθία ανά αναλογία — με
+γνωστή αδυναμία ότι τα χειροκίνητα γραφικά δεν μεταφέρονται. YouTube: 9:16 = Short, 16:9 = κανονικό βίντεο (καμία ζώνη UI).
+Real estate: 16:9 για κύρια παρουσίαση/σελίδα αγγελίας, 9:16 για Reels, από το ίδιο υλικό. Zillow/Idealista: **δεν**
+βρέθηκε επίσημη προδιαγραφή — δεν επικαλείται.
+
+**Απόφαση — Φάση Α.**
+- `features/video-studio/reel-kit/reel-aspect.ts` = SSoT: `REEL_ASPECT_CHOICES = ['reel','long','square']`
+  (`satisfies VideoOutputProfileId[]`), `DEFAULT_REEL_ASPECT = 'reel'`, `reelAspectFileSuffix` (κενό για την
+  προεπιλογή — τα υπάρχοντα ονόματα αρχείων μένουν ίδια — αλλιώς `-16x9` / `-1x1` από τη γεωμετρία του προφίλ).
+  Ένα κουμπί ανά **σχήμα**, όχι ανά προφίλ: `short` = ίδια γεωμετρία με `reel` ⇒ δεν προσφέρεται.
+- Και οι δύο builders διαβάζουν την προεπιλογή από το SSoT (όχι `'reel'` γραμμένο δύο φορές).
+- Η διάταξη **δεν** αλλάζει: `reelSceneKit(profile)` ήδη υπολογίζει περιοχή κειμένου (τομή ζωνών πλατφορμών της
+  αναλογίας + EBU R 95) και μέγεθος γραμμάτων στη μικρή πλευρά ⇒ ίδιο φυσικό μέγεθος σε κάθε σχήμα, καμία
+  χειροκίνητη θέση που «φεύγει» (εκεί όπου σπάει το Auto Reframe).
+- `components/video-studio/ReelAspectChoice.tsx`: ο ΕΝΑΣ `ChoiceField`, ετικέτα = προορισμός
+  («Κάθετο 9:16 · Shorts, Reels, TikTok» · «Οριζόντιο 16:9 · YouTube» · «Τετράγωνο 1:1») + μία υπόδειξη.
+  Μπαίνει στο `CompanyReelOptions` και στο `ListingReelDialog`, όπου η πρώτη καρτέλα γίνεται «Επιλογές βίντεο»
+  (σχήμα + οι συμβουλές του κριτή, όταν υπάρχουν· πριν η καρτέλα υπήρχε μόνο με συμβουλές).
+- Hooks: state `aspect`. Οι πηγές εικόνων βγαίνουν από τη βασική κατασκευή ⇒ η αλλαγή σχήματος ΔΕΝ ξαναφορτώνει εικόνες.
+- Ζώνες/προέλεγχος: αμετάβλητα — `safeZoneApplies` κρατά μόνο ζώνες της αναλογίας· σε 16:9/1:1 δεν υπάρχει UI πλατφόρμας
+  να καλύψει ⇒ καμία ψεύτικη ζώνη YouTube.
+- Όνομα αρχείου λήψης: `company-reel-<γλώσσα>` / `listing-reel-<id>` + `reelAspectFileSuffix` (αμετάβλητο για 9:16).
+- i18n `video-studio` el/en: `reelAspect.*` · `listingReel.options`· οι περιγραφές `companyReel/listingReel.description` δεν λένε πια «κάθετο».
+
+**Tests.** `company-video-timeline.test.ts`: το υπάρχον snapshot 9:16 **byte-ταυτόσημο** (χωρίς `-u`) + προεπιλογή ≡ ρητό
+`reel` · σχήμα στο χρονολόγιο, ίδιες πηγές · κείμενο/λογότυπο μέσα στο EBU 5% και εκτός κάθε ζώνης, σε κάθε σχήμα × τρόπο ·
+ίδιο φυσικό μέγεθος ονόματος · snapshots `long`/`square` · κατάληξη αρχείου. `listing-video-timeline.test.ts`: πρώτο
+snapshot της αγγελίας, 3 σχήματα × γραφείο/ιδιώτης. Jest 49/49 · 11 snapshots (3 υπάρχοντα 9:16 πέρασαν byte-ταυτόσημα
+χωρίς `-u` · 8 νέα). ⚠️ **Μετάλλαξη ΔΕΝ μετρήθηκε· τα tests ήταν πράσινα από την αρχή, γιατί οι builders δέχονταν ήδη
+`profile`· το κενό ήταν στα hooks/UI, που ΔΕΝ καλύπτονται από αυτά τα tests.** (Το script μετάλλαξης με επαναφορά μέσω
+`trap` το αρνήθηκε ο ταξινομητής δικαιωμάτων της συνεδρίας· μετάλλαξη επί τόπου χωρίς επαναφορά στην ίδια κλήση
+απαγορεύεται — απόφαση συντονιστή: commit με το κενό δηλωμένο.)
+
+**⏳ Φάση Β (κατεύθυνση, όχι εγκεκριμένη υλοποίηση).** Κάθετη φωτογραφία σε 16:9: το `cover` κόβει ~58% του ύψους μιας 3:4.
+Πρακτική CapCut/Clipchamp = χώρεμα + θολό φόντο από την ίδια εικόνα (`'contain-blur'`, αυτόματα πάνω από κατώφλι
+απόκλισης). Μαζί: σημείο εστίασης `focal {x,y}` 0..1 ανά φωτογραφία (απόφαση Giorgio 2026-12-05), προεπιλογή κέντρο,
+που σέβεται το `cover` σε κάθε σχήμα. Αγγίζουν `TimelineImageFit`/`paint-layers` ⇒ μετά το Κ1 και με συνεννόηση με την Α.
+⏳ Πραγματικά καρέ 16:9/1:1 στον browser — στο τέλος, προς Giorgio.
+
+**Πηγές.** helpx.adobe.com/premiere-pro/using/auto-reframe.html · support.microsoft.com/en-us/clipchamp/how-to-change-the-aspect-ratio-of-a-video ·
+capcut.com/resource/change-video-aspect-ratio · homejab.com/maximizing-real-estate-video-impact-when-to-go-horizontal-vs-vertical/ ·
+virtuance.com/social-media-video/ — αποσπάσματα αναζήτησης 2026-12-05.
+
 ## 4. Ευρήματα έρευνας (2026-12-01)
 
 ### 4.1 Ο muxer — ✅ ΑΠΟΦΑΣΙΣΤΗΚΕ: Mediabunny (Μ6, Giorgio 2026-12-01)
@@ -1063,6 +1112,7 @@ canva.com/help/creating-and-editing-videos · help.figma.com/hc/en-us/articles/4
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-05 | **§3.24 Φάση Α — σχήμα του Reel οντότητας (9:16 · 16:9 · 1:1).** Νέα: `features/video-studio/reel-kit/reel-aspect.ts` (`REEL_ASPECT_CHOICES` · `DEFAULT_REEL_ASPECT` · `reelAspectFileSuffix`) · `components/video-studio/ReelAspectChoice.tsx` (ο ΕΝΑΣ `ChoiceField`, ετικέτα = προορισμός). Αλλαγές: `company-video-timeline` · `listing-video-timeline` (προεπιλογή από το SSoT) · `useCompanyReel` · `useListingReel` (state `aspect`· πηγές από τη βασική κατασκευή ⇒ καμία επαναφόρτωση εικόνων) · `CompanyReelOptions` · `CompanyReelDialog` · `ListingReelDialog` (καρτέλα «Επιλογές βίντεο») · `video-studio.json` el/en (`reelAspect.*` · `listingReel.options` · περιγραφές χωρίς «κάθετο»). Διάταξη αμετάβλητη: `reelSceneKit(profile)` ήδη υπολογίζει περιοχή + μέγεθος ανά σχήμα. Tests: jest 49/49 · snapshots 3 υπάρχοντα 9:16 byte-ταυτόσημα + 8 νέα. ⚠️ Μετάλλαξη ΔΕΝ μετρήθηκε· τα tests ήταν πράσινα από την αρχή, γιατί οι builders δέχονταν ήδη `profile`· το κενό ήταν στα hooks/UI, που ΔΕΝ καλύπτονται από αυτά τα tests. ⏳ καρέ στον browser · Φάση Β (`contain-blur` + σημείο εστίασης). |
 | 2026-12-05 | **§3.19 κομμάτι 1 της λωρίδας μουσικής — μοντέλο + μίξη + εξαγωγή + Δ49 (Γ2).** Το `TimelineMusicBed` (ΕΝΑ κομμάτι, πάντα από το 0) αντικαταστάθηκε από `musicClips?: TimelineMusicClip[]`. Χωρίς shim: αποδείχθηκε με grep ότι κανένα αποθηκευμένο `TimelineAudio` δεν υπάρχει (μόνο `useState` + inline δεδομένα tests). Νέο κοινό σχήμα `TimelineAudioClip` (φωνή = το ίδιο). `audio-mix-plan`: ΕΝΑ `placedSpan` για μουσική και φωνή· στάθμη + fades στο `envelope` κάθε πηγής, ducking στο `musicEnvelope` του διαύλου (δύο γειτονικά clips δεν μοιράζονται σημείο καμπύλης). `render-audio-mix`: `envelope` ανά πηγή· το loop ξεκινά πια από το `offsetSec` (κομμένη αρχή). `collectTimelineMusicIds` ⇒ Δ49 για ΠΟΛΛΑ κομμάτια: `TimelineExportPanel.music` / `EngineTabContext.music` = `readonly MusicAsset[]`, ένα `MusicCreditNote` ανά κομμάτι, από το ΙΔΙΟ timeline που μιξάρεται (όχι από το πάνελ). Το πάνελ ήχου βγάζει ΕΝΑ clip [0, τέλος]· η επεξεργασία ανά clip = κομμάτι 2 (⏳, κέλυφος `lanes/` της Α). Tests: `music-lane-mix-plan.test.ts` (νέο: round-trip JSON · κενά · γειτονικά clips · όρια πηγής/loop/κομμένη αρχή · ids Δ49) + `audio-loudness-mix-preflight` · `audio-settings-and-ducking` στο νέο σχήμα. Locale: καμία αλλαγή. **Απόφαση Giorgio για τις πηγές μουσικής** (§3.19 σημ. 1): μόνο CC0/CC-BY (CC-BY ⇒ πλήρες TASL, CHECK 3.69) · κλασική = μόνο CC0/CC-BY **ηχογραφήσεις** (η εκτέλεση δεν είναι κοινό κτήμα) · Musopen/Wikimedia Commons · κατέβασμα και φύλαξη στον δικό μας χώρο (CORS/διαθεσιμότητα · απόδειξη άδειας · αμετάβλητο · ιδιωτικότητα · προμέτρηση έντασης) · επιμελημένη συλλογή ~20–40 · εξαγωγή και χωρίς μουσική · καμία προεπιλογή · φύλαξη στο `public/audio/music` (απόδειξη sha256 της 3.69 στο ευρετήριο git · ίδιο origin · χωρίς tenant) με όριο μεγέθους + AAC ~128 kbps μέσω `transcode`, όχι LFS. |
 | 2026-12-05 | **§3.18 σημείο 8 — αντίθεση κειμένου στον ΕΝΑ προέλεγχο** (`text-contrast`, ομάδα «Αναγνωσιμότητα»). Νέα: `lib/color/wcag-contrast.ts` (SSoT αριθμητικής WCAG + `WCAG_LARGE_TEXT`) · `video-composer/preflight/text-contrast.ts` (στόχοι · κατώφλι μεγέθους · κρίση χειρότερου 5% ανά εικονοστοιχείο) · `hooks/media/useTextContrastProbe.ts` · tests `wcag-contrast-parity` · `text-contrast` · `useTextContrastProbe`. Αλλαγές: `render-poster-frame.ts` (εξάγει `sampleTimelineFrame`, ο ΕΝΑΣ ζωγράφος εκτός οθόνης) · `config/media-constants.ts` (`VIDEO_TEXT_REFERENCE_CSS_PX = 320`, WCAG 1.4.10· ⚠️ αύξηση = λιγότερη αυστηρότητα) · `preflight/video-preflight.ts` (input `contrast?`· εύρημα με τη διεύθυνση στρώματος, όπως το safe-zone) · `useVideoPreflight` (5η παράμετρος) · `VideoEditorWorkspace` · `preflight-issue-text.ts` (ομάδα `readability`, κλικ ⇒ καρέ) · `files-media.json` el/en · `lib/landing/hero-legibility.ts` (λεπτό στρώμα, ίδιοι αριθμοί — ADR-881). Δηλωμένο ζεύγος node↔runtime με `scripts/lib/contrast/wcag-contrast.js` + εκτελεστική άγκυρα (ADR-770). Μπαγιάτικα ⚠️ §3.17 (τα tests υπάρχουν) και §3.18 (ο ήχος περνά) διορθώθηκαν. Στοχευμένα jest πράσινα· ⚠️ **δεν** έγινε δοκιμή στον browser. |
 | 2026-12-05 | **§3.19 πάνελ ήχου — αριθμοί στη γλώσσα του ανθρώπου.** Το `AudioPanel` τύπωνε `toFixed(1)` («-14.0 LUFS», «0.5″») ενώ ο προέλεγχος τυπώνει «-24,6» ⇒ δύο μορφές για τον ίδιο αριθμό στην ίδια οθόνη. Τώρα `formatNumberIn(i18n.language, …)` (`@/lib/intl-formatting`), ίδια πηγή γλώσσας με τον `PreflightPanel`, με **σταθερό** ένα δεκαδικό (`min=max=1`: ο μετρητής δεν πηδά από «-14,0» σε «-14»). Αφορά ένταση LUFS, κορυφή dBTP, fade in/out. Νέο: `components/video-composer/audio-readout-format.ts` (`formatAudioReadout`). Locale: καμία αλλαγή. Άγκυρα: `__tests__/audio-readout-format.test.ts` (el «-14,0» · en «-14.0» · -14 ⇒ «-14,0»)· μετάλλαξη `toFixed(1)` ⇒ 2/2 κόκκινα. |

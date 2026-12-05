@@ -8,6 +8,8 @@
  * 🔑 Η αγγελία έρχεται **ήδη** από το σύνορο ανάγνωσης (`usePublicListing`, CHECK 3.74)· καμία νέα ανάγνωση εδώ.
  * 🔑 Το QR αποδίδεται **μόνο** για ιδιώτη με δημόσια, προσβάσιμη σελίδα, και η βιβλιοθήκη φορτώνεται τεμπέλικα
  *    (όπως στο `ShowcaseQrPanel`). Σφάλμα απόδοσης ⇒ μένει `pending`· ποτέ βίντεο χωρίς κανάλι επικοινωνίας.
+ * 🔑 **Η αλλαγή σχήματος ΔΕΝ ξαναφορτώνει εικόνες** (ADR-957 §3.24): οι πηγές βγαίνουν από τη βασική κατασκευή
+ *    (προεπιλεγμένο σχήμα) — το `useTimelineAssets` κλειδώνει στην ταυτότητα του αντικειμένου, όπως στο Reel εταιρείας.
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -22,9 +24,15 @@ import type { ListingCustody } from '@/lib/owner-property/listing-custody';
 import { resolveDisplayPrice } from '@/lib/properties/price-resolver';
 import type { PublicListing } from '@/types/public-listing';
 import type { CompanyClosingCard } from '../company/company-video-timeline';
+import { DEFAULT_REEL_ASPECT, type ReelAspect } from '../reel-kit/reel-aspect';
 import { REEL_FONT_FAMILY } from '../reel-kit/reel-frame';
 import { listingPublicPageUrl } from './listing-video-readiness';
-import { buildListingVideoTimeline, type ListingReelClosing, type ListingVideoBuild } from './listing-video-timeline';
+import {
+  buildListingVideoTimeline,
+  type ListingReelClosing,
+  type ListingVideoBuild,
+  type ListingVideoTimelineInput,
+} from './listing-video-timeline';
 
 const NO_SOURCES: TimelineAssetSources = {};
 /** Πλευρά του QR σε pixels — αρκετά μεγάλη για καθαρή σάρωση από οθόνη 1080p. */
@@ -45,6 +53,9 @@ export interface UseListingReelInput {
 
 export interface ListingReelState {
   readonly build: ListingVideoBuild;
+  /** Το σχήμα του βίντεο (ADR-957 §3.24) — προεπιλογή κάθετο 9:16. */
+  readonly aspect: ReelAspect;
+  readonly setAspect: (aspect: ReelAspect) => void;
   readonly assets: UseTimelineAssets;
 }
 
@@ -76,18 +87,24 @@ export function useListingReel({ listingId, listing, custody, agency }: UseListi
   const publicPageUrl = useMemo(() => listingPublicPageUrl(listingId), [listingId]);
   const qrImage = useQrImage(custody === 'personal' ? publicPageUrl : null);
   const language = resolveHumanLanguage(i18n.language);
+  const [aspect, setAspect] = useState<ReelAspect>(DEFAULT_REEL_ASPECT);
 
-  const build = useMemo(() => {
+  const input = useMemo<ListingVideoTimelineInput>(() => {
     const facts: string[] = [];
     if (listing?.areaSqm) facts.push(t('listingReel.facts.area', { area: formatNumber(listing.areaSqm) }));
     if (listing?.bedrooms) facts.push(t('listingReel.facts.bedrooms', { count: listing.bedrooms }));
-    return buildListingVideoTimeline({
+    return {
       listing, custody, publicPageUrl, language, measure,
       texts: { price: listing !== null ? displayPriceLabel(t, resolveDisplayPrice(listing)) : '', facts },
       closing: closingOf(custody, agency, qrImage, t('listingReel.qrLabel')),
-    });
+    };
   }, [listing, custody, publicPageUrl, language, measure, t, agency, qrImage]);
 
-  const assets = useTimelineAssets(build.kind === 'built' ? build.sources : NO_SOURCES);
-  return { build, assets };
+  const base = useMemo(() => buildListingVideoTimeline(input), [input]);
+  const build = useMemo(
+    () => (aspect === DEFAULT_REEL_ASPECT ? base : buildListingVideoTimeline({ ...input, profile: aspect })),
+    [base, input, aspect],
+  );
+  const assets = useTimelineAssets(base.kind === 'built' ? base.sources : NO_SOURCES);
+  return { build, aspect, setAspect, assets };
 }

@@ -11,6 +11,7 @@
  *    είναι δημοσιευμένο δεν υπάρχει εδώ.
  * 🔑 **Γραφείο** (Δ55): κάρτα κλεισίματος από την επαφή του χώρου (`useContactById`) + λογότυπο του χώρου· χωρίς επαφή
  *    χώρου ⇒ ο λόγος, ποτέ κάρτα χωρίς όνομα. **Ιδιώτης**: καμία ανάγνωση εταιρείας — μόνο QR.
+ * 🔑 **Πρώτη καρτέλα = επιλογές**: σχήμα (ADR-957 §3.24) και, όταν υπάρχουν, οι συμβουλές του κριτή.
  * 🔒 Δεν γράφει τίποτα· το κουμπί φαίνεται μόνο σε όποιον διαχειρίζεται την αγγελία (`canCreateListingReel`).
  */
 
@@ -22,6 +23,7 @@ import type { VideoEditorExit } from '@/components/video-composer/editor/VideoEd
 import { useWorkspaceIdentity } from '@/contexts/WorkspaceIdentityContext';
 import { companyClosingCard } from '@/features/video-studio/company/company-video-timeline';
 import { useListingReel, type ListingReelAgency } from '@/features/video-studio/listing/useListingReel';
+import { reelAspectFileSuffix, type ReelAspect } from '@/features/video-studio/reel-kit/reel-aspect';
 import type { ListingVideoAdvice } from '@/features/video-studio/listing/listing-video-readiness';
 import { useContactById } from '@/hooks/useContactById';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
@@ -29,12 +31,13 @@ import { brandLogoPublicPath } from '@/lib/company/brand-logo-public-url';
 import { usePublicListing } from '@/services/realtime/hooks/usePublicListings';
 import { isCompanyContact } from '@/types/contacts/contracts';
 import type { PublicListing } from '@/types/public-listing';
+import { ReelAspectChoice } from '../ReelAspectChoice';
 import { ReelAssetsGate, ReelEditor, ReelFrame, ReelStudioOverlay } from '../ReelStudioOverlay';
 import type { ListingReelDialogProps } from './listing-reel-surface-props';
 import { ListingReelAdvice, ListingReelGaps, ListingReelNoAgencyCard } from './ListingReelGaps';
 
 const K = 'listingReel';
-const ADVICE_TAB_ID = 'reel-advice';
+const OPTIONS_TAB_ID = 'reel-options';
 const NO_ADVICE: readonly ListingVideoAdvice[] = [];
 
 export function ListingReelDialog({ open, onOpenChange, listingId, custody }: ListingReelDialogProps) {
@@ -77,15 +80,16 @@ interface StudioProps extends SurfaceProps {
 
 function ListingReelStudio({ exit, listingId, custody, listing, agency }: StudioProps) {
   const reel = useListingReel({ listingId, listing, custody, agency });
-  const { build } = reel;
-  const leadingTabs = useAdviceTabs(build.kind === 'built' ? build.readiness.advice : NO_ADVICE);
+  const { build, aspect, setAspect } = reel;
+  const leadingTabs = useOptionsTabs(build.kind === 'built' ? build.readiness.advice : NO_ADVICE, aspect, setAspect);
   const frame = (children: ReactNode) => <ReelFrame prefix={K} exit={exit}>{children}</ReelFrame>;
   if (build.kind === 'incomplete') return frame(<ListingReelGaps gaps={build.gaps} photoCount={build.photoCount} />);
   if (build.kind === 'pending') return frame(<ReelPending />);
   return (
     <ReelAssetsGate prefix={K} exit={exit} assets={reel.assets}>
       {(assets) => (
-        <ReelEditor prefix={K} timeline={build.timeline} assets={assets} fileBase={`listing-reel-${listingId}`}
+        <ReelEditor prefix={K} timeline={build.timeline} assets={assets}
+          fileBase={`listing-reel-${listingId}${reelAspectFileSuffix(aspect)}`}
           exit={exit} leadingTabs={leadingTabs} />
       )}
     </ReelAssetsGate>
@@ -97,13 +101,27 @@ function ReelPending() {
   return <p role="status" className="m-0 text-muted-foreground">{t(`${K}.loading`)}</p>;
 }
 
-/** Η πρώτη καρτέλα του πάνελ: η συμβουλή του κριτή (κάτοψη · 3D) — κενή ⇒ καμία καρτέλα. */
-function useAdviceTabs(advice: readonly ListingVideoAdvice[]): readonly VideoEditorTab[] {
+/** Η πρώτη καρτέλα του πάνελ: το σχήμα + η συμβουλή του κριτή (κάτοψη · 3D), όταν υπάρχει. */
+function useOptionsTabs(
+  advice: readonly ListingVideoAdvice[],
+  aspect: ReelAspect,
+  onAspect: (aspect: ReelAspect) => void,
+): readonly VideoEditorTab[] {
   const { t } = useTranslation('video-studio');
-  return useMemo<readonly VideoEditorTab[]>(() => (advice.length === 0 ? [] : [{
-    id: ADVICE_TAB_ID,
-    label: t(`${K}.advice.legend`),
+  return useMemo<readonly VideoEditorTab[]>(() => [{
+    id: OPTIONS_TAB_ID,
+    label: t(`${K}.options`),
     icon: SlidersHorizontal,
-    content: <section className="flex flex-col gap-4 p-4"><ListingReelAdvice advice={advice} /></section>,
-  }]), [t, advice]);
+    content: (
+      <section className="flex flex-col gap-4 p-4">
+        <ReelAspectChoice value={aspect} onChange={onAspect} />
+        {advice.length > 0 && (
+          <section aria-label={t(`${K}.advice.legend`)} className="flex flex-col gap-2">
+            <h3 className="m-0 text-sm font-medium">{t(`${K}.advice.legend`)}</h3>
+            <ListingReelAdvice advice={advice} />
+          </section>
+        )}
+      </section>
+    ),
+  }], [t, advice, aspect, onAspect]);
 }

@@ -23,6 +23,7 @@ import {
   type VideoTimeline,
 } from '@/lib/media/video-composer';
 import type { CompanyClosingCard } from '../company/company-video-timeline';
+import { DEFAULT_REEL_ASPECT } from '../reel-kit/reel-aspect';
 import { captionChunks, type ReelTextMeasure } from '../reel-kit/reel-captions';
 import { REEL_FONT_FAMILY } from '../reel-kit/reel-frame';
 import {
@@ -61,6 +62,7 @@ export interface ListingVideoTimelineInput extends ListingVideoReadinessInput {
   /** `null` όσο το QR του ιδιώτη δεν έχει ακόμη αποδοθεί σε εικόνα. */
   readonly closing: ListingReelClosing | null;
   readonly measure: ReelTextMeasure;
+  /** Απόν ⇒ `DEFAULT_REEL_ASPECT` (9:16, Δ5 · ADR-957 §3.24). */
   readonly profile?: VideoOutputProfileId;
 }
 
@@ -127,7 +129,7 @@ export function buildListingVideoTimeline(input: ListingVideoTimelineInput): Lis
   const readiness = listingVideoReadiness(input);
   if (readiness.kind !== 'ready') return readiness;
   if (input.closing === null) return { kind: 'pending' };
-  const kit = reelSceneKit(input.profile ?? 'reel', input.measure);
+  const kit = reelSceneKit(input.profile ?? DEFAULT_REEL_ASPECT, input.measure);
   const timeline: VideoTimeline = {
     schemaVersion: TIMELINE_SCHEMA_VERSION, profile: kit.profile, fontFamily: REEL_FONT_FAMILY,
     chapters: [{ id: 'listing', title: readiness.listing.title, scenes: scenesOf(kit, readiness, input, input.closing) }],

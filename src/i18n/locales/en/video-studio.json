@@ -1,7 +1,7 @@
 {
   "companyReel": {
     "title": "Company reel",
-    "description": "A vertical 9:16 video for Instagram, TikTok, YouTube Shorts and Facebook, made from your company's logo, photos and presentation.",
+    "description": "A video for YouTube, Instagram, TikTok and Facebook — vertical, horizontal or square — made from your company's logo, photos and presentation.",
     "loading": "Loading photos…",
     "loadError": "The photos could not be loaded.",
     "retry": "Try again",
@@ -48,7 +48,8 @@
   },
   "listingReel": {
     "title": "Listing reel",
-    "description": "A short vertical video from the listing's published photos, floor plan and price.",
+    "description": "A short video (vertical, horizontal or square) from the listing's published photos, floor plan and price.",
+    "options": "Video options",
     "loading": "Preparing the video…",
     "loadError": "The listing images could not be loaded.",
     "retry": "Try again",
@@ -73,6 +74,23 @@
       "legend": "Tips",
       "floorplan": "Add a floor plan: it gets its own card in the video.",
       "tour3d": "The 3D walk-through will come in a later version."
+    }
+  },
+  "reelAspect": {
+    "legend": "Video shape",
+    "choices": {
+      "reel": {
+        "label": "Vertical 9:16 · Shorts, Reels, TikTok",
+        "hint": "For phones: YouTube Shorts, Instagram and Facebook Reels, TikTok."
+      },
+      "long": {
+        "label": "Horizontal 16:9 · YouTube",
+        "hint": "For regular YouTube videos, websites and computer or TV screens."
+      },
+      "square": {
+        "label": "Square 1:1",
+        "hint": "For Instagram and Facebook feed posts."
+      }
     }
   }
 }

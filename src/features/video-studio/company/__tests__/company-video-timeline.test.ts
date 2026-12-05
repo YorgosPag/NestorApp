@@ -8,10 +8,12 @@
 import type { CompanyBrandLogo } from '@/types/company-brand';
 import type { WorkspaceIdentityResponse } from '@/types/company-self-contact';
 import type { Contact } from '@/types/contacts';
+import { VIDEO_OUTPUT_PROFILES } from '@/config/media-constants';
 import { VIDEO_PLATFORM_IDS } from '@/config/video-platform-specs';
 import { safeZoneIssues, type TimelineScene, type VideoTimeline } from '@/lib/media/video-composer';
 import { COMPANY_VIDEO_MIN_PHOTOS } from '../company-video-readiness';
-import { reelTextRegion as companyVideoTextRegion } from '../../reel-kit/reel-frame';
+import { DEFAULT_REEL_ASPECT, REEL_ASPECT_CHOICES, reelAspectFileSuffix, type ReelAspect } from '../../reel-kit/reel-aspect';
+import { fontSizeFor, REEL_TYPE_SCALE, reelTextRegion as companyVideoTextRegion } from '../../reel-kit/reel-frame';
 import {
   buildCompanyVideoTimelines,
   COMPANY_PRESENTATION_MODES,
@@ -173,5 +175,68 @@ describe('ταυτότητα εξόδου μετά την εξαγωγή στο 
       websites: [{ url: 'https://alfa.gr/', type: 'company' }],
     });
     expect(build({ contact: withContact, presentationMode: mode })).toMatchSnapshot();
+  });
+});
+
+// ADR-957 §3.24: ο άνθρωπος διαλέγει σχήμα. Η προεπιλογή μένει ΤΑΥΤΟΣΗΜΗ με το 9:16 πριν τον επιλογέα (snapshot
+// παραπάνω, αμετάβλητο)· τα άλλα δύο σχήματα έχουν δικό τους snapshot.
+describe('σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24)', () => {
+  const insideTitleSafe = (timeline: VideoTimeline): boolean => scenesOf(timeline)
+    .flatMap((s) => s.layers)
+    .filter((l) => l.kind === 'text' || l.id === 'logo' || l.id === 'qr')
+    .every(({ box }) => box.x >= 0.05 - 1e-9 && box.y >= 0.05 - 1e-9
+      && box.x + box.w <= 0.95 + 1e-9 && box.y + box.h <= 0.95 + 1e-9);
+
+  it('χωρίς σχήμα ⇒ η προεπιλογή, ίδια με το ρητό `reel`', () => {
+    expect(DEFAULT_REEL_ASPECT).toBe('reel');
+    expect(build()).toEqual(build({ profile: 'reel' }));
+  });
+
+  it.each(REEL_ASPECT_CHOICES)('%s: το χρονολόγιο φέρει το σχήμα, οι εικόνες είναι οι ΙΔΙΕΣ (καμία νέα φόρτωση)', (aspect) => {
+    const result = built({ profile: aspect });
+    expect(result.versions.map((v) => v.timeline.profile)).toEqual(result.versions.map(() => aspect));
+    expect(result.sources).toEqual(built().sources);
+  });
+
+  it.each(REEL_ASPECT_CHOICES)('%s: κείμενο και λογότυπο μέσα στο περιθώριο τίτλων EBU R 95 και έξω από κάθε ζώνη', (aspect) => {
+    for (const mode of COMPANY_PRESENTATION_MODES) {
+      for (const { timeline } of built({ profile: aspect, presentationMode: mode }).versions) {
+        expect(insideTitleSafe(timeline)).toBe(true);
+        expect(safeZoneIssues(timeline, VIDEO_PLATFORM_IDS)).toEqual([]);
+      }
+    }
+  });
+
+  it('κάθε ρόλος έχει το ΙΔΙΟ φυσικό μέγεθος σε κάθε σχήμα (μετρημένο στη μικρή πλευρά)', () => {
+    const px = (aspect: ReelAspect, role: keyof typeof REEL_TYPE_SCALE): number =>
+      fontSizeFor(aspect, REEL_TYPE_SCALE[role].shortSide) * VIDEO_OUTPUT_PROFILES[aspect].height;
+    for (const role of Object.keys(REEL_TYPE_SCALE) as (keyof typeof REEL_TYPE_SCALE)[]) {
+      expect(px('long', role)).toBeCloseTo(px('reel', role), 6);
+      expect(px('square', role)).toBeCloseTo(px('reel', role), 6);
+    }
+  });
+
+  it('το όνομα παίρνει μέγεθος ρόλου, και ποτέ μικρότερο σε φαρδύτερο καρέ (χωρά ολόκληρο, Δ36)', () => {
+    const nameSizePx = (aspect: ReelAspect): number => {
+      const name = scenesOf(timelineOf(built({ profile: aspect }), 'el'))[0].layers.find((l) => l.id === 'name');
+      if (name?.kind !== 'text') throw new Error('καμία στρώση ονόματος');
+      return name.fontSize * VIDEO_OUTPUT_PROFILES[aspect].height;
+    };
+    // «ΑΛΦΑ Κατασκευαστική»: στο στενό 9:16 δεν χωρά στο μέγεθος ονόματος ⇒ πέφτει στο σώμα· στο 16:9 χωρά.
+    expect(nameSizePx('reel')).toBeCloseTo(fontSizeFor('reel', REEL_TYPE_SCALE.body.shortSide) * 1920, 6);
+    expect(nameSizePx('long')).toBeCloseTo(fontSizeFor('long', REEL_TYPE_SCALE.name.shortSide) * 1080, 6);
+    expect(nameSizePx('long')).toBeGreaterThanOrEqual(nameSizePx('reel'));
+  });
+
+  it.each(['long', 'square'] as const)('%s: snapshot σκηνών και στρώσεων', (aspect) => {
+    const withContact = company({
+      phones: [{ number: '2101234567', type: 'work', isPrimary: true }],
+      websites: [{ url: 'https://alfa.gr/', type: 'company' }],
+    });
+    expect(build({ contact: withContact, profile: aspect })).toMatchSnapshot();
+  });
+
+  it('κατάληξη αρχείου: κενή για την προεπιλογή, αλλιώς η αναλογία της γεωμετρίας', () => {
+    expect(REEL_ASPECT_CHOICES.map(reelAspectFileSuffix)).toEqual(['', '-16x9', '-1x1']);
   });
 });

@@ -36,6 +36,7 @@ import { splitSentences } from '@/lib/text/sentence-segments';
 import { resolveCompanyName } from '@/services/company/company-name-resolver';
 import { isCompanyContact, type CompanyContact } from '@/types/contacts/contracts';
 import { getPrimaryPhone } from '@/types/contacts/helpers';
+import { DEFAULT_REEL_ASPECT } from '../reel-kit/reel-aspect';
 import { captionChunks, type ReelTextMeasure } from '../reel-kit/reel-captions';
 import { REEL_FONT_FAMILY } from '../reel-kit/reel-frame';
 import {
@@ -208,7 +209,7 @@ export function buildCompanyVideoTimelines(input: CompanyVideoTimelineInput): Co
     return { kind: 'self-contact-unusable', reason: 'not-loaded' };
   }
   const mode = input.presentationMode ?? 'over-photos';
-  const kit = reelSceneKit(input.profile ?? 'reel', input.measure);
+  const kit = reelSceneKit(input.profile ?? DEFAULT_REEL_ASPECT, input.measure);
   const data = companyDataOf(contact);
   const versions = readiness.presentationLanguages.map((language) => ({
     language,

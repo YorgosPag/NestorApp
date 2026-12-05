@@ -4,9 +4,11 @@
  * Η μέτρηση κειμένου είναι ντετερμινιστική (πλάτος ∝ χαρακτήρες × μέγεθος).
  */
 
-import type { TimelineLayer, TimelineScene } from '@/lib/media/video-composer';
+import { VIDEO_PLATFORM_IDS } from '@/config/video-platform-specs';
+import { safeZoneIssues, type TimelineLayer, type TimelineScene } from '@/lib/media/video-composer';
 import { publicListingFixture } from '@/test-utils/public-listing-fixture';
 import type { ListingImage, PublicListing } from '@/types/public-listing';
+import { DEFAULT_REEL_ASPECT, REEL_ASPECT_CHOICES } from '../../reel-kit/reel-aspect';
 import { LISTING_VIDEO_MIN_PHOTOS, listingVideoReadiness } from '../listing-video-readiness';
 import {
   buildListingVideoTimeline,
@@ -123,5 +125,36 @@ describe('buildListingVideoTimeline — σκηνές', () => {
 
   it('χωρίς γραμμές στοιχείων ⇒ καμία κάρτα στοιχείων', () => {
     expect(scenes(build({ texts: { price: '250.000 €', facts: [] } })).map((scene) => scene.id)).not.toContain('facts-0');
+  });
+});
+
+// ADR-957 §3.24: ο άνθρωπος διαλέγει σχήμα. Η αγγελία δεν είχε snapshot — αποκτά ένα ανά σχήμα και κλείσιμο, ώστε
+// κάθε μελλοντική αλλαγή διάταξης (σειρά φωτογραφιών, μεταβάσεις, σημείο εστίασης) να φαίνεται σε ΟΛΑ τα σχήματα.
+describe('σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24)', () => {
+  const builtTimeline = (result: ListingVideoBuild) => {
+    if (result.kind !== 'built') throw new Error(`αναμενόταν built, ήρθε ${result.kind}`);
+    return result;
+  };
+
+  it('χωρίς σχήμα ⇒ η προεπιλογή, ίδια με το ρητό `reel`', () => {
+    expect(build()).toEqual(build({ profile: DEFAULT_REEL_ASPECT }));
+  });
+
+  it.each(REEL_ASPECT_CHOICES)('%s: το χρονολόγιο φέρει το σχήμα, οι εικόνες είναι οι ΙΔΙΕΣ', (aspect) => {
+    const result = builtTimeline(build({ profile: aspect }));
+    expect(result.timeline.profile).toBe(aspect);
+    expect(result.sources).toEqual(builtTimeline(build()).sources);
+  });
+
+  it.each(REEL_ASPECT_CHOICES)('%s: κανένα κείμενο μέσα σε ζώνη πλατφόρμας (γραφείο και ιδιώτης)', (aspect) => {
+    const agency = builtTimeline(build({ profile: aspect }));
+    const personal = builtTimeline(build({ profile: aspect, custody: 'personal', publicPageUrl: PAGE, closing: PERSONAL }));
+    expect(safeZoneIssues(agency.timeline, VIDEO_PLATFORM_IDS)).toEqual([]);
+    expect(safeZoneIssues(personal.timeline, VIDEO_PLATFORM_IDS)).toEqual([]);
+  });
+
+  it.each(REEL_ASPECT_CHOICES)('%s: snapshot σκηνών και στρώσεων (γραφείο · ιδιώτης)', (aspect) => {
+    expect(build({ profile: aspect })).toMatchSnapshot();
+    expect(build({ profile: aspect, custody: 'personal', publicPageUrl: PAGE, closing: PERSONAL })).toMatchSnapshot();
   });
 });
