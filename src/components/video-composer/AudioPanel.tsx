@@ -24,6 +24,7 @@ import {
   type TimelineDuckingLevel,
 } from '@/lib/media/video-composer';
 
+import { formatAudioReadout } from './audio-readout-format';
 import { MusicCreditNote } from './MusicCreditNote';
 
 /** Radix Select reserves `''` (CHECK 3.48) ⇒ «no music» has its own value. */
@@ -151,8 +152,8 @@ function FadeSliders({ settings, onChange }: {
   settings: TimelineAudioSettings;
   onChange: (patch: Partial<TimelineAudioSettings>) => void;
 }) {
-  const { t } = useTranslation('files-media');
-  const seconds = (value: number) => t('media.audio.seconds', { value: value.toFixed(1) });
+  const { t, i18n } = useTranslation('files-media');
+  const seconds = (value: number) => t('media.audio.seconds', { value: formatAudioReadout(i18n.language, value) });
   return (
     <>
       <LevelSlider label={t('media.audio.fadeIn')} value={settings.fadeInSec} max={AUDIO_FADE_RANGE_SEC.max}
@@ -165,14 +166,17 @@ function FadeSliders({ settings, onChange }: {
 
 /** The measured loudness of THE mix (after normalisation) — what the export will carry. */
 function LoudnessReadout({ mix }: { mix: TimelineAudioMixState }) {
-  const { t } = useTranslation('files-media');
+  const { t, i18n } = useTranslation('files-media');
   if (mix.status === 'loading') return <p className="m-0 text-muted-foreground" role="status">{t('media.audio.measuring')}</p>;
   if (mix.status === 'error') return <p className="m-0 text-destructive" role="alert">{t('media.audio.unavailable')}</p>;
   if (mix.status !== 'ready') return null;
   const { integratedLufs, truePeakDbtp } = mix.mix.loudness;
   return (
     <p className="m-0 tabular-nums text-muted-foreground" role="status">
-      {t('media.audio.loudness', { lufs: integratedLufs.toFixed(1), peak: truePeakDbtp.toFixed(1) })}
+      {t('media.audio.loudness', {
+        lufs: formatAudioReadout(i18n.language, integratedLufs),
+        peak: formatAudioReadout(i18n.language, truePeakDbtp),
+      })}
     </p>
   );
 }
