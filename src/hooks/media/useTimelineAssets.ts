@@ -11,9 +11,13 @@
  *   (TanStack Query · SWR). Το κλειδί άλλαξε ⇒ `loading` **στο ΙΔΙΟ render**, πριν τρέξει οποιοδήποτε effect. Αλλιώς ο
  *   οικοδεσπότης ζευγάρωνε το ΠΑΛΙΟ `ready` με το ΝΕΟ χρονολόγιο ⇒ `missing-asset: photo-0` (Reel αγγελίας, σφάλμα
  *   παραγωγής) — και στο `reload` έδινε για ένα render bitmaps που κλείνουν στο ίδιο commit.
+ * 🔑 **Ένα αποτέλεσμα ανήκει και στην ΕΚΤΕΛΕΣΗ του effect που το έδωσε** (`run`). Το effect μπορεί να ξανατρέξει με
+ *   ΙΔΙΟ κλειδί: Fast Refresh, ή `<Activity>` (σβήνει τα effects και κρατά το state). Το cleanup έχει ήδη κλείσει τα
+ *   bitmaps, οπότε ένα `ready` εκείνης της εκτέλεσης θα έδινε στον ζωγράφο πηγή **detached** (`drawImage`). Το cleanup
+ *   προχωρά τον μετρητή ⇒ το αποτέλεσμα ΠΑΥΕΙ να είναι τρέχον στο ΙΔΙΟ render, πριν η νέα εκτέλεση φορτώσει.
  * ⚠️ Το `sources` πρέπει να είναι σταθερό (σταθερά ή `useMemo`) — αλλιώς φορτώνει σε κάθε render.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 
 import {
   isTimelineCompositionError,
@@ -43,19 +47,24 @@ interface LoadKey {
   readonly attempt: number;
 }
 
-/** Ένα αποτέλεσμα μαζί με το κλειδί της φόρτωσης που το έδωσε. */
+/** Ένα αποτέλεσμα μαζί με το κλειδί της φόρτωσης και την εκτέλεση του effect που το έδωσε. */
 interface KeyedResult extends LoadKey {
+  /** Η εκτέλεση του effect· το cleanup της την ακυρώνει (ο μετρητής προχωρά). */
+  readonly run: number;
   readonly state: TimelineAssetsState;
 }
 
 export function useTimelineAssets(sources: TimelineAssetSources): UseTimelineAssets {
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<KeyedResult | null>(null);
+  /** Η τρέχουσα εκτέλεση του effect· αλλάζει ΜΟΝΟ στο commit (effect · cleanup), άρα η ανάγνωση στο render είναι σταθερή. */
+  const runRef = useRef(0);
 
   useEffect(() => {
+    const run = ++runRef.current;
     const controller = new AbortController();
     let loaded: TimelineAssets | null = null;
-    const settle = (state: TimelineAssetsState) => setResult({ sources, attempt, state });
+    const settle = (state: TimelineAssetsState) => setResult({ sources, attempt, run, state });
     loadTimelineAssets(sources, controller.signal).then(
       (assets) => {
         if (controller.signal.aborted) return releaseTimelineAssets(assets);
@@ -68,12 +77,14 @@ export function useTimelineAssets(sources: TimelineAssetSources): UseTimelineAss
       },
     );
     return () => {
+      runRef.current += 1;
       controller.abort();
       if (loaded !== null) releaseTimelineAssets(loaded);
     };
   }, [sources, attempt]);
 
   const reload = useCallback(() => setAttempt((n) => n + 1), []);
-  const current = result !== null && result.sources === sources && result.attempt === attempt;
+  const current =
+    result !== null && result.sources === sources && result.attempt === attempt && result.run === runRef.current;
   return { state: current ? result.state : LOADING, reload };
 }

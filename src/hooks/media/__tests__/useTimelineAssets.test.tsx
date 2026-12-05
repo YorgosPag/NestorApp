@@ -6,11 +6,13 @@
  * οικοδεσπότης το ζευγάρωνε με το ΝΕΟ χρονολόγιο ⇒ ο ζωγράφος ζητούσε asset που δεν υπάρχει.
  */
 
-import { act, renderHook } from '@testing-library/react';
+import { act, render, renderHook } from '@testing-library/react';
+import * as React from 'react';
+import type { ComponentType, ReactNode } from 'react';
 
 import type { TimelineAssets, TimelineAssetSources } from '@/lib/media/video-composer';
 
-import { useTimelineAssets, type TimelineAssetsState } from '../useTimelineAssets';
+import { useTimelineAssets, type TimelineAssetsState, type UseTimelineAssets } from '../useTimelineAssets';
 
 interface PendingLoad {
   readonly sources: TimelineAssetSources;
@@ -30,6 +32,16 @@ jest.mock('@/lib/media/video-composer', () => ({
     }),
   releaseTimelineAssets: (assets: TimelineAssets) => { released.push(assets); },
 }));
+
+type ActivityMode = 'hidden' | 'visible';
+/**
+ * Το `<Activity>` της React 19.2 (runtime `react@19.2.1`) — σβήνει τα effects και ΚΡΑΤΑ το state, δηλαδή ξανατρέχει το
+ * effect με ΙΔΙΟ κλειδί, όπως το Fast Refresh. Το `@types/react` του έργου είναι ακόμη 18.3 και δεν το δηλώνει ⇒ στενή
+ * τυπωμένη γέφυρα, μόνο εδώ.
+ */
+const { Activity } = React as unknown as {
+  readonly Activity: ComponentType<{ readonly mode: ActivityMode; readonly children: ReactNode }>;
+};
 
 const EMPTY: TimelineAssetSources = {};
 const LISTING: TimelineAssetSources = { 'photo-0': 'https://x/p0.jpg' };
@@ -97,6 +109,36 @@ describe('useTimelineAssets — ένα `ready` ανήκει στις πηγές 
     expect(result.current.state.status).toBe('loading');
     await act(async () => { pending[1].resolve(); });
     expect(assetsOf(result.current.state)).toBe(pending[1].assets);
+  });
+
+  it('το effect ξανατρέχει με ΙΔΙΟ κλειδί (`<Activity>` · Fast Refresh) ⇒ ποτέ `ready` με τα bitmaps που έκλεισε το cleanup (drawImage detached)', async () => {
+    // Δικό του component, όχι `renderHook`: το `rerender` του `renderHook` δίνει props στον hook, ΟΧΙ στο wrapper.
+    const log: TimelineAssetsState[] = [];
+    const result = { current: null as UseTimelineAssets | null };
+    function Probe() {
+      result.current = useTimelineAssets(LISTING);
+      log.push(result.current.state);
+      return null;
+    }
+    const view = (mode: ActivityMode) => <Activity mode={mode}><Probe /></Activity>;
+    const { rerender } = render(view('visible'));
+    const state = (): TimelineAssetsState => {
+      if (result.current === null) throw new Error('Probe δεν αποδόθηκε');
+      return result.current.state;
+    };
+    await act(async () => { pending[0].resolve(); });
+    const first = pending[0].assets;
+    expect(assetsOf(state())).toBe(first);
+
+    const from = log.length;
+    await act(async () => { rerender(view('hidden')); });
+    expect(released).toContain(first);
+    await act(async () => { rerender(view('visible')); });
+    expect(log.slice(from).map(assetsOf)).not.toContain(first);
+    expect(state().status).toBe('loading');
+
+    await act(async () => { pending[1].resolve(); });
+    expect(assetsOf(state())).toBe(pending[1].assets);
   });
 
   it('αποπροσάρτηση ⇒ τα φορτωμένα bitmaps απελευθερώνονται', async () => {
