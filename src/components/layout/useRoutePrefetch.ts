@@ -3,17 +3,17 @@
 /**
  * 🚀 ENTERPRISE: Route prefetching κατά την προσάρτηση του κελύφους.
  *
- * ΜΕΤΑΦΕΡΕΤΑΙ ΑΥΤΟΥΣΙΟ από το `ConditionalAppShell.tsx:143-180` (ADR-777 §8.12).
- * Η εξαγωγή έγινε για τον N.7.1 — το `AppLayout` ήταν **83 γραμμές**, πάνω από το
- * όριο των 40. Είναι **εξαγωγή, όχι περικοπή**: καμία γραμμή λογικής δεν άλλαξε.
+ * Εξήχθη από το `ConditionalAppShell.tsx` (ADR-777 §8.12, N.7.1).
  *
- * ⚠️ **ΟΙ ΝΕΚΡΟΙ ΚΛΑΔΟΙ ΜΕΝΟΥΝ, ΕΠΙΤΗΔΕΣ.** Τα `'admin'`, `'agent'`, `'sales'`,
- * `'guest'` **δεν υπάρχουν** στα `GLOBAL_ROLES` (super_admin | company_admin |
- * internal_user | external_user) — είναι το legacy λεξιλόγιο του `ProtectedRoute`
- * που διαρρέει, ήδη καταγεγραμμένο ως νεκρό στο **ADR-703 Π-17**. Η αφαίρεσή τους
- * είναι **απόφαση τομέα** (ποιος ρόλος παίρνει ποιο prefetch), όχι μέρος μιας
- * μηχανικής μετακόμισης. Ό,τι κόβεται εδώ αλλάζει σιωπηλά ποιες διαδρομές
- * προμεταγλωττίζονται για ποιον.
+ * 🔑 **ΔΕΝ ΚΡΙΝΕΙ ΡΟΛΟ — ΡΩΤΑ ΤΗΝ ΠΟΡΤΑ** (ADR-801 §2.14 · CHECK 3.68 Κ1). Οι σελίδες διαχείρισης
+ *    (`ADMIN_ROUTES`) προφορτώνονται σε όποιον θα άφηνε η πόρτα **`ROLE_MANAGEMENT_READ`** — η ίδια δήλωση που
+ *    φυλά την κονσόλα ρόλων — μέσω του **ενός** κριτή `decideBoundaryCeiling`. Αλλάξει το ταβάνι της πόρτας,
+ *    αλλάζει μαζί και το τι προφορτώνεται· ποτέ δεύτερη λίστα ρόλων εδώ.
+ * ✂️ **Οι νεκροί κλάδοι `agent`/`sales`/`viewer`/`guest` αφαιρέθηκαν** (ADR-703 Π-17): κανένας
+ *    `GLOBAL_ROLE` δεν τους έφτανε. Για τους τέσσερις ρόλους η συμπεριφορά είναι **ίδια** (άγκυρα
+ *    `__tests__/useRoutePrefetch.test.tsx`).
+ * 🔶 **Το legacy `'admin'` κρατά κλάδο συμβατότητας** — μία ισότητα, όχι σύνολο ρόλων: είναι ζωντανό στα
+ *    **δεδομένα** (`users/dev-admin`, ADR-801 §2.3). Σβήνεται μαζί με τη Φάση 2β (ADR-801 §2.14).
  *
  * @module components/layout/useRoutePrefetch
  */
@@ -21,26 +21,20 @@
 import { useEffect, useRef } from 'react';
 
 import { useAuth } from '@/auth';
+import { ROLE_MANAGEMENT_READ } from '@/lib/auth/role-management-route-policies';
+import { decideBoundaryCeiling } from '@/lib/auth/route-policy-ceiling';
+import { isValidGlobalRole } from '@/lib/auth/types';
 import { preloadUserRoutes } from '@/utils/preloadRoutes';
 
-type PreloadRole = 'admin' | 'agent' | 'user' | 'viewer';
+type PreloadRole = 'admin' | 'user';
 
-/**
- * Firebase `globalRole` (custom claims) → ρόλος του συστήματος preload.
- * Αυτούσιο από `ConditionalAppShell.tsx:160-172`.
- */
-function mapGlobalRoleToPreloadRole(globalRole?: string): PreloadRole {
-  if (!globalRole) return 'user';
-  if (globalRole === 'super_admin' || globalRole === 'company_admin' || globalRole === 'admin') {
-    return 'admin';
-  }
-  if (globalRole === 'agent' || globalRole === 'sales') {
-    return 'agent';
-  }
-  if (globalRole === 'viewer' || globalRole === 'guest') {
-    return 'viewer';
-  }
-  return 'user';
+/** «Θα με άφηνε η πόρτα της κονσόλας;» ⇒ `'admin'` (σελίδες διαχείρισης) · αλλιώς `'user'`. */
+function preloadRoleOf(globalRole: string | undefined, mfaEnrolled: boolean | undefined): PreloadRole {
+  // Συμβατότητα με ΥΠΑΡΚΤΑ δεδομένα (`users/dev-admin`, `legacyRoleNames` του `.authority-registry.json`) — ως τη Φάση 2β.
+  if (globalRole === 'admin') return 'admin';
+  if (!globalRole || !isValidGlobalRole(globalRole)) return 'user';
+  const decision = decideBoundaryCeiling({ globalRole, mfaEnrolled: mfaEnrolled === true }, ROLE_MANAGEMENT_READ);
+  return decision.verdict === 'granted' ? 'admin' : 'user';
 }
 
 /**
@@ -57,6 +51,6 @@ export function useRoutePrefetch(): void {
     if (prefetchInitialized.current) return;
     prefetchInitialized.current = true;
 
-    preloadUserRoutes(mapGlobalRoleToPreloadRole(user.globalRole), user.companyId);
+    preloadUserRoutes(preloadRoleOf(user.globalRole, user.mfaEnrolled), user.companyId);
   }, [user]);
 }

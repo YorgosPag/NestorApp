@@ -41,9 +41,10 @@
     "clientPep": "src/auth/hooks/useCapability.ts",
     "routePolicy": [
       "src/lib/auth/route-policy.ts",
+      "src/lib/auth/route-policy-ceiling.ts",
       "src/lib/auth/middleware.ts"
     ],
-    "_routePolicyWhy": "Κ5 (ADR-801 §2.12): ο ΕΝΑΣ κριτής του «θα με άφηνε το σύνορο;» (`decideBoundaryCeiling` και `affordanceOf`) και το σύνορο που τον καλεί (`withAuth`). ΜΟΝΟ εκεί επιτρέπεται το `X.includes(ctx.globalRole)`. ⚠️ ΠΙΝΑΚΑΣ, επίτηδες: το `ssotFiles()` κρατά μόνο συμβολοσειρές, άρα η ταξινόμηση του Κ1 (και το ratchet του) ΔΕΝ αλλάζει.",
+    "_routePolicyWhy": "Κ5 (ADR-801 §2.12): ο ΕΝΑΣ κριτής του «θα με άφηνε το σύνορο;» (`decideBoundaryCeiling` στο `route-policy-ceiling.ts`, χωρίς `server-only` ώστε να τον ρωτά και ο πελάτης — §2.14 · και `affordanceOf`) και το σύνορο που τον καλεί (`withAuth`). ΜΟΝΟ εκεί επιτρέπεται το `X.includes(ctx.globalRole)`. ⚠️ ΠΙΝΑΚΑΣ, επίτηδες: το `ssotFiles()` κρατά μόνο συμβολοσειρές, άρα η ταξινόμηση του Κ1 (και το ratchet του) ΔΕΝ αλλάζει.",
     "_why":"Ο ΕΝΑΣ κριτής (PDP) + το λεξιλόγιό του + ο ΚΑΤΑΛΟΓΟΣ των ρόλων (δεδομένα) + οι ΕΡΩΤΗΣΕΙΣ πάνω του (κατηγορήματα + τα ΤΑΒΑΝΙΑ) + το λεξιλόγιο των claims + ο ΕΝΑΣ PEP του πελάτη. Τα λεξιλόγια ΔΙΑΒΑΖΟΝΤΑΙ από εδώ — ΠΟΤΕ αντιγραμμένα στην πύλη (3.34: δύο λίστες που απέκλιναν κατά 63)."
   },
   "claimRoleVocabulary": [
@@ -73,12 +74,7 @@
     "(κατάσταση `vocabulary-drift`). Γραμμένες εδώ ΜΟΝΟ ως δείκτης σάρωσης, ώστε το",
     "προφίλτρο κειμένου να μη χρειάζεται να φορτώσει TypeScript."
   ],
-  "legacyRoleNames": [
-    {
-      "name": "admin",
-      "why": "ΖΩΝΤΑΝΟ ΣΤΑ ΔΕΔΟΜΕΝΑ, ΟΧΙ ΣΤΟΝ ΚΩΔΙΚΑ: το έγγραφο `users/dev-admin` έφερε `globalRole: 'admin'` (ADR-801 §2.3, μετρημένο στην παραγωγή 2026-08-24) — τιμή που το `isValidGlobalRole` απορρίπτει. Ο κριτής την ονομάζει `denied-unknown-role`· ο `useRoutePrefetch` και ο `hasAdminRole` κρατούν κλάδο συμβατότητας. ⚠️ ΜΗΝ τη σβήσεις πριν κλείσει η Φάση 2β: είναι συμβατότητα με ΥΠΑΡΚΤΑ δεδομένα, όχι παράνοια."
-    }
-  ],
+  "legacyRoleNames": [],
   "roleGuards": [
     {
       "id": "src/lib/admin-migration-runner.ts::!isRoleBypass(ctx.globalRole)",

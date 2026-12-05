@@ -737,6 +737,37 @@ server module, `role-management-affordances.ts` (`usersConsoleCapabilities` · `
 **Άγκυρες:** `role-console-capabilities-surface.test.tsx` (Χ1–Χ5 · Ι1 · Μ1) · `role-console-page-access.test.tsx` (Σ1 · Σ2: ο
 ρόλος των claims **δεν** κρίνει πρόσβαση).
 
+### 2.14 Ο κριτής του ταβανιού και στον πελάτη — εκστρατεία Κ1, `useRoutePrefetch` (2026-12-06)
+
+Πρώτο αρχείο της εκστρατείας CHECK 3.68 Κ1 **7 → 0**. Το `useRoutePrefetch` αποφάσιζε μόνο του, με δική του λίστα
+(`super_admin || company_admin || admin`), ποιος παίρνει τις σελίδες διαχείρισης (`ADMIN_ROUTES`). Δεν κρίνει πρόσβαση,
+μόνο τι **προφορτώνεται**· η λίστα όμως ήταν αντίγραφο του ταβανιού της κονσόλας.
+
+**Απόφαση συντονιστή, επιλογή (α):** ο κλάδος `'admin'` ⇔ *«θα με άφηνε η πόρτα `ROLE_MANAGEMENT_READ`;»* μέσω του
+`decideBoundaryCeiling` (§2.12). Αλλάξει το ταβάνι της πόρτας, αλλάζει μαζί και η προφόρτωση.
+
+- **Νέο `lib/auth/route-policy-ceiling.ts`**, χωρίς `server-only`: `RoutePolicy` · `listOf` · `BoundaryCeilingDecision` ·
+  `decideBoundaryCeiling`, **μεταφερμένα αυτούσια** από το `route-policy.ts` (diff: ταυτόσημα). Το `route-policy.ts` κρατά
+  το `server-only` (το `affordanceOf` καλεί τον `checkPermission`) και **επανεξάγει**· κανένας εισαγωγέας δεν άλλαξε.
+  Μπαίνει στο `ssot.routePolicy` του `.authority-registry.json` (εκεί μόνο επιτρέπεται το `includes(ctx.globalRole)`, Κ5).
+- ⚠️ Στον πελάτη η απάντηση είναι ακριβής **μόνο** για δηλώσεις **χωρίς** `permissions` (το Step 5 είναι του server). Για
+  τις υπόλοιπες, ο πόρος στέλνει το affordance (§2.13.2).
+- **Αφαιρέθηκαν οι νεκροί κλάδοι** `agent`/`sales`/`viewer`/`guest` (ADR-703 Π-17): κανένας `GLOBAL_ROLE` δεν τους έφτανε.
+- 🔶 **Το legacy `'admin'` κρατά κλάδο συμβατότητας** με **μία ισότητα**: είναι ζωντανό στα δεδομένα (`users/dev-admin`, §2,
+  Φάση 2β ⏳). Η πύλη βλέπει όνομα σε θέση ρόλου **μόνο μέσα σε σύνολο ≥2 ρόλων**, άρα με το Κ1 του αρχείου στο μηδέν η
+  δήλωση `legacyRoleNames: admin` έγινε `orphan-legacy` (⛔ Κ3) και **σβήστηκε** (απόφαση συντονιστή). Η συμβατότητα ζει
+  πλέον **μόνο** στο `useRoutePrefetch.ts`· σβήνεται μαζί με τη Φάση 2β.
+
+**Συμπεριφορά:** καμία αλλαγή για τους τέσσερις `GLOBAL_ROLES` ούτε για το `'admin'`. Οι τιμές `agent`/`sales`/`viewer`/`guest`
+παίρνουν `'user'` αντί για `'agent'`/`'viewer'` (θεωρητικό: καμία δεν υπάρχει στα claims).
+
+**Άγκυρα** `components/layout/__tests__/useRoutePrefetch.test.tsx`: πίνακας **αναμενόμενων τιμών** (όχι σύγκριση με τον
+κριτή, μάθημα §2.12) για 4 ρόλους × `mfaEnrolled` {true, false, undefined} + όρια (χωρίς ρόλο · legacy · χωρίς χρήστη · μία
+φορά ανά προσάρτηση). **Μεταλλάξεις 4/4 κόκκινες** (αντίγραφο + `trap`): ταβάνι → `PLATFORM_ACCOUNT_WRITE` (3) · αντιστροφή
+ετυμηγορίας (12) · χωρίς συμβατότητα `'admin'` (1) · χωρίς φρουρό μίας φοράς (1). Πράσινες και οι `route-policy` ·
+`role-management-route-policies` · `with-auth-boundary-equivalence` · `users-capabilities` · `identity-route`.
+CHECK 3.68: Κ1 **7 → 6**, Κ3/Κ5 **0**.
+
 ## 3. Η έρευνα — τι κάνουν οι μεγάλοι
 
 
@@ -955,6 +986,7 @@ commit**.* Το ίδιο ισχύει και για τον αριθμό ADR.
 
 | Ημ/νία | Τι |
 |---|---|
+| 2026-12-06 | **§2.14 — Κ1 7 → 6: το `useRoutePrefetch` ρωτά την πόρτα `ROLE_MANAGEMENT_READ`.** Ο `decideBoundaryCeiling` μεταφέρθηκε αυτούσιος στο νέο `route-policy-ceiling.ts` (χωρίς `server-only`, ώστε να τον ρωτά και ο πελάτης)· το `route-policy.ts` τον επανεξάγει. Αφαιρέθηκαν οι νεκροί κλάδοι `agent`/`sales`/`viewer`/`guest`· το legacy `'admin'` (`users/dev-admin`) κρατά μία ισότητα συμβατότητας ως τη Φάση 2β, και η δήλωση `legacyRoleNames: admin` σβήστηκε (`orphan-legacy`). Καμία αλλαγή για τους `GLOBAL_ROLES`. Άγκυρα: 21 tests, 4/4 μεταλλάξεις. |
 | 2026-12-06 | **§2.13.3 — C-γ2: η οθόνη της κονσόλας ρόλων διαβάζει `capabilities`.** Η σελίδα δεν κρίνει ρόλο: πρόσβαση = 403 του `GET users`· κουμπιά πλατφόρμας = `canEditPlatform`· επιλογές ρόλου = `grantableRoles`· εξαγωγή = `canExport`· μέλη έργου = `canWrite`. Η έγκριση αιτήματος ένταξης κρέμεται από το `useInviteCapability` ⇒ **ο `company_admin` τη βλέπει πλέον** (η πόρτα τον δεχόταν ήδη). CHECK 3.68 Κ1: φεύγει το `RoleManagementPageContent.tsx`. Άγκυρες: 2 νέες σουίτες. |
 | 2026-12-05 | **§2.13.2 — C-γ1: capabilities μέσα στον πόρο.** Τα GET users · audit-log · project-members επιστρέφουν `data.capabilities` (`canEditPlatform` + `grantableRoles` · `canExport` · `canWrite`) από τις δηλώσεις του §2.13.1 μέσω `affordanceOf`, και τον κριτή `decideRoleGrant`. Νέο `roleGranterOf(ctx)` (κοινό στην πόρτα `set-user-claims` και στο GET users). Ο υπολογισμός ζει σε ΕΝΑ server module, το `role-management-affordances.ts`. Αποκλίσεις από τον πίνακα του §2.13.1: όχι `canChangeRole`/`canSuspend` ανά χρήστη (ένα `canEditPlatform`), όχι `canApprove` (το απαντά ήδη το `useInviteCapability`). Άγκυρες ισοδυναμίας «πεδίο ≡ πόρτα» ανά ρόλο σε 3 σουίτες. Ο πελάτης ακολουθεί στο C-γ2. |
 | 2026-12-05 | **§2.13.1 — C-β: οι πόρτες της κονσόλας ρόλων δηλώνουν σταθερά.** Νέο `lib/auth/role-management-route-policies.ts` με 5 δηλώσεις (`ROLE_MANAGEMENT_READ` · `PLATFORM_ACCOUNT_WRITE` · `AUDIT_LOG_EXPORT` · `PROJECT_MEMBERS_WRITE` · `MEMBER_APPROVAL`), η καθεμία με αναγνώστη affordance στο C-γ. 9 route modules / 10 πόρτες τις δηλώνουν στο `withAuth`. Καμία αλλαγή συμπεριφοράς (`ADMINISTRATIVE_ROLES` = ακριβώς το παλιό literal). Το `MEMBER_APPROVAL` εισάγει το `MEMBER_MANAGEMENT_PERMISSION`, όχι δεύτερο literal. Άγκυρα ταυτότητας αναφοράς ανά πόρτα. |
