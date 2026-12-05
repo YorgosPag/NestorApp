@@ -614,13 +614,66 @@ describe('Ρ — καμία γραμματοσειρά από τρίτον (ADR-
     expect(order[order.length - 1]).toBe('latin');
   });
 
-  /** Το `/fonts/(.*)` σερβίρεται `immutable` για έναν χρόνο: το όνομα ΠΡΕΠΕΙ να αλλάζει με την έκδοση. */
-  it('Ρ8: το όνομα κάθε αρχείου κουβαλά την έκδοση που δηλώνει το ΔΙΚΟ του name table', () => {
+  /**
+   * Το όνομα κάθε αρχείου λέει ποια έκδοση είναι — έλεγχος ΤΑΥΤΟΤΗΤΑΣ του αρχείου (ένα `v3.015` στο όνομα με άλλα
+   * bytes από κάτω θα ήταν ψέμα που κανείς δεν βλέπει).
+   * ⚠️ ΟΧΙ πια προϋπόθεση κρυφής μνήμης: από το ADR-860 §Ε2 το `/fonts` σερβίρεται `revalidate`
+   * (`max-age=0, must-revalidate` + ETag ⇒ 304), από τον ΕΝΑ πίνακα `src/config/static-asset-policy.json`.
+   * Το `immutable` απαιτεί όνομα με hash — αν ξαναζητηθεί για τις γραμματοσειρές, είναι μετονομασία αρχείων
+   * (απόφαση), όχι διόρθωση αυτής της άγκυρας. Το «κανένας κανόνας `headers()` για `/fonts` στο next.config» το
+   * φυλάει ΗΔΗ το Κ7 του `static-asset-caching-contract.test.js`, εκτελώντας το config — δεν διπλασιάζεται εδώ.
+   */
+  it('Ρ8: το όνομα κάθε αρχείου κουβαλά την έκδοση του ΔΙΚΟΥ του name table — και το `/fonts` είναι `revalidate`', () => {
     for (const url of new Set(faces().map((f) => f.url))) {
       const inName = /roboto-v([\d.]+)-/.exec(url)[1];
       const names = W2.readNames(fs.readFileSync(path.join(REPO_ROOT, PUBLIC, url)));
       expect([url, names.version.includes(`Version ${inName}`)]).toEqual([url, true]);
     }
-    expect(read('next.config.js')).toMatch(/source: '\/fonts\/\(\.\*\)'[\s\S]{0,200}immutable/);
+    const policy = JSON.parse(read('src/config/static-asset-policy.json'));
+    const fontsRow = policy.prefixes.find((row) => row.prefix === '/fonts');
+    expect(fontsRow).toMatchObject({ dir: 'public/fonts', mode: 'revalidate' });
+  });
+
+  // ── Το μητρώο γραμματοσειρών του ΒΙΝΤΕΟ ↔ το φύλλο στυλ ↔ τα αρχεία (ADR-957 §3.26) ──
+
+  const VIDEO_FONTS_TS = 'src/config/video-fonts.ts';
+
+  /** Τα υποσύνολα της Roboto του βίντεο, με τη σειρά δήλωσης, όπως τα γράφει το `ROBOTO_SUBSETS`. */
+  function videoRobotoSubsets() {
+    const src = stripComments(read(VIDEO_FONTS_TS));
+    const block = /const ROBOTO_SUBSETS[^=]*=\s*\[([\s\S]*?)\n\];/.exec(src)[1];
+    return [...block.matchAll(/\['([a-z-]+)',\s*'([^']+)'\]/g)].map((m) => ({ subset: m[1], range: m[2] }));
+  }
+  const normRange = (text) => text.split(',').map((r) => r.trim().toUpperCase()).join(', ');
+
+  /**
+   * 🔑 Δύο δηλώσεις των ΙΔΙΩΝ αρχείων (CSS του UI · TS του βίντεο) δεν μπορούν να αποκλίνουν: εύρη
+   * και σειρά ίδια. Το Ρ5β αποδεικνύει ήδη ότι τα εύρη του CSS είναι γλύφοι του αρχείου, άρα το ίδιο
+   * ισχύει μεταβατικά και για το βίντεο. Μια σιωπηλή απόκλιση θα έφερνε ελληνικά από το `math`.
+   */
+  it('Ρ9: η Roboto του βίντεο δηλώνει ΑΚΡΙΒΩΣ τα υποσύνολα, τα εύρη και τη σειρά του `ui-font.css`', () => {
+    const css = faces().filter((f) => f.weight === 400)
+      .map((f) => ({ subset: subsetOf(f.url), range: normRange(f.ranges.map(([lo, hi]) => (lo === hi
+        ? `U+${lo.toString(16).padStart(4, '0')}` : `U+${lo.toString(16).padStart(4, '0')}-${hi.toString(16).padStart(4, '0')}`)).join(',')) }));
+    const video = videoRobotoSubsets().map((s) => ({ subset: s.subset, range: normRange(s.range) }));
+    expect(video).toHaveLength(9);
+    expect(video).toEqual(css);
+  });
+
+  it('Ρ9β: κάθε αρχείο του μητρώου βίντεο είναι ΔΗΛΩΜΕΝΟ, και ο άξονας wght καλύπτει το δηλωμένο 100–900', () => {
+    const src = stripComments(read(VIDEO_FONTS_TS));
+    const registry = JSON.parse(read(A.REGISTRY_FILE)).assets;
+    const dir = /const ROBOTO_DIR = '([^']+)'/.exec(src)[1];
+    const robotoUrls = videoRobotoSubsets().map((s) => `${dir}-${s.subset}.woff2`);
+    const otherUrls = [...src.matchAll(/url: '([^']+)'/g)].map((m) => m[1]);
+    expect(otherUrls.length).toBeGreaterThan(0);
+    for (const url of [...robotoUrls, ...otherUrls]) {
+      expect([url, Object.prototype.hasOwnProperty.call(registry, `${PUBLIC}${url}`)]).toEqual([url, true]);
+    }
+    const [min, max] = /const ROBOTO_WEIGHT[^=]*=\s*\[(\d+),\s*(\d+)\]/.exec(src).slice(1).map(Number);
+    for (const url of robotoUrls) {
+      const wght = coverage(url).axes.find((a) => a.tag === 'wght');
+      expect([url, wght && wght.min <= min && wght.max >= max]).toEqual([url, true]);
+    }
   });
 });

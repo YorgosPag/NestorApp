@@ -487,6 +487,7 @@
         "captionTooFast": "“{text}” at {at}: {rate} characters/s, limit {limit}",
         "captionTooBrief": "“{text}” at {at}: {duration}″ on screen, minimum {limit}″",
         "textContrast": "“{layer}” at {at}: contrast {ratio}:1 against the background, minimum {limit}:1",
+        "fontUnavailable": "The font “{font}” did not load — its text will be painted in the fallback font",
         "audioDropped": "This browser cannot encode AAC audio — the video will have no sound.",
         "audioDroppedPlatforms": "This browser cannot encode AAC audio — the video will have no sound. AAC is required by: {platforms}.",
         "audioFormat": "{platform}: the audio format does not match ({violations}).",

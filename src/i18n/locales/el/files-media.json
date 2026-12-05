@@ -487,6 +487,7 @@
         "captionTooFast": "«{text}» στο {at}: {rate} χαρακτήρες/δευτ., όριο {limit}",
         "captionTooBrief": "«{text}» στο {at}: {duration}″ στην οθόνη, ελάχιστο {limit}″",
         "textContrast": "«{layer}» στο {at}: αντίθεση {ratio}:1 με το φόντο, ελάχιστο {limit}:1",
+        "fontUnavailable": "Η γραμματοσειρά «{font}» δεν φορτώθηκε — το κείμενό της θα βγει με την εφεδρική γραμματοσειρά",
         "audioDropped": "Ο browser δεν μπορεί να κωδικοποιήσει ήχο AAC — το βίντεο θα βγει χωρίς ήχο.",
         "audioDroppedPlatforms": "Ο browser δεν μπορεί να κωδικοποιήσει ήχο AAC — το βίντεο θα βγει χωρίς ήχο. Ζητούν AAC: {platforms}.",
         "audioFormat": "{platform}: η μορφή ήχου δεν ταιριάζει ({violations}).",

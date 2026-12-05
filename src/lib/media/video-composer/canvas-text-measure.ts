@@ -12,8 +12,16 @@ import { createFrameCanvas } from './compose-timeline-video';
 import { timelineCanvasFont } from './paint-layers';
 import type { TimelineTextLayer } from './timeline-types';
 
-/** Width in pixels of `text` at `fontPx` / `fontWeight` in the timeline's font family. */
-export type TimelineTextMeasure = (text: string, fontPx: number, fontWeight: TimelineTextLayer['fontWeight']) => number;
+/**
+ * Width in pixels of `text` at `fontPx` / `fontWeight`. `fontFamily` absent ⇒ the family the measurer was bound to
+ * (the timeline's); present ⇒ that family — what `resolveLayerFontFamily` answers for a layer (ADR-957 §3.26).
+ */
+export type TimelineTextMeasure = (
+  text: string,
+  fontPx: number,
+  fontWeight: TimelineTextLayer['fontWeight'],
+  fontFamily?: string,
+) => number;
 
 /** The context is only measured, never painted — one pixel is enough. */
 const MEASURE_CANVAS_SIZE = 1;
@@ -25,8 +33,8 @@ const MEASURE_CANVAS_SIZE = 1;
 export function createCanvasTextMeasure(fontFamily: string): TimelineTextMeasure {
   const { ctx } = createFrameCanvas(MEASURE_CANVAS_SIZE, MEASURE_CANVAS_SIZE);
   let current = '';
-  return (text, fontPx, fontWeight) => {
-    const font = timelineCanvasFont(fontWeight, fontPx, fontFamily);
+  return (text, fontPx, fontWeight, family = fontFamily) => {
+    const font = timelineCanvasFont(fontWeight, fontPx, family);
     if (font !== current) {
       ctx.font = font;
       current = font;

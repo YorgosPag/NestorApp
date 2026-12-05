@@ -1170,6 +1170,53 @@ Snapshots εταιρείας: οι σκηνές **αμετάβλητες** (χω
 το νέο πεδίο του μοντέλου). Μεταλλάξεις 3/3 πιάστηκαν (`trap` + `cmp`).
 🔜 Β4 — αυτόματο σημείο στο **ανέβασμα** (server, ένας γραφέας): τότε η εταιρεία περνά σε `auto-fallback` (ADR-880 §4.8).
 
+### 3.26 Γραμματοσειρά ανά στρώμα κειμένου + φόρτωση ΠΡΙΝ από το πρώτο καρέ (Φ1 της επεξεργασίας κειμένου, 2026-12-05, εγκρίσεις μέσω συντονιστή)
+
+**Πρόβλημα.** Το `renderTimelineFrame` είναι σύγχρονο, και ένας καμβάς δεν περιμένει γραμματοσειρά: όψη που ακόμη
+κατεβαίνει ζωγραφίζεται με την **εφεδρική**, σιωπηλά, μέσα στο MP4. Επιπλέον το κείμενο είχε **μία** οικογένεια για όλο
+το timeline· η επεξεργασία κειμένου (Φ2) θέλει επιλογή ανά στρώμα.
+
+**Απόφαση.**
+- `config/video-fonts.ts` = **ΕΝΑ** μητρώο (δεδομένα): `VIDEO_FONTS` (`roboto` μεταβλητή, άξονας `wght` 100–900
+  διαβασμένος από τον πίνακα `fvar` και των εννέα αρχείων · `liberation-sans` R/B/I/BI) με `displayName`, δική μας
+  οικογένεια `Video Composer …` (ποτέ `Roboto` / `Roboto UI`: καθολικό όνομα θα το έπιανε κάθε `ctx.font`) και όψεις με
+  `unicodeRange` **ίδιο και στην ίδια σειρά** με το `src/app/ui-font.css`. Μόνο αρχεία που ήδη στέλνουμε και είναι
+  δηλωμένα στο `.font-assets.json` (CHECK 3.69)· ποτέ απομακρυσμένο URL. `isVideoFontId`.
+- `timeline-types.ts`: προαιρετικό `TimelineTextLayer.fontId?`. Απόν ⇒ η οικογένεια του timeline ⇒ **ίδιο καρέ με
+  πριν** (χωρίς αλλαγή έκδοσης σχήματος).
+- `video-font-loading.ts`: `resolveLayerFontFamily(layer, timeline)` = η **ΜΙΑ** απάντηση «ποια οικογένεια;» για
+  ζωγράφο, μετρητή και φορτωτή (άγνωστο id από παλιά συνταγή ⇒ οικογένεια timeline, ποτέ σπασμένο `font`).
+  `loadTimelineFonts(timeline, signal)` → `TimelineFontReport`: καταχωρίζει κάθε όψη μία φορά και ζητά
+  `FontFaceSet.load(font, text)` με **ακριβώς** τους χαρακτήρες του βίντεο ⇒ κατεβαίνουν μόνο τα υποσύνολα που
+  χρειάζονται (το Remotion ζητά από τον καλούντα να τα απαριθμήσει με το χέρι). Ποτέ `throw` για γραμματοσειρά:
+  αποτυχία ⇒ **αναφορά** + νέα προσπάθεια στην επόμενη κλήση. Χωρίς DOM ⇒ κενή αναφορά.
+- Η εξαγωγή περιμένει τις γραμματοσειρές (`compose-timeline-video.ts`, `ComposedVideo.fonts`). Προέλεγχος:
+  `font-unavailable` (ομάδα «Αναγνωσιμότητα», Δ36: προειδοποίηση, το βίντεο βγαίνει) — `preflight/video-preflight.ts` ·
+  `preflight-issue-text.ts` · `files-media.json` el/en `media.preflight.issues.fontUnavailable`.
+- Μέτρηση: `TimelineTextMeasure` με προαιρετικό 4ο όρισμα `fontFamily` (`canvas-text-measure.ts`)· `paint-layers.ts`
+  `layoutTextLines(runWidth, …)` = η **ΜΙΑ** διάταξη γραμμών για ζωγράφο και αυτόματο ύψος (+ `textLayerMetrics` ·
+  `fittingLineCount`).
+- `layers-on-screen.ts` `sceneLayersOnScreen` = η **ΜΙΑ** απάντηση «ποια στρώματα φαίνονται πού τη στιγμή t»
+  (βγήκε από το `safe-zone-check.ts`)· ο 2ος καταναλωτής (επεξεργαστής πλαισίου) έρχεται στο Φ2α.
+- Cache: οι όψεις χρησιμοποιούν τα URL του `ui-font.css`, που σερβίρονται `revalidate` + ETag από το
+  `config/static-asset-policy.json` (ADR-860 §Ε2) — **όχι** `immutable` (εκείνο θέλει όνομα με hash). Το σχόλιο
+  κεφαλίδας του `ui-font.css`, που έλεγε ακόμη `immutable` / `next.config.js`, διορθώθηκε.
+
+**Φύλακες (`scripts/__tests__/font-assets.test.js`, ομάδα Ρ).** Ρ8 ξαναγράφτηκε (έσπαγε από το `1184d2e299`): όνομα
+αρχείου ⇔ έκδοση του δικού του name table, και το `/fonts` είναι `revalidate`. Ρ9: η Roboto του βίντεο δηλώνει ακριβώς
+υποσύνολα, εύρη και σειρά του `ui-font.css`. Ρ9β: κάθε αρχείο του μητρώου είναι δηλωμένο και ο άξονας `wght` καλύπτει
+το 100–900.
+
+**Tests.** Νέο `video-font-loading.test.ts` (οικογένεια ανά στρώμα · αιτήματα ανά (όψη, βάρος) με τους διακριτούς
+χαρακτήρες · καταχώριση μία φορά · αποτυχία = αναφορά + αντικατάσταση · SSR · ακύρωση · `font-unavailable` · χωρίς
+`fontId` = ακριβώς το παλιό `font`). `preflight-issue-text.test.ts` +1. Jest (ένα-ένα, 2026-12-05): `preflight-issue-text` 8/8 ·
+`video-font-loading` 11/11 · `captions-and-preflight` 13/13 · `font-assets` 48/48. Μετάλλαξη Ρ8 (`/fonts` → `immutable`)
+⇒ Ρ8 κόκκινο (1 failed / 47 skipped)· επαναφορά επαληθευμένη με `cmp` (`trap`).
+
+⏳ **Φ2α**: ο player δεν καλεί ακόμη το `loadTimelineFonts` (θα το καλεί μαζί με το `loadTimelineAssets`) και δεν
+περνά `fonts` στο `videoPreflight`. ⚠️ Να μετρηθεί στο network panel ότι το ίδιο URL Roboto δεν κατεβαίνει δεύτερη
+φορά για την οικογένεια του βίντεο (ίδιο URL, ίδιο CORS mode — αναμένεται από το HTTP cache, μη μετρημένο).
+
 ## 4. Ευρήματα έρευνας (2026-12-01)
 
 ### 4.1 Ο muxer — ✅ ΑΠΟΦΑΣΙΣΤΗΚΕ: Mediabunny (Μ6, Giorgio 2026-12-01)
@@ -1285,6 +1332,7 @@ Snapshots εταιρείας: οι σκηνές **αμετάβλητες** (χω
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-05 | **§3.26 — γραμματοσειρά ανά στρώμα κειμένου + φόρτωση πριν από το πρώτο καρέ (Φ1 επεξεργασίας κειμένου).** Νέα: `config/video-fonts.ts` (`VIDEO_FONTS`: `roboto` μεταβλητή 100–900 · `liberation-sans` R/B/I/BI· οικογένειες `Video Composer …` (ιδιωτικό namespace, όχι όνομα προϊόντος — CHECK 3.81)· `unicodeRange` ίδια με το `ui-font.css`) · `video-composer/video-font-loading.ts` (`resolveLayerFontFamily` · `loadTimelineFonts` → `TimelineFontReport`, `FontFaceSet.load(font, text)`, ποτέ throw) · `video-composer/layers-on-screen.ts` (`sceneLayersOnScreen`, βγήκε από το `safe-zone-check`). Αλλαγές: `timeline-types.ts` (`TimelineTextLayer.fontId?`) · `paint-layers.ts` (`layoutTextLines` · `textLayerMetrics` · `fittingLineCount`) · `canvas-text-measure.ts` (4ο `fontFamily`) · `render-timeline-frame.ts` · `safe-zone-check.ts` · `compose-timeline-video.ts` (`ComposedVideo.fonts`) · `preflight/video-preflight.ts` (`font-unavailable`) · `components/video-composer/preflight-issue-text.ts` · `files-media.json` el/en `media.preflight.issues.fontUnavailable` · `src/app/ui-font.css` (σχόλιο: `revalidate`, όχι `immutable`). Φύλακες `font-assets.test.js`: Ρ8 ξαναγράφτηκε (έσπαγε από το `1184d2e299`) · Ρ9 · Ρ9β. Jest: `preflight-issue-text` 8/8 · `video-font-loading` 11/11 (νέο) · `captions-and-preflight` 13/13 · `font-assets` 48/48· μετάλλαξη Ρ8 1/1 (`cmp`). Χωρίς `fontId` = ίδιο καρέ. ⏳ Φ2α: ο player καλεί `loadTimelineFonts` + `fonts` στον προέλεγχο · μέτρηση cache στο network panel. |
 | 2026-12-05 | **§3.25 Β3 — σημείο εστίασης για τις φωτογραφίες εταιρείας.** `CompanyPhoto.focalPoint` (ADR-956 (α)) → `company-video-timeline` (φωτογραφίες + εξώφυλλο). Επιλογέας ADR-880 με `policy: 'declared-only'` + `frames` του Reel (ADR-880 §4.8, νέο `focal-point-policy.ts` · `use-reel-focal-frames.ts`). Ιστορικό: υπο-πεδίο `focalPoint`. Jest 198/203 πριν το `-u` (τα 5 = `readiness.cover` +`focalPoint: null`) · μεταλλάξεις 3/3. |
 | 2026-12-05 | **§3.19 κομμάτι 2 / Σ1 — καθαρή lib της λωρίδας μουσικής (Γ2).** Νέο `audio/audio-peaks.ts`: πυραμίδα peaks (`buildPeakPyramid`: min/max ανά `PEAK_BASE_SAMPLES` = 256 σε ΟΛΑ τα κανάλια, κάθε επίπεδο ÷2 ως ένα peak) · `peakPyramidOf` (μία φορά ανά `AudioBuffer`, `WeakMap`) · `levelFor` (το πιο αδρό επίπεδο που είναι ακόμη ≥ στήλη) · `peaksForClip` (στήλες ενός clip με `offsetSec`, αναδίπλωση loop σε **δείγματα**, σιωπή μετά το τέλος πηγής χωρίς loop· ανάγνωση ανά μπλοκ peak, ώστε στήλη που ξεκινά στη μέση μπλοκ να μη χάνει το επόμενο). Νέο `audio/music-lane-edit.ts`: `applyMusicClipEdit` (μετακίνηση/trim μέσα στους γείτονες — καμία επικάλυψη· trim κεφαλής = slip πηγής → `offsetSec`, με αναδίπλωση για loop και όριο αρχής πηγής χωρίς loop· trim ουράς ως το τέλος πηγής χωρίς loop· μετά από επεξεργασία το `durationSec` γίνεται ρητό· ίδιος πίνακας αν δεν αλλάζει τίποτα) · `addMusicClip` (πρώτο κενό από το playhead, όχι διπλό id) · `removeMusicClip` · `setMusicClipFades` (`clampFadeSec`) · `setMusicClipGain` (≤ 0 dB) · `musicLaneSpans`. `audio-mix-plan.ts`: `ScheduledAudioSource.clipId` (η λωρίδα βρίσκει «τι ακούγεται» για κάθε κουτί) · export `placedClipSpan` (πρώην ιδιωτικό `placedSpan` — η ΜΙΑ απάντηση στο «πού τελειώνει ένα clip» για μίκτη ΚΑΙ λωρίδα) · `musicClipLoops` (ο ΕΝΑΣ default `loop = true`) · `AudioPlacementInput`. Tests: `audio-peaks.test.ts` + `music-lane-edit.test.ts` (νέα) · `audio-loudness-mix-preflight` (+`clipId`) — jest 5 σουίτες 60/60, μεταλλάξεις 14/14 (η 1η γύρα βρήκε 2 τυφλά tests: στήλη ενός μπλοκ που ξεκινά στη μέση · αποθηκευμένο μήκος μετά από trim πέρα από την πηγή — ενισχύθηκαν). jscpd:diff καθαρό. Μέτρηση πυραμίδας σε Node 64–107 ms ⇒ ⏳ τεμαχισμός/worker (§3.19). ⏳ SSoT: το `MusicClipEdit` είναι δομικά ίδιο με το `LaneItemChange` του κελύφους ⇒ στο Σ3 ο τύπος ζει ΜΙΑ φορά στη lib και το `lanes/` τον εισάγει. Locale: καμία αλλαγή. |
 | 2026-12-05 | **§3.25 Β2 — Reel αγγελίας και εταιρείας σε `fit: 'adaptive'`.** `reel-scenes.ts`: ένα `photoBackground` (adaptive + προαιρετικό focal) για εισαγωγή και φωτογραφίες. `listing-video-timeline.ts`: focal κάθε φωτογραφίας μέσω `readPhotoFocalPoint` (ADR-880). Εταιρεία: adaptive με κέντρο (συνειδητή αλλαγή snapshot). Απόκλιση από το handoff (κανένα `fit` στην είσοδο), με λόγο. Snapshots: 64 γραμμές, όλες `cover` → `adaptive`. Jest 51/51 · μετάλλαξη 1/1. |

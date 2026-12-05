@@ -21,9 +21,8 @@ import {
   type PlatformSafeZone,
   type VideoPlatformId,
 } from '@/config/video-platform-specs';
-import { layerAppearanceAt } from './layer-animation';
-import { animatedBox } from './render-timeline-frame';
-import { frameCompositionAt, sceneBoxOnFrame, type SceneOnScreen } from './scene-transition';
+import { sceneLayersOnScreen } from './layers-on-screen';
+import { frameCompositionAt, type SceneOnScreen } from './scene-transition';
 import { frameTimeSec, timelineDurationSec, timelineFrameCount, timelineGeometry } from './timeline-timing';
 import type { TimelineLayer, VideoTimeline } from './timeline-types';
 
@@ -42,7 +41,6 @@ export interface SafeZoneIssue {
 const OVERLAP_EPSILON = 1e-6;
 /** Aspect mismatch tolerated when deciding whether a zone applies (9:16 = 0.5625). */
 const ASPECT_TOLERANCE = 0.01;
-const UNIT_FRAME = { x: 0, y: 0, w: 1, h: 1 } as const;
 
 /** Every area the platform UI may cover, as boxes: the four edge bands plus the extra areas. */
 export function safeZoneCoveredBoxes(zone: PlatformSafeZone): readonly PlatformBox[] {
@@ -90,24 +88,17 @@ interface SafeZoneIntrusion {
 }
 
 /**
- * The ONE intrusion test: every visible, non-backdrop layer of a scene on screen, with its animated box placed by
- * the scene's look (ADR-957 §3.21 — a scene sliding or zooming in a transition moves its layers), tested against
- * each zone. Both the time-span report (`safeZoneIssues`) and the «now» answer (`safeZoneIntrusionsAt`) go through
- * here — a layer cannot be reported by one and missed by the other.
+ * The ONE intrusion test: every visible, non-backdrop layer of a scene on screen (`sceneLayersOnScreen`, the ONE
+ * answer to «what is where now?», shared with the frame editor — ADR-957 §3.26), tested against each zone. Both the
+ * time-span report (`safeZoneIssues`) and the «now» answer (`safeZoneIntrusionsAt`) go through here — a layer cannot be reported by one and missed by the other.
  */
 function forEachIntrusion(
   on: SceneOnScreen,
   zones: ReadonlyMap<VideoPlatformId, readonly PlatformBox[]>,
   visit: (platform: VideoPlatformId, intrusion: SafeZoneIntrusion) => void,
 ): void {
-  const { position, look: sceneLook } = on;
-  if (sceneLook.opacity <= 0) return;
-  for (const layer of position.scene.layers) {
+  for (const { layer, box } of sceneLayersOnScreen(on)) {
     if (isBackdrop(layer)) continue;
-    const look = layerAppearanceAt(layer, position.localSec, position.scene.durationSec);
-    if (!look || look.opacity <= 0) continue;
-    const box = sceneBoxOnFrame(animatedBox(layer, look, UNIT_FRAME), sceneLook);
-    if (!box) continue;
     for (const [platform, covered] of zones) {
       if (covered.some((c) => overlaps(box, c))) visit(platform, { layerId: layer.id, box });
     }

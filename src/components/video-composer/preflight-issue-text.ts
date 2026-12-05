@@ -8,6 +8,7 @@
  * @module components/video-composer/preflight-issue-text
  */
 
+import { VIDEO_FONTS } from '@/config/video-fonts';
 import type { VideoPlatformId } from '@/config/video-platform-specs';
 import { formatNumberIn } from '@/lib/intl-formatting';
 import { formatMediaClock } from '@/lib/media/media-clock';
@@ -138,6 +139,13 @@ export function preflightIssueView(issue: VideoPreflightIssue, ctx: PreflightTex
         { duration: n(issue.durationSec, 2), limit: n(issue.limit, 2) });
     case 'text-contrast':
       return textContrastView(issue, ctx);
+    case 'font-unavailable':
+      // §3.26 — a typeface that did not load: the whole video, nothing to seek to.
+      return {
+        group: 'readability',
+        atSec: null,
+        text: ctx.t('media.preflight.issues.fontUnavailable', { font: VIDEO_FONTS[issue.fontId].displayName }),
+      };
     case 'audio-dropped':
     case 'audio-format':
     case 'loudness-off-target':

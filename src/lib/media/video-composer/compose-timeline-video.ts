@@ -9,6 +9,10 @@
  * Audio (ADR-957 §3.19): the timeline's audio is mixed offline and normalised (`./audio`), then muxed by the SAME
  * encoder call as the picture. No AAC encoder in this browser ⇒ a silent video and `audio.status === 'dropped'`.
  *
+ * Fonts (ADR-957 §3.26): the typefaces of the text layers are loaded (`loadTimelineFonts`, idempotent) BEFORE the
+ * first frame — a canvas never waits for a font, so without this a face still downloading would be encoded as the
+ * fallback. What did not load is reported in `fonts` (preflight warning), never a failure.
+ *
  * @module lib/media/video-composer/compose-timeline-video
  */
 
@@ -26,6 +30,7 @@ import { createFrameCanvas } from './frame-canvas';
 import { timelineCodecProbe } from './output-bitrate';
 import { collectTimelineAssetIds, renderTimelineFrame } from './render-timeline-frame';
 import { TimelineCompositionError } from './timeline-errors';
+import { loadTimelineFonts, type TimelineFontReport } from './video-font-loading';
 import { frameTimeSec, sceneCutFrames, timelineFrameCount } from './timeline-timing';
 import type { TimelineAssets, TimelineAudioAssets, VideoTimeline } from './timeline-types';
 
@@ -57,6 +62,8 @@ export interface ComposedVideo {
   readonly frameCount: number;
   /** ADR-957 §3.19 — whether the video has sound, and if not, why. */
   readonly audio: TimelineAudioReport;
+  /** ADR-957 §3.26 — typefaces that could not be loaded (painted with the fallback). */
+  readonly fonts: TimelineFontReport;
 }
 
 /** Structural problems that make a timeline unrenderable. Empty list ⇒ renderable. */
@@ -102,6 +109,7 @@ function assertComposable(opts: ComposeTimelineVideoOptions): void {
 export async function composeTimelineVideo(opts: ComposeTimelineVideoOptions): Promise<ComposedVideo> {
   const { timeline, assets } = opts;
   assertComposable(opts);
+  const fonts = await loadTimelineFonts(timeline, opts.signal);
   const probe = timelineCodecProbe(timeline);
   const { width, height, frameRate: fps, bitrate } = probe;
   const codec = await detectEncodableVideoCodec(probe);
@@ -126,5 +134,5 @@ export async function composeTimelineVideo(opts: ComposeTimelineVideoOptions): P
     renderFrame: (i) => renderTimelineFrame(ctx, timeline, frameTimeSec(timeline, i), { width, height }, assets),
     audio: audio.track,
   });
-  return { blob, codec, bitrate, frameCount, audio: audio.report };
+  return { blob, codec, bitrate, frameCount, audio: audio.report, fonts };
 }

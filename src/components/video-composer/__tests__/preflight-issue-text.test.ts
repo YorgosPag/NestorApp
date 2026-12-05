@@ -88,4 +88,12 @@ describe('preflightIssueView', () => {
     });
     expect(PREFLIGHT_GROUPS.slice(PREFLIGHT_GROUPS.indexOf('captions'))).toEqual(['captions', 'readability', 'audio']);
   });
+
+  it('font unavailable (§3.26): «readability», the whole video, the typeface by its own name — never the CSS family', () => {
+    expect(preflightIssueView({ kind: 'font-unavailable', fontId: 'roboto' }, ctx)).toEqual({
+      group: 'readability',
+      atSec: null,
+      text: 'media.preflight.issues.fontUnavailable {"font":"Roboto"}',
+    });
+  });
 });

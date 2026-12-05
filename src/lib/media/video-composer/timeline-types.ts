@@ -18,6 +18,7 @@
  */
 
 import type { VIDEO_OUTPUT_PROFILES } from '@/config/media-constants';
+import type { VideoFontId } from '@/config/video-fonts';
 import type { PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
 
 /** Version of the stored shape. Bump ⇒ write a reader for the previous one (tolerant reader). */
@@ -95,6 +96,12 @@ export interface TimelineTextLayer extends TimelineLayerBase {
    * preflight checks their reading speed. Absent ⇒ a title (name, phone, website): on screen, never in the files.
    */
   readonly role?: 'caption';
+  /**
+   * ADR-957 §3.26 — the typeface of THIS layer, by id of the ONE registry (`@/config/video-fonts`). Absent ⇒ the
+   * timeline's `fontFamily` ⇒ exactly the frame painted before per-layer fonts existed (no schema bump).
+   * The painter asks `resolveLayerFontFamily` — never this field directly.
+   */
+  readonly fontId?: VideoFontId;
 }
 
 /**

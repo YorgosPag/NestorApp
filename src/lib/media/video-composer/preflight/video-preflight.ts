@@ -18,6 +18,9 @@
  * A cue LONGER than `maxEventSec` is not reported: the last event of a scene stays until the cut on purpose, and a
  * text that lingers is never unreadable.
  *
+ * Fonts (`font-unavailable`, ADR-957 §3.26): a typeface of the text layers that `loadTimelineFonts` could not load —
+ * its text is painted in the fallback family.
+ *
  * Text contrast (`text-contrast`): a text layer whose worst-5% contrast over what is under it is below its WCAG
  * threshold (3:1 large · 4,5:1 normal — `textContrastLimit`).
  *
@@ -27,6 +30,7 @@
  */
 
 import { VIDEO_CAPTION_RULES } from '@/config/media-constants';
+import type { VideoFontId } from '@/config/video-fonts';
 import type { VideoPlatformId } from '@/config/video-platform-specs';
 import type { EncodableVideoCodec } from '@/lib/media/video-encoding';
 import type { TimelineAudioReport } from '../audio/prepare-timeline-audio';
@@ -35,6 +39,7 @@ import { timelineCaptionCues, type CaptionCue } from '../captions/caption-cues';
 import { platformConstraintIssues, timelineVideoFacts, type PlatformConstraintIssue } from '../platform-constraints';
 import { safeZoneIssues, type SafeZoneIssue } from '../safe-zone-check';
 import type { VideoTimeline } from '../timeline-types';
+import type { TimelineFontReport } from '../video-font-loading';
 import { audioPreflightIssues, type AudioPreflightIssue } from './audio-preflight';
 import type { TextContrastMeasurement } from './text-contrast';
 
@@ -58,6 +63,7 @@ export type VideoPreflightIssue =
       readonly limit: number;
     }
   | ({ readonly kind: 'text-contrast' } & TextContrastMeasurement)
+  | { readonly kind: 'font-unavailable'; readonly fontId: VideoFontId }
   | AudioPreflightIssue;
 
 export type VideoPreflightIssueKind = VideoPreflightIssue['kind'];
@@ -77,6 +83,8 @@ export interface VideoPreflightInput {
    * ADR-957 §3.18 — one measurement per text layer (`useTextContrastProbe`); absent ⇒ the contrast is not judged yet.
    */
   readonly contrast?: readonly TextContrastMeasurement[];
+  /** ADR-957 §3.26 — what `loadTimelineFonts` could not load; absent ⇒ the fonts are not judged yet. */
+  readonly fonts?: TimelineFontReport;
 }
 
 function captionIssues(cue: CaptionCue): VideoPreflightIssue[] {
@@ -107,15 +115,16 @@ function textContrastIssues(contrast: readonly TextContrastMeasurement[]): Video
 
 /**
  * Every warning for this timeline and these destinations, grouped: platform · safe zone · captions · readability
- * (text contrast) · audio.
+ * (fonts · text contrast) · audio.
  */
 export function videoPreflight(input: VideoPreflightInput): readonly VideoPreflightIssue[] {
-  const { timeline, platforms, codec, audio, contrast } = input;
+  const { timeline, platforms, codec, audio, contrast, fonts } = input;
   const platform = platformConstraintIssues(timelineVideoFacts(timeline, codec), platforms)
     .map((issue): VideoPreflightIssue => ({ kind: 'platform', ...issue }));
   const safeZone = safeZoneIssues(timeline, platforms)
     .map((issue): VideoPreflightIssue => ({ kind: 'safe-zone', ...issue }));
   const sound = audio ? audioPreflightIssues(audio, platforms) : [];
-  const readability = contrast ? textContrastIssues(contrast) : [];
+  const fontIssues = (fonts?.unavailable ?? []).map((fontId): VideoPreflightIssue => ({ kind: 'font-unavailable', fontId }));
+  const readability = [...fontIssues, ...(contrast ? textContrastIssues(contrast) : [])];
   return [...platform, ...safeZone, ...captionPreflightIssues(timeline), ...readability, ...sound];
 }

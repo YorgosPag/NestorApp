@@ -22,6 +22,7 @@ import type {
   VideoTimeline,
 } from './timeline-types';
 import { TimelineCompositionError } from './timeline-errors';
+import { resolveLayerFontFamily } from './video-font-loading';
 
 /** Every asset id the timeline paints — the caller loads exactly these before rendering or exporting. */
 export function collectTimelineAssetIds(timeline: VideoTimeline): readonly string[] {
@@ -72,14 +73,15 @@ interface FrameContext {
   readonly ctx: TimelineCanvasContext;
   readonly frame: PixelBox;
   readonly assets: TimelineAssets;
-  readonly fontFamily: string;
+  /** Asked per text layer (`resolveLayerFontFamily`, ADR-957 §3.26) — never read as one family for all. */
+  readonly timeline: Pick<VideoTimeline, 'fontFamily'>;
 }
 
 function paintLayer(fc: FrameContext, layer: TimelineLayer, look: LayerAppearance): void {
   const box = animatedBox(layer, look, fc.frame);
   fc.ctx.save();
   fc.ctx.globalAlpha = look.opacity;
-  if (layer.kind === 'text') paintTextLayer(fc.ctx, layer, box, fc.frame.h, fc.fontFamily);
+  if (layer.kind === 'text') paintTextLayer(fc.ctx, layer, box, fc.frame.h, resolveLayerFontFamily(layer, fc.timeline));
   else if (layer.kind === 'image') paintImageLayer(fc.ctx, layer, box, requireAsset(fc.assets, layer.assetId));
   else paintRectLayer(fc.ctx, layer, box);
   fc.ctx.restore();
@@ -144,7 +146,7 @@ export function renderTimelineFrame(
   const composition = frameCompositionAt(timeline, timeSec);
   if (!composition) throw new TimelineCompositionError('empty-timeline');
   const frame: PixelBox = { x: 0, y: 0, w: size.width, h: size.height };
-  const fc: FrameContext = { ctx, frame, assets, fontFamily: timeline.fontFamily };
+  const fc: FrameContext = { ctx, frame, assets, timeline };
   ctx.save();
   ctx.globalAlpha = 1;
   ctx.clearRect(0, 0, frame.w, frame.h);

@@ -145,9 +145,16 @@ export function paintImageLayer(
   ctx.restore();
 }
 
-/** Visual lines of a text layer: hard breaks first, then the shared wrap per paragraph. */
+/** Width in pixels of a run of text, in the font the caller has chosen. */
+export type TextRunWidth = (text: string) => number;
+
+/**
+ * Visual lines of a text layer: hard breaks first, then the shared wrap per paragraph. The ONE layout of a text
+ * block — the painter (`ctx.measureText`) and the auto height of an edited layer (`layer-edits`, a canvas measurer
+ * in the SAME font string) both ask it, so the height a person sees is the height the painter fills.
+ */
 export function layoutTextLines(
-  ctx: TimelineCanvasContext,
+  runWidth: TextRunWidth,
   text: string,
   maxWidth: number,
   maxLines: number,
@@ -162,12 +169,32 @@ export function layoutTextLines(
     const wrapped = wrapTextToLines({
       text: paragraph,
       availableWidth: maxWidth,
-      rangeWidth: (start, end) => ctx.measureText(paragraph.slice(start, end)).width,
+      rangeWidth: (start, end) => runWidth(paragraph.slice(start, end)),
       maxLines: maxLines - lines.length,
     });
     for (const line of wrapped) lines.push(line.text);
   }
   return lines;
+}
+
+/** Font size and line pitch of a text layer, in pixels of a frame `frameHeight` tall — the ONE place of the default. */
+export function textLayerMetrics(
+  layer: Pick<TimelineTextLayer, 'fontSize' | 'lineHeight'>,
+  frameHeight: number,
+): { readonly fontPx: number; readonly linePx: number } {
+  const fontPx = layer.fontSize * frameHeight;
+  return { fontPx, linePx: fontPx * (layer.lineHeight ?? DEFAULT_LINE_HEIGHT) };
+}
+
+/**
+ * Float noise tolerated when deciding how many lines fit a box: a box sized to EXACTLY `n` lines (auto height,
+ * ADR-957 §3.26) must hold `n`, not `n − 1` because `n·pitch / pitch` came out as 2.9999999.
+ */
+const LINE_FIT_EPSILON = 1e-6;
+
+/** How many lines of pitch `linePx` a box `boxHeightPx` tall holds (at least one) — the ONE answer. */
+export function fittingLineCount(boxHeightPx: number, linePx: number): number {
+  return Math.max(1, Math.floor(boxHeightPx / linePx + LINE_FIT_EPSILON));
 }
 
 function alignedX(layer: TimelineTextLayer, box: PixelBox): number {
@@ -188,15 +215,13 @@ export function paintTextLayer(
   frameHeight: number,
   fontFamily: string,
 ): void {
-  const fontPx = layer.fontSize * frameHeight;
-  const linePx = fontPx * (layer.lineHeight ?? DEFAULT_LINE_HEIGHT);
+  const { fontPx, linePx } = textLayerMetrics(layer, frameHeight);
   if (!(fontPx > 0) || !(linePx > 0)) return;
   ctx.font = timelineCanvasFont(layer.fontWeight, fontPx, fontFamily);
   ctx.fillStyle = layer.color;
   ctx.textAlign = layer.align === 'center' ? 'center' : layer.align === 'end' ? 'right' : 'left';
   ctx.textBaseline = 'middle';
-  const maxLines = Math.max(1, Math.floor(box.h / linePx));
-  const lines = layoutTextLines(ctx, layer.text, box.w, maxLines);
+  const lines = layoutTextLines((run) => ctx.measureText(run).width, layer.text, box.w, fittingLineCount(box.h, linePx));
   const top = firstLineTop(layer, box, lines.length * linePx);
   const x = alignedX(layer, box);
   lines.forEach((line, i) => ctx.fillText(line, x, top + linePx * (i + 0.5)));
