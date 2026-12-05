@@ -1,0 +1,40 @@
+feat(video): λωρίδα μουσικής Σ2 — η κατάσταση ήχου του editor ως ΕΝΑΣ reducer, πολλά clips στο πάνελ (ADR-957 §3.19)
+
+- Νέο audio/audio-edit.ts: TimelineAudioEdit (καθαρό JSON) + applyAudioEdit — κάθε αλλαγή ήχου
+  (σύρσιμο, slider, προσθήκη/αφαίρεση/αλλαγή κομματιού, ducking) περνά μόνο από εδώ· no-op ⇒ ίδιο
+  αντικείμενο· nextMusicClipId ντετερμινιστικό· EMPTY_TIMELINE_AUDIO (καμία προεπιλεγμένη μουσική)·
+  withTimelineAudio.
+- audio-settings.ts: διαγράφηκε το «ένα clip 0→τέλος» (TimelineAudioSettings · DEFAULT_AUDIO_SETTINGS ·
+  timelineAudioOf · withAudioSettings · PANEL_MUSIC_CLIP_ID)· μένουν οι μονάδες.
+- VideoEditorWorkspace: useAudioEdits (TimelineAudio = η συνταγή, laneContextOf από το μητρώο, κεφαλή
+  μέσω getter)· AudioPanel: επιλογή clip, προσθήκη/αλλαγή/αφαίρεση κομματιού, ένταση/fades του επιλεγμένου.
+- Locale files-media el/en: media.audio.clip · addMusic · clipOf · removeClip · laneFull· −noMusic
+  (αχρησιμοποίητο).
+- Tests: audio-edit.test.ts (νέο) · audio-settings-and-ducking («fade bounds»)· jest 6 σουίτες 61/61,
+  μεταλλάξεις audio-edit 13/13, jscpd:diff καθαρό.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+# ───────────── ΡΗΤΗ ΛΙΣΤΑ ΑΡΧΕΙΩΝ (git add ΑΚΡΙΒΩΣ αυτά — όχι -A) ─────────────
+# Οι γραμμές με # αφαιρούνται από το git commit -F (cleanup=strip). Αν χρησιμοποιηθεί
+# --cleanup=verbatim, κόψε ό,τι είναι κάτω από αυτή τη γραμμή.
+#
+# src/lib/media/video-composer/audio/audio-edit.ts                       (ΝΕΟ)
+# src/lib/media/video-composer/audio/audio-settings.ts
+# src/lib/media/video-composer/audio/index.ts                            (όλη η διαφορά = Σ2· τα exports Σ3 ΔΕΝ μπήκαν ακόμα)
+# src/lib/media/video-composer/__tests__/audio-edit.test.ts              (ΝΕΟ)
+# src/lib/media/video-composer/__tests__/audio-settings-and-ducking.test.ts
+# src/lib/media/video-composer/scene-transition-settings.ts              (μόνο σχόλιο γρ. 3)
+# src/components/video-composer/AudioPanel.tsx
+# src/components/video-composer/editor/VideoEditorWorkspace.tsx
+# src/i18n/locales/el/files-media.json                                   (όλη η διαφορά = Σ2, fontUnavailable ήδη στο HEAD)
+# src/i18n/locales/en/files-media.json                                   (ίδιο)
+# src/types/i18n.ts                                                      (ήδη αναπαραγμένο: διαφορά = μόνο hash + τα 5 κλειδιά −noMusic· ξανατρέξε generate:i18n-types κατά τη ροή σου αν θες)
+# docs/centralized-systems/reference/adrs/ADR-957-video-composition-engine.md   (όλη η διαφορά = Σ2: §3.19 «Σ2 ✅» + γραμμή changelog)
+#
+# ⛔ ΟΧΙ σε αυτό το commit (Σ3, αστάδιαστα, δικά μου):
+#   src/lib/media/video-composer/timeline-span-edit.ts · src/lib/media/video-composer/index.ts (γρ. 100) ·
+#   src/lib/media/video-composer/audio/music-lane-edit.ts · src/lib/media/video-composer/audio/audio-peaks.ts ·
+#   src/hooks/media/usePeakPyramid.ts · src/hooks/media/useTimelineAudioMix.ts ·
+#   src/lib/media/video-composer/__tests__/audio-peaks-async.test.ts · src/hooks/media/__tests__/usePeakPyramid.test.tsx
+# ⛔ ΟΧΙ: layer-edits.ts (dd) · scripts/__tests__/font-assets.test.js (dd)

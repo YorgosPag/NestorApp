@@ -1,0 +1,19 @@
+fix(auth): ταβάνι στην ανάθεση ρόλου — ο company_admin δεν δίνει πια super_admin, ίσο ρόλο ή ξένα permissions (ADR-801 §2.13)
+
+Κλιμάκωση προνομίων στο POST /api/admin/set-user-claims: η πόρτα δηλώνει
+`users:users:manage` (το έχει και ο company_admin) και ο ΜΟΝΟΣ έλεγχος στον handler
+ήταν «ίδιο companyId στο σώμα». Ένας company_admin μπορούσε να αναθέσει super_admin
+(ακόμα και στον εαυτό του), ίσο ρόλο, permissions που δεν έχει, και να «τραβήξει»
+χρήστη άλλου χώρου.
+
+- Νέος καθαρός κριτής src/lib/auth/role-grant.ts (`decideRoleGrant` · `grantableRoles`):
+  ταβάνι από τον κατάλογο (πλατφόρμα μόνο από πλατφόρμα · ρόλος αυστηρά κάτω ·
+  permissions ⊆ του εγκρίνοντα · ο στόχος μένει στον χώρο του), ρητή ετυμηγορία.
+- claims-handler: δύο κλήσεις του κριτή (πριν την αναζήτηση του στόχου, ώστε να μη
+  διαρρέει ύπαρξη uid σε ξένο χώρο, και μετά, με τον τωρινό χώρο του στόχου). Ο παλιός
+  έλεγχος ονόματος ρόλου (`=== 'company_admin'`) καταργήθηκε.
+- set-user-claims-escalation.test.ts: 4/4 κόκκινα πριν, 7/7 πράσινα μετά.
+  Μεταλλάξεις 5/5 κόκκινες.
+- ADR-801 §2.13 + changelog. Πρότυπα: Google Workspace · Atlassian · Figma· αντι-παράδειγμα Odoo.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

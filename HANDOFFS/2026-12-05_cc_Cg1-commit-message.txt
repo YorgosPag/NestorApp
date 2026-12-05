@@ -1,0 +1,23 @@
+feat(auth): η κονσόλα ρόλων λέει στην οθόνη τι να δείξει — capabilities μέσα στον πόρο (ADR-801 §2.13.2)
+
+Τα GET users · audit-log · project-members επιστρέφουν data.capabilities, υπολογισμένα με τη
+ΔΗΛΩΣΗ της πόρτας που κρίνει την ίδια πράξη (affordanceOf, ένα cache ανά αίτημα):
+- users: canEditPlatform (PLATFORM_ACCOUNT_WRITE) + grantableRoles (decideRoleGrant)
+- audit-log: canExport (AUDIT_LOG_EXPORT)
+- project-members: canWrite (PROJECT_MEMBERS_WRITE), και στους δύο κλάδους της απάντησης
+
+Ο υπολογισμός ζει σε ΕΝΑ server module (role-management-affordances.ts)· κάθε route τον καλεί
+πρώτο, γιατί κρίνει τον αιτούντα και όχι το αίτημα. Οι τύποι μένουν δίπλα στις δηλώσεις.
+
+Νέο roleGranterOf(ctx) στο role-grant.ts: το καλούν η πόρτα set-user-claims και το GET users,
+ώστε ο κριτής να ρωτιέται για τον ΙΔΙΟ άνθρωπο (ήταν χειρόγραφο αντικείμενο στην πόρτα).
+
+Αποκλίσεις από το σχέδιο (απόφαση συντονιστή): ένα canEditPlatform σε επίπεδο απάντησης
+αντί για canChangeRole/canSuspend ανά χρήστη· όχι canApprove (το απαντά ήδη το useInviteCapability).
+
+Άγκυρες «πεδίο ≡ πόρτα» για κάθε ρόλο του καταλόγου σε 3 σουίτες: 5 σουίτες, 70/70 πράσινα.
+Μεταλλάξεις 5/5 κόκκινες (READ αντί WRITE σε canEditPlatform · canExport · canWrite ·
+grantableRoles όλων των ρόλων · capabilities εκτός του κλάδου κενής λίστας).
+Ο πελάτης ακολουθεί στο C-γ2.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

@@ -1,0 +1,22 @@
+refactor(video): ΕΝΑ σύρσιμο δείκτη με capture — usePointerDrag (ADR-957 §3.21 · §3.27)
+
+Το σύρσιμο ζούσε μέσα στο useLaneDrag των λωρίδων· η λαβή fade της λωρίδας ήχου (Σ3)
+και τα πλαίσια στρωμάτων στο καρέ (Φ2α) θα το ξανάγραφαν. Τώρα υπάρχει μία υλοποίηση.
+
+- hooks/gestures/usePointerDrag.ts (νέο): begin(event, arg) από το onPointerDown ·
+  handlers (move/up/cancel/lostpointercapture) για spread. Ο καταναλωτής κρίνει στο
+  onStart (context ή null ⇒ κανένα σύρσιμο, κανένα capture)· μόνο κύριο κουμπί· διαφορά
+  από το σημείο πατήματος (κανένα drift)· ξένο pointerId αγνοείται. Τέλος = commit (up)
+  ή cancel (pointercancel · lostpointercapture χωρίς up · cancel() π.χ. Esc ·
+  αποπροσάρτηση) — κανένα σύρσιμο δεν μένει ανοιχτό· capture απελευθερώνεται πάντα.
+- lanes/use-lane-item-edit.ts: το useLaneDrag πάνω στο usePointerDrag (μηδέν αλλαγή
+  συμπεριφοράς)· LaneItemHandlers + onLostPointerCapture.
+- lanes/__tests__/TimelineLane.test.tsx: Λ7 — σύρσιμο κουτιού (διαφορά από το πάτημα)
+  και λαβής άκρου, απελευθέρωση capture (μέχρι σήμερα κανένα test δεν έσερνε κουτί).
+
+Jest: usePointerDrag 5/5 (νέο) · TimelineLane 7/7 (+Λ7). PointerEvent από το SSoT
+test-utils/pointer-event. Μετάλλαξη: lostpointercapture χωρίς ακύρωση ⇒ 1 κόκκινο, cmp.
+
+ADR-957: γραμμή changelog (κείμενο στο 2026-12-05_usePointerDrag-adr-line.md).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

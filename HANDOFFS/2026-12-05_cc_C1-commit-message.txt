@@ -1,0 +1,23 @@
+feat(auth): ΕΝΑΣ κριτής για το «θα με άφηνε το σύνορο;» — το canEdit ρωτά τη ΔΗΛΩΣΗ της πόρτας (ADR-801 §2.12)
+
+Τέσσερις διαδρομές έλεγαν στον browser `canEdit` ξαναγράφοντας το Βήμα 4 του withAuth
+(`ADMINISTRATIVE_ROLES.includes(ctx.globalRole)`) — πέντε αντίγραφα της ίδιας ερώτησης μαζί
+με το middleware. Το identity διαφήμιζε πράξη ΑΛΛΩΝ διαδρομών, και κανένα δεν έβλεπε MFA ή
+ικανότητες.
+
+- Νέο lib/auth/route-policy.ts: RoutePolicy (τα 3 πεδία μία φορά· το WithAuthOptions τα
+  επεκτείνει) · decideBoundaryCeiling (ρητή ετυμηγορία granted | denied-role-ceiling |
+  denied-mfa) · affordanceOf (ίδιος κριτής + ίδιος checkPermission με το Βήμα 5).
+- Το middleware (355 → 337) ΚΑΛΕΙ τον decideBoundaryCeiling στα Βήματα 4/4b· ίδια logs και
+  ίδιες απαντήσεις.
+- Νέο lib/auth/workspace-route-policies.ts: WORKSPACE_IDENTITY_WRITE · AI_PROCESSING_WRITE,
+  μία δήλωση ανά πράξη.
+- 6 routes (identity · brand-logo · brand-logo/versions · self-contact · self-contact/
+  logo-preview · settings/ai-processing): η πόρτα και το canEdit ρωτούν την ΙΔΙΑ δήλωση.
+  Καμία αλλαγή συμπεριφοράς.
+
+Tests: άγκυρα χαρακτηρισμού 72 κελιά (πράσινη πριν ΚΑΙ μετά) · ισοδυναμία affordanceOf ⇔
+withAuth 120 κελιά · canEdit ≡ πόρτα σε 4 route σουίτες (Τ4 · Ι7 · Ρ4 · Α5), νέα σουίτα
+ai-processing-route. Μεταλλάξεις 3/3 κόκκινες (αντίγραφο + trap) + 1/1 στη Φ-Β (canEdit ≡ πόρτα).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

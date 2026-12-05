@@ -1,0 +1,15 @@
+src/components/admin/pages/RoleManagementPageContent.tsx
+src/components/admin/role-management/types.ts
+src/components/admin/role-management/useInviteCapability.ts
+src/components/admin/role-management/components/UsersTab.tsx
+src/components/admin/role-management/components/UserTable.tsx
+src/components/admin/role-management/components/UserRowActions.tsx
+src/components/admin/role-management/components/ApproveUserDialog.tsx
+src/components/admin/role-management/components/RoleChangeDialog.tsx
+src/components/admin/role-management/components/AuditTab.tsx
+src/components/admin/role-management/components/ProjectMembersTab.tsx
+src/components/admin/role-management/__tests__/member-removal-surface.test.tsx
+src/components/admin/role-management/__tests__/role-console-capabilities-surface.test.tsx
+src/components/admin/role-management/__tests__/role-console-page-access.test.tsx
+docs/centralized-systems/reference/adrs/ADR-801-capability-authority.md
+docs/centralized-systems/reference/adrs/ADR-244-role-management-admin-console.md

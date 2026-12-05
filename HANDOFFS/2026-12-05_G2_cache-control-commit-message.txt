@@ -1,0 +1,29 @@
+feat(cache): το Cache-Control του public/ το αποφασίζει ο handler που ξέρει αν υπάρχει το αρχείο (ADR-860 §Ε2.1 · ADR-957 §3.19)
+
+Ο κανόνας headers() `/fonts/(.*)` → immutable σφράγιζε για ένα χρόνο και το 404
+(ανάγνωση Next 15.5: router-server.js:329 + send-response.js:47-51 — ο κανόνας του
+config κερδίζει το no-store του route). Αφαιρέθηκε· την πολιτική την παίρνει πλέον
+ο handler, μετά το stat.
+
+- ΜΙΑ πολιτική: src/config/static-asset-policy.json (+ typed façade .ts) — προθέματα
+  /audio/music immutable · /fonts revalidate, τύποι ανά κατάληξη, μοτίβο ονόματος
+  `<slug>.<sha256[0..12]>.<ext>`. Τη διαβάζουν next.config.js, handler και πύλη 3.69.
+- Handler /api/static-asset/[...path] (GET+HEAD, withAssetRateLimit):
+  200 · 206 · 304 (ETag) · 416 · 404 no-store+nosniff· κλειστό αλφάβητο + έλεγχος
+  ότι η διαδρομή μένει μέσα στον φάκελο. Ροή: server/static-assets/static-asset-response.ts.
+- next.config.js: beforeFiles = map των προθεμάτων → /api/static-asset.
+- Ένας parser Range: parseByteRange μετακινήθηκε στο lib/http/byte-range.ts
+  (το storage-object-stream τον ξανα-εξάγει).
+- Μουσική με hash στο όνομα: schubert-d664-andante.6ac5952d7bae.m4a
+  (music-assets.json · .font-assets-baseline.json · test).
+- Πύλη 3.69: νέα ⛔ κατάσταση unversioned-name (ήχος σε φάκελο immutable χωρίς
+  hash ή με hash ≠ bytes)· φάκελοι + μοτίβο από την ίδια πολιτική, μέσω της εισόδου.
+
+Tests (jest, 4 σουίτες, 100/100): static-asset-caching-contract (Λ3, Κ6–Κ8) ·
+static-asset route.test.ts · music-assets gate (Μ19–Μ23) · config music-assets.
+Docs: docs/gates/3.69.md · ADR-860 §Ε2.1 + §5 + changelog.
+
+⏳ Η μέτρηση «πριν/μετά» σε next start (hit/miss/Range σε /fonts και /audio/music)
+ΔΕΝ έγινε: το build σκοτώθηκε δύο φορές λόγω χαμηλής μνήμης. Απόφαση Giorgio:
+commit τώρα, μέτρηση μετά (worktree g2-cache-before μένει). Μέχρι τότε η ανάγνωση
+του send-response.js είναι αμέτρητη και το σχόλιο του static-asset-miss δεν αλλάζει.

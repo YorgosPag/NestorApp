@@ -1,0 +1,24 @@
+feat(video): γραμματοσειρά ανά στρώμα κειμένου + φόρτωση πριν από το πρώτο καρέ (ADR-957 §3.26)
+
+Ο καμβάς δεν περιμένει γραμματοσειρά: όψη που ακόμη κατεβαίνει ζωγραφιζόταν με την
+εφεδρική, σιωπηλά, μέσα στο MP4. Τώρα κάθε στρώμα κειμένου μπορεί να ονομάσει
+γραμματοσειρά από ΕΝΑ μητρώο, και η εξαγωγή τις περιμένει.
+
+- config/video-fonts.ts (νέο): VIDEO_FONTS — roboto μεταβλητή (wght 100–900, από το fvar)
+  · liberation-sans R/B/I/BI· οικογένειες «Nestor Video …»· unicodeRange ίδια με το ui-font.css.
+- video-font-loading.ts (νέο): resolveLayerFontFamily = η ΜΙΑ απάντηση για ζωγράφο/μετρητή/
+  φορτωτή· loadTimelineFonts → TimelineFontReport (FontFaceSet.load(font, text): μόνο τα
+  υποσύνολα του κειμένου· ποτέ throw, αποτυχία ⇒ αναφορά + νέα προσπάθεια).
+- layers-on-screen.ts (νέο): sceneLayersOnScreen, βγήκε από το safe-zone-check.
+- timeline-types: TimelineTextLayer.fontId? (απόν ⇒ ίδιο καρέ, χωρίς αλλαγή σχήματος).
+- paint-layers: layoutTextLines · textLayerMetrics · fittingLineCount· canvas-text-measure: 4ο fontFamily.
+- compose-timeline-video: ComposedVideo.fonts· προέλεγχος font-unavailable (Αναγνωσιμότητα)
+  + preflight-issue-text + files-media el/en media.preflight.issues.fontUnavailable.
+- ui-font.css: σχόλιο — revalidate + ETag (static-asset-policy.json), όχι immutable.
+- font-assets.test.js: Ρ8 ξαναγράφτηκε (έσπαγε από το 1184d2e299) · Ρ9 · Ρ9β.
+
+Jest: preflight-issue-text 8/8 · video-font-loading 11/11 · captions-and-preflight 13/13 ·
+font-assets 48/48. Μετάλλαξη Ρ8 (/fonts → immutable) ⇒ κόκκινο· επαναφορά με cmp.
+⏳ Φ2α: ο player καλεί loadTimelineFonts + fonts στον προέλεγχο.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

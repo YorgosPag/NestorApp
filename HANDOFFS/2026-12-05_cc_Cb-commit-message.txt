@@ -1,0 +1,25 @@
+refactor(auth): οι πόρτες της κονσόλας ρόλων δηλώνουν σταθερά πολιτικής, όχι literal (ADR-801 §2.13.1)
+
+C-β του ταβανιού ανάθεσης ρόλου. Το C-γ θα πει στην οθόνη «η πόρτα θα σε αφήσει»
+μέσω `affordanceOf(ctx, X)`. Αυτό είναι αληθινό μόνο αν η πόρτα κρίνει με το ΙΔΙΟ X.
+Γι' αυτό κάθε πράξη της κονσόλας αποκτά ΜΙΑ δήλωση με δύο αναγνώστες: το σύνορο
+(`withAuth`) και το affordance. Πρότυπο: workspace-route-policies.ts (§2.12).
+
+- Νέο src/lib/auth/role-management-route-policies.ts (χωρίς server-only, το διαβάζει
+  και ο client): ROLE_MANAGEMENT_READ (ADMINISTRATIVE_ROLES) · PLATFORM_ACCOUNT_WRITE ·
+  AUDIT_LOG_EXPORT · PROJECT_MEMBERS_WRITE (BYPASS_ROLES) · MEMBER_APPROVAL
+  ({ permissions: MEMBER_MANAGEMENT_PERMISSION }, εισαγμένο από το SSoT
+  lib/workspace/member-exit-policy.ts, όχι δεύτερο literal 'users:users:manage').
+- 9 route modules / 10 πόρτες δηλώνουν τη σταθερά: users GET · audit-log GET ·
+  audit-log/export GET · project-members GET+POST · users/[uid]/role · status ·
+  permission-sets (PATCH) · set-user-claims POST · workspace-access-requests/deny POST.
+- Καμία αλλαγή συμπεριφοράς: το ADMINISTRATIVE_ROLES λύνεται ακριβώς σε
+  super_admin + company_admin, το literal που δήλωναν οι πόρτες ανάγνωσης.
+- Άγκυρα src/lib/auth/__tests__/role-management-route-policies.test.ts: φορτώνει τα
+  αληθινά route modules με withAuth που κρατά τα options και ελέγχει ταυτότητα
+  αναφοράς (toBe) ανά πόρτα και ρήμα, συν τις τιμές των σταθερών.
+- ADR-801 §2.13.1 (πίνακας σταθερά → πόρτες → αναγνώστης affordance) + changelog.
+
+Εκτός εύρους, αμετάβλητα: identity-remediation ('super_admin' literal) · membership.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

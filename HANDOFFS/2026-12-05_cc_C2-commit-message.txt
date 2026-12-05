@@ -1,0 +1,15 @@
+feat(gates): CHECK 3.68/Κ5 inline-affordance — το «θα με άφηνε το σύνορο;» ρωτιέται ΜΟΝΟ από τη δήλωση της πόρτας (ADR-801 §2.12)
+
+Νέα κατάσταση ⛔ ZERO-TOL `inline-affordance`: `X.includes|has(<καλών>.globalRole)`
+έξω από το SSoT του συνόρου (route-policy.ts + middleware.ts). Θεραπεία:
+`affordanceOf(ctx, <δήλωση>, cache)`.
+
+- Χωριστή σάρωση AST: τα 4 παλιά canEdit (7e06ea8484) ήταν αόρατα στον Κ1′,
+  που βλέπει μόνο συνθήκες if/ternary. Ένα parse ανά αρχείο (scanRoleFile).
+- Ο δέκτης μετρά ΜΟΝΟ στον Κ5: callerRoleReceivers στο μητρώο (ctx/authCtx/auth/caller).
+  Κενή λίστα ⇒ η πύλη ρίχνει (fail-closed).
+- ssot.routePolicy = πίνακας ⇒ το ssotFiles() του Κ1 δεν τον βλέπει, ratchet αμετάβλητο (8).
+- Αναφορά: inline-affordance 0. Jest 87/87. Μεταλλάξεις 3/3 κόκκινες.
+- docs/gates/3.68.md: mechanism +Κ5 + ενότητα Κ5· CLAUDE.md από τον γεννήτορα.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

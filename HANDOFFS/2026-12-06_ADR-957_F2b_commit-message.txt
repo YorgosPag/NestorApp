@@ -1,0 +1,27 @@
+feat(video): καρτέλα «Στρώμα» — θέση/μέγεθος σε px εξόδου, τυπογραφία, επαναφορά ως ΕΝΑ βήμα· NumericField onCommit (ADR-957 §3.28 Φ2β · ADR-706)
+
+- Νέο lib/media/video-composer/layer-properties.ts (καθαρό): layerByKey (στρώμα κατά κλειδί, όχι κατά χρόνο) ·
+  boxTo/FromOutputPixels · fontSizeTo/FromOutputPixels = η ΜΙΑ μετατροπή px ↔ κλάσματα · videoFontWeights (μόνο
+  τα πραγματικά πάχη της γραμματοσειράς) · nearestFontWeight · fontChangePatch (το πλησιέστερο πάχος στο ΙΔΙΟ
+  patch) · toHexColour (άλλη μορφή CSS ⇒ null, καμία μαντεψιά).
+- layer-edits: TEXT_LAYER_FONT_WEIGHTS εξαγόμενο (ίδια χρήση στον reader). Barrel: +LAYER_EDIT_LIMITS ·
+  +removeLayerEdit · μπλοκ §3.28.
+- use-layer-edits: ενέργεια 'reset' ⇒ removeLayerEdit μέσω withDoc (ΕΝΑ βήμα· χωρίς αλλαγή ⇒ κανένα) + reset(key).
+- frame-edit: LayerPropertiesPanel (κενή κατάσταση · LayerBoxFields · TextStyleFields · Επαναφορά) ·
+  LayerBoxFields (X/Y/Π/Υ px εξόδου, απλό <Label>, όχι scrub· Υ κειμένου μόνο ανάγνωση) · TextStyleFields ·
+  LayerColourField (δέσμευση στο native change, ποτέ στο input).
+- LayerEditOverlay: το ιδιωτικό boxInPixels διαγράφηκε ⇒ boxToOutputPixels (κοινό με το πάνελ).
+- i18n el+en files-media: media.editor.tabs.layer · media.frameEdit.panel.*.
+- NumericField (ADR-706): προαιρετικό onCommit = ΜΙΑ κλήση ανά ολοκληρωμένη επεξεργασία (Enter · blur · βέλος ·
+  Esc πίσω στην τιμή εστίασης · τέλος scrub), μόνο όταν διαφέρει από την τελευταία αναφορά. Το onValueChange
+  (ζωντανό, ανά πλήκτρο) αμετάβλητο. Το RTL το βρήκε: «216»+Enter έγραφε 4 βήματα αναίρεσης. Το
+  ScaledNumericField δεν περνά το onCommit (θα έπαιρνε τιμή οθόνης). Τα αριθμητικά πεδία του πάνελ γράφουν μόνο
+  μέσω onCommit.
+- ⏳ Καρτέλα «Στρώμα»: useVideoEditorTabs (LAYER_TAB_ID · γραμμή ENGINE_TABS · πεδίο layerEdits) +
+  VideoEditorWorkspace (περνά το layerEdits).
+
+Jest: layer-properties 13/13 (νέο) · use-layer-edits 11/11 (+3) · LayerPropertiesPanel ⏳/6 (νέο RTL) ·
+LayerEditOverlay 9/9 · NumericField ⏳ (+6 onCommit) · μεταλλάξεις ⏳.
+jscpd:diff: ⏳.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

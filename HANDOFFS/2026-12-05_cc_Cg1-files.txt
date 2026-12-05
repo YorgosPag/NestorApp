@@ -1,0 +1,12 @@
+src/lib/auth/role-grant.ts
+src/app/api/admin/set-user-claims/claims-handler.ts
+src/lib/auth/role-management-route-policies.ts
+src/app/api/admin/role-management/users/route.ts
+src/app/api/admin/role-management/audit-log/route.ts
+src/app/api/admin/role-management/project-members/route.ts
+src/app/api/admin/role-management/users/__tests__/users-capabilities.test.ts
+src/app/api/admin/role-management/project-members/__tests__/project-members-capabilities.test.ts
+src/app/api/admin/role-management/audit-log/__tests__/audit-log.route.test.ts
+docs/centralized-systems/reference/adrs/ADR-801-capability-authority.md
+docs/centralized-systems/reference/adrs/ADR-244-role-management-admin-console.md
+src/lib/auth/role-management-affordances.ts

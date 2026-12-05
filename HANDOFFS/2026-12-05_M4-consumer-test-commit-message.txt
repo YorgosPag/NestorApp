@@ -1,0 +1,14 @@
+test(video): το Reel αγγελίας δεν δίνει ποτέ στον επεξεργαστή asset που λείπει όταν η αγγελία φτάνει μετά το άνοιγμα (ADR-957 Μ4)
+
+- Test στο επίπεδο του ΚΑΤΑΝΑΛΩΤΗ για το 7724ab76ec. Το test του hook (`useTimelineAssets.test.tsx`) αποδεικνύει το
+  συμβόλαιο· αυτό αποδεικνύει ότι η σύνθεση του `ListingReelStudio` το τηρεί: αληθινός `useListingReel` + αληθινό
+  `ReelAssetsGate`, αγγελία `null` στο άνοιγμα και φτάνει ΜΕΤΑ.
+- Σε ΚΑΘΕ render που φτάνει στον επεξεργαστή ρωτά τον ΙΔΙΟ κριτή της μηχανής (`missingTimelineAssets`) και απαιτεί `[]`.
+- Mock μόνο η φόρτωση (`loadTimelineAssets`: δίκτυο · ImageBitmap), η μέτρηση (`createCanvasTextMeasure`: canvas) και
+  ο `VideoEditorWorkspace`. Το mock του `useTranslation` δίνει ΕΝΑ σταθερό στιγμιότυπο, όπως η εφαρμογή: νέο `t` ανά
+  render ⇒ νέες `sources` ⇒ ατέρμονη φόρτωση και ο επεξεργαστής δεν έφτανε ποτέ (το πρώτο τρέξιμο ήταν κόκκινο γι' αυτό).
+- Μετάλλαξη: με το `useTimelineAssets.ts` του 7724ab76ec^ → ΚΟΚΚΙΝΟ (`photo-0`…`photo-3` λείπουν)· με το τρέχον →
+  πράσινο 2/2. Επαναφορά επαληθευμένη με `cmp`.
+- ADR-957 Μ4 changelog.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

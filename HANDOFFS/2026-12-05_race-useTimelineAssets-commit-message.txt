@@ -1,0 +1,16 @@
+fix(video): το useTimelineAssets δεν δίνει ποτέ «ready» άλλου κλειδιού — τέλος στο missing-asset: photo-0 του Reel αγγελίας (ADR-957 Μ4)
+
+- Σφάλμα παραγωγής: `TimelineCompositionError: missing-asset: photo-0` (Reel αγγελίας, ρίχνει τη σελίδα). Οι πηγές
+  αλλάζουν μετά το άνοιγμα (η αγγελία φτάνει · ο QR φτάνει ⇒ `missing-asset: qr`, ίδια ρίζα). Στο render πριν από το
+  effect ο hook έδινε ακόμη το ΠΑΛΙΟ `ready`, και το `ReelAssetsGate` το ζευγάρωνε με το ΝΕΟ χρονολόγιο.
+- Ίδια ρίζα στο `reload`: ένα render με bitmaps που κλείνουν (`releaseTimelineAssets`) στο ίδιο commit, πριν
+  ζωγραφίσει ο επεξεργαστής.
+- Θεραπεία στον ΕΝΑ hook (4 καταναλωτές: useListingReel · useCompanyReel · VideoPreviewPageContent · harness): το
+  αποτέλεσμα αποθηκεύεται με το κλειδί του (`sources` + προσπάθεια) και, αν το κλειδί δεν είναι το τρέχον, δίνει
+  `loading` στο ΙΔΙΟ render — όπως τα δεδομένα στο κλειδί ερωτήματος (TanStack Query · SWR). Δημόσιο API αμετάβλητο·
+  ακυρώσεις και release όπως πριν. Η μηχανή κρατά το fail-fast `missing-asset`.
+- Test (νέο, το πρώτο του hook): καταγράφει ΚΑΘΕ render, γιατί το σφάλμα ζει σε ένα render που το `result.current`
+  δεν βλέπει. Κόκκινο χωρίς τη διόρθωση 3/5 (αλλαγή πηγών · ready άλλων πηγών · reload), πράσινο μετά 5/5.
+- ADR-957 Μ4 changelog.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

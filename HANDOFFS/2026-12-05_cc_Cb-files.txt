@@ -1,0 +1,14 @@
+C-β — ρητή λίστα αρχείων (11)
+src/lib/auth/role-management-route-policies.ts
+src/lib/auth/__tests__/role-management-route-policies.test.ts
+src/app/api/admin/role-management/users/route.ts
+src/app/api/admin/role-management/audit-log/route.ts
+src/app/api/admin/role-management/audit-log/export/route.ts
+src/app/api/admin/role-management/project-members/route.ts
+src/app/api/admin/role-management/users/[uid]/role/route.ts
+src/app/api/admin/role-management/users/[uid]/status/route.ts
+src/app/api/admin/role-management/users/[uid]/permission-sets/route.ts
+src/app/api/admin/set-user-claims/route.ts
+src/app/api/admin/workspace-access-requests/deny/route.ts
+docs/centralized-systems/reference/adrs/ADR-801-capability-authority.md
+(12 γραμμές = 11 κώδικα/test + 1 ADR)

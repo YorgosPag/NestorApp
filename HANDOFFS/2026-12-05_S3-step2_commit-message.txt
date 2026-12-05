@@ -1,0 +1,29 @@
+feat(video): κέλυφος λωρίδων — φόντο κουτιού, στόχοι που δεν σέρνουν το κουτί, ΕΝΑ playhead, ψηλή λωρίδα (ADR-957 §3.21 · §3.19 Σ3 βήμα 2)
+
+- Νέο lanes/timeline-lane-layout.ts: η ΜΙΑ διάταξη γραμμής λωρίδας — στήλη ετικέτας 7rem + κενό 0,5rem ζουν ΜΟΝΟ
+  εδώ· από αυτά χτίζονται και το grid της λωρίδας και η στήλη χρόνου του playhead (δεν μπορούν να αποκλίνουν).
+  LANE_HEIGHT_CLASS: default h-9 · tall h-14 (χώρος για κυματομορφή).
+- TimelineLane: renderBackdrop(item, span, laneWidthPx) γεμίζει ΟΛΟ το κουτί πίσω από την ετικέτα· size.
+  Εξαγωγή LaneBoundaries (όριο 40 γραμμών).
+- use-lane-item-edit: πάτημα σε στόχο [data-lane-ignore] μέσα στο κουτί (π.χ. λαβή fade) ⇒ κανένα σύρσιμο/capture
+  (έλεγχος instanceof Element — το target μπορεί να είναι κόμβος κειμένου).
+- TimelineLanes: playheadSec + durationSec ⇒ ΕΝΑ aria-hidden playhead σε όλη τη στοίβα, θέση από το laneSpan
+  (η ίδια αντιστοίχιση με κάθε κουτί). Χωρίς δεύτερο ρολόι: το καρέ είναι ήδη state του player.
+- timeline-lane-geometry: LaneEdge / LaneItemChange = aliases του ουδέτερου TimelineSpanEdge / TimelineSpanEdit.
+  Μηδέν αλλαγή συμπεριφοράς.
+- Tests: TimelineLane Λ8 (φόντο) · Λ9 (data-lane-ignore, και από κόμβο κειμένου) · Λ10 (ύψος) · νέο
+  TimelineLanes.test.tsx Σ1–Σ4 (θέση playhead · στη στήλη χρόνου · απουσία · ίδιες τιμές διάταξης).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+# ───────────── ΡΗΤΗ ΛΙΣΤΑ ΑΡΧΕΙΩΝ (git add ΑΚΡΙΒΩΣ αυτά) ─────────────
+# src/components/video-composer/lanes/timeline-lane-layout.ts              (ΝΕΟ)
+# src/components/video-composer/lanes/timeline-lane-geometry.ts
+# src/components/video-composer/lanes/use-lane-item-edit.ts
+# src/components/video-composer/lanes/TimelineLane.tsx
+# src/components/video-composer/lanes/TimelineLanes.tsx
+# src/components/video-composer/lanes/__tests__/TimelineLane.test.tsx
+# src/components/video-composer/lanes/__tests__/TimelineLanes.test.tsx     (ΝΕΟ)
+# docs/centralized-systems/reference/adrs/ADR-957-video-composition-engine.md   (γραμμή από HANDOFFS/2026-12-05_ADR-957_G2-S3-step2_adr-line.md)
+# ⛔ ΟΧΙ: audio-mix-plan.ts · waveform-path.ts · components/video-composer/audio/* · τα tests τους (βήμα 3)
+# ✅ Tests: TimelineLane 10/10 · TimelineLanes 4/4 (diff στάλθηκε στη dd για ανάγνωση)

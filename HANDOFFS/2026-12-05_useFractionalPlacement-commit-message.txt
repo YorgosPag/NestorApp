@@ -1,0 +1,16 @@
+refactor(video): κοινό hook θέσης σε κλάσματα — useFractionalPlacement (ADR-957 §3.21 · §3.27)
+
+Το ιδιωτικό usePlacement του TimelineLane γίνεται ΕΝΑ κοινό hook, πριν αποκτήσει
+δεύτερο και τρίτο καταναλωτή (λωρίδα ήχου της 79 · inline κείμενο στο καρέ, Φ2α).
+
+- hooks/layout/useFractionalPlacement.ts (νέο): { start, width?, top?, height? } σε
+  κλάσματα του γονικού → left/width/top/height σε % μέσω CSSOM (καμία inline style
+  στο JSX, N.3). Πεδίο που λείπει ⇒ removeProperty (κανένα μπαγιάτικο πλάτος)· μη
+  πεπερασμένος αριθμός ⇒ 0 (ποτέ NaN%).
+- lanes/TimelineLane.tsx: LaneBox → useFractionalPlacement(ref, span) · LaneBoundary →
+  { start: at }. Μηδέν αλλαγή συμπεριφοράς (το LaneSpan ταιριάζει δομικά).
+
+Jest: useFractionalPlacement 4/4 (νέο) · TimelineLane 6/6. Μετάλλαξη: χωρίς καθαρισμό
+πεδίου ⇒ κόκκινο, επαναφορά με cmp.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

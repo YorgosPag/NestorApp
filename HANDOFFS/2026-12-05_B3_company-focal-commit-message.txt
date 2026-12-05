@@ -1,0 +1,29 @@
+feat(video): σημείο εστίασης στις φωτογραφίες εταιρείας — το Reel εταιρείας κόβει γύρω από το θέμα (ADR-957 §3.25 Β3)
+
+- Δεδομένα (ADR-956 (α)): νέο `CompanyPhoto.focalPoint: PhotoFocalPoint | null`, μέσα στη φωτογραφία όπως
+  είδος/λεζάντα, διαβασμένο ΜΟΝΟ από το `readPhotoFocalPoint` (άκυρο ⇒ null, η φωτογραφία μένει). Ταξιδεύει από
+  τον ΕΝΑ γραφέα `writeCompanyGallery`· παλιά έγγραφα ⇒ null ⇒ κέντρο, κανένα migration.
+- Βίντεο: `company-video-timeline` περνά `focalPoint` σε κάθε σκηνή φωτογραφίας και `coverFocalPoint` στην
+  εισαγωγή. Καμία αλλαγή στη μηχανή ή στο `reel-scenes`.
+- Επιλογέας (ADR-880 §4.8): το ΕΝΑ `PhotoFocalPointControl` δέχεται `policy` + `frames` (νέο
+  `focal-point-policy.ts`). Η εταιρεία δηλώνει `declared-only` (null = κέντρο): η «Εφαρμογή» κρατά ό,τι φαίνεται,
+  και η πρόταση εφαρμόζεται με ένα κλικ· «Κέντρο» αντί για «Αυτόματο». Πλαίσια προεπισκόπησης = τα σχήματα του
+  Reel (`REEL_ASPECT_CHOICES`, `use-reel-focal-frames.ts`) με την ίδια απόφαση `adaptive` του ζωγράφου.
+  Χωρίς props ⇒ οι 3 υπάρχοντες οικοδεσπότες ίδιοι, κλειδωμένο με test.
+- Ιστορικό: υπο-πεδίο `focalPoint` («x 30% · y 60%») + ετικέτα `audit.fields.focalPoint`.
+- i18n el/en: property-market `photoFocalPoint.{stateCenter,useCenter,descriptionVideo,suggestionUnavailableCenter}`
+  · common-audit `audit.fields.focalPoint`.
+- Tests: company-photos · company-form-roundtrip · company-video-timeline (snapshots: μόνο `readiness.cover`
+  +`"focalPoint": null`, σκηνές αμετάβλητες) · audit-collection-identity · photo-focal-point-control (+5).
+  Μεταλλάξεις 3/3 πιάστηκαν (trap + cmp).
+- Όριο κώδικα (CHECK 3.34, ADR-744 §27.4): ο διάλογος λεπτομερειών εισήγαγε στατικά τον επιλογέα (`property-market`)
+  και τα σχήματα του Reel (`video-studio`) ⇒ νέα αναμονή στο `entry:DXFViewer` μέσω `TabbedAddNewContactDialog`,
+  χρέος εισδοχής 335 > 332. Θεραπεία με διαχωρισμό κώδικα, όχι με ανέβασμα της σφράγισης χρέους: νέο μητρώο
+  `company-photo-surfaces.tsx` (`defineLazySurfaces`) + σώμα `CompanyPhotoFocalPointField.tsx` + τύποι μόνο-τύπων
+  `company-photo-surface-props.ts`· +1 γραμμή στο `lazyRouteRegistries` (`scripts/lib/i18n-shell-slice/config.js`).
+  Η εικόνα αποδίδεται αμέσως· όσο φτάνει το χειριστήριο, κρατιέται το ύψος του κουμπιού. Απογραφή αναμονών
+  141 → 143 (`CompanyPhotoFocalPointField` → property-market · video-studio) στο `.i18n-shell-slice.json`, με
+  γραμμένο `why` — έγκριση Giorgio «ΝΑΙ» μέσω του συντονιστή (2026-12-05).
+- ADR-957 §3.25 Β3 · ADR-880 §4.8 · ADR-956 (α) · ADR-744 §27.4 + changelogs. Β4 (αυτόματο στο ανέβασμα) = επόμενο.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

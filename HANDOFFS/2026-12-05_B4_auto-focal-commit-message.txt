@@ -1,0 +1,28 @@
+feat(video): αυτόματο σημείο εστίασης στο ανέβασμα — γεγονός του asset, ένας κινητήρας, ο άνθρωπος υπερισχύει (ADR-957 §3.25 Β4 · ADR-880 §4.2.1)
+
+- Ανατροπή ADR-880 §4.2 («στη γέννηση των δημόσιων bytes, όχι στο ανέβασμα»): το ADR-899 §3.7 άλλαξε την υπόθεση —
+  ο κάδος (onFinalize) βλέπει τα bytes κάθε ανεβάσματος και γράφει ήδη γεγονότα του asset (διαστάσεις · χρώμα).
+- ΕΝΑΣ κινητήρας: lib/images/image-focal-point.ts (focalPointDetector(sharp)) — μετακόμισε αυτούσιος από το
+  services/listings/public-shelf-focal-point, που μένει ως δέσιμο της εφαρμογής (logger)· καταναλωτές του ραφιού αμετάβλητοι.
+  Καθαρός και προβαλλόμενος στα Functions (ADR-874, .functions-projection.json + γεννήτορας)· το sharp εγχέεται (τα δύο
+  package.json το δηλώνουν σε άλλο εύρος, CHECK 3.65).
+- ΕΝΑΣ γραφέας: image-dimensions-onfinalize γράφει και FileRecord.imageFocalPoint στην ίδια transaction/ιδεμποτία
+  (stored-image-dimensions: probeImageFocalPoint · imageFactsRecordUpdate · dimensionsRecordVerdict) + η συμπλήρωση
+  (backfill-image-dimensions, όχι σε dryRun). Τρεις καταστάσεις: απόν = δεν ρωτήθηκε · null = κανένα σήμα · σημείο·
+  το «δεν ρωτήθηκε» δεν γράφεται ποτέ. Ολόκληρο αντικείμενο ≤ 50 MB ⇒ FINALIZE_RUNTIME.imageDimensions.concurrency 4 → 2
+  (μετρημένο: 4 παράλληλα PNG 6000×4000 +101MB, JPEG 71MB 2,5s +49MB).
+- FileRecord.imageFocalPoint (τύπος) · firestore.rules measuredKeys() +imageFocalPoint (ο client δεν το γράφει) + γραμμές
+  στις σουίτες files / files_personal.
+- Ανάγνωση: hooks/files/useDetectedFocalPoints (getFileRecord ανά fileId — get, όχι λίστα· μέσα από normalizeFileRecord,
+  κλειδωμένο αποτέλεσμα) → useCompanyReel → company-video-timeline: resolvePhotoFocalPoint(δήλωση, αυτόματο). Οι πηγές
+  των εικόνων δεν εξαρτώνται από τα σημεία ⇒ καμία επαναφόρτωση εικόνων.
+- Εταιρεία: declared-only → auto-fallback. Νέος δηλωμένος άξονας FocalPointSurfaceKind (listing · video): τα κείμενα του
+  διαλόγου από την επιφάνεια, όχι από την πολιτική — αλλιώς η εταιρεία θα διάβαζε «κάθε κάρτα» και «υπολογίζεται κατά
+  τη δημοσίευση». descriptionVideo (el/en) χωρίς το «χωρίς σημείο, κεντράρεται».
+- Tests: onfinalize Η7 · backfill Σ7 · stored-image-dimensions Π6 · company-video-timeline (+3) · useDetectedFocalPoints
+  (νέο) · photo-focal-point-control (+2).
+- ⛔ Χωρίς deploy Functions/κανόνων και χωρίς εκτέλεση συμπλήρωσης (μόνο με εντολή Giorgio)· ως τότε το πεδίο λείπει
+  και η εταιρεία κόβει όπως πριν.
+- ADR-880 (§4.2.1 · §4.8 · §6 · changelog) · ADR-899 §3.7 + changelog · ADR-957 changelog.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

@@ -1,0 +1,21 @@
+feat(auth): η κονσόλα ρόλων διαβάζει capabilities (ADR-801 §2.13.3)
+
+Η οθόνη της κονσόλας ρόλων δεν κρίνει πια ρόλο· διαβάζει ό,τι της λέει ο
+πόρος (C-γ1, 7786d128aa).
+
+- Σελίδα: φεύγουν τα ALLOWED_ROLES και canEdit = globalRole === 'super_admin'.
+  Πρόσβαση = το 403 του GET users (ROLE_MANAGEMENT_READ) ⇒ Access Denied.
+- Κουμπιά πλατφόρμας (ρόλος · δικαιώματα · αναστολή) = capabilities.canEditPlatform.
+- Επιλογές ρόλου στους διαλόγους έγκρισης και αλλαγής ρόλου = grantableRoles
+  (στην αλλαγή, συν ο τωρινός ρόλος ως αρχική τιμή).
+- Εξαγωγή ιστορικού = canExport · ανάθεση μελών έργου = canWrite.
+
+ΑΛΛΑΓΗ ΣΥΜΠΕΡΙΦΟΡΑΣ: ο company_admin βλέπει πλέον έγκριση / απόρριψη
+αιτημάτων ένταξης. Ελέγχεται με useInviteCapability (users:users:manage =
+MEMBER_APPROVAL)· η πόρτα set-user-claims τον δεχόταν ήδη. Ο διάλογος του
+προσφέρει μόνο ρόλους κάτω από τον δικό του (decideRoleGrant).
+
+Άγκυρες: role-console-capabilities-surface (Χ1-Χ5 · Ι1 · Μ1) ·
+role-console-page-access (Σ1 · Σ2). ADR-801 §2.13.3 · ADR-244 3.2.0.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

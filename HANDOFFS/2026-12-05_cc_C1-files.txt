@@ -1,0 +1,16 @@
+src/lib/auth/route-policy.ts
+src/lib/auth/workspace-route-policies.ts
+src/lib/auth/middleware.ts
+src/lib/auth/__tests__/route-policy.test.ts
+src/lib/auth/__tests__/with-auth-boundary-equivalence.test.ts
+src/app/api/companies/identity/route.ts
+src/app/api/companies/identity/__tests__/identity-route.test.ts
+src/app/api/companies/brand-logo/route.ts
+src/app/api/companies/brand-logo/versions/route.ts
+src/app/api/companies/brand-logo/versions/__tests__/brand-logo-versions-route.test.ts
+src/app/api/companies/self-contact/route.ts
+src/app/api/companies/self-contact/__tests__/self-contact-route.test.ts
+src/app/api/companies/self-contact/logo-preview/route.ts
+src/app/api/settings/ai-processing/route.ts
+src/app/api/settings/ai-processing/__tests__/ai-processing-route.test.ts
+docs/centralized-systems/reference/adrs/ADR-801-capability-authority.md

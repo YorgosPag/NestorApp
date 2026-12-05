@@ -1,0 +1,24 @@
+src/lib/media/video-composer/layer-properties.ts
+src/lib/media/video-composer/layer-edits.ts
+src/lib/media/video-composer/index.ts
+src/lib/media/video-composer/__tests__/layer-properties.test.ts
+src/components/video-composer/editor/use-layer-edits.ts
+src/components/video-composer/editor/__tests__/use-layer-edits.test.ts
+src/components/video-composer/frame-edit/LayerPropertiesPanel.tsx
+src/components/video-composer/frame-edit/LayerBoxFields.tsx
+src/components/video-composer/frame-edit/TextStyleFields.tsx
+src/components/video-composer/frame-edit/LayerColourField.tsx
+src/components/video-composer/frame-edit/LayerEditOverlay.tsx
+src/components/video-composer/frame-edit/__tests__/LayerPropertiesPanel.test.tsx
+src/components/ui/numeric-field/use-numeric-field.ts
+src/components/ui/numeric-field/NumericField.tsx
+src/components/ui/numeric-field/ScaledNumericField.tsx
+src/components/ui/numeric-field/__tests__/NumericField.test.tsx
+⏳ src/components/video-composer/editor/useVideoEditorTabs.tsx
+⏳ src/components/video-composer/editor/VideoEditorWorkspace.tsx
+⏳ (αν χρειαστεί) src/components/video-composer/editor/__tests__/video-editor-tabs-registry.test.ts
+src/i18n/locales/el/files-media.json
+src/i18n/locales/en/files-media.json
+src/types/i18n.ts
+docs/centralized-systems/reference/adrs/ADR-957-<όνομα>.md
+docs/centralized-systems/reference/adrs/ADR-706-numeric-field-ssot.md

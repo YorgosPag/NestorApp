@@ -1,0 +1,28 @@
+feat(video): λωρίδα μουσικής Σ3 βήμα 1 — πυραμίδα peaks σε τεμάχια με προθεσμία 16 ms + ουδέτερος τύπος αλλαγής κουτιού (ADR-957 §3.19)
+
+- audio-peaks.ts: ΜΙΑ fillBaseRange για τη σύγχρονη και την τμηματική κατασκευή (δεν μπορούν να
+  διαφωνήσουν σε τιμή)· buildPeakPyramidAsync: τεμάχια 2^16 δειγμάτων, παραχώρηση στο κύριο νήμα ΜΟΝΟ όταν
+  περάσει η προθεσμία PEAK_YIELD_DEADLINE_MS = 16 (web.dev «Optimize long tasks»: 50 ms· εδώ ένα καρέ 60 Hz
+  γιατί παίζει ταυτόχρονα το βίντεο)· yieldToMain = scheduler.yield() αλλιώς setTimeout(0)· ακύρωση με
+  signal· peakPyramidOfAsync + knownPeakPyramid στο ΙΔΙΟ WeakMap με το peakPyramidOf. Όχι worker: αντίγραφο
+  ~56 MB/κανάλι για 5′.
+- Νέο timeline-span-edit.ts: TimelineSpanEdge/TimelineSpanEdit — ο ΕΝΑΣ τύπος «σύρθηκε κουτί»· το
+  MusicClipEdit γίνεται alias.
+- useTimelineAudioMix: decoded στις loading/ready (η κυματομορφή δεν αναβοσβήνει σε re-mix).
+- Νέο hooks/media/usePeakPyramid.ts: ακύρωση σε αλλαγή buffer/unmount, ποτέ η πυραμίδα παλιού buffer.
+- Tests: audio-peaks-async.test.ts (async ≡ sync σε όλα τα επίπεδα · παραχώρηση στην προθεσμία, όχι ανά
+  τεμάχιο · ακύρωση πριν/κατά · κοινό memo · scheduler.yield/setTimeout) · usePeakPyramid.test.tsx.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+
+# ───────────── ΡΗΤΗ ΛΙΣΤΑ ΑΡΧΕΙΩΝ (git add ΑΚΡΙΒΩΣ αυτά) ─────────────
+# src/lib/media/video-composer/timeline-span-edit.ts                     (ΝΕΟ)
+# src/lib/media/video-composer/index.ts                                  (ΜΟΝΟ η γρ. «export type { TimelineSpanEdge, TimelineSpanEdit }» — έλεγξε git diff: αν υπάρχει ξένη διαφορά ⇒ ΣΤΟΠ, ρώτα)
+# src/lib/media/video-composer/audio/audio-peaks.ts
+# src/lib/media/video-composer/audio/music-lane-edit.ts
+# src/lib/media/video-composer/audio/index.ts                            (μόνο τα exports του audio-peaks)
+# src/hooks/media/useTimelineAudioMix.ts
+# src/hooks/media/usePeakPyramid.ts                                      (ΝΕΟ)
+# src/lib/media/video-composer/__tests__/audio-peaks-async.test.ts       (ΝΕΟ)
+# src/hooks/media/__tests__/usePeakPyramid.test.tsx                      (ΝΕΟ)
+# docs/centralized-systems/reference/adrs/ADR-957-video-composition-engine.md   (γραμμή changelog — με σκυτάλη)
