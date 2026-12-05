@@ -32,7 +32,7 @@ import {
 
 import { layerAppearanceAt, layerWindow } from '../layer-animation';
 import { animatedBox } from '../render-timeline-frame';
-import { frameTimeSec, locateTimelineTime, timelineGeometry } from '../timeline-timing';
+import { frameTimeSec, locateTimelineTime, timelineGeometry, timelineSceneSpans } from '../timeline-timing';
 import type { TimelineBox, TimelineScene, TimelineTextLayer, VideoTimeline } from '../timeline-types';
 
 /** Μακριά πλευρά του δείγματος (reel ⇒ 360×640): αρκετά εικονοστοιχεία για μια λέξη, λίγα ms ανά στρώμα. */
@@ -159,17 +159,13 @@ function layerTarget(at: SceneAt, layer: TimelineTextLayer, layerIndex: number):
 /** Ένας στόχος ανά στρώμα κειμένου που φαίνεται, με σειρά βίντεο (σκηνή) και ζωγραφικής (στρώμα). */
 export function textContrastTargets(timeline: VideoTimeline): readonly TextContrastTarget[] {
   const targets: TextContrastTarget[] = [];
-  let sceneStartSec = 0;
-  timeline.chapters.forEach((chapter, chapterIndex) => {
-    chapter.scenes.forEach((scene, sceneIndex) => {
-      const at: SceneAt = { timeline, chapterIndex, sceneIndex, scene, sceneStartSec };
-      scene.layers.forEach((layer, layerIndex) => {
-        const target = layer.kind === 'text' ? layerTarget(at, layer, layerIndex) : null;
-        if (target) targets.push(target);
-      });
-      sceneStartSec += scene.durationSec;
+  for (const { chapterIndex, sceneIndex, scene, startSec } of timelineSceneSpans(timeline)) {
+    const at: SceneAt = { timeline, chapterIndex, sceneIndex, scene, sceneStartSec: startSec };
+    scene.layers.forEach((layer, layerIndex) => {
+      const target = layer.kind === 'text' ? layerTarget(at, layer, layerIndex) : null;
+      if (target) targets.push(target);
     });
-  });
+  }
   return targets;
 }
 

@@ -10,13 +10,15 @@
 
 import { layerAppearanceAt, type LayerAppearance } from './layer-animation';
 import { drawFittedImage, paintImageLayer, paintRectLayer, paintTextLayer, type PixelBox } from './paint-layers';
-import { locateTimelineTime } from './timeline-timing';
+import { sceneScratchCanvas } from './frame-canvas';
+import { frameCompositionAt, isSceneGeometryAtRest, type SceneLook, type SceneOnScreen } from './scene-transition';
 import type {
   TimelineAssets,
   TimelineBackground,
   TimelineCanvasContext,
   TimelineImage,
   TimelineLayer,
+  TimelineScene,
   VideoTimeline,
 } from './timeline-types';
 import { TimelineCompositionError } from './timeline-errors';
@@ -83,9 +85,54 @@ function paintLayer(fc: FrameContext, layer: TimelineLayer, look: LayerAppearanc
   fc.ctx.restore();
 }
 
+/** Background + layers of one scene at its (held) scene time, in the frame's coordinates. */
+function paintScene(fc: FrameContext, scene: TimelineScene, localSec: number): void {
+  paintBackground(fc.ctx, scene.background, fc.frame, fc.assets);
+  for (const layer of scene.layers) {
+    const look = layerAppearanceAt(layer, localSec, scene.durationSec);
+    if (look && look.opacity > 0) paintLayer(fc, layer, look);
+  }
+}
+
+/** Clip, offset and scale (about the frame centre) of a scene look — the canvas form of `sceneBoxOnFrame`. */
+function applySceneGeometry(ctx: TimelineCanvasContext, look: SceneLook, frame: PixelBox): void {
+  if (isSceneGeometryAtRest(look)) return;
+  if (look.clip) {
+    ctx.beginPath();
+    ctx.rect(look.clip.x * frame.w, look.clip.y * frame.h, look.clip.w * frame.w, look.clip.h * frame.h);
+    ctx.clip();
+  }
+  ctx.translate(frame.w / 2 + look.dx * frame.w, frame.h / 2 + look.dy * frame.h);
+  ctx.scale(look.scale, look.scale);
+  ctx.translate(-frame.w / 2, -frame.h / 2);
+}
+
+/**
+ * ADR-957 §3.21 — one scene of the composition. A partly transparent scene is painted OPAQUE on the ONE scratch
+ * canvas first and then blended as a whole: painted straight, its text would let the other scene show through.
+ */
+function paintSceneOnScreen(fc: FrameContext, on: SceneOnScreen): void {
+  const { look, position } = on;
+  if (look.opacity <= 0) return;
+  const { ctx, frame } = fc;
+  ctx.save();
+  if (look.opacity >= 1) {
+    applySceneGeometry(ctx, look, frame);
+    paintScene(fc, position.scene, position.localSec);
+  } else {
+    const scratch = sceneScratchCanvas(frame.w, frame.h);
+    applySceneGeometry(scratch.ctx, look, frame);
+    paintScene({ ...fc, ctx: scratch.ctx }, position.scene, position.localSec);
+    ctx.globalAlpha = look.opacity;
+    ctx.drawImage(scratch.canvas, 0, 0);
+  }
+  ctx.restore();
+}
+
 /**
  * Paints the frame at `timeSec` onto `ctx`, whose canvas is `width × height` pixels (the profile size for
- * export, any size for preview — geometry is in fractions).
+ * export, any size for preview — geometry is in fractions). Inside a scene transition both scenes are painted,
+ * as `frameCompositionAt` says (ADR-957 §3.21).
  */
 export function renderTimelineFrame(
   ctx: TimelineCanvasContext,
@@ -94,17 +141,18 @@ export function renderTimelineFrame(
   size: { readonly width: number; readonly height: number },
   assets: TimelineAssets,
 ): void {
-  const position = locateTimelineTime(timeline, timeSec);
-  if (!position) throw new TimelineCompositionError('empty-timeline');
+  const composition = frameCompositionAt(timeline, timeSec);
+  if (!composition) throw new TimelineCompositionError('empty-timeline');
   const frame: PixelBox = { x: 0, y: 0, w: size.width, h: size.height };
   const fc: FrameContext = { ctx, frame, assets, fontFamily: timeline.fontFamily };
   ctx.save();
   ctx.globalAlpha = 1;
   ctx.clearRect(0, 0, frame.w, frame.h);
-  paintBackground(ctx, position.scene.background, frame, assets);
-  for (const layer of position.scene.layers) {
-    const look = layerAppearanceAt(layer, position.localSec, position.scene.durationSec);
-    if (look && look.opacity > 0) paintLayer(fc, layer, look);
+  for (const on of composition.scenes) paintSceneOnScreen(fc, on);
+  if (composition.veil && composition.veil.opacity > 0) {
+    ctx.globalAlpha = composition.veil.opacity;
+    ctx.fillStyle = composition.veil.color;
+    ctx.fillRect(0, 0, frame.w, frame.h);
   }
   ctx.restore();
 }

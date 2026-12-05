@@ -11,7 +11,8 @@ import { clamp01 } from '@/lib/geometry/scalar';
 import { easeInCubic, easeInOutCubic, easeLinear, easeOutCubic } from '@/lib/motion/easing';
 import type { LayerTransition, TimelineEasing, TimelineLayer } from './timeline-types';
 
-const EASING: Readonly<Record<TimelineEasing, (t: number) => number>> = {
+/** The ONE map from a recipe's easing name to its curve — layers and scene transitions (ADR-957 §3.21) both use it. */
+export const TIMELINE_EASING: Readonly<Record<TimelineEasing, (t: number) => number>> = {
   linear: easeLinear,
   easeInCubic,
   easeOutCubic,
@@ -51,7 +52,7 @@ function transitionAppearance(transition: LayerTransition, p: number): LayerAppe
 
 function progress(transition: LayerTransition, elapsed: number, fallback: TimelineEasing): number {
   if (!(transition.durationSec > 0)) return 1;
-  return EASING[transition.easing ?? fallback](clamp01(elapsed / transition.durationSec));
+  return TIMELINE_EASING[transition.easing ?? fallback](clamp01(elapsed / transition.durationSec));
 }
 
 /** Visible span of the layer inside its scene, in scene-local seconds. */

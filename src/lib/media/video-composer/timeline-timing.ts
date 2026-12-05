@@ -51,6 +51,31 @@ export interface TimelinePosition {
   readonly localSec: number;
 }
 
+/** A scene with its place on the video clock (ADR-957 §3.21). */
+export interface TimelineSceneSpan {
+  readonly chapterIndex: number;
+  readonly sceneIndex: number;
+  readonly scene: TimelineScene;
+  /** Seconds from the start of the video. */
+  readonly startSec: number;
+}
+
+/**
+ * Every scene in play order with its start — the ONE place scene starts are summed. Scene transitions are
+ * centred on the cut (handles model, ADR-957 §3.21) ⇒ they do not move any start.
+ */
+export function timelineSceneSpans(timeline: VideoTimeline): readonly TimelineSceneSpan[] {
+  const spans: TimelineSceneSpan[] = [];
+  let startSec = 0;
+  timeline.chapters.forEach((chapter, chapterIndex) => {
+    chapter.scenes.forEach((scene, sceneIndex) => {
+      spans.push({ chapterIndex, sceneIndex, scene, startSec });
+      startSec += scene.durationSec;
+    });
+  });
+  return spans;
+}
+
 /**
  * The scene on screen at `timeSec`. Times before 0 clamp to the first scene, times at or past the end
  * to the last scene's final instant. `null` only for a timeline with no scene at all.

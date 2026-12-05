@@ -948,6 +948,77 @@ Premiere «Generate Keyframes» · Descript ducking ανά επίπεδο · Can
 support.microsoft.com/…/Clipchamp/how-to-preview-a-video-in-full-screen-mode · support.microsoft.com/…/use-a-screen-reader-to-explore-and-navigate-in-clipchamp-editor ·
 canva.com/help/creating-and-editing-videos · help.figma.com/hc/en-us/articles/41414918021271 (Hide or minimize the UI) — διαβάστηκαν ως αποσπάσματα αναζήτησης 2026-12-04.
 
+### 3.21 Κ1 — μεταβάσεις ΑΝΑΜΕΣΑ σε σκηνές: μοντέλο handles, κεντραρισμένες στο κόψιμο (2026-12-05, εγκρίσεις μέσω συντονιστή)
+
+**Πρόβλημα.** Μια σκηνή άλλαζε στην επόμενη μόνο με απότομο κόψιμο. Οι μεταβάσεις υπήρχαν μόνο για **στρώματα** μέσα στη σκηνή
+(`LayerTransition`: fade · slide-up · slide-left · scale). Κανένα σχήμα συνταγής δεν περιέγραφε πώς μια **ολόκληρη** σκηνή δίνει τη θέση της στην επόμενη.
+
+**Απόφαση — μοντέλο handles, κεντραρισμένο στο κόψιμο** (Final Cut Pro · Premiere: προεπιλογή όταν υπάρχει περίσσευμα υλικού).
+Οι σκηνές μας είναι **συνθετικές** (φόντο + στρώματα σε χρόνο σκηνής) ⇒ ζωγραφίζονται και πριν την αρχή και μετά το τέλος
+τους, δηλαδή έχουν **απεριόριστα handles**. Μια μετάβαση `d″` τρέχει στο `[κόψιμο − d/2, κόψιμο + d/2)`:
+- **η διάρκεια του βίντεο ΔΕΝ αλλάζει** ⇒ υπότιτλοι, μουσική/φωνή (§3.19), κεφάλαια YouTube και keyframes κοψίματος (§3.13) μένουν στη θέση τους·
+- το `locateTimelineTime` και το `sceneCutFrames` **δεν άλλαξαν σημασία**: το κόψιμο (μέσο της μετάβασης) μένει το keyframe και η αρχή κεφαλαίου.
+
+❌ **Απορρίφθηκε: επικάλυψη που μικραίνει το βίντεο** (`διάρκεια = Σσκηνών − Σμεταβάσεων`). Στους μεγάλους είναι η **εφεδρεία
+όταν λείπει υλικό**, όχι ο κανόνας: το Final Cut Pro επικαλύπτει τα clips (ripple, μικρότερο έργο) μόνο όταν δεν υπάρχει
+περίσσευμα· το iMovie (iPad) κρατά «τη διάρκεια του έργου ίδια», κόβοντας τα clips· το Premiere μικραίνει μόνο χωρίς handles.
+Για το Clipchamp και το CapCut η επίσημη τεκμηρίωση δεν λέει τίποτα για τη διάρκεια. Εμείς δεν μένουμε ποτέ χωρίς υλικό
+⇒ ο κλάδος της εφεδρείας δεν μας αφορά, και θα μετακινούσε ό,τι είναι δεμένο στο ρολόι.
+
+**Σχήμα** (`timeline-types.ts`): `SceneTransitionKind = 'cut' | 'crossfade' | 'dip-black' | 'dip-white' | 'wipe' | 'slide' | 'zoom'`
+— **ΧΩΡΙΣΤΟ** από το `LayerTransitionKind`· `SceneTransition { kind; durationSec; easing?: TimelineEasing }`·
+`TimelineScene.transitionIn?`. Απουσία ή `cut` ⇒ απότομο κόψιμο. Στην πρώτη σκηνή αγνοείται· το τέλος της τελευταίας δεν έχει μετάβαση.
+Καθαρό JSON, προαιρετικό ⇒ τα αποθηκευμένα χρονολόγια v1 μένουν έγκυρα και τα σημερινά Reel βγαίνουν ίδια.
+
+**Η ΜΙΑ απάντηση** (`scene-transition.ts`, καθαρό): `frameCompositionAt(timeline, t)` → σκηνές στην οθόνη (1 ή 2, από κάτω προς τα πάνω),
+η καθεμιά με `SceneLook { opacity, dx, dy, scale, clip }`, συν ένα προαιρετικό `FrameVeil` (βύθιση). Τη ρωτούν ο **renderer**,
+ο έλεγχος **ζωνών ασφαλείας** και τα **υποψήφια εξωφύλλου** ⇒ ελέγχεται ό,τι ζωγραφίζεται.
+- **Είδη**: crossfade = η εισερχόμενη έρχεται με alpha `p`· dip = η εξερχόμενη σκοτεινιάζει/ασπρίζει ως το μέσο και η εισερχόμενη
+  βγαίνει από το πέπλο· wipe = αποκάλυψη από αριστερά (`clip`)· slide = σπρώχνει (`dx`)· zoom = η εξερχόμενη μεγαλώνει ×1,25 και η
+  εισερχόμενη κατακάθεται από ×1,25 με alpha. Καμπύλη: `easing` ή `easeInOutCubic`, από τον ΕΝΑ πίνακα `TIMELINE_EASING` (`layer-animation.ts`).
+- **«Πάγωμα» του άκρου**: μέσα στη μετάβαση κάθε στρώμα αξιολογείται στο `clamp(localSec, 0, διάρκεια)` (`heldLocalSec`).
+  **Μετρήθηκε πριν** (`layer-appearance-outside-scene.test.ts`): το `layerAppearanceAt` επιστρέφει `null` έξω από τη σκηνή ⇒ ένα
+  λογότυπο χωρίς έξοδο θα **χανόταν απότομα στο μέσο** της μετάβασης ενώ το φόντο του σβήνει ομαλά. Με το clamp σβήνει **μαζί με
+  τη σκηνή του**· όσα έχουν έξοδο/είσοδο μένουν κρυφά· όσα τελειώνουν νωρίτερα μένουν κρυφά. Το ίδιο το `layerAppearanceAt` δεν άλλαξε.
+- **Διάρκεια = ΕΝΑ όριο** (`effectiveTransitionSec`): `min(ζητούμενη, προηγούμενη σκηνή, τρέχουσα σκηνή)`· μη πεπερασμένη ⇒ 0.
+  Κάθε σκηνή δίνει το πολύ το μισό της σε κάθε άκρο ⇒ δύο μεταβάσεις δεν συναντιούνται ποτέ μέσα στην ίδια σκηνή.
+  **Κανένα νέο σφάλμα**: μια μακρύτερη μετάβαση κόβεται, όπως στο FCP/iMovie, όπου η διάρκεια περιορίζεται στο διαθέσιμο υλικό.
+  ⚠️ **Όρος για το UI**: ο slider διάρκειας δείχνει την **ΠΡΑΓΜΑΤΙΚΗ** (κομμένη) τιμή — η περικοπή δεν κρύβεται.
+
+**Ζωγραφική** (`render-timeline-frame.ts`, μόνο η `renderTimelineFrame`): `paintScene` ανά σκηνή της σύνθεσης. Η σκηνή με
+`0 < opacity < 1` ζωγραφίζεται **αδιαφανής** στον **ΕΝΑ** βοηθητικό καμβά (`sceneScratchCanvas`, νέο `frame-canvas.ts`, ένας ανά
+μέγεθος, επαναχρησιμοποιούμενος — καμία κατανομή ανά καρέ) και μπαίνει ολόκληρη με alpha. Ζωγραφισμένη απευθείας, κάθε στρώμα της
+θα έπαιρνε το alpha χωριστά και η άλλη σκηνή θα φαινόταν μέσα από τα γράμματα. Χωρίς μετάβαση: **ίδιες ακριβώς κλήσεις καμβά** με
+πριν (καμία μετατόπιση, κανένας βοηθητικός καμβάς — καρφωμένο σε test). Το `createFrameCanvas` μετακινήθηκε στο `frame-canvas.ts`
+(ο renderer δεν μπορεί να εισάγει το `compose-timeline-video`, που εισάγει τον renderer). Το `compose-timeline-video` το επανεξάγει ⇒ οι καλούντες δεν άλλαξαν.
+
+**Καταναλωτές.**
+- **Ζώνες ασφαλείας**: ελέγχονται **και οι δύο** σκηνές· το κουτί του στρώματος περνά από το `sceneBoxOnFrame` (ίδια μαθηματικά με
+  τα `translate/scale/clip` του renderer) ⇒ μια σκηνή που γλιστρά μετακινεί και τα στρώματά της.
+- **Εξώφυλλο**: καρέ μέσα σε μετάβαση **δεν είναι ποτέ** υποψήφιο (δύο σκηνές στη μέση = άσχημο εξώφυλλο).
+- **Υπότιτλοι · προέλεγχος αντίθεσης**: δεν αθροίζουν πια μόνοι τους διάρκειες· ρωτούν το νέο `timelineSceneSpans` (`timeline-timing.ts`),
+  το ΕΝΑ σημείο όπου αθροίζονται οι αρχές των σκηνών.
+- **Ήχος (Γ2)**: κανένα `startSec` δεν είναι δεμένο σε όρια σκηνών (επιβεβαίωση Γ2)· η διάρκεια δεν αλλάζει ⇒ καμία επίδραση.
+
+⏳ **Εκκρεμεί**
+- **Κ1β — UI**: ⧓ σε κάθε όριο, σε **προσβάσιμη** λωρίδα σκηνών (όχι στο `TimelineFilmstrip`, που είναι `aria-hidden`) → περιμένει
+  το κέλυφος `lanes/`. Popover: είδος (Radix Select, ADR-001) · διάρκεια (slider με την πραγματική τιμή) · «Εφαρμογή σε όλα» · i18n el+en.
+  Τα νέα exports του `index.ts` μπαίνουν με τον πρώτο τους καταναλωτή (αλλιώς CHECK 3.30).
+- **Απόφαση του Κ2 (Ken Burns)**: το «πάγωμα» παγώνει και το φόντο. Ένα **κινούμενο** φόντο πρέπει μάλλον να **συνεχίζει** την κίνησή
+  του μέσα στη μετάβαση (αληθινά handles, όπως το FCP). Το αποφασίζει το Κ2.
+- Ο προέλεγχος αντίθεσης δειγματίζει στο μέσο της ηρεμίας του στρώματος. Σε σκηνή όπου μια μετάβαση φτάνει ως το μέσο της, το δείγμα
+  μπορεί να πέσει μέσα στη μετάβαση· σπάνιο, δεν αντιμετωπίστηκε.
+- Δοκιμή σε browser: όχι ακόμη (χωρίς UI για να οριστεί μετάβαση).
+
+**Tests.** `scene-transition.test.ts` 15 (σε όλα: διάρκεια/κοψίματα/κεφάλαια αμετάβλητα · παράθυρο · πρόοδος · πάγωμα · όριο
+διάρκειας · πρώτη σκηνή · όριο κεφαλαίου · όψεις ανά είδος · `sceneBoxOnFrame` · renderer: ίδιες κλήσεις χωρίς μετάβαση, crossfade
+μέσω βοηθητικού καμβά, πέπλο) · `layer-appearance-outside-scene.test.ts` 5 (η μέτρηση). Στοχευμένα: 13 suites, 109/109 πράσινα, χωρίς `-u`.
+Μεταλλάξεις: το `min` αφαιρέθηκε από το `effectiveTransitionSec` ⇒ 1 κόκκινο· το alpha αφαιρέθηκε από την εισερχόμενη σκηνή ⇒ 1 κόκκινο. Επαναφέρθηκαν και οι δύο.
+
+**Πηγές** (αποσπάσματα αναζήτησης, 2026-12-05): support.apple.com/guide/final-cut-pro/ver761c7150/mac ·
+support.apple.com/en-ca/102038 (iMovie: «If you can't make a transition longer») · support.apple.com/en-bn/guide/imovie-ipad/kna89f0d4d40/ipados ·
+support.microsoft.com/en-us/clipchamp/how-to-add-transitions-and-fades-to-videos · community.adobe.com (Premiere: transition shortens duration without handles).
+
 ### 3.24 Σχήμα του Reel οντότητας: 9:16 · 16:9 · 1:1 (2026-12-05, Giorgio: «στο YouTube έχουμε και οριζόντια» · έγκριση Φάσης Α μέσω συντονιστή)
 
 **Πρόβλημα.** Το Reel εταιρείας και αγγελίας έβγαινε ΜΟΝΟ 9:16: οι builders δέχονταν ήδη `profile?`, αλλά τα hooks
@@ -1112,6 +1183,7 @@ virtuance.com/social-media-video/ — αποσπάσματα αναζήτηση�
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-05 | **§3.21 Κ1α — μεταβάσεις σκηνών (μηχανή).** Μοντέλο handles κεντραρισμένο στο κόψιμο: η διάρκεια του βίντεο, οι υπότιτλοι, ο ήχος, τα κεφάλαια και τα keyframes δεν μετακινούνται. Απορρίφθηκε η επικάλυψη που μικραίνει το βίντεο (εφεδρεία FCP/iMovie όταν λείπει υλικό). Νέα: `scene-transition.ts` (`frameCompositionAt` · `effectiveTransitionSec` · `heldLocalSec` · `sceneBoxOnFrame` · `isInSceneTransition`) · `frame-canvas.ts` (`createFrameCanvas` εκεί + `sceneScratchCanvas`). Αλλαγές: `timeline-types.ts` (`SceneTransitionKind` · `SceneTransition` · `TimelineScene.transitionIn?`) · `timeline-timing.ts` (`timelineSceneSpans`) · `layer-animation.ts` (export `TIMELINE_EASING`) · `render-timeline-frame.ts` · `safe-zone-check.ts` · `cover-frame-candidates.ts` · `captions/caption-cues.ts` · `preflight/text-contrast.ts` · `compose-timeline-video.ts`. Χωρίς μετάβαση = ίδια καρέ. Tests 15 + 5 νέα· 13 suites, 109/109· μεταλλάξεις 2/2. Το UI (Κ1β) περιμένει το κέλυφος `lanes/`. |
 | 2026-12-05 | **§3.24 Φάση Α — σχήμα του Reel οντότητας (9:16 · 16:9 · 1:1).** Νέα: `features/video-studio/reel-kit/reel-aspect.ts` (`REEL_ASPECT_CHOICES` · `DEFAULT_REEL_ASPECT` · `reelAspectFileSuffix`) · `components/video-studio/ReelAspectChoice.tsx` (ο ΕΝΑΣ `ChoiceField`, ετικέτα = προορισμός). Αλλαγές: `company-video-timeline` · `listing-video-timeline` (προεπιλογή από το SSoT) · `useCompanyReel` · `useListingReel` (state `aspect`· πηγές από τη βασική κατασκευή ⇒ καμία επαναφόρτωση εικόνων) · `CompanyReelOptions` · `CompanyReelDialog` · `ListingReelDialog` (καρτέλα «Επιλογές βίντεο») · `video-studio.json` el/en (`reelAspect.*` · `listingReel.options` · περιγραφές χωρίς «κάθετο»). Διάταξη αμετάβλητη: `reelSceneKit(profile)` ήδη υπολογίζει περιοχή + μέγεθος ανά σχήμα. Tests: jest 49/49 · snapshots 3 υπάρχοντα 9:16 byte-ταυτόσημα + 8 νέα. ⚠️ Μετάλλαξη ΔΕΝ μετρήθηκε· τα tests ήταν πράσινα από την αρχή, γιατί οι builders δέχονταν ήδη `profile`· το κενό ήταν στα hooks/UI, που ΔΕΝ καλύπτονται από αυτά τα tests. ⏳ καρέ στον browser · Φάση Β (`contain-blur` + σημείο εστίασης). |
 | 2026-12-05 | **§3.19 κομμάτι 1 της λωρίδας μουσικής — μοντέλο + μίξη + εξαγωγή + Δ49 (Γ2).** Το `TimelineMusicBed` (ΕΝΑ κομμάτι, πάντα από το 0) αντικαταστάθηκε από `musicClips?: TimelineMusicClip[]`. Χωρίς shim: αποδείχθηκε με grep ότι κανένα αποθηκευμένο `TimelineAudio` δεν υπάρχει (μόνο `useState` + inline δεδομένα tests). Νέο κοινό σχήμα `TimelineAudioClip` (φωνή = το ίδιο). `audio-mix-plan`: ΕΝΑ `placedSpan` για μουσική και φωνή· στάθμη + fades στο `envelope` κάθε πηγής, ducking στο `musicEnvelope` του διαύλου (δύο γειτονικά clips δεν μοιράζονται σημείο καμπύλης). `render-audio-mix`: `envelope` ανά πηγή· το loop ξεκινά πια από το `offsetSec` (κομμένη αρχή). `collectTimelineMusicIds` ⇒ Δ49 για ΠΟΛΛΑ κομμάτια: `TimelineExportPanel.music` / `EngineTabContext.music` = `readonly MusicAsset[]`, ένα `MusicCreditNote` ανά κομμάτι, από το ΙΔΙΟ timeline που μιξάρεται (όχι από το πάνελ). Το πάνελ ήχου βγάζει ΕΝΑ clip [0, τέλος]· η επεξεργασία ανά clip = κομμάτι 2 (⏳, κέλυφος `lanes/` της Α). Tests: `music-lane-mix-plan.test.ts` (νέο: round-trip JSON · κενά · γειτονικά clips · όρια πηγής/loop/κομμένη αρχή · ids Δ49) + `audio-loudness-mix-preflight` · `audio-settings-and-ducking` στο νέο σχήμα. Locale: καμία αλλαγή. **Απόφαση Giorgio για τις πηγές μουσικής** (§3.19 σημ. 1): μόνο CC0/CC-BY (CC-BY ⇒ πλήρες TASL, CHECK 3.69) · κλασική = μόνο CC0/CC-BY **ηχογραφήσεις** (η εκτέλεση δεν είναι κοινό κτήμα) · Musopen/Wikimedia Commons · κατέβασμα και φύλαξη στον δικό μας χώρο (CORS/διαθεσιμότητα · απόδειξη άδειας · αμετάβλητο · ιδιωτικότητα · προμέτρηση έντασης) · επιμελημένη συλλογή ~20–40 · εξαγωγή και χωρίς μουσική · καμία προεπιλογή · φύλαξη στο `public/audio/music` (απόδειξη sha256 της 3.69 στο ευρετήριο git · ίδιο origin · χωρίς tenant) με όριο μεγέθους + AAC ~128 kbps μέσω `transcode`, όχι LFS. |
 | 2026-12-05 | **§3.18 σημείο 8 — αντίθεση κειμένου στον ΕΝΑ προέλεγχο** (`text-contrast`, ομάδα «Αναγνωσιμότητα»). Νέα: `lib/color/wcag-contrast.ts` (SSoT αριθμητικής WCAG + `WCAG_LARGE_TEXT`) · `video-composer/preflight/text-contrast.ts` (στόχοι · κατώφλι μεγέθους · κρίση χειρότερου 5% ανά εικονοστοιχείο) · `hooks/media/useTextContrastProbe.ts` · tests `wcag-contrast-parity` · `text-contrast` · `useTextContrastProbe`. Αλλαγές: `render-poster-frame.ts` (εξάγει `sampleTimelineFrame`, ο ΕΝΑΣ ζωγράφος εκτός οθόνης) · `config/media-constants.ts` (`VIDEO_TEXT_REFERENCE_CSS_PX = 320`, WCAG 1.4.10· ⚠️ αύξηση = λιγότερη αυστηρότητα) · `preflight/video-preflight.ts` (input `contrast?`· εύρημα με τη διεύθυνση στρώματος, όπως το safe-zone) · `useVideoPreflight` (5η παράμετρος) · `VideoEditorWorkspace` · `preflight-issue-text.ts` (ομάδα `readability`, κλικ ⇒ καρέ) · `files-media.json` el/en · `lib/landing/hero-legibility.ts` (λεπτό στρώμα, ίδιοι αριθμοί — ADR-881). Δηλωμένο ζεύγος node↔runtime με `scripts/lib/contrast/wcag-contrast.js` + εκτελεστική άγκυρα (ADR-770). Μπαγιάτικα ⚠️ §3.17 (τα tests υπάρχουν) και §3.18 (ο ήχος περνά) διορθώθηκαν. Στοχευμένα jest πράσινα· ⚠️ **δεν** έγινε δοκιμή στον browser. |

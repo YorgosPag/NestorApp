@@ -8,7 +8,8 @@
  * 1. **Structure** (`coverCandidateFrames`, pure): per scene, the frames where every visible layer is AT REST
  *    (no fade, slide or scale in progress); among those, the run that shows the MOST layers (a caption that has
  *    not appeared yet is missing content), then the longest; its middle frame is the scene's candidate. A scene
- *    that never settles offers its middle frame.
+ *    that never settles offers its middle frame. Frames inside a scene transition (two scenes half-way, ADR-957
+ *    §3.21) are never at rest.
  * 2. **Pixels** (`rankCoverCandidates`, pure over scores the caller measured): bright before dark (`isDarkFrame`,
  *    the rule of `video-poster-frame`), then sharper first (`laplacianVariance` — sharpness is what correlates
  *    with chosen thumbnails, arXiv 1609.01388). All dark ⇒ still offered: the video IS dark.
@@ -17,6 +18,7 @@
  */
 
 import { layerAppearanceAt } from './layer-animation';
+import { isInSceneTransition } from './scene-transition';
 import { frameTimeSec, locateTimelineTime, timelineFrameCount, type TimelinePosition } from './timeline-timing';
 import type { VideoTimeline } from './timeline-types';
 
@@ -89,7 +91,8 @@ export function coverCandidateFrames(timeline: VideoTimeline): readonly CoverCan
   const scenes = new Map<string, SceneFrames>();
   const frames = timelineFrameCount(timeline);
   for (let i = 0; i < frames; i++) {
-    const position = locateTimelineTime(timeline, frameTimeSec(timeline, i));
+    const timeSec = frameTimeSec(timeline, i);
+    const position = locateTimelineTime(timeline, timeSec);
     if (!position) continue;
     const key = `${position.chapterIndex}:${position.sceneIndex}`;
     let scene = scenes.get(key);
@@ -98,7 +101,8 @@ export function coverCandidateFrames(timeline: VideoTimeline): readonly CoverCan
       scene = { candidate: { chapterIndex, sceneIndex, sceneId: position.scene.id }, first: i, last: i, runs: [] };
       scenes.set(key, scene);
     }
-    addFrame(scene, i, settledLayerCount(position));
+    // ADR-957 §3.21 — a frame inside a scene transition shows two scenes half-way: never a cover.
+    addFrame(scene, i, isInSceneTransition(timeline, timeSec) ? null : settledLayerCount(position));
   }
   return [...scenes.values()].map(sceneCandidate);
 }

@@ -16,18 +16,18 @@ import {
   detectEncodableVideoCodec,
   encodeCanvasVideo,
   type EncodableVideoCodec,
-  type VideoFrameCanvas,
 } from '@/lib/media/video-encoding';
 import {
   collectTimelineAudioIds,
   prepareTimelineAudio,
   type TimelineAudioReport,
 } from './audio';
+import { createFrameCanvas } from './frame-canvas';
 import { timelineCodecProbe } from './output-bitrate';
 import { collectTimelineAssetIds, renderTimelineFrame } from './render-timeline-frame';
 import { TimelineCompositionError } from './timeline-errors';
 import { frameTimeSec, sceneCutFrames, timelineFrameCount } from './timeline-timing';
-import type { TimelineAssets, TimelineAudioAssets, TimelineCanvasContext, VideoTimeline } from './timeline-types';
+import type { TimelineAssets, TimelineAudioAssets, VideoTimeline } from './timeline-types';
 
 export interface ComposeTimelineVideoOptions {
   readonly timeline: VideoTimeline;
@@ -77,22 +77,8 @@ export function missingTimelineAssets(timeline: VideoTimeline, assets: TimelineA
   return collectTimelineAssetIds(timeline).filter((id) => !assets.has(id));
 }
 
-/** The off-screen (or DOM) canvas a timeline is painted on at the profile size. */
-export function createFrameCanvas(width: number, height: number): { canvas: VideoFrameCanvas; ctx: TimelineCanvasContext } {
-  if (typeof OffscreenCanvas !== 'undefined') {
-    const canvas = new OffscreenCanvas(width, height);
-    const ctx = canvas.getContext('2d');
-    if (ctx) return { canvas, ctx };
-  }
-  if (typeof document !== 'undefined') {
-    const canvas = document.createElement('canvas');
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext('2d');
-    if (ctx) return { canvas, ctx };
-  }
-  throw new TimelineCompositionError('canvas-unavailable');
-}
+/** The frame canvas lives in `frame-canvas` (the renderer needs it too, ADR-957 §3.21); re-exported for callers. */
+export { createFrameCanvas } from './frame-canvas';
 
 /** Audio asset ids the timeline's audio uses but the map does not hold. */
 export function missingTimelineAudio(timeline: VideoTimeline, audioAssets: TimelineAudioAssets): readonly string[] {

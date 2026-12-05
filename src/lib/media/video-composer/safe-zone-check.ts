@@ -23,14 +23,8 @@ import {
 } from '@/config/video-platform-specs';
 import { layerAppearanceAt } from './layer-animation';
 import { animatedBox } from './render-timeline-frame';
-import {
-  frameTimeSec,
-  locateTimelineTime,
-  timelineDurationSec,
-  timelineFrameCount,
-  timelineGeometry,
-  type TimelinePosition,
-} from './timeline-timing';
+import { frameCompositionAt, sceneBoxOnFrame, type SceneOnScreen } from './scene-transition';
+import { frameTimeSec, timelineDurationSec, timelineFrameCount, timelineGeometry } from './timeline-timing';
 import type { TimelineLayer, VideoTimeline } from './timeline-types';
 
 export interface SafeZoneIssue {
@@ -82,12 +76,8 @@ function isBackdrop(layer: TimelineLayer): boolean {
 interface Hit {
   readonly platform: VideoPlatformId;
   readonly layerId: string;
-}
-
-interface FrameHits {
   /** `chapterIndex:sceneIndex` — a layer id is unique only inside its scene. */
   readonly key: string;
-  readonly hits: readonly Hit[];
   readonly sceneId: string;
   readonly chapterIndex: number;
   readonly sceneIndex: number;
@@ -100,38 +90,44 @@ interface SafeZoneIntrusion {
 }
 
 /**
- * The ONE intrusion test: every visible, non-backdrop layer of the scene at `position`, with its animated box,
- * tested against each zone. Both the time-span report (`safeZoneIssues`) and the «now» answer
- * (`safeZoneIntrusionsAt`) go through here — a layer cannot be reported by one and missed by the other.
+ * The ONE intrusion test: every visible, non-backdrop layer of a scene on screen, with its animated box placed by
+ * the scene's look (ADR-957 §3.21 — a scene sliding or zooming in a transition moves its layers), tested against
+ * each zone. Both the time-span report (`safeZoneIssues`) and the «now» answer (`safeZoneIntrusionsAt`) go through
+ * here — a layer cannot be reported by one and missed by the other.
  */
 function forEachIntrusion(
-  position: TimelinePosition,
+  on: SceneOnScreen,
   zones: ReadonlyMap<VideoPlatformId, readonly PlatformBox[]>,
   visit: (platform: VideoPlatformId, intrusion: SafeZoneIntrusion) => void,
 ): void {
+  const { position, look: sceneLook } = on;
+  if (sceneLook.opacity <= 0) return;
   for (const layer of position.scene.layers) {
     if (isBackdrop(layer)) continue;
     const look = layerAppearanceAt(layer, position.localSec, position.scene.durationSec);
     if (!look || look.opacity <= 0) continue;
-    const box = animatedBox(layer, look, UNIT_FRAME);
+    const box = sceneBoxOnFrame(animatedBox(layer, look, UNIT_FRAME), sceneLook);
+    if (!box) continue;
     for (const [platform, covered] of zones) {
       if (covered.some((c) => overlaps(box, c))) visit(platform, { layerId: layer.id, box });
     }
   }
 }
 
-/** Platform × layer pairs that intrude at frame `i`. */
+/** Platform × layer pairs that intrude at frame `i` — in every scene on screen (two inside a transition). */
 function hitsAtFrame(
   timeline: VideoTimeline,
   i: number,
   zones: ReadonlyMap<VideoPlatformId, readonly PlatformBox[]>,
-): FrameHits | null {
-  const position = locateTimelineTime(timeline, frameTimeSec(timeline, i));
-  if (!position) return null;
+): readonly Hit[] {
   const hits: Hit[] = [];
-  forEachIntrusion(position, zones, (platform, { layerId }) => hits.push({ platform, layerId }));
-  const { chapterIndex, sceneIndex, scene } = position;
-  return { key: `${chapterIndex}:${sceneIndex}`, hits, sceneId: scene.id, chapterIndex, sceneIndex };
+  for (const on of frameCompositionAt(timeline, frameTimeSec(timeline, i))?.scenes ?? []) {
+    const { chapterIndex, sceneIndex, scene } = on.position;
+    const key = `${chapterIndex}:${sceneIndex}`;
+    forEachIntrusion(on, zones, (platform, { layerId }) =>
+      hits.push({ platform, layerId, key, sceneId: scene.id, chapterIndex, sceneIndex }));
+  }
+  return hits;
 }
 
 function applicableZones(
@@ -159,10 +155,8 @@ export function safeZoneIssues(timeline: VideoTimeline, platforms: readonly Vide
   const done: SafeZoneIssue[] = [];
   const frames = timelineFrameCount(timeline);
   for (let i = 0; i < frames; i++) {
-    const at = hitsAtFrame(timeline, i, zones);
-    if (!at) continue;
-    for (const hit of at.hits) {
-      const runKey = `${hit.platform}|${at.key}|${hit.layerId}`;
+    for (const hit of hitsAtFrame(timeline, i, zones)) {
+      const runKey = `${hit.platform}|${hit.key}|${hit.layerId}`;
       const run = open.get(runKey);
       const toSec = Math.min(end, (i + 1) / fps);
       if (run && run.lastFrame === i - 1) {
@@ -170,7 +164,7 @@ export function safeZoneIssues(timeline: VideoTimeline, platforms: readonly Vide
         continue;
       }
       if (run) done.push(run.issue);
-      const { chapterIndex, sceneIndex, sceneId } = at;
+      const { chapterIndex, sceneIndex, sceneId } = hit;
       const issue = { platform: hit.platform, chapterIndex, sceneIndex, sceneId, layerId: hit.layerId, fromSec: i / fps, toSec };
       open.set(runKey, { issue, lastFrame: i });
     }
@@ -189,9 +183,10 @@ export function safeZoneIntrusionsAt(
   platform: VideoPlatformId,
 ): readonly SafeZoneIntrusion[] {
   const zones = applicableZones(timeline, [platform]);
-  const position = locateTimelineTime(timeline, timeSec);
-  if (zones.size === 0 || !position) return [];
+  if (zones.size === 0) return [];
   const found: SafeZoneIntrusion[] = [];
-  forEachIntrusion(position, zones, (_platform, intrusion) => found.push(intrusion));
+  for (const on of frameCompositionAt(timeline, timeSec)?.scenes ?? []) {
+    forEachIntrusion(on, zones, (_platform, intrusion) => found.push(intrusion));
+  }
   return found;
 }

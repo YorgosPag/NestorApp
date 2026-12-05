@@ -11,6 +11,7 @@
  */
 
 import { layerWindow } from '../layer-animation';
+import { timelineSceneSpans } from '../timeline-timing';
 import type { TimelineLayer, TimelineTextLayer, VideoTimeline } from '../timeline-types';
 
 export interface CaptionCue {
@@ -49,22 +50,18 @@ export function withoutCaptions(timeline: VideoTimeline): VideoTimeline {
 /** Every caption cue of the video, ordered by start time (ties keep paint order). Empty ⇒ no captions. */
 export function timelineCaptionCues(timeline: VideoTimeline): readonly CaptionCue[] {
   const cues: CaptionCue[] = [];
-  let sceneStart = 0;
-  for (const chapter of timeline.chapters) {
-    for (const scene of chapter.scenes) {
-      for (const layer of scene.layers) {
-        if (!isCaptionLayer(layer)) continue;
-        const { start, end } = layerWindow(layer, scene.durationSec);
-        if (end <= start) continue;
-        cues.push({
-          startSec: sceneStart + start,
-          endSec: sceneStart + end,
-          text: layer.text.trim(),
-          sceneId: scene.id,
-          layerId: layer.id,
-        });
-      }
-      sceneStart += scene.durationSec;
+  for (const { scene, startSec: sceneStart } of timelineSceneSpans(timeline)) {
+    for (const layer of scene.layers) {
+      if (!isCaptionLayer(layer)) continue;
+      const { start, end } = layerWindow(layer, scene.durationSec);
+      if (end <= start) continue;
+      cues.push({
+        startSec: sceneStart + start,
+        endSec: sceneStart + end,
+        text: layer.text.trim(),
+        sceneId: scene.id,
+        layerId: layer.id,
+      });
     }
   }
   return cues.sort((a, b) => a.startSec - b.startSec);

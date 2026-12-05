@@ -37,6 +37,21 @@ export type TimelineEasing = 'linear' | 'easeInCubic' | 'easeOutCubic' | 'easeIn
 
 export type LayerTransitionKind = 'fade' | 'slide-up' | 'slide-left' | 'scale';
 
+/**
+ * ADR-957 §3.21 — how one scene gives way to the next (Clipchamp · iMovie · CapCut vocabulary). A SEPARATE kind from
+ * `LayerTransitionKind`: a layer moves inside its scene, a scene transition composites two whole scenes.
+ */
+export type SceneTransitionKind = 'cut' | 'crossfade' | 'dip-black' | 'dip-white' | 'wipe' | 'slide' | 'zoom';
+
+/** A scene transition. Plain JSON ⇒ it travels into a stored recipe unchanged. */
+export interface SceneTransition {
+  readonly kind: SceneTransitionKind;
+  /** Requested seconds; the engine limits it to the shorter neighbour (`effectiveTransitionSec`). */
+  readonly durationSec: number;
+  /** Absent ⇒ `easeInOutCubic`. */
+  readonly easing?: TimelineEasing;
+}
+
 /** Entry or exit motion of a layer. */
 export interface LayerTransition {
   readonly kind: LayerTransitionKind;
@@ -110,6 +125,11 @@ export interface TimelineScene {
   readonly background: TimelineBackground;
   /** Painted in array order: later = on top. */
   readonly layers: readonly TimelineLayer[];
+  /**
+   * ADR-957 §3.21 — how the picture changes INTO this scene from the previous one. Absent (or `cut`) ⇒ a hard cut.
+   * Ignored on the first scene of the video. Centred on the cut, so it never changes the video's length.
+   */
+  readonly transitionIn?: SceneTransition;
 }
 
 export interface TimelineChapter {
