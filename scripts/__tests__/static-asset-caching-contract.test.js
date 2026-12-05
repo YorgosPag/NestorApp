@@ -141,6 +141,86 @@ describe('ADR-860 §Ε2 — static asset miss: αληθινό 404, ποτέ σφ
   });
 });
 
+/**
+ * 🔑 ADR-860 §Ε2 (γενίκευση, 2026-12-05) — τα προθέματα του `public/` με πολιτική κρυφής μνήμης.
+ *
+ *   Κ6  κάθε πρόθεμα του `static-asset-policy.json` έχει `beforeFiles` → `/api/static-asset<πρόθεμα>`
+ *       (αλλιώς το Next σερβίρει το αρχείο μόνο του, χωρίς την πολιτική)·
+ *   Κ7  ΚΑΝΕΝΑΣ κανόνας `headers()` με `Cache-Control` δεν ταιριάζει σε πρόθεμα — ούτε στη διαδρομή του
+ *       browser ούτε στον προορισμό του rewrite: ο κανόνας μπαίνει στην απάντηση ΠΡΙΝ ο handler ξέρει αν
+ *       το αρχείο υπάρχει, και ο handler δεν τον αντικαθιστά (`send-response.js`: μόνο αν λείπει)·
+ *   Κ8  κάθε αρχείο φακέλου `immutable` έχει στο όνομα τα 12 πρώτα hex του sha256 των bytes του·
+ *   Λ3  παρονομαστής: ≥ 2 προθέματα, ≥ 1 φάκελος `immutable` με ≥ 1 αρχείο (αλλιώς τα Κ6–Κ8 περνούν κενά).
+ */
+const STATIC_POLICY = require(path.join(ROOT, 'src', 'config', 'static-asset-policy.json'));
+const STATIC_ASSET_ROUTE = '/api/static-asset';
+const HASHED_NAME = new RegExp(STATIC_POLICY.hashedName.pattern);
+
+function isCacheControlRule(rule) {
+  return rule.headers.some((h) => h.key.toLowerCase() === 'cache-control');
+}
+
+/** Κάθε αρχείο κάτω από τον φάκελο, αναδρομικά, ως απόλυτη διαδρομή. */
+function filesUnder(dir) {
+  return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
+    const abs = path.join(dir, entry.name);
+    return entry.isDirectory() ? filesUnder(abs) : [abs];
+  });
+}
+
+function sha256Prefix(abs) {
+  return require('crypto').createHash('sha256').update(fs.readFileSync(abs)).digest('hex').slice(0, 12);
+}
+
+describe('ADR-860 §Ε2 — προθέματα public/ με πολιτική: η απόφαση cache ανήκει ΜΟΝΟ στον handler', () => {
+  let routing;
+  const immutableRows = STATIC_POLICY.prefixes.filter((row) => row.mode === 'immutable');
+
+  beforeAll(() => {
+    routing = resolveProductionRouting();
+  });
+
+  test('Λ3 — παρονομαστής: ≥ 2 προθέματα και φάκελος immutable με αρχεία', () => {
+    expect(STATIC_POLICY.prefixes.length).toBeGreaterThanOrEqual(2);
+    expect(immutableRows.length).toBeGreaterThanOrEqual(1);
+    for (const row of immutableRows) expect(filesUnder(path.join(ROOT, row.dir)).length).toBeGreaterThan(0);
+  });
+
+  test.each(STATIC_POLICY.prefixes.map((row) => [row.prefix]))('Κ6 — %s: beforeFiles → /api/static-asset', (prefix) => {
+    const probe = `${prefix}/probe-file.0123456789ab.bin`;
+    const rules = (routing.rewrites.beforeFiles ?? []).filter((r) => matches(r.source, probe));
+    expect(rules).toHaveLength(1);
+    expect(rules[0].destination).toBe(`${STATIC_ASSET_ROUTE}${prefix}/:path*`);
+  });
+
+  test('Κ7 — κανένας κανόνας headers() με Cache-Control σε πρόθεμα ή στον προορισμό του', () => {
+    const probes = STATIC_POLICY.prefixes.flatMap(({ prefix }) => [
+      `${prefix}/missing.ttf`,
+      `${prefix}/nested/missing.0123456789ab.m4a`,
+      `${STATIC_ASSET_ROUTE}${prefix}/missing.ttf`,
+    ]);
+    const offenders = [];
+    for (const rule of routing.headers.filter(isCacheControlRule)) {
+      for (const probe of probes) {
+        if (matches(rule.source, probe)) offenders.push(`${rule.source} ⇒ ${probe}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  test('Κ8 — κάθε αρχείο φακέλου immutable: όνομα με hash = sha256[0..12] των bytes', () => {
+    const offenders = [];
+    for (const row of immutableRows) {
+      for (const abs of filesUnder(path.join(ROOT, row.dir))) {
+        const nameHash = HASHED_NAME.exec(path.basename(abs))?.[1] ?? null;
+        const actual = sha256Prefix(abs);
+        if (nameHash !== actual) offenders.push(`${path.relative(ROOT, abs)} (όνομα ${nameHash} · bytes ${actual})`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+});
+
 describe('ADR-860 §Ε5 — σελίδα: κανένα stale-while-revalidate προς τον browser', () => {
   let routing;
 

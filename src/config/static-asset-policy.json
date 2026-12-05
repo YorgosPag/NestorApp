@@ -1,0 +1,19 @@
+{
+  "$doc": "ADR-860 §Ε2 · ADR-957 §3.19 — Η ΠΟΛΙΤΙΚΗ ΚΡΥΦΗΣ ΜΝΗΜΗΣ ΤΩΝ ΣΤΑΤΙΚΩΝ ΑΡΧΕΙΩΝ ΤΟΥ `public/`. ΕΝΑΣ πίνακας, τρεις αναγνώστες: το next.config.js (rewrite `beforeFiles` κάθε προθέματος στο /api/static-asset), ο handler (src/app/api/static-asset) και η άγκυρα (scripts/__tests__/static-asset-caching-contract.test.js). JSON και όχι TS επειδή το next.config.js είναι CommonJS χωρίς μεταγλώττιση. `immutable` ⇒ ΚΑΘΕ αρχείο του φακέλου έχει hash στο όνομα (`<slug>.<sha256[0..12]>.<ext>`), αλλιώς 404: ένα όνομα χωρίς hash που σφραγίζεται για ένα χρόνο δεν αλλάζει ποτέ στον browser. `revalidate` ⇒ `max-age=0, must-revalidate` + ETag (304). Miss · ακατάλληλο όνομα · έξοδος από τον φάκελο ⇒ 404 `no-store` + `nosniff`. ⛔ Κανένας κανόνας `headers()` στα προθέματα αυτού του πίνακα: ο κανόνας του config μπαίνει στην απάντηση ΠΡΙΝ ο handler ξέρει αν το αρχείο υπάρχει.",
+  "hashedName": {
+    "$doc": "`<slug>.<sha256[0..12]>.<ext>` — ομάδα 1 = τα 12 πρώτα hex του sha256 των bytes. ΕΝΑ μοτίβο για τον handler (src/config/static-asset-policy.ts), την πύλη 3.69 (scripts/lib/music-assets/assets.js) και την άγκυρα.",
+    "pattern": "^[a-z0-9][a-z0-9-]*\\.([0-9a-f]{12})\\.[a-z0-9]+$"
+  },
+  "prefixes": [
+    { "prefix": "/audio/music", "dir": "public/audio/music", "mode": "immutable" },
+    { "prefix": "/fonts", "dir": "public/fonts", "mode": "revalidate" }
+  ],
+  "contentTypes": {
+    ".m4a": "audio/mp4",
+    ".ttf": "font/ttf",
+    ".otf": "font/otf",
+    ".woff": "font/woff",
+    ".woff2": "font/woff2",
+    ".txt": "text/plain; charset=utf-8"
+  }
+}

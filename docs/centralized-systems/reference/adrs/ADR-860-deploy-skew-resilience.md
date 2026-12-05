@@ -5,7 +5,7 @@
 | **Status** | ΥΛΟΠΟΙΗΜΕΝΟ — ζωντανή επιβεβαίωση **εκκρεμεί** (χρειάζονται **δύο** διαδοχικά deploys) |
 | **Date** | 2026-09-14 |
 | **Category** | Infrastructure & Deployment |
-| **Canonical Location** | `src/lib/app-version/` · `instrumentation-client.ts` · `scripts/lib/static-retention/` · `scripts/deploy/carry-forward-static-assets.js` · `src/app/api/static-asset-miss/route.ts` · `src/app/api/build-info/route.ts` |
+| **Canonical Location** | `src/lib/app-version/` · `src/config/static-asset-policy.json` · `src/app/api/static-asset/[...path]/route.ts` · `instrumentation-client.ts` · `scripts/lib/static-retention/` · `scripts/deploy/carry-forward-static-assets.js` · `src/app/api/static-asset-miss/route.ts` · `src/app/api/build-info/route.ts` |
 | **Author** | Γιώργος Παγώνης + Claude Code (Anthropic AI) |
 | **Σχετικά** | ADR-858 §5.5 (το πρώτο καταγεγραμμένο περιστατικό) · ADR-788 (ένα build — η εικόνα **είναι** ο server) · ADR-740 (Netcup/Coolify) · SPEC-259D (ErrorTracker) |
 
@@ -119,6 +119,54 @@ Platformatic «draining» έκδοση, Next.js self-hosting guide. Κοινό �
 
 ⛔ **Απορρίφθηκε: `_next` στο `OUTSIDE_WORKSPACE`.** Κλειστό σύνολο με άγκυρες ισότητας με το δέντρο
 διαδρομών — και θα έδινε `notFound()` που το `loading.tsx` θα κλείδωνε **ξανά** σε 200.
+
+#### Ε2.1 — Γενίκευση στο `public/`: την απόφαση cache την παίρνει όποιος ΞΕΡΕΙ αν υπάρχει το αρχείο (2026-12-05)
+
+Αφορμή: η μουσική του Reel (ADR-957 §3.19) χρειαζόταν μακρά κρυφή μνήμη, και ο κανόνας
+`/fonts/(.*)` → `immutable` είχε **το ίδιο λάθος** με τους τρεις κανόνες που αφαιρέθηκαν παραπάνω. Από
+ανάγνωση κώδικα του Next 15.5: οι κεφαλίδες του `headers()` γράφονται στο `res` **πριν** από τον
+προορισμό (`router-server.js:329`), και το `sendResponse` προσθέτει κεφαλίδα του route **μόνο αν
+λείπει** (`send-response.js:47-51`). Άρα ένας κανόνας `immutable` του config **κερδίζει** το `no-store`
+ενός 404, και ένα font που λείπει σφραγίζεται για ένα χρόνο. ⏳ Η ανάγνωση αυτή **δεν έχει μετρηθεί
+ακόμη** σε server που τρέχει (βλ. §6).
+
+- **ΜΙΑ πολιτική**: `src/config/static-asset-policy.json`. Γραμμές `{ prefix, dir, mode }`, τύποι
+  περιεχομένου ανά κατάληξη, και το μοτίβο `hashedName.pattern` (`<slug>.<sha256[0..12]>.<ext>`).
+  Είναι JSON επειδή το διαβάζουν **τρεις** χωρίς μεταγλώττιση ή με: το `next.config.js` (CJS), η typed
+  façade `src/config/static-asset-policy.ts` για τον handler, και η πύλη 3.69 (`scripts/lib/music-assets/assets.js`).
+  - `immutable` (σήμερα `/audio/music`) ⇒ **κάθε** αρχείο έχει hash στο όνομα. Hit ⇒
+    `public, max-age=31536000, immutable`, ETag = το hash. Όνομα χωρίς hash ⇒ `404`.
+  - `revalidate` (σήμερα `/fonts`) ⇒ `public, max-age=0, must-revalidate` + ETag (μέγεθος-mtime) ⇒ `304`.
+  - miss · ακατάλληλο όνομα · άγνωστη κατάληξη · έξοδος από τον φάκελο ⇒ `404` `no-store` `nosniff`.
+- **Ο handler**: `src/app/api/static-asset/[...path]/route.ts` (GET + HEAD, `withAssetRateLimit`
+  fail-open όπως το `static-asset-miss`, `force-dynamic`). Η ροή είναι στο
+  `src/server/static-assets/static-asset-response.ts`: `resolveStaticAsset` (κλειστό αλφάβητο ανά τμήμα
+  **και** έλεγχος ότι η τελική διαδρομή μένει κάτω από τον φάκελο) · `serveStaticAsset`
+  (`200`/`206`/`304`/`416`/`404`, το HEAD χωρίς σώμα).
+- **Ένας parser `Range`**: το `parseByteRange` μετακινήθηκε αυτούσιο από το
+  `lib/storage/storage-object-stream.ts` στο `src/lib/http/byte-range.ts` (μαζί με τα
+  `contentRangeHeader`/`unsatisfiedRangeHeader`). Το storage το ξανα-εξάγει, άρα δεν υπάρχει δεύτερος parser.
+- **`next.config.js`**: **αφαιρέθηκε** ο κανόνας `/fonts/(.*)` immutable. Το `beforeFiles` είναι πλέον
+  `map` των προθεμάτων της πολιτικής → `/api/static-asset<πρόθεμα>/:path*`. Χρειάζεται `beforeFiles` και όχι
+  `afterFiles`, γιατί τα αρχεία του `public/` σερβίρονται **πριν** τα routes. Το Κ2 εξακολουθεί να ισχύει:
+  κανένα `beforeFiles` δεν αγγίζει το `/_next/static`.
+- **Το όνομα είναι απόδειξη**: η πύλη 3.69 έχει νέα ⛔ κατάσταση `unversioned-name` για ήχο σε φάκελο
+  `immutable` χωρίς hash ή με hash ≠ bytes (`docs/gates/3.69.md`). Το αρχείο μετονομάστηκε σε
+  `schubert-d664-andante.6ac5952d7bae.m4a` (κλειδί του `music-assets.json` + `.font-assets-baseline.json`).
+
+**Αποφάσεις (σχέδιο 2026-12-05, εγκεκριμένο από τον συντονιστή):**
+(α) **JSON + typed façade**, όχι TS: το `next.config.js` δεν μεταγλωττίζεται (πρότυπο `music-assets.json`).
+(β) **Fonts = `must-revalidate` + ETag**, όχι `max-age=86400`: ένα `304` κοστίζει ένα round-trip, ενώ μια
+ημέρα παλιό font μετά από αλλαγή είναι ορατό λάθος. ⏳ Αν μπει hash και στα fonts, γίνονται `immutable`.
+(γ) **Δημόσιο route χωρίς ταυτότητα**: σερβίρει ό,τι σερβίριζε ήδη το `public/`, τίποτα παραπάνω.
+(δ) **Κόστος**: κάθε font και κάθε κομμάτι μουσικής περνά πλέον από τον Node handler αντί για τον στατικό
+server του Next. Στο self-host είναι το ίδιο Node, οπότε το κόστος εκτιμάται αμελητέο, αλλά **δεν έχει μετρηθεί**.
+⛔ **Απορρίφθηκε: κεφαλίδα στον proxy** (Traefik/Coolify, μόνο σε 2xx). Είναι εκτός repo, άρα χωρίς άγκυρα,
+και δεν ξέρουμε αν γίνεται χωρίς plugin.
+
+⚠️ **Ανοιχτή αντίφαση, κρίνεται στη μέτρηση**: το σχόλιο του `src/app/api/static-asset-miss/route.ts`
+λέει «το `Cache-Control` του handler κερδίζει», δηλαδή το αντίθετο της ανάγνωσης του `send-response.js`
+παραπάνω. Το σχόλιο **δεν αλλάζει** πριν μετρηθεί σε server που τρέχει (§6).
 
 ### Ε3 — Ανάκαμψη στον πελάτη, ΚΑΤΩ από το React
 
@@ -245,6 +293,9 @@ undefined (reading 'call')`, άδειος χάρτης. **Αναπαράχθηκ
 | Τι | Πώς | Αποτέλεσμα |
 |---|---|---|
 | Ε2 άγκυρα | `scripts/__tests__/static-asset-caching-contract.test.js` — **εκτελεί** το `next.config.js` σε ξεχωριστή διεργασία (`NODE_ENV=production`, μέσα από `withSentryConfig`) και ταιριάζει με τον `getPathMatch` **του ίδιου του Next** | 5/5 · **μετάλλαξη**: επαναφορά κανόνα `/(.*).js` immutable ⇒ Κ3 κόκκινο |
+| Ε2.1 άγκυρα | ίδιο αρχείο, Λ3 + Κ6–Κ8: κάθε πρόθεμα της πολιτικής έχει `beforeFiles` → `/api/static-asset` · κανένας κανόνας `headers()` με `Cache-Control` δεν ταιριάζει σε πρόθεμα ή στον προορισμό του · κάθε **πραγματικό** αρχείο φακέλου `immutable` έχει hash = sha256[0..12] · παρονομαστής ≥ 2 προθέματα | ⏳ δεν έχει τρέξει (αναμένει έγκριση) |
+| Ε2.1 handler | `src/app/api/static-asset/__tests__/route.test.ts`: 200 immutable/revalidate · 304 (ισχυρό, weak, `*`) · 206 · 416 · HEAD · 404 no-store (λείπει · traversal · χωρίς hash · άγνωστη κατάληξη · εκτός πολιτικής), σε φάκελο `tmp` με την **πραγματική** πολιτική | ⏳ δεν έχει τρέξει |
+| Ε2.1 πύλη | `scripts/__tests__/music-assets.test.js` Μ19–Μ23 (`unversioned-name`) | ⏳ δεν έχει τρέξει |
 | Ε3 μηχανή | `src/lib/app-version/chunk-recovery/__tests__/` (coordinator + primitives) | 28/28 |
 | Ε5 άγκυρα | ίδιο αρχείο με το Ε2, Λ2 + Κ5: εκτελεί το config και ρωτά τον `getCacheControlHeader` **του ίδιου του Next** για revalidate 1s / 1h / 1 έτος | 7/7 · **μετάλλαξη**: `expireTime: 31536000` ⇒ Κ5 κόκκινο |
 | Ε6 σήμα | `__tests__/missing-module-skew.test.ts` — η **αυτούσια** στοίβα του περιστατικού ως δεδομένο· αρνητικά: ίδιο μήνυμα έξω από τον runtime, ReferenceError ADR-858 | 11/11 (σύνολο φακέλου 39/39) · **μετάλλαξη**: αφαίρεση ελέγχου τόπου ⇒ κόκκινο |
@@ -298,3 +349,4 @@ undefined (reading 'call')`, άδειος χάρτης. **Αναπαράχθηκ
 | 2026-09-22 | **Ε3γ — ΕΝΑΣ `beforeunload` από το μητρώο.** Νέο `unsaved-work-guard.ts` (εγκατάσταση στο `instrumentation-client.ts`, listener μόνο όσο υπάρχει δουλειά). Ο `DirtyFormProvider` έχασε τον δικό του listener. Δεύτερος ιδιοκτήτης: `firestore:pending-writes` (ADR-367 §2.6). Tests: `unsaved-work-guard.test.ts` 4 + `firestore-pending-writes.test.ts` 7. |
 | 2026-09-22 | Νέο `hasUnsavedWorkFrom(ownerId)` στο μητρώο — το διαβάζει η ορατή ένδειξη αποθήκευσης της κεφαλίδας (ADR-367 §2.7). |
 | 2026-09-25 | **Ε5 + Ε6 — το RSC άλλου build.** Περιστατικό `TypeError … reading 'call'` στο `/search/results` (αναπαραγμένο, ίδιο build): ο browser σέρβιρε από τη δική του cache RSC του **προηγούμενου** build, λόγω της προεπιλογής του Next `stale-while-revalidate` ενός έτους σε **κάθε** σελίδα. Διαψεύστηκε η υπόθεση του §3 σημείο 3. Ε5: `expireTime: 0` (+ άγκυρα Κ5, μετάλλαξη ✅). Ε6: `missing-module-error` + `resolveBySkew` (μία κρίση για δύο σήματα) + `production-skew-deps` + `install-module-skew-recovery` (window + `useErrorActions`). Tests 7/7 + 39/39, `jscpd:diff` καθαρό. |
+| 2026-12-05 | **Ε2.1 — γενίκευση στο `public/` (ADR-957 §3.19).** Ο κανόνας `/fonts/(.*)` immutable αφαιρέθηκε (ίδιο λάθος με τους κανόνες του Ε2: σφράγιζε και το 404). Νέα ΜΙΑ πολιτική `src/config/static-asset-policy.json` (+ façade `.ts`) · handler `/api/static-asset/[...path]` (200/206/304/416/404, HEAD) · ροή `server/static-assets/static-asset-response.ts` · `parseByteRange` μετακινήθηκε στο `lib/http/byte-range.ts` (ένας parser) · `beforeFiles` = map των προθεμάτων. Μουσική `immutable` με hash στο όνομα (`schubert-d664-andante.6ac5952d7bae.m4a`)· fonts `must-revalidate` + ETag. Πύλη 3.69: ⛔ `unversioned-name`. Άγκυρες Λ3/Κ6–Κ8 + `route.test.ts` + Μ19–Μ23 — **δεν έχουν τρέξει ακόμη**. ⏳ Μέτρηση «πριν/μετά» σε `next start` (hit/miss/Range σε `/fonts` και `/audio/music`) πριν το commit· η αντίφαση του σχολίου του `static-asset-miss` κρίνεται εκεί. |

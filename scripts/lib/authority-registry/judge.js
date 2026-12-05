@@ -34,6 +34,8 @@ const STATES = {
   ORPHAN_GUARD_DECLARATION: 'orphan-guard-declaration',
   REASONLESS_GUARD_DECLARATION: 'reasonless-guard-declaration',
   ROLE_CONDITIONED_FLOW: 'role-conditioned-flow',
+  // ── Κ5 (ADR-801 §2.12) — Ο ΑΝΙΧΝΕΥΤΗΣ ΤΑΒΑΝΙΟΥ ΕΞΩ ΑΠΟ ΤΟΝ ΚΡΙΤΗ ────────────
+  INLINE_AFFORDANCE: 'inline-affordance',
 };
 
 /** ⛔ Όσες **δεν μπαίνουν ΠΟΤΕ σε baseline** — το `buildPayload` ρίχνει. */
@@ -46,6 +48,7 @@ const BLOCKING = [
   STATES.UNDECLARED_ROLE_GUARD,
   STATES.ORPHAN_GUARD_DECLARATION,
   STATES.REASONLESS_GUARD_DECLARATION,
+  STATES.INLINE_AFFORDANCE,
 ];
 
 /** Το ελάχιστο μήκος λόγου — πρότυπο CHECK 3.58 / 3.61. */
@@ -159,6 +162,31 @@ function judgeRoleGuards(inventory) {
   return rows;
 }
 
+/**
+ * **Κ5 — Ο ΑΝΙΧΝΕΥΤΗΣ ΤΑΒΑΝΙΟΥ ΕΞΩ ΑΠΟ ΤΟΝ ΚΡΙΤΗ** (ADR-801 §2.12). ⛔ ZERO-TOL.
+ *
+ * | | Ερώτημα | Θεραπεία |
+ * |---|---|---|
+ * | **Κ1′** | *ποιος **αρνείται** με βάση τον ρόλο μέσα στον handler;* | `requiredGlobalRoles` στη δήλωση |
+ * | **Κ5** | *ποιος **προβλέπει** μόνος του την απόφαση του συνόρου;* | `affordanceOf(ctx, <δήλωση>, cache)` |
+ *
+ * ⚠️ **ΚΑΜΙΑ ΔΗΛΩΣΗ ΕΞΑΙΡΕΣΗΣ, ΕΠΙΤΗΔΕΣ.** Εξαιρούνται **μόνο** τα αρχεία του SSoT
+ * (`ssot.routePolicy` — ο κριτής και το σύνορο που τον καλεί). Ταυτότητα = `αρχείο::συνθήκη`.
+ * 🔶 Ο `routePolicy` είναι **πίνακας**, άρα το `ssotFiles()` τον αγνοεί: η ταξινόμηση του Κ1
+ * (και το ratchet του) **δεν** αλλάζει.
+ */
+function judgeCeilingProbes(inventory) {
+  const exempt = new Set(inventory.registry.ssot?.routePolicy || []);
+  return (inventory.ceilingProbes || [])
+    .filter((probe) => !exempt.has(probe.file))
+    .map((probe) => ({
+      id: `${probe.file}::${probe.condition}`,
+      state: STATES.INLINE_AFFORDANCE,
+      detail: `${probe.file}:${probe.line} προβλέπει μόνο του την απόφαση του συνόρου («${probe.condition}»)`
+        + ' — ρώτα τη ΔΗΛΩΣΗ της πόρτας: `affordanceOf(ctx, <δήλωση>, cache)` (`@/lib/auth/route-policy`)',
+    }));
+}
+
 function declarationMap(registry) {
   return new Map((registry.inlineDeciders || []).map((d) => [d.id, d]));
 }
@@ -226,6 +254,7 @@ function judge(inventory) {
   rows.push(...orphanDeclarations(declared, seenDeclarations));
   rows.push(...orphanLegacy(registry, entries));
   rows.push(...judgeRoleGuards(inventory));
+  rows.push(...judgeCeilingProbes(inventory));
 
   return { rows, tally: tallyOf(rows), known: [...known].sort() };
 }
@@ -295,5 +324,5 @@ const tallyOf = (rows) => closedTally(rows, STATES, '3.68');
 module.exports = {
   STATES, BLOCKING, MIN_REASON,
   namesInRolePosition, ghostsOf, knownNames, ssotFiles,
-  classifyFile, orphanDeclarations, orphanLegacy, judgeRoleGuards, tallyOf, idsOf, judge,
+  classifyFile, orphanDeclarations, orphanLegacy, judgeRoleGuards, judgeCeilingProbes, tallyOf, idsOf, judge,
 };

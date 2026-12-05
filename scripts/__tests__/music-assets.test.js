@@ -26,10 +26,14 @@ const REAL_POLICY = (() => {
   return compiled.policy;
 })();
 
-const TRACK = 'public/audio/music/calm-piano.mp3';
 /** Ένα «MP3»: κεφαλίδα ID3 + σταθερό σώμα. Η πύλη δεν αποκωδικοποιεί — κρίνει μορφή και αποτύπωμα. */
 const MP3 = Buffer.concat([Buffer.from('ID3\x04\x00\x00', 'latin1'), Buffer.alloc(2048, 7)]);
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+/** Το `public/audio/music` είναι φάκελος `immutable` (ADR-860 §Ε2) ⇒ το όνομα φέρει το hash των bytes. */
+const MUSIC_DIR = 'public/audio/music';
+const TRACK = `${MUSIC_DIR}/calm-piano.${sha256(MP3).slice(0, 12)}.mp3`;
+/** Η ΠΡΑΓΜΑΤΙΚΗ πολιτική κρυφής μνήμης — δεύτερη λίστα φακέλων εδώ θα δοκίμαζε κάτι που δεν τρέχει. */
+const STATIC_POLICY_TEXT = fs.readFileSync(path.join(REPO_ROOT, M.STATIC_ASSET_POLICY_FILE), 'utf8');
 
 /** Η «πηγή» από την οποία παράχθηκε το παράγωγο — ΑΛΛΑ bytes, άρα άλλο αποτύπωμα. */
 const SOURCE = Buffer.concat([Buffer.from('fLaC', 'latin1'), Buffer.alloc(4096, 3)]);
@@ -78,7 +82,11 @@ function fakeInput(filesMap, { onDiskOnly = [] } = {}) {
 /** Ο συνθετικός κόσμος: μητρώο + αρχεία, πραγματική πολιτική, πραγματική ανάγνωση της μηχανής. */
 function world({ files = { [TRACK]: MP3 }, registry, onDiskOnly } = {}) {
   const reg = registry ?? { [TRACK]: entryFor(MP3) };
-  const input = fakeInput({ ...files, [M.REGISTRY_FILE]: JSON.stringify({ assets: reg }) }, { onDiskOnly });
+  const input = fakeInput({
+    ...files,
+    [M.REGISTRY_FILE]: JSON.stringify({ assets: reg }),
+    [M.STATIC_ASSET_POLICY_FILE]: STATIC_POLICY_TEXT,
+  }, { onDiskOnly });
   return M.judge(M.takeInventory(REPO_ROOT, { policy: REAL_POLICY }, input));
 }
 
@@ -92,6 +100,8 @@ describe('CHECK 3.69 — είδος music: η απόδειξη άδειας κα
     expect(Object.values(v.tally).reduce((a, b) => a + b, 0)).toBe(v.rows.length);
   });
 
+  // Το TRACK φέρει το hash των ΑΡΧΙΚΩΝ bytes ⇒ το Μ1 κρατά και τη σειρά κρίσης: πρώτα η άδεια (content-drift),
+  // μετά το όνομα (unversioned-name).
   test('Μ1: ΕΝΑ αλλαγμένο byte ⇒ content-drift (η απόδειξη δεν αφορά πια αυτά τα bytes)', () => {
     const mutated = Buffer.from(MP3);
     mutated[mutated.length - 1] ^= 0xff;
@@ -174,7 +184,10 @@ describe('CHECK 3.69 — είδος music: η απόδειξη άδειας κα
   });
 
   test('Μ9: proof-incomplete + content-drift είναι ⛔ (ποτέ baseline)· οι εκστρατείες μόνο 🔴', () => {
-    expect(M.BLOCKING).toEqual(expect.arrayContaining([M.STATES.PROOF_INCOMPLETE, M.STATES.CONTENT_DRIFT]));
+    expect(M.BLOCKING).toEqual(expect.arrayContaining([
+      M.STATES.PROOF_INCOMPLETE, M.STATES.CONTENT_DRIFT, M.STATES.UNVERSIONED_NAME,
+    ]));
+    expect(M.RATCHETED).not.toEqual(expect.arrayContaining([M.STATES.UNVERSIONED_NAME]));
     expect(M.RATCHETED).not.toEqual(expect.arrayContaining([M.STATES.PROOF_INCOMPLETE]));
     expect(M.RATCHETED).not.toEqual(expect.arrayContaining([M.STATES.CONTENT_DRIFT]));
   });
@@ -221,6 +234,7 @@ describe('CHECK 3.69 — είδος music: η απόδειξη άδειας κα
       [TRACK]: MP3,
       [M.REGISTRY_FILE]: JSON.stringify({ assets: { [TRACK]: broken } }),
       [LP.POLICY_FILE_NAME]: policyText,
+      [M.STATIC_ASSET_POLICY_FILE]: STATIC_POLICY_TEXT,
     });
     const m = cli.measureKinds(input, cli.KINDS.filter((k) => k.key === 'music'));
     expect(m.blocking).toEqual([expect.objectContaining({ state: M.STATES.PROOF_INCOMPLETE, id: TRACK })]);
@@ -265,7 +279,45 @@ describe('CHECK 3.69 — είδος music: η απόδειξη άδειας κα
       'a.weba': Buffer.from([0x1a, 0x45, 0xdf, 0xa3]),
     };
     for (const [rel, buf] of Object.entries(samples)) {
-      expect(M.readEvidence(REPO_ROOT, rel, fakeInput({ [rel]: buf }))).toEqual({ sha256: sha256(buf), bytes: buf.length });
+      const input = fakeInput({ [rel]: buf, [M.STATIC_ASSET_POLICY_FILE]: STATIC_POLICY_TEXT });
+      expect(M.readEvidence(REPO_ROOT, rel, input)).toEqual({ sha256: sha256(buf), bytes: buf.length, nameProblem: null });
     }
+  });
+
+  /**
+   * ADR-860 §Ε2 — ο φάκελος της μουσικής σερβίρεται `immutable` για ένα χρόνο. Ένα όνομα που ΔΕΝ αλλάζει με τα bytes
+   * σημαίνει ότι ο browser κρατά τα παλιά bytes για ένα χρόνο· ένα όνομα χωρίς hash ο handler το σερβίρει `404`.
+   */
+  test('Μ19: φάκελος immutable, όνομα ΧΩΡΙΣ hash ⇒ ⛔ unversioned-name, με πλήρη κατά τα άλλα απόδειξη', () => {
+    const bare = `${MUSIC_DIR}/calm-piano.mp3`;
+    const v = world({ files: { [bare]: MP3 }, registry: { [bare]: entryFor(MP3) } });
+    const row = v.rows.find((r) => r.id === bare);
+    expect(row.state).toBe(M.STATES.UNVERSIONED_NAME);
+    expect(row.detail).toContain('sha256[0..12]');
+  });
+
+  test('Μ20: hash στο όνομα που ΔΕΝ είναι των bytes ⇒ ⛔ unversioned-name που ονομάζει και τα δύο', () => {
+    const stale = `${MUSIC_DIR}/calm-piano.${'0'.repeat(12)}.mp3`;
+    const v = world({ files: { [stale]: MP3 }, registry: { [stale]: entryFor(MP3) } });
+    const row = v.rows.find((r) => r.id === stale);
+    expect(row.state).toBe(M.STATES.UNVERSIONED_NAME);
+    expect(row.detail).toContain('0'.repeat(12));
+    expect(row.detail).toContain(sha256(MP3).slice(0, 12));
+  });
+
+  test('Μ21: το όνομα κρίνεται ΜΟΝΟ σε φάκελο immutable — ήχος αλλού δεν χρειάζεται hash', () => {
+    const elsewhere = 'public/audio/sfx/notify.mp3';
+    const v = world({ files: { [elsewhere]: MP3 }, registry: { [elsewhere]: entryFor(MP3) } });
+    expect(stateOf(v, elsewhere)).toBe(M.STATES.DECLARED_ALLOWED);
+  });
+
+  test('Μ22: η πολιτική κρυφής μνήμης που λείπει ⇒ σφάλμα ΜΕ ΟΝΟΜΑ, ποτέ «κανένας φάκελος immutable»', () => {
+    expect(() => M.readEvidence(REPO_ROOT, TRACK, fakeInput({ [TRACK]: MP3 })))
+      .toThrow(/static-asset-policy\.json λείπει/);
+  });
+
+  test('Μ23: παρονομαστής — η πραγματική πολιτική ΕΧΕΙ τον φάκελο της μουσικής ως immutable', () => {
+    const rows = JSON.parse(STATIC_POLICY_TEXT).prefixes;
+    expect(rows).toEqual(expect.arrayContaining([expect.objectContaining({ dir: MUSIC_DIR, mode: 'immutable' })]));
   });
 });

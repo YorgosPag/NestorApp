@@ -1,5 +1,7 @@
 const { withSentryConfig } = require('@sentry/nextjs');
 const remoteImageSources = require('./src/config/remote-image-sources.json');
+// ADR-860 §Ε2 — η ΜΙΑ πολιτική κρυφής μνήμης του `public/` (rewrite `beforeFiles` ανά πρόθεμα).
+const STATIC_ASSET_POLICY = require('./src/config/static-asset-policy.json');
 
 /**
  * [IMAGES] Οι απομακρυσμένες πηγές που επιτρέπεται να μικρύνει ο optimizer (ADR-190 §Display).
@@ -603,13 +605,10 @@ const nextConfig = {
           { key: 'Cache-Control', value: 'public, max-age=0, must-revalidate' },
         ],
       },
-      // ── Public assets: fonts (1 year), images (1 week) ──
-      {
-        source: '/fonts/(.*)',
-        headers: [
-          { key: 'Cache-Control', value: 'public, max-age=31536000, immutable' },
-        ],
-      },
+      // ── Public assets: images (1 week) ──
+      // ⛔ ADR-860 §Ε2 — ΚΑΝΕΝΑΣ κανόνας για πρόθεμα του `src/config/static-asset-policy.json`
+      //    (`/fonts`, `/audio/music`): το `immutable` εδώ σφράγιζε για ένα χρόνο και το 404. Την πολιτική
+      //    την αποφασίζει ο handler `/api/static-asset` μετά το `stat` (rewrite `beforeFiles` πιο κάτω).
       {
         source: '/images/(.*)',
         headers: [
@@ -647,7 +646,13 @@ const nextConfig = {
   // είναι ρητή η θέση του κανόνα static-miss.
   async rewrites() {
     return {
-      beforeFiles: [],
+      // ── ADR-860 §Ε2 · ADR-957 §3.19: τα προθέματα με πολιτική κρυφής μνήμης → ο handler που ξέρει αν το αρχείο
+      // υπάρχει. `beforeFiles` = ΠΡΙΝ τον έλεγχο αρχείων· αλλιώς το Next θα σέρβιρε το `public/` μόνο του.
+      // Ο πίνακας είναι ΕΝΑΣ (`src/config/static-asset-policy.json`) — κανένα πρόθεμα γραμμένο εδώ με το χέρι.
+      beforeFiles: STATIC_ASSET_POLICY.prefixes.map(({ prefix }) => ({
+        source: `${prefix}/:path*`,
+        destination: `/api/static-asset${prefix}/:path*`,
+      })),
       afterFiles: [
         {
           source: '/manifest.json',

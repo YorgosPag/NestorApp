@@ -25,7 +25,7 @@ describe('music-assets façade', () => {
   });
 
   it('serves a registered track from its public path, and resolves nothing else', () => {
-    expect(musicAssetUrl('schubert-d664-andante')).toBe('/audio/music/schubert-d664-andante.m4a');
+    expect(musicAssetUrl('schubert-d664-andante')).toBe('/audio/music/schubert-d664-andante.6ac5952d7bae.m4a');
     expect(findMusicAsset('schubert-d664-andante')?.performer).toBe('Paul Pitman');
     expect(musicAssetUrl('not-in-registry')).toBeUndefined();
   });

@@ -1,7 +1,7 @@
 {
   "$doc": "CHECK 3.69 / ADR-805 · ADR-957 §3.19 — ΤΟ ΜΗΤΡΩΟ ΤΗΣ ΜΟΥΣΙΚΗΣ ΠΟΥ ΔΙΑΝΕΜΟΥΜΕ (είδος `music` της μηχανής scripts/lib/product-assets). Κάθε αρχείο ήχου στο ευρετήριο του git δηλώνεται ΕΔΩ. Ένα αρχείο ήχου δεν κουβαλά αξιόπιστα την άδειά του, άρα η απόδειξη είναι ό,τι διάβασε άνθρωπος στη σελίδα της πηγής, ΚΑΡΦΩΜΕΝΟ στα bytes: `sourceSha256`/`sourceBytes` = τα bytes για τα οποία διαβάστηκε η άδεια· `transcode` = η αλυσίδα από την πηγή στο παράγωγο (script του repo + ορίσματα + build)· `sha256`/`bytes` = τα bytes που ΔΙΑΝΕΜΟΥΜΕ, που τα ξαναμετρά η πύλη (`content-drift`). Πεδίο που λείπει ή είναι άκυρο ⇒ `proof-incomplete`. Και τα δύο ⛔. Τα πεδία της απόδειξης ορίζονται ΜΙΑ φορά, στο `PROOF_FIELDS` του scripts/lib/music-assets/assets.js. Το `evidence` είναι το τεκμήριο της επιμέλειας (`curated: true`) — διαβάζεται από άνθρωπο, όχι από την πύλη.",
   "assets": {
-    "public/audio/music/schubert-d664-andante.m4a": {
+    "public/audio/music/schubert-d664-andante.6ac5952d7bae.m4a": {
       "id": "schubert-d664-andante",
       "title": "Piano Sonata No. 13 in A major, D. 664 — II. Andante",
       "artist": "Franz Schubert",

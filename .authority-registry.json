@@ -39,13 +39,32 @@
     "rolePredicates": "src/lib/auth/roles.ts",
     "claimVocabulary": "src/lib/auth/types.ts",
     "clientPep": "src/auth/hooks/useCapability.ts",
-    "_why": "Ο ΕΝΑΣ κριτής (PDP) + το λεξιλόγιό του + ο ΚΑΤΑΛΟΓΟΣ των ρόλων (δεδομένα) + οι ΕΡΩΤΗΣΕΙΣ πάνω του (κατηγορήματα + τα ΤΑΒΑΝΙΑ) + το λεξιλόγιο των claims + ο ΕΝΑΣ PEP του πελάτη. Τα λεξιλόγια ΔΙΑΒΑΖΟΝΤΑΙ από εδώ — ΠΟΤΕ αντιγραμμένα στην πύλη (3.34: δύο λίστες που απέκλιναν κατά 63)."
+    "routePolicy": [
+      "src/lib/auth/route-policy.ts",
+      "src/lib/auth/middleware.ts"
+    ],
+    "_routePolicyWhy": "Κ5 (ADR-801 §2.12): ο ΕΝΑΣ κριτής του «θα με άφηνε το σύνορο;» (`decideBoundaryCeiling` και `affordanceOf`) και το σύνορο που τον καλεί (`withAuth`). ΜΟΝΟ εκεί επιτρέπεται το `X.includes(ctx.globalRole)`. ⚠️ ΠΙΝΑΚΑΣ, επίτηδες: το `ssotFiles()` κρατά μόνο συμβολοσειρές, άρα η ταξινόμηση του Κ1 (και το ratchet του) ΔΕΝ αλλάζει.",
+    "_why":"Ο ΕΝΑΣ κριτής (PDP) + το λεξιλόγιό του + ο ΚΑΤΑΛΟΓΟΣ των ρόλων (δεδομένα) + οι ΕΡΩΤΗΣΕΙΣ πάνω του (κατηγορήματα + τα ΤΑΒΑΝΙΑ) + το λεξιλόγιο των claims + ο ΕΝΑΣ PEP του πελάτη. Τα λεξιλόγια ΔΙΑΒΑΖΟΝΤΑΙ από εδώ — ΠΟΤΕ αντιγραμμένα στην πύλη (3.34: δύο λίστες που απέκλιναν κατά 63)."
   },
   "claimRoleVocabulary": [
     "super_admin",
     "company_admin",
     "internal_user",
     "external_user"
+  ],
+  "callerRoleReceivers": [
+    "ctx",
+    "authCtx",
+    "auth",
+    "caller"
+  ],
+  "_callerRoleReceiversWhy": [
+    "Κ5 (ADR-801 §2.12): τα ονόματα που κρατούν τον ρόλο του ΚΑΛΟΥΝΤΟΣ (AuthContext).",
+    "Μετρημένο 2026-12-05 στο src/: ctx 144 · authCtx 57 · auth 10 · caller 4.",
+    "⚠️ ΕΔΩ Ο ΔΕΚΤΗΣ ΜΕΤΡΑ — ΑΝΤΙΘΕΤΑ ΜΕ ΤΟΝ Κ1′ (άγκυρα Κ13): το `member.globalRole`",
+    "(workspace-administrators.ts) και το `input.globalRole` (claim-payload.ts) είναι ρόλος",
+    "ΔΕΔΟΜΕΝΟΥ, όχι του καλούντος — μέσα στον Κ5 θα ήταν 2 ψευδώς θετικά στα 3.",
+    "Κενή λίστα ⇒ η πύλη ΡΙΧΝΕΙ (fail-closed): τυφλός Κ5 δεν γίνεται «0 ευρήματα»."
   ],
   "_claimRoleVocabularyWhy": [
     "Ο δείκτης του Κ1: μόνο αυτές οι τιμές μπορούν να είναι claim `globalRole` (ο",

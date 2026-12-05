@@ -23,12 +23,13 @@ import 'server-only';
 
 import type { Bucket } from '@google-cloud/storage';
 
+import { parseByteRange, type ByteRange } from '@/lib/http/byte-range';
 import { imageDimensionsFromMetadata, type ImageDimensions } from '@/lib/images/image-dimensions';
 
-export interface StorageObjectRange {
-  readonly start: number;
-  readonly end: number;
-}
+/** Το εύρος bytes — ο τύπος ζει στο ουδέτερο `lib/http/byte-range` (ΕΝΑΣ parser, δύο πηγές: κάδος + δίσκος). */
+export type StorageObjectRange = ByteRange;
+
+export { parseByteRange };
 
 export type StorageObjectStream =
   | {
@@ -45,22 +46,6 @@ export type StorageObjectStream =
     }
   | { readonly kind: 'absent' }
   | { readonly kind: 'range-unsatisfiable'; readonly totalSize: number };
-
-/** `bytes=a-b` · `bytes=a-` · `bytes=-n` — ένα εύρος μόνο· οτιδήποτε άλλο ⇒ `null` (αγνοείται, `200`). */
-export function parseByteRange(header: string | null, totalSize: number): StorageObjectRange | 'unsatisfiable' | null {
-  const match = header === null ? null : /^bytes=(\d*)-(\d*)$/.exec(header.trim());
-  if (match === null) return null;
-  const [, from, to] = match;
-  if (from === '' && to === '') return null;
-  if (from === '') {
-    const suffix = Number(to);
-    if (suffix === 0) return 'unsatisfiable';
-    return { start: Math.max(0, totalSize - suffix), end: totalSize - 1 };
-  }
-  const start = Number(from);
-  const end = to === '' ? totalSize - 1 : Math.min(Number(to), totalSize - 1);
-  return start >= totalSize || start > end ? 'unsatisfiable' : { start, end };
-}
 
 function toWebStream(nodeStream: NodeJS.ReadableStream & { destroy(): void }): ReadableStream<Uint8Array> {
   return new ReadableStream<Uint8Array>({

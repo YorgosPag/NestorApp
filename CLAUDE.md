@@ -327,7 +327,7 @@ Suggestion: Do /clear and give me the command again cleanly.
 ### Pre-commit checks (summary):
 
 <!-- BEGIN GENERATED GATE INDEX — ΜΗΝ ΤΟ ΓΡΑΨΕΙΣ ΣΤΟ ΧΕΡΙ. Πηγή: docs/gates/3.NN.md · αναπαραγωγή: npm run gate-index:generate
-     fingerprint: sha256:5eedd06749190f8418ac3668489e72ec3731bb2538e1f8cc27e0e938b7101e7d -->
+     fingerprint: sha256:acb1ec972ba3752601645e013fbae4381429cf6269bc58ea95cdafb2394d06a2 -->
 | CHECK | Goal | Mode | Baseline |
 |-------|------|------|----------|
 | **3.8** | **Missing i18n keys** (ADR-777) — `t('key')` **και** `t('ns:key')` χωρίς αντιστοιχία στα locales · 📘 `docs/gates/3.8.md` | RATCHET | `.i18n-missing-keys-baseline.json` |
@@ -379,7 +379,7 @@ Suggestion: Do /clear and give me the command again cleanly.
 | **3.65** | **Πύλη της μίας έκδοσης** (ADR-800) — «υπάρχει **ΕΝΑ** σημείο δήλωσης και **ΜΙΑ** εγκατεστημένη έκδοση για κάθε όνομα πακέτου μέσα στο workspace;» · `npm run test:one-version` · `SKIP_ONE_VERSION=1` · 📘 `docs/gates/3.65.md` | ⛔ ZERO TOL | — |
 | **3.66** | **Πύλη του μητρώου πυλών** (ADR-802) — «είναι κάθε πύλη που **ΤΡΕΧΕΙ** γραμμένη σε αυτό το αρχείο, και κάθε γραμμή αυτού του πίνακα πύλη που **ΤΡΕΧΕΙ**;» · `npm run test:gate-inventory` · `SKIP_GATE_INVENTORY=1` · 📘 `docs/gates/3.66.md` | 🔴 RATCHET + ⛔ ZERO-TOL | `.gate-inventory-baseline.json` |
 | **3.67** | **Πύλη της υπόσχεσης γραμματοσειράς** (ADR-803) — «υπόσχεται ο πίνακας υποκατάστασης όψη που **ΔΕΝ φορτώνεται ΠΟΤΕ**;» · `npm run test:font-promise` · `SKIP_FONT_PROMISE=1` · 📘 `docs/gates/3.67.md` | 🔴 RATCHET + ⛔ ZERO-TOL | `.font-promise-baseline.json` |
-| **3.68** | **Πύλη της αρχής της εξουσιοδότησης** (ADR-801) — «αποφασίζει κάποιος *«επιτρέπεται;» · `npm run test:authority-registry` · `SKIP_AUTHORITY_REGISTRY=1` · 📘 `docs/gates/3.68.md` | 🔴 RATCHET (Κ1) + ⛔ ZERO-TOL (Κ1′+Κ2+Κ3+Κ4) | `.authority-registry-baseline.json` |
+| **3.68** | **Πύλη της αρχής της εξουσιοδότησης** (ADR-801) — «αποφασίζει κάποιος *«επιτρέπεται;» · `npm run test:authority-registry` · `SKIP_AUTHORITY_REGISTRY=1` · 📘 `docs/gates/3.68.md` | 🔴 RATCHET (Κ1) + ⛔ ZERO-TOL (Κ1′+Κ2+Κ3+Κ4+Κ5) | `.authority-registry-baseline.json` |
 | **3.69** | **Πύλη του μητρώου γραμματοσειρών και μουσικής** (ADR-805) — «έχει κάθε δυαδικό γραμματοσειράς που **ΔΙΑΝΕΜΟΥΜΕ** δηλωμένη, **επιτρεπόμενη** άδεια — και το επιβεβαιώνει το **ΙΔΙΟ ΤΟ ΑΡΧΕΙΟ**; — και κάθε αρχείο ή…» · `npm run test:font-assets` · `SKIP_FONT_ASSETS=1` · 📘 `docs/gates/3.69.md` | ⛔ ZERO-TOL + 🔴 RATCHET | `.font-assets-baseline.json` |
 | **3.70** | **Πύλη των αδέσμευτων αναγνωριστικών** (ADR-808) — «αναφέρει αυτό το αρχείο όνομα που **ΔΕΝ δηλώνεται, ΔΕΝ εισάγεται και ΔΕΝ είναι καθολικό**;» · `npm run test:unbound-identifiers` · `SKIP_UNBOUND_IDENTIFIERS=1` · 📘 `docs/gates/3.70.md` | ⛔ ZERO TOL | — |
 | **3.71** | **Πύλη των διπλών κλειδιών locale** (ADR-810) — «δηλώνεται κλειδί **ΔΥΟ ΦΟΡΕΣ στο ίδιο αντικείμενο** ενός locale JSON;» · `npm run test:locale-dup-keys` · `SKIP_LOCALE_DUPLICATE_KEYS=1` · 📘 `docs/gates/3.71.md` | ⛔ ZERO TOL | — |

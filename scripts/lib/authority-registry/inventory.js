@@ -16,7 +16,7 @@ const path = require('node:path');
 
 /** Η είσοδος της πύλης (ADR-924) — προεπιλογή ο δίσκος της ρίζας· ο εκτελεστής δίνει την όψη του commit. */
 const inputOf = (root) => require('../gate-input').openGateInput({ root });
-const { ROLE_PROPERTY, scanRoleChecks } = require('./role-guards');
+const { ROLE_PROPERTY, scanRoleFile } = require('./role-guards');
 
 const REGISTRY_FILE = '.authority-registry.json';
 
@@ -111,7 +111,7 @@ function quotedPermissionKeys(typesSrc) {
 
 function loadRegistry(root, input = inputOf(root)) {
   const registry = input.readJson(REGISTRY_FILE);
-  for (const key of ['ssot', 'claimRoleVocabulary', 'legacyRoleNames', 'inlineDeciders', 'roleGuards']) {
+  for (const key of ['ssot', 'claimRoleVocabulary', 'legacyRoleNames', 'inlineDeciders', 'roleGuards', 'callerRoleReceivers']) {
     if (registry[key] === undefined) throw new Error(`${REGISTRY_FILE}: λείπει το πεδίο «${key}»`);
   }
   return registry;
@@ -286,12 +286,14 @@ function takeInventory(root, options = {}, input = inputOf(root)) {
     if (windows.length === 0) continue;
     entries.push({ file: rel, windows, gate: isGate(clean, indicator, windows) });
   }
+  const { checks, probes } = takeRoleCheckInventory(root, options, input, registry);
   return {
     registry,
     vocabularies,
     entries,
     scanned: files.length,
-    roleChecks: takeRoleCheckInventory(root, options, input),
+    roleChecks: checks,
+    ceilingProbes: probes,
   };
 }
 
@@ -320,24 +322,33 @@ function roleCheckCandidates(input) {
  * αρχείο — και ο ένας που βρέθηκε ζει **εκτός** `src/app/api`, δηλαδή ακριβώς εκεί
  * που μια λίστα φακέλων δεν θα κοίταζε (3.34/3.37).
  */
-function takeRoleCheckInventory(root, options = {}, input = inputOf(root)) {
+function takeRoleCheckInventory(root, options = {}, input = inputOf(root), registry = {}) {
   const files = (options.roleCheckFiles || roleCheckCandidates(input))
     .map((f) => path.relative(root, path.resolve(root, f)).split(path.sep).join('/'))
     .filter((f) => /\.tsx?$/.test(f) && !f.includes('__tests__') && !/\.(test|spec)\./.test(f));
+  // Κ5 (ADR-801 §2.12): οι δέκτες του καλούντος ΑΠΟ ΤΟ ΜΗΤΡΩΟ. ⚠️ fail-closed ΠΡΙΝ τον βρόχο:
+  // μέσα στο `catch` πιο κάτω, ένας τυφλός Κ5 θα γινόταν σιωπηλά «0 ευρήματα».
+  const receivers = new Set(registry.callerRoleReceivers || []);
+  if (receivers.size === 0) {
+    throw new Error('CHECK 3.68 Κ5: το μητρώο δεν δηλώνει `callerRoleReceivers` — ο ανιχνευτής ταβανιού θα ήταν τυφλός');
+  }
 
   const checks = [];
+  const probes = [];
   for (const rel of files) {
     try {
       const text = input.read(rel);
       if (text === null) continue;
-      checks.push(...scanRoleChecks(root, rel, text));
+      const found = scanRoleFile(root, rel, text, receivers);
+      checks.push(...found.checks);
+      probes.push(...found.probes);
     } catch {
       /* αρχείο που δεν διαβάζεται/δεν αναλύεται δεν κρύβει φρουρό — το `git grep`
          το ονόμασε, άρα υπάρχει· η αδυναμία ανάγνωσης είναι σφάλμα συστήματος. */
       continue;
     }
   }
-  return checks;
+  return { checks, probes };
 }
 
 module.exports = {

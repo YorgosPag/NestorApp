@@ -320,6 +320,27 @@ function conditionText(node, sourceFile) {
   return node.getText(sourceFile).replace(/\s+/g, ' ').trim();
 }
 
+const lineOfIn = (sourceFile) =>
+  (node) => sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
+
+/** Οι έλεγχοι ρόλου καλούντος, **με τον κόμβο της συνθήκης** — κοινή βάση Κ1′ και Κ5. */
+function roleCheckNodes(sourceFile, roleLocals) {
+  const found = [];
+  const visit = (node) => {
+    if (ts.isIfStatement(node) && isCallerRoleExpression(node.expression, roleLocals)) {
+      const direct = deniesDirectly(node.thenStatement) || deniesDirectly(node.elseStatement);
+      const inverted = !direct && tailDenies(node);
+      found.push({ node, cond: node.expression, denies: direct || inverted, shape: inverted ? 'inverted' : 'if' });
+    } else if (ts.isConditionalExpression(node) && isCallerRoleExpression(node.condition, roleLocals)) {
+      const denies = deniesDirectly(node.whenTrue) || deniesDirectly(node.whenFalse);
+      found.push({ node, cond: node.condition, denies, shape: 'ternary' });
+    }
+    ts.forEachChild(node, visit);
+  };
+  ts.forEachChild(sourceFile, visit);
+  return found;
+}
+
 /**
  * Οι έλεγχοι ρόλου καλούντος ενός αρχείου, με ετυμηγορία «αρνείται;» στον καθένα.
  *
@@ -327,34 +348,126 @@ function conditionText(node, sourceFile) {
  */
 function scanRoleChecks(root, rel, text = null) {
   const sourceFile = parseSource(path.join(root, rel), text);
-  const roleLocals = collectRoleLocals(sourceFile);
-  const lineOf = (node) => sourceFile.getLineAndCharacterOfPosition(node.getStart(sourceFile)).line + 1;
-  const checks = [];
+  return checksOf(sourceFile, rel, roleCheckNodes(sourceFile, collectRoleLocals(sourceFile)));
+}
 
+function checksOf(sourceFile, rel, nodes) {
+  const lineOf = lineOfIn(sourceFile);
+  return nodes.map((c) => ({
+    file: rel,
+    line: lineOf(c.node),
+    condition: conditionText(c.cond, sourceFile),
+    denies: c.denies,
+    shape: c.shape,
+  }));
+}
+
+// =============================================================================
+// Κ5 — Ο ΑΝΙΧΝΕΥΤΗΣ ΤΑΒΑΝΙΟΥ ΕΞΩ ΑΠΟ ΤΟΝ ΚΡΙΤΗ (ADR-801 §2.12)
+// =============================================================================
+
+/**
+ * **«Ρωτά κάποιος "θα με άφηνε το σύνορο;" ΜΟΝΟΣ ΤΟΥ, αντί να ρωτήσει τη ΔΗΛΩΣΗ της πόρτας;»**
+ *
+ * Ο ανιχνευτής είναι η κλήση `X.includes|has(<καλών>.globalRole)` με `X` **αναγνωριστικό**
+ * (σταθερά-ταβάνι). Ζωντανή μορφή στο `7e06ea8484`: `canEdit: ADMINISTRATIVE_ROLES.includes(ctx.globalRole)`
+ * — **τέσσερα** αντίγραφα της απόφασης του `withAuth({ requiredGlobalRoles })`, που θα απέκλιναν
+ * σιωπηλά τη μέρα που άλλαζε η δήλωση της πόρτας. Θεραπεία: `affordanceOf(ctx, <δήλωση>, cache)`.
+ *
+ * 🔴 **ΓΙΑΤΙ ΧΩΡΙΣΤΗ ΣΑΡΩΣΗ ΚΑΙ ΟΧΙ ΣΗΜΑΙΑ ΣΤΟΝ Κ1′**: ο Κ1′ βλέπει **μόνο συνθήκες** `if`/ternary.
+ * Και τα τέσσερα affordances ήταν **τιμή ιδιότητας · σώμα arrow · `return`** ⇒ ο Κ1′ δεν τα
+ * έβλεπε καν (ούτε ως `role-conditioned-flow`). Μετρημένο 2026-12-05.
+ *
+ * ⚠️ **ΕΔΩ Ο ΔΕΚΤΗΣ ΜΕΤΡΑ — ΑΝΤΙΘΕΤΑ ΜΕ ΤΟΝ Κ1′ (άγκυρα Κ13).** Το `member.globalRole` /
+ * `input.globalRole` είναι ρόλος **δεδομένου**, όχι του καλούντος (`workspace-administrators.ts` ·
+ * `claim-payload.ts` — μετρημένα). Οι δέκτες του καλούντος διαβάζονται από το μητρώο
+ * (`callerRoleReceivers`), **ποτέ** καρφωμένοι εδώ (§2.11 #4).
+ */
+function isCeilingProbe(node, receivers) {
+  if (!ts.isCallExpression(node)) return false;
+  const callee = node.expression;
+  if (!ts.isPropertyAccessExpression(callee)) return false;
+  if (callee.name.text !== 'includes' && callee.name.text !== 'has') return false;
+  if (!ts.isIdentifier(callee.expression)) return false;
+  const arg = node.arguments[0];
+  return arg !== undefined
+    && ts.isPropertyAccessExpression(arg)
+    && arg.name.text === ROLE_PROPERTY
+    && ts.isIdentifier(arg.expression)
+    && receivers.has(arg.expression.text);
+}
+
+function identifiersIn(node, out) {
+  if (ts.isIdentifier(node)) out.add(node.text);
+  ts.forEachChild(node, (n) => { identifiersIn(n, out); });
+  return out;
+}
+
+/**
+ * Οι αρχικοποιητές που **τροφοδοτούν** συνθήκη φρουρού που αρνείται (σταθερό σημείο):
+ * `const isAdmin = X.includes(ctx.globalRole); if (!isAdmin) return 403;` είναι **φρουρός** του
+ * Κ1′ (θεραπεία: `requiredGlobalRoles`), όχι affordance — δύο κανόνες στο ίδιο σημείο με
+ * **διαφορετική** θεραπεία θα έδιναν αντιφατική οδηγία.
+ */
+function guardFeeders(sourceFile, guardConds) {
+  const names = new Set();
+  for (const cond of guardConds) identifiersIn(cond, names);
+  const feeders = new Set();
+  let changed = true;
+  while (changed) {
+    changed = false;
+    const visit = (node) => {
+      if (ts.isVariableDeclaration(node) && ts.isIdentifier(node.name) && node.initializer !== undefined
+          && names.has(node.name.text) && !feeders.has(node.initializer)) {
+        feeders.add(node.initializer);
+        identifiersIn(node.initializer, names);
+        changed = true;
+      }
+      ts.forEachChild(node, visit);
+    };
+    ts.forEachChild(sourceFile, visit);
+  }
+  return feeders;
+}
+
+function within(node, covered) {
+  for (let n = node; n !== undefined; n = n.parent) if (covered.has(n)) return true;
+  return false;
+}
+
+function probesOf(sourceFile, rel, nodes, receivers) {
+  const guardConds = nodes.filter((c) => c.denies).map((c) => c.cond);
+  const covered = new Set([...guardConds, ...guardFeeders(sourceFile, guardConds)]);
+  const lineOf = lineOfIn(sourceFile);
+  const probes = [];
   const visit = (node) => {
-    if (ts.isIfStatement(node) && isCallerRoleExpression(node.expression, roleLocals)) {
-      const direct = deniesDirectly(node.thenStatement) || deniesDirectly(node.elseStatement);
-      const inverted = !direct && tailDenies(node);
-      checks.push({
-        file: rel,
-        line: lineOf(node),
-        condition: conditionText(node.expression, sourceFile),
-        denies: direct || inverted,
-        shape: inverted ? 'inverted' : 'if',
-      });
-    } else if (ts.isConditionalExpression(node) && isCallerRoleExpression(node.condition, roleLocals)) {
-      checks.push({
-        file: rel,
-        line: lineOf(node),
-        condition: conditionText(node.condition, sourceFile),
-        denies: deniesDirectly(node.whenTrue) || deniesDirectly(node.whenFalse),
-        shape: 'ternary',
-      });
+    if (isCeilingProbe(node, receivers) && !within(node, covered)) {
+      probes.push({ file: rel, line: lineOf(node), condition: conditionText(node, sourceFile) });
     }
     ts.forEachChild(node, visit);
   };
   ts.forEachChild(sourceFile, visit);
-  return checks;
+  return probes;
+}
+
+/**
+ * **ΕΝΑ** parse ανά αρχείο, δύο απαντήσεις: οι έλεγχοι του Κ1′ **και** οι ανιχνευτές του Κ5.
+ *
+ * ⚠️ **fail-closed**: χωρίς δέκτες καλούντος ο Κ5 θα έβλεπε «0» **πάντα** — το σχήμα «κανείς δεν
+ * κοίταξε». Κενό σύνολο ⇒ `throw` με όνομα.
+ */
+function scanRoleFile(root, rel, text, receivers) {
+  if (!(receivers instanceof Set) || receivers.size === 0) {
+    throw new Error('CHECK 3.68 Κ5: κενό `callerRoleReceivers` — ο ανιχνευτής ταβανιού θα ήταν τυφλός');
+  }
+  const sourceFile = parseSource(path.join(root, rel), text);
+  const nodes = roleCheckNodes(sourceFile, collectRoleLocals(sourceFile));
+  return { checks: checksOf(sourceFile, rel, nodes), probes: probesOf(sourceFile, rel, nodes, receivers) };
+}
+
+/** Μόνο οι ανιχνευτές ταβανιού ενός αρχείου (για άγκυρες). */
+function scanCeilingProbes(root, rel, text, receivers) {
+  return scanRoleFile(root, rel, text, receivers).probes;
 }
 
 /** Η ταυτότητα ενός φρουρού: **αρχείο + συνθήκη**, ποτέ γραμμή. */
@@ -375,4 +488,7 @@ module.exports = {
   tailDenies,
   scanRoleChecks,
   guardIdOf,
+  isCeilingProbe,
+  scanRoleFile,
+  scanCeilingProbes,
 };

@@ -32,12 +32,16 @@ const { execFileSync } = require('node:child_process');
 
 const {
   scanRoleChecks, guardIdOf, isCallerRoleExpression, collectRoleLocals,
+  scanCeilingProbes, scanRoleFile,
 } = require('../lib/authority-registry/role-guards');
-const { takeInventory, readVocabularies } = require('../lib/authority-registry/inventory');
-const { STATES, BLOCKING, judge, idsOf, judgeRoleGuards } = require('../lib/authority-registry/judge');
-const { mutateText } = require('./_mutate');
+const { takeInventory, readVocabularies, loadRegistry } = require('../lib/authority-registry/inventory');
+const { STATES, BLOCKING, judge, idsOf, judgeRoleGuards } = require('../lib/authority-registry/judge');const { mutateText } = require('./_mutate');
 
 const ROOT = path.resolve(__dirname, '..', '..');
+
+/** Κ5: το ΠΡΑΓΜΑΤΙΚΟ μητρώο — οι δέκτες του καλούντος και το SSoT του συνόρου, ποτέ αντίγραφο εδώ. */
+const REAL_REGISTRY = loadRegistry(ROOT);
+const RECEIVERS = new Set(REAL_REGISTRY.callerRoleReceivers);
 
 /**
  * Το commit **πριν** τη Φάση 5 ανυψώσει τους φρουρούς στη δήλωση.
@@ -91,6 +95,7 @@ function judgeTree(files, roleGuards = []) {
     legacyRoleNames: [],
     inlineDeciders: [],
     roleGuards,
+    callerRoleReceivers: [...RECEIVERS],
   };
   const inventory = takeInventory(dir, {
     registry,
@@ -712,5 +717,150 @@ describe('Σ — τα δομικά στοιχεία', () => {
     });
     expect(guards).toHaveLength(1);
     expect(guardIdOf(guards[0])).not.toMatch(/\s{2}/);
+  });
+});
+
+// =============================================================================
+// Κ5 — Ο ΑΝΙΧΝΕΥΤΗΣ ΤΑΒΑΝΙΟΥ ΕΞΩ ΑΠΟ ΤΟΝ ΚΡΙΤΗ (ADR-801 §2.12)
+// =============================================================================
+
+/** Το commit ΠΡΙΝ το C1: τα τέσσερα `canEdit` ρωτούσαν μόνα τους το ταβάνι. ⚠️ ΚΑΡΦΩΜΕΝΟ, ποτέ `HEAD`. */
+const AFFORDANCE_PINNED = '7e06ea8484';
+const AFFORDANCE_FILES = [
+  'src/app/api/companies/identity/route.ts',
+  'src/app/api/companies/brand-logo/versions/route.ts',
+  'src/app/api/companies/self-contact/route.ts',
+  'src/app/api/settings/ai-processing/route.ts',
+];
+/** Ρόλος ΔΕΔΟΜΕΝΟΥ, όχι του καλούντος — ο παρονομαστής των ψευδώς θετικών (μετρημένο). */
+const DATA_ROLE_FILES = ['src/lib/auth/claim-payload.ts', 'src/lib/workspace/workspace-administrators.ts'];
+
+/** Κρίση Κ5 πάνω σε προσωρινό δέντρο, με `ssot` της επιλογής του test. */
+function judgeProbes(files, ssot = { judge: 'src/lib/auth/authority.ts' }) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'roleguard-k5-'));
+  for (const [rel, body] of Object.entries(files)) {
+    const abs = path.join(dir, rel);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, body);
+  }
+  const registry = {
+    ssot,
+    claimRoleVocabulary: [...readVocabularies(ROOT).globalRoles],
+    legacyRoleNames: [],
+    inlineDeciders: [],
+    roleGuards: [],
+    callerRoleReceivers: [...RECEIVERS],
+  };
+  const inventory = takeInventory(dir, {
+    registry, vocabularies: readVocabularies(ROOT), files: Object.keys(files), roleCheckFiles: Object.keys(files),
+  });
+  return idsOf(judge(inventory), STATES.INLINE_AFFORDANCE);
+}
+
+const probesIn = (body) => scanCeilingProbes(ROOT, 'src/x.ts', body, RECEIVERS);
+const readToday = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
+
+describe('Κ5-Μ0 — το ΠΡΑΓΜΑΤΙΚΟ δέντρο', () => {
+  const real = judge(takeInventory(ROOT));
+
+  it('Κ5-Μ0α — κανένα inline-affordance σήμερα', () => {
+    expect(idsOf(real, STATES.INLINE_AFFORDANCE)).toEqual([]);
+  });
+
+  it('Κ5-Μ0β — ΟΝΟΜΑΣΤΙΚΑ μπλοκάρουσα (κυριολεκτικό, όχι `STATES.` — μάθημα Μ0δ)', () => {
+    expect(BLOCKING).toContain('inline-affordance');
+  });
+
+  it('Κ5-Μ0γ — και ΚΟΙΤΑΞΕ κάτι: ο κριτής του συνόρου ΕΧΕΙ ανιχνευτή, που τον σώζει ΜΟΝΟ η εξαίρεση SSoT', () => {
+    const file = 'src/lib/auth/route-policy.ts';
+    expect(REAL_REGISTRY.ssot.routePolicy).toContain(file);
+    expect(scanCeilingProbes(ROOT, file, readToday(file), RECEIVERS).length).toBeGreaterThanOrEqual(1);
+    expect(judgeProbes({ [file]: readToday(file) }).length).toBeGreaterThanOrEqual(1);
+    expect(judgeProbes({ [file]: readToday(file) }, REAL_REGISTRY.ssot)).toEqual([]);
+  });
+});
+
+describe(`Κ5-Π — βαθμονόμηση στο καρφωμένο ${AFFORDANCE_PINNED}`, () => {
+  it('Κ5-Π1 — ΚΟΚΚΙΝΙΖΕΙ: και τα ΤΕΣΣΕΡΑ ιστορικά `canEdit`', () => {
+    const pinned = Object.fromEntries(AFFORDANCE_FILES.map((f) => [f, gitShow(AFFORDANCE_PINNED, f)]));
+    const ids = judgeProbes(pinned, REAL_REGISTRY.ssot);
+    expect(new Set(ids.map((id) => id.split('::')[0]))).toEqual(new Set(AFFORDANCE_FILES));
+  });
+
+  it('Κ5-Π2 — Ο ΠΑΡΟΝΟΜΑΣΤΗΣ: τα ΙΔΙΑ αρχεία σήμερα (`affordanceOf`) δίνουν ΜΗΔΕΝ', () => {
+    const today = Object.fromEntries(AFFORDANCE_FILES.map((f) => [f, readToday(f)]));
+    expect(judgeProbes(today, REAL_REGISTRY.ssot)).toEqual([]);
+  });
+
+  it('Κ5-Π3 — ρόλος ΔΕΔΟΜΕΝΟΥ (`input.` · `member.`) ΔΕΝ είναι ανιχνευτής — 0% FP', () => {
+    const today = Object.fromEntries(DATA_ROLE_FILES.map((f) => [f, readToday(f)]));
+    for (const f of DATA_ROLE_FILES) expect(today[f]).toMatch(/\.includes\(\w+\.globalRole\)/);
+    expect(judgeProbes(today, REAL_REGISTRY.ssot)).toEqual([]);
+  });
+});
+
+describe('Κ5-Κ — οι μορφές, με πραγματικό κώδικα', () => {
+  it('Κ5-Κ1 — ΚΑΙ οι τρεις ζωντανές μορφές: τιμή ιδιότητας · σώμα arrow · `return`', () => {
+    expect(probesIn('export const r = (ctx) => ({ canEdit: CEIL.includes(ctx.globalRole) });\n')).toHaveLength(1);
+    expect(probesIn('export const canEdit = (ctx) => CEIL.includes(ctx.globalRole);\n')).toHaveLength(1);
+    expect(probesIn('export function canEdit(auth) {\n  return CEIL.has(auth.globalRole);\n}\n')).toHaveLength(1);
+  });
+
+  it('Κ5-Κ2 — μέσα σε φρουρό που ΑΡΝΕΙΤΑΙ ⇒ ΟΧΙ Κ5 (είναι Κ1′, άλλη θεραπεία)', () => {
+    const body = src(
+      'export function h(ctx) {',
+      '  if (!CEIL.includes(ctx.globalRole)) {',
+      "    return NextResponse.json({ error: 'no' }, { status: 403 });",
+      '  }',
+      '  return ok();',
+      '}',
+    );
+    expect(probesIn(body)).toEqual([]);
+    expect(scanTree({ 'src/x.ts': body }).guards).toHaveLength(1);
+  });
+
+  it('Κ5-Κ3 — …ΚΑΙ μέσω ενδιάμεσης μεταβλητής που τροφοδοτεί τον φρουρό', () => {
+    const body = src(
+      'export function h(ctx) {',
+      '  const isAdmin = CEIL.includes(ctx.globalRole);',
+      "  if (!isAdmin) throw new Error('no');",
+      '  return ok();',
+      '}',
+    );
+    expect(probesIn(body)).toEqual([]);
+  });
+
+  it('Κ5-Κ4 — ροή που ΔΕΝ αρνείται (ternary δεδομένων) ⇒ ΕΙΝΑΙ ανιχνευτής', () => {
+    expect(probesIn('export const rows = (ctx) => (CEIL.includes(ctx.globalRole) ? all() : mine());\n')).toHaveLength(1);
+  });
+
+  it('Κ5-Κ5 — ο ΔΕΚΤΗΣ μετρά εδώ (αντίθετα με το Κ13): `member.` · `input.` · γυμνός ⇒ ΟΧΙ', () => {
+    expect(probesIn('export const a = (member) => CEIL.includes(member.globalRole);\n')).toEqual([]);
+    expect(probesIn('export const a = (input) => CEIL.includes(input.globalRole);\n')).toEqual([]);
+    expect(probesIn('export const a = (globalRole) => CEIL.includes(globalRole);\n')).toEqual([]);
+  });
+
+  it('Κ5-Κ6 — literal πίνακας δεν είναι ΣΤΑΘΕΡΑ-ταβάνι (τον κρίνει ο Κ1 ως σύνολο ρόλων)', () => {
+    expect(probesIn("export const a = (ctx) => ['super_admin'].includes(ctx.globalRole);\n")).toEqual([]);
+  });
+
+  it('Κ5-Κ7 — ΤΑΥΤΟΤΗΤΑ = αρχείο::συνθήκη, όχι γραμμή', () => {
+    const a = judgeProbes({ 'src/x.ts': 'export const c = (ctx) => CEIL.includes(ctx.globalRole);\n' });
+    const b = judgeProbes({ 'src/x.ts': '\n\n\nexport const c = (ctx) => CEIL.includes(ctx.globalRole);\n' });
+    expect(a).toEqual(['src/x.ts::CEIL.includes(ctx.globalRole)']);
+    expect(b).toEqual(a);
+  });
+
+  it('Κ5-Κ8 — fail-closed: χωρίς δέκτες καλούντος ΡΙΧΝΕΙ, δεν λέει «0»', () => {
+    expect(() => scanRoleFile(ROOT, 'src/x.ts', 'export const a = 1;\n', new Set())).toThrow(/callerRoleReceivers/);
+    expect(() => loadRegistry(ROOT, {
+      readJson: () => ({ ...REAL_REGISTRY, callerRoleReceivers: undefined }),
+    })).toThrow(/callerRoleReceivers/);
+  });
+
+  it('Κ5-Κ9 — η εξαίρεση SSoT είναι ΠΙΝΑΚΑΣ: το `ssotFiles()` του Κ1 ΔΕΝ τη βλέπει (ratchet αμετάβλητο)', () => {
+    const { ssotFiles } = require('../lib/authority-registry/judge');
+    const files = ssotFiles(REAL_REGISTRY);
+    for (const f of REAL_REGISTRY.ssot.routePolicy) expect(files.has(f)).toBe(false);
   });
 });

@@ -24,6 +24,13 @@
  * «είναι πλήρες το TASL;» (`attributed`). Πριν, ένα CC-BY κομμάτι με πλήρη απόδειξη έβγαινε ψευδώς
  * `unattributed` (η μηχανή ζητούσε `entry.attribution`).
  *
+ * 🔑 **ΤΟ ΟΝΟΜΑ ΕΙΝΑΙ ΚΙ ΑΥΤΟ ΑΠΟΔΕΙΞΗ (ADR-860 §Ε2)**: ένας φάκελος `immutable` του
+ * `src/config/static-asset-policy.json` σερβίρεται με `max-age=31536000, immutable` — ο browser δεν ξαναρωτά για
+ * ένα χρόνο. Άρα κάθε αρχείο του ΠΡΕΠΕΙ να φέρει στο όνομα τα 12 πρώτα hex του sha256 των bytes του: άλλα bytes ⇒
+ * άλλο όνομα ⇒ άλλο URL. Όνομα χωρίς hash, ή με hash που δεν είναι των bytes ⇒ ⛔ `unversioned-name` (ο handler θα
+ * το σέρβιρε `404`, ή θα σφράγιζε για ένα χρόνο τα παλιά bytes). Το μοτίβο και οι φάκελοι διαβάζονται από το ΙΔΙΟ
+ * JSON με τον handler — κανένα δεύτερο μοτίβο εδώ.
+ *
  * @module scripts/lib/music-assets/assets
  */
 
@@ -38,6 +45,9 @@ const { CORE_STATES } = engine;
 /** Το μητρώο: JSON ώστε να το διαβάζουν **και** η πύλη (node) **και** η εφαρμογή. */
 const REGISTRY_FILE = 'src/config/music-assets.json';
 
+/** Η ΜΙΑ πολιτική κρυφής μνήμης του `public/` (ADR-860 §Ε2): φάκελοι `immutable` + μοτίβο ονόματος με hash. */
+const STATIC_ASSET_POLICY_FILE = 'src/config/static-asset-policy.json';
+
 /** Καταλήξεις που θεωρούνται αρχείο ήχου. */
 const AUDIO_EXTENSIONS = /\.(mp3|ogg|oga|opus|m4a|aac|wav|flac|weba)$/i;
 
@@ -49,13 +59,14 @@ const STATES = {
   UNREADABLE_ASSET: CORE_STATES.UNREADABLE_ASSET,
   PROOF_INCOMPLETE: 'proof-incomplete',
   CONTENT_DRIFT: 'content-drift',
+  UNVERSIONED_NAME: 'unversioned-name',
   LICENSE_NOT_ALLOWED: CORE_STATES.LICENSE_NOT_ALLOWED,
   UNATTRIBUTED: CORE_STATES.UNATTRIBUTED,
   DECLARED_NOT_TRACKED: CORE_STATES.DECLARED_NOT_TRACKED,
 };
 
 /** ⛔ Δεν μπαίνουν ΠΟΤΕ σε baseline (πρότυπο CHECK 3.44). */
-const BLOCKING = [...engine.CORE_BLOCKING, STATES.PROOF_INCOMPLETE, STATES.CONTENT_DRIFT];
+const BLOCKING = [...engine.CORE_BLOCKING, STATES.PROOF_INCOMPLETE, STATES.CONTENT_DRIFT, STATES.UNVERSIONED_NAME];
 
 /** 🔴 Ratchet κατά ταυτότητα. */
 const RATCHETED = [...engine.CORE_RATCHETED];
@@ -153,12 +164,39 @@ const AUDIO_SIGNATURES = [
 
 const looksLikeAudio = (buf) => AUDIO_SIGNATURES.some((match) => match(buf));
 
-/** Η απόδειξη των bytes ΤΗΣ ΟΨΗΣ (ADR-924): `{ missing }` · `{ unreadable }` · `{ sha256, bytes }`. */
+// ─── Η απόδειξη: το όνομα (φάκελοι `immutable`) ──────────────────────────────
+
+/** Η πολιτική ΤΗΣ ΟΨΗΣ, μία φορά ανά είσοδο. Λείπει ⇒ σφάλμα ΜΕ ΟΝΟΜΑ, ποτέ «κανένας φάκελος immutable». */
+const staticPolicyByInput = new WeakMap();
+
+function staticAssetPolicyOf(input) {
+  if (staticPolicyByInput.has(input)) return staticPolicyByInput.get(input);
+  const text = input.read(STATIC_ASSET_POLICY_FILE);
+  if (text === null) throw new Error(`[3.69] το ${STATIC_ASSET_POLICY_FILE} λείπει — δεν κρίνεται το όνομα των αρχείων immutable`);
+  const raw = JSON.parse(text);
+  const policy = {
+    immutableDirs: raw.prefixes.filter((row) => row.mode === 'immutable').map((row) => `${row.dir}/`),
+    hashedName: new RegExp(raw.hashedName.pattern),
+  };
+  staticPolicyByInput.set(input, policy);
+  return policy;
+}
+
+/** `null` ⇒ το όνομα είναι εντάξει (ή ο φάκελος δεν είναι immutable)· αλλιώς η αιτία. */
+function nameProblemOf(relPath, sha256, policy) {
+  if (!policy.immutableDirs.some((dir) => relPath.startsWith(dir))) return null;
+  const nameHash = policy.hashedName.exec(relPath.slice(relPath.lastIndexOf('/') + 1))?.[1];
+  if (nameHash === undefined) return 'το όνομα δεν φέρει `.<sha256[0..12]>.` — φάκελος immutable';
+  return nameHash === sha256.slice(0, 12) ? null : `το hash του ονόματος (${nameHash}) δεν είναι των bytes (${sha256.slice(0, 12)})`;
+}
+
+/** Η απόδειξη των bytes ΤΗΣ ΟΨΗΣ (ADR-924): `{ missing }` · `{ unreadable }` · `{ sha256, bytes, nameProblem }`. */
 function readEvidence(repoRoot, relPath, input = engine.inputOf(repoRoot)) {
   const buf = input.readBytes(relPath);
   if (buf === null) return { missing: true };
   if (!looksLikeAudio(buf)) return { unreadable: 'τα bytes δεν είναι γνωστή μορφή ήχου' };
-  return { sha256: crypto.createHash('sha256').update(buf).digest('hex'), bytes: buf.length };
+  const sha256 = crypto.createHash('sha256').update(buf).digest('hex');
+  return { sha256, bytes: buf.length, nameProblem: nameProblemOf(relPath, sha256, staticAssetPolicyOf(input)) };
 }
 
 /** Η δήλωση απέναντι στα bytes: πλήρης απόδειξη, και για ΑΥΤΑ τα bytes. */
@@ -171,6 +209,10 @@ function verifyDeclared(ev, entry) {
   if (ev.sha256 !== entry.sha256 || ev.bytes !== entry.bytes) {
     return [STATES.CONTENT_DRIFT,
       `τα bytes ΔΕΝ είναι αυτά για τα οποία διαβάστηκε η άδεια (μητρώο ${entry.sha256.slice(0, 12)}… / ${entry.bytes} B · αρχείο ${ev.sha256.slice(0, 12)}… / ${ev.bytes} B)`];
+  }
+  if (ev.nameProblem !== null) {
+    return [STATES.UNVERSIONED_NAME,
+      `${ev.nameProblem} — σερβίρεται immutable για ένα χρόνο, άρα άλλα bytes ΠΡΕΠΕΙ να είναι άλλο όνομα (ADR-860 §Ε2)`];
   }
   return { spdx: entry.spdx, label: `${entry.artist} — ${entry.title} (${entry.performer})` };
 }
@@ -196,7 +238,7 @@ const takeInventory = (repoRoot, override = {}, input = engine.inputOf(repoRoot)
 const judge = (inv) => engine.judge(MUSIC_KIND, inv);
 
 module.exports = {
-  REGISTRY_FILE, STATES, BLOCKING, RATCHETED, PROOF_FIELDS,
+  REGISTRY_FILE, STATIC_ASSET_POLICY_FILE, STATES, BLOCKING, RATCHETED, PROOF_FIELDS,
   invalidProofFields, readEvidence, TASL_FIELDS, hasCompleteTasl,
   takeInventory, judge,
 };

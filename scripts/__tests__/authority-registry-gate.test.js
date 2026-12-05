@@ -62,6 +62,8 @@ function miniRepo(files, registryOverride = {}) {
     legacyRoleNames: [],
     inlineDeciders: [],
     roleGuards: [],
+    // Κ5: οι δέκτες του καλούντος από το ΠΡΑΓΜΑΤΙΚΟ μητρώο — ποτέ αντίγραφο εδώ.
+    callerRoleReceivers: [...loadRegistry(ROOT).callerRoleReceivers],
     ...registryOverride,
   };
   for (const [rel, body] of Object.entries(files)) {
@@ -282,6 +284,10 @@ describe('Λ — η λογιστική δεν χάνεται σιωπηλά', ()
     produced.add(idsOf(miniRepo({ 'src/g.ts': GUARD }).verdict, STATES.UNDECLARED_ROLE_GUARD).length ? STATES.UNDECLARED_ROLE_GUARD : '');
     produced.add(idsOf(miniRepo({ 'src/g.ts': GUARD }, { roleGuards: [{ id: 'src/άλλο.ts::x', why: 'q'.repeat(MIN_REASON) }] }).verdict, STATES.ORPHAN_GUARD_DECLARATION).length ? STATES.ORPHAN_GUARD_DECLARATION : '');
     produced.add(idsOf(miniRepo({ 'src/g.ts': GUARD }, { roleGuards: [{ id: guardId, why: 'μικρό' }] }).verdict, STATES.REASONLESS_GUARD_DECLARATION).length ? STATES.REASONLESS_GUARD_DECLARATION : '');
+
+    // ── Κ5 (ADR-801 §2.12) — ο ανιχνευτής ταβανιού έξω από τον κριτή ────────
+    const PROBE = 'export const canEdit = (ctx) => ADMINISTRATIVE_ROLES.includes(ctx.globalRole);\n';
+    produced.add(idsOf(miniRepo({ 'src/p.ts': PROBE }).verdict, STATES.INLINE_AFFORDANCE).length ? STATES.INLINE_AFFORDANCE : '');
 
     for (const state of BLOCKING) expect([...produced]).toContain(state);
   });

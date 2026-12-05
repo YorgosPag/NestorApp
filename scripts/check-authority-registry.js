@@ -151,7 +151,8 @@ function ledgerLine(m) {
     + ` · ✅ δηλωμένοι: ${t[STATES.DECLARED_ROLE_GUARD]}`
     + ` · 🔶 ρόλος ρυθμίζει ροή χωρίς άρνηση: ${t[STATES.ROLE_CONDITIONED_FLOW]}`
     + ` │ ⛔ ορφανές: ${t[STATES.ORPHAN_GUARD_DECLARATION]}`
-    + ` · άκυρος λόγος: ${t[STATES.REASONLESS_GUARD_DECLARATION]}`;
+    + ` · άκυρος λόγος: ${t[STATES.REASONLESS_GUARD_DECLARATION]}`
+    + `\n📋 CHECK 3.68/Κ5 — ⛔ inline-affordance (ταβάνι έξω από τον κριτή): ${t[STATES.INLINE_AFFORDANCE]}`;
 }
 
 /**
