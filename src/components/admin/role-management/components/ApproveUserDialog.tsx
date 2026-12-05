@@ -35,7 +35,6 @@ import {
 import { Label } from '@/components/ui/label';
 
 import type { CompanyUser } from '../types';
-import { GLOBAL_ROLES } from '@/lib/auth/types';
 import type { GlobalRole } from '@/lib/auth/types';
 import { PREDEFINED_ROLES } from '@/lib/auth/roles';
 import { useSemanticColors } from '@/ui-adapters/react/useSemanticColors';
@@ -47,6 +46,11 @@ import { cn } from '@/lib/utils';
 
 interface ApproveUserDialogProps {
   user: CompanyUser;
+  /**
+   * ADR-801 §2.13.3 — οι ρόλοι που ο εγκρίνων ΜΠΟΡΕΙ να δώσει: `capabilities.grantableRoles` του `GET users`, δηλαδή
+   * η ετυμηγορία του `decideRoleGrant` (ο ίδιος κριτής με την πόρτα `set-user-claims`). Ποτέ ολόκληρος ο κατάλογος.
+   */
+  grantableRoles: readonly GlobalRole[];
   open: boolean;
   onClose: () => void;
   onSuccess: () => void;
@@ -55,24 +59,30 @@ interface ApproveUserDialogProps {
 // Ασφαλές default: ελάχιστα προνόμια. Ο admin μπορεί να επιλέξει υψηλότερο ρόλο.
 const DEFAULT_APPROVAL_ROLE: GlobalRole = 'external_user';
 
+/** Το default μόνο αν επιτρέπεται· αλλιώς ο ΧΑΜΗΛΟΤΕΡΟΣ επιτρεπτός (ο κατάλογος είναι σε φθίνουσα σειρά). */
+function initialApprovalRole(grantable: readonly GlobalRole[]): GlobalRole | null {
+  if (grantable.includes(DEFAULT_APPROVAL_ROLE)) return DEFAULT_APPROVAL_ROLE;
+  return grantable.at(-1) ?? null;
+}
+
 // =============================================================================
 // COMPONENT
 // =============================================================================
 
-export function ApproveUserDialog({ user, open, onClose, onSuccess }: ApproveUserDialogProps) {
+export function ApproveUserDialog({ user, grantableRoles, open, onClose, onSuccess }: ApproveUserDialogProps) {
   const { user: admin } = useAuth();
   const { success, error: notifyError } = useNotifications();
   const { t } = useTranslation('admin');
   const colors = useSemanticColors();
 
-  const [role, setRole] = useState<GlobalRole>(DEFAULT_APPROVAL_ROLE);
+  const [role, setRole] = useState<GlobalRole | null>(() => initialApprovalRole(grantableRoles));
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const companyId = admin?.companyId ?? null;
-  const canSubmit = Boolean(companyId) && Boolean(user.email) && !isSubmitting;
+  const canSubmit = Boolean(companyId) && Boolean(user.email) && role !== null && !isSubmitting;
 
   const handleSubmit = useCallback(async () => {
-    if (!canSubmit || !companyId) return;
+    if (!canSubmit || !companyId || !role) return;
 
     setIsSubmitting(true);
     try {
@@ -110,12 +120,12 @@ export function ApproveUserDialog({ user, open, onClose, onSuccess }: ApproveUse
 
           <fieldset className="space-y-2">
             <Label htmlFor="approve-role-select">{t('roleManagement.approve.assignRole')}</Label>
-            <Select value={role} onValueChange={(value) => setRole(value as GlobalRole)}>
+            <Select value={role ?? undefined} onValueChange={(value) => setRole(value as GlobalRole)}>
               <SelectTrigger id="approve-role-select" className="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {GLOBAL_ROLES.map((globalRole) => {
+                {grantableRoles.map((globalRole) => {
                   const roleDef = PREDEFINED_ROLES[globalRole];
                   return (
                     <SelectItem key={globalRole} value={globalRole}>

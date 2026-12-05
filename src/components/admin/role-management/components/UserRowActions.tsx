@@ -4,11 +4,12 @@
  * Οι **ενέργειες μιας γραμμής μέλους** — εξάχθηκαν από το `UserTable` (ADR-892 Φ2β, N.7.1).
  *
  * Τρεις ομάδες, τρεις κάτοχοι (ADR-892 §3.1):
- * - **Πλατφόρμα** (`canEdit`, `super_admin`): ρόλος · δικαιώματα · **Αναστολή λογαριασμού** — κρίνει από το
- *   `disabled` του λογαριασμού, ποτέ από την κατάσταση μέλους.
+ * - **Πλατφόρμα** (`canEdit` = `capabilities.canEditPlatform` του πόρου): ρόλος · δικαιώματα · **Αναστολή
+ *   λογαριασμού** — κρίνει από το `disabled` του λογαριασμού, ποτέ από την κατάσταση μέλους.
  * - **Γραφείο** (`canRemove` = `users:users:manage`): **Παύση** / **Επαναφορά πρόσβασης** (από την κατάσταση
  *   μέλους) · **Αφαίρεση**. Ποτέ στον εαυτό (η αποχώρηση είναι Φ3).
- * - Αίτημα ένταξης (`needsApproval`): μόνο έγκριση / απόρριψη.
+ * - Αίτημα ένταξης (`needsApproval`, `canApprove` = `users:users:manage`): μόνο έγκριση / απόρριψη. Οι ρόλοι
+ *   του διαλόγου έγκρισης = `capabilities.grantableRoles` (ADR-801 §2.13.3).
  *
  * @module components/admin/role-management/components/UserRowActions
  */
@@ -35,6 +36,7 @@ interface UserRowActionsProps extends UserRowHandlers {
   readonly user: CompanyUser;
   readonly isSelf: boolean;
   readonly canEdit: boolean;
+  readonly canApprove: boolean;
   readonly canRemove: boolean;
 }
 
@@ -107,12 +109,12 @@ function OfficeActions({ user, onPauseAccess, onRestoreAccess, onRemove }: Pick<
 
 export function UserRowActions(props: UserRowActionsProps) {
   const { t } = useTranslation(['admin', MEMBER_EXIT_NS]);
-  const { user, isSelf, canEdit, canRemove } = props;
+  const { user, isSelf, canEdit, canApprove, canRemove } = props;
   // ADR-660: χρήστης χωρίς tenant = αυτο-εγγραφή που εκκρεμεί έγκριση.
   const needsApproval = user.companyId === null;
   return (
     <nav className="flex items-center justify-end gap-1" aria-label={t('roleManagement.table.actions')}>
-      {canEdit && needsApproval && <ApprovalActions {...props} />}
+      {canApprove && needsApproval && <ApprovalActions {...props} />}
       {canEdit && !needsApproval && <PlatformActions {...props} />}
       {/* ADR-892 Φ2/Φ2β — ο εαυτός ΔΕΝ βλέπει πράξεις γραφείου: η αποχώρηση είναι άλλη πράξη (Φ3). */}
       {canRemove && !needsApproval && !isSelf && <OfficeActions {...props} />}

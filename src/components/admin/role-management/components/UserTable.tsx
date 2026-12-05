@@ -39,7 +39,10 @@ import { useSemanticColors } from '@/ui-adapters/react/useSemanticColors';
 interface UserTableProps extends UserRowHandlers {
   users: CompanyUser[];
   currentUserId: string;
+  /** ADR-801 §2.13.3 — `capabilities.canEditPlatform` του πόρου (πόρτα `PLATFORM_ACCOUNT_WRITE`). */
   canEdit: boolean;
+  /** ADR-801 §2.13.2 — έγκριση αιτήματος ένταξης: `users:users:manage` (`MEMBER_APPROVAL`), όχι η πόρτα πλατφόρμας. */
+  canApprove: boolean;
   /**
    * ADR-892 Φ2 — *«να δείξω το «Αφαίρεση από το γραφείο»;»*. ⛔ ΟΧΙ το `canEdit` (`super_admin`-only):
    * η ικανότητα είναι `users:users:manage`, την έχει ο `company_admin` (όποιος βάζει, βγάζει).
@@ -110,6 +113,7 @@ export function UserTable({
   users,
   currentUserId,
   canEdit,
+  canApprove,
   canRemove,
   isLoading,
   loadFailed,
@@ -298,6 +302,7 @@ export function UserTable({
                     user={companyUser}
                     isSelf={isSelf}
                     canEdit={canEdit}
+                    canApprove={canApprove}
                     canRemove={canRemove}
                     {...handlers}
                   />

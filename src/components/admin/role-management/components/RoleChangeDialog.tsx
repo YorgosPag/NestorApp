@@ -49,6 +49,8 @@ import { cn } from '@/lib/utils';
 interface RoleChangeDialogProps {
   user: CompanyUser;
   currentUserId: string;
+  /** ADR-801 §2.13.3 — `capabilities.grantableRoles` του `GET users` (ο κριτής `decideRoleGrant`). */
+  grantableRoles: readonly GlobalRole[];
   open: boolean;
   onClose: () => void;
   onSuccess: () => void;
@@ -61,6 +63,7 @@ interface RoleChangeDialogProps {
 export function RoleChangeDialog({
   user,
   currentUserId,
+  grantableRoles,
   open,
   onClose,
   onSuccess,
@@ -71,6 +74,10 @@ export function RoleChangeDialog({
   const [newRole, setNewRole] = useState<GlobalRole>(user.globalRole);
   const [reason, setReason] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // ADR-801 §2.13.3 — επιλογές = όσα ο αιτών ΜΠΟΡΕΙ να δώσει, συν ο ΤΩΡΙΝΟΣ ρόλος (η αρχική τιμή του πεδίου, που
+  // δεν υποβάλλεται: `isUnchanged`). Με τη σειρά του καταλόγου.
+  const roleOptions = GLOBAL_ROLES.filter((role) => role === user.globalRole || grantableRoles.includes(role));
 
   const isSelf = user.uid === currentUserId;
   const isUnchanged = newRole === user.globalRole;
@@ -149,7 +156,7 @@ export function RoleChangeDialog({
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                {GLOBAL_ROLES.map((role) => {
+                {roleOptions.map((role) => {
                   const roleDef = PREDEFINED_ROLES[role];
                   return (
                     <SelectItem key={role} value={role}>

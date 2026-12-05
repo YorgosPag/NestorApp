@@ -27,18 +27,10 @@ import { cn } from '@/lib/utils';
 const adminAuditLogCache = createStaleCache<FrontendAuditEntry[]>('admin-audit-log');
 
 // =============================================================================
-// PROPS
-// =============================================================================
-
-interface AuditTabProps {
-  canExport: boolean;
-}
-
-// =============================================================================
 // COMPONENT
 // =============================================================================
 
-export function AuditTab({ canExport }: AuditTabProps) {
+export function AuditTab() {
   const { t } = useTranslation('admin');
   const { error: notifyError } = useNotifications();
 
@@ -47,6 +39,8 @@ export function AuditTab({ canExport }: AuditTabProps) {
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(!adminAuditLogCache.hasLoaded());
   const [isLoadingMore, setIsLoadingMore] = useState(false);
+  // ADR-801 §2.13.3 — `capabilities.canExport` του πόρου (πόρτα `AUDIT_LOG_EXPORT`). Κλειστό μέχρι να απαντήσει.
+  const [canExport, setCanExport] = useState(false);
 
   // ---------------------------------------------------------------------------
   // Fetch audit logs
@@ -80,6 +74,7 @@ export function AuditTab({ canExport }: AuditTabProps) {
         setEntries(data.entries);
       }
       setNextCursor(data.nextCursor);
+      setCanExport(data.capabilities?.canExport === true);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load audit logs';
       notifyError(message);

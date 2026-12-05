@@ -45,14 +45,6 @@ import { cn } from '@/lib/utils';
 const adminProjectsListCache = createStaleCache<ProjectSummary[]>('admin-project-members');
 
 // =============================================================================
-// PROPS
-// =============================================================================
-
-interface ProjectMembersTabProps {
-  canEdit: boolean;
-}
-
-// =============================================================================
 // TYPES
 // =============================================================================
 
@@ -71,7 +63,7 @@ interface ProjectListApiResponse {
 // COMPONENT
 // =============================================================================
 
-export function ProjectMembersTab({ canEdit }: ProjectMembersTabProps) {
+export function ProjectMembersTab() {
   const { t } = useTranslation('admin');
   const colors = useSemanticColors();
   const { success, error: notifyError } = useNotifications();
@@ -83,6 +75,9 @@ export function ProjectMembersTab({ canEdit }: ProjectMembersTabProps) {
   const [isLoadingProjects, setIsLoadingProjects] = useState(!adminProjectsListCache.hasLoaded());
   const [isLoadingMembers, setIsLoadingMembers] = useState(false);
   const [assignDialogOpen, setAssignDialogOpen] = useState(false);
+  // ADR-801 §2.13.3 — `capabilities.canWrite` του πόρου (πόρτα `PROJECT_MEMBERS_WRITE`), αδελφό πεδίο της λίστας
+  // μελών: ίδια στιγμή. Κλειστό μέχρι να απαντήσει, και ξανά κλειστό αν η ανάγνωση αποτύχει.
+  const [canEdit, setCanEdit] = useState(false);
 
   // Remove confirmation state
   const [removeTarget, setRemoveTarget] = useState<string | null>(null);
@@ -126,10 +121,12 @@ export function ProjectMembersTab({ canEdit }: ProjectMembersTabProps) {
         `${API_ROUTES.ADMIN.ROLE_MANAGEMENT.PROJECT_MEMBERS}?projectId=${encodeURIComponent(projectId)}`
       );
       setMembers(data.members);
+      setCanEdit(data.capabilities?.canWrite === true);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'Failed to load members';
       notifyError(message);
       setMembers([]);
+      setCanEdit(false);
     } finally {
       setIsLoadingMembers(false);
     }

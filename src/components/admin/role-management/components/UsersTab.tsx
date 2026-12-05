@@ -10,6 +10,7 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { useAuth } from '@/auth/contexts/AuthContext';
 import { apiClient } from '@/lib/api/enterprise-api-client';
+import { ApiClientError } from '@/lib/api/api-client-types';
 import { API_ROUTES } from '@/config/domain-constants';
 import { useNotifications } from '@/providers/NotificationProvider';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
@@ -49,6 +50,7 @@ import { useInviteCapability } from '../useInviteCapability';
 import type { WorkspaceInvitationView } from '@/types/workspace-invitation';
 import { GLOBAL_ROLES } from '@/lib/auth/types';
 import type { GlobalRole } from '@/lib/auth/types';
+import type { UsersConsoleCapabilities } from '@/lib/auth/role-management-route-policies';
 
 // ADR-300: Module-level cache — company-wide user list, survives re-navigation
 const companyUsersCache = createStaleCache<CompanyUser[]>('admin-users');
@@ -57,8 +59,16 @@ const companyUsersCache = createStaleCache<CompanyUser[]>('admin-users');
 // PROPS
 // =============================================================================
 
+/**
+ * ADR-801 §2.13.3 — **κλειστό μέχρι να απαντήσει ο πόρος**: η κατεύθυνση είναι «κλειστό → ανοιχτό», ποτέ κουμπί
+ * που εμφανίζεται και μετά εξαφανίζεται. ⚠️ Δεν μπαίνει στη μνήμη `companyUsersCache`: απαντά για ΤΟΝ ΑΙΤΟΥΝΤΑ, όχι
+ * για τη λίστα, και ξαναέρχεται με κάθε ανάγνωση.
+ */
+const CLOSED_CAPABILITIES: UsersConsoleCapabilities = { canEditPlatform: false, grantableRoles: [] };
+
 interface UsersTabProps {
-  canEdit: boolean;
+  /** ADR-801 §2.13.3 — η πόρτα ανάγνωσης απάντησε 403 ⇒ η σελίδα (όχι η καρτέλα) αρνείται. */
+  onForbidden: () => void;
   /**
    * 🎫 **ADR-853 Φ6 — ΣΗΜΑ, ΟΧΙ ΚΛΕΙΔΙ ΤΗΣ ΜΝΗΜΗΣ.**
    *
@@ -74,7 +84,7 @@ interface UsersTabProps {
 // COMPONENT
 // =============================================================================
 
-export function UsersTab({ canEdit, refreshNonce = 0 }: UsersTabProps) {
+export function UsersTab({ refreshNonce = 0, onForbidden }: UsersTabProps) {
   const { user } = useAuth();
   const { error: notifyError } = useNotifications();
   const { t } = useTranslation('admin');
@@ -94,6 +104,7 @@ export function UsersTab({ canEdit, refreshNonce = 0 }: UsersTabProps) {
   //    `createStaleCache<CompanyUser[]>`, και μια πρόσκληση **δεν είναι** χρήστης (δεν έχει
   //    `uid`). Ζουν στην κατάσταση της καρτέλας και ξαναέρχονται με κάθε ανάγνωση.
   const [invitations, setInvitations] = useState<WorkspaceInvitationView[]>([]);
+  const [capabilities, setCapabilities] = useState<UsersConsoleCapabilities>(CLOSED_CAPABILITIES);
 
   // ---------------------------------------------------------------------------
   // Fetch users
@@ -116,14 +127,20 @@ export function UsersTab({ canEdit, refreshNonce = 0 }: UsersTabProps) {
       //    αλλιώς η οθόνη δείχνει μέλος που μόλις δέχτηκε **και** την πρόσκλησή του ως
       //    εκκρεμή (ADR-749). ⚠️ Ίδιος φρουρός πίνακα με το `users`.
       setInvitations(Array.isArray(data?.invitations) ? data.invitations : []);
+      // ADR-801 §2.13.3 — ΑΔΕΛΦΟ πεδίο της ΙΔΙΑΣ απάντησης: τα κουμπιά και η λίστα έχουν την ίδια στιγμή.
+      setCapabilities(data?.capabilities ?? CLOSED_CAPABILITIES);
     } catch (err) {
+      if (ApiClientError.isApiClientError(err) && err.statusCode === 403) {
+        onForbidden();
+        return;
+      }
       const message = err instanceof Error ? err.message : 'Failed to load users';
       setLoadFailed(true);
       notifyError(message);
     } finally {
       setIsLoading(false);
     }
-  }, [notifyError]);
+  }, [notifyError, onForbidden]);
 
   useEffect(() => {
     fetchUsers();
@@ -140,10 +157,12 @@ export function UsersTab({ canEdit, refreshNonce = 0 }: UsersTabProps) {
     fetchUsers();
   }, [refreshNonce, fetchUsers]);
 
-  // 🎫 ADR-853 Φ6 — **ο ΕΝΑΣ κριτής**, ρωτημένος με την ίδια ικανότητα που φυλά τις πόρτες.
-  //    ⛔ ΟΧΙ το `canEdit`: εκείνο είναι `super_admin`-only και θα έκρυβε τον πίνακα από
+  // 🎫 ADR-853 Φ6 — **ο ΕΝΑΣ κριτής**, ρωτημένος με την ίδια ικανότητα που φυλά τις πόρτες
+  //    (`users:users:manage` — πρόσκληση · αφαίρεση · ΕΓΚΡΙΣΗ μέλους, ADR-801 §2.13.2 `MEMBER_APPROVAL`).
+  //    ⛔ ΟΧΙ το `canEditPlatform`: εκείνο είναι η πόρτα του λογαριασμού πλατφόρμας και θα έκρυβε τον πίνακα από
   //    τον `company_admin`, δηλαδή από αυτόν για τον οποίο γράφτηκε το ADR-853 (Α3).
   const invite = useInviteCapability();
+  const canManageMembers = invite.canInvite && !invite.pending;
   const invitationActions = useInvitationActions(fetchUsers);
 
   // ---------------------------------------------------------------------------
@@ -275,8 +294,9 @@ export function UsersTab({ canEdit, refreshNonce = 0 }: UsersTabProps) {
       <UserTable
         users={filteredUsers}
         currentUserId={user?.uid ?? ''}
-        canEdit={canEdit}
-        canRemove={invite.canInvite && !invite.pending}
+        canEdit={capabilities.canEditPlatform}
+        canApprove={canManageMembers}
+        canRemove={canManageMembers}
         isLoading={isLoading}
         loadFailed={loadFailed}
         onRetry={fetchUsers}
@@ -307,7 +327,7 @@ export function UsersTab({ canEdit, refreshNonce = 0 }: UsersTabProps) {
       {/* ADR-892 §7 — ούτε η αποτυχία ούτε η ΦΟΡΤΩΣΗ είναι «καμία πρόσκληση» (μετρημένο ζωντανά 2026-09-27). */}
       {!loadFailed && !isLoading && <InvitationTable
         invitations={invitations}
-        canManage={invite.canInvite && !invite.pending}
+        canManage={canManageMembers}
         busyId={invitationActions.busyId}
         onRevoke={invitationActions.revoke}
         onResend={invitationActions.resend}
@@ -318,6 +338,7 @@ export function UsersTab({ canEdit, refreshNonce = 0 }: UsersTabProps) {
         <RoleChangeDialog
           user={selectedUser}
           currentUserId={user?.uid ?? ''}
+          grantableRoles={capabilities.grantableRoles}
           open
           onClose={handleCloseDialog}
           onSuccess={handleDialogSuccess}
@@ -328,6 +349,7 @@ export function UsersTab({ canEdit, refreshNonce = 0 }: UsersTabProps) {
       {dialogMode === 'approve' && selectedUser && (
         <ApproveUserDialog
           user={selectedUser}
+          grantableRoles={capabilities.grantableRoles}
           open
           onClose={handleCloseDialog}
           onSuccess={handleDialogSuccess}

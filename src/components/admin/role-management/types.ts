@@ -8,6 +8,12 @@ import type { GlobalRole, AuditAction, AuditTargetType, AuditChangeValue, AuditM
 // 🎫 ADR-853 Φ6 — η πρόσκληση είναι **αδελφή** οντότητα του χρήστη, ποτέ γραμμή του.
 import type { WorkspaceInvitationState, WorkspaceInvitationView } from '@/types/workspace-invitation';
 import type { WorkspaceAccessPauseView } from '@/types/workspace-membership';
+// ADR-801 §2.13.2 — τα affordances ζουν δίπλα στις δηλώσεις των πορτών· εδώ μόνο τα αναφέρουμε.
+import type {
+  AuditLogCapabilities,
+  ProjectMembersCapabilities,
+  UsersConsoleCapabilities,
+} from '@/lib/auth/role-management-route-policies';
 
 // =============================================================================
 // USER TYPES
@@ -80,6 +86,8 @@ export interface UserListResponse {
      */
     invitations?: WorkspaceInvitationView[];
     invitationCount?: number;
+    /** ADR-801 §2.13.2 — τι να δείξει η οθόνη. Η οθόνη το ΔΙΑΒΑΖΕΙ, δεν κρίνει ρόλο. */
+    capabilities: UsersConsoleCapabilities;
   };
 }
 
@@ -222,6 +230,8 @@ export interface AuditLogResponse {
     entries: FrontendAuditEntry[];
     total: number;
     nextCursor: string | null;
+    /** ADR-801 §2.13.2 — `canExport` από τη δήλωση της πόρτας εξαγωγής. */
+    capabilities: AuditLogCapabilities;
   };
 }
 
@@ -250,6 +260,8 @@ export interface ProjectMembersResponse {
   data: {
     members: ProjectMemberEntry[];
     total: number;
+    /** ADR-801 §2.13.2 — `canWrite` από τη δήλωση της πόρτας εγγραφής (και με κενή λίστα). */
+    capabilities: ProjectMembersCapabilities;
   };
 }
 

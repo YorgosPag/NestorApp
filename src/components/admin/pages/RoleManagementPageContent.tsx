@@ -4,13 +4,14 @@
  * ADR-244: Role Management Admin Console — Main Page
  *
  * 4-tab shell for user management, roles & permissions, audit log, and project members.
- * Access control: super_admin and company_admin only.
- * canEdit: only super_admin can modify roles/permissions.
+ *
+ * ADR-801 §2.13.3 — **η σελίδα δεν κρίνει ρόλο.** Πρόσβαση = ο πόρος απάντησε (το 403 του `GET users` ⇒
+ * Access Denied)· τα κουμπιά = τα `capabilities` που φέρνει κάθε πόρος, υπολογισμένα με τη δήλωση της πόρτας.
  *
  * @performance ADR-294 Batch 5 — lazy-loaded via LazyRoutes
  */
 
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 
 import { useAuth } from '@/auth/contexts/AuthContext';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
@@ -28,15 +29,8 @@ import { UsersTab } from '../role-management/components/UsersTab';
 import { RolesTab } from '../role-management/components/RolesTab';
 import { AuditTab } from '../role-management/components/AuditTab';
 import { ProjectMembersTab } from '../role-management/components/ProjectMembersTab';
-import type { GlobalRole } from '@/lib/auth/types';
 import { useSemanticColors } from '@/ui-adapters/react/useSemanticColors';
 import { cn } from '@/lib/utils';
-
-// =============================================================================
-// CONSTANTS
-// =============================================================================
-
-const ALLOWED_ROLES: readonly string[] = ['super_admin', 'company_admin'] as const;
 
 // =============================================================================
 // PAGE COMPONENT
@@ -53,20 +47,20 @@ export function RoleManagementPageContent() {
   // Το `TabsContainer` είναι **@deprecated alias** (CHECK 3.24 κάνει ratchet νέες
   // εισαγωγές) και **δεν έχει υποδοχή ενεργειών** — άρα το κουμπί ανήκει στο `<header>`.
   //
-  // 🔴 **ΚΑΙ ΔΕΝ ΚΡΕΜΙΕΤΑΙ ΑΠΟ ΤΟ `canEdit`**: εκείνο είναι `super_admin`-only, οπότε θα
-  //    έκρυβε την πρόσκληση από τον `company_admin` — δηλαδή από τους ανθρώπους για τους
-  //    οποίους γράφτηκε το ADR-853 (Α3). Ρωτάμε **τον κριτή**, με την ίδια ικανότητα που
-  //    φυλά την πόρτα `POST /api/workspace-invitations` (CHECK 3.68).
+  // 🔴 Ρωτάμε **τον κριτή**, με την ίδια ικανότητα που φυλά την πόρτα
+  //    `POST /api/workspace-invitations` (CHECK 3.68) — ο `company_admin` την έχει (ADR-853 Α3).
   const invite = useInviteCapability();
   const [inviteOpen, setInviteOpen] = useState(false);
   const [invitedNonce, setInvitedNonce] = useState(0);
 
   // ---------------------------------------------------------------------------
-  // Derive role from FirebaseAuthUser (has globalRole from custom claims)
+  // ADR-801 §2.13.3 — πρόσβαση: την κρίνει η πόρτα `ROLE_MANAGEMENT_READ`, όχι η σελίδα
   // ---------------------------------------------------------------------------
-  const globalRole = (user?.globalRole as GlobalRole | undefined) ?? null;
-  const canEdit = globalRole === 'super_admin';
-  const hasAccess = globalRole !== null && ALLOWED_ROLES.includes(globalRole);
+  // Οι τρεις πόροι ανάγνωσης δηλώνουν την ΙΔΙΑ σταθερά, και η καρτέλα χρηστών είναι η προεπιλεγμένη (φορτώνει
+  // πρώτη)· το 403 της ⇒ η σελίδα αρνείται. Χωρίς χρήστη (αποσύνδεση) δεν υπάρχει αίτημα να απαντήσει.
+  const [forbidden, setForbidden] = useState(false);
+  const handleForbidden = useCallback(() => setForbidden(true), []);
+  const hasAccess = user !== null && !forbidden;
 
   // ---------------------------------------------------------------------------
   // Loading state
@@ -136,10 +130,10 @@ export function RoleManagementPageContent() {
 
       <TabsContainer
         tabs={[
-          { id: 'users', label: t('roleManagement.tabs.users', 'Users'), icon: Users, content: <UsersTab canEdit={canEdit} refreshNonce={invitedNonce} /> },
+          { id: 'users', label: t('roleManagement.tabs.users', 'Users'), icon: Users, content: <UsersTab refreshNonce={invitedNonce} onForbidden={handleForbidden} /> },
           { id: 'roles', label: t('roleManagement.tabs.roles', 'Roles & Permissions'), icon: Shield, content: <RolesTab /> },
-          { id: 'audit', label: t('roleManagement.tabs.audit', 'Audit Log'), icon: FileText, content: <AuditTab canExport={canEdit} /> },
-          { id: 'projects', label: t('roleManagement.tabs.projects', 'Project Members'), icon: FolderOpen, content: <ProjectMembersTab canEdit={canEdit} /> },
+          { id: 'audit', label: t('roleManagement.tabs.audit', 'Audit Log'), icon: FileText, content: <AuditTab /> },
+          { id: 'projects', label: t('roleManagement.tabs.projects', 'Project Members'), icon: FolderOpen, content: <ProjectMembersTab /> },
         ] satisfies TabDefinition[]}
         defaultTab="users"
       />

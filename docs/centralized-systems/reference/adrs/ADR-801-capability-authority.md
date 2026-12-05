@@ -715,6 +715,28 @@ server module, `role-management-affordances.ts` (`usersConsoleCapabilities` · `
 (`canWrite ≡ πόρτα`, δύο κλάδοι) · `audit-log.route.test.ts` Α-9/Α-10 (`canExport ≡ πόρτα` · 403 χωρίς capabilities).
 Η οθόνη τα διαβάζει στο C-γ2.
 
+#### 2.13.3 C-γ2 — η οθόνη **διαβάζει**, δεν κρίνει ρόλο (2026-12-06)
+
+| Επιφάνεια | Πριν | Τώρα |
+|---|---|---|
+| `RoleManagementPageContent` (πρόσβαση) | `ALLOWED_ROLES.includes(globalRole)` | το **403** του `GET users` (`ROLE_MANAGEMENT_READ`) ⇒ Access Denied, μέσω `UsersTab.onForbidden` |
+| κουμπιά πλατφόρμας (ρόλος · δικαιώματα · αναστολή) | `canEdit = globalRole === 'super_admin'` | `capabilities.canEditPlatform` |
+| επιλογές ρόλου (`ApproveUserDialog` · `RoleChangeDialog`) | όλος ο `GLOBAL_ROLES` | `capabilities.grantableRoles` (στην αλλαγή, **συν** ο τωρινός ρόλος ως αρχική τιμή, που δεν υποβάλλεται) |
+| έγκριση / απόρριψη αιτήματος ένταξης | `canEdit` (super_admin) | `useInviteCapability` (`users:users:manage` = `MEMBER_APPROVAL`) — νέο prop `canApprove` |
+| εξαγωγή ιστορικού (`AuditTab`) | `canExport={canEdit}` | `capabilities.canExport` |
+| ανάθεση μελών έργου (`ProjectMembersTab`) | `canEdit` | `capabilities.canWrite` (και κλειστό ξανά αν αποτύχει η ανάγνωση) |
+
+🔶 **Αλλαγή συμπεριφοράς:** ο `company_admin` βλέπει πλέον **έγκριση / απόρριψη** αιτημάτων ένταξης. Η πόρτα
+(`set-user-claims`, `MEMBER_APPROVAL`) τον δεχόταν ήδη· η οθόνη τον έκρυβε. Ο διάλογος του προσφέρει μόνο ρόλους **αυστηρά
+κάτω** από τον δικό του (§2.13, `decideRoleGrant`).
+
+Κατεύθυνση «κλειστό → ανοιχτό»: κάθε καρτέλα ξεκινά με τα affordances κλειστά και τα ανοίγει η απάντηση του πόρου. Τα
+`capabilities` **δεν** μπαίνουν στη μνήμη `companyUsersCache`: απαντούν για τον αιτούντα, όχι για τη λίστα. Το CHECK 3.68
+Κ1 χάνει το `RoleManagementPageContent.tsx` (η σελίδα δεν έχει πια inline σύνολο ρόλων).
+
+**Άγκυρες:** `role-console-capabilities-surface.test.tsx` (Χ1–Χ5 · Ι1 · Μ1) · `role-console-page-access.test.tsx` (Σ1 · Σ2: ο
+ρόλος των claims **δεν** κρίνει πρόσβαση).
+
 ## 3. Η έρευνα — τι κάνουν οι μεγάλοι
 
 
@@ -933,6 +955,7 @@ commit**.* Το ίδιο ισχύει και για τον αριθμό ADR.
 
 | Ημ/νία | Τι |
 |---|---|
+| 2026-12-06 | **§2.13.3 — C-γ2: η οθόνη της κονσόλας ρόλων διαβάζει `capabilities`.** Η σελίδα δεν κρίνει ρόλο: πρόσβαση = 403 του `GET users`· κουμπιά πλατφόρμας = `canEditPlatform`· επιλογές ρόλου = `grantableRoles`· εξαγωγή = `canExport`· μέλη έργου = `canWrite`. Η έγκριση αιτήματος ένταξης κρέμεται από το `useInviteCapability` ⇒ **ο `company_admin` τη βλέπει πλέον** (η πόρτα τον δεχόταν ήδη). CHECK 3.68 Κ1: φεύγει το `RoleManagementPageContent.tsx`. Άγκυρες: 2 νέες σουίτες. |
 | 2026-12-05 | **§2.13.2 — C-γ1: capabilities μέσα στον πόρο.** Τα GET users · audit-log · project-members επιστρέφουν `data.capabilities` (`canEditPlatform` + `grantableRoles` · `canExport` · `canWrite`) από τις δηλώσεις του §2.13.1 μέσω `affordanceOf`, και τον κριτή `decideRoleGrant`. Νέο `roleGranterOf(ctx)` (κοινό στην πόρτα `set-user-claims` και στο GET users). Ο υπολογισμός ζει σε ΕΝΑ server module, το `role-management-affordances.ts`. Αποκλίσεις από τον πίνακα του §2.13.1: όχι `canChangeRole`/`canSuspend` ανά χρήστη (ένα `canEditPlatform`), όχι `canApprove` (το απαντά ήδη το `useInviteCapability`). Άγκυρες ισοδυναμίας «πεδίο ≡ πόρτα» ανά ρόλο σε 3 σουίτες. Ο πελάτης ακολουθεί στο C-γ2. |
 | 2026-12-05 | **§2.13.1 — C-β: οι πόρτες της κονσόλας ρόλων δηλώνουν σταθερά.** Νέο `lib/auth/role-management-route-policies.ts` με 5 δηλώσεις (`ROLE_MANAGEMENT_READ` · `PLATFORM_ACCOUNT_WRITE` · `AUDIT_LOG_EXPORT` · `PROJECT_MEMBERS_WRITE` · `MEMBER_APPROVAL`), η καθεμία με αναγνώστη affordance στο C-γ. 9 route modules / 10 πόρτες τις δηλώνουν στο `withAuth`. Καμία αλλαγή συμπεριφοράς (`ADMINISTRATIVE_ROLES` = ακριβώς το παλιό literal). Το `MEMBER_APPROVAL` εισάγει το `MEMBER_MANAGEMENT_PERMISSION`, όχι δεύτερο literal. Άγκυρα ταυτότητας αναφοράς ανά πόρτα. |
 | 2026-12-05 | **§2.12 — ΕΝΑΣ κριτής για το «θα με άφηνε το σύνορο;» (Φ-Α + Φ-Β).** Το `canEdit` τεσσάρων διαδρομών (`companies/identity` · `brand-logo/versions` · `self-contact` · `settings/ai-processing`) ξανάγραφε το Βήμα 4 του `withAuth` (`ADMINISTRATIVE_ROLES.includes(ctx.globalRole)`) — πέντε αντίγραφα μαζί με το `middleware.ts`. Νέο `lib/auth/route-policy.ts` (`RoutePolicy` · `decideBoundaryCeiling` με ρητή ετυμηγορία · `affordanceOf`) το **καλεί** ο ίδιος ο `withAuth` (Βήματα 4/4b, ίδια logs/απαντήσεις)· νέο `lib/auth/workspace-route-policies.ts` (`WORKSPACE_IDENTITY_WRITE` · `AI_PROCESSING_WRITE`, μία δήλωση ανά πράξη). 6 routes ρωτούν **τη δήλωση** και στην πόρτα και στο `canEdit` — καμία αλλαγή συμπεριφοράς. Πρότυπα: Odoo `groups` · Drive `capabilities` · AuthZEN 1.0 · Cedar · Zanzibar. Άγκυρα χαρακτηρισμού 72 κελιά πράσινη **πριν και μετά** · ισοδυναμία 120 κελιά · `canEdit ≡ πόρτα` σε 4 route σουίτες (μία νέα) · **3/3 μεταλλάξεις κόκκινες**, με την παρατήρηση ότι η ισοδυναμία είναι **τυφλή** σε μετάλλαξη του κοινού κριτή (την πιάνει μόνο ο χαρακτηρισμός). Η κατάσταση `inline-affordance` του CHECK 3.68 ακολουθεί σε χωριστό commit. |

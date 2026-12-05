@@ -191,6 +191,7 @@ function renderTable(props: Partial<React.ComponentProps<typeof UserTable>> = {}
       users={[userWith({ uid: 'u_self', email: 'me@example.com' }), userWith()]}
       currentUserId="u_self"
       canEdit={false}
+      canApprove={false}
       canRemove
       isLoading={false}
       loadFailed={false}
