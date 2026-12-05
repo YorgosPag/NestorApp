@@ -11,6 +11,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 
 import { TimelineLane } from '../TimelineLane';
 import type { TimelineLaneItem } from '../timeline-lane-geometry';
+import { installPointerEvents } from '@/test-utils/pointer-event';
 
 jest.mock('@/i18n/hooks/useTranslation', () => ({
   useTranslation: () =>
@@ -30,6 +31,21 @@ function renderLane(props: Partial<React.ComponentProps<typeof TimelineLane>> = 
 function box(index: number): HTMLButtonElement {
   return screen.getAllByRole('button')[index] as HTMLButtonElement;
 }
+
+const captured = new Set<number>();
+
+beforeAll(() => {
+  installPointerEvents(); // PointerEvent (button · clientX · pointerId) — the capture is tracked below
+  // jsdom: no layout and no pointer capture. A lane 1000 px wide ⇒ 100 px per second on a 10 s lane.
+  jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
+    left: 0, top: 0, width: 1000, height: 36, right: 1000, bottom: 36, x: 0, y: 0, toJSON: () => ({}),
+  } as DOMRect);
+  Object.assign(HTMLElement.prototype, {
+    setPointerCapture: (id: number) => captured.add(id),
+    releasePointerCapture: (id: number) => captured.delete(id),
+    hasPointerCapture: (id: number) => captured.has(id),
+  });
+});
 
 describe('TimelineLane', () => {
   it('Λ1 — boxes are buttons in a list, placed by their times (gaps stay gaps)', () => {
@@ -85,5 +101,21 @@ describe('TimelineLane', () => {
     expect(ab.closest('button')).toBeNull();
     expect(ab.parentElement?.style.left).toBe('20%');
     expect(screen.getByTestId('boundary-b-c').parentElement?.style.left).toBe('60%');
+  });
+
+  it('Λ7 — a pointer drag moves the box by its distance from the PRESS, an edge handle trims, and the capture is released', () => {
+    const onItemChange = jest.fn();
+    renderLane({ onItemChange });
+    fireEvent.pointerDown(box(1), { pointerId: 1, button: 0, clientX: 300 });
+    fireEvent.pointerMove(box(1), { pointerId: 1, clientX: 350 });
+    expect(onItemChange).toHaveBeenLastCalledWith(ITEMS[1], { startSec: expect.closeTo(2.5), endSec: expect.closeTo(5.5), edge: 'move' });
+    fireEvent.pointerUp(box(1), { pointerId: 1 });
+    expect(captured.size).toBe(0);
+    const endHandle = box(1).querySelector('[data-lane-edge="end"]') as HTMLElement;
+    fireEvent.pointerDown(endHandle, { pointerId: 2, button: 0, clientX: 500 });
+    fireEvent.pointerMove(box(1), { pointerId: 2, clientX: 450 });
+    expect(onItemChange).toHaveBeenLastCalledWith(ITEMS[1], { startSec: 2, endSec: expect.closeTo(4.5), edge: 'end' });
+    fireEvent.pointerCancel(box(1), { pointerId: 2 });
+    expect(captured.size).toBe(0);
   });
 });

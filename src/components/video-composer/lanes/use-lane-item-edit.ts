@@ -12,7 +12,9 @@
  * @module components/video-composer/lanes/use-lane-item-edit
  */
 
-import { useCallback, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+import { useCallback, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react';
+
+import { usePointerDrag } from '@/hooks/gestures/usePointerDrag';
 
 import {
   dragEdit,
@@ -45,12 +47,12 @@ export interface LaneItemHandlers {
   readonly onPointerMove: (event: PointerEvent<HTMLElement>) => void;
   readonly onPointerUp: (event: PointerEvent<HTMLElement>) => void;
   readonly onPointerCancel: (event: PointerEvent<HTMLElement>) => void;
+  readonly onLostPointerCapture: (event: PointerEvent<HTMLElement>) => void;
   readonly onKeyDown: (event: KeyboardEvent<HTMLElement>) => void;
 }
 
-interface DragState {
-  readonly pointerId: number;
-  readonly originX: number;
+interface DragContext<T extends TimelineLaneItem> {
+  readonly item: T;
   readonly secPerPixel: number;
   readonly toleranceSec: number;
   readonly edge: LaneEdge;
@@ -71,50 +73,34 @@ function sameChange(a: LaneItemChange | null, b: LaneItemChange): boolean {
   return a !== null && a.startSec === b.startSec && a.endSec === b.endSec && a.edge === b.edge;
 }
 
-function releaseCapture(event: PointerEvent<HTMLElement>): void {
-  if (event.currentTarget.hasPointerCapture(event.pointerId)) event.currentTarget.releasePointerCapture(event.pointerId);
-}
-
-/** The pointer path: press → capture → emit changes while dragging → release. */
+/** The pointer path: press → capture → emit changes while dragging → release (the ONE drag, `usePointerDrag`). */
 function useLaneDrag<T extends TimelineLaneItem>(options: LaneItemEditOptions<T>) {
-  const drag = useRef<DragState | null>(null);
   const { laneRef, durationSec, fps, snapTargetsSec = NO_TARGETS, onItemChange } = options;
-
-  const begin = useCallback((item: T, event: PointerEvent<HTMLElement>) => {
-    const lane = laneRef.current;
-    if (!onItemChange || !lane || event.button !== 0) return;
-    const width = lane.getBoundingClientRect().width;
-    drag.current = {
-      pointerId: event.pointerId,
-      originX: event.clientX,
-      secPerPixel: secPerPx(1, width, durationSec),
-      toleranceSec: secPerPx(LANE_SNAP_PX, width, durationSec),
-      edge: edgeUnder(event.target),
-      from: { startSec: item.startSec, endSec: item.endSec },
-      last: null,
-    };
-    event.currentTarget.setPointerCapture(event.pointerId);
-  }, [laneRef, durationSec, onItemChange]);
-
-  const track = useCallback((item: T, event: PointerEvent<HTMLElement>) => {
-    const state = drag.current;
-    if (!state || state.pointerId !== event.pointerId || !onItemChange) return;
-    const deltaSec = (event.clientX - state.originX) * state.secPerPixel;
-    const change = dragEdit(state.from, state.edge, deltaSec, {
-      durationSec, fps, snapTargetsSec, snapToleranceSec: state.toleranceSec,
-    });
-    const unchanged = state.last === null && change.startSec === state.from.startSec && change.endSec === state.from.endSec;
-    if (unchanged || sameChange(state.last, change)) return;
-    state.last = change;
-    onItemChange(item, change);
-  }, [durationSec, fps, snapTargetsSec, onItemChange]);
-
-  const end = useCallback((event: PointerEvent<HTMLElement>) => {
-    if (drag.current?.pointerId === event.pointerId) drag.current = null;
-    releaseCapture(event);
-  }, []);
-
-  return { begin, track, end };
+  return usePointerDrag<DragContext<T>, T>({
+    onStart: (event, item) => {
+      const lane = laneRef.current;
+      if (!onItemChange || !lane) return null;
+      const width = lane.getBoundingClientRect().width;
+      return {
+        item,
+        secPerPixel: secPerPx(1, width, durationSec),
+        toleranceSec: secPerPx(LANE_SNAP_PX, width, durationSec),
+        edge: edgeUnder(event.target),
+        from: { startSec: item.startSec, endSec: item.endSec },
+        last: null,
+      };
+    },
+    onMove: (state, { dx }) => {
+      if (!onItemChange) return;
+      const change = dragEdit(state.from, state.edge, dx * state.secPerPixel, {
+        durationSec, fps, snapTargetsSec, snapToleranceSec: state.toleranceSec,
+      });
+      const unchanged = state.last === null && change.startSec === state.from.startSec && change.endSec === state.from.endSec;
+      if (unchanged || sameChange(state.last, change)) return;
+      state.last = change;
+      onItemChange(state.item, change);
+    },
+  });
 }
 
 /** The keyboard path: the edge picked per box, nudges, announcements. */
@@ -145,14 +131,12 @@ function useLaneKeyboard<T extends TimelineLaneItem>(options: LaneItemEditOption
 
 /** Handlers for each box of a lane + the edge currently picked (by keyboard) for a box. */
 export function useLaneItemEdit<T extends TimelineLaneItem>(options: LaneItemEditOptions<T>) {
-  const { begin, track, end } = useLaneDrag(options);
+  const { begin, handlers } = useLaneDrag(options);
   const { edgeOf, onKey } = useLaneKeyboard(options);
   const handlersFor = useCallback((item: T): LaneItemHandlers => ({
-    onPointerDown: (event) => begin(item, event),
-    onPointerMove: (event) => track(item, event),
-    onPointerUp: end,
-    onPointerCancel: end,
+    ...handlers,
+    onPointerDown: (event) => begin(event, item),
     onKeyDown: (event) => onKey(item, event),
-  }), [begin, track, end, onKey]);
+  }), [begin, handlers, onKey]);
   return { handlersFor, edgeOf };
 }
