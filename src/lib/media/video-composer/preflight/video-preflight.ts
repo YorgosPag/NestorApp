@@ -5,7 +5,8 @@
  * It does not re-implement a single check: platform limits come from `platformConstraintIssues`, safe zones from
  * `safeZoneIssues`, caption timing from the cues (`timelineCaptionCues`) and the caption rules
  * (`VIDEO_CAPTION_RULES`), audio from `audioPreflightIssues` (ADR-957 §3.19: AAC dropped · format · loudness ·
- * true peak). New checks (contrast…) join HERE as new issue kinds.
+ * true peak), text contrast from the measurements of `text-contrast` (pixels painted by the caller — this stays pure).
+ * New checks join HERE as new issue kinds.
  *
  * Every issue is a WARNING (Δ36): the video is still produced — a platform may change its limit before we do, and a
  * caption one character too fast is the author's call, not ours.
@@ -16,6 +17,9 @@
  * - `caption-too-brief`: on screen for less than `minEventSec`, whatever its length.
  * A cue LONGER than `maxEventSec` is not reported: the last event of a scene stays until the cut on purpose, and a
  * text that lingers is never unreadable.
+ *
+ * Text contrast (`text-contrast`): a text layer whose worst-5% contrast over what is under it is below its WCAG
+ * threshold (3:1 large · 4,5:1 normal — `textContrastLimit`).
  *
  * Pure.
  *
@@ -32,6 +36,7 @@ import { platformConstraintIssues, timelineVideoFacts, type PlatformConstraintIs
 import { safeZoneIssues, type SafeZoneIssue } from '../safe-zone-check';
 import type { VideoTimeline } from '../timeline-types';
 import { audioPreflightIssues, type AudioPreflightIssue } from './audio-preflight';
+import type { TextContrastMeasurement } from './text-contrast';
 
 /** Rounding slack: a cue exactly at the limit, give or take float noise, passes. */
 const TIMING_EPSILON_SEC = 1e-3;
@@ -52,6 +57,7 @@ export type VideoPreflightIssue =
       readonly durationSec: number;
       readonly limit: number;
     }
+  | ({ readonly kind: 'text-contrast' } & TextContrastMeasurement)
   | AudioPreflightIssue;
 
 export type VideoPreflightIssueKind = VideoPreflightIssue['kind'];
@@ -67,6 +73,10 @@ export interface VideoPreflightInput {
    * render); absent ⇒ the audio is not judged yet.
    */
   readonly audio?: TimelineAudioReport;
+  /**
+   * ADR-957 §3.18 — one measurement per text layer (`useTextContrastProbe`); absent ⇒ the contrast is not judged yet.
+   */
+  readonly contrast?: readonly TextContrastMeasurement[];
 }
 
 function captionIssues(cue: CaptionCue): VideoPreflightIssue[] {
@@ -88,13 +98,24 @@ export function captionPreflightIssues(timeline: VideoTimeline): readonly VideoP
   return timelineCaptionCues(timeline).flatMap(captionIssues);
 }
 
-/** Every warning for this timeline and these destinations, grouped: platform · safe zone · captions · audio. */
+/** The measured text layers that read below their threshold. */
+function textContrastIssues(contrast: readonly TextContrastMeasurement[]): VideoPreflightIssue[] {
+  return contrast
+    .filter((m) => m.ratio < m.limit)
+    .map((m): VideoPreflightIssue => ({ kind: 'text-contrast', ...m }));
+}
+
+/**
+ * Every warning for this timeline and these destinations, grouped: platform · safe zone · captions · readability
+ * (text contrast) · audio.
+ */
 export function videoPreflight(input: VideoPreflightInput): readonly VideoPreflightIssue[] {
-  const { timeline, platforms, codec, audio } = input;
+  const { timeline, platforms, codec, audio, contrast } = input;
   const platform = platformConstraintIssues(timelineVideoFacts(timeline, codec), platforms)
     .map((issue): VideoPreflightIssue => ({ kind: 'platform', ...issue }));
   const safeZone = safeZoneIssues(timeline, platforms)
     .map((issue): VideoPreflightIssue => ({ kind: 'safe-zone', ...issue }));
   const sound = audio ? audioPreflightIssues(audio, platforms) : [];
-  return [...platform, ...safeZone, ...captionPreflightIssues(timeline), ...sound];
+  const readability = contrast ? textContrastIssues(contrast) : [];
+  return [...platform, ...safeZone, ...captionPreflightIssues(timeline), ...readability, ...sound];
 }

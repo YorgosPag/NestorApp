@@ -71,4 +71,21 @@ describe('preflightIssueView', () => {
     expect(limited.text).toBe('media.preflight.issues.loudnessLimited {"lufs":"-17.3","target":"-14"}');
     expect(limited.group).toBe('audio');
   });
+
+  it('text contrast: group «readability», between captions and audio, names the layer and seeks to its moment', () => {
+    const withLayer = {
+      chapters: [{ id: 'c', title: 'c', scenes: [{ id: 's', durationSec: 4, background: { kind: 'color', color: '#000' },
+        layers: [{ id: 'l', kind: 'text', text: 'Θέα στη θάλασσα\nδεύτερη' }] }] }],
+    } as unknown as VideoTimeline;
+    const view = preflightIssueView(
+      { kind: 'text-contrast', chapterIndex: 0, sceneIndex: 0, sceneId: 's', layerId: 'l', atSec: 2.5, ratio: 2.134, limit: 4.5 },
+      { ...ctx, timeline: withLayer },
+    );
+    expect(view).toEqual({
+      group: 'readability',
+      atSec: 2.5,
+      text: 'media.preflight.issues.textContrast {"layer":"Θέα στη θάλασσα","at":"0:02","ratio":"2.1","limit":"4.5"}',
+    });
+    expect(PREFLIGHT_GROUPS.slice(PREFLIGHT_GROUPS.indexOf('captions'))).toEqual(['captions', 'readability', 'audio']);
+  });
 });

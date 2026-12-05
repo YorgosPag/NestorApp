@@ -11,6 +11,18 @@ export {
   type AudioPreflightIssue,
 } from './audio-preflight';
 export {
+  judgeTextContrast,
+  TEXT_CONTRAST_SAMPLE_EDGE,
+  textContrastLimit,
+  textContrastTargets,
+  videoTextSizeClass,
+  type TextContrastMeasurement,
+  type TextContrastTarget,
+  type TextInk,
+  type TextLayerAddress,
+  type VideoTextSizeClass,
+} from './text-contrast';
+export {
   captionPreflightIssues,
   videoPreflight,
   type VideoPreflightInput,

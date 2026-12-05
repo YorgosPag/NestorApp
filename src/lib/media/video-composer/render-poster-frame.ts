@@ -6,6 +6,8 @@
  *   will contain, not a screenshot of the preview canvas (whose CSS size is irrelevant).
  * - **Scoring** paints a small sample (`COVER_SCORE_EDGE`) and measures it with the shared metrics: darkness
  *   (`isDarkFrame`, the rule of the uploaded-video cover) and sharpness (`laplacianVariance`).
+ * - **`sampleTimelineFrame`** is that one offscreen painter, exported: any check that needs the PIXELS of a frame
+ *   (the cover score here, the text contrast of the preflight — ADR-957 §3.18) asks it, so none keeps a canvas of its own.
  *
  * @module lib/media/video-composer/render-poster-frame
  */
@@ -26,6 +28,13 @@ const COVER_SCORE_EDGE = 256;
 interface CoverFrameScore {
   readonly dark: boolean;
   readonly sharpness: number;
+}
+
+/** The pixels of one frame: `width × height`, RGBA 8-bit. */
+export interface TimelineFrameSample {
+  readonly rgba: Uint8ClampedArray;
+  readonly width: number;
+  readonly height: number;
 }
 
 function paintFrame(timeline: VideoTimeline, frame: number, assets: TimelineAssets, maxEdge?: number) {
@@ -50,14 +59,21 @@ function canvasToBlob(canvas: VideoFrameCanvas): Promise<Blob> {
   });
 }
 
+/** `frame` painted by THE renderer offscreen, its long edge at most `maxEdge` (`posterFrameSize`), as pixels. */
+export function sampleTimelineFrame(
+  timeline: VideoTimeline,
+  frame: number,
+  assets: TimelineAssets,
+  maxEdge: number,
+): TimelineFrameSample {
+  const { ctx, size } = paintFrame(timeline, frame, assets, maxEdge);
+  return { rgba: ctx.getImageData(0, 0, size.width, size.height).data, width: size.width, height: size.height };
+}
+
 /** Darkness + sharpness of `frame`, measured on a small sample painted by the renderer. */
 export function scoreCoverFrame(timeline: VideoTimeline, frame: number, assets: TimelineAssets): CoverFrameScore {
-  const { ctx, size } = paintFrame(timeline, frame, assets, COVER_SCORE_EDGE);
-  const rgba = ctx.getImageData(0, 0, size.width, size.height).data;
-  return {
-    dark: isDarkFrame(rgba),
-    sharpness: laplacianVariance(lumaPlane(rgba, size.width, size.height), size.width, size.height),
-  };
+  const { rgba, width, height } = sampleTimelineFrame(timeline, frame, assets, COVER_SCORE_EDGE);
+  return { dark: isDarkFrame(rgba), sharpness: laplacianVariance(lumaPlane(rgba, width, height), width, height) };
 }
 
 /**

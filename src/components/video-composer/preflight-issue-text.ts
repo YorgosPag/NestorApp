@@ -15,10 +15,10 @@ import type { PlatformConstraintCode, TimelineLayer, VideoPreflightIssue, VideoT
 import { formatFileSize } from '@/utils/file-validation';
 import { timelineLayerName } from './timeline-layer-name';
 
-export type PreflightGroup = 'platform' | 'safeZone' | 'captions' | 'audio';
+export type PreflightGroup = 'platform' | 'safeZone' | 'captions' | 'readability' | 'audio';
 
 /** Display order of the groups — the order `videoPreflight` builds its list in. */
-export const PREFLIGHT_GROUPS: readonly PreflightGroup[] = ['platform', 'safeZone', 'captions', 'audio'];
+export const PREFLIGHT_GROUPS: readonly PreflightGroup[] = ['platform', 'safeZone', 'captions', 'readability', 'audio'];
 
 export interface PreflightIssueView {
   readonly group: PreflightGroup;
@@ -89,6 +89,19 @@ function safeZoneView(issue: IssueOf<'safe-zone'>, { t, timeline }: PreflightTex
   return { group: 'safeZone', atSec: issue.fromSec, text };
 }
 
+/** §3.18 — a text layer that reads below its WCAG threshold: named as the safe-zone list names it, seeks to its frame. */
+function textContrastView(issue: IssueOf<'text-contrast'>, { t, language, timeline }: PreflightTextContext): PreflightIssueView {
+  const kindName = (kind: TimelineLayer['kind']) => t(`media.safeZones.layerKinds.${kind}`);
+  const ratio = (value: number) => formatNumberIn(language, value, { maximumFractionDigits: 1 });
+  const text = t('media.preflight.issues.textContrast', {
+    layer: timelineLayerName(timeline, issue, kindName),
+    at: formatMediaClock(issue.atSec),
+    ratio: ratio(issue.ratio),
+    limit: ratio(issue.limit),
+  });
+  return { group: 'readability', atSec: issue.atSec, text };
+}
+
 /** The four audio kinds of ADR-957 §3.19 — whole-video findings, nothing to seek to. */
 function audioText(issue: IssueOf<'audio-dropped' | 'audio-format' | 'loudness-off-target' | 'true-peak-over'>,
   { t, language }: PreflightTextContext): string {
@@ -123,6 +136,8 @@ export function preflightIssueView(issue: VideoPreflightIssue, ctx: PreflightTex
     case 'caption-too-brief':
       return captionView(ctx.t, 'media.preflight.issues.captionTooBrief', issue.cue.text, issue.cue.startSec,
         { duration: n(issue.durationSec, 2), limit: n(issue.limit, 2) });
+    case 'text-contrast':
+      return textContrastView(issue, ctx);
     case 'audio-dropped':
     case 'audio-format':
     case 'loudness-off-target':

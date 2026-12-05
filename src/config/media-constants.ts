@@ -77,6 +77,17 @@ export const VIDEO_CAPTION_RULES = {
 } as const;
 
 /**
+ * ADR-957 §3.18 — the CSS width a video frame's SHORT side is judged at, when the preflight decides whether a text
+ * layer is «large» in the sense of WCAG 2.2 §1.4.3 (18pt, or 14pt bold ⇒ 3:1; otherwise 4,5:1 — `WCAG_LARGE_TEXT`).
+ *
+ * A video frame has no CSS pixels; the WCAG thresholds are defined in them. 320 = the reflow width of WCAG §1.4.10,
+ * i.e. the narrowest common phone — the CONSERVATIVE choice: the video shown smallest, its text smallest.
+ * ⚠️ Raising it (e.g. 360) makes more text count as «large» ⇒ judged at 3:1 instead of 4,5:1 ⇒ LESS strict. Do not
+ * relax it blind.
+ */
+export const VIDEO_TEXT_REFERENCE_CSS_PX = 320;
+
+/**
  * ADR-957 §3.12 — the composed-video bitrate, read from YouTube's OFFICIAL SDR upload table
  * (support.google.com/youtube/answer/1722171, verified live 2026-12-03), VBR.
  *

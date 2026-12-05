@@ -10,6 +10,8 @@
  *
  * Codec: the one this browser will encode with (`useEncodableVideoCodec`); absent ⇒ not judged yet.
  *
+ * Text contrast (§3.18): one measurement per text layer (`useTextContrastProbe`); absent ⇒ not judged yet.
+ *
  * @module hooks/media/useVideoPreflight
  */
 
@@ -19,6 +21,7 @@ import type { VideoPlatformId } from '@/config/video-platform-specs';
 import type { EncodableVideoCodec } from '@/lib/media/video-encoding';
 import {
   videoPreflight,
+  type TextContrastMeasurement,
   type TimelineAudioReport,
   type VideoPreflightIssue,
   type VideoTimeline,
@@ -29,6 +32,10 @@ export function useVideoPreflight(
   platforms: readonly VideoPlatformId[],
   audio?: TimelineAudioReport,
   codec?: EncodableVideoCodec,
+  contrast?: readonly TextContrastMeasurement[],
 ): readonly VideoPreflightIssue[] {
-  return useMemo(() => videoPreflight({ timeline, platforms, audio, codec }), [timeline, platforms, audio, codec]);
+  return useMemo(
+    () => videoPreflight({ timeline, platforms, audio, codec, contrast }),
+    [timeline, platforms, audio, codec, contrast],
+  );
 }

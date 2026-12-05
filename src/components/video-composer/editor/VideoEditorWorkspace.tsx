@@ -30,6 +30,7 @@ import { useCaptionTrack } from '@/hooks/media/useCaptionTrack';
 import { useEncodableVideoCodec } from '@/hooks/media/useEncodableVideoCodec';
 import { useMixPlayback } from '@/hooks/media/useMixPlayback';
 import { useSafeZones } from '@/hooks/media/useSafeZones';
+import { useTextContrastProbe } from '@/hooks/media/useTextContrastProbe';
 import { useVideoPreflight } from '@/hooks/media/useVideoPreflight';
 import { usePosterFrame } from '@/hooks/media/usePosterFrame';
 import { audioReportOf, useTimelineAudioMix } from '@/hooks/media/useTimelineAudioMix';
@@ -104,7 +105,8 @@ function useVideoEditorState(props: VideoEditorWorkspaceProps) {
   const poster = usePosterFrame(timeline, assets);
   const captions = useCaptionTrack(timeline, fileName);
   const codec = useEncodableVideoCodec(timeline);
-  const preflight = useVideoPreflight(timeline, zones.platforms, audio.report, codec);
+  const contrast = useTextContrastProbe(timeline, assets);
+  const preflight = useVideoPreflight(timeline, zones.platforms, audio.report, codec, contrast);
   const engine = useTimelinePlayerEngine({
     timeline: captions.displayTimeline, assets, loop: false, autoPlay: props.autoPlay ?? false,
     suspended: exportJob.exporting,

@@ -18,6 +18,15 @@
  *    κλάσεις και απαιτεί να συμφωνούν — αλλάζει το ένα χωρίς το άλλο ⇒ κόκκινο.
  */
 
+import {
+  contrastVerdict,
+  luminanceContrast,
+  relativeLuminance as rgbRelativeLuminance,
+  WCAG_CONTRAST,
+  worstPercentile,
+  type ContrastVerdict,
+} from '@/lib/color/wcag-contrast';
+
 /** Άλφα του μαύρου στρώματος στο 0% · 50% · 100% του πλάτους (from · via · to). */
 export const HERO_SCRIM_STOPS = {
   day: [0.75, 0.45, 0.1],
@@ -26,8 +35,8 @@ export const HERO_SCRIM_STOPS = {
 
 export type HeroScrimTheme = keyof typeof HERO_SCRIM_STOPS;
 
-/** WCAG 1.4.3: μεγάλο κείμενο (τίτλος) 3:1 · κανονικό (υπότιτλος) 4,5:1. */
-export const HERO_CONTRAST_THRESHOLDS = { large: 3, normal: 4.5 } as const;
+/** WCAG 1.4.3: μεγάλο κείμενο (τίτλος) 3:1 · κανονικό (υπότιτλος) 4,5:1 — το ΕΝΑ μητρώο (`lib/color/wcag-contrast`). */
+export const HERO_CONTRAST_THRESHOLDS = WCAG_CONTRAST;
 
 /**
  * **Πού κάθεται το κείμενο** μέσα στο κάδρο, σε κλάσματα — τίτλος + υπότιτλος, πάνω από το πλαίσιο.
@@ -44,7 +53,7 @@ export interface HeroTextZone {
 
 export const HERO_TEXT_ZONE: HeroTextZone = { x0: 0.02, x1: 0.6, y0: 0.26, y1: 0.44 };
 
-export type HeroLegibilityVerdict = 'pass' | 'large-only' | 'fail';
+export type HeroLegibilityVerdict = ContrastVerdict;
 
 export interface HeroLegibility {
   /** Η αντίθεση λευκού κειμένου στο χειρότερο 5% της ζώνης. */
@@ -53,22 +62,20 @@ export interface HeroLegibility {
 }
 
 // ============================================================================
-// 1. ΑΡΙΘΜΗΤΙΚΗ WCAG
+// 1. ΑΡΙΘΜΗΤΙΚΗ WCAG — λεπτό στρώμα πάνω στο `lib/color/wcag-contrast` (ίδιες υπογραφές, ίδιοι αριθμοί)
 // ============================================================================
 
-function linear(channel: number): number {
-  const c = channel / 255;
-  return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-}
+/** Φωτεινότητα του λευκού κειμένου: `relativeLuminance(255,255,255)` = 1, ακριβώς. */
+const WHITE_LUMINANCE = 1;
 
 /** Σχετική φωτεινότητα sRGB (WCAG 2.2). */
 export function relativeLuminance(r: number, g: number, b: number): number {
-  return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b);
+  return rgbRelativeLuminance({ r, g, b });
 }
 
 /** Αντίθεση **λευκού** κειμένου πάνω σε φόντο φωτεινότητας `L`. */
 export function contrastOnWhite(luminance: number): number {
-  return 1.05 / (luminance + 0.05);
+  return luminanceContrast(WHITE_LUMINANCE, luminance);
 }
 
 /** Άλφα του στρώματος σε οριζόντια θέση `x ∈ [0,1]` — γραμμική παρεμβολή ανάμεσα στις στάσεις. */
@@ -79,8 +86,7 @@ export function scrimAlphaAt(theme: HeroScrimTheme, x: number): number {
 }
 
 export function verdictFor(ratio: number): HeroLegibilityVerdict {
-  if (ratio >= HERO_CONTRAST_THRESHOLDS.normal) return 'pass';
-  return ratio >= HERO_CONTRAST_THRESHOLDS.large ? 'large-only' : 'fail';
+  return contrastVerdict(ratio);
 }
 
 // ============================================================================
@@ -125,7 +131,7 @@ export function judgeHeroLegibility(
   theme: HeroScrimTheme,
   zone: HeroTextZone = HERO_TEXT_ZONE,
 ): HeroLegibility {
-  const luminances: number[] = [];
+  const ratios: number[] = [];
   const [x0, x1] = [Math.floor(zone.x0 * width), Math.ceil(zone.x1 * width)];
   const [y0, y1] = [Math.floor(zone.y0 * height), Math.ceil(zone.y1 * height)];
 
@@ -133,13 +139,10 @@ export function judgeHeroLegibility(
     for (let x = x0; x < x1; x += 1) {
       const i = (y * width + x) * 4;
       const keep = 1 - scrimAlphaAt(theme, (x + 0.5) / width);
-      luminances.push(relativeLuminance(rgba[i] * keep, rgba[i + 1] * keep, rgba[i + 2] * keep));
+      ratios.push(contrastOnWhite(relativeLuminance(rgba[i] * keep, rgba[i + 1] * keep, rgba[i + 2] * keep)));
     }
   }
-  if (luminances.length === 0) return { worstRatio: Number.POSITIVE_INFINITY, verdict: 'pass' };
-
-  luminances.sort((a, b) => a - b);
-  const brightest5 = luminances[Math.min(luminances.length - 1, Math.floor(luminances.length * 0.95))];
-  const worstRatio = contrastOnWhite(brightest5);
+  // Κενή ζώνη ⇒ `+∞` ⇒ 'pass' (όπως πριν).
+  const worstRatio = worstPercentile(ratios);
   return { worstRatio, verdict: verdictFor(worstRatio) };
 }

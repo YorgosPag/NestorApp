@@ -55,7 +55,7 @@ export {
   type VideoFacts,
 } from './platform-constraints';
 export { collectTimelineAssetIds, renderTimelineFrame } from './render-timeline-frame';
-export { renderCoverFrame, scoreCoverFrame } from './render-poster-frame';
+export { renderCoverFrame, sampleTimelineFrame, scoreCoverFrame, type TimelineFrameSample } from './render-poster-frame';
 export {
   safeZoneApplies,
   safeZoneCoveredBoxes,
