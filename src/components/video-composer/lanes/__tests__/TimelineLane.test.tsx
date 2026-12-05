@@ -118,4 +118,38 @@ describe('TimelineLane', () => {
     fireEvent.pointerCancel(box(1), { pointerId: 2 });
     expect(captured.size).toBe(0);
   });
+
+  it('Λ8 — renderBackdrop fills the WHOLE box, behind the label, with the box span', () => {
+    const renderBackdrop = jest.fn((item: TimelineLaneItem) => <i data-testid={`bg-${item.id}`} />);
+    renderLane({ renderBackdrop });
+    const layer = screen.getByTestId('bg-b').parentElement as HTMLElement;
+    expect(layer.className).toBe('absolute inset-0');
+    expect(layer.parentElement).toBe(box(1));
+    expect(layer.nextElementSibling?.textContent).toBe('B'); // the label comes after the backdrop (painted on top)
+    expect(renderBackdrop).toHaveBeenCalledWith(ITEMS[1], { start: 0.2, width: 0.3 }, 1000);
+    expect(layer.nextElementSibling?.className).toContain('pointer-events-none'); // never covers an edge handle
+  });
+
+  // The text-node press passes because React hands the handler the text node's PARENT as target — it pins the end
+  // result, not the `instanceof Element` guard of `isIgnored` (which protects native listeners).
+  it('Λ9 — a press on a data-lane-ignore target inside a box starts NO drag and takes no capture (also from a text node)', () => {
+    const onItemChange = jest.fn();
+    renderLane({ onItemChange, renderBackdrop: (item) => <span data-lane-ignore data-testid={`h-${item.id}`}>x</span> });
+    const handle = screen.getByTestId('h-b');
+    fireEvent.pointerDown(handle, { pointerId: 3, button: 0, clientX: 300 });
+    fireEvent.pointerMove(box(1), { pointerId: 3, clientX: 380 });
+    expect(onItemChange).not.toHaveBeenCalled();
+    expect(captured.size).toBe(0);
+    fireEvent.pointerDown(handle.firstChild as Text, { pointerId: 4, button: 0, clientX: 300 });
+    fireEvent.pointerMove(box(1), { pointerId: 4, clientX: 380 });
+    expect(onItemChange).not.toHaveBeenCalled();
+  });
+
+  it('Λ10 — size: default h-9, tall h-14', () => {
+    const { container, rerender } = renderLane();
+    expect(container.querySelector('.h-9')).not.toBeNull();
+    rerender(<TimelineLane id="scenes" label="Σκηνές" durationSec={10} fps={30} items={ITEMS} size="tall" />);
+    expect(container.querySelector('.h-14')).not.toBeNull();
+    expect(container.querySelector('.h-9')).toBeNull();
+  });
 });

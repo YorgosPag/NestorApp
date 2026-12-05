@@ -12,6 +12,8 @@
  * @module components/video-composer/lanes/timeline-lane-geometry
  */
 
+import type { TimelineSpanEdge, TimelineSpanEdit } from '@/lib/media/video-composer';
+
 export interface TimelineLaneItem {
   readonly id: string;
   readonly startSec: number;
@@ -19,15 +21,11 @@ export interface TimelineLaneItem {
   readonly label: string;
 }
 
-/** What an edit moves: the whole box, or one of its edges. */
-export type LaneEdge = 'move' | 'start' | 'end';
+/** What an edit moves: the whole box, or one of its edges — THE neutral `TimelineSpanEdge`. */
+export type LaneEdge = TimelineSpanEdge;
 
-/** A proposed change of one box — the consumer decides whether to accept it. */
-export interface LaneItemChange {
-  readonly startSec: number;
-  readonly endSec: number;
-  readonly edge: LaneEdge;
-}
+/** A proposed change of one box (the consumer decides whether to accept it) — THE neutral `TimelineSpanEdit`. */
+export type LaneItemChange = TimelineSpanEdit;
 
 /** Position on a lane as fractions (0 … 1) of its width. */
 export interface LaneSpan {

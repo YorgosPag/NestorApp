@@ -29,6 +29,7 @@ import {
   type LaneSpan,
   type TimelineLaneItem,
 } from './timeline-lane-geometry';
+import { LANE_HEIGHT_CLASS, LANE_ROW_CLASS, type LaneSize } from './timeline-lane-layout';
 import { useLaneItemEdit, type LaneEditAnnouncement, type LaneItemHandlers } from './use-lane-item-edit';
 
 export interface TimelineLaneProps<T extends TimelineLaneItem = TimelineLaneItem> {
@@ -45,6 +46,13 @@ export interface TimelineLaneProps<T extends TimelineLaneItem = TimelineLaneItem
   readonly snapTargetsSec?: readonly number[];
   /** The box's content (default: its label). `span` in fractions of the lane, `laneWidthPx` for layout decisions. */
   readonly renderItem?: (item: T, span: LaneSpan, laneWidthPx: number) => ReactNode;
+  /**
+   * What fills the WHOLE box behind its label (e.g. a waveform), in an `absolute inset-0` layer. The consumer hides what
+   * is decorative (`aria-hidden`); its own pointer targets carry `data-lane-ignore` so they do not move the box.
+   */
+  readonly renderBackdrop?: (item: T, span: LaneSpan, laneWidthPx: number) => ReactNode;
+  /** Height of the lane: `tall` leaves room for a waveform. */
+  readonly size?: LaneSize;
   /** A control on the boundary between two neighbouring boxes (outside the boxes — never a button inside a button). */
   readonly renderBoundary?: (pair: { readonly before: T; readonly after: T }) => ReactNode;
 }
@@ -93,10 +101,12 @@ interface LaneBoxProps<T extends TimelineLaneItem> {
   readonly describedBy: string;
   readonly handlers: LaneItemHandlers;
   readonly onSelect?: (item: T) => void;
+  readonly backdrop?: ReactNode;
   readonly children: ReactNode;
 }
 
-function LaneBox<T extends TimelineLaneItem>({ item, span, selected, editable, edge, describedBy, handlers, onSelect, children }: LaneBoxProps<T>) {
+function LaneBox<T extends TimelineLaneItem>(props: LaneBoxProps<T>) {
+  const { item, span, selected, editable, edge, describedBy, handlers, onSelect, backdrop, children } = props;
   const { t, i18n } = useTranslation('files-media');
   const ref = useRef<HTMLLIElement>(null);
   // A continuous position is not a class: placed imperatively, as the filmstrip.
@@ -120,8 +130,10 @@ function LaneBox<T extends TimelineLaneItem>({ item, span, selected, editable, e
         )}
         {...handlers}
       >
+        {backdrop !== undefined && <span className="absolute inset-0">{backdrop}</span>}
         {editable && <span data-lane-edge="start" aria-hidden className={cn('absolute inset-y-0 left-0 w-1.5 cursor-ew-resize', edge === 'start' && 'bg-primary')} />}
-        <span className="truncate">{children}</span>
+        {/* On top of the backdrop, but transparent to the pointer: a press on the label never hides an edge handle. */}
+        <span className="pointer-events-none relative truncate">{children}</span>
         {editable && <span data-lane-edge="end" aria-hidden className={cn('absolute inset-y-0 right-0 w-1.5 cursor-ew-resize', edge === 'end' && 'bg-primary')} />}
       </button>
     </li>
@@ -134,20 +146,32 @@ function LaneBoundary({ at, children }: { readonly at: number; readonly children
   return <span ref={ref} className="absolute top-1/2 z-10 -translate-x-1/2 -translate-y-1/2">{children}</span>;
 }
 
+interface LaneBoundariesProps<T extends TimelineLaneItem> {
+  readonly items: readonly T[];
+  readonly durationSec: number;
+  readonly render: NonNullable<TimelineLaneProps<T>['renderBoundary']>;
+}
+
+function LaneBoundaries<T extends TimelineLaneItem>({ items, durationSec, render }: LaneBoundariesProps<T>) {
+  return laneBoundaries(items).map((pair) => (
+    <LaneBoundary key={`${pair.before.id}|${pair.after.id}`} at={laneSpan(pair.after, durationSec).start}>
+      {render(pair)}
+    </LaneBoundary>
+  ));
+}
+
 export function TimelineLane<T extends TimelineLaneItem>(props: TimelineLaneProps<T>) {
-  const { id, label, durationSec, fps, items, selectedId, onSelect, onItemChange, snapTargetsSec, renderItem, renderBoundary } = props;
+  const { id, label, durationSec, fps, items, selectedId, onSelect, onItemChange, snapTargetsSec, renderItem, renderBackdrop, renderBoundary } = props;
   const { t } = useTranslation('files-media');
   const laneRef = useRef<HTMLDivElement>(null);
   const laneWidthPx = useLaneWidth(laneRef);
   const { message, announce } = useAnnouncer();
   const { handlersFor, edgeOf } = useLaneItemEdit<T>({ laneRef, durationSec, fps, snapTargetsSec, onItemChange, onAnnounce: announce });
-  const labelId = `${id}-label`;
-  const helpId = `${id}-help`;
-
+  const [labelId, helpId] = [`${id}-label`, `${id}-help`];
   return (
-    <div role="group" aria-labelledby={labelId} className="grid grid-cols-[7rem_1fr] items-center gap-2">
+    <div role="group" aria-labelledby={labelId} className={LANE_ROW_CLASS}>
       <span id={labelId} className="truncate text-xs font-medium text-muted-foreground">{label}</span>
-      <div ref={laneRef} className="relative h-9">
+      <div ref={laneRef} className={cn('relative', LANE_HEIGHT_CLASS[props.size ?? 'default'])}>
         <ul className="relative h-full">
           {items.map((item) => {
             const span = laneSpan(item, durationSec);
@@ -162,17 +186,14 @@ export function TimelineLane<T extends TimelineLaneItem>(props: TimelineLaneProp
                 describedBy={helpId}
                 handlers={handlersFor(item)}
                 onSelect={onSelect}
+                backdrop={renderBackdrop?.(item, span, laneWidthPx)}
               >
                 {renderItem ? renderItem(item, span, laneWidthPx) : item.label}
               </LaneBox>
             );
           })}
         </ul>
-        {renderBoundary && laneBoundaries(items).map((pair) => (
-          <LaneBoundary key={`${pair.before.id}|${pair.after.id}`} at={laneSpan(pair.after, durationSec).start}>
-            {renderBoundary(pair)}
-          </LaneBoundary>
-        ))}
+        {renderBoundary && <LaneBoundaries items={items} durationSec={durationSec} render={renderBoundary} />}
       </div>
       <p id={helpId} hidden>{t('media.lanes.instructions')}</p>
       <p role="status" aria-live="polite" className="sr-only">{message}</p>

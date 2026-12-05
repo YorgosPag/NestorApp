@@ -4,7 +4,8 @@
  * ADR-957 §3.21 — editing a box on a lane, by pointer and by keyboard. Both paths end in the SAME pure algebra
  * (`dragEdit` · `nudgeEdit`, `timeline-lane-geometry`) and emit the SAME proposal: `onItemChange(item, change)`.
  *
- * Pointer: press on the box = move it; press on one of its edge handles (`data-lane-edge`) = trim that edge. The delta is
+ * Pointer: press on the box = move it; press on one of its edge handles (`data-lane-edge`) = trim that edge; press on a
+ * consumer's own target inside the box (`data-lane-ignore`, e.g. a fade handle) = nothing here. The delta is
  * measured from where the drag began (no drift), snapped to `snapTargetsSec` within `LANE_SNAP_PX`, and emitted only when
  * the result changes (a frame-grid result does not change on every pointer move).
  * Keyboard: ← → ±1 frame · Shift ±1 s · `[` / `]` pick the start / end edge · Esc back to the whole box.
@@ -69,6 +70,11 @@ function edgeUnder(target: EventTarget): LaneEdge {
   return edge === 'start' || edge === 'end' ? edge : 'move';
 }
 
+/** A consumer's own pointer target inside a box (e.g. a fade handle) — the box does not start a drag from it. */
+function isIgnored(target: EventTarget): boolean {
+  return target instanceof Element && target.closest('[data-lane-ignore]') !== null;
+}
+
 function sameChange(a: LaneItemChange | null, b: LaneItemChange): boolean {
   return a !== null && a.startSec === b.startSec && a.endSec === b.endSec && a.edge === b.edge;
 }
@@ -79,7 +85,7 @@ function useLaneDrag<T extends TimelineLaneItem>(options: LaneItemEditOptions<T>
   return usePointerDrag<DragContext<T>, T>({
     onStart: (event, item) => {
       const lane = laneRef.current;
-      if (!onItemChange || !lane) return null;
+      if (!onItemChange || !lane || isIgnored(event.target)) return null;
       const width = lane.getBoundingClientRect().width;
       return {
         item,
