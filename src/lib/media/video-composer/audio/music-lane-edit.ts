@@ -14,15 +14,12 @@
  */
 
 import type { TimelineMusicClip } from '../timeline-types';
+import type { TimelineSpanEdit } from '../timeline-span-edit';
 import { clampFadeSec } from './audio-settings';
 import { musicClipLoops, placedClipSpan, type AudioPlacementInput } from './audio-mix-plan';
 
-/** A proposed change of one box (structurally the lane shell's `LaneItemChange`). */
-export interface MusicClipEdit {
-  readonly startSec: number;
-  readonly endSec: number;
-  readonly edge: 'move' | 'start' | 'end';
-}
+/** A proposed change of one music box — THE neutral `TimelineSpanEdit` the lane shell also proposes. */
+export type MusicClipEdit = TimelineSpanEdit;
 
 export interface MusicLaneContext extends AudioPlacementInput {
   /** The shortest clip a person can leave on the lane (one frame of the video). */

@@ -33,10 +33,19 @@ import {
 /** Settle time before a level/fade change is re-mixed (a slider drag emits dozens of values). */
 const MIX_DEBOUNCE_MS = 300;
 
+/**
+ * `decoded` = the tracks' buffers as soon as they are decoded — present while a level/fade change is being re-mixed,
+ * so the lane's waveform (built from these SAME buffers) does not blink on every slider move.
+ */
 export type TimelineAudioMixState =
   | { readonly status: 'none' }
-  | { readonly status: 'loading' }
-  | { readonly status: 'ready'; readonly audioAssets: TimelineAudioAssets; readonly mix: RenderedAudioMix }
+  | { readonly status: 'loading'; readonly decoded?: TimelineAudioAssets }
+  | {
+      readonly status: 'ready';
+      readonly audioAssets: TimelineAudioAssets;
+      readonly mix: RenderedAudioMix;
+      readonly decoded: TimelineAudioAssets;
+    }
   | { readonly status: 'error' };
 
 const NONE: TimelineAudioMixState = { status: 'none' };
@@ -110,6 +119,7 @@ export function useTimelineAudioMix(timeline: VideoTimeline): TimelineAudioMixSt
 
   if (decoded === 'none') return NONE;
   if (decoded === 'error' || mixed === 'error') return ERROR;
-  if (decoded === 'loading' || mixed === null || mixed.assets !== decoded) return LOADING;
-  return { status: 'ready', audioAssets: decoded, mix: mixed.mix };
+  if (decoded === 'loading') return LOADING;
+  if (mixed === null || mixed.assets !== decoded) return { status: 'loading', decoded };
+  return { status: 'ready', audioAssets: decoded, mix: mixed.mix, decoded };
 }

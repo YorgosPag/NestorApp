@@ -38,11 +38,17 @@ export {
 } from './audio-mix-plan';
 export {
   buildPeakPyramid,
+  buildPeakPyramidAsync,
+  knownPeakPyramid,
   levelFor,
   PEAK_BASE_SAMPLES,
+  PEAK_YIELD_DEADLINE_MS,
   peakPyramidOf,
+  peakPyramidOfAsync,
   peaksForClip,
+  yieldToMain,
   type ClipPeaks,
+  type PeakBuildOptions,
   type PeakLevel,
   type PeakPyramid,
   type PeakSource,

@@ -97,4 +97,5 @@ export {
   type SceneTransitionOverrides,
 } from './scene-transition-settings';
 export * from './timeline-types';
+export type { TimelineSpanEdge, TimelineSpanEdit } from './timeline-span-edit';
 export * from './audio';

@@ -7,6 +7,8 @@
  *   no precomputed peak file to drift from the distributed bytes, no second fetch — what is seen is what is heard.
  * 🔑 Pure arithmetic on `Float32Array`s (no Web Audio) ⇒ tested without a browser; one pass per buffer (`peakPyramidOf`
  *   memoises by the buffer object).
+ * 🔑 The editor builds it SLICED (`peakPyramidOfAsync`, yield past a 16 ms deadline) so a long track never blocks
+ *   the playing preview; the sync and sliced builds share THE one sample loop (`fillBaseRange`) and THE one memo.
  *
  * @module lib/media/video-composer/audio/audio-peaks
  */
@@ -45,11 +47,18 @@ export interface PeakSpan {
 /** What `peakPyramidOf` reads of an `AudioBuffer` — a structural type, so a test needs no Web Audio. */
 export type PeakSource = Pick<AudioBuffer, 'numberOfChannels' | 'sampleRate' | 'length' | 'getChannelData'>;
 
-function baseLevel(channels: readonly Float32Array[], length: number): PeakLevel {
+/** An empty base level of a source of `length` samples, to be filled by `fillBaseRange`. */
+function emptyBaseLevel(length: number): PeakLevel {
   const count = Math.ceil(length / PEAK_BASE_SAMPLES);
-  const min = new Float32Array(count);
-  const max = new Float32Array(count);
-  for (let peak = 0; peak < count; peak++) {
+  return { samplesPerPeak: PEAK_BASE_SAMPLES, min: new Float32Array(count), max: new Float32Array(count) };
+}
+
+/**
+ * Fills base peaks `[fromPeak, toPeak)` — THE one loop over samples, shared by the sync and the sliced build, so
+ * the two can never disagree on a value.
+ */
+function fillBaseRange(channels: readonly Float32Array[], length: number, base: PeakLevel, fromPeak: number, toPeak: number): void {
+  for (let peak = fromPeak; peak < toPeak; peak++) {
     const from = peak * PEAK_BASE_SAMPLES;
     const to = Math.min(from + PEAK_BASE_SAMPLES, length);
     let lo = 0;
@@ -61,10 +70,9 @@ function baseLevel(channels: readonly Float32Array[], length: number): PeakLevel
         else if (sample > hi) hi = sample;
       }
     }
-    min[peak] = lo;
-    max[peak] = hi;
+    base.min[peak] = lo;
+    base.max[peak] = hi;
   }
-  return { samplesPerPeak: PEAK_BASE_SAMPLES, min, max };
 }
 
 function halve(level: PeakLevel): PeakLevel {
@@ -80,21 +88,112 @@ function halve(level: PeakLevel): PeakLevel {
   return { samplesPerPeak: level.samplesPerPeak * 2, min, max };
 }
 
-/** The whole pyramid of a track. Channels shorter than `length` are not expected (an `AudioBuffer` never has them). */
-export function buildPeakPyramid(channels: readonly Float32Array[], sampleRate: number, length: number): PeakPyramid {
-  const levels: PeakLevel[] = [baseLevel(channels, length)];
+/** The coarser levels above a filled base (cheap: ≤ one read per base peak in total). */
+function pyramidOver(base: PeakLevel, sampleRate: number, length: number): PeakPyramid {
+  const levels: PeakLevel[] = [base];
   while (levels[levels.length - 1].min.length > 1) levels.push(halve(levels[levels.length - 1]));
   return { sampleRate, length, levels };
 }
 
+/** The whole pyramid of a track. Channels shorter than `length` are not expected (an `AudioBuffer` never has them). */
+export function buildPeakPyramid(channels: readonly Float32Array[], sampleRate: number, length: number): PeakPyramid {
+  const base = emptyBaseLevel(length);
+  fillBaseRange(channels, length, base, 0, base.min.length);
+  return pyramidOver(base, sampleRate, length);
+}
+
+/**
+ * Longest stretch the sliced build works before yielding (ms). web.dev «Optimize long tasks» yields past a 50 ms
+ * deadline; here the editor PLAYS video at the same time, so the budget is one 60 Hz frame — a decode of a long
+ * track must not drop frames of the preview.
+ */
+export const PEAK_YIELD_DEADLINE_MS = 16;
+
+/** Base peaks filled between two deadline checks: 2^16 samples per channel (~1.4 s at 48 kHz). */
+const PEAKS_PER_SLICE = 2 ** 16 / PEAK_BASE_SAMPLES;
+
+export interface PeakBuildOptions {
+  /** Aborting rejects with the signal's reason (an `AbortError`) at the next slice. */
+  readonly signal?: AbortSignal;
+  readonly deadlineMs?: number;
+  /** Clock and yield, injectable so the slicing is testable without a browser. */
+  readonly now?: () => number;
+  readonly yieldToMain?: () => Promise<void>;
+}
+
+interface YieldingScheduler {
+  readonly yield: () => Promise<void>;
+}
+
+function isYieldingScheduler(value: unknown): value is YieldingScheduler {
+  return typeof value === 'object' && value !== null && typeof Reflect.get(value, 'yield') === 'function';
+}
+
+/**
+ * web.dev's yield: `scheduler.yield()` where the browser has it (the continuation keeps its priority), otherwise
+ * a `setTimeout(0)` macrotask — which still lets input and paint run between slices.
+ */
+export function yieldToMain(): Promise<void> {
+  const scheduler: unknown = Reflect.get(globalThis, 'scheduler');
+  if (isYieldingScheduler(scheduler)) return scheduler.yield();
+  return new Promise((resolve) => setTimeout(resolve, 0));
+}
+
+/**
+ * The SAME pyramid as `buildPeakPyramid`, built in slices on the main thread that yield whenever a slice ran past
+ * the deadline (yield on a deadline, not after every slice — web.dev). Not a worker: the buffer would be copied
+ * (~56 MB per channel for a 5-minute track) to save work that slices already keep off the frame budget.
+ */
+export async function buildPeakPyramidAsync(
+  channels: readonly Float32Array[],
+  sampleRate: number,
+  length: number,
+  options: PeakBuildOptions = {},
+): Promise<PeakPyramid> {
+  const { signal, deadlineMs = PEAK_YIELD_DEADLINE_MS, now = () => performance.now(), yieldToMain: yieldFn = yieldToMain } = options;
+  const base = emptyBaseLevel(length);
+  let lastYield = now();
+  for (let from = 0; from < base.min.length; from += PEAKS_PER_SLICE) {
+    signal?.throwIfAborted();
+    fillBaseRange(channels, length, base, from, Math.min(from + PEAKS_PER_SLICE, base.min.length));
+    if (now() - lastYield > deadlineMs) {
+      await yieldFn();
+      lastYield = now();
+    }
+  }
+  signal?.throwIfAborted();
+  return pyramidOver(base, sampleRate, length);
+}
+
 const pyramids = new WeakMap<PeakSource, PeakPyramid>();
+
+const channelsOf = (buffer: PeakSource): Float32Array[] =>
+  Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
+
+/** The pyramid of a buffer if it was already built (by either path), without building it. */
+export function knownPeakPyramid(buffer: PeakSource): PeakPyramid | undefined {
+  return pyramids.get(buffer);
+}
 
 /** The pyramid of a decoded buffer, built once per buffer object (dropping the buffer drops it). */
 export function peakPyramidOf(buffer: PeakSource): PeakPyramid {
   const known = pyramids.get(buffer);
   if (known) return known;
-  const channels = Array.from({ length: buffer.numberOfChannels }, (_, c) => buffer.getChannelData(c));
-  const pyramid = buildPeakPyramid(channels, buffer.sampleRate, buffer.length);
+  const pyramid = buildPeakPyramid(channelsOf(buffer), buffer.sampleRate, buffer.length);
+  pyramids.set(buffer, pyramid);
+  return pyramid;
+}
+
+/**
+ * `peakPyramidOf` without a long task: sliced (`buildPeakPyramidAsync`) and memoised in the SAME map, so a buffer
+ * built by either path is never built again. An aborted build stores nothing.
+ */
+export async function peakPyramidOfAsync(buffer: PeakSource, options: PeakBuildOptions = {}): Promise<PeakPyramid> {
+  const known = pyramids.get(buffer);
+  if (known) return known;
+  const pyramid = await buildPeakPyramidAsync(channelsOf(buffer), buffer.sampleRate, buffer.length, options);
+  const raced = pyramids.get(buffer);
+  if (raced) return raced;
   pyramids.set(buffer, pyramid);
   return pyramid;
 }
