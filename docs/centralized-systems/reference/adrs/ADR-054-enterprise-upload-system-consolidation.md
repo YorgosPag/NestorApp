@@ -75,6 +75,12 @@ handleMultiplePhotosChange (functional updater) → setEditedData
 
 ## Changelog
 
+### 2026-12-05 — Επιλογή αρχείου από κλειστή θέση (`onPickWhileDisabled`) · `useStartEditWithFile` (ADR-956 Φ1/Φ2)
+
+- **`EnterprisePhotoUpload.onPickWhileDisabled?: (file) => void`** — ενεργό ΜΟΝΟ όταν `disabled` **και** η θέση είναι άδεια: κλικ/ρίψη ⇒ ο ΙΔΙΟΣ έλεγχος (`upload.validateAndPreview`, άκυρο ⇒ καμία κλήση) ⇒ το αρχείο στον καλούντα· **κανένα** `onFileChange`, **κανένα** ανέβασμα. Η θέση δεν δείχνεται «απαγορευμένη» (`cursor-not-allowed opacity-50`) σε αυτή την κατάσταση. Compact και full μοιράζονται **έναν** ορισμό χειριστών κουτιού (`openImagePicker` · `takeDroppedFile` · `slotDisabledClass`). Χωρίς την ιδιότητα ⇒ ακριβώς η προηγούμενη συμπεριφορά. Με προεπισκόπηση ⇒ το κλικ ανοίγει την προβολή όπως πριν.
+- **`src/hooks/upload/useStartEditWithFile.ts`** (εξάγεται από `@/hooks/upload`) — κρατά το αρχείο που διαλέχτηκε στην προβολή και καλεί `onStartEdit` ΜΙΑ φορά ανά κύκλο· η θέση της επεξεργασίας το παίρνει με `take()` ΜΙΑ φορά (μετά `null`) και τρέχει η **κανονική** ροή (`photoFile` ⇒ `useAutoUploadEffect` ⇒ `FileRecord`). Χρήση: συλλογή φωτογραφιών εταιρείας.
+- Άγκυρες: `src/components/ui/__tests__/enterprise-photo-upload-pick-while-disabled.test.tsx` · `src/hooks/upload/__tests__/useStartEditWithFile.test.tsx`.
+
 ### 2026-12-04 — Αποδιπλασίαση αυτόματου ανεβάσματος ανά `File`, όχι ανά instance (ADR-956 (α))
 
 Ζωντανά, σε δοκιμή στους εξομοιωτές: στη συλλογή φωτογραφιών εταιρείας η **2η** φωτογραφία έδειχνε μόνο προεπισκόπηση `blob:` και

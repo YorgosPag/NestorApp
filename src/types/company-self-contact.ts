@@ -137,7 +137,11 @@ export interface WorkspaceIdentityResponse {
   readonly selfContact: WorkspaceSelfContact | null;
   /** Το λογότυπο του χώρου — η εικόνα που ΔΕΙΧΝΕΙ η επαφή του χώρου. */
   readonly brandLogo: CompanyBrandLogo | null;
-  /** Το ίδιο ταβάνι ρόλων με τις εγγραφές του δεσμού — ο browser δεν κρίνει ρόλους. */
+  /**
+   * Το ίδιο ταβάνι ρόλων με τις εγγραφές του δεσμού — ο browser δεν κρίνει ρόλους. Είναι **και** η σημαία του συνδέσμου
+   * «Ρυθμίσεις εταιρείας» δίπλα στο λογότυπο του χώρου στην επαφή του χώρου (ADR-956 Φ3): `false` ⇒ μόνο η πρόταση ότι
+   * το λογότυπο το αλλάζει διαχειριστής.
+   */
   readonly canEdit: boolean;
 }
 

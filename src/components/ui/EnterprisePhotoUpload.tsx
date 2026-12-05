@@ -70,6 +70,12 @@ export interface EnterprisePhotoUploadProps extends Omit<UseEnterpriseFileUpload
   customFileName?: string;
   /** Photo preview click handler (for gallery modal) */
   onPreviewClick?: () => void;
+  /**
+   * ADR-956 Φ1/Φ2 · ADR-054 — **επιλογή αρχείου ενώ η θέση είναι κλειστή**. Ενεργό ΜΟΝΟ όταν `disabled` και η θέση είναι
+   * **άδεια**: κλικ/ρίψη ⇒ ο ΙΔΙΟΣ έλεγχος εγκυρότητας ⇒ το αρχείο στον καλούντα. **Κανένα** `onFileChange`, **κανένα**
+   * ανέβασμα — ο καλών αποφασίζει (π.χ. ανοίγει την ίδια θέση με `photoFile`). Απούσα ⇒ συμπεριφορά ακριβώς ως πριν.
+   */
+  onPickWhileDisabled?: (file: File) => void;
 
   // =========================================================================
   // 🏢 CANONICAL PIPELINE FIELDS (ADR-031)
@@ -86,6 +92,41 @@ export interface EnterprisePhotoUploadProps extends Omit<UseEnterpriseFileUpload
   createdBy?: string;
   /** 🏢 CANONICAL: Contact name for display name generation */
   contactName?: string;
+}
+
+// ============================================================================
+// SLOT HELPERS (κοινά για compact και full — ΕΝΑΣ ορισμός)
+// ============================================================================
+
+/** Οι χειριστές του κουτιού της θέσης — ίδιο σχήμα και στις δύο όψεις. */
+interface SlotContainerHandlers {
+  readonly onDrop: ((e: React.DragEvent) => void) | undefined;
+  readonly onDragOver: ((e: React.DragEvent) => void) | undefined;
+  readonly onClick: (() => void) | undefined;
+}
+
+/** Ανοίγει τον επιλογέα εικόνας του browser και δίνει το πρώτο αρχείο (ή `null`). */
+function openImagePicker(onFile: (file: File | null) => void): void {
+  const input = document.createElement('input');
+  input.type = 'file';
+  input.accept = 'image/*';
+  input.onchange = (e) => {
+    onFile((e.target as HTMLInputElement).files?.[0] || null);
+  };
+  input.click();
+}
+
+/** Το πρώτο αρχείο μιας ρίψης — η ρίψη δεν φτάνει στον browser (καμία πλοήγηση στο αρχείο). */
+function takeDroppedFile(e: React.DragEvent): File | null {
+  e.preventDefault();
+  e.stopPropagation();
+  return Array.from(e.dataTransfer.files)[0] ?? null;
+}
+
+/** Η όψη της κλειστής θέσης· η άδεια θέση που δέχεται επιλογή (ADR-956 Φ1) **δεν** δείχνεται «απαγορευμένη». */
+function slotDisabledClass(disabled: boolean, hasPreview: boolean, pickable: boolean): string {
+  if (!disabled || pickable) return '';
+  return hasPreview ? 'cursor-default' : 'opacity-50 cursor-not-allowed';
 }
 
 // ============================================================================
@@ -124,6 +165,7 @@ export function EnterprisePhotoUpload({
   photoIndex,
   customFileName,
   onPreviewClick,
+  onPickWhileDisabled,
   // 🏢 CANONICAL: New fields for canonical pipeline (ADR-031)
   contactId,
   companyId,
@@ -200,26 +242,13 @@ export function EnterprisePhotoUpload({
 
   const handleDropWithValidation = (e: React.DragEvent) => {
     if (disabled) return;
-    e.preventDefault();
-    e.stopPropagation();
-
-    const files = Array.from(e.dataTransfer.files);
-    if (files.length > 0) {
-      handleFileSelectionWithValidation(files[0]);
-    }
+    const file = takeDroppedFile(e);
+    if (file) handleFileSelectionWithValidation(file);
   };
 
   const handleClickWithValidation = () => {
     if (disabled) return;
-
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    input.onchange = (e) => {
-      const file = (e.target as HTMLInputElement).files?.[0] || null;
-      handleFileSelectionWithValidation(file);
-    };
-    input.click();
+    openImagePicker(handleFileSelectionWithValidation);
   };
 
   const handleRemoveWithCleanup = (e: React.MouseEvent) => {
@@ -253,6 +282,24 @@ export function EnterprisePhotoUpload({
   // ΣΗΜΕΙΩΣΗ: Για τώρα κρατάμε το default - χρειάζεται smart logic εδώ
   const currentPreview = rawCurrentPreview;
 
+  // ADR-956 Φ1 — κλειστή ΑΛΛΑ άδεια θέση με `onPickWhileDisabled` ⇒ δέχεται επιλογή (ίδιος έλεγχος, κανένα ανέβασμα).
+  const pickWhileDisabled = disabled && !currentPreview ? onPickWhileDisabled : undefined;
+  const acceptPickedFile = (file: File | null) => {
+    if (file && pickWhileDisabled && upload.validateAndPreview(file).isValid) pickWhileDisabled(file);
+  };
+  const containerHandlers = (clickBlocked: boolean): SlotContainerHandlers => (pickWhileDisabled
+    ? {
+      onDrop: (e) => acceptPickedFile(takeDroppedFile(e)),
+      onDragOver: uploadLogic.handleDragOver,
+      onClick: () => openImagePicker(acceptPickedFile),
+    }
+    : {
+      onDrop: disabled ? undefined : handleDropWithValidation,
+      onDragOver: disabled ? undefined : uploadLogic.handleDragOver,
+      onClick: clickBlocked ? undefined : handleClickWithValidation,
+    });
+  const disabledStateClass = slotDisabledClass(disabled, Boolean(currentPreview), pickWhileDisabled !== undefined);
+
   const currentFile = photoFile || upload.currentFile;
   const hasError = upload.error || upload.validationError;
   const isLoading = externalIsLoading ?? upload.isUploading;
@@ -277,13 +324,11 @@ export function EnterprisePhotoUpload({
           className={`
             relative h-full w-full text-center cursor-pointer ${PHOTO_TRANSITIONS.COLORS} overflow-hidden
             ${compactUploadClasses}
-            ${disabled && !currentPreview ? 'opacity-50 cursor-not-allowed' : disabled ? 'cursor-default' : ''}
+            ${disabledStateClass}
             ${hasError ? `${quick.error} bg-destructive/10` : ''}
             ${!currentPreview ? getDynamicBackgroundClass(PHOTO_COLORS.EMPTY_STATE_BACKGROUND) : ''}
           `}
-          onDrop={disabled ? undefined : handleDropWithValidation}
-          onDragOver={disabled ? undefined : uploadLogic.handleDragOver}
-          onClick={disabled ? undefined : handleClickWithValidation}
+          {...containerHandlers(disabled)}
         >
           {currentPreview ? (
             <PhotoPreview
@@ -335,14 +380,12 @@ export function EnterprisePhotoUpload({
         className={`
           relative p-6 text-center cursor-pointer ${PHOTO_TRANSITIONS.COLORS} ${PHOTO_HEIGHTS.STANDARD} flex flex-col items-center justify-center
           ${fullUploadClasses}
-          ${disabled && !currentPreview ? 'opacity-50 cursor-not-allowed' : disabled ? 'cursor-default' : ''}
+          ${disabledStateClass}
           ${hasError ? `${quick.error} bg-destructive/10` : ''}
           ${isLoading ? 'pointer-events-none' : ''}
           ${!currentPreview ? getDynamicBackgroundClass(PHOTO_COLORS.EMPTY_STATE_BACKGROUND) : ''}
         `}
-        onDrop={disabled ? undefined : handleDropWithValidation}
-        onDragOver={disabled ? undefined : uploadLogic.handleDragOver}
-        onClick={disabled || isLoading ? undefined : handleClickWithValidation}
+        {...containerHandlers(disabled || Boolean(isLoading))}
       >
         {/* Loading State */}
         {isLoading && (

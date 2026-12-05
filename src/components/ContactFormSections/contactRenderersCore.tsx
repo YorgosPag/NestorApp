@@ -6,6 +6,7 @@ import type { ContactType } from '@/types/contacts';
 import type { PhotoSlot } from '@/components/ui/MultiplePhotosUpload';
 import type { FileUploadResult } from '@/hooks/useEnterpriseFileUpload';
 import { ContactCompanyPhotos } from '@/components/contacts/details/workspace-self/ContactCompanyPhotos';
+import type { RegisterFormData } from '@/components/contacts/details/contact-details/useEvidenceRegister';
 import { ContactRelationshipManager } from '@/components/contacts/relationships/ContactRelationshipManager';
 import { RelationshipsSummary } from '@/components/contacts/relationships/RelationshipsSummary';
 import { RelationshipProvider } from '@/components/contacts/relationships/context/RelationshipProvider';
@@ -52,7 +53,8 @@ export interface ContactPhotoHandlerProps {
 /** Ό,τι δίνει **μόνο** η καρτέλα υπάρχουσας επαφής (ADR-950 §9 · §11 · ADR-944 §9.8) — μία δήλωση για section και renderers. */
 export interface ExistingContactRendererProps {
   /** ADR-950 §9 — «Καταχώριση» στοιχείου εγγράφου από την προβολή (μόνο η καρτέλα υπάρχουσας επαφής το δίνει). */
-  onRegisterFormData?: (next: ContactFormData, changes: Partial<ContactFormData>) => Promise<void>;
+  /** ADR-956 Φ1: με `{ kind: 'image' }` γράφει εικόνα επαφής από την προβολή (ίδιος δρόμος, χωρίς καθαρισμό αρχείων). */
+  onRegisterFormData?: RegisterFormData;
   isRegisteringFormData?: boolean;
   /** ADR-950 §11 — ανοίγει την επεξεργασία από την προβολή (η «Πρόταση διεύθυνσης» φτάνει στον editor έδρας με ένα πάτημα). */
   onStartEdit?: () => void;
@@ -335,6 +337,9 @@ export function buildCompanyRenderers(ctx: RendererContext): Record<string, Rend
         uploadHandlers={getPhotoUploadHandlers(formData, ctx.canonicalUploadContext)}
         disabled={disabled}
         className="mt-4"
+        // ADR-956 Φ1/Φ2 — εικόνες από την προβολή· στον κάδο τίποτα (ούτε εγγραφή ούτε άνοιγμα επεξεργασίας).
+        onRegisterImage={ctx.isContactTrashed ? undefined : ctx.onRegisterFormData}
+        onStartEdit={ctx.isContactTrashed ? undefined : ctx.onStartEdit}
       />
     ),
 

@@ -154,6 +154,10 @@
       "captionLabel": "Λεζάντα",
       "captionCounter": "{length} / {max}",
       "apply": "Εφαρμογή"
+    },
+    "viewImage": {
+      "logoSaved": "Το λογότυπο αποθηκεύτηκε.",
+      "photoSaved": "Η φωτογραφία εκπροσώπου αποθηκεύτηκε."
     }
   },
   "upload": {

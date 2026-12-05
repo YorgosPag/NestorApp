@@ -41,3 +41,9 @@ export {
   type UseFileSelectionHandlersConfig,
   type FileSelectionHandlers,
 } from './useFileSelectionHandlers';
+
+export {
+  // ADR-956 Φ2 — αρχείο από την προβολή ⇒ άνοιγμα επεξεργασίας ⇒ παράδοση ΜΙΑ φορά στη θέση ανεβάσματος
+  useStartEditWithFile,
+  type StartEditWithFile,
+} from './useStartEditWithFile';

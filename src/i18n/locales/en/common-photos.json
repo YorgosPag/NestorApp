@@ -154,6 +154,10 @@
       "captionLabel": "Caption",
       "captionCounter": "{length} / {max}",
       "apply": "Apply"
+    },
+    "viewImage": {
+      "logoSaved": "Logo saved.",
+      "photoSaved": "Representative photo saved."
     }
   },
   "upload": {

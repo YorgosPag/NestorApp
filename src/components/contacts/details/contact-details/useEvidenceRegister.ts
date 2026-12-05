@@ -9,8 +9,41 @@ import { createModuleLogger } from '@/lib/telemetry';
 
 const logger = createModuleLogger('ContactDetails');
 
+/**
+ * Ο τρόπος της καταχώρισης (ADR-956 Φ1):
+ * - απών ⇒ **στοιχείο εγγράφου** (ADR-950 §9) — ακριβώς όπως πάντα·
+ * - `'image'` ⇒ **εικόνα επαφής από την προβολή** (λογότυπο/εκπρόσωπος): ίδιος φραγμός, ίδιοι φρουροί, ίδιο
+ *   `registeredChanges`· γράφει με `updateContactFromForm` (το παλιό αρχείο **μένει** ως `FileRecord` — η αναίρεση το
+ *   ξαναδείχνει), **χωρίς** μήνυμα επιτυχίας (ο καλών δείχνει το toast «Αναίρεση»), και η υπόσχεση **απορρίπτεται** όταν
+ *   δεν γράφτηκε (σφάλμα · φρουρός · άκυρο πεδίο · άλλη αποθήκευση σε εξέλιξη).
+ */
+export interface RegisterFormDataOptions {
+  readonly kind: 'image';
+}
+
 /** «Καταχώριση»: η νέα εικόνα της φόρμας (για τους φρουρούς) και **μόνο** ό,τι άλλαξε (για την εγγραφή). */
-export type RegisterFormData = (next: ContactFormData, changes: Partial<ContactFormData>) => Promise<void>;
+export type RegisterFormData = (
+  next: ContactFormData,
+  changes: Partial<ContactFormData>,
+  options?: RegisterFormDataOptions,
+) => Promise<void>;
+
+/** Η εικόνα (τρόπος `'image'`) **δεν** γράφτηκε — ο καλών κρατά την παλιά τιμή και δεν δείχνει αναίρεση. */
+export class ContactImageNotWrittenError extends Error {
+  constructor() {
+    super('Contact image was not written');
+    this.name = 'ContactImageNotWrittenError';
+  }
+}
+
+type RegisterKind = 'evidence' | 'image';
+
+/** Η εγγραφή ανά τρόπο. ⛔ Η εικόνα ΔΕΝ περνά από τον καθαρισμό αρχείων — το παλιό αρχείο χρειάζεται για την αναίρεση. */
+function writeRegisteredChanges(contact: Contact, contactId: string, changes: Partial<ContactFormData>, kind: RegisterKind) {
+  return kind === 'image'
+    ? ContactsService.updateContactFromForm(contactId, changes)
+    : ContactsService.updateExistingContactFromForm(contact, changes);
+}
 
 interface UseEvidenceRegisterParams {
   contact: Contact | null | undefined;
@@ -60,34 +93,41 @@ export function useEvidenceRegister({
     setRegisteredChanges(null);
   }, [contact]);
 
-  const register = useCallback(async (next: ContactFormData, changes: Partial<ContactFormData>): Promise<void> => {
+  /** Επιστρέφει αν **γράφτηκε** — ποτέ δεν ρίχνει (το σφάλμα το λέει εδώ, στον άνθρωπο). */
+  const register = useCallback(async (next: ContactFormData, changes: Partial<ContactFormData>, kind: RegisterKind): Promise<boolean> => {
     const fields = Object.keys(changes);
-    if (!contact?.id || fields.length === 0) return;
+    if (!contact?.id || fields.length === 0) return false;
+    const contactId = contact.id;
 
     const firstErrorKey = fields.map((field) => validateContactField(next, field)).find((key) => key !== undefined);
     if (firstErrorKey !== undefined) {
       contactNotifications.validationReviewFieldsWithHint(firstErrorKey);
-      return;
+      return false;
     }
 
+    let written = false;
     try {
-      await runExistingContactPartialFormUpdate(next, changes, 'EVIDENCE REGISTER', async () => {
-        await ContactsService.updateExistingContactFromForm(contact, changes);
+      await runExistingContactPartialFormUpdate(next, changes, kind === 'image' ? 'IMAGE REGISTER' : 'EVIDENCE REGISTER', async () => {
+        await writeRegisteredChanges(contact, contactId, changes, kind);
+        written = true;
         setRegisteredChanges((previous) => ({ ...previous, ...changes }));
-        logger.info('Document evidence registered on contact', { contactId: contact.id, fields });
-        contactNotifications.updateSuccess();
+        logger.info(kind === 'image' ? 'Contact image registered from view' : 'Document evidence registered on contact', { contactId, fields });
+        if (kind === 'evidence') contactNotifications.updateSuccess();
         onContactUpdated?.();
       });
     } catch (error) {
       logger.error('Failed to register document evidence', error instanceof Error ? error : { error });
       contactNotifications.updateError();
     }
+    return written;
   }, [contact, contactNotifications, onContactUpdated, runExistingContactPartialFormUpdate]);
 
-  const handleRegister = useCallback<RegisterFormData>(
-    (next, changes) => runSave(() => register(next, changes)),
-    [register, runSave],
-  );
+  const handleRegister = useCallback<RegisterFormData>(async (next, changes, options) => {
+    const kind: RegisterKind = options?.kind ?? 'evidence';
+    let written = false;
+    await runSave(async () => { written = await register(next, changes, kind); });
+    if (kind === 'image' && !written) throw new ContactImageNotWrittenError();
+  }, [register, runSave]);
 
   return { registeredChanges, handleRegister: isEditing ? undefined : handleRegister };
 }

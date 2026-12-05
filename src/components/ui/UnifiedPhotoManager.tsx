@@ -5,7 +5,7 @@ import React from 'react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Building2, User, Camera } from 'lucide-react';
 import { useIconSizes } from '@/hooks/useIconSizes';
-import { EnterprisePhotoUpload } from './EnterprisePhotoUpload';
+import { EnterprisePhotoUpload, type EnterprisePhotoUploadProps } from './EnterprisePhotoUpload';
 import { MultiplePhotosUpload } from './MultiplePhotosUpload';
 import type { ContactType, Contact } from '@/types/contacts';
 import type { ContactFormData } from '@/types/ContactFormTypes';
@@ -74,6 +74,29 @@ interface UnifiedPhotoManagerProps {
    * δεν ανεβάζει δεύτερο `logoURL` (ADR-951 §4.8) — το κουτί δεν ξέρει γιατί, απλώς δείχνει ό,τι του δόθηκε.
    */
   logoSlot?: React.ReactNode;
+  /**
+   * Company · ADR-956 Φ1: σύνδεση **προβολής** για λογότυπο/εκπρόσωπο (εικόνα από την προβολή). Απούσα (επεξεργασία,
+   * δημιουργία, κάδος) ⇒ οι θέσεις ακριβώς όπως πριν.
+   */
+  viewSlots?: CompanyPhotoViewSlots;
+}
+
+/**
+ * ADR-956 Φ1 — ό,τι αλλάζει σε **μία** θέση εικόνας όταν η επαφή είναι σε προβολή. Οι ιδιότητες απλώνονται **πάνω** από
+ * εκείνες της ροής επεξεργασίας (η ΙΔΙΑ `EnterprisePhotoUpload`, κανένας δεύτερος δρόμος ανεβάσματος).
+ */
+export interface PhotoSlotViewBinding {
+  /** Νέο κλειδί ⇒ φρέσκια θέση (καμία ξεχασμένη προεπισκόπηση από ακυρωμένη επιλογή). */
+  readonly key: string;
+  readonly uploadProps: Partial<Pick<EnterprisePhotoUploadProps,
+    'photoFile' | 'photoPreview' | 'onFileChange' | 'onUploadComplete' | 'disabled' | 'onPickWhileDisabled'>>;
+  /** Κάτω από τη θέση (π.χ. «Αποθήκευση» / «Ακύρωση»). */
+  readonly footer?: React.ReactNode;
+}
+
+export interface CompanyPhotoViewSlots {
+  readonly logo?: PhotoSlotViewBinding;
+  readonly representative?: PhotoSlotViewBinding;
 }
 
 // ============================================================================
@@ -175,6 +198,7 @@ function CompanyPhotoManager({
   disabled,
   iconSizes,
   logoSlot,
+  viewSlots,
 }: {
   formData: ContactFormData;
   handlers: UnifiedPhotoManagerProps['handlers'];
@@ -182,6 +206,7 @@ function CompanyPhotoManager({
   disabled?: boolean;
   iconSizes: ReturnType<typeof useIconSizes>;
   logoSlot?: React.ReactNode;
+  viewSlots?: CompanyPhotoViewSlots;
 }) {
   const { t } = useTranslation(COMMON_NAMESPACES);
   const handleLogoChange = handlers.handleLogoChange ?? (() => {});
@@ -219,7 +244,9 @@ function CompanyPhotoManager({
           </CardHeader>
           <CardContent>
             {logoSlot ?? (
+            <>
             <EnterprisePhotoUpload
+              key={viewSlots?.logo?.key}
               purpose="logo"
               maxSize={FILE_TYPE_CONFIG.image.maxSize}
               photoFile={formData.logoFile}
@@ -239,7 +266,10 @@ function CompanyPhotoManager({
               contactId={formData.id}
               createdBy={canonicalCreatedBy}
               contactName={undefined} /* SSoT: resolved by usePhotoUploadLogic via resolveContactName() */
+              {...(viewSlots?.logo?.uploadProps ?? {})}
             />
+            {viewSlots?.logo?.footer}
+            </>
             )}
           </CardContent>
         </Card>
@@ -259,7 +289,10 @@ function CompanyPhotoManager({
             </CardTitle>
           </CardHeader>
           <CardContent>
+            {/* ADR-956 Φ1 (έγκριση Giorgio 2026-12-05): μόνο το κλειδί + τα props προβολής ΑΠΛΩΝΟΝΤΑΙ στο τέλος· σε
+                επεξεργασία το `viewSlots` λείπει ⇒ η ροή παραπάνω μένει ΑΚΡΙΒΩΣ ίδια. */}
             <EnterprisePhotoUpload
+              key={viewSlots?.representative?.key}
               purpose="representative"
               maxSize={FILE_TYPE_CONFIG.image.maxSize}
               photoFile={formData.photoFile}
@@ -297,7 +330,9 @@ function CompanyPhotoManager({
               contactId={formData.id}
               createdBy={canonicalCreatedBy}
               contactName={undefined} /* SSoT: resolved by usePhotoUploadLogic via resolveContactName() */
+              {...(viewSlots?.representative?.uploadProps ?? {})}
             />
+            {viewSlots?.representative?.footer}
           </CardContent>
         </Card>
       </div>
@@ -398,6 +433,7 @@ export function UnifiedPhotoManager({
   disabled = false,
   className,
   logoSlot,
+  viewSlots,
 }: UnifiedPhotoManagerProps) {
   // 🎯 ΚΕΝΤΡΙΚΟΠΟΙΗΜΕΝΑ ICON SIZES - ΣΩΣΤΗ ΧΡΗΣΗ
   const iconSizes = useIconSizes();
@@ -425,6 +461,7 @@ export function UnifiedPhotoManager({
           disabled={disabled}
           iconSizes={iconSizes}
           logoSlot={logoSlot}
+          viewSlots={viewSlots}
         />
       )}
 

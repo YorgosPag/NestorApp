@@ -14,7 +14,7 @@
  * ⛔ Ποτέ λογότυπο ή εκπρόσωπος — εκείνα ζουν στις δικές τους θέσεις, πάνω από τη συλλογή.
  */
 
-import { useCallback, useId, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import { CompanyPhotoDetailsDialog } from '@/components/contacts/details/company/CompanyPhotoDetailsDialog';
 import { EnterprisePhotoUpload } from '@/components/ui/EnterprisePhotoUpload';
@@ -23,6 +23,7 @@ import { Button } from '@/components/ui/button';
 import { COMPANY_VIDEO_MIN_PHOTOS } from '@/features/video-studio/company/company-video-readiness';
 import { useAuth } from '@/auth/hooks/useAuth';
 import { useCompanyId } from '@/hooks/useCompanyId';
+import { useStartEditWithFile } from '@/hooks/upload';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { resolveHumanLanguage } from '@/i18n/languages';
 import { resolveLocalizedText } from '@/i18n/localized-text';
@@ -45,6 +46,8 @@ export interface CompanyPhotoGalleryProps {
   readonly formData: ContactFormData;
   readonly setFormData?: (data: ContactFormData) => void;
   readonly disabled: boolean;
+  /** ADR-956 Φ2 — ανοίγει την επεξεργασία από την προβολή· παρόν ⇒ άδεια θέση «πρόσθεσε φωτογραφία» και στην προβολή. */
+  readonly onStartEdit?: () => void;
 }
 
 interface GalleryItemProps {
@@ -99,16 +102,27 @@ interface UploadTileProps {
   readonly formData: ContactFormData;
   readonly index: number;
   readonly onUploaded: (result: FileUploadResult) => void;
+  /** ADR-956 Φ2 — προβολή: κλειστή θέση που δέχεται αρχείο και ανοίγει την επεξεργασία. */
+  readonly onPickWhileViewing?: (file: File) => void;
+  /** ADR-956 Φ2 — επεξεργασία: το αρχείο που διαλέχτηκε στην προβολή, ΜΙΑ φορά (`useStartEditWithFile.take`). */
+  readonly takeInitialFile?: () => File | null;
 }
 
 /** Η θέση ανεβάσματος — η **κανονική** ροή (`FileRecord`), με τα πεδία ενοικίου του χρήστη (ADR-292). */
-function UploadTile({ formData, index, onUploaded }: UploadTileProps) {
+function UploadTile({ formData, index, onUploaded, onPickWhileViewing, takeInitialFile }: UploadTileProps) {
   const companyId = useCompanyId()?.companyId;
   const { user } = useAuth();
   const [pendingFile, setPendingFile] = useState<File | null>(null);
+  // Το αρχείο της προβολής γίνεται το `photoFile` ⇒ το ΥΠΑΡΧΟΝ αυτόματο ανέβασμα (κανένας δεύτερος δρόμος).
+  useEffect(() => {
+    const initial = takeInitialFile?.() ?? null;
+    if (initial) setPendingFile(initial);
+  }, [takeInitialFile]);
   return (
     <li className="rounded-md border border-dashed p-2">
       <EnterprisePhotoUpload
+        disabled={onPickWhileViewing !== undefined}
+        onPickWhileDisabled={onPickWhileViewing}
         purpose="photo"
         maxSize={FILE_TYPE_CONFIG.image.maxSize}
         photoFile={pendingFile}
@@ -140,14 +154,16 @@ function GalleryHeader({ titleId, count }: { readonly titleId: string; readonly 
   );
 }
 
-export function CompanyPhotoGallery({ formData, setFormData, disabled }: CompanyPhotoGalleryProps) {
+export function CompanyPhotoGallery({ formData, setFormData, disabled, onStartEdit }: CompanyPhotoGalleryProps) {
   const { t, i18n } = useTranslation(COMMON_NAMESPACES);
   const language = resolveHumanLanguage(i18n.language);
   const titleId = useId();
   const [editing, setEditing] = useState<CompanyPhoto | null>(null);
   const { update, onUploaded } = useGalleryActions(formData, setFormData);
+  const startEditWithFile = useStartEditWithFile(onStartEdit);
   const photos = readCompanyPhotos(formData.companyPhotos);
   const editable = !disabled && setFormData !== undefined;
+  const pickWhileViewing = editable ? undefined : startEditWithFile.pick;
   const altOf = (photo: CompanyPhoto) => resolveLocalizedText(photo.caption, language)
     || (photo.subject !== null ? t(`photoManager.companyGallery.subjects.${photo.subject}`) : t('photoManager.companyGallery.untitled'));
 
@@ -170,7 +186,24 @@ export function CompanyPhotoGallery({ formData, setFormData, disabled }: Company
         {editable && photos.length < COMPANY_PHOTOS_MAX && (
           // Νέο instance ανά θέση (πρότυπο `MultiplePhotosFull` · ADR-054): η κατάσταση ανεβάσματος δεν
           // κληρονομείται από την προηγούμενη φωτογραφία — ζώνη ασφαλείας πάνω από το guard ανά `File`.
-          <UploadTile key={`company-photo-upload-${photos.length}`} formData={formData} index={photos.length} onUploaded={onUploaded} />
+          <UploadTile
+            key={`company-photo-upload-${photos.length}`}
+            formData={formData}
+            index={photos.length}
+            onUploaded={onUploaded}
+            takeInitialFile={startEditWithFile.take}
+          />
+        )}
+        {pickWhileViewing && photos.length < COMPANY_PHOTOS_MAX && (
+          // ADR-956 Φ2 — από την προβολή (πρότυπο Zillow): άλλο κλειδί από τη θέση της επεξεργασίας ⇒ εκείνη στήνεται
+          // φρέσκια και παίρνει το κρατημένο αρχείο στο mount της.
+          <UploadTile
+            key={`company-photo-pick-${photos.length}`}
+            formData={formData}
+            index={photos.length}
+            onUploaded={onUploaded}
+            onPickWhileViewing={pickWhileViewing}
+          />
         )}
       </ul>
       <CompanyPhotoDetailsDialog
