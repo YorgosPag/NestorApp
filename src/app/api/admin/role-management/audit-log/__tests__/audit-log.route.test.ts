@@ -23,13 +23,15 @@ jest.mock('@/lib/middleware/with-rate-limit', () => ({
   withSensitiveRateLimit: <T>(handler: T) => handler,
 }));
 
+var currentRole = 'company_admin';
+
 jest.mock('@/lib/auth', () => ({
   // ΠΙΣΤΟ mock: τιμά το `requiredGlobalRoles` της δήλωσης (ADR-801 §2.10).
   withAuth: (
     callback: (...args: unknown[]) => Promise<unknown>,
     options?: { requiredGlobalRoles?: readonly string[] },
   ) => async (request: unknown) => {
-    const ctx = { uid: 'u_admin', companyId: 'comp_1', globalRole: 'company_admin' };
+    const ctx = { uid: 'u_admin', companyId: 'comp_1', globalRole: currentRole, mfaEnrolled: false };
     if (options?.requiredGlobalRoles && !options.requiredGlobalRoles.includes(ctx.globalRole)) {
       return { status: 403, json: async () => ({ error: 'Insufficient role' }) };
     }
@@ -131,6 +133,9 @@ jest.mock('@/config/firestore-collections', () => ({
   SUBCOLLECTIONS: { COMPANY_AUDIT_LOGS: 'audit_logs' },
 }));
 
+import { AUDIT_LOG_EXPORT } from '@/lib/auth/role-management-route-policies';
+import { decideBoundaryCeiling } from '@/lib/auth/route-policy';
+import type { GlobalRole } from '@/lib/auth/types';
 import { GET } from '../route';
 
 // ── Βοηθητικά ────────────────────────────────────────────────────────────────
@@ -138,7 +143,7 @@ import { GET } from '../route';
 interface Body {
   success: boolean;
   code?: string;
-  data?: { entries: { id: string }[]; nextCursor: string | null };
+  data?: { entries: { id: string }[]; nextCursor: string | null; capabilities?: { canExport: boolean } };
 }
 
 async function call(query: Record<string, string>): Promise<{ status: number; body: Body }> {
@@ -154,6 +159,7 @@ const entry = (id: string, timestamp: FakeTs, extra: Record<string, unknown> = {
 });
 
 beforeEach(() => {
+  currentRole = 'company_admin';
   reads = 0;
   wheres = [];
   // 6 γραμμές, τρεις με το ΙΔΙΟ timestamp — ώστε το όριο σελίδας να πέσει μέσα στην ισοπαλία.
@@ -242,5 +248,27 @@ describe('GET /api/admin/role-management/audit-log — σελίδα keyset', () 
     wheres = [];
     expect(await readAll(10, { action: 'all' })).toEqual(['y', 'x']);
     expect(wheres).toEqual([]);
+  });
+});
+
+/**
+ * ADR-801 §2.13.2 — `capabilities.canExport` ≡ απόφαση της πόρτας εξαγωγής (`AUDIT_LOG_EXPORT`), όχι αντίγραφο ταβανιού.
+ * ΜΕΤΑΛΛΑΞΗ: `ROLE_MANAGEMENT_READ` αντί `AUDIT_LOG_EXPORT` ⇒ Α-9 κόκκινο στον company_admin.
+ * Οι ρόλοι εκτός ταβανιού ανάγνωσης παίρνουν 403 από το (πιστό) σύνορο ⇒ κανένα affordance δεν διαρρέει (Α-10).
+ */
+describe('GET /api/admin/role-management/audit-log — capabilities', () => {
+  it.each(['super_admin', 'company_admin'])('Α-9 canExport ≡ απόφαση της πόρτας AUDIT_LOG_EXPORT · ρόλος «%s»', async (role) => {
+    currentRole = role;
+    const door = decideBoundaryCeiling({ globalRole: role as GlobalRole, mfaEnrolled: false }, AUDIT_LOG_EXPORT);
+    const { status, body } = await call({ limit: '2' });
+    expect(status).toBe(200);
+    expect(body.data!.capabilities).toEqual({ canExport: door.verdict === 'granted' });
+  });
+
+  it.each(['internal_user', 'external_user'])('Α-10 ρόλος «%s» ⇒ 403, χωρίς capabilities', async (role) => {
+    currentRole = role;
+    const { status, body } = await call({ limit: '2' });
+    expect(status).toBe(403);
+    expect(body.data).toBeUndefined();
   });
 });

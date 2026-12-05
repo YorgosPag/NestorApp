@@ -9,7 +9,7 @@ import type { AuthContext, GlobalRole, PermissionId } from '@/lib/auth';
 import { getAdminAuth, getAdminFirestore } from '@/lib/firebaseAdmin';
 import { setClaimsWithMirror } from '@/lib/auth/set-claims-with-mirror';
 import { composeClaimPayload, checkClaimFits } from '@/lib/auth/claim-payload';
-import { decideRoleGrant, type RoleGrantVerdict } from '@/lib/auth/role-grant';
+import { decideRoleGrant, roleGranterOf, type RoleGrantVerdict } from '@/lib/auth/role-grant';
 import { FieldValue as AdminFieldValue } from 'firebase-admin/firestore';
 import { COLLECTIONS } from '@/config/firestore-collections';
 // ADR-853 Φ3 — ο ΕΝΑΣ γραφέας της ιδιότητας μέλους (άγκυρα Μ2).
@@ -192,7 +192,7 @@ export async function handleSetUserClaims(
     //   `super_admin`, permissions που δεν έχει, και να «τραβήξει» χρήστη άλλου χώρου.
     //   ⚠️ ΔΥΟ κλήσεις, επίτηδες: η πρώτη ΠΡΙΝ την αναζήτηση του στόχου, ώστε ξένος χώρος να
     //   μη μαθαίνει αν υπάρχει ένα uid (404 έναντι 403)· η δεύτερη με τον ΤΩΡΙΝΟ χώρο του στόχου.
-    const granter = { globalRole: ctx.globalRole, companyId: ctx.companyId };
+    const granter = roleGranterOf(ctx);
     const grantRequest = { role: globalRole, companyId, permissions };
     const early = denyGrant(decideRoleGrant(granter, grantRequest), ctx, uid);
     if (early) return early;

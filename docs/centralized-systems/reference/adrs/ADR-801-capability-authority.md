@@ -681,6 +681,40 @@ literal που δήλωναν οι τρεις πόρτες ανάγνωσης. �
 θα συμφωνούσε σήμερα και θα απέκλινε σιωπηλά αύριο. Εκτός εύρους, αμετάβλητα: `identity-remediation`
 (`['super_admin']` literal) και `membership` (`MEMBER_MANAGEMENT_PERMISSION`).
 
+#### 2.13.2 C-γ1 — οι πόροι ανάγνωσης λένε στην οθόνη **τι να δείξει** (2026-12-05)
+
+Πρότυπο Drive `files.capabilities` / GitHub `permissions`: η απάντηση του πόρου κουβαλά τα affordances, υπολογισμένα με
+τη **δήλωση της πόρτας** (`affordanceOf(ctx, X, cache)` · ένα `cache` ανά αίτημα, το τρίτο όρισμα του `withAuth`). Οι τύποι
+ζουν δίπλα στις δηλώσεις, στο `role-management-route-policies.ts` (το διαβάζει και ο πελάτης)· ο **υπολογισμός** σε ΕΝΑ
+server module, `role-management-affordances.ts` (`usersConsoleCapabilities` · `auditLogCapabilities` ·
+`projectMembersCapabilities`). Κάθε route τον καλεί **πρώτο**: κρίνει τον αιτούντα, όχι το αίτημα. (Ως ενσωματωμένος
+κώδικας ανά route, μαζί με το κοινό προοίμιο του handler, έδινε δίδυμο 20 γραμμών που έπιασε το CHECK 3.28.)
+
+| Πόρος (GET) | `data.capabilities` | Πηγή αλήθειας |
+|---|---|---|
+| users | `canEditPlatform` | `affordanceOf(ctx, PLATFORM_ACCOUNT_WRITE)` |
+| users | `grantableRoles` | `grantableRoles(roleGranterOf(ctx))` — ο κριτής `decideRoleGrant` |
+| audit-log | `canExport` | `affordanceOf(ctx, AUDIT_LOG_EXPORT)` |
+| project-members | `canWrite` | `affordanceOf(ctx, PROJECT_MEMBERS_WRITE)` — και στους δύο κλάδους (κενή λίστα · με μέλη) |
+
+**Αποκλίσεις από τον πίνακα του §2.13.1** (απόφαση συντονιστή):
+- **Χωρίς `canChangeRole` · `canSuspend` ανά χρήστη.** Και τα δύο θα ήταν `PLATFORM_ACCOUNT_WRITE`, άρα **ίδια σε κάθε
+  γραμμή**: πεδίο ανά γραμμή θα υποσχόταν κρίση ανά χρήστη που δεν υπάρχει. Ένα `canEditPlatform` για μία δήλωση.
+  ⚠️ Δεν περνά από το `decideRoleGrant`: καμία υπόσχεση πέρα από την πόρτα (σήμερα `BYPASS_ROLES`). Αν η πόρτα ρόλου
+  ανοίξει ποτέ σε `company_admin`, τότε χρειάζεται κρίση ανά στόχο (`targetCurrentCompanyId`) — και τότε ανά γραμμή.
+- **Χωρίς `canApprove`.** Το `MEMBER_APPROVAL` είναι σκέτη ικανότητα (`MEMBER_MANAGEMENT_PERMISSION`), την οποία ο πελάτης
+  ήδη ρωτά μέσω `useInviteCapability` → `useCapability` → `decideCapability`. Δεύτερη πηγή για την ίδια ερώτηση θα
+  μπορούσε να αποκλίνει. Τα ταβάνια ρόλου (`BYPASS_ROLES`) αντίθετα **δεν** εκφράζονται στον `decideCapability`, γι' αυτό
+  ταξιδεύουν από τον πόρο.
+
+**Ένας εγκρίνων**: νέο `roleGranterOf(ctx)` στο `role-grant.ts`. Το καλούν η πόρτα (`claims-handler`) **και** το GET users,
+ώστε ο κριτής να ρωτιέται για τον ίδιο άνθρωπο και στις δύο πλευρές (ήταν χειρόγραφο αντικείμενο στην πόρτα).
+
+**Άγκυρες** (για κάθε ρόλο του καταλόγου, συν δύο άγνωστους): `users-capabilities.test.ts` (`canEditPlatform ≡ πόρτα` ·
+`grantableRoles ≡ decideRoleGrant` ανά υποψήφιο ρόλο · μάρτυρας company_admin) · `project-members-capabilities.test.ts`
+(`canWrite ≡ πόρτα`, δύο κλάδοι) · `audit-log.route.test.ts` Α-9/Α-10 (`canExport ≡ πόρτα` · 403 χωρίς capabilities).
+Η οθόνη τα διαβάζει στο C-γ2.
+
 ## 3. Η έρευνα — τι κάνουν οι μεγάλοι
 
 
@@ -899,6 +933,7 @@ commit**.* Το ίδιο ισχύει και για τον αριθμό ADR.
 
 | Ημ/νία | Τι |
 |---|---|
+| 2026-12-05 | **§2.13.2 — C-γ1: capabilities μέσα στον πόρο.** Τα GET users · audit-log · project-members επιστρέφουν `data.capabilities` (`canEditPlatform` + `grantableRoles` · `canExport` · `canWrite`) από τις δηλώσεις του §2.13.1 μέσω `affordanceOf`, και τον κριτή `decideRoleGrant`. Νέο `roleGranterOf(ctx)` (κοινό στην πόρτα `set-user-claims` και στο GET users). Ο υπολογισμός ζει σε ΕΝΑ server module, το `role-management-affordances.ts`. Αποκλίσεις από τον πίνακα του §2.13.1: όχι `canChangeRole`/`canSuspend` ανά χρήστη (ένα `canEditPlatform`), όχι `canApprove` (το απαντά ήδη το `useInviteCapability`). Άγκυρες ισοδυναμίας «πεδίο ≡ πόρτα» ανά ρόλο σε 3 σουίτες. Ο πελάτης ακολουθεί στο C-γ2. |
 | 2026-12-05 | **§2.13.1 — C-β: οι πόρτες της κονσόλας ρόλων δηλώνουν σταθερά.** Νέο `lib/auth/role-management-route-policies.ts` με 5 δηλώσεις (`ROLE_MANAGEMENT_READ` · `PLATFORM_ACCOUNT_WRITE` · `AUDIT_LOG_EXPORT` · `PROJECT_MEMBERS_WRITE` · `MEMBER_APPROVAL`), η καθεμία με αναγνώστη affordance στο C-γ. 9 route modules / 10 πόρτες τις δηλώνουν στο `withAuth`. Καμία αλλαγή συμπεριφοράς (`ADMINISTRATIVE_ROLES` = ακριβώς το παλιό literal). Το `MEMBER_APPROVAL` εισάγει το `MEMBER_MANAGEMENT_PERMISSION`, όχι δεύτερο literal. Άγκυρα ταυτότητας αναφοράς ανά πόρτα. |
 | 2026-12-05 | **§2.12 — ΕΝΑΣ κριτής για το «θα με άφηνε το σύνορο;» (Φ-Α + Φ-Β).** Το `canEdit` τεσσάρων διαδρομών (`companies/identity` · `brand-logo/versions` · `self-contact` · `settings/ai-processing`) ξανάγραφε το Βήμα 4 του `withAuth` (`ADMINISTRATIVE_ROLES.includes(ctx.globalRole)`) — πέντε αντίγραφα μαζί με το `middleware.ts`. Νέο `lib/auth/route-policy.ts` (`RoutePolicy` · `decideBoundaryCeiling` με ρητή ετυμηγορία · `affordanceOf`) το **καλεί** ο ίδιος ο `withAuth` (Βήματα 4/4b, ίδια logs/απαντήσεις)· νέο `lib/auth/workspace-route-policies.ts` (`WORKSPACE_IDENTITY_WRITE` · `AI_PROCESSING_WRITE`, μία δήλωση ανά πράξη). 6 routes ρωτούν **τη δήλωση** και στην πόρτα και στο `canEdit` — καμία αλλαγή συμπεριφοράς. Πρότυπα: Odoo `groups` · Drive `capabilities` · AuthZEN 1.0 · Cedar · Zanzibar. Άγκυρα χαρακτηρισμού 72 κελιά πράσινη **πριν και μετά** · ισοδυναμία 120 κελιά · `canEdit ≡ πόρτα` σε 4 route σουίτες (μία νέα) · **3/3 μεταλλάξεις κόκκινες**, με την παρατήρηση ότι η ισοδυναμία είναι **τυφλή** σε μετάλλαξη του κοινού κριτή (την πιάνει μόνο ο χαρακτηρισμός). Η κατάσταση `inline-affordance` του CHECK 3.68 ακολουθεί σε χωριστό commit. |
 | 2026-12-05 | **§2.12 Φ-Γ — CHECK 3.68/Κ5 ⛔ `inline-affordance`: για να μη γυρίσει πίσω.** Ερώτημα: «ρωτά κάποιος *"θα με άφηνε το σύνορο;"* μόνος του;». Μορφή: `X.includes\|has(<καλών>.globalRole)` με `X` αναγνωριστικό. Θεραπεία: `affordanceOf(ctx, <δήλωση>, cache)`. **Χωριστή σάρωση AST, όχι σημαία στον Κ1′**: μετρήθηκε ότι και τα 4 παλιά `canEdit` (τιμή ιδιότητας · σώμα arrow · `return`) ήταν **αόρατα** στον Κ1′, που βλέπει μόνο συνθήκες `if`/ternary. **Ο δέκτης μετρά μόνο εδώ** (αντίθετα με το Κ13): `callerRoleReceivers` στο μητρώο (`ctx` · `authCtx` · `auth` · `caller`, μετρημένα 144/57/10/4). Κενή λίστα ⇒ η πύλη ρίχνει. Το `member.`/`input.globalRole` είναι ρόλος **δεδομένου** ⇒ 0 ψευδώς θετικά. Εξαίρεση **μόνο** το SSoT `ssot.routePolicy` (πίνακας, άρα το ratchet του Κ1 δεν αλλάζει: inline **8**, αμετάβλητο). Ανιχνευτής μέσα σε φρουρό που αρνείται (ή σε μεταβλητή που τον τροφοδοτεί) ανήκει στον Κ1′. Αναφορά: `inline-affordance` **0**. Άγκυρες `Κ5-*` + Λ4: **87/87** πράσινα. Καρφωμένο `7e06ea8484` ⇒ και τα 4 κόκκινα· παρονομαστής σήμερα ⇒ 0. **3/3 μεταλλάξεις κόκκινες** (εκτός `BLOCKING` 1 · ανιχνευτής πάντα false 6 · εξαίρεση όλου του `src/app` 1). Γνωστό όριο: γυμνός `globalRole` στον client (`RoleManagementPageContent.tsx`) εκτός κριτηρίου. |

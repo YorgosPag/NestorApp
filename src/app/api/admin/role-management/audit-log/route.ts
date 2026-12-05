@@ -25,6 +25,7 @@ import 'server-only';
 import { NextRequest, NextResponse } from 'next/server';
 import { withAuth } from '@/lib/auth';
 import { ROLE_MANAGEMENT_READ } from '@/lib/auth/role-management-route-policies';
+import { auditLogCapabilities } from '@/lib/auth/role-management-affordances';
 import type { AuthContext, PermissionCache, AuditAction } from '@/lib/auth';
 import { withSensitiveRateLimit } from '@/lib/middleware/with-rate-limit';
 import { getAdminFirestore } from '@/lib/firebaseAdmin';
@@ -139,9 +140,11 @@ export const GET = withSensitiveRateLimit(
     async (
       request: NextRequest,
       ctx: AuthContext,
-      _cache: PermissionCache
+      cache: PermissionCache
     ): Promise<NextResponse> => {
       try {
+        // ADR-801 §2.13.2 — κρίνει τον ΑΙΤΟΥΝΤΑ, όχι το αίτημα: πρώτο, από το ΕΝΑ σημείο των affordances της κονσόλας.
+        const capabilities = await auditLogCapabilities(ctx, cache);
         const db = getAdminFirestore();
         const { searchParams } = new URL(request.url);
 
@@ -221,6 +224,7 @@ export const GET = withSensitiveRateLimit(
             entries,
             total: entries.length,
             nextCursor: page.nextCursor,
+            capabilities,
           },
         });
       } catch (error) {

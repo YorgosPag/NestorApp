@@ -46,6 +46,14 @@ export type RoleGrantVerdict =
   | { readonly kind: 'denied-foreign-workspace'; readonly companyId: string }
   | { readonly kind: 'denied-foreign-target'; readonly targetCompanyId: string };
 
+/**
+ * Ο εγκρίνων **όπως τον βλέπει ο κριτής**, από το context του αιτήματος — ΕΝΑ σημείο για την πόρτα
+ * (`set-user-claims`) και για την οθόνη (`grantableRoles` στο GET users), ώστε να ρωτούν τον κριτή για τον ΙΔΙΟ άνθρωπο.
+ */
+export function roleGranterOf(ctx: { readonly globalRole: string; readonly companyId: string }): RoleGranter {
+  return { globalRole: ctx.globalRole, companyId: ctx.companyId };
+}
+
 function heldBy(granter: RoleGranter): ReadonlySet<PermissionId> {
   return new Set([...getRolePermissions(granter.globalRole), ...(granter.permissions ?? [])]);
 }

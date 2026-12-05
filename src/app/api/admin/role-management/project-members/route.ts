@@ -18,6 +18,7 @@ import 'server-only';
 import { NextRequest, NextResponse } from 'next/server';
 import { withAuth } from '@/lib/auth';
 import { PROJECT_MEMBERS_WRITE, ROLE_MANAGEMENT_READ } from '@/lib/auth/role-management-route-policies';
+import { projectMembersCapabilities } from '@/lib/auth/role-management-affordances';
 import type { AuthContext, PermissionCache } from '@/lib/auth';
 import { withSensitiveRateLimit } from '@/lib/middleware/with-rate-limit';
 import { getAdminFirestore } from '@/lib/firebaseAdmin';
@@ -98,9 +99,11 @@ export const GET = withSensitiveRateLimit(
     async (
       request: NextRequest,
       ctx: AuthContext,
-      _cache: PermissionCache
+      cache: PermissionCache
     ): Promise<NextResponse> => {
       try {
+        // ADR-801 §2.13.2 — κρίνει τον ΑΙΤΟΥΝΤΑ, όχι το αίτημα: πρώτο, από το ΕΝΑ σημείο των affordances της κονσόλας.
+        const capabilities = await projectMembersCapabilities(ctx, cache);
         const db = getAdminFirestore();
         const { searchParams } = new URL(request.url);
         const projectId = searchParams.get('projectId');
@@ -154,7 +157,7 @@ export const GET = withSensitiveRateLimit(
         if (membersSnap.empty) {
           return NextResponse.json({
             success: true,
-            data: { members: [], total: 0 },
+            data: { members: [], total: 0, capabilities },
           });
         }
 
@@ -198,7 +201,7 @@ export const GET = withSensitiveRateLimit(
 
         return NextResponse.json({
           success: true,
-          data: { members, total: members.length },
+          data: { members, total: members.length, capabilities },
         });
       } catch (error) {
         logger.error('[ProjectMembers] Failed to fetch members:', { error });

@@ -20,6 +20,7 @@ import 'server-only';
 import { NextRequest, NextResponse } from 'next/server';
 import { withAuth, logAuditEvent, isValidGlobalRole } from '@/lib/auth';
 import { ROLE_MANAGEMENT_READ } from '@/lib/auth/role-management-route-policies';
+import { usersConsoleCapabilities } from '@/lib/auth/role-management-affordances';
 import type { AuthContext, PermissionCache, GlobalRole } from '@/lib/auth';
 // 🎫 ADR-787 Κ-2 — η ΜΙΑ μετάφραση του εγγράφου μέλους χώρου.
 import { normalizeMembership } from '@/lib/auth/workspace-membership';
@@ -108,9 +109,11 @@ export const GET = withSensitiveRateLimit(
     async (
       _request: NextRequest,
       ctx: AuthContext,
-      _cache: PermissionCache
+      cache: PermissionCache
     ): Promise<NextResponse> => {
       try {
+        // ADR-801 §2.13.2 — κρίνει τον ΑΙΤΟΥΝΤΑ, όχι το αίτημα: πρώτο, από το ΕΝΑ σημείο των affordances της κονσόλας.
+        const capabilities = await usersConsoleCapabilities(ctx, cache);
         const db = getAdminFirestore();
         const auth = getAdminAuth();
 
@@ -278,6 +281,7 @@ export const GET = withSensitiveRateLimit(
             // 🎫 ADR-853 Φ4 — **αδελφό πεδίο**, ποτέ ανάμεσα στους χρήστες (δες το βήμα 6).
             invitations,
             invitationCount: invitations.length,
+            capabilities,
           },
         });
       } catch (error) {
