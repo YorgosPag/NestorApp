@@ -24,7 +24,7 @@
  * @module lib/geometry/raster/raster-warp
  */
 
-import { type Affine2x3 } from '../affine-2x3';
+import { composeAffine, rotationAffine, translationAffine } from '../affine-2x3';
 import { homographyFromAffine, type Homography } from '../homography';
 import { blankPlanRaster, type PlanRaster } from './plan-raster';
 
@@ -176,17 +176,16 @@ export interface StraighteningRotation {
  * γύρω από τα κέντρα. Ο καμβάς εξόδου χωρά **ολόκληρη** την περιστραμμένη εικόνα (καμία γωνία δεν κόβεται).
  */
 export function straighteningRotation(width: number, height: number, angleDeg: number): StraighteningRotation {
+  // ΟΧΙ `degToRad` (ADR-929, απόφαση ed γ): `(deg·π)/180` ≠ `deg·(π/180)` κατά 1 ulp ⇒ αλλάζουν τα bit του πίνακα (golden, γωνία 1e-9).
   const t = (angleDeg * Math.PI) / 180;
   const cos = Math.cos(t);
   const sin = Math.sin(t);
   const outW = Math.ceil(Math.abs(width * cos) + Math.abs(height * sin) - 1e-9);
   const outH = Math.ceil(Math.abs(width * sin) + Math.abs(height * cos) - 1e-9);
-  const ox = outW / 2;
-  const oy = outH / 2;
-  const affine: Affine2x3 = {
-    a: cos, b: sin, c: -sin, d: cos,
-    e: width / 2 - (cos * ox - sin * oy),
-    f: height / 2 - (sin * ox + cos * oy),
-  };
+  // T(κέντρο εισόδου) · R(θ) · T(−κέντρο εξόδου). Ίδια bit με την παλιά χειρόγραφη ανάπτυξη (golden), εκτός από το πρόσημο του μηδενός.
+  const affine = composeAffine(
+    translationAffine(width / 2, height / 2),
+    composeAffine(rotationAffine(t), translationAffine(-outW / 2, -outH / 2)),
+  );
   return { outputToInput: homographyFromAffine(affine), width: outW, height: outH };
 }

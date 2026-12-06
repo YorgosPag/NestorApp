@@ -9,6 +9,8 @@
  * @version 1.0.0 - Foundation Consolidation
  */
 
+import type { Affine2x3 } from '@/lib/geometry/affine-2x3';
+
 /**
  * 📐 BASIC POINT TYPES
  * Core coordinate primitives
@@ -24,17 +26,10 @@ export interface Vector2D {
 }
 
 /**
- * 🎯 COORDINATE TRANSFORMATION MATRIX
- * 2D transformation matrix για coordinate conversions
+ * 🎯 2D affine πίνακας — ΕΝΑΣ τύπος στο έργο: ψευδώνυμο του SSoT `Affine2x3` (`@/lib/geometry/affine-2x3`, ADR-929).
+ * Οι πράξεις του (σύνθεση, περιστροφή, εφαρμογή, αντιστροφή) ζουν εκεί.
  */
-export interface TransformMatrix {
-  a: number; // scale X
-  b: number; // skew Y
-  c: number; // skew X
-  d: number; // scale Y
-  e: number; // translate X
-  f: number; // translate Y
-}
+export type TransformMatrix = Affine2x3;
 
 /**
  * 📊 COORDINATE BOUNDS
@@ -153,82 +148,6 @@ export class CoordinateUtils {
    */
   static crossProduct(v1: Vector2D, v2: Vector2D): number {
     return v1.x * v2.y - v1.y * v2.x;
-  }
-
-  // ============================================================================
-  // COORDINATE TRANSFORMATIONS
-  // ============================================================================
-
-  /**
-   * Apply transformation matrix to point
-   */
-  static transformPoint(point: Point2D, matrix: TransformMatrix): Point2D {
-    return {
-      x: point.x * matrix.a + point.y * matrix.c + matrix.e,
-      y: point.x * matrix.b + point.y * matrix.d + matrix.f
-    };
-  }
-
-  /**
-   * Create identity transformation matrix
-   */
-  static identityMatrix(): TransformMatrix {
-    return { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
-  }
-
-  /**
-   * Create translation matrix
-   */
-  static translationMatrix(dx: number, dy: number): TransformMatrix {
-    return { a: 1, b: 0, c: 0, d: 1, e: dx, f: dy };
-  }
-
-  /**
-   * Create scale matrix
-   */
-  static scaleMatrix(sx: number, sy: number = sx): TransformMatrix {
-    return { a: sx, b: 0, c: 0, d: sy, e: 0, f: 0 };
-  }
-
-  /**
-   * Create rotation matrix
-   */
-  static rotationMatrix(angle: number): TransformMatrix {
-    const cos = Math.cos(angle);
-    const sin = Math.sin(angle);
-    return { a: cos, b: sin, c: -sin, d: cos, e: 0, f: 0 };
-  }
-
-  /**
-   * Multiply transformation matrices
-   */
-  static multiplyMatrices(m1: TransformMatrix, m2: TransformMatrix): TransformMatrix {
-    return {
-      a: m1.a * m2.a + m1.b * m2.c,
-      b: m1.a * m2.b + m1.b * m2.d,
-      c: m1.c * m2.a + m1.d * m2.c,
-      d: m1.c * m2.b + m1.d * m2.d,
-      e: m1.e * m2.a + m1.f * m2.c + m2.e,
-      f: m1.e * m2.b + m1.f * m2.d + m2.f
-    };
-  }
-
-  /**
-   * Invert transformation matrix
-   */
-  static invertMatrix(matrix: TransformMatrix): TransformMatrix | null {
-    const det = matrix.a * matrix.d - matrix.b * matrix.c;
-    if (Math.abs(det) < 1e-10) return null; // Matrix is not invertible
-
-    const invDet = 1 / det;
-    return {
-      a: matrix.d * invDet,
-      b: -matrix.b * invDet,
-      c: -matrix.c * invDet,
-      d: matrix.a * invDet,
-      e: (matrix.c * matrix.f - matrix.d * matrix.e) * invDet,
-      f: (matrix.b * matrix.e - matrix.a * matrix.f) * invDet
-    };
   }
 
   // ============================================================================
@@ -402,19 +321,5 @@ export class CoordinateUtils {
    */
   static approximatelyEqual(a: number, b: number, tolerance: number = 1e-10): boolean {
     return Math.abs(a - b) < tolerance;
-  }
-
-  /**
-   * Convert degrees to radians
-   */
-  static degToRad(degrees: number): number {
-    return degrees * (Math.PI / 180);
-  }
-
-  /**
-   * Convert radians to degrees
-   */
-  static radToDeg(radians: number): number {
-    return radians * (180 / Math.PI);
   }
 }

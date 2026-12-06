@@ -43,6 +43,16 @@ export function composeAffine(m2: Affine2x3, m1: Affine2x3): Affine2x3 {
   };
 }
 
+/** Μετατόπιση κατά `(dx, dy)` — ο πίνακας του `ctx.translate` / SVG `translate()`. */
+export function translationAffine(dx: number, dy: number): Affine2x3 {
+  return { a: 1, b: 0, c: 0, d: 1, e: dx, f: dy };
+}
+
+/** Κλίμακα `(sx, sy)` γύρω από την αρχή — ο πίνακας του `ctx.scale` / SVG `scale()`. Αρνητική τιμή = κατοπτρισμός. */
+export function scaleAffine(sx: number, sy: number): Affine2x3 {
+  return { a: sx, b: 0, c: 0, d: sy, e: 0, f: 0 };
+}
+
 /**
  * Περιστροφή κατά `radians` γύρω από την αρχή — ο πίνακας του `ctx.rotate` / SVG `rotate()`: θετική γωνία στρέφει το **+x προς το +y**.
  * Στην οθόνη: y προς τα κάτω (καμβάς, SVG, CSS) ⇒ δεξιόστροφα · y προς τα πάνω (σκηνή CAD) ⇒ αριστερόστροφα — ίδιοι αριθμοί.

@@ -29,7 +29,10 @@
  */
 
 import type { Point2D } from '../../rendering/types/Types';
-import { type Affine2x3, applyAffine, composeAffine, invertAffine } from '@/lib/geometry/affine-2x3';
+import {
+  type Affine2x3, IDENTITY_AFFINE, applyAffine, composeAffine, invertAffine, rotationAffine, scaleAffine, translationAffine,
+} from '@/lib/geometry/affine-2x3';
+import { degToRad } from '@/lib/geometry/angle';
 import type { BackgroundTransform, FloorplanBackground, NaturalBounds } from '../providers/types';
 
 /** Η σύμβαση αξόνων της σκηνής στην οποία προβάλλεται η εικόνα. */
@@ -44,29 +47,19 @@ export const SCENE_RASTER_CONVENTION: RasterAxisConvention = 'cad-y-up';
 /** Ό,τι χρειάζεται η απεικόνιση από ένα υπόβαθρο: πού κάθεται και πόσο ψηλή είναι η εικόνα. */
 export type RasterPlacement = Pick<FloorplanBackground, 'transform' | 'naturalBounds'>;
 
-/** Ο χρήστης δίνει μοίρες (BackgroundTransform.rotation)· ο πίνακας θέλει ακτίνια. */
-const DEG_TO_RAD = Math.PI / 180;
-
-/** `T · R · S`: θέση, περιστροφή και κλίμακα του υποβάθρου, όπως τις αποθηκεύει το ADR-340. */
+/** `T · R · S`: θέση, περιστροφή και κλίμακα του υποβάθρου, όπως τις αποθηκεύει το ADR-340. Ο χρήστης δίνει μοίρες. */
 export function backgroundPlacementAffine(t: BackgroundTransform): Affine2x3 {
-  const rad = t.rotation * DEG_TO_RAD;
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-  return {
-    a: cos * t.scaleX,
-    b: sin * t.scaleX,
-    c: -sin * t.scaleY,
-    d: cos * t.scaleY,
-    e: t.translateX,
-    f: t.translateY,
-  };
+  return composeAffine(
+    translationAffine(t.translateX, t.translateY),
+    composeAffine(rotationAffine(degToRad(t.rotation)), scaleAffine(t.scaleX, t.scaleY)),
+  );
 }
 
 /** Η σύμβαση αξόνων `A`: φυσικά px (Y κάτω) → τοπικές συντεταγμένες υποβάθρου. */
 function rasterAxisAffine(bounds: NaturalBounds, convention: RasterAxisConvention): Affine2x3 {
   return convention === 'cad-y-up'
     ? { a: 1, b: 0, c: 0, d: -1, e: 0, f: bounds.height }
-    : { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+    : IDENTITY_AFFINE;
 }
 
 /** **Ο πίνακας** φυσικά px → σκηνή. Τον χρησιμοποιούν και ο ζωγράφος και η αναγνώριση. */
