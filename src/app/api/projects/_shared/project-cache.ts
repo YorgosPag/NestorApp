@@ -27,14 +27,16 @@
  * γραφή, και ο χρήστης βλέπει έργο που έσβησε να «επιστρέφει» μέχρι να λήξει το
  * TTL. Κανένα σφάλμα, καμία καταγραφή.
  *
- * ⚠️ Η τετράδα είναι **αδιαίρετη**: κάθε γραφή σε έργο αγγίζει τη λίστα του
- * tenant, τη λίστα `all` και **και τις δύο** εκκινήσεις. Γι' αυτό εκτίθεται
- * **συνάρτηση**, όχι τέσσερις σταθερές να τις συνθέτει ο καθένας — ο καλών που
- * θυμάται τρία στα τέσσερα αφήνει ακριβώς μία μπαγιάτικη όψη.
+ * ⚠️ Το σύνολο είναι **αδιαίρετο**: κάθε γραφή σε έργο αγγίζει τη λίστα του
+ * tenant, τη λίστα `all` και **κάθε** θυρίδα εκκίνησης που βλέπει τον χώρο
+ * (`all` · `super:<X>` · `tenant:<X>`, ADR-801 §2.21). Γι' αυτό εκτίθεται
+ * **συνάρτηση**, όχι σταθερές να τις συνθέτει ο καθένας — ο καλών που
+ * θυμάται τις μισές αφήνει ακριβώς μία μπαγιάτικη όψη.
  *
- * ⚠️ **Το `bootstrap:admin` πέφτει ΠΑΝΤΑ**, ακόμη κι όταν τη μεταβολή την κάνει
+ * ⚠️ **Το `bootstrap:all` πέφτει ΠΑΝΤΑ**, ακόμη κι όταν τη μεταβολή την κάνει
  * κανονικός χρήστης: η λίστα του υπεργραφείου περιέχει **όλα** τα έργα, άρα
- * επηρεάζεται από κάθε tenant.
+ * επηρεάζεται από κάθε tenant. (Ως το ADR-801 §2.21 εδώ σβηνόταν το `bootstrap:admin`,
+ * που ήταν η θυρίδα του company_admin· η `all` του υπεργραφείου δεν σβηνόταν ποτέ.)
  *
  * 🔗 **Σιωπηλή σύζευξη που πρέπει να ξέρεις**: το `EnterpriseAPICache` διαλέγει
  * TTL με `key.includes('api:projects:list')`
@@ -70,6 +72,9 @@ export function invalidateProjectCaches(companyId: string): void {
   const cache = EnterpriseAPICache.getInstance();
   cache.delete(projectListCacheKey(companyId));
   cache.delete(projectListCacheKey('all'));
-  cache.delete('api:projects:bootstrap:admin');
+  // Οι θυρίδες του bootstrap είναι ΑΥΤΕΣ του κριτή εμβέλειας (`resolveSuperAdminProjectScope().cacheSlot`,
+  // ADR-801 §2.21): καθολική `all` · `super:<X>` του super_admin μέσα στο X · `tenant:<X>`.
+  cache.delete('api:projects:bootstrap:all');
+  cache.delete(`api:projects:bootstrap:super:${companyId}`);
   cache.delete(`api:projects:bootstrap:tenant:${companyId}`);
 }

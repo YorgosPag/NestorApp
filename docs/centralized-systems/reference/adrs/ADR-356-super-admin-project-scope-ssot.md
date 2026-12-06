@@ -108,7 +108,7 @@ Firestore-listener consumers do **not** need this hook — `firestoreQueryServic
 |------|--------|-------|
 | `src/lib/auth/super-admin-scope.ts` | — | **New file**: helper + types |
 | `src/lib/auth/index.ts` | — | Re-exports `resolveSuperAdminProjectScope`, `SuperAdminProjectScope`, `SuperAdminScopeMode` |
-| `src/app/api/projects/bootstrap/route.ts` | Inline `ctx.globalRole === 'super_admin' && ctx.superAdminOverride` ternary for cache key | `scope = resolveSuperAdminProjectScope(ctx)` → cache key `${PREFIX}:${scope.cacheSlot}`. Company-admin keeps legacy `:admin` slot (multi-company expansion is bootstrap-specific). |
+| `src/app/api/projects/bootstrap/route.ts` | Inline `ctx.globalRole === 'super_admin' && ctx.superAdminOverride` ternary for cache key | `scope = resolveSuperAdminProjectScope(ctx)` → cache key `${PREFIX}:${scope.cacheSlot}` — **για ΚΑΘΕ ρόλο** από το ADR-801 §2.21 (2026-12-06· ως τότε ο company-admin κρατούσε την κοινή `:admin`). |
 | `src/app/api/projects/bootstrap/bootstrap-queries.ts` | Inline super-admin/override boolean for `fetchCompaniesTenant` branch | `scope.mode === 'super-admin-impersonate'` |
 | `src/app/api/projects/list/route.ts` | Inline `isSuperAdmin` + `superAdminOverride` 3-branch `if`/`else` for cache key + query | Single `scope` resolution; query is `scope.filterCompanyId ? where(...) : .get()`. Removed local `getTenantCacheKey` helper (now obsolete). |
 | `src/hooks/useSuperAdminSwitcherInvalidation.ts` | — | **New file**: client hook |
@@ -131,6 +131,11 @@ Firestore-listener consumers do **not** need this hook — `firestoreQueryServic
 
 `/api/projects/list` previously cached every company-admin under the same `:all` slot when iterating bug-fix history → actually previously used `:${companyId}` for non-super, so OK; bootstrap used a single `:admin` slot shared across every company-admin tenant — a tenant-isolation bug. The bootstrap route still uses `:admin` because the `navigation_companies` expansion makes the response identical for all company-admins of the same registry; if the registry ever becomes per-tenant, the helper's `tenant:<companyId>` slot can take over without changing call sites.
 
+✅ **ΕΚΛΕΙΣΕ 2026-12-06 (ADR-801 §2.21).** Ο company-admin δεν διαβάζει πλέον τον κατάλογο της πλατφόρμας
+(`PLATFORM_COMPANY_DIRECTORY_READ` = `BYPASS_ROLES`), άρα η απάντηση **δεν** είναι πια ίδια για όλους τους company-admin.
+Η θυρίδα έγινε **πάντα** η `scope.cacheSlot` του βοηθού, και το `invalidateProjectCaches` σβήνει τις θυρίδες του βοηθού
+(`all` · `super:<X>` · `tenant:<X>`). Ως τότε έσβηνε το `:admin` και **ποτέ** την καθολική `all` ή την `super:<X>`.
+
 ## Verification
 
 1. `npx tsc --noEmit` clean on all edited + new files.
@@ -149,6 +154,7 @@ Firestore-listener consumers do **not** need this hook — `firestoreQueryServic
 
 ## Changelog
 
+- **2026-12-06 (ADR-801 §2.21)** — Η θυρίδα cache του `GET /api/projects/bootstrap` είναι **πάντα** η `scope.cacheSlot`. Σβήστηκε το `isCompanyAdmin ? ':admin'`: δύο company-admin διαφορετικών χώρων μοιράζονταν την ίδια απάντηση για 3 λεπτά (TTL). Το `invalidateProjectCaches` (`projects/_shared/project-cache.ts`) σβήνει πλέον `bootstrap:all` · `bootstrap:super:<X>` · `bootstrap:tenant:<X>`. Ως τότε έσβηνε το `:admin` και άφηνε την καθολική όψη του super-admin μπαγιάτικη μέχρι το TTL. Άγκυρα: `platform-company-directory-boundary.test.ts` ομάδες Γ + Δ (η θυρίδα **μετριέται** από τη διαδρομή).
 - **2026-09-12 (ADR-787 §5.3 ζ, όριο 1)** — 🔴 **Η ΕΡΩΤΗΣΗ ΤΟΥ ΒΟΗΘΟΥ ΗΤΑΝ ΛΑΘΟΣ, ΚΑΙ ΤΟ ΟΝΟΜΑ ΤΗΣ ΚΑΤΑΣΤΑΣΗΣ ΤΟ ΕΚΡΥΒΕ.** Ο βοηθός ρωτούσε `ctx.superAdminOverride`, που είναι αληθές **μόνο** όταν ο δηλωμένος χώρος **διαφέρει** από το claim — δηλαδή απαντά *«άλλαξε εταιρεία;»*. Η ερώτηση που χρειάζεται είναι ***«ονόμασε κάποιος εταιρεία;»***: ένας super-admin μέσα στο **δικό του** `/o/<εταιρεία>` έδινε `overridden: false` ⇒ `filterCompanyId: null` ⇒ **ΟΛΗ η συλλογή**, κάτω από διεύθυνση που ονομάζει **μία**. Ζωντανό σύμπτωμα που το γέννησε: `/o/me/projects` ⇒ «Έργα (7)» (ADR-787 §9, γραμμή 2026-09-11 (γ)). **Θεραπεία**: ο βοηθός ρωτά πλέον `namesOneCompany(ctx)` = `superAdminOverride === true || ctx.requestedWorkspace?.kind === 'org'` — η δήλωση του πελάτη ταξιδεύει στο `AuthContext` από το σύνορο (`buildRequestContext`), **κριμένη** από τον `decideMembership`. Η παλιά συνθήκη **μένει μέσα στη διάζευξη** (αιτήματα με την αποσυρόμενη κεφαλίδα από ανοιχτή καρτέλα, και contexts που δεν γεννιούνται από HTTP). **Μετονομασία**: `mode: 'super-admin-impersonate'` → **`'super-admin-scoped'`** — η κατάσταση δεν είναι «υποδύεται άλλον», είναι «**το αίτημα ονόμασε εταιρεία**», και το παλιό όνομα έκρυβε ακριβώς το κενό. Καταναλωτής: `bootstrap-queries.ts`. **+Δεύτερη γραμμή άμυνας**: `assertQueryableWorkspace(ctx)` — δηλωμένος **ιδιωτικός** χώρος **πετά** αντί να δώσει `filterCompanyId: null` (που εδώ σημαίνει «όλη η συλλογή»). Άγκυρες: `lib/auth/__tests__/super-admin-scope.test.ts` (7 tests, μεταλλάξεις Μ5/Μ7 σκοτωμένες).
 - **2026-05-16** — Initial implementation. Server helper `resolveSuperAdminProjectScope` + client hook `useSuperAdminSwitcherInvalidation`. Bootstrap + list routes migrated. NavigationContext + useFirestoreProjects migrated. ADR-354 entry point #6 (Phase C) remains valid; its inline boolean is now sourced from the helper rather than re-implemented.
 - **2026-05-16 (cross-tenant leak hotfix)** — `companies.service.ts` (4 sites) and `navigation-companies.service.ts` (5 sites) were destructuring `companyId` from `requireAuthContext()` instead of resolving the effective tenant, so super-admin switcher selections never reached company-contact dropdowns. Added client helper `resolveEffectiveCompanyId(ctx)` in `src/services/firestore/auth-context.ts` and migrated all call sites.

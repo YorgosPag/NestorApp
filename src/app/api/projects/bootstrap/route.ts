@@ -96,15 +96,10 @@ async function handleProjectsBootstrap(
   // 0. VALIDATE FIREBASE ADMIN SDK
   const adminDb = initAdminFirestore();
 
-  // 1. CHECK CACHE — slot decided by ADR-356 SSOT helper. company_admin keeps
-  // the legacy `:admin` aggregated slot because the bootstrap-queries layer
-  // still expands its scope via `navigation_companies` registry (multi-company
-  // view inside a single tenant). Super-admin and regular tenants delegate
-  // their slot to `scope.cacheSlot`.
-  const isCompanyAdmin = ctx.globalRole === "company_admin";
-  const tenantCacheKey = isCompanyAdmin
-    ? `${CACHE_KEY}:admin`
-    : `${CACHE_KEY}:${scope.cacheSlot}`;
+  // 1. CHECK CACHE — η θυρίδα είναι ΠΑΝΤΑ αυτή του κριτή εμβέλειας (ADR-356 SSoT · ADR-801 §2.21).
+  //    Η παλιά κοινή `:admin` του company_admin έκανε δύο company_admin διαφορετικών χώρων να
+  //    μοιράζονται την ίδια απάντηση στο cache.
+  const tenantCacheKey = `${CACHE_KEY}:${scope.cacheSlot}`;
 
   const cache = EnterpriseAPICache.getInstance();
 

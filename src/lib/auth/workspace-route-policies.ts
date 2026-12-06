@@ -10,7 +10,7 @@
  *    άρα **δεν αγοράζεται** από extra `admin_access` στο claim.
  */
 
-import { ADMINISTRATIVE_ROLES } from './roles';
+import { ADMINISTRATIVE_ROLES, BYPASS_ROLES } from './roles';
 import type { RoutePolicy } from './route-policy';
 
 /**
@@ -31,9 +31,12 @@ export const AI_PROCESSING_WRITE = {
  * `GET /api/companies` και το `GET /api/projects/bootstrap` τη ρωτούν (`decideBoundaryCeiling`) για να διαλέξουν
  * **ροή**. Όποιος περνά φορτώνει όλο τον κατάλογο, οι υπόλοιποι μόνο τη δική τους εταιρεία.
  * Μία δήλωση για τις δύο διαδρομές, ώστε να μη χρειάζεται δεύτερο σημείο αν αλλάξει ποιος βλέπει τον κατάλογο.
+ *
+ * ADR-801 §2.21: **μόνο ο ρόλος παράκαμψης**. Ο κατάλογος ανήκει στην πλατφόρμα, όχι σε χώρο· ο `company_admin` διοικεί
+ * ΕΝΑΝ χώρο και βλέπει μόνο αυτόν (πριν: `ADMINISTRATIVE_ROLES`, κληρονομιά του inline κριτή).
  */
 export const PLATFORM_COMPANY_DIRECTORY_READ = {
-  requiredGlobalRoles: ADMINISTRATIVE_ROLES,
+  requiredGlobalRoles: BYPASS_ROLES,
 } as const satisfies RoutePolicy;
 
 /**
