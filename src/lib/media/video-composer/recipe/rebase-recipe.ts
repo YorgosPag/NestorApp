@@ -21,6 +21,7 @@ import { EMPTY_LAYER_EDITS, type LayerEditsDocument } from '../layer-edits';
 import type { TimelineAssetSources } from '../load-timeline-assets';
 import type { SceneTransitionOverrides } from '../scene-transition-settings';
 import type { VideoTimeline } from '../timeline-types';
+import { anchorPoster } from './bind-poster';
 import { bindRecipeEdits, type StaleRecipeEdit } from './bind-recipe';
 import { composeVideoRecipe } from './video-recipe';
 
@@ -43,15 +44,35 @@ export const EMPTY_RECIPE_EDITS: RecipeEdits = { layerEdits: EMPTY_LAYER_EDITS, 
 
 /** `edits`, bound to `from`, re-bound to `to`. Same source ⇒ the SAME object (no spurious change downstream). */
 export function rebaseRecipeEdits(from: RecipeSource, to: RecipeSource, edits: RecipeEdits): RecipeEdits {
-  if (from.timeline === to.timeline && from.sources === to.sources) return edits;
-  const recipe = composeVideoRecipe(from.timeline, from.sources, { ...edits, audio: EMPTY_TIMELINE_AUDIO });
+  return rebaseRecipe(from, to, edits, null).edits;
+}
+
+/** Re-bound edits, and the cover picked by hand placed on the new source (`null` ⇒ none, or it went stale). */
+export interface RebasedRecipe {
+  readonly edits: RecipeEdits;
+  readonly posterFrame: number | null;
+}
+
+/**
+ * The editor's state (`edits` + the cover picked by hand, `posterFrame`), bound to `from`, re-bound to `to` — the cover
+ * through the SAME save → reopen round trip as the edits (`anchorPoster` → `bindRecipeEdits`): it follows its photo, or
+ * goes stale; a stale cover whose photo came back is placed again. Same source ⇒ the SAME edits object and frame.
+ */
+export function rebaseRecipe(from: RecipeSource, to: RecipeSource, edits: RecipeEdits, posterFrame: number | null): RebasedRecipe {
+  if (from.timeline === to.timeline && from.sources === to.sources) return { edits, posterFrame };
+  const poster = posterFrame === null ? {} : { poster: anchorPoster(from.timeline, from.sources, posterFrame) };
+  const recipe = composeVideoRecipe(from.timeline, from.sources, { ...edits, audio: EMPTY_TIMELINE_AUDIO, ...poster });
   const binding = bindRecipeEdits(to.timeline, to.sources, recipe);
-  return { layerEdits: binding.layerEdits, transitions: binding.transitions, stale: binding.stale };
+  return {
+    edits: { layerEdits: binding.layerEdits, transitions: binding.transitions, stale: binding.stale },
+    posterFrame: binding.posterFrame,
+  };
 }
 
 /** The identity of a stale entry: its kind and its ORIGINAL key — the same edit stale twice is reported once. */
 function staleId(entry: StaleRecipeEdit): string {
-  return entry.kind === 'layer' ? `layer:${entry.key}` : `transition:${entry.sceneId}`;
+  if (entry.kind === 'layer') return `layer:${entry.key}`;
+  return entry.kind === 'transition' ? `transition:${entry.sceneId}` : 'poster';
 }
 
 /** `current` plus every entry of `more` it does not already hold (first one wins, order kept). */

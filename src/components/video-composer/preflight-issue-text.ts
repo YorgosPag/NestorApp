@@ -63,6 +63,7 @@ const STALE_REASON_KEY: Readonly<Record<StaleReason, string>> = {
 function staleTarget(t: Translate, stale: StaleRecipeEdit): string {
   const base = 'media.preflight.issues.recipeStale.targets';
   if (stale.kind === 'transition') return t(`${base}.transition`);
+  if (stale.kind === 'poster') return t(`${base}.poster`);
   const shown = stale.basis ? readBasis(stale.basis.layer) : null;
   if (shown?.kind === 'text') {
     const text = shown.value;

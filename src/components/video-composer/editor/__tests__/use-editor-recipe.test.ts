@@ -5,18 +5,22 @@
  *   3. what is reported reopens to the same timeline (round trip);
  *   4. a rebuilt source with the gallery reordered keeps every edit on its PHOTO — and so does an undo after it (Δ3);
  *   5. an edit whose photo left is stale: kept in every report, discarded only by the person, undoably (Δ2);
- *   6. the cover picked by hand is part of the recipe;
- *   7. without a recipe the editor behaves as before Κ5 (nothing reported, no re-binding).
+ *   6. the cover picked by hand is part of the recipe, with the scene it shows;
+ *   7. without a recipe the editor behaves as before Κ5 (nothing reported, no re-binding);
+ *   8. the cover picked by hand KEEPS ITS FRAME: an edit does not move it, a reordered gallery moves it WITH its photo,
+ *      a photo that left releases it on screen and keeps it stale in the recipe.
  */
 import { act, renderHook } from '@testing-library/react';
 import { useState } from 'react';
 
 import { MUSIC_ASSETS } from '@/config/music-assets';
 import {
+  anchorPoster,
   applyVideoRecipe,
   composeVideoRecipe,
   EMPTY_LAYER_EDITS,
   layerEditKey,
+  timelineGeometry,
   withTimelineAudio,
   type TimelineTextMeasure,
   type VideoRecipe,
@@ -50,10 +54,12 @@ function useEditorUnderTest({ reel, options }: Props) {
   const history = useEditorHistory();
   const edits = useRecipeEdits(reel.source, options, history);
   const audio = useAudioEdits(edits.transitions.timeline, PLAYHEAD, history, edits.seed.audio);
-  const [posterFrame, setPosterFrame] = useState(edits.seed.posterFrame);
-  useEditorRecipe({ source: reel.source, options, edits: edits.handle, audio: audio.settled, posterFrame, history });
+  // The cover's contract (`usePosterFrame`) without its canvas: a pick is the frame, a release is none.
+  const [pickedFrame, setPosterFrame] = useState(edits.seed.posterFrame);
+  const poster = { pickedFrame, choose: async (frame: number) => setPosterFrame(frame), release: () => setPosterFrame(null) };
+  useEditorRecipe({ source: reel.source, options, edits: edits.handle, audio: audio.settled, poster, history });
   const timeline = withTimelineAudio(edits.transitions.timeline, audio.settled);
-  return { history, edits, audio, timeline, setPosterFrame };
+  return { history, edits, audio, timeline, setPosterFrame, pickedFrame };
 }
 
 /** The person moved the badge on photo A and faded into it, in the gallery [A, B]. */
@@ -155,11 +161,32 @@ describe('useEditorRecipe — the editor as a persistent document (ADR-957 §3.3
     expect(Object.keys(last()?.layerEdits.edits ?? {})).toHaveLength(1);
   });
 
-  it('6 · the cover picked by hand is in the recipe (one report)', () => {
-    const { result, onChange, last } = mount(galleryReel([PHOTO_A]), null);
+  it('6 · the cover picked by hand is in the recipe, with the scene it shows (one report)', () => {
+    const reel = galleryReel([PHOTO_A]);
+    const { result, onChange, last } = mount(reel, null);
     act(() => result.current.setPosterFrame(12));
     expect(onChange).toHaveBeenCalledTimes(1);
-    expect(last()?.poster).toEqual({ frame: 12 });
+    expect(last()?.poster).toEqual(anchorPoster(reel.source, reel.sources, 12));
+  });
+
+  it('8 · the cover keeps its frame: an edit leaves it, a reorder moves it with its photo, a photo that left releases it', () => {
+    const reel = galleryReel([PHOTO_A, PHOTO_B]);
+    const { result, rebuild, last } = mount(reel, null);
+    const { fps } = timelineGeometry(reel.source);
+    const frameOnA = 2 * fps + 10; // intro 2 s, then 10 frames into photo A
+    const photoFrames = 3 * fps; // each photo scene lasts 3 s
+    act(() => result.current.setPosterFrame(frameOnA));
+    act(() => result.current.edits.layerEdits.edit(layerEditKey(sceneOf(reel, PHOTO_A), 'badge'), MOVED));
+    expect(result.current.pickedFrame).toBe(frameOnA);
+    expect(last()?.poster?.frame).toBe(frameOnA);
+    const reordered = galleryReel([PHOTO_B, PHOTO_A]);
+    act(() => rebuild(reordered));
+    expect(result.current.pickedFrame).toBe(frameOnA + photoFrames); // photo A now after photo B (3 s)
+    expect(last()?.poster).toEqual(anchorPoster(reordered.source, reordered.sources, frameOnA + photoFrames));
+    act(() => rebuild(galleryReel([PHOTO_B])));
+    expect(result.current.pickedFrame).toBeNull();
+    expect(result.current.edits.stale.stale.map((entry) => entry.kind)).toContain('poster');
+    expect(last()?.poster?.scene).toBe(anchorPoster(reordered.source, reordered.sources, frameOnA + photoFrames).scene);
   });
 
   it('7 · without a recipe: nothing reported, and a rebuilt source is NOT re-bound (as before Κ5)', () => {

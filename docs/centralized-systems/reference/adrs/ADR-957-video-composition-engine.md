@@ -1548,7 +1548,54 @@ Reel εταιρείας η αλλαγή γλώσσας/τρόπου αλλάζε
 - `jscpd:diff` στα 22 src αρχεία: 0 κλώνοι.
 - Fixtures: το `recipe-bind.test.ts` χτίζει το reel του από το κοινό `galleryReel(photos, layersOf)` (`__tests__/recipe-fixtures.ts`), όχι από δικό του δίδυμο.
 
-**Επόμενα (ξεχωριστά βήματα).** Το χειροκίνητο εξώφυλλο να κρατιέται σε αλλαγή χρονολογίου (σχέδιο πρώτα) · διάσπαση `VideoEditorWorkspace()` (48 > 40 γραμμές) · Φ3 server · Φ4 ξενιστές · Φ6 ιστορικό.
+**Επόμενα (ξεχωριστά βήματα).** ~~Το χειροκίνητο εξώφυλλο να κρατιέται σε αλλαγή χρονολογίου~~ → βλ. «Το εξώφυλλο κρατά το καρέ» παρακάτω · ~~διάσπαση `VideoEditorWorkspace()`~~ (μετρημένη 2026-12-06: 24 γραμμές, ήδη διασπασμένη· ακυρώθηκε) · Φ3 server · Φ4 ξενιστές · Φ6 ιστορικό.
+
+#### Το εξώφυλλο κρατά το καρέ (2026-12-06 · σχέδιο c0, εγκρίσεις συντονιστή 87: Α–Δ, Δ1–Δ3 ΝΑΙ)
+
+**Γιατί.** Στο `usePosterFrame`, κάθε νέο `picture` (επέμβαση σε στρώμα · μετάβαση · ξαναχτισμένη πηγή) ξανάβγαζε προτάσεις και
+**άφηνε** το εξώφυλλο που διάλεξε ο άνθρωπος ⇒ `pickedFrame = null` ⇒ το ΕΝΑ `onChange` έσβηνε το `poster` από τη συνταγή. Μία
+αλλαγή γραμματοσειράς έφτανε για να χαθεί το εξώφυλλο. Και ο σκέτος αριθμός καρέ είναι **θέση**: μετά από αναδιάταξη της
+γκαλερί δείχνει άλλη φωτογραφία — η σιωπηλή μετατόπιση που απαγορεύει το Κ5.
+
+**Το εύρημα που όρισε τη λύση.** Οι μεταβάσεις είναι κεντραρισμένες στην τομή (§3.21, `timelineSceneSpans`) και οι επεμβάσεις
+στρωμάτων δεν αλλάζουν χρονισμό ⇒ **μέσα στην ίδια πηγή ο αριθμός καρέ δεν μετακινείται ποτέ**· μόνο η ξαναχτισμένη πηγή θέλει
+επανατοποθέτηση.
+
+**Τι έγινε.**
+- **Α — ίδια πηγή** (`hooks/media/usePosterFrame.ts`): οι νέες προτάσεις ΔΕΝ αφήνουν πια το εξώφυλλο του ανθρώπου· η μικρογραφία
+  του ξαναζωγραφίζεται από το νέο timeline (η εικόνα μπορεί να άλλαξε), μέσα στα όρια του βίντεο. Μόνο ο άνθρωπος (`choose`) ή ένα
+  εξώφυλλο που έγινε μπαγιάτικο (`release`, νέο) το αλλάζουν (YouTube · CapCut). **Η τελευταία αίτηση κερδίζει** (`ticket` +
+  `wanted`): απόδοση που επιστρέφει αργά δεν γράφει ποτέ πάνω σε νεότερη επιλογή — και η επαναζωγραφική των προτάσεων ζητά το καρέ
+  που θέλει ο άνθρωπος ΤΩΡΑ, όχι αυτό που φαίνεται (ένα ξαναδεμένο εξώφυλλο που ακόμη αποδίδεται δεν προσπερνιέται από το παλιό).
+- **Β — ξαναχτισμένη πηγή** (νέο `recipe/bind-poster.ts`): `VideoRecipePoster` = `{ frame, sceneId?, scene?, offsetFrames? }`
+  (προσθετικό ⇒ μένει η v1· ο `readPoster` δέχεται την άγκυρα ανεκτικά). `anchorPoster` γράφει τη σκηνή (βάση = η φωτογραφία της)
+  και τη θέση μέσα της· `placePoster` τη βρίσκει με τον **ΙΔΙΟ** κανόνα των επεμβάσεων (νέο `recipe/scene-index.ts`:
+  `indexTimeline` + `resolveScene`, **μετακινημένα αυτούσια** από το `bind-recipe.ts`) και ξαναβάζει τη θέση (ίδια στρογγυλοποίηση
+  και προς τις δύο μεριές ⇒ ακριβής στρογγυλή διαδρομή, περιορισμός μέσα στη σκηνή). Το `bindRecipeEdits` δένει και το εξώφυλλο
+  (`RecipeBinding.posterFrame`)· άγνωστη/διπλή φωτογραφία ⇒ μπαγιάτικο `{ kind: 'poster' }` (`scene-missing` · `scene-ambiguous`)·
+  εξώφυλλο **χωρίς άγκυρα** ⇒ `no-basis`, **ποτέ** τοποθέτηση κατά θέση. Το `composeVideoRecipe` γράφει το ζωντανό εξώφυλλο, αλλιώς
+  κουβαλά το μπαγιάτικο αυτούσιο (όπως τις μπαγιάτικες επεμβάσεις) ⇒ επιστρέφει αν ξαναέρθει η φωτογραφία.
+- Νέο `rebaseRecipe(from, to, edits, posterFrame)`: η ΙΔΙΑ στρογγυλή διαδρομή αποθήκευση → άνοιγμα για επεμβάσεις **και** εξώφυλλο.
+  Το `rebaseRecipeEdits` μένει (ίδια ταυτότητα αντικειμένου σε ίδια πηγή) και το καλεί. `use-editor-recipe.ts`: input `poster`
+  (`pickedFrame` · `choose` · `release`) αντί για `posterFrame`· στον rebind (ίδιο `useLayoutEffect`) το εξώφυλλο μετακινείται ή
+  αφήνεται (`applyRebasedPoster`)· η σύνθεση γράφει την άγκυρα (`anchorPoster`). Το seed διαβάζει `binding.posterFrame`.
+- **Δ1** — το μπαγιάτικο εξώφυλλο είναι εύρημα `recipe-stale` του προελέγχου με «Απόρριψη» (αναιρέσιμο βήμα, όπως οι άλλες):
+  `preflight-issue-text.ts` στόχος `poster` · i18n `media.preflight.issues.recipeStale.targets.poster` (el/en). `mergeStale`:
+  ταυτότητα `poster` (ένα εξώφυλλο).
+- **Δ2** — εξώφυλλο που βρέθηκε μέσα σε μετάβαση (επειδή μάκρυνε) **μένει**, χωρίς προειδοποίηση: το διάλεξε ο άνθρωπος.
+- **Δ3** — η επιλογή εξωφύλλου μένει **εκτός** ιστορίας αναίρεσης (όπως πριν).
+- **Γ** — νέο `editor/use-editor-picture-checks.ts` `useEditorPictureChecks`: ζώνες · εξώφυλλο · υπότιτλοι · codec · αντίθεση ·
+  γραμματοσειρές · προέλεγχος, **μετακινημένα αυτούσια** από το `useVideoEditorState` (ίδια hooks, ίδιες είσοδοι, ίδια σειρά). Ό,τι
+  είναι μόνο ΕΙΚΟΝΑ διαβάζει ακόμη το `picture` (§3.19).
+- i18n (μέσω συντονιστή, για την 44): `media.safeZones.layerKinds.mascot` (§3.32).
+
+**Tests.** Νέο `recipe-poster-bind.test.ts` 6/6 (ίδια πηγή · αναδιάταξη ⇒ ακολουθεί · χαμένη ⇒ μπαγιάτικο και επιστροφή · διπλή ⇒
+`scene-ambiguous` · χωρίς άγκυρα ⇒ `no-basis` · στρογγυλή διαδρομή μπαγιάτικου). `use-editor-recipe.test.ts`: 6 με άγκυρα + νέα 8
+(επέμβαση ⇒ μένει · αναδιάταξη ⇒ ακολουθεί · φωτογραφία φεύγει ⇒ αφήνεται και μένει μπαγιάτικο). Παλινδρόμηση: `recipe-rebase` ·
+`recipe-bind` · `recipe-readers` · `video-editor-workspace-host`. Νέο `usePosterFrame-keeps-pick.test.tsx` 2/2 (νέες προτάσεις
+κρατούν την επιλογή · `release` · η τελευταία αίτηση κερδίζει· canvas/βαθμολόγηση/απόδοση = όριο). Σύνολο **49/49**. Μεταλλάξεις
+(επαναφορά στην ίδια κλήση) **6/6 κόκκινες**: τοποθέτηση κατά θέση · χωρίς άγκυρα κατά θέση · μπαγιάτικο που δεν κουβαλιέται ·
+προτάσεις που δεν κρατούν το καρέ · όχι «τελευταία κερδίζει» · rebind που δεν μετακινεί.
 
 ---
 
@@ -1667,6 +1714,7 @@ Reel εταιρείας η αλλαγή γλώσσας/τρόπου αλλάζε
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-06 | **§3.31 — το εξώφυλλο κρατά το καρέ (c0).** Νέα: `recipe/bind-poster.ts` (`VideoRecipePoster` με άγκυρα σκηνής · `anchorPoster` · `placePoster`) · `recipe/scene-index.ts` (`indexTimeline` + `resolveScene` μετακινημένα αυτούσια από το `bind-recipe.ts`) · `editor/use-editor-picture-checks.ts` (μετακίνηση από το `useVideoEditorState`, ίδια σειρά). Αλλαγές: `usePosterFrame` (οι νέες προτάσεις κρατούν το εξώφυλλο του ανθρώπου και το ξαναζωγραφίζουν · `release` · η τελευταία αίτηση κερδίζει) · `bindRecipeEdits` (+ `posterFrame`, μπαγιάτικο `{ kind: 'poster' }`) · `video-recipe.ts` (`readPoster` με άγκυρα · σύνθεση: ζωντανό ή μπαγιάτικο εξώφυλλο) · `rebase-recipe.ts` (`rebaseRecipe` με εξώφυλλο· το `rebaseRecipeEdits` το καλεί · `staleId` `poster`) · `use-editor-recipe.ts` (input `poster`, rebind εξωφύλλου, σύνθεση με άγκυρα) · `VideoEditorWorkspace.tsx` · `preflight-issue-text.ts` (στόχος `poster`) · i18n el/en `recipeStale.targets.poster` + `safeZones.layerKinds.mascot` (για την §3.32). Δ1 μπαγιάτικο στον προέλεγχο με «Απόρριψη» · Δ2 μέσα σε μετάβαση μένει · Δ3 εκτός αναίρεσης. Η διάσπαση `VideoEditorWorkspace()` ακυρώθηκε (24 γραμμές). Tests: βλ. §3.31. |
 | 2026-12-06 | **§3.9 Φ3 Β4 — η αγγελία ξέρει την άρνηση codec πριν τη δημοσίευση: ένας κριτής codec, «exclude» με ονομαστική αιτία** (`21533d2e36`). Η `codecAcceptanceRefusal` (`mp4-boxes.ts`) είναι η μία κρίση οικογένειας codec για τον ψήστη (`requirePlayableH264`) και την αγγελία (`knownListingVideoRefusal` πάνω στο `videoFacts`). `LISTING_VIDEO_KNOWN_REFUSAL = 'exclude'` (Giorgio): το γνωστό απορριπτέο HEVC/VP9/AV1 μένει έξω από τη μία θέση βίντεο· χωρίς μέτρηση αποφασίζει ο ψήστης. `videoFacts` στους `ListingFileCandidate` + `AgencyMediaCandidate`. Προβολή Functions: `mp4-boxes` (3.93). Jest 4 σουίτες 64/64 (κόκκινο πρώτα: θέση βίντεο 4/7, άγκυρα 6) · μεταλλάξεις 7/7 σκοτώθηκαν. |
 | 2026-12-06 | **§3.31 Κ5 Φ2 — ο editor με συνταγή (Γ2).** Νέα: `editor/use-editor-recipe.ts` (seed · ΕΝΑ `onChange` ανά βήμα με `dequal` · rebind πριν το paint, μαζί με ΟΛΗ την ιστορία· καμία σύνθεση στο ενδιάμεσο render) · `recipe/rebase-recipe.ts` (`rebaseRecipeEdits` · `rebaseEditorHistory` · `mergeStale`) · tests `use-editor-recipe` 8/8 · `recipe-rebase` 7/7 · `recipe-fixtures.ts`. Αλλαγές: μεταβάσεις στη ΜΙΑ ιστορία (Δ1) · «Απόρριψη» μπαγιάτικης = αναιρέσιμο βήμα `recipe-stale` (Δ2) · είδος προελέγχου `recipe-stale` (ομάδα `recipe`) · ήχος `initialAudio` + `settled` · εξώφυλλο `initialFrame` + `pickedFrame` · `use-layer-edits` `restore` · `use-editor-history` `transform` · `recipe-basis.ts`: ετικέτες σε ΕΝΑΝ πίνακα + `readBasis` (SSoT, ίδια αποθηκευμένη μορφή) · η `rebase-recipe` στο barrel του `recipe/` · `recipe-bind.test.ts` πάνω στο κοινό `galleryReel` · i18n el/en. Δ4: ζώνες/υπότιτλοι εκτός συνταγής. Tests 8/8 · 7/7 · 9/9 · παλινδρόμηση 6/6 · 5/5 · 11/11 · μεταλλάξεις 3/3 κόκκινες · jscpd:diff 0. |
 | 2026-12-06 | **§3.31 Κ5 Φ1 — η συνταγή του βίντεο, δεμένη με την ΠΗΓΗ (Γ2).** Νέο `video-composer/recipe/`: βάση επέμβασης = URL φωτογραφίας / κείμενο (όχι hash) · `bindRecipeEdits` (μετακινημένη φωτογραφία ⇒ η επέμβαση την ακολουθεί· χαμένη/αλλαγμένη/διπλή ⇒ μπαγιάτικη, κρατιέται, δηλώνεται) · `VideoRecipe` v1 + `readVideoRecipe` (`newer` ⇒ ποτέ αποθήκευση από πάνω) + `composeVideoRecipe` · `applyVideoRecipe` = bind + οι 3 υπάρχοντες εφαρμοστές με τη σειρά του editor. Ανεκτικοί `readTimelineAudio` · `readSceneTransitionOverrides`. `layer-edits.ts` → `isPlainRecord` + `isFiniteNumber` (type-guards). Αποφάσεις Ε1–Ε5 από την πρακτική των μεγάλων (οδηγία Giorgio). §3.30: «Κ5–Κ7» → «Π5–Π7» (σύγκρουση ονομάτων). Tests 10/10 (διόρθωση καταμέτρησης 2026-12-06) · 10/10 · 33/33 · 20/20 · jscpd:diff 0. |

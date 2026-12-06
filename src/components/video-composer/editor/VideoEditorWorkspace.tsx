@@ -20,8 +20,10 @@
  * 🔑 §3.20 (δ) — **two hosts, one workspace**: the `/admin/video-preview` page (exit = link, utilities slot) and the
  *   company Reel over the contact page (exit = close, its language + mode as leading tabs).
  * 🔑 §3.31 (Κ5 Φ2) — **a persistent document when the host wants one** (`recipe`): seeded from the stored recipe on
- *   mount, ONE `onChange` per step, the edits re-bound when the source is rebuilt (`use-editor-recipe`). Without it the
- *   editor forgets on close, as before.
+ *   mount, ONE `onChange` per step, the edits — and the cover picked by hand — re-bound when the source is rebuilt
+ *   (`use-editor-recipe`). Without it the editor forgets on close, as before.
+ * 🔑 §3.31 — what the editor KNOWS about the video (zones · cover · captions · codec · contrast · fonts · preflight) lives
+ *   in `useEditorPictureChecks`, apart from what the person edits.
  *
  * @module components/video-composer/editor/VideoEditorWorkspace
  */
@@ -29,16 +31,9 @@
 import { useMemo, useRef, type ReactNode, type RefObject } from 'react';
 
 import { findMusicAsset, type RegisteredMusic } from '@/config/music-assets';
-import { useCaptionTrack } from '@/hooks/media/useCaptionTrack';
-import { useEncodableVideoCodec } from '@/hooks/media/useEncodableVideoCodec';
 import { useMixPlayback } from '@/hooks/media/useMixPlayback';
-import { useSafeZones } from '@/hooks/media/useSafeZones';
-import { useTextContrastProbe } from '@/hooks/media/useTextContrastProbe';
-import { useVideoPreflight } from '@/hooks/media/useVideoPreflight';
-import { usePosterFrame } from '@/hooks/media/usePosterFrame';
 import { audioReportOf, useTimelineAudioMix } from '@/hooks/media/useTimelineAudioMix';
 import { useTimelineExport } from '@/hooks/media/useTimelineExport';
-import { useTimelineFonts } from '@/hooks/media/useTimelineFonts';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import {
   collectTimelineMusicIds,
@@ -67,6 +62,7 @@ import { VideoEditorTopBar, type VideoEditorExit } from './VideoEditorTopBar';
 import { EXPORT_TAB_ID, useVideoEditorTabs, type EngineTabState } from './useVideoEditorTabs';
 import { useAudioEdits } from './use-audio-edits';
 import { useEditorHistory, type EditorHistoryController } from './use-editor-history';
+import { useEditorPictureChecks } from './use-editor-picture-checks';
 import { useEditorRecipe, useRecipeEdits, type EditorRecipeOptions } from './use-editor-recipe';
 import type { LayerEditsController } from './use-layer-edits';
 import { useVideoEditorShortcuts } from './useVideoEditorShortcuts';
@@ -143,16 +139,10 @@ function useVideoEditorState(props: VideoEditorWorkspaceProps) {
   const exportJob = useTimelineExport({
     timeline, assets, audioAssets: audio.audioAssets, audioPending: audio.pending, fileName,
   });
-  const zones = useSafeZones(timeline);
-  const poster = usePosterFrame(picture, assets, seed.posterFrame);
-  useEditorRecipe({
-    source: props.timeline, options: props.recipe, edits: handle, audio: audio.settled, posterFrame: poster.pickedFrame, history,
+  const { zones, poster, captions, fonts, preflight } = useEditorPictureChecks({
+    timeline, picture, assets, fileName, audioReport: audio.report, initialPosterFrame: seed.posterFrame, stale: stale.stale,
   });
-  const captions = useCaptionTrack(picture, fileName);
-  const codec = useEncodableVideoCodec(timeline);
-  const contrast = useTextContrastProbe(picture, assets);
-  const fonts = useTimelineFonts(timeline);
-  const preflight = useVideoPreflight(timeline, zones.platforms, audio.report, codec, contrast, fonts.report, stale.stale);
+  useEditorRecipe({ source: props.timeline, options: props.recipe, edits: handle, audio: audio.settled, poster, history });
   const { typingKey } = layerEdits.state;
   const painted = useMemo(() => withLayerTextHidden(captions.displayTimeline, typingKey), [captions.displayTimeline, typingKey]);
   const engine = useTimelinePlayerEngine({

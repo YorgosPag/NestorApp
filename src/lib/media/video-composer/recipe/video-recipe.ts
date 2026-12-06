@@ -19,6 +19,7 @@ import type { TimelineAssetSources } from '../load-timeline-assets';
 import { EMPTY_LAYER_EDITS, layerEditKey, readLayerEdits, type LayerEdit, type LayerEditsDocument } from '../layer-edits';
 import { readSceneTransitionOverrides, type SceneTransitionOverrides } from '../scene-transition-settings';
 import type { SceneTransition, TimelineAudio, TimelineScene, VideoTimeline } from '../timeline-types';
+import type { VideoRecipePoster } from './bind-poster';
 import type { StaleRecipeEdit } from './bind-recipe';
 import {
   EMPTY_RECIPE_BASES,
@@ -31,11 +32,6 @@ import {
 } from './recipe-basis';
 
 export const VIDEO_RECIPE_SCHEMA_VERSION = 1;
-
-/** The cover: a frame index of the exported video (the image itself is made again from it). */
-export interface VideoRecipePoster {
-  readonly frame: number;
-}
 
 export interface VideoRecipe {
   readonly schemaVersion: typeof VIDEO_RECIPE_SCHEMA_VERSION;
@@ -66,10 +62,14 @@ export type VideoRecipeRead =
   /** Not a recipe at all (corrupt) — the host decides; nothing is applied. */
   | { readonly status: 'unreadable' };
 
+const isFrameIndex = (value: unknown): value is number => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0;
+
+/** §3.31 — the cover and what it shows; a missing or bad anchor is dropped (the cover then reads as «no basis»). */
 function readPoster(value: unknown): VideoRecipePoster | undefined {
-  if (!isPlainRecord(value)) return undefined;
-  const { frame } = value;
-  return typeof frame === 'number' && Number.isSafeInteger(frame) && frame >= 0 ? { frame } : undefined;
+  if (!isPlainRecord(value) || !isFrameIndex(value.frame)) return undefined;
+  const { frame, sceneId, scene, offsetFrames } = value;
+  const anchored = typeof sceneId === 'string' && typeof scene === 'string' && isFrameIndex(offsetFrames);
+  return anchored ? { frame, sceneId, scene, offsetFrames } : { frame };
 }
 
 function upcast(stored: StoredRecipe, from: number): StoredRecipe {
@@ -171,6 +171,13 @@ export function composeVideoRecipe(source: VideoTimeline, sources: TimelineAsset
     transitions: live.transitions,
     audio: state.audio,
     bases: live.bases,
-    ...(state.poster ? { poster: state.poster } : {}),
+    ...posterOf(state),
   };
+}
+
+/** The cover picked now; else a stale one, carried untouched (like stale edits) until the person removes it. */
+function posterOf(state: VideoRecipeState): { readonly poster?: VideoRecipePoster } {
+  if (state.poster) return { poster: state.poster };
+  const stale = state.stale.find((entry) => entry.kind === 'poster');
+  return stale?.kind === 'poster' ? { poster: stale.poster } : {};
 }

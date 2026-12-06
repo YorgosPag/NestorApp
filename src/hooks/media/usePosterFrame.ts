@@ -12,11 +12,15 @@
  * - ADR-957 §3.31 (Κ5 Φ2): `initialFrame` (a stored recipe's cover, read on mount only) is picked as soon as the first
  *   suggestions are settled; `pickedFrame` is the frame picked by hand (what the recipe stores) — `null` while the
  *   cover is the best suggestion.
+ * - ADR-957 §3.31 — the cover picked by hand KEEPS ITS FRAME: new suggestions (a layer edit · a transition · a rebuilt
+ *   source) no longer release it; its thumbnail is painted again from the new timeline (the picture may have changed).
+ *   Only the person (`choose`) or a cover that went stale on a rebuilt source (`release`) changes it. The latest
+ *   request wins: an older render that resolves late never overwrites a newer pick.
  *
  * @module hooks/media/usePosterFrame
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
 
 import { sleep } from '@/lib/async-utils';
 import { triggerExportDownload } from '@/lib/exports/trigger-export-download';
@@ -25,6 +29,7 @@ import {
   rankCoverCandidates,
   renderCoverFrame,
   scoreCoverFrame,
+  timelineFrameCount,
   type ScoredCoverCandidate,
   type TimelineAssets,
   type VideoTimeline,
@@ -55,6 +60,8 @@ export interface PosterFrame {
   readonly download: (fileName: string) => Promise<void>;
   /** The frame picked by hand; `null` ⇒ the cover is the best suggestion. */
   readonly pickedFrame: number | null;
+  /** Drops the frame picked by hand: the best suggestion is the cover again (a cover that went stale, §3.31). */
+  readonly release: () => void;
 }
 
 /** Remembers every object URL it hands out, so they are all revoked when no longer shown. */
@@ -80,6 +87,8 @@ function useObjectUrls() {
   return useMemo(() => ({ create, revoke }), [create, revoke]);
 }
 
+type ObjectUrls = ReturnType<typeof useObjectUrls>;
+
 async function buildSuggestions(
   timeline: VideoTimeline,
   assets: TimelineAssets,
@@ -101,26 +110,77 @@ async function buildSuggestions(
   return choices;
 }
 
+/** What a cover is painted from: the timeline, assets and suggestions of the render that asks. */
+interface CoverSource {
+  readonly timeline: VideoTimeline;
+  readonly assets: TimelineAssets;
+  readonly suggestions: readonly CoverChoice[];
+}
+
+/** `frame` of `source` as a cover: a ready suggestion as is, else its own thumbnail (kept inside the video). */
+async function coverChoiceAt(source: CoverSource, frame: number, urls: ObjectUrls): Promise<CoverChoice> {
+  const { timeline, assets, suggestions } = source;
+  const inside = Math.min(Math.max(0, frame), Math.max(0, timelineFrameCount(timeline) - 1));
+  const ready = suggestions.find((s) => s.frame === inside);
+  if (ready) return ready;
+  const blob = await renderCoverFrame(timeline, inside, assets, COVER_THUMB_EDGE);
+  return { frame: inside, dark: scoreCoverFrame(timeline, inside, assets).dark, url: urls.create(blob) };
+}
+
+interface PickedCover {
+  readonly picked: CoverChoice | null;
+  /** The pick on screen as of now — read at event time (an effect's cleanup), never a render's snapshot. */
+  readonly current: MutableRefObject<CoverChoice | null>;
+  /** The frame the LATEST request asked for (set before its render resolves); `null` ⇒ released. */
+  readonly wanted: MutableRefObject<number | null>;
+  /** Paints `frame` from `source` and makes it the cover — unless a newer request came first. */
+  readonly pick: (source: CoverSource, frame: number) => Promise<void>;
+  readonly release: () => void;
+}
+
+/** The hand-picked cover, with a ticket that lets only the LATEST request land. */
+function usePickedCover(urls: ObjectUrls): PickedCover {
+  const [picked, setPicked] = useState<CoverChoice | null>(null);
+  const current = useRef<CoverChoice | null>(null);
+  const wanted = useRef<number | null>(null);
+  const ticket = useRef(0);
+  const set = useCallback((next: CoverChoice | null, suggestions: readonly CoverChoice[]) => {
+    const old = current.current;
+    // The old pick's URL goes unless it is one of the suggestions (those live until the suggestions change).
+    if (old && old.url !== next?.url && !suggestions.includes(old)) urls.revoke(old.url);
+    current.current = next;
+    setPicked(next);
+  }, [urls]);
+  const pick = useCallback(async (source: CoverSource, frame: number) => {
+    const mine = ++ticket.current;
+    wanted.current = frame;
+    const choice = await coverChoiceAt(source, frame, urls);
+    if (mine === ticket.current) return set(choice, source.suggestions);
+    if (!source.suggestions.includes(choice)) urls.revoke(choice.url);
+  }, [set, urls]);
+  const release = useCallback(() => {
+    ticket.current += 1;
+    wanted.current = null;
+    set(null, []);
+  }, [set]);
+  return { picked, current, wanted, pick, release };
+}
+
 export function usePosterFrame(timeline: VideoTimeline, assets: TimelineAssets, initialFrame: number | null = null): PosterFrame {
   const urls = useObjectUrls();
   const [status, setStatus] = useState<CoverSuggestionsStatus>('scoring');
   const [suggestions, setSuggestions] = useState<readonly CoverChoice[]>([]);
-  const [picked, setPicked] = useState<CoverChoice | null>(null);
-  useCoverSuggestions(timeline, assets, urls, { setStatus, setSuggestions, setPicked });
+  const hand = usePickedCover(urls);
+  useCoverSuggestions({ timeline, assets }, urls, { setStatus, setSuggestions, hand });
 
+  const { pick } = hand;
   const choose = useCallback(
-    async (frame: number) => {
-      const ready = suggestions.find((s) => s.frame === frame);
-      if (ready) return setPicked((old) => replaceChoice(old, ready, suggestions, urls.revoke));
-      const blob = await renderCoverFrame(timeline, frame, assets, COVER_THUMB_EDGE);
-      const own: CoverChoice = { frame, dark: scoreCoverFrame(timeline, frame, assets).dark, url: urls.create(blob) };
-      setPicked((old) => replaceChoice(old, own, suggestions, urls.revoke));
-    },
-    [assets, suggestions, timeline, urls],
+    (frame: number) => pick({ timeline, assets, suggestions }, frame),
+    [assets, pick, suggestions, timeline],
   );
 
   useInitialPick(status, initialFrame, choose);
-  const cover = picked ?? suggestions[0] ?? null;
+  const cover = hand.picked ?? suggestions[0] ?? null;
   const download = useCallback(
     async (fileName: string) => {
       if (cover === null) return;
@@ -129,10 +189,10 @@ export function usePosterFrame(timeline: VideoTimeline, assets: TimelineAssets, 
     [assets, cover, timeline],
   );
 
-  return { status, suggestions, cover, choose, download, pickedFrame: picked?.frame ?? null };
+  return { status, suggestions, cover, choose, download, pickedFrame: hand.picked?.frame ?? null, release: hand.release };
 }
 
-/** Picks `initialFrame` ONCE, when the first suggestions are settled (a pick before them would be released by them). */
+/** Picks `initialFrame` ONCE, when the first suggestions are settled (so the pick is painted with them at hand). */
 function useInitialPick(status: CoverSuggestionsStatus, initialFrame: number | null, choose: (frame: number) => Promise<void>): void {
   const pending = useRef(initialFrame);
   useEffect(() => {
@@ -143,31 +203,24 @@ function useInitialPick(status: CoverSuggestionsStatus, initialFrame: number | n
   }, [status, choose]);
 }
 
-/** The old pick's URL is revoked unless it is one of the suggestions (those live until the suggestions change). */
-function replaceChoice(
-  old: CoverChoice | null,
-  next: CoverChoice,
-  suggestions: readonly CoverChoice[],
-  revoke: (url: string | undefined) => void,
-): CoverChoice {
-  if (old && old.url !== next.url && !suggestions.includes(old)) revoke(old.url);
-  return next;
-}
-
-interface SuggestionSetters {
+interface SuggestionTargets {
   readonly setStatus: (status: CoverSuggestionsStatus) => void;
   readonly setSuggestions: (choices: readonly CoverChoice[]) => void;
-  readonly setPicked: Dispatch<SetStateAction<CoverChoice | null>>;
+  readonly hand: PickedCover;
 }
 
-/** (Re)computes the suggestions whenever the timeline or its assets change; a change abandons the run in flight. */
+/**
+ * (Re)computes the suggestions whenever the timeline or its assets change; a change abandons the run in flight.
+ * §3.31 — the cover picked by hand is KEPT and painted again from the new timeline; its thumbnail outlives the old
+ * suggestions until that repaint replaces it.
+ */
 function useCoverSuggestions(
-  timeline: VideoTimeline,
-  assets: TimelineAssets,
-  urls: ReturnType<typeof useObjectUrls>,
-  set: SuggestionSetters,
+  input: { readonly timeline: VideoTimeline; readonly assets: TimelineAssets },
+  urls: ObjectUrls,
+  targets: SuggestionTargets,
 ): void {
-  const { setStatus, setSuggestions, setPicked } = set;
+  const { timeline, assets } = input;
+  const { setStatus, setSuggestions, hand: { current, wanted, pick } } = targets;
   useEffect(() => {
     let stale = false;
     const made: CoverChoice[] = [];
@@ -177,12 +230,10 @@ function useCoverSuggestions(
         if (choices === null) return;
         made.push(...choices);
         setSuggestions(choices);
-        // New suggestions ⇒ the best one is the cover again; a frame picked by hand is released.
-        setPicked((old) => {
-          if (old) urls.revoke(old.url);
-          return null;
-        });
         setStatus('ready');
+        // The frame the person wants NOW — a pick still rendering (a re-bound cover) is not overtaken by the old one.
+        const kept = wanted.current;
+        if (kept !== null) void pick({ timeline, assets, suggestions: choices }, kept);
       })
       .catch((error: unknown) => {
         if (stale) return;
@@ -191,7 +242,7 @@ function useCoverSuggestions(
       });
     return () => {
       stale = true;
-      made.forEach((choice) => urls.revoke(choice.url));
+      made.filter((choice) => choice !== current.current).forEach((choice) => urls.revoke(choice.url));
     };
-  }, [timeline, assets, urls, setStatus, setSuggestions, setPicked]);
+  }, [timeline, assets, urls, setStatus, setSuggestions, current, wanted, pick]);
 }

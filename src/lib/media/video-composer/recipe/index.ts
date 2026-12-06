@@ -18,13 +18,14 @@ export {
   type SceneBasis,
 } from './recipe-basis';
 export { bindRecipeEdits, type RecipeBinding, type StaleReason, type StaleRecipeEdit } from './bind-recipe';
+// §3.31 — the cover picked by hand keeps its frame: stored with the scene it shows, it follows that photo.
+export { anchorPoster, type VideoRecipePoster } from './bind-poster';
 export {
   EMPTY_VIDEO_RECIPE,
   VIDEO_RECIPE_SCHEMA_VERSION,
   composeVideoRecipe,
   readVideoRecipe,
   type VideoRecipe,
-  type VideoRecipePoster,
   type VideoRecipeRead,
   type VideoRecipeState,
 } from './video-recipe';
@@ -34,8 +35,10 @@ export {
   EMPTY_RECIPE_EDITS,
   mergeStale,
   rebaseEditorHistory,
+  rebaseRecipe,
   rebaseRecipeEdits,
   type RebasedHistory,
+  type RebasedRecipe,
   type RecipeEdits,
   type RecipeSource,
 } from './rebase-recipe';

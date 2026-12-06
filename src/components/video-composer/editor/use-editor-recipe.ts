@@ -12,9 +12,12 @@
  *   audio's `settled` does not move while a gesture previews), and reported only when it differs (`dequal`) from the last
  *   one reported or seeded. The seed itself reports nothing.
  * 🔑 Δ3 — a rebuilt source (the listing re-renders when its QR arrives) re-binds the edits AND every state of the undo
- *   history (`rebaseRecipeEdits` · `rebaseEditorHistory`): an edit follows its photo; what can no longer be placed
+ *   history (`rebaseRecipe` · `rebaseEditorHistory`): an edit follows its photo; what can no longer be placed
  *   becomes stale — kept, shown in the preflight, never moved to another layer.
  * 🔑 Δ2 — discarding a stale edit is ONE step of the ONE history (`recipeStaleStep`): undoable, no confirmation dialog.
+ * 🔑 The cover picked by hand is stored with the scene it shows (`anchorPoster`) and re-bound with the edits: it follows
+ *   its photo, or goes stale (the best suggestion is the cover again; the stored pick is kept and reported). Picking a
+ *   cover stays OUTSIDE the undo history (§3.31 Δ3 of the cover plan).
  *
  * @module components/video-composer/editor/use-editor-recipe
  */
@@ -23,13 +26,14 @@ import { dequal } from 'dequal';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import {
+  anchorPoster,
   bindRecipeEdits,
   composeVideoRecipe,
   EMPTY_RECIPE_EDITS,
   EMPTY_TIMELINE_AUDIO,
   mergeStale,
   rebaseEditorHistory,
-  rebaseRecipeEdits,
+  rebaseRecipe,
   recipeStaleStep,
   type LayerEditsDocument,
   type RecipeEdits,
@@ -41,6 +45,8 @@ import {
   type VideoRecipe,
   type VideoTimeline,
 } from '@/lib/media/video-composer';
+
+import type { PosterFrame } from '@/hooks/media/usePosterFrame';
 
 import { useSceneTransitions } from '../transitions/use-scene-transitions';
 import { useEditorStepHandler, type EditorHistoryController } from './use-editor-history';
@@ -75,7 +81,7 @@ export function seedEditorRecipe(source: VideoTimeline, options: EditorRecipeOpt
   return {
     edits: { layerEdits: binding.layerEdits, transitions: binding.transitions, stale: binding.stale },
     audio: recipe.audio,
-    posterFrame: recipe.poster?.frame ?? null,
+    posterFrame: binding.posterFrame,
   };
 }
 
@@ -138,6 +144,16 @@ export function useRecipeEdits(source: VideoTimeline, options: EditorRecipeOptio
   return { seed, layerEdits, transitions, stale, handle };
 }
 
+/** The cover picked by hand, as the recipe reads it and re-binds it. */
+export type EditorPosterPick = Pick<PosterFrame, 'pickedFrame' | 'choose' | 'release'>;
+
+/** The re-bound cover on screen: the same frame ⇒ nothing; another ⇒ picked there; stale ⇒ released. */
+function applyRebasedPoster(poster: EditorPosterPick, frame: number | null): void {
+  if (frame === poster.pickedFrame) return;
+  if (frame === null) poster.release();
+  else void poster.choose(frame);
+}
+
 /**
  * Δ3 — when the source is rebuilt, the edits and the whole undo history are re-bound to it, before paint. Returns the
  * source the edits are bound to NOW: for the one render between a rebuild and its re-binding it is the OLD one, and
@@ -146,12 +162,13 @@ export function useRecipeEdits(source: VideoTimeline, options: EditorRecipeOptio
 function useRebaseOnSourceChange(
   source: RecipeSource,
   handle: RecipeEditsHandle,
+  poster: EditorPosterPick,
   history: EditorHistoryController,
   enabled: boolean,
 ): RecipeSource {
   const [bound, setBound] = useState(source);
-  const latest = useRef(handle);
-  latest.current = handle;
+  const latest = useRef({ handle, poster });
+  latest.current = { handle, poster };
   useLayoutEffect(() => {
     const from = bound;
     if (from.timeline === source.timeline && from.sources === source.sources) return;
@@ -160,8 +177,8 @@ function useRebaseOnSourceChange(
       setBound(source);
       return;
     }
-    const now = latest.current;
-    const edits = rebaseRecipeEdits(from, source, now);
+    const { handle: now, poster: cover } = latest.current;
+    const { edits, posterFrame } = rebaseRecipe(from, source, now, cover.pickedFrame);
     let lost: readonly StaleRecipeEdit[] = [];
     history.transform((stack) => {
       const rebased = rebaseEditorHistory(from, source, stack);
@@ -171,6 +188,7 @@ function useRebaseOnSourceChange(
     const next = { ...edits, stale: mergeStale(edits.stale, lost) };
     // The same edits under the same keys (a rebuild that changed nothing they point at) ⇒ no state churn.
     if (!dequal(next, { layerEdits: now.layerEdits, transitions: now.transitions, stale: now.stale })) now.restore(next);
+    applyRebasedPoster(cover, posterFrame);
     setBound(source);
   }, [bound, source, history, enabled]);
   return bound;
@@ -194,22 +212,24 @@ export interface EditorRecipeInput {
   readonly edits: RecipeEditsHandle;
   /** The audio at the last step boundary (`useAudioEdits().settled`). */
   readonly audio: TimelineAudio;
-  /** The cover picked by hand (`usePosterFrame().pickedFrame`). */
-  readonly posterFrame: number | null;
+  /** The cover (`usePosterFrame()`): its hand-picked frame, and how a re-binding moves or releases it. */
+  readonly poster: EditorPosterPick;
   readonly history: EditorHistoryController;
 }
 
 /** Wires the recipe: re-binding on a rebuilt source, and ONE report per step. No options ⇒ does nothing. */
 export function useEditorRecipe(input: EditorRecipeInput): void {
-  const { source: timeline, options, edits, audio, posterFrame, history } = input;
+  const { source: timeline, options, edits, audio, poster, history } = input;
+  const posterFrame = poster.pickedFrame;
   const sources = options?.sources ?? NO_SOURCES;
   const source = useMemo<RecipeSource>(() => ({ timeline, sources }), [timeline, sources]);
-  const bound = useRebaseOnSourceChange(source, edits, history, options !== undefined);
+  const bound = useRebaseOnSourceChange(source, edits, poster, history, options !== undefined);
   const { layerEdits, transitions, stale } = edits;
   const recipe = useMemo(
     () => (options && bound === source
       ? composeVideoRecipe(timeline, sources, {
-        layerEdits, transitions, audio, stale, ...(posterFrame !== null ? { poster: { frame: posterFrame } } : {}),
+        layerEdits, transitions, audio, stale,
+        ...(posterFrame !== null ? { poster: anchorPoster(timeline, sources, posterFrame) } : {}),
       })
       : null),
     [options, bound, source, timeline, sources, layerEdits, transitions, audio, stale, posterFrame],

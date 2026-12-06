@@ -1,7 +1,8 @@
 /**
  * ADR-957 Κ5 — binding a stored recipe to the timeline AS IT IS NOW (the builders regenerate it on every open).
  *
- * For every edit (layer edit · scene transition), by its basis (`recipe-basis.ts`):
+ * For every edit (layer edit · scene transition · the cover, `bind-poster.ts`), by its basis (`recipe-basis.ts`), where
+ * its scene lives now (`scene-index.ts`):
  *   1. the scene at the stored id still shows the same thing ⇒ the edit stays where it was;
  *   2. otherwise, EXACTLY ONE scene shows it ⇒ the edit FOLLOWS it (a reordered gallery keeps every edit on its photo);
  *   3. none, or several (the same photo twice: no honest choice) ⇒ the edit is STALE: not applied, reported, kept.
@@ -18,14 +19,17 @@
 import type { TimelineAssetSources } from '../load-timeline-assets';
 import { EMPTY_LAYER_EDITS, layerEditKey, type LayerEdit, type LayerEditsDocument } from '../layer-edits';
 import type { SceneTransitionOverrides } from '../scene-transition-settings';
-import type { SceneTransition, TimelineScene, VideoTimeline } from '../timeline-types';
-import { layerBasis, sceneBasis, type LayerEditBasis, type RecipeBases, type SceneBasis } from './recipe-basis';
+import type { SceneTransition, VideoTimeline } from '../timeline-types';
+import { placePoster, type VideoRecipePoster } from './bind-poster';
+import { layerBasis, type LayerEditBasis, type RecipeBases, type SceneBasis } from './recipe-basis';
+import { indexTimeline, resolveScene, type TimelineIndex } from './scene-index';
 
 export type StaleReason = 'no-basis' | 'scene-missing' | 'scene-ambiguous' | 'source-changed' | 'conflict';
 
 export type StaleRecipeEdit =
   | { readonly kind: 'layer'; readonly key: string; readonly reason: StaleReason; readonly edit: LayerEdit; readonly basis?: LayerEditBasis }
-  | { readonly kind: 'transition'; readonly sceneId: string; readonly reason: StaleReason; readonly transition: SceneTransition; readonly basis?: SceneBasis };
+  | { readonly kind: 'transition'; readonly sceneId: string; readonly reason: StaleReason; readonly transition: SceneTransition; readonly basis?: SceneBasis }
+  | { readonly kind: 'poster'; readonly reason: StaleReason; readonly poster: VideoRecipePoster };
 
 export interface RecipeBinding {
   /** The edits that apply, keyed to the timeline as it is now. */
@@ -35,34 +39,8 @@ export interface RecipeBinding {
   readonly stale: readonly StaleRecipeEdit[];
   /** The bases of the applied edits, keyed by their NEW keys (what the next save records). */
   readonly bases: RecipeBases;
-}
-
-interface TimelineIndex {
-  readonly scenes: ReadonlyMap<string, TimelineScene>;
-  readonly byBasis: ReadonlyMap<SceneBasis, readonly string[]>;
-  readonly sources: TimelineAssetSources;
-}
-
-function indexTimeline(timeline: VideoTimeline, sources: TimelineAssetSources): TimelineIndex {
-  const scenes = new Map<string, TimelineScene>();
-  const byBasis = new Map<SceneBasis, string[]>();
-  for (const scene of timeline.chapters.flatMap((chapter) => chapter.scenes)) {
-    scenes.set(scene.id, scene);
-    const basis = sceneBasis(scene, sources);
-    byBasis.set(basis, [...(byBasis.get(basis) ?? []), scene.id]);
-  }
-  return { scenes, byBasis, sources };
-}
-
-type SceneTarget = { readonly sceneId: string } | { readonly reason: 'scene-missing' | 'scene-ambiguous' };
-
-/** Where a scene basis lives now: in place, else the ONE scene that shows it. */
-function resolveScene(index: TimelineIndex, storedId: string, basis: SceneBasis): SceneTarget {
-  const inPlace = index.scenes.get(storedId);
-  if (inPlace && sceneBasis(inPlace, index.sources) === basis) return { sceneId: storedId };
-  const holders = index.byBasis.get(basis) ?? [];
-  if (holders.length === 1) return { sceneId: holders[0] };
-  return { reason: holders.length === 0 ? 'scene-missing' : 'scene-ambiguous' };
+  /** §3.31 — the cover picked by hand, placed on the timeline as it is now; `null` ⇒ none, or stale. */
+  readonly posterFrame: number | null;
 }
 
 /** `sceneId/layerId` → its parts; the ids the builders write carry no `/`, so the first `/` splits them. */
@@ -131,19 +109,34 @@ function bindTransitions(index: TimelineIndex, overrides: SceneTransitionOverrid
   return { transitions, scenes, stale };
 }
 
+/** §3.31 — the cover follows its photo like every other edit (`bind-poster.ts`); one it cannot place is stale. */
+function bindPoster(index: TimelineIndex, timeline: VideoTimeline, poster: VideoRecipePoster | undefined) {
+  if (!poster) return { frame: null, stale: [] };
+  const placed = placePoster(index, timeline, poster);
+  if ('frame' in placed) return { frame: placed.frame, stale: [] };
+  const stale: StaleRecipeEdit = { kind: 'poster', reason: placed.reason, poster };
+  return { frame: null, stale: [stale] };
+}
+
+/** What a binding reads from a recipe (a stored one, or the editor's state composed for a re-binding). */
+export interface BindableRecipe {
+  readonly layerEdits: LayerEditsDocument;
+  readonly transitions: SceneTransitionOverrides;
+  readonly bases: RecipeBases;
+  readonly poster?: VideoRecipePoster;
+}
+
 /** The recipe's edits bound to `timeline` (the UNEDITED source the builders produced) and its asset map. */
-export function bindRecipeEdits(
-  timeline: VideoTimeline,
-  sources: TimelineAssetSources,
-  recipe: { readonly layerEdits: LayerEditsDocument; readonly transitions: SceneTransitionOverrides; readonly bases: RecipeBases },
-): RecipeBinding {
+export function bindRecipeEdits(timeline: VideoTimeline, sources: TimelineAssetSources, recipe: BindableRecipe): RecipeBinding {
   const index = indexTimeline(timeline, sources);
   const layers = bindLayerEdits(index, recipe.layerEdits, recipe.bases);
   const scenes = bindTransitions(index, recipe.transitions, recipe.bases);
+  const poster = bindPoster(index, timeline, recipe.poster);
   return {
     layerEdits: layers.doc,
     transitions: scenes.transitions,
-    stale: [...layers.stale, ...scenes.stale],
+    stale: [...layers.stale, ...scenes.stale, ...poster.stale],
     bases: { layers: layers.layers, scenes: scenes.scenes },
+    posterFrame: poster.frame,
   };
 }

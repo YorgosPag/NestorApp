@@ -409,7 +409,8 @@
       "layerKinds": {
         "text": "Text",
         "image": "Image",
-        "rect": "Shape"
+        "rect": "Shape",
+        "mascot": "Mascot"
       }
     },
     "poster": {
@@ -511,7 +512,8 @@
             "transition": "Scene transition change",
             "text": "Change to the text “{text}”",
             "picture": "Change to a picture",
-            "layer": "Change to a layer"
+            "layer": "Change to a layer",
+            "poster": "Cover choice"
           }
         }
       },
