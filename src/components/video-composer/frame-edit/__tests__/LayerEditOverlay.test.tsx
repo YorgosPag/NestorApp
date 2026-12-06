@@ -71,7 +71,7 @@ describe('LayerEditOverlay', () => {
     expect(edits.state.selectedKey).toBe(TEXT_KEY);
     fireEvent.pointerDown(frameRoot(), at(55, 45));
     expect(edits.state.selectedKey).toBeNull();
-    expect(edits.state.history.past).toHaveLength(0);
+    expect(edits.history.past).toHaveLength(0);
   });
 
   it('Ε2 — a drag moves the layer’s own box and records ONE step at pointerup', () => {
@@ -79,9 +79,9 @@ describe('LayerEditOverlay', () => {
     fireEvent.pointerDown(frameRoot(), at(20, 15));
     fireEvent.pointerMove(frameRoot(), { ...at(25, 15), ctrlKey: true });
     fireEvent.pointerMove(frameRoot(), { ...at(27, 15), ctrlKey: true });
-    expect(edits.state.history.past).toHaveLength(0);
+    expect(edits.history.past).toHaveLength(0);
     fireEvent.pointerUp(frameRoot(), at(27, 15));
-    expect(edits.state.history.past).toHaveLength(1);
+    expect(edits.history.past).toHaveLength(1);
     expect(edits.state.doc.edits[TEXT_KEY]?.box?.x).toBeCloseTo(0.17);
   });
 
@@ -91,7 +91,7 @@ describe('LayerEditOverlay', () => {
     fireEvent.pointerMove(frameRoot(), { ...at(30, 15), ctrlKey: true });
     fireEvent.keyDown(frameRoot(), { key: 'Escape' });
     fireEvent.pointerUp(frameRoot(), at(30, 15));
-    expect(edits.state.history.past).toHaveLength(0);
+    expect(edits.history.past).toHaveLength(0);
   });
 
   it('Ε4 — arrows nudge a selected layer (consumed); without a selection they stay the player’s', () => {
@@ -102,7 +102,7 @@ describe('LayerEditOverlay', () => {
     act(() => edits.select(RECT_KEY));
     fireEvent.keyDown(frameRoot(), { key: 'ArrowRight' });
     expect(parent).toHaveBeenLastCalledWith(true);
-    expect(edits.state.history.past).toHaveLength(1);
+    expect(edits.history.past).toHaveLength(1);
   });
 
   it('Ε5 — Tab walks the layers top-most first and LEAVES at the end (not consumed); Esc deselects', () => {
@@ -148,7 +148,7 @@ describe('LayerEditOverlay', () => {
     fireEvent.keyDown(field, { key: 'Escape' });
     expect(parent).not.toHaveBeenCalled();
     expect(edits.state.doc.edits[TEXT_KEY]?.text).toBe('Καλημέρα');
-    expect(edits.state.history.past).toHaveLength(1);
+    expect(edits.history.past).toHaveLength(1);
     expect(screen.queryByRole('textbox')).toBeNull();
   });
 
@@ -159,6 +159,6 @@ describe('LayerEditOverlay', () => {
     fireEvent.keyDown(field, { key: 'Escape', isComposing: true });
     expect(screen.getByRole('textbox')).toBe(field);
     fireEvent.keyDown(field, { key: 'Escape' });
-    expect(edits.state.history.past).toHaveLength(0);
+    expect(edits.history.past).toHaveLength(0);
   });
 });

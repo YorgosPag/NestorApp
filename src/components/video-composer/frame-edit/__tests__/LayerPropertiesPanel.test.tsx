@@ -53,7 +53,7 @@ function Harness() {
   return <LayerPropertiesPanel timeline={TL} edits={edits} />;
 }
 
-const steps = () => edits.state.history.past.length;
+const steps = () => edits.history.past.length;
 const colourField = () => screen.getByLabelText('media.frameEdit.panel.text.colour');
 const resetButton = () => screen.getByRole('button', { name: 'media.frameEdit.panel.reset' });
 

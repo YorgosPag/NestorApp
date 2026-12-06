@@ -34,12 +34,14 @@ const WITH_VOICE: TimelineAudio = { ...AUDIO, voice: [{ id: 'v1', assetId: 'voic
 
 function renderLane(props: Partial<React.ComponentProps<typeof AudioLane>> = {}) {
   const onEdit = jest.fn();
+  const onPreview = jest.fn();
+  const onCommit = jest.fn();
   const onSelectClip = jest.fn();
   const view = render(
     <AudioLane audio={AUDIO} ctx={CTX} fps={30} decoded={undefined} selectedClipId={null}
-      onSelectClip={onSelectClip} onEdit={onEdit} {...props} />,
+      onSelectClip={onSelectClip} onEdit={onEdit} onPreview={onPreview} onCommit={onCommit} {...props} />,
   );
-  return { ...view, onEdit, onSelectClip };
+  return { ...view, onEdit, onPreview, onCommit, onSelectClip };
 }
 
 function box(index: number): HTMLButtonElement {
@@ -83,11 +85,33 @@ describe('AudioLane', () => {
     expect(items[1]?.style.width).toBe('40%');
   });
 
-  it('Η2 — αλλαγή κουτιού ⇒ ΕΝΑ `place-music` με το ουδέτερο TimelineSpanEdit ως έχει', () => {
-    const { onEdit } = renderLane();
+  it('Η2 — αλλαγή κουτιού ⇒ ΕΝΑ `place-music` με το ουδέτερο TimelineSpanEdit ως έχει, και ένα πάτημα = ΜΙΑ χειρονομία', () => {
+    const { onEdit, onPreview, onCommit } = renderLane();
     fireEvent.keyDown(box(1), { key: 'ArrowLeft', shiftKey: true });
-    expect(onEdit).toHaveBeenCalledTimes(1);
-    expect(onEdit).toHaveBeenCalledWith({ kind: 'place-music', id: 'music-2', edit: { startSec: 4, endSec: 8, edge: 'move' } });
+    expect(onPreview).toHaveBeenCalledTimes(1);
+    expect(onPreview).toHaveBeenCalledWith({ kind: 'place-music', id: 'music-2', edit: { startSec: 4, endSec: 8, edge: 'move' } });
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onEdit).not.toHaveBeenCalled();
+  });
+
+  it('Η2β — σύρσιμο κουτιού = ΜΙΑ χειρονομία: προεπισκόπηση σε κάθε κίνηση, ΕΝΑ onCommit στην απελευθέρωση (§3.27)', () => {
+    const { onEdit, onPreview, onCommit } = renderLane();
+    fireEvent.pointerDown(box(0), { pointerId: 4, button: 0, clientX: 100 });
+    fireEvent.pointerMove(box(0), { pointerId: 4, clientX: 200 }); // +1 s
+    fireEvent.pointerMove(box(0), { pointerId: 4, clientX: 250 }); // +1,5 s
+    expect(onPreview).toHaveBeenCalledTimes(2);
+    expect(onCommit).not.toHaveBeenCalled(); // κατά το σύρσιμο: καμία εγγραφή ιστορίας
+    fireEvent.pointerUp(box(0), { pointerId: 4 });
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onEdit).not.toHaveBeenCalled();
+  });
+
+  it('Η2γ — πάτημα κουτιού χωρίς μετακίνηση: καμία χειρονομία, κανένα onCommit', () => {
+    const { onPreview, onCommit } = renderLane();
+    fireEvent.pointerDown(box(0), { pointerId: 5, button: 0, clientX: 100 });
+    fireEvent.pointerUp(box(0), { pointerId: 5 });
+    expect(onPreview).not.toHaveBeenCalled();
+    expect(onCommit).not.toHaveBeenCalled();
   });
 
   it('Η3 — η επιλογή είναι του host: κλικ ⇒ onSelectClip(id) · selectedClipId ⇒ πατημένο κουτί', () => {
@@ -161,7 +185,7 @@ describe('AudioLane', () => {
     expect(box(0).querySelectorAll('.opacity-20')).toHaveLength(0); // το clip 0–4 s δεν συναντά τη φωνή 6–8 s
     rerender(
       <AudioLane audio={{ ...WITH_VOICE, ducking: 'off' }} ctx={CTX} fps={30} decoded={undefined} selectedClipId={null}
-        onSelectClip={jest.fn()} onEdit={jest.fn()} />,
+        onSelectClip={jest.fn()} onEdit={jest.fn()} onPreview={jest.fn()} onCommit={jest.fn()} />,
     );
     expect(container.querySelectorAll('.opacity-20')).toHaveLength(0);
   });

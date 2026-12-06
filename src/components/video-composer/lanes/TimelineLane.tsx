@@ -43,6 +43,8 @@ export interface TimelineLaneProps<T extends TimelineLaneItem = TimelineLaneItem
   readonly onSelect?: (item: T) => void;
   /** A proposed change; absent ⇒ the lane is read-only (select only). */
   readonly onItemChange?: (item: T, change: LaneItemChange) => void;
+  /** The gesture behind `onItemChange` ended (release · one key press) — the consumer's ONE undo step. */
+  readonly onItemChangeEnd?: (item: T) => void;
   readonly snapTargetsSec?: readonly number[];
   /** The box's content (default: its label). `span` in fractions of the lane, `laneWidthPx` for layout decisions. */
   readonly renderItem?: (item: T, span: LaneSpan, laneWidthPx: number) => ReactNode;
@@ -161,12 +163,14 @@ function LaneBoundaries<T extends TimelineLaneItem>({ items, durationSec, render
 }
 
 export function TimelineLane<T extends TimelineLaneItem>(props: TimelineLaneProps<T>) {
-  const { id, label, durationSec, fps, items, selectedId, onSelect, onItemChange, snapTargetsSec, renderItem, renderBackdrop, renderBoundary } = props;
+  const { id, label, durationSec, fps, items, selectedId, onSelect, onItemChange, onItemChangeEnd, snapTargetsSec, renderItem, renderBackdrop, renderBoundary } = props;
   const { t } = useTranslation('files-media');
   const laneRef = useRef<HTMLDivElement>(null);
   const laneWidthPx = useLaneWidth(laneRef);
   const { message, announce } = useAnnouncer();
-  const { handlersFor, edgeOf } = useLaneItemEdit<T>({ laneRef, durationSec, fps, snapTargetsSec, onItemChange, onAnnounce: announce });
+  const { handlersFor, edgeOf } = useLaneItemEdit<T>({
+    laneRef, durationSec, fps, snapTargetsSec, onItemChange, onItemChangeEnd, onAnnounce: announce,
+  });
   const [labelId, helpId] = [`${id}-label`, `${id}-help`];
   return (
     <div role="group" aria-labelledby={labelId} className={LANE_ROW_CLASS}>

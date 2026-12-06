@@ -3,6 +3,9 @@
 /**
  * ADR-957 §3.21 — editing a box on a lane, by pointer and by keyboard. Both paths end in the SAME pure algebra
  * (`dragEdit` · `nudgeEdit`, `timeline-lane-geometry`) and emit the SAME proposal: `onItemChange(item, change)`.
+ * A drag emits a proposal on every move (the consumer previews it live) and `onItemChangeEnd(item)` ONCE on release —
+ * the consumer's ONE undo step (§3.27, the doctrine of `NumericField.onCommit`, ADR-706). A key press is a whole
+ * gesture: its proposal is followed at once by `onItemChangeEnd`.
  *
  * Pointer: press on the box = move it; press on one of its edge handles (`data-lane-edge`) = trim that edge; press on a
  * consumer's own target inside the box (`data-lane-ignore`, e.g. a fade handle) = nothing here. The delta is
@@ -35,6 +38,8 @@ export interface LaneItemEditOptions<T extends TimelineLaneItem> {
   readonly fps: number;
   readonly snapTargetsSec?: readonly number[];
   readonly onItemChange?: (item: T, change: LaneItemChange) => void;
+  /** The gesture that emitted `onItemChange` ended (release · cancel · one key press) — after at least one change. */
+  readonly onItemChangeEnd?: (item: T) => void;
   /** Called after a keyboard edit or edge pick — the lane speaks it through its live region. */
   readonly onAnnounce?: (item: T, event: LaneEditAnnouncement) => void;
 }
@@ -81,7 +86,7 @@ function sameChange(a: LaneItemChange | null, b: LaneItemChange): boolean {
 
 /** The pointer path: press → capture → emit changes while dragging → release (the ONE drag, `usePointerDrag`). */
 function useLaneDrag<T extends TimelineLaneItem>(options: LaneItemEditOptions<T>) {
-  const { laneRef, durationSec, fps, snapTargetsSec = NO_TARGETS, onItemChange } = options;
+  const { laneRef, durationSec, fps, snapTargetsSec = NO_TARGETS, onItemChange, onItemChangeEnd } = options;
   return usePointerDrag<DragContext<T>, T>({
     onStart: (event, item) => {
       const lane = laneRef.current;
@@ -106,13 +111,17 @@ function useLaneDrag<T extends TimelineLaneItem>(options: LaneItemEditOptions<T>
       state.last = change;
       onItemChange(state.item, change);
     },
+    // A cancelled drag ends the gesture too: what the lane shows is what was previewed, so that is what is recorded.
+    onEnd: (state) => {
+      if (state.last !== null) onItemChangeEnd?.(state.item);
+    },
   });
 }
 
 /** The keyboard path: the edge picked per box, nudges, announcements. */
 function useLaneKeyboard<T extends TimelineLaneItem>(options: LaneItemEditOptions<T>) {
   const [picked, setPicked] = useState<{ readonly id: string; readonly edge: LaneEdge } | null>(null);
-  const { durationSec, fps, onItemChange, onAnnounce } = options;
+  const { durationSec, fps, onItemChange, onItemChangeEnd, onAnnounce } = options;
   const edgeOf = useCallback((id: string): LaneEdge => (picked?.id === id ? picked.edge : 'move'), [picked]);
 
   const onKey = useCallback((item: T, event: KeyboardEvent<HTMLElement>) => {
@@ -129,8 +138,9 @@ function useLaneKeyboard<T extends TimelineLaneItem>(options: LaneItemEditOption
     const change = nudgeEdit(item, edgeOf(item.id), event.key === 'ArrowLeft' ? -1 : 1, event.shiftKey, { durationSec, fps });
     if (change.startSec === item.startSec && change.endSec === item.endSec) return;
     onItemChange(item, change);
+    onItemChangeEnd?.(item);
     onAnnounce?.(item, { kind: 'change', change });
-  }, [durationSec, fps, onItemChange, onAnnounce, edgeOf]);
+  }, [durationSec, fps, onItemChange, onItemChangeEnd, onAnnounce, edgeOf]);
 
   return { edgeOf, onKey };
 }

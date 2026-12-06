@@ -52,7 +52,11 @@ export interface AudioLaneProps {
   readonly decoded: TimelineAudioAssets | undefined;
   readonly selectedClipId: string | null;
   readonly onSelectClip: (clipId: string) => void;
+  /** Μία ολοκληρωμένη αλλαγή (λαβή fade στην απελευθέρωση) ⇒ ΕΝΑ βήμα αναίρεσης. */
   readonly onEdit: (edit: TimelineAudioEdit) => void;
+  /** Σύρσιμο κουτιού: κάθε κίνηση προεπισκόπηση· `onCommit` στο τέλος της χειρονομίας = ΕΝΑ βήμα (ADR-957 §3.27). */
+  readonly onPreview: (edit: TimelineAudioEdit) => void;
+  readonly onCommit: () => void;
 }
 
 /** Ένα κουτί της λωρίδας: το clip του μαζί με το διάστημά του. */
@@ -117,13 +121,14 @@ function MusicClipBackdrop({ item, columns, plan, ducking, buffer, sourceDuratio
   );
 }
 
-export function AudioLane({ audio, ctx, fps, decoded, selectedClipId, onSelectClip, onEdit }: AudioLaneProps) {
+export function AudioLane(props: AudioLaneProps) {
+  const { audio, ctx, fps, decoded, selectedClipId, onSelectClip, onEdit, onPreview, onCommit } = props;
   const { t } = useTranslation('files-media');
   const items = useLaneItems(audio, ctx);
   const { plan, ducking } = useMixPlan(audio, ctx);
   const onItemChange = useCallback(
-    (item: MusicLaneItem, change: LaneItemChange) => onEdit({ kind: 'place-music', id: item.id, edit: change }),
-    [onEdit],
+    (item: MusicLaneItem, change: LaneItemChange) => onPreview({ kind: 'place-music', id: item.id, edit: change }),
+    [onPreview],
   );
   const onSelect = useCallback((item: MusicLaneItem) => onSelectClip(item.id), [onSelectClip]);
   const renderBackdrop = (item: MusicLaneItem, span: LaneSpan, laneWidthPx: number) => (
@@ -141,6 +146,7 @@ export function AudioLane({ audio, ctx, fps, decoded, selectedClipId, onSelectCl
       selectedId={selectedClipId}
       onSelect={onSelect}
       onItemChange={onItemChange}
+      onItemChangeEnd={onCommit}
       renderBackdrop={renderBackdrop}
     />
   );

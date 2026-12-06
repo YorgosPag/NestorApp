@@ -149,5 +149,13 @@ export {
   type FrameEditGesture,
   type GestureFrame,
 } from './frame-edit-session';
-export { applyEditorStep, layerEditsStep, type VideoEditorHistoryState } from './editor-history';
+export {
+  applyEditorStep,
+  audioStep,
+  layerEditsStep,
+  type VideoEditorHistoryEntry,
+  type VideoEditorHistoryKind,
+  type VideoEditorHistoryState,
+  type VideoEditorStepHandlers,
+} from './editor-history';
 export * from './audio';

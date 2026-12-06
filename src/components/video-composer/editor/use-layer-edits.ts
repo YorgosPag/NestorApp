@@ -1,23 +1,23 @@
 'use client';
 
 /**
- * ADR-957 §3.27 — the frame-edit state of the video editor: the person's layer-edits document, the selected layer,
- * the layer whose text is being typed, and the ONE undo/redo history of the editor (`editor-history`).
+ * ADR-957 §3.27 — the frame-edit state of the video editor: the person's layer-edits document, the selected layer and
+ * the layer whose text is being typed. Its undo steps go to the ONE editor history (`use-editor-history`), which it
+ * does not own: the same stack holds the audio (§3.19) and, with #6, the scene transitions.
  *
  * 🔑 One reducer, pure (`layerEditsReducer`), so every transition is tested without React: a gesture commits ONE
- *   step (pointerup · the end of typing · one arrow press), undo/redo apply a stored state through the handler of its
- *   kind (`applyEditorStep`) — the same stack Κ5/#6 extends with audio and scene transitions.
+ *   change (pointerup · the end of typing · one arrow press) ⇒ ONE step (`layerEditsStep`).
  * 🔑 A change that changes nothing records nothing (`layerEditsStep` ⇒ `null`).
+ * 🔑 Undo/redo come back as `restore`: the document is set, nothing is recorded (restoring is not a new edit).
  * 🔑 Selection and the text being typed are UI state: never in the history, never stored.
  *
  * @module components/video-composer/editor/use-layer-edits
  */
 
-import { useCallback, useMemo, useReducer, useRef } from 'react';
+import { useCallback, useMemo, useRef, useState } from 'react';
 
-import { emptyHistory, recordHistory, redoHistory, undoHistory, type History } from '@/lib/history/edit-history';
+import type { History } from '@/lib/history/edit-history';
 import {
-  applyEditorStep,
   applyLayerEdit,
   createCanvasTextMeasure,
   EMPTY_LAYER_EDITS,
@@ -31,9 +31,10 @@ import {
   type VideoTimeline,
 } from '@/lib/media/video-composer';
 
+import { useEditorHistory, useEditorStepHandler, type EditorHistoryController } from './use-editor-history';
+
 export interface LayerEditsState {
   readonly doc: LayerEditsDocument;
-  readonly history: History<VideoEditorHistoryState>;
   /** `layerEditKey(sceneId, layerId)` of the selected layer. */
   readonly selectedKey: string | null;
   /** The layer whose text is being typed on the frame. */
@@ -46,35 +47,22 @@ export type LayerEditsAction =
   | { readonly type: 'select'; readonly key: string | null }
   | { readonly type: 'type-start'; readonly key: string }
   | { readonly type: 'type-end' }
-  | { readonly type: 'undo' }
-  | { readonly type: 'redo' };
+  /** A stored document of the history (undo/redo) — set as is, never recorded. */
+  | { readonly type: 'restore'; readonly doc: LayerEditsDocument };
 
 export function initialLayerEditsState(doc: LayerEditsDocument = EMPTY_LAYER_EDITS): LayerEditsState {
-  return { doc, history: emptyHistory(), selectedKey: null, typingKey: null };
+  return { doc, selectedKey: null, typingKey: null };
 }
 
-function withEdit(state: LayerEditsState, key: string, patch: LayerEdit): LayerEditsState {
-  return withDoc(state, applyLayerEdit(state.doc, key, patch));
-}
-
-/** One history step from the current document to `doc` — none when nothing changed (same document). */
+/** The current document replaced by `doc` — the same state when nothing changed (same document). */
 function withDoc(state: LayerEditsState, doc: LayerEditsDocument): LayerEditsState {
-  const step = layerEditsStep(state.doc, doc);
-  return step ? { ...state, doc, history: recordHistory(state.history, step) } : state;
-}
-
-/** A stored state of the history, applied to the frame-edit state (one handler per kind). */
-function restored(state: LayerEditsState, history: History<VideoEditorHistoryState>, apply: VideoEditorHistoryState): LayerEditsState {
-  let doc = state.doc;
-  applyEditorStep(apply, { 'layer-edits': (stored) => { doc = stored.doc; } });
-  // Undo while typing would pull the document out from under the textarea ⇒ typing ends with it.
-  return { ...state, doc, history, typingKey: null };
+  return doc === state.doc ? state : { ...state, doc };
 }
 
 export function layerEditsReducer(state: LayerEditsState, action: LayerEditsAction): LayerEditsState {
   switch (action.type) {
     case 'edit':
-      return withEdit(state, action.key, action.patch);
+      return withDoc(state, applyLayerEdit(state.doc, action.key, action.patch));
     case 'reset':
       return withDoc(state, removeLayerEdit(state.doc, action.key));
     case 'select':
@@ -83,38 +71,54 @@ export function layerEditsReducer(state: LayerEditsState, action: LayerEditsActi
       return { ...state, selectedKey: action.key, typingKey: action.key };
     case 'type-end':
       return state.typingKey === null ? state : { ...state, typingKey: null };
-    case 'undo':
-    case 'redo': {
-      const step = action.type === 'undo' ? undoHistory(state.history) : redoHistory(state.history);
-      return step.apply ? restored(state, step.history, step.apply) : state;
-    }
+    case 'restore':
+      // Undo while typing would pull the document out from under the textarea ⇒ typing ends with it.
+      return state.doc === action.doc && state.typingKey === null ? state : { ...state, doc: action.doc, typingKey: null };
   }
 }
 
 export interface LayerEditsController {
   readonly state: LayerEditsState;
+  /** The ONE editor history this controller records into (read-only here). */
+  readonly history: History<VideoEditorHistoryState>;
   readonly edit: (key: string, patch: LayerEdit) => void;
   /** «Reset this layer»: back to the source, as ONE step. */
   readonly reset: (key: string) => void;
   readonly select: (key: string | null) => void;
   readonly startTyping: (key: string) => void;
   readonly endTyping: () => void;
+  /** Undo/redo of the ONE editor history — whatever kind its last step is. */
   readonly undo: () => void;
   readonly redo: () => void;
 }
 
-export function useLayerEdits(initialDoc?: LayerEditsDocument): LayerEditsController {
-  const [state, dispatch] = useReducer(layerEditsReducer, initialDoc, initialLayerEditsState);
-  const edit = useCallback((key: string, patch: LayerEdit) => dispatch({ type: 'edit', key, patch }), []);
-  const reset = useCallback((key: string) => dispatch({ type: 'reset', key }), []);
-  const select = useCallback((key: string | null) => dispatch({ type: 'select', key }), []);
-  const startTyping = useCallback((key: string) => dispatch({ type: 'type-start', key }), []);
-  const endTyping = useCallback(() => dispatch({ type: 'type-end' }), []);
-  const undo = useCallback(() => dispatch({ type: 'undo' }), []);
-  const redo = useCallback(() => dispatch({ type: 'redo' }), []);
+/**
+ * The frame-edit state, recording into `history` — the editor's ONE history. Without one (a surface that edits layers
+ * alone, a test) it records into a history of its own.
+ */
+export function useLayerEdits(history?: EditorHistoryController, initialDoc?: LayerEditsDocument): LayerEditsController {
+  const own = useEditorHistory();
+  const owner = history ?? own;
+  const { record, undo, redo } = owner;
+  const [state, setState] = useState(() => initialLayerEditsState(initialDoc));
+  const latest = useRef(state);
+  const dispatch = useCallback((action: LayerEditsAction) => {
+    const before = latest.current;
+    const after = layerEditsReducer(before, action);
+    if (after === before) return;
+    latest.current = after;
+    setState(after);
+    if (action.type !== 'restore') record(layerEditsStep(before.doc, after.doc));
+  }, [record]);
+  useEditorStepHandler(owner, 'layer-edits', (stored) => dispatch({ type: 'restore', doc: stored.doc }));
+  const edit = useCallback((key: string, patch: LayerEdit) => dispatch({ type: 'edit', key, patch }), [dispatch]);
+  const reset = useCallback((key: string) => dispatch({ type: 'reset', key }), [dispatch]);
+  const select = useCallback((key: string | null) => dispatch({ type: 'select', key }), [dispatch]);
+  const startTyping = useCallback((key: string) => dispatch({ type: 'type-start', key }), [dispatch]);
+  const endTyping = useCallback(() => dispatch({ type: 'type-end' }), [dispatch]);
   return useMemo(
-    () => ({ state, edit, reset, select, startTyping, endTyping, undo, redo }),
-    [state, edit, reset, select, startTyping, endTyping, undo, redo],
+    () => ({ state, history: owner.history, edit, reset, select, startTyping, endTyping, undo, redo }),
+    [state, owner.history, edit, reset, select, startTyping, endTyping, undo, redo],
   );
 }
 

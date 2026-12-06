@@ -7,8 +7,10 @@
  *
  * Controlled: the host owns the recipe's `TimelineAudio`; every control emits ONE `TimelineAudioEdit` (`onEdit`) that the
  * host applies with the ONE reducer (`applyAudioEdit`), so the player, the meter and the export all read the same
- * timeline and every change can join the editor's undo history. The panel edits the SELECTED clip of the music lane;
- * with none selected, picking a track adds it at the playhead. Warnings live in the ONE preflight, not here.
+ * timeline and every change joins the editor's ONE undo history. A slider is a GESTURE: every move is a live preview
+ * (`onPreview`) and its release (`onValueCommit`) is ONE undo step (`onCommit`) — the same doctrine as
+ * `NumericField.onCommit` (ADR-706). The panel edits the SELECTED clip of the music lane; with none selected, picking a
+ * track adds it at the playhead. Warnings live in the ONE preflight, not here.
  *
  * @module components/video-composer/AudioPanel
  */
@@ -54,19 +56,30 @@ const isDuckingLevel = (value: string): value is TimelineDuckingLevel =>
 
 type OnEdit = (edit: TimelineAudioEdit) => void;
 
+/** A continuous gesture: every move previewed live, the release = ONE undo step. */
+interface GestureEdits {
+  readonly onPreview: OnEdit;
+  readonly onCommit: () => void;
+}
+
 export interface AudioPanelProps {
   /** The recipe's audio, as the host's reducer holds it. */
   readonly audio: TimelineAudio;
   /** The clip of the music lane the panel edits; `undefined` ⇒ picking a track adds a new clip. */
   readonly selectedClip: TimelineMusicClip | undefined;
   readonly onEdit: OnEdit;
+  /** A slider move, previewed live (`onCommit` closes the gesture as ONE undo step). */
+  readonly onPreview: OnEdit;
+  readonly onCommit: () => void;
   /** Adds the track at the playhead and selects it; `false` ⇒ no room on the lane there (nothing changed). */
   readonly onAddMusic: (assetId: string) => boolean;
   readonly onSelectClip: (clipId: string | null) => void;
   readonly mix: TimelineAudioMixState;
 }
 
-export function AudioPanel({ audio, selectedClip, onEdit, onAddMusic, onSelectClip, mix }: AudioPanelProps) {
+export function AudioPanel(props: AudioPanelProps) {
+  const { audio, selectedClip, onEdit, onAddMusic, onSelectClip, mix } = props;
+  const gesture: GestureEdits = { onPreview: props.onPreview, onCommit: props.onCommit };
   const { t } = useTranslation('files-media');
   const [laneFull, setLaneFull] = useState(false);
   const clips = audio.musicClips ?? [];
@@ -83,7 +96,7 @@ export function AudioPanel({ audio, selectedClip, onEdit, onAddMusic, onSelectCl
       {clips.length > 0 && <ClipSelect clips={clips} value={selectedClip?.id ?? null} onChange={onSelect} />}
       <MusicPicker value={selectedClip?.assetId ?? null} onChange={onPick} />
       {laneFull && <p className="m-0 text-muted-foreground" role="status">{t('media.audio.laneFull')}</p>}
-      {selectedClip && <ClipControls clip={selectedClip} onEdit={onEdit} />}
+      {selectedClip && <ClipControls clip={selectedClip} onEdit={onEdit} gesture={gesture} />}
       {clips.length > 0 && (
         <>
           <DuckingSelect value={audio.ducking ?? DEFAULT_DUCKING} onChange={(level) => onEdit({ kind: 'ducking', level })} />
@@ -95,7 +108,13 @@ export function AudioPanel({ audio, selectedClip, onEdit, onAddMusic, onSelectCl
 }
 
 /** Listening, credit, level, fades and removal of ONE clip. */
-function ClipControls({ clip, onEdit }: { clip: TimelineMusicClip; onEdit: OnEdit }) {
+interface ClipControlsProps {
+  readonly clip: TimelineMusicClip;
+  readonly onEdit: OnEdit;
+  readonly gesture: GestureEdits;
+}
+
+function ClipControls({ clip, onEdit, gesture }: ClipControlsProps) {
   const { t } = useTranslation('files-media');
   const track = findMusicAsset(clip.assetId);
   const volumePercent = dbToVolumePercent(clip.gainDb ?? AUDIO_MIX.musicGainDb);
@@ -114,9 +133,10 @@ function ClipControls({ clip, onEdit }: { clip: TimelineMusicClip; onEdit: OnEdi
         max={100}
         step={1}
         valueText={t('media.audio.percent', { value: volumePercent })}
-        onChange={(next) => onEdit({ kind: 'music-volume', id: clip.id, volumePercent: next })}
+        onChange={(next) => gesture.onPreview({ kind: 'music-volume', id: clip.id, volumePercent: next })}
+        onCommit={gesture.onCommit}
       />
-      <FadeSliders clip={clip} onEdit={onEdit} />
+      <FadeSliders clip={clip} gesture={gesture} />
       <Button type="button" variant="outline" size="sm" className="self-start"
         onClick={() => onEdit({ kind: 'remove-music', id: clip.id })}>
         {t('media.audio.removeClip')}
@@ -204,10 +224,13 @@ interface LevelSliderProps {
   readonly max: number;
   readonly step: number;
   readonly valueText: string;
+  /** Every move — a live preview. */
   readonly onChange: (value: number) => void;
+  /** The release (pointer up · each key press) — ONE undo step. */
+  readonly onCommit: () => void;
 }
 
-function LevelSlider({ label, value, max, step, valueText, onChange }: LevelSliderProps) {
+function LevelSlider({ label, value, max, step, valueText, onChange, onCommit }: LevelSliderProps) {
   return (
     <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
       <legend className="flex w-full justify-between p-0">
@@ -222,13 +245,15 @@ function LevelSlider({ label, value, max, step, valueText, onChange }: LevelSlid
         thumbAriaLabel={label}
         thumbAriaValueText={valueText}
         onValueChange={([next]) => next !== undefined && onChange(next)}
+        onValueCommit={onCommit}
       />
     </fieldset>
   );
 }
 
 /** A clip's fades; absent on the clip ⇒ the mix's defaults (`AUDIO_MIX`), shown as such. */
-function FadeSliders({ clip, onEdit }: { clip: TimelineMusicClip; onEdit: OnEdit }) {
+function FadeSliders({ clip, gesture }: { clip: TimelineMusicClip; gesture: GestureEdits }) {
+  const { onPreview, onCommit } = gesture;
   const { t, i18n } = useTranslation('files-media');
   const seconds = (value: number) => t('media.audio.seconds', { value: formatAudioReadout(i18n.language, value) });
   const fadeInSec = clip.fadeInSec ?? AUDIO_MIX.musicFadeInSec;
@@ -236,9 +261,9 @@ function FadeSliders({ clip, onEdit }: { clip: TimelineMusicClip; onEdit: OnEdit
   return (
     <>
       <LevelSlider label={t('media.audio.fadeIn')} value={fadeInSec} max={AUDIO_FADE_RANGE_SEC.max} step={FADE_STEP_SEC}
-        valueText={seconds(fadeInSec)} onChange={(next) => onEdit({ kind: 'music-fades', id: clip.id, fadeInSec: next })} />
+        valueText={seconds(fadeInSec)} onChange={(next) => onPreview({ kind: 'music-fades', id: clip.id, fadeInSec: next })} onCommit={onCommit} />
       <LevelSlider label={t('media.audio.fadeOut')} value={fadeOutSec} max={AUDIO_FADE_RANGE_SEC.max} step={FADE_STEP_SEC}
-        valueText={seconds(fadeOutSec)} onChange={(next) => onEdit({ kind: 'music-fades', id: clip.id, fadeOutSec: next })} />
+        valueText={seconds(fadeOutSec)} onChange={(next) => onPreview({ kind: 'music-fades', id: clip.id, fadeOutSec: next })} onCommit={onCommit} />
     </>
   );
 }
