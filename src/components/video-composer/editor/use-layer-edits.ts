@@ -90,6 +90,8 @@ export interface LayerEditsController {
   /** Undo/redo of the ONE editor history — whatever kind its last step is. */
   readonly undo: () => void;
   readonly redo: () => void;
+  /** ADR-957 §3.31 Δ3 — replaces the document WITHOUT a step (a rebuilt source re-binds it; not an edit of the person). */
+  readonly restore: (doc: LayerEditsDocument) => void;
 }
 
 /**
@@ -116,9 +118,10 @@ export function useLayerEdits(history?: EditorHistoryController, initialDoc?: La
   const select = useCallback((key: string | null) => dispatch({ type: 'select', key }), [dispatch]);
   const startTyping = useCallback((key: string) => dispatch({ type: 'type-start', key }), [dispatch]);
   const endTyping = useCallback(() => dispatch({ type: 'type-end' }), [dispatch]);
+  const restore = useCallback((doc: LayerEditsDocument) => dispatch({ type: 'restore', doc }), [dispatch]);
   return useMemo(
-    () => ({ state, history: owner.history, edit, reset, select, startTyping, endTyping, undo, redo }),
-    [state, owner.history, edit, reset, select, startTyping, endTyping, undo, redo],
+    () => ({ state, history: owner.history, edit, reset, select, startTyping, endTyping, undo, redo, restore }),
+    [state, owner.history, edit, reset, select, startTyping, endTyping, undo, redo, restore],
   );
 }
 

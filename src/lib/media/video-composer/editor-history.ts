@@ -1,6 +1,6 @@
 /**
- * ADR-957 §3.27 · §3.19 — the ONE undo/redo history of the video editor: every kind of edit (layers · audio; scene
- * transitions with #6) is a step of the SAME stack (`@/lib/history/edit-history`), so Ctrl+Z undoes the last
+ * ADR-957 §3.27 · §3.19 · §3.31 — the ONE undo/redo history of the video editor: every kind of edit (layers · audio ·
+ * scene transitions · discarding a stale recipe edit) is a step of the SAME stack (`@/lib/history/edit-history`), so Ctrl+Z undoes the last
  * thing the person did, whatever panel it came from (Premiere · CapCut · Figma). Never a second history per panel.
  *
  * 🔑 A step stores the WHOLE state of its kind before and after (each state is small plain JSON — the layer-edits
@@ -14,12 +14,20 @@
 
 import type { HistoryEntry } from '@/lib/history/edit-history';
 import type { LayerEditsDocument } from './layer-edits';
+import type { StaleRecipeEdit } from './recipe/bind-recipe';
+import type { SceneTransitionOverrides } from './scene-transition-settings';
 import type { TimelineAudio } from './timeline-types';
 
-/** The state of one kind of edit, as the history stores it. #6 adds `transitions` here. */
+/**
+ * The state of one kind of edit, as the history stores it. §3.31 (Κ5 Φ2): `transitions` (the editor's overrides —
+ * Δ1, every edit in the ONE history) and `recipe-stale` (the stale recipe edits — Δ2, discarding one is undoable,
+ * like Gmail / Figma, instead of a confirmation dialog).
+ */
 export type VideoEditorHistoryState =
   | { readonly kind: 'layer-edits'; readonly doc: LayerEditsDocument }
-  | { readonly kind: 'audio'; readonly audio: TimelineAudio };
+  | { readonly kind: 'audio'; readonly audio: TimelineAudio }
+  | { readonly kind: 'transitions'; readonly overrides: SceneTransitionOverrides }
+  | { readonly kind: 'recipe-stale'; readonly stale: readonly StaleRecipeEdit[] };
 
 export type VideoEditorHistoryKind = VideoEditorHistoryState['kind'];
 
@@ -45,6 +53,18 @@ export function audioStep(before: TimelineAudio, after: TimelineAudio): VideoEdi
   return { before: { kind: 'audio', audio: before }, after: { kind: 'audio', audio: after } };
 }
 
+/** §3.31 Δ1 — a step of the scene transitions; the same overrides object (nothing changed) ⇒ `null`. */
+export function transitionsStep(before: SceneTransitionOverrides, after: SceneTransitionOverrides): VideoEditorHistoryEntry | null {
+  if (before === after) return null;
+  return { before: { kind: 'transitions', overrides: before }, after: { kind: 'transitions', overrides: after } };
+}
+
+/** §3.31 Δ2 — a step of the stale recipe edits (discarding one); the same list ⇒ `null`. */
+export function recipeStaleStep(before: readonly StaleRecipeEdit[], after: readonly StaleRecipeEdit[]): VideoEditorHistoryEntry | null {
+  if (before === after) return null;
+  return { before: { kind: 'recipe-stale', stale: before }, after: { kind: 'recipe-stale', stale: after } };
+}
+
 /** Applies a stored state through the handler of its kind. */
 export function applyEditorStep(state: VideoEditorHistoryState, handlers: VideoEditorStepHandlers): void {
   switch (state.kind) {
@@ -53,6 +73,12 @@ export function applyEditorStep(state: VideoEditorHistoryState, handlers: VideoE
       return;
     case 'audio':
       handlers.audio(state);
+      return;
+    case 'transitions':
+      handlers.transitions(state);
+      return;
+    case 'recipe-stale':
+      handlers['recipe-stale'](state);
       return;
   }
 }

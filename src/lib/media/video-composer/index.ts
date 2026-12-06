@@ -154,6 +154,8 @@ export {
   applyEditorStep,
   audioStep,
   layerEditsStep,
+  recipeStaleStep,
+  transitionsStep,
   type VideoEditorHistoryEntry,
   type VideoEditorHistoryKind,
   type VideoEditorHistoryState,

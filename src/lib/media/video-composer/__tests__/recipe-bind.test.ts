@@ -7,7 +7,6 @@
 import { withTimelineAudio } from '../audio/audio-edit';
 import type { TimelineTextMeasure } from '../canvas-text-measure';
 import { layerEditKey, withLayerEdits, EMPTY_LAYER_EDITS } from '../layer-edits';
-import type { TimelineAssetSources } from '../load-timeline-assets';
 import {
   applyVideoRecipe,
   bindRecipeEdits,
@@ -17,8 +16,8 @@ import {
   type VideoRecipeState,
 } from '../recipe';
 import { withSceneTransitions } from '../scene-transition-settings';
-import type { SceneTransition, TimelineScene, TimelineTextLayer, VideoTimeline } from '../timeline-types';
-import { chapter, scene, timeline } from './timeline-fixtures';
+import type { SceneTransition, TimelineTextLayer } from '../timeline-types';
+import { galleryReel, type GalleryReel } from './recipe-fixtures';
 
 const measure: TimelineTextMeasure = (text, fontPx) => text.length * fontPx * 0.5;
 
@@ -29,16 +28,10 @@ function caption(text: string): TimelineTextLayer {
   };
 }
 
-/** A photo scene the way the builders write it: positional id + asset id, the photo's caption on top. */
-function photo(id: string, captionText: string): TimelineScene {
-  return { id, durationSec: 3, background: { kind: 'image', assetId: id, fit: 'cover' }, layers: [caption(captionText)] };
-}
-
-/** The gallery as (url, caption) pairs, in order ⇒ the timeline AND its asset map, positional like the builders. */
-function reel(gallery: readonly (readonly [string, string])[]): { source: VideoTimeline; sources: TimelineAssetSources } {
-  const scenes = gallery.map(([, text], i) => photo(`photo-${i + 1}`, text));
-  const sources = Object.fromEntries(gallery.map(([url], i) => [`photo-${i + 1}`, url]));
-  return { source: timeline([chapter('c', [scene('intro', 2), ...scenes, scene('closing', 2)])]), sources };
+/** The gallery as (url, caption) pairs, in order ⇒ the shared positional reel, each photo with its caption on top. */
+function reel(gallery: readonly (readonly [string, string])[]): GalleryReel {
+  const captions = gallery.map(([, text]) => [caption(text)]);
+  return galleryReel(gallery.map(([url]) => url), (index) => captions[index] ?? []);
 }
 
 const RED = { color: '#ff0000' } as const;

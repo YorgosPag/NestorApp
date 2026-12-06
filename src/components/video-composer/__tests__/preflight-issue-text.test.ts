@@ -3,7 +3,7 @@
  * moment, a time to seek to. The translator is an echo, so the test sees the key and the parameters.
  */
 
-import type { VideoPreflightIssue, VideoTimeline } from '@/lib/media/video-composer';
+import type { StaleRecipeEdit, VideoPreflightIssue, VideoTimeline } from '@/lib/media/video-composer';
 
 import { PREFLIGHT_GROUPS, preflightIssueView } from '../preflight-issue-text';
 
@@ -86,7 +86,8 @@ describe('preflightIssueView', () => {
       atSec: 2.5,
       text: 'media.preflight.issues.textContrast {"layer":"Θέα στη θάλασσα","at":"0:02","ratio":"2.1","limit":"4.5"}',
     });
-    expect(PREFLIGHT_GROUPS.slice(PREFLIGHT_GROUPS.indexOf('captions'))).toEqual(['captions', 'readability', 'audio']);
+    // §3.31 — the stale recipe edits («recipe») come after the audio, last.
+    expect(PREFLIGHT_GROUPS.slice(PREFLIGHT_GROUPS.indexOf('captions'))).toEqual(['captions', 'readability', 'audio', 'recipe']);
   });
 
   it('font unavailable (§3.26): «readability», the whole video, the typeface by its own name — never the CSS family', () => {
@@ -95,5 +96,24 @@ describe('preflightIssueView', () => {
       atSec: null,
       text: 'media.preflight.issues.fontUnavailable {"font":"Roboto"}',
     });
+  });
+
+  it('a stale recipe edit (§3.31): group «recipe», last, the whole video, says WHAT and WHY, and carries the entry for «Discard»', () => {
+    const textEdit: StaleRecipeEdit = {
+      kind: 'layer', key: 'photo-2/caption-0', reason: 'scene-missing', edit: { color: '#f00' },
+      basis: { scene: 'img:https://cdn/a.jpg', layer: `txt:${'Σαλόνι με θέα στη θάλασσα και μεγάλα παράθυρα προς'} τον κήπο` },
+    };
+    const transition: StaleRecipeEdit = {
+      kind: 'transition', sceneId: 'photo-2', reason: 'conflict', transition: { kind: 'crossfade', durationSec: 0.8 },
+    };
+    const [text, cut] = [textEdit, transition].map((stale) => preflightIssueView({ kind: 'recipe-stale', stale }, ctx));
+    expect(PREFLIGHT_GROUPS.at(-1)).toBe('recipe');
+    expect(text).toEqual({
+      group: 'recipe',
+      atSec: null,
+      stale: textEdit,
+      text: 'media.preflight.issues.recipeStale.sceneMissing {"target":"media.preflight.issues.recipeStale.targets.text {\\"text\\":\\"Σαλόνι με θέα στη θάλασσα και μεγάλα παρ…\\"}"}',
+    });
+    expect(cut.text).toBe('media.preflight.issues.recipeStale.conflict {"target":"media.preflight.issues.recipeStale.targets.transition"}');
   });
 });

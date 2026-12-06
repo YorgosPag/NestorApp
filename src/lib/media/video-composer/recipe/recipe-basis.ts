@@ -37,18 +37,40 @@ export interface RecipeBases {
 
 export const EMPTY_RECIPE_BASES: RecipeBases = { layers: {}, scenes: {} };
 
+/** What a basis names: a picture (its source) · a text (its words) · a fill · a scene without a photo (its id). */
+export type BasisKind = 'image' | 'text' | 'fill' | 'scene';
+
+/**
+ * §3.31 Φ2 — the tag each basis starts with: written ONLY by the builders below and read ONLY by `readBasis`, so no
+ * reader re-spells `'txt:'`. ⚠️ Stored in recipes: a tag is never changed, only added.
+ */
+const BASIS_TAG: Readonly<Record<BasisKind, string>> = { image: 'img:', text: 'txt:', fill: 'rect:', scene: 'id:' };
+const BASIS_KINDS: readonly BasisKind[] = ['image', 'text', 'fill', 'scene'];
+
+/** A basis read back: its kind and what follows the tag (the URL · the text · the fill · the scene id). */
+export interface BasisParts {
+  readonly kind: BasisKind;
+  readonly value: string;
+}
+
+/** The parts of a stored basis; `null` ⇒ a tag this build does not know (reported as a plain layer, never guessed). */
+export function readBasis(basis: string): BasisParts | null {
+  const kind = BASIS_KINDS.find((candidate) => basis.startsWith(BASIS_TAG[candidate]));
+  return kind ? { kind, value: basis.slice(BASIS_TAG[kind].length) } : null;
+}
+
 const sourceOf = (assetId: string, sources: TimelineAssetSources): string => sources[assetId] ?? `asset:${assetId}`;
 
 export function sceneBasis(scene: TimelineScene, sources: TimelineAssetSources): SceneBasis {
   return scene.background.kind === 'image'
-    ? `img:${sourceOf(scene.background.assetId, sources)}`
-    : `id:${scene.id}`;
+    ? `${BASIS_TAG.image}${sourceOf(scene.background.assetId, sources)}`
+    : `${BASIS_TAG.scene}${scene.id}`;
 }
 
 export function layerBasis(layer: TimelineLayer, sources: TimelineAssetSources): LayerBasis {
-  if (layer.kind === 'image') return `img:${sourceOf(layer.assetId, sources)}`;
-  if (layer.kind === 'text') return `txt:${layer.text}`;
-  return `rect:${layer.fill}`;
+  if (layer.kind === 'image') return `${BASIS_TAG.image}${sourceOf(layer.assetId, sources)}`;
+  if (layer.kind === 'text') return `${BASIS_TAG.text}${layer.text}`;
+  return `${BASIS_TAG.fill}${layer.fill}`;
 }
 
 // ── Tolerant reader ──────────────────────────────────────────────────────────────────────────────────────────────────

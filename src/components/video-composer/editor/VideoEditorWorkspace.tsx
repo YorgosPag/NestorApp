@@ -19,6 +19,9 @@
  *   breakpoint keeps it.
  * 🔑 §3.20 (δ) — **two hosts, one workspace**: the `/admin/video-preview` page (exit = link, utilities slot) and the
  *   company Reel over the contact page (exit = close, its language + mode as leading tabs).
+ * 🔑 §3.31 (Κ5 Φ2) — **a persistent document when the host wants one** (`recipe`): seeded from the stored recipe on
+ *   mount, ONE `onChange` per step, the edits re-bound when the source is rebuilt (`use-editor-recipe`). Without it the
+ *   editor forgets on close, as before.
  *
  * @module components/video-composer/editor/VideoEditorWorkspace
  */
@@ -44,6 +47,7 @@ import {
   withTimelineAudio,
   type LayerOnScreen,
   type TimelineAssets,
+  type TimelineAudio,
   type TimelineLayer,
   type VideoTimeline,
 } from '@/lib/media/video-composer';
@@ -57,14 +61,14 @@ import { useTimelinePlayerEngine } from '../use-timeline-player-engine';
 import { AudioLane } from '../audio/AudioLane';
 import { TimelineLanes } from '../lanes/TimelineLanes';
 import { SceneLane } from '../transitions/SceneLane';
-import { useSceneTransitions } from '../transitions/use-scene-transitions';
 import { VideoEditorInspector, type VideoEditorTab } from './VideoEditorInspector';
 import { VideoEditorSplit, useInspectorHost } from './VideoEditorSplit';
 import { VideoEditorTopBar, type VideoEditorExit } from './VideoEditorTopBar';
 import { EXPORT_TAB_ID, useVideoEditorTabs, type EngineTabState } from './useVideoEditorTabs';
 import { useAudioEdits } from './use-audio-edits';
 import { useEditorHistory, type EditorHistoryController } from './use-editor-history';
-import { useEditedTimeline, useLayerEdits, type LayerEditsController } from './use-layer-edits';
+import { useEditorRecipe, useRecipeEdits, type EditorRecipeOptions } from './use-editor-recipe';
+import type { LayerEditsController } from './use-layer-edits';
 import { useVideoEditorShortcuts } from './useVideoEditorShortcuts';
 
 export interface VideoEditorWorkspaceProps {
@@ -82,6 +86,8 @@ export interface VideoEditorWorkspaceProps {
   /** The host surface's own tabs, first in the properties panel (memoised by the host). */
   readonly leadingTabs?: readonly VideoEditorTab[];
   readonly autoPlay?: boolean;
+  /** §3.31 — the host's recipe (stored edits + where to report new ones); absent ⇒ nothing is kept after close. */
+  readonly recipe?: EditorRecipeOptions;
 }
 
 /**
@@ -89,8 +95,13 @@ export interface VideoEditorWorkspaceProps {
  * audio (`withTimelineAudio`) → ONE mix that the meter shows, the preview plays (`useMixPlayback`, after the first
  * gesture) and the export encodes (`audioAssets`).
  */
-function useEditorAudio(source: VideoTimeline, playheadSec: RefObject<() => number>, history: EditorHistoryController) {
-  const { audio: edited, selectedClipId, ctx, ...edits } = useAudioEdits(source, playheadSec, history);
+function useEditorAudio(
+  source: VideoTimeline,
+  playheadSec: RefObject<() => number>,
+  history: EditorHistoryController,
+  initialAudio: TimelineAudio,
+) {
+  const { audio: edited, settled, selectedClipId, ctx, ...edits } = useAudioEdits(source, playheadSec, history, initialAudio);
   const timeline = useMemo(() => withTimelineAudio(source, edited), [source, edited]);
   const mix = useTimelineAudioMix(timeline);
   // §3.19 Σ3 — the music lane reads the SAME recipe, lane context, selection and decoded tracks as the panel and the mix.
@@ -105,7 +116,7 @@ function useEditorAudio(source: VideoTimeline, playheadSec: RefObject<() => numb
     [timeline.audio],
   );
   return {
-    timeline, report, pending: mix.status === 'loading', tracks,
+    timeline, settled, report, pending: mix.status === 'loading', tracks,
     audioAssets: ready?.audioAssets, buffer: ready?.mix.buffer ?? null,
     panel: { audio: edited, ...edits, mix }, lane,
   };
@@ -123,23 +134,25 @@ function useEditorAudio(source: VideoTimeline, playheadSec: RefObject<() => numb
 function useVideoEditorState(props: VideoEditorWorkspaceProps) {
   const { assets, fileName, coverFileName } = props;
   const history = useEditorHistory();
-  const layerEdits = useLayerEdits(history);
-  const transitions = useSceneTransitions(useEditedTimeline(props.timeline, layerEdits.state.doc));
+  const { seed, layerEdits, transitions, stale, handle } = useRecipeEdits(props.timeline, props.recipe, history);
   // The engine is built below, from the audio's timeline ⇒ the audio reads the playhead through a getter, at event time.
   const playheadSec = useRef<() => number>(() => 0);
-  const audio = useEditorAudio(transitions.timeline, playheadSec, history);
+  const audio = useEditorAudio(transitions.timeline, playheadSec, history, seed.audio);
   const { timeline } = audio;
   const picture = transitions.timeline;
   const exportJob = useTimelineExport({
     timeline, assets, audioAssets: audio.audioAssets, audioPending: audio.pending, fileName,
   });
   const zones = useSafeZones(timeline);
-  const poster = usePosterFrame(picture, assets);
+  const poster = usePosterFrame(picture, assets, seed.posterFrame);
+  useEditorRecipe({
+    source: props.timeline, options: props.recipe, edits: handle, audio: audio.settled, posterFrame: poster.pickedFrame, history,
+  });
   const captions = useCaptionTrack(picture, fileName);
   const codec = useEncodableVideoCodec(timeline);
   const contrast = useTextContrastProbe(picture, assets);
   const fonts = useTimelineFonts(timeline);
-  const preflight = useVideoPreflight(timeline, zones.platforms, audio.report, codec, contrast, fonts.report);
+  const preflight = useVideoPreflight(timeline, zones.platforms, audio.report, codec, contrast, fonts.report, stale.stale);
   const { typingKey } = layerEdits.state;
   const painted = useMemo(() => withLayerTextHidden(captions.displayTimeline, typingKey), [captions.displayTimeline, typingKey]);
   const engine = useTimelinePlayerEngine({
@@ -150,7 +163,7 @@ function useVideoEditorState(props: VideoEditorWorkspaceProps) {
   useMixPlayback({ buffer: exportJob.exporting ? null : audio.buffer, playback: engine.playback, fps: engine.timing.fps });
   const state: EngineTabState = {
     timeline, zones, poster, exportJob, coverFileName, captions, preflight, audio: audio.panel, music: audio.tracks,
-    layerEdits,
+    layerEdits, discardStale: props.recipe ? stale.discard : undefined,
   };
   return {
     state, engine, transitions, audioPending: audio.pending, musicLane: audio.lane, layerEdits, history,

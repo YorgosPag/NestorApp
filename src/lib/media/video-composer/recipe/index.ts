@@ -7,8 +7,11 @@
 export {
   EMPTY_RECIPE_BASES,
   layerBasis,
+  readBasis,
   readRecipeBases,
   sceneBasis,
+  type BasisKind,
+  type BasisParts,
   type LayerBasis,
   type LayerEditBasis,
   type RecipeBases,
@@ -26,3 +29,13 @@ export {
   type VideoRecipeState,
 } from './video-recipe';
 export { applyVideoRecipe, type AppliedVideoRecipe } from './apply-video-recipe';
+// §3.31 Φ2 (Δ3) — a rebuilt source re-binds the edits AND every state of the undo history.
+export {
+  EMPTY_RECIPE_EDITS,
+  mergeStale,
+  rebaseEditorHistory,
+  rebaseRecipeEdits,
+  type RebasedHistory,
+  type RecipeEdits,
+  type RecipeSource,
+} from './rebase-recipe';

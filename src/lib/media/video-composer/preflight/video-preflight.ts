@@ -24,6 +24,10 @@
  * Text contrast (`text-contrast`): a text layer whose worst-5% contrast over what is under it is below its WCAG
  * threshold (3:1 large · 4,5:1 normal — `textContrastLimit`).
  *
+ * Recipe (`recipe-stale`, ADR-957 §3.31 Κ5 Φ2): a stored edit that no longer finds what it changed (the photo left
+ * the gallery · the text changed · …). It is NOT applied and is kept until the person discards it — never silently
+ * moved to another layer. One issue per stale edit, for the whole video (nothing to seek to).
+ *
  * Pure.
  *
  * @module lib/media/video-composer/preflight/video-preflight
@@ -39,6 +43,7 @@ import { timelineCaptionCues, type CaptionCue } from '../captions/caption-cues';
 import { platformConstraintIssues, timelineVideoFacts, type PlatformConstraintIssue } from '../platform-constraints';
 import { safeZoneIssues, type SafeZoneIssue } from '../safe-zone-check';
 import type { VideoTimeline } from '../timeline-types';
+import type { StaleRecipeEdit } from '../recipe/bind-recipe';
 import type { TimelineFontReport } from '../video-font-loading';
 import { audioPreflightIssues, type AudioPreflightIssue } from './audio-preflight';
 import type { TextContrastMeasurement } from './text-contrast';
@@ -64,6 +69,7 @@ export type VideoPreflightIssue =
     }
   | ({ readonly kind: 'text-contrast' } & TextContrastMeasurement)
   | { readonly kind: 'font-unavailable'; readonly fontId: VideoFontId }
+  | { readonly kind: 'recipe-stale'; readonly stale: StaleRecipeEdit }
   | AudioPreflightIssue;
 
 export type VideoPreflightIssueKind = VideoPreflightIssue['kind'];
@@ -85,6 +91,8 @@ export interface VideoPreflightInput {
   readonly contrast?: readonly TextContrastMeasurement[];
   /** ADR-957 §3.26 — what `loadTimelineFonts` could not load; absent ⇒ the fonts are not judged yet. */
   readonly fonts?: TimelineFontReport;
+  /** ADR-957 §3.31 — the stored edits that did not bind to this timeline; absent ⇒ none (no recipe). */
+  readonly stale?: readonly StaleRecipeEdit[];
 }
 
 function captionIssues(cue: CaptionCue): VideoPreflightIssue[] {
@@ -115,10 +123,10 @@ function textContrastIssues(contrast: readonly TextContrastMeasurement[]): Video
 
 /**
  * Every warning for this timeline and these destinations, grouped: platform · safe zone · captions · readability
- * (fonts · text contrast) · audio.
+ * (fonts · text contrast) · audio · recipe.
  */
 export function videoPreflight(input: VideoPreflightInput): readonly VideoPreflightIssue[] {
-  const { timeline, platforms, codec, audio, contrast, fonts } = input;
+  const { timeline, platforms, codec, audio, contrast, fonts, stale = [] } = input;
   const platform = platformConstraintIssues(timelineVideoFacts(timeline, codec), platforms)
     .map((issue): VideoPreflightIssue => ({ kind: 'platform', ...issue }));
   const safeZone = safeZoneIssues(timeline, platforms)
@@ -126,5 +134,6 @@ export function videoPreflight(input: VideoPreflightInput): readonly VideoPrefli
   const sound = audio ? audioPreflightIssues(audio, platforms) : [];
   const fontIssues = (fonts?.unavailable ?? []).map((fontId): VideoPreflightIssue => ({ kind: 'font-unavailable', fontId }));
   const readability = [...fontIssues, ...(contrast ? textContrastIssues(contrast) : [])];
-  return [...platform, ...safeZone, ...captionPreflightIssues(timeline), ...readability, ...sound];
+  const recipe = stale.map((entry): VideoPreflightIssue => ({ kind: 'recipe-stale', stale: entry }));
+  return [...platform, ...safeZone, ...captionPreflightIssues(timeline), ...readability, ...sound, ...recipe];
 }

@@ -14,6 +14,8 @@
  *
  * Fonts (§3.26 · §3.27): what `useTimelineFonts` could not load; absent ⇒ not judged yet.
  *
+ * Recipe (§3.31): the stored edits that did not bind (`useEditorRecipe`); absent ⇒ none.
+ *
  * @module hooks/media/useVideoPreflight
  */
 
@@ -23,6 +25,7 @@ import type { VideoPlatformId } from '@/config/video-platform-specs';
 import type { EncodableVideoCodec } from '@/lib/media/video-encoding';
 import {
   videoPreflight,
+  type StaleRecipeEdit,
   type TextContrastMeasurement,
   type TimelineAudioReport,
   type TimelineFontReport,
@@ -37,9 +40,10 @@ export function useVideoPreflight(
   codec?: EncodableVideoCodec,
   contrast?: readonly TextContrastMeasurement[],
   fonts?: TimelineFontReport,
+  stale?: readonly StaleRecipeEdit[],
 ): readonly VideoPreflightIssue[] {
   return useMemo(
-    () => videoPreflight({ timeline, platforms, audio, codec, contrast, fonts }),
-    [timeline, platforms, audio, codec, contrast, fonts],
+    () => videoPreflight({ timeline, platforms, audio, codec, contrast, fonts, stale }),
+    [timeline, platforms, audio, codec, contrast, fonts, stale],
   );
 }

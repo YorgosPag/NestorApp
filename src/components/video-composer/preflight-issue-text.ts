@@ -1,5 +1,5 @@
 /**
- * ADR-957 §3.18 · §3.19 — how ONE preflight issue reads in the panel: its group, its sentence, and the moment of the
+ * ADR-957 §3.18 · §3.19 · §3.31 — how ONE preflight issue reads in the panel: its group, its sentence, and the moment of the
  * video it points at (if it has one). An exhaustive switch over `VideoPreflightIssue['kind']` with NO default: a new
  * kind added to the preflight does not compile until it has a sentence here.
  *
@@ -12,20 +12,30 @@ import { VIDEO_FONTS } from '@/config/video-fonts';
 import type { VideoPlatformId } from '@/config/video-platform-specs';
 import { formatNumberIn } from '@/lib/intl-formatting';
 import { formatMediaClock } from '@/lib/media/media-clock';
-import type { PlatformConstraintCode, TimelineLayer, VideoPreflightIssue, VideoTimeline } from '@/lib/media/video-composer';
+import {
+  readBasis,
+  type PlatformConstraintCode,
+  type StaleRecipeEdit,
+  type StaleReason,
+  type TimelineLayer,
+  type VideoPreflightIssue,
+  type VideoTimeline,
+} from '@/lib/media/video-composer';
 import { formatFileSize } from '@/utils/file-validation';
 import { timelineLayerName } from './timeline-layer-name';
 
-export type PreflightGroup = 'platform' | 'safeZone' | 'captions' | 'readability' | 'audio';
+export type PreflightGroup = 'platform' | 'safeZone' | 'captions' | 'readability' | 'audio' | 'recipe';
 
 /** Display order of the groups — the order `videoPreflight` builds its list in. */
-export const PREFLIGHT_GROUPS: readonly PreflightGroup[] = ['platform', 'safeZone', 'captions', 'readability', 'audio'];
+export const PREFLIGHT_GROUPS: readonly PreflightGroup[] = ['platform', 'safeZone', 'captions', 'readability', 'audio', 'recipe'];
 
 export interface PreflightIssueView {
   readonly group: PreflightGroup;
   readonly text: string;
   /** Seconds from the start of the video the issue points at; `null` ⇒ the whole video (nothing to seek to). */
   readonly atSec: number | null;
+  /** §3.31 — a stale recipe edit: the panel offers «Discard» for it (one undoable step). */
+  readonly stale?: StaleRecipeEdit;
 }
 
 type Translate = (key: string, params?: Record<string, string | number>) => string;
@@ -37,6 +47,35 @@ export interface PreflightTextContext {
 }
 
 const BITS_PER_MEGABIT = 1_000_000;
+
+/** Characters of a text basis quoted in the sentence (the whole text may be a paragraph). */
+const STALE_TEXT_QUOTE = 40;
+
+const STALE_REASON_KEY: Readonly<Record<StaleReason, string>> = {
+  'no-basis': 'noBasis',
+  'scene-missing': 'sceneMissing',
+  'scene-ambiguous': 'sceneAmbiguous',
+  'source-changed': 'sourceChanged',
+  conflict: 'conflict',
+};
+
+/** What the stale edit changed, as the person knows it: a transition · a text (quoted) · a picture · a layer. */
+function staleTarget(t: Translate, stale: StaleRecipeEdit): string {
+  const base = 'media.preflight.issues.recipeStale.targets';
+  if (stale.kind === 'transition') return t(`${base}.transition`);
+  const shown = stale.basis ? readBasis(stale.basis.layer) : null;
+  if (shown?.kind === 'text') {
+    const text = shown.value;
+    return t(`${base}.text`, { text: text.length > STALE_TEXT_QUOTE ? `${text.slice(0, STALE_TEXT_QUOTE)}…` : text });
+  }
+  return t(shown?.kind === 'image' ? `${base}.picture` : `${base}.layer`);
+}
+
+/** §3.31 — a stored edit that did not bind: what it changed and why it is not applied; the whole video. */
+function recipeStaleView(t: Translate, stale: StaleRecipeEdit): PreflightIssueView {
+  const text = t(`media.preflight.issues.recipeStale.${STALE_REASON_KEY[stale.reason]}`, { target: staleTarget(t, stale) });
+  return { group: 'recipe', atSec: null, text, stale };
+}
 
 const platformName = (t: Translate, id: VideoPlatformId) => t(`media.safeZones.platforms.${id}`);
 
@@ -151,5 +190,7 @@ export function preflightIssueView(issue: VideoPreflightIssue, ctx: PreflightTex
     case 'loudness-off-target':
     case 'true-peak-over':
       return { group: 'audio', atSec: null, text: audioText(issue, ctx) };
+    case 'recipe-stale':
+      return recipeStaleView(ctx.t, issue.stale);
   }
 }

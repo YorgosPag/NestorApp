@@ -33,7 +33,7 @@ import type { PosterFrame } from '@/hooks/media/usePosterFrame';
 import type { SafeZones } from '@/hooks/media/useSafeZones';
 import type { TimelineExport } from '@/hooks/media/useTimelineExport';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
-import type { VideoPreflightIssue, VideoTimeline } from '@/lib/media/video-composer';
+import type { StaleRecipeEdit, VideoPreflightIssue, VideoTimeline } from '@/lib/media/video-composer';
 
 import { AudioPanel, type AudioPanelProps } from '../AudioPanel';
 import { CaptionsPanel } from '../CaptionsPanel';
@@ -69,6 +69,8 @@ export interface EngineTabContext {
   /** Δ49 — the tracks of the music lane (registry), so the export panel can carry each creator credit. */
   readonly music: readonly MusicAsset[];
   readonly preflight: readonly VideoPreflightIssue[];
+  /** §3.31 — discards a stale recipe edit (one undoable step); absent ⇒ the editor has no recipe. */
+  readonly discardStale?: (stale: StaleRecipeEdit) => void;
   /** §3.28 — the «Στρώμα» panel edits the layer selected on the frame, through THE same controller as the overlay. */
   readonly layerEdits: LayerEditsController;
   readonly frame: number;
@@ -91,7 +93,7 @@ export const ENGINE_TABS: readonly EngineTabSpec[] = [
   { id: POSTER_TAB_ID, labelKey: 'media.editor.tabs.poster', icon: ImageIcon, render: (c) => <PosterFramePicker poster={c.poster} currentFrame={c.frame} fps={c.fps} onSeekFrame={c.seekFrame} fileName={c.coverFileName} /> },
   { id: SUBTITLES_TAB_ID, labelKey: 'media.editor.tabs.subtitles', icon: Captions, render: (c) => <CaptionsPanel captions={c.captions} /> },
   { id: AUDIO_TAB_ID, labelKey: 'media.editor.tabs.audio', icon: Music, render: (c) => <AudioPanel {...c.audio} /> },
-  { id: PREFLIGHT_TAB_ID, labelKey: 'media.editor.tabs.preflight', icon: ListChecks, render: (c) => <PreflightPanel timeline={c.timeline} issues={c.preflight} fps={c.fps} onSeekFrame={c.seekFrame} /> },
+  { id: PREFLIGHT_TAB_ID, labelKey: 'media.editor.tabs.preflight', icon: ListChecks, render: (c) => <PreflightPanel timeline={c.timeline} issues={c.preflight} fps={c.fps} onSeekFrame={c.seekFrame} onDiscardStale={c.discardStale} /> },
   { id: EXPORT_TAB_ID, labelKey: 'media.editor.tabs.export', icon: Download, render: (c) => <TimelineExportPanel job={c.exportJob} music={c.music} /> },
   { id: KEYBOARD_TAB_ID, labelKey: 'media.editor.tabs.keyboard', icon: Keyboard, render: () => <KeyboardReference /> },
 ];

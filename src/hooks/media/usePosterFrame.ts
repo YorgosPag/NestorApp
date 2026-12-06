@@ -9,6 +9,9 @@
  * - Thumbnails are small WebPs painted by THE renderer; the full cover is rendered only when downloaded.
  * - Scoring yields to the browser between frames and is abandoned when the timeline or assets change (no stale
  *   suggestions); every object URL this hook creates is revoked when replaced or on unmount.
+ * - ADR-957 §3.31 (Κ5 Φ2): `initialFrame` (a stored recipe's cover, read on mount only) is picked as soon as the first
+ *   suggestions are settled; `pickedFrame` is the frame picked by hand (what the recipe stores) — `null` while the
+ *   cover is the best suggestion.
  *
  * @module hooks/media/usePosterFrame
  */
@@ -50,6 +53,8 @@ export interface PosterFrame {
   readonly choose: (frame: number) => Promise<void>;
   /** Download the cover at full size as `fileName` (WebP). */
   readonly download: (fileName: string) => Promise<void>;
+  /** The frame picked by hand; `null` ⇒ the cover is the best suggestion. */
+  readonly pickedFrame: number | null;
 }
 
 /** Remembers every object URL it hands out, so they are all revoked when no longer shown. */
@@ -96,7 +101,7 @@ async function buildSuggestions(
   return choices;
 }
 
-export function usePosterFrame(timeline: VideoTimeline, assets: TimelineAssets): PosterFrame {
+export function usePosterFrame(timeline: VideoTimeline, assets: TimelineAssets, initialFrame: number | null = null): PosterFrame {
   const urls = useObjectUrls();
   const [status, setStatus] = useState<CoverSuggestionsStatus>('scoring');
   const [suggestions, setSuggestions] = useState<readonly CoverChoice[]>([]);
@@ -114,6 +119,7 @@ export function usePosterFrame(timeline: VideoTimeline, assets: TimelineAssets):
     [assets, suggestions, timeline, urls],
   );
 
+  useInitialPick(status, initialFrame, choose);
   const cover = picked ?? suggestions[0] ?? null;
   const download = useCallback(
     async (fileName: string) => {
@@ -123,7 +129,18 @@ export function usePosterFrame(timeline: VideoTimeline, assets: TimelineAssets):
     [assets, cover, timeline],
   );
 
-  return { status, suggestions, cover, choose, download };
+  return { status, suggestions, cover, choose, download, pickedFrame: picked?.frame ?? null };
+}
+
+/** Picks `initialFrame` ONCE, when the first suggestions are settled (a pick before them would be released by them). */
+function useInitialPick(status: CoverSuggestionsStatus, initialFrame: number | null, choose: (frame: number) => Promise<void>): void {
+  const pending = useRef(initialFrame);
+  useEffect(() => {
+    const frame = pending.current;
+    if (status === 'scoring' || frame === null) return;
+    pending.current = null;
+    void choose(frame);
+  }, [status, choose]);
 }
 
 /** The old pick's URL is revoked unless it is one of the suggestions (those live until the suggestions change). */

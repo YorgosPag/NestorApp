@@ -1,8 +1,8 @@
 'use client';
 
 /**
- * ADR-957 §3.27 · §3.19 — the ONE owner of the video editor's undo/redo history. Every kind of edit (layers · audio;
- * scene transitions with #6) records its steps HERE, so Ctrl+Z undoes the last thing the person did, whatever panel it
+ * ADR-957 §3.27 · §3.19 · §3.31 — the ONE owner of the video editor's undo/redo history. Every kind of edit (layers ·
+ * audio · scene transitions · discarding a stale recipe edit) records its steps HERE, so Ctrl+Z undoes the last thing the person did, whatever panel it
  * came from (Premiere · CapCut · Figma). Never a second history per panel.
  *
  * 🔑 The owner knows no domain: a step is a `VideoEditorHistoryState` pair (`editor-history`), and applying a stored
@@ -46,6 +46,11 @@ export interface EditorHistoryController {
   readonly record: (entry: VideoEditorHistoryEntry | null) => void;
   readonly undo: () => void;
   readonly redo: () => void;
+  /**
+   * §3.31 Δ3 — rewrites every stored step at once (the source was rebuilt: the steps are re-bound to it). Never records,
+   * never applies: the stack keeps its shape, only what its states point at moves.
+   */
+  readonly transform: (rewrite: (history: History<VideoEditorHistoryState>) => History<VideoEditorHistoryState>) => void;
   /** Where each kind registers its handler — through `useEditorStepHandler`, never written directly. */
   readonly handlers: MutableRefObject<EditorStepRegistry>;
 }
@@ -59,7 +64,12 @@ export function applyRegisteredStep(state: VideoEditorHistoryState, registry: Ed
   const missing = () => {
     applied = false;
   };
-  applyEditorStep(state, { 'layer-edits': registry['layer-edits'] ?? missing, audio: registry.audio ?? missing });
+  applyEditorStep(state, {
+    'layer-edits': registry['layer-edits'] ?? missing,
+    audio: registry.audio ?? missing,
+    transitions: registry.transitions ?? missing,
+    'recipe-stale': registry['recipe-stale'] ?? missing,
+  });
   return applied;
 }
 
@@ -81,9 +91,13 @@ export function useEditorHistory(): EditorHistoryController {
   }, [commit]);
   const undo = useCallback(() => move('undo'), [move]);
   const redo = useCallback(() => move('redo'), [move]);
+  const transform = useCallback(
+    (rewrite: (current: History<VideoEditorHistoryState>) => History<VideoEditorHistoryState>) => commit(rewrite(latest.current)),
+    [commit],
+  );
   return useMemo(
-    () => ({ history, canUndo: canUndo(history), canRedo: canRedo(history), record, undo, redo, handlers }),
-    [history, record, undo, redo],
+    () => ({ history, canUndo: canUndo(history), canRedo: canRedo(history), record, undo, redo, transform, handlers }),
+    [history, record, undo, redo, transform],
   );
 }
 

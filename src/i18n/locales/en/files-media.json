@@ -472,12 +472,14 @@
       "hint": "Everything here is a warning — the video still exports.",
       "clear": "No findings for this video's platforms.",
       "listLabel": "Preflight findings",
+      "discard": "Discard",
       "groups": {
         "platform": "Platform limits",
         "safeZone": "Safe zones",
         "captions": "Subtitles",
         "readability": "Readability",
-        "audio": "Audio"
+        "audio": "Audio",
+        "recipe": "Saved changes"
       },
       "issues": {
         "platform": {
@@ -498,7 +500,20 @@
         "audioFormat": "{platform}: the audio format does not match ({violations}).",
         "loudness": "Loudness {lufs} LUFS — the target is {target} LUFS.",
         "loudnessLimited": "Loudness {lufs} LUFS: below the {target} LUFS target on purpose, so the peaks stay clean.",
-        "truePeak": "Peak {peak} dBTP — above the {ceiling} dBTP ceiling."
+        "truePeak": "Peak {peak} dBTP — above the {ceiling} dBTP ceiling.",
+        "recipeStale": {
+          "noBasis": "{target}: not applied — the change does not know what it was made to.",
+          "sceneMissing": "{target}: not applied — its photo is no longer in the video.",
+          "sceneAmbiguous": "{target}: not applied — its photo appears in more than one scene.",
+          "sourceChanged": "{target}: not applied — what it changed is no longer the same.",
+          "conflict": "{target}: not applied — another change already holds the same place.",
+          "targets": {
+            "transition": "Scene transition change",
+            "text": "Change to the text “{text}”",
+            "picture": "Change to a picture",
+            "layer": "Change to a layer"
+          }
+        }
       },
       "audioViolations": {
         "codec": "codec",

@@ -13,6 +13,9 @@
  * 🔑 The recipe, the lane context and the playhead are read at EVENT time (refs / getter), never from a stale render.
  * 🔑 Undo/redo restore the recipe (handler `audio`), never record — and close a gesture left open.
  * 🔑 The selected clip is UI only — never part of the recipe or of the history.
+ * 🔑 §3.31 (Κ5 Φ2) — seeded from a stored recipe (`initialAudio`, read on mount only), and `settled` is the recipe at the
+ *   last step boundary (a discrete edit · a released gesture · undo/redo): it does NOT move while a gesture previews,
+ *   so whoever saves it sees ONE change per step, never one per pointer move.
  *
  * @module components/video-composer/editor/use-audio-edits
  */
@@ -47,20 +50,25 @@ export function laneContextOf(source: VideoTimeline): MusicLaneContext {
   };
 }
 
-/** The recipe, read and written at event time: the ref is the truth between an event and the next render. */
-function useAudioRecipe() {
-  const [audio, setAudio] = useState<TimelineAudio>(EMPTY_TIMELINE_AUDIO);
+/**
+ * The recipe, read and written at event time: the ref is the truth between an event and the next render.
+ * `settle` marks the current recipe as a step boundary (`settled`).
+ */
+function useAudioRecipe(initial: TimelineAudio) {
+  const [audio, setAudio] = useState<TimelineAudio>(initial);
+  const [settled, setSettled] = useState<TimelineAudio>(initial);
   const current = useRef(audio);
   const write = useCallback((next: TimelineAudio) => {
     current.current = next;
     setAudio(next);
   }, []);
-  return { audio, current, write };
+  const settle = useCallback(() => setSettled(current.current), []);
+  return { audio, settled, current, write, settle };
 }
 
 /** The three ways an edit reaches the recipe — discrete, previewed, committed — and the `audio` handler of the history. */
 function useAudioSteps(recipe: ReturnType<typeof useAudioRecipe>, laneCtx: RefObject<MusicLaneContext>, history: EditorHistoryController) {
-  const { current, write } = recipe;
+  const { current, write, settle } = recipe;
   /** The recipe before the first move of the gesture in progress; `null` ⇒ no gesture open. */
   const gestureBefore = useRef<TimelineAudio | null>(null);
   const { record } = history;
@@ -75,7 +83,8 @@ function useAudioSteps(recipe: ReturnType<typeof useAudioRecipe>, laneCtx: RefOb
   const onEdit = useCallback((edit: TimelineAudioEdit) => {
     const before = applyLive(edit);
     if (before) record(audioStep(before, current.current));
-  }, [applyLive, current, record]);
+    settle();
+  }, [applyLive, current, record, settle]);
   const onPreview = useCallback((edit: TimelineAudioEdit) => {
     const before = applyLive(edit);
     if (before) gestureBefore.current ??= before;
@@ -84,17 +93,24 @@ function useAudioSteps(recipe: ReturnType<typeof useAudioRecipe>, laneCtx: RefOb
     const before = gestureBefore.current;
     gestureBefore.current = null;
     if (before) record(audioStep(before, current.current));
-  }, [current, record]);
+    settle();
+  }, [current, record, settle]);
   useEditorStepHandler(history, 'audio', (stored) => {
     gestureBefore.current = null;
     write(stored.audio);
+    settle();
   });
   return { onEdit, onPreview, onCommit };
 }
 
-export function useAudioEdits(source: VideoTimeline, playheadSec: RefObject<() => number>, history: EditorHistoryController) {
-  const recipe = useAudioRecipe();
-  const { audio, current } = recipe;
+export function useAudioEdits(
+  source: VideoTimeline,
+  playheadSec: RefObject<() => number>,
+  history: EditorHistoryController,
+  initialAudio: TimelineAudio = EMPTY_TIMELINE_AUDIO,
+) {
+  const recipe = useAudioRecipe(initialAudio);
+  const { audio, settled, current } = recipe;
   const [selectedClipId, setSelectedClipId] = useState<string | null>(null);
   const ctx = useMemo(() => laneContextOf(source), [source]);
   const laneCtx = useRef(ctx);
@@ -110,5 +126,5 @@ export function useAudioEdits(source: VideoTimeline, playheadSec: RefObject<() =
     return true;
   }, [current, onEdit, playheadSec]);
   const selectedClip = audio.musicClips?.find((clip) => clip.id === selectedClipId);
-  return { audio, selectedClip, selectedClipId, ctx, onEdit, onPreview, onCommit, onAddMusic, onSelectClip: setSelectedClipId };
+  return { audio, settled, selectedClip, selectedClipId, ctx, onEdit, onPreview, onCommit, onAddMusic, onSelectClip: setSelectedClipId };
 }
