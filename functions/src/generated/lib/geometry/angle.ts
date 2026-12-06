@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/lib/geometry/angle.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:62b0584ec9ae3f3e2f36aab3be17532854d29d7104191910c4b23b508980cdf8
+// sha256:15183600343b1b41b01b00bac007efe689aec2e8313e5e2f5b10c40c6719b583
 
 /**
  * =============================================================================
@@ -73,6 +73,18 @@ export function normalizeAngleDeg(degrees: number): number {
   let normalized = degrees % 360;
   if (normalized < 0) normalized += 360;
   return normalized;
+}
+
+/**
+ * Γωνία σε μοίρες στο `(-180, 180]` — το εύρος που **δείχνει** ένας επεξεργαστής (Figma `rotation`, ADR-957 §3.30):
+ * το `-180` απεικονίζεται στο `180`, όπως το {@link normalizeAngleDiff} κάνει με το `-π`. Μη πεπερασμένη είσοδος
+ * επιστρέφεται ως έχει (`NaN`) — την κρίνει ο καλών.
+ *
+ * @example normalizeAngleDegSigned(270) // → -90 · normalizeAngleDegSigned(-180) // → 180 · normalizeAngleDegSigned(540) // → 180
+ */
+export function normalizeAngleDegSigned(degrees: number): number {
+  const wrapped = normalizeAngleDeg(degrees);
+  return wrapped > 180 ? wrapped - 360 : wrapped === 0 ? 0 : wrapped;
 }
 
 /**

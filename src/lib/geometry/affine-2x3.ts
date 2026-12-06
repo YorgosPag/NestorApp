@@ -43,6 +43,17 @@ export function composeAffine(m2: Affine2x3, m1: Affine2x3): Affine2x3 {
   };
 }
 
+/**
+ * Περιστροφή κατά `radians` γύρω από την αρχή — ο πίνακας του `ctx.rotate` / SVG `rotate()`: θετική γωνία στρέφει το **+x προς το +y**.
+ * Στην οθόνη: y προς τα κάτω (καμβάς, SVG, CSS) ⇒ δεξιόστροφα · y προς τα πάνω (σκηνή CAD) ⇒ αριστερόστροφα — ίδιοι αριθμοί.
+ * Περιστροφή γύρω από άλλο σημείο: `compose` με μετατοπίσεις.
+ */
+export function rotationAffine(radians: number): Affine2x3 {
+  const cos = Math.cos(radians);
+  const sin = Math.sin(radians);
+  return { a: cos, b: sin, c: -sin, d: cos, e: 0, f: 0 };
+}
+
 /** Εφαρμογή σε σημείο. */
 export function applyAffine(m: Affine2x3, p: AffinePoint): { x: number; y: number } {
   return { x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f };
@@ -76,7 +87,10 @@ export function invertAffine(m: Affine2x3): Affine2x3 | null {
   };
 }
 
-/** Εφαρμόζει τον πίνακα στον καμβά, **πάνω** από ό,τι μετασχηματισμό έχει ήδη (π.χ. DPR). */
-export function transformContext(ctx: CanvasRenderingContext2D, m: Affine2x3): void {
+/**
+ * Εφαρμόζει τον πίνακα στον καμβά, **πάνω** από ό,τι μετασχηματισμό έχει ήδη (π.χ. DPR). Δέχεται κάθε 2D context
+ * (`CanvasTransform`: και `OffscreenCanvasRenderingContext2D` του Worker).
+ */
+export function transformContext(ctx: Pick<CanvasTransform, 'transform'>, m: Affine2x3): void {
   ctx.transform(m.a, m.b, m.c, m.d, m.e, m.f);
 }

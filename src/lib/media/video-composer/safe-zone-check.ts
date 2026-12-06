@@ -8,7 +8,9 @@
  * - Sampled at the video's own frames, with the SAME `animatedBox` the renderer paints with — a slide-in that
  *   crosses a zone for 0.3 s is reported for those 0.3 s, not missed and not over-reported.
  * - A layer whose resting box covers the whole frame is a backdrop (full-bleed photo, colour plate): it is
- *   MEANT to run under the UI and is not reported.
+ *   MEANT to run under the UI and is not reported. A TURNED layer is a backdrop while its turned shape still holds all
+ *   four frame corners (a zoomed photo tilted 5° stays one; a tilt that bares a corner stops being one — §3.30 Ε3).
+ * - A turned layer is tested by its turned outline (`polygonsOverlap`, in pixels), not by its bounding box.
  * - A zone defined for another aspect (9:16 zones on a 16:9 video) does not apply.
  * - Warnings only (Δ36): nothing is cropped or moved.
  *
@@ -21,7 +23,11 @@ import {
   type PlatformSafeZone,
   type VideoPlatformId,
 } from '@/config/video-platform-specs';
-import { sceneLayersOnScreen } from './layers-on-screen';
+import { degToRad } from '@/lib/geometry/angle';
+import { distanceToRing, pointInPolygon } from '@/lib/geometry/planar-polygon';
+import { polygonsOverlap } from '@/lib/geometry/planar-polygon-overlap';
+import { sceneLayersOnScreen, type LayerOnScreen } from './layers-on-screen';
+import { pointsBounds, turnedBoxCorners, type FrameVector } from './rotated-box';
 import { frameCompositionAt, type SceneOnScreen } from './scene-transition';
 import { frameTimeSec, timelineDurationSec, timelineFrameCount, timelineGeometry } from './timeline-timing';
 import type { TimelineLayer, VideoTimeline } from './timeline-types';
@@ -66,9 +72,29 @@ function overlaps(a: PlatformBox, b: PlatformBox): boolean {
   return w > OVERLAP_EPSILON && h > OVERLAP_EPSILON;
 }
 
-function isBackdrop(layer: TimelineLayer): boolean {
+/** The frame: its size in pixels (a turn and an overlap band are measured in pixels, never in fractions). */
+interface FrameSize {
+  readonly width: number;
+  readonly height: number;
+}
+
+const FRAME_CORNERS: readonly FrameVector[] = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+
+function isBackdrop(layer: TimelineLayer, frame: FrameSize): boolean {
   const { x, y, w, h } = layer.box;
-  return x <= 0 && y <= 0 && x + w >= 1 && y + h >= 1;
+  if (!layer.rotation) return x <= 0 && y <= 0 && x + w >= 1 && y + h >= 1;
+  const shape = turnedBoxCorners(layer.box, degToRad(layer.rotation), frame.width / frame.height);
+  return FRAME_CORNERS.every((c) => pointInPolygon(c, shape) || distanceToRing(c, shape) <= OVERLAP_EPSILON);
+}
+
+const toPixels = (points: readonly FrameVector[], frame: FrameSize): FrameVector[] =>
+  points.map((p) => ({ x: p.x * frame.width, y: p.y * frame.height }));
+
+/** Does `on` cover part of `zone` beyond a shared edge? Unturned: the box test, unchanged. Turned: its outline. */
+function intrudes(on: LayerOnScreen, zone: PlatformBox, frame: FrameSize): boolean {
+  if (on.rotation === 0) return overlaps(on.box, zone);
+  const tolerance = OVERLAP_EPSILON * Math.min(frame.width, frame.height);
+  return polygonsOverlap(toPixels(on.outline, frame), toPixels(turnedBoxCorners(zone, 0, 1), frame), tolerance);
 }
 
 interface Hit {
@@ -95,12 +121,14 @@ interface SafeZoneIntrusion {
 function forEachIntrusion(
   on: SceneOnScreen,
   zones: ReadonlyMap<VideoPlatformId, readonly PlatformBox[]>,
+  frame: FrameSize,
   visit: (platform: VideoPlatformId, intrusion: SafeZoneIntrusion) => void,
 ): void {
-  for (const { layer, box } of sceneLayersOnScreen(on)) {
-    if (isBackdrop(layer)) continue;
+  for (const layerOn of sceneLayersOnScreen(on, frame.width / frame.height)) {
+    if (isBackdrop(layerOn.layer, frame)) continue;
+    const box = layerOn.rotation === 0 ? layerOn.box : pointsBounds(layerOn.outline);
     for (const [platform, covered] of zones) {
-      if (covered.some((c) => overlaps(box, c))) visit(platform, { layerId: layer.id, box });
+      if (covered.some((c) => intrudes(layerOn, c, frame))) visit(platform, { layerId: layerOn.layer.id, box });
     }
   }
 }
@@ -115,7 +143,7 @@ function hitsAtFrame(
   for (const on of frameCompositionAt(timeline, frameTimeSec(timeline, i))?.scenes ?? []) {
     const { chapterIndex, sceneIndex, scene } = on.position;
     const key = `${chapterIndex}:${sceneIndex}`;
-    forEachIntrusion(on, zones, (platform, { layerId }) =>
+    forEachIntrusion(on, zones, timelineGeometry(timeline), (platform, { layerId }) =>
       hits.push({ platform, layerId, key, sceneId: scene.id, chapterIndex, sceneIndex }));
   }
   return hits;
@@ -177,7 +205,7 @@ export function safeZoneIntrusionsAt(
   if (zones.size === 0) return [];
   const found: SafeZoneIntrusion[] = [];
   for (const on of frameCompositionAt(timeline, timeSec)?.scenes ?? []) {
-    forEachIntrusion(on, zones, (_platform, intrusion) => found.push(intrusion));
+    forEachIntrusion(on, zones, timelineGeometry(timeline), (_platform, intrusion) => found.push(intrusion));
   }
   return found;
 }

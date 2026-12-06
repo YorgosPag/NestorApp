@@ -72,6 +72,12 @@ interface TimelineLayerBase {
   readonly endSec?: number;
   readonly enter?: LayerTransition;
   readonly exit?: LayerTransition;
+  /**
+   * ADR-957 §3.30 (Φ3) — turn about the box centre, in DEGREES, positive = clockwise on screen (Lottie `r`, CSS
+   * `rotate()`), in `(-180, 180]` (Figma's range); absent ⇒ 0. `box` stays the UNturned box — the turn is applied
+   * on top of it (painter, hit test, safe zones), never baked into x/y/w/h.
+   */
+  readonly rotation?: number;
 }
 
 export type TimelineTextAlign = 'start' | 'center' | 'end';

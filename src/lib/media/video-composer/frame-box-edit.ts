@@ -5,9 +5,8 @@
  *
  * 🔑 What is hit and what is snapped to is asked of `layersOnScreenAt` — the SAME answer the safe-zone check gives —
  *   so the editor grabs exactly what the viewer sees at that instant (a layer mid-transition is where it is painted).
- * 🔑 Rotation-ready (ADR-957 §3.26, rotation = Φ3): pointer motion enters through `toLocalDelta`, the box's own axes
- *   rotated by `rotation` in a square (aspect-corrected) space. Today every layer has `rotation = 0`, so the local
- *   axes are the frame's. ⚠️ Φ3 must also keep the anchor fixed in FRAME space when a rotated box resizes.
+ * 🔑 Rotation (ADR-957 §3.30, Φ3): pointer motion enters through `toLocalDelta` (the box's own axes, square space —
+ *   `rotated-box`), and a resize keeps its anchor fixed ON SCREEN through `toFrameDelta` (`anchoredBox`).
  * 🔑 Side handle = one dimension (a text box re-wraps, its height follows — auto height, `layer-edits`). Corner =
  *   proportional, and returns the scale for the font size. Alt = about the centre.
  *
@@ -19,7 +18,9 @@ import {
   type PlatformBox,
   type VideoPlatformId,
 } from '@/config/video-platform-specs';
+import { pointInPolygon } from '@/lib/geometry/planar-polygon';
 import { LAYER_EDIT_LIMITS } from './layer-edits';
+import { pointsBounds, toFrameDelta, toLocalDelta } from './rotated-box';
 import { sceneLayersOnScreen, type LayerOnScreen } from './layers-on-screen';
 import { frameCompositionAt } from './scene-transition';
 import { safeZoneApplies, safeZoneCoveredBoxes } from './safe-zone-check';
@@ -32,19 +33,10 @@ export interface FramePoint {
   readonly y: number;
 }
 
-// ── Local axes (rotation-ready) ──────────────────────────────────────────────
+// ── Local axes ───────────────────────────────────────────────────────────────
 
-/**
- * A frame-fraction motion expressed along the box's own axes. `aspect` = frame width / height: fractions of a
- * non-square frame are not the same length on both axes, so the rotation happens in a square space.
- */
-export function toLocalDelta(delta: FramePoint, rotation: number, aspect: number): FramePoint {
-  if (rotation === 0) return delta;
-  const u = delta.x * aspect;
-  const cos = Math.cos(-rotation);
-  const sin = Math.sin(-rotation);
-  return { x: (u * cos - delta.y * sin) / aspect, y: u * sin + delta.y * cos };
-}
+/** The box's own axes live in `rotated-box` (the ONE home of rotation in the square space); re-exported here. */
+export { toLocalDelta };
 
 /** Is `point` inside `box` (a box rotated by `rotation` about its centre)? */
 export function boxContains(box: TimelineBox, point: FramePoint, rotation = 0, aspect = 1): boolean {
@@ -57,14 +49,20 @@ export function boxContains(box: TimelineBox, point: FramePoint, rotation = 0, a
 
 /** Every visible layer at `timeSec`, bottom first — the last one is the top-most. */
 export function layersOnScreenAt(timeline: VideoTimeline, timeSec: number): readonly LayerOnScreen[] {
-  return (frameCompositionAt(timeline, timeSec)?.scenes ?? []).flatMap(sceneLayersOnScreen);
+  const { width, height } = timelineGeometry(timeline);
+  return (frameCompositionAt(timeline, timeSec)?.scenes ?? []).flatMap((on) => sceneLayersOnScreen(on, width / height));
+}
+
+/** Is `point` on what `on` covers? A turned layer is hit on its outline (turned, cut by a wipe) — ADR-957 §3.30. */
+function onScreenContains(on: LayerOnScreen, point: FramePoint): boolean {
+  return on.rotation === 0 ? boxContains(on.box, point) : pointInPolygon(point, on.outline);
 }
 
 /** The top-most layer under `point` at `timeSec`, or `null`. */
 export function hitTestLayer(timeline: VideoTimeline, timeSec: number, point: FramePoint): LayerOnScreen | null {
   const onScreen = layersOnScreenAt(timeline, timeSec);
   for (let i = onScreen.length - 1; i >= 0; i--) {
-    if (boxContains(onScreen[i].box, point)) return onScreen[i];
+    if (onScreenContains(onScreen[i], point)) return onScreen[i];
   }
   return null;
 }
@@ -97,7 +95,7 @@ export interface ResizeOptions {
   readonly alt?: boolean;
   /** Frame width / height. */
   readonly aspect: number;
-  /** Box rotation in radians; 0 today (Φ3). */
+  /** Box rotation in radians, clockwise on screen (ADR-957 §3.30); absent = 0. */
   readonly rotation?: number;
 }
 
@@ -113,13 +111,31 @@ function placeSpan(start: number, length: number, size: number, sign: -1 | 0 | 1
   return sign === -1 ? start + length - size : start;
 }
 
-/** The box with sides `w × h`, anchored as the handle says. */
-function anchoredBox(box: TimelineBox, handle: BoxHandle, w: number, h: number, alt: boolean): TimelineBox {
+/**
+ * The box with sides `w × h`, anchored as the handle says — the opposite edge/corner (or, with Alt, the centre) stays
+ * where it is ON SCREEN. Unrotated, the centre moves by `shift` along the frame axes; turned by `rotation`, the same
+ * motion happens along the box's own axes, so the centre moves by `toFrameDelta(shift)` instead. An unturned box
+ * returns before any of that, keeping its numbers to the bit.
+ */
+function anchoredBox(
+  box: TimelineBox,
+  handle: BoxHandle,
+  size: { readonly w: number; readonly h: number },
+  alt: boolean,
+  turn: { readonly rotation: number; readonly aspect: number },
+): TimelineBox {
+  const { w, h } = size;
   const { sx, sy } = handleSigns(handle);
   const x = sx === 0 ? box.x + (box.w - w) / 2 : placeSpan(box.x, box.w, w, sx, alt);
   const y = sy === 0 ? box.y + (box.h - h) / 2 : placeSpan(box.y, box.h, h, sy, alt);
-  return { x, y, w, h };
+  if (turn.rotation === 0) return { x, y, w, h };
+  const shift = { x: x + w / 2 - (box.x + box.w / 2), y: y + h / 2 - (box.y + box.h / 2) };
+  const turned = toFrameDelta(shift, turn.rotation, turn.aspect);
+  return { x: x + turned.x - shift.x, y: y + turned.y - shift.y, w, h };
 }
+
+/** Snapping judges the unturned edges until Φ3 Κ5 (the guides go to the turned outline's bounds — Figma). */
+const UNTURNED = { rotation: 0, aspect: 1 } as const;
 
 /** The scale a corner drag asks for: the motion projected on the box diagonal, in a square space. */
 function cornerScale(box: TimelineBox, local: FramePoint, handle: BoxHandle, opts: ResizeOptions): number {
@@ -132,18 +148,19 @@ function cornerScale(box: TimelineBox, local: FramePoint, handle: BoxHandle, opt
 
 /** The box `start` after dragging `handle` by `delta` (frame fractions, from the press). */
 export function resizeBox(start: TimelineBox, handle: BoxHandle, delta: FramePoint, opts: ResizeOptions): ResizeResult {
-  const local = toLocalDelta(delta, opts.rotation ?? 0, opts.aspect);
+  const turn = { rotation: opts.rotation ?? 0, aspect: opts.aspect };
+  const local = toLocalDelta(delta, turn.rotation, turn.aspect);
   const alt = opts.alt ?? false;
   if (isCornerHandle(handle)) {
     const scale = cornerScale(start, local, handle, opts);
-    return { box: anchoredBox(start, handle, start.w * scale, start.h * scale, alt), scale };
+    return { box: anchoredBox(start, handle, { w: start.w * scale, h: start.h * scale }, alt, turn), scale };
   }
   const { sx, sy } = handleSigns(handle);
   const grow = alt ? 2 : 1;
   const min = LAYER_EDIT_LIMITS.minBoxSide;
   const w = sx === 0 ? start.w : Math.max(min, start.w + sx * local.x * grow);
   const h = sy === 0 ? start.h : Math.max(min, start.h + sy * local.y * grow);
-  return { box: anchoredBox(start, handle, w, h, alt), scale: 1 };
+  return { box: anchoredBox(start, handle, { w, h }, alt, turn), scale: 1 };
 }
 
 // ── Snapping ─────────────────────────────────────────────────────────────────
@@ -193,7 +210,7 @@ export function snapLinesAt(input: SnapLinesInput): SnapLines {
     .flatMap(safeZoneCoveredBoxes);
   const others = layersOnScreenAt(timeline, input.timeSec)
     .filter((on) => !(on.sceneId === exclude.sceneId && on.layer.id === exclude.layerId))
-    .map((on) => on.box);
+    .map((on) => (on.rotation === 0 ? on.box : pointsBounds(on.outline)));
   const boxes = [...zones, ...others];
   return {
     x: [...FRAME_LINES, ...boxes.flatMap((box) => edgesOf(box, 'x'))],
@@ -259,7 +276,7 @@ export function snapResizedBox(
     if (!snap) return { ...resized, guides: [] };
     const size = useX ? box.w + sx * snap.shift * grow : box.h + sy * snap.shift * grow;
     const scale = Math.max(LAYER_EDIT_LIMITS.minBoxSide, size) / (useX ? start.w : start.h);
-    const snapped = anchoredBox(start, handle, start.w * scale, start.h * scale, alt);
+    const snapped = anchoredBox(start, handle, { w: start.w * scale, h: start.h * scale }, alt, UNTURNED);
     return { box: snapped, guides: [{ axis: useX ? 'x' : 'y', at: snap.at }], scale };
   }
   const w = snapX ? Math.max(LAYER_EDIT_LIMITS.minBoxSide, box.w + sx * snapX.shift * grow) : box.w;
@@ -267,7 +284,7 @@ export function snapResizedBox(
   const guides: SnapGuide[] = [];
   if (snapX) guides.push({ axis: 'x', at: snapX.at });
   if (snapY) guides.push({ axis: 'y', at: snapY.at });
-  return { box: anchoredBox(start, handle, w, h, alt), guides, scale: 1 };
+  return { box: anchoredBox(start, handle, { w, h }, alt, UNTURNED), guides, scale: 1 };
 }
 
 // ── Nudge ────────────────────────────────────────────────────────────────────

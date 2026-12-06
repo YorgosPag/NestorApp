@@ -144,3 +144,63 @@ describe('layer edits — no empty change, preview-only hiding (§3.27)', () => 
     expect(editedText(tl).text).toBe('aaaa bbbb');
   });
 });
+
+describe('layer edits — rotation (ADR-957 §3.30, Φ3)', () => {
+  const BOXES = [
+    { x: 0.99, y: -0.9, w: 0.4, h: 0.5 },
+    { x: -5, y: 0, w: 0, h: 2 },
+    { x: 0.1, y: 0.2, w: 0.5, h: 0.3 },
+    { x: -0.35, y: 0.97, w: 0.03, h: 0.7 },
+    { x: 0.3, y: 0.3, w: 1.7, h: 0.015 },
+  ];
+
+  it('rotation 0 clamps a box to the SAME bits as no rotation at all (characterisation)', () => {
+    for (const box of BOXES) {
+      const plain = applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { box }).edits[KEY].box!;
+      const turned = applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { box, rotation: 0 }).edits[KEY].box!;
+      for (const field of ['x', 'y', 'w', 'h'] as const) expect(Object.is(turned[field], plain[field])).toBe(true);
+    }
+  });
+
+  it('a TURNED box keeps its centre inside the frame [0,1]² (the bounding box needs an aspect a change does not carry)', () => {
+    const doc = applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { box: { x: 0.99, y: -0.9, w: 0.4, h: 0.5 }, rotation: 30 });
+    const box = doc.edits[KEY].box!;
+    expect(box.w).toBe(0.4);
+    expect(box.h).toBe(0.5);
+    expect(box.x + box.w / 2).toBeCloseTo(1, 12);
+    expect(box.y + box.h / 2).toBeCloseTo(0, 12);
+    for (const inside of BOXES) {
+      const b = applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { box: inside, rotation: -135 }).edits[KEY].box!;
+      expect(b.x + b.w / 2).toBeGreaterThanOrEqual(0);
+      expect(b.x + b.w / 2).toBeLessThanOrEqual(1);
+      expect(b.y + b.h / 2).toBeGreaterThanOrEqual(0);
+      expect(b.y + b.h / 2).toBeLessThanOrEqual(1);
+    }
+  });
+
+  it('a turn that wraps to 0 (360°) clamps like an unturned box', () => {
+    const box = { x: 0.99, y: -0.9, w: 0.4, h: 0.5 };
+    const doc = applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { box, rotation: 360 });
+    expect(doc.edits[KEY]).toEqual({ box: applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { box }).edits[KEY].box, rotation: 0 });
+  });
+
+  it('the stored angle is normalised to (-180, 180]; the reader keeps finite numbers only', () => {
+    expect(applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { rotation: 270 }).edits[KEY].rotation).toBe(-90);
+    expect(applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { rotation: -180 }).edits[KEY].rotation).toBe(180);
+    const read = readLayerEdits({ schemaVersion: 1, edits: { [KEY]: { rotation: 540 }, 'a/b': { rotation: '45' }, 'c/d': { rotation: Infinity } } });
+    expect(read.edits[KEY]).toEqual({ rotation: 180 });
+    expect(read.edits['a/b']).toEqual({});
+    expect(read.edits['c/d']).toEqual({});
+  });
+
+  it('the turn lands on the layer for every kind; a rotation-only edit keeps the box', () => {
+    const tl = reel([textLayer, rect]);
+    let doc = applyLayerEdit(EMPTY_LAYER_EDITS, layerEditKey('s', 'r'), { rotation: 12 });
+    doc = applyLayerEdit(doc, KEY, { rotation: -45 });
+    const layers = withLayerEdits(tl, doc, measure).chapters[0].scenes[0].layers;
+    expect(layers[1]).toEqual({ ...rect, rotation: 12 });
+    expect(layers[0].rotation).toBe(-45);
+    expect(layers[0].box.x).toBe(textLayer.box.x);
+    expect(layers[0].box.w).toBe(textLayer.box.w);
+  });
+});

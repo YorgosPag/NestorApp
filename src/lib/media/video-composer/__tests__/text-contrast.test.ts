@@ -158,3 +158,29 @@ describe('videoPreflight — το εύρημα `text-contrast`', () => {
     expect(videoPreflight({ timeline: tl, platforms: [] }).map((i) => i.kind)).toEqual(['caption-too-fast']);
   });
 });
+
+describe('γυρισμένο στρώμα (ADR-957 §3.30 Κ4)', () => {
+  // Ρόμβος μέσα στο BOX: κρίνονται ΜΟΝΟ τα εικονοστοιχεία με κέντρο μέσα του.
+  const DIAMOND = [{ x: 0.5, y: 0.1 }, { x: 0.9, y: 0.5 }, { x: 0.5, y: 0.9 }, { x: 0.1, y: 0.5 }];
+  const inDiamond = (x: number, y: number) => Math.abs((x + 0.5) / W - 0.5) + Math.abs((y + 0.5) / H - 0.5) <= 0.4;
+
+  it('🔴 φωτεινές γωνίες του περιβάλλοντος κουτιού ΕΞΩ από το γυρισμένο σχήμα δεν κρίνονται', () => {
+    const rgba = frame(250, 20, inDiamond);
+    expect(judge(rgba, WHITE)).toBeLessThan(WCAG_CONTRAST.normal);
+    const turned = judgeTextContrast(rgba, { width: W, height: H }, { ...BOX, outline: DIAMOND }, WHITE);
+    expect(turned).toBeGreaterThanOrEqual(WCAG_CONTRAST.normal);
+  });
+
+  it('ο στόχος γυρισμένου στρώματος φέρει το περιβάλλον κουτί + τις 4 γωνίες· αγύριστο ⇒ καμία outline', () => {
+    const base: TimelineTextLayer = {
+      id: 't', kind: 'text', text: 'Γεια', fontSize: 0.05, fontWeight: 400, color: '#fff', align: 'start',
+      verticalAlign: 'top', box: { x: 0.3, y: 0.4, w: 0.4, h: 0.2 },
+    };
+    const [plain] = textContrastTargets(timeline([chapter('c', [scene('s', 2, [base])])]));
+    expect(plain.box).toEqual(base.box);
+    expect(plain.box.outline).toBeUndefined();
+    const [turned] = textContrastTargets(timeline([chapter('c', [scene('s', 2, [{ ...base, rotation: 30 }])])]));
+    expect(turned.box.outline).toHaveLength(4);
+    expect(turned.box.w).toBeGreaterThan(base.box.w);
+  });
+});

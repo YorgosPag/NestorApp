@@ -99,6 +99,65 @@ describe('handles', () => {
   });
 });
 
+describe('resizing a ROTATED box keeps its anchor fixed ON SCREEN (Φ3 — ADR-957 §3.30)', () => {
+  // A 16:9 output in pixels; the box turns about its centre in this square (pixel) space, clockwise for θ > 0
+  // (y down — the direction of `ctx.rotate` and CSS `rotate()`). Written out here on purpose, NOT through
+  // `rotated-box`: the anchor is judged by an independent hand.
+  const W = 1920;
+  const H = 1080;
+  const ROTATED = { aspect: W / H, rotation: Math.PI / 6 };
+
+  /** Where the point at (`sx`, `sy`) ∈ {−1, 0, 1}² of the box (−1 = near edge) lands on screen, in pixels. */
+  function onScreen(box: TimelineBox, rotation: number, sx: number, sy: number): { x: number; y: number } {
+    const cx = (box.x + box.w / 2) * W;
+    const cy = (box.y + box.h / 2) * H;
+    const ox = (sx * box.w * W) / 2;
+    const oy = (sy * box.h * H) / 2;
+    const cos = Math.cos(rotation);
+    const sin = Math.sin(rotation);
+    return { x: cx + ox * cos - oy * sin, y: cy + ox * sin + oy * cos };
+  }
+
+  function expectSamePixel(a: { x: number; y: number }, b: { x: number; y: number }): void {
+    expect(a.x).toBeCloseTo(b.x, 6);
+    expect(a.y).toBeCloseTo(b.y, 6);
+  }
+
+  it('a corner: the OPPOSITE corner stays where it was on screen', () => {
+    const { box, scale } = resizeBox(BOX, 'se', { x: 0.05, y: 0.04 }, ROTATED);
+    expect(scale).not.toBeCloseTo(1, 3);
+    expectSamePixel(onScreen(box, ROTATED.rotation, -1, -1), onScreen(BOX, ROTATED.rotation, -1, -1));
+  });
+
+  it('a side: the middle of the OPPOSITE side stays where it was on screen', () => {
+    const east = resizeBox(BOX, 'e', { x: 0.06, y: 0.02 }, ROTATED).box;
+    expect(east.w).not.toBeCloseTo(BOX.w, 3);
+    expectSamePixel(onScreen(east, ROTATED.rotation, -1, 0), onScreen(BOX, ROTATED.rotation, -1, 0));
+    const north = resizeBox(BOX, 'n', { x: 0.01, y: -0.05 }, ROTATED).box;
+    expect(north.h).not.toBeCloseTo(BOX.h, 3);
+    expectSamePixel(onScreen(north, ROTATED.rotation, 0, 1), onScreen(BOX, ROTATED.rotation, 0, 1));
+  });
+
+  it('Alt: the centre stays where it was', () => {
+    const { box } = resizeBox(BOX, 'sw', { x: -0.05, y: 0.03 }, { ...ROTATED, alt: true });
+    expectSamePixel(onScreen(box, ROTATED.rotation, 0, 0), onScreen(BOX, ROTATED.rotation, 0, 0));
+  });
+
+  it('a quarter turn the other way, on a 9:16 frame, holds too', () => {
+    const tall = { aspect: H / W, rotation: -Math.PI / 2 };
+    const { box } = resizeBox(BOX, 'nw', { x: -0.03, y: 0.02 }, tall);
+    const at = (b: TimelineBox) => {
+      // Same judge with the axes of a 1080 × 1920 frame.
+      const cx = (b.x + b.w / 2) * H;
+      const cy = (b.y + b.h / 2) * W;
+      const ox = (b.w * H) / 2;
+      const oy = (b.h * W) / 2;
+      return { x: cx + ox * Math.cos(tall.rotation) - oy * Math.sin(tall.rotation), y: cy + ox * Math.sin(tall.rotation) + oy * Math.cos(tall.rotation) };
+    };
+    expectSamePixel(at(box), at(BOX));
+  });
+});
+
 describe('snapping', () => {
   const lines = { x: [0, 0.5, 1], y: [0, 0.5, 1] };
 

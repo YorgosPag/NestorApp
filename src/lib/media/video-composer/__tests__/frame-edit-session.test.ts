@@ -12,6 +12,7 @@ import {
   type GestureContext,
 } from '../frame-edit-session';
 import type { LayerOnScreen } from '../layers-on-screen';
+import { turnedBoxCorners } from '../rotated-box';
 import type { TimelineBox, TimelineLayer, TimelineTextLayer } from '../timeline-types';
 import { chapter, scene, timeline } from './timeline-fixtures';
 
@@ -21,7 +22,7 @@ const text = (box: TimelineBox): TimelineTextLayer =>
   ({ id: 't', kind: 'text', text: 'Γεια', box, fontSize: 0.05, fontWeight: 400, color: '#fff', align: 'start', verticalAlign: 'top' }) as TimelineTextLayer;
 
 const on = (layer: TimelineLayer, box: TimelineBox = layer.box): LayerOnScreen =>
-  ({ layer, box, sceneId: 's', chapterIndex: 0, sceneIndex: 0 });
+  ({ layer, box, rotation: 0, outline: turnedBoxCorners(box, 0, 1), sceneId: 's', chapterIndex: 0, sceneIndex: 0 });
 
 const CTX: GestureContext = { lines: null, threshold: 0.01, aspect: 1, shift: false, alt: false };
 

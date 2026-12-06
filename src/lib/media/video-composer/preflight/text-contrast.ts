@@ -9,7 +9,8 @@
  * 3. **ΠΑΝΩ ΣΕ ΤΙ**: το χρονολόγιο ΧΩΡΙΣ το στρώμα και ό,τι είναι από πάνω του (ό,τι είναι κάτω — σκίαση,
  *    φωτογραφία — μένει)· ίδιες σκηνές και διάρκειες ⇒ ίδιο ρολόι (πρότυπο `withoutCaptions`).
  * 4. **ΠΟΥ**: το κουτί του στρώματος τη στιγμή εκείνη (`animatedBox` — το ΕΝΑ «πού είναι τώρα;»). Συντηρητικό:
- *    κουτί στρώματος, όχι σφιχτό κουτί μελανιού.
+ *    κουτί στρώματος, όχι σφιχτό κουτί μελανιού. Γυρισμένο στρώμα (ADR-957 §3.30): μετρά ΜΟΝΟ ό,τι πέφτει μέσα στο
+ *    γυρισμένο ορθογώνιο (`outline`) — οι γωνίες του περιβάλλοντος κουτιού είναι φόντο που το κείμενο δεν αγγίζει.
  * 5. **ΠΟΣΟ**: ανά εικονοστοιχείο, το χρώμα του κειμένου (με το άλφα του) συντίθεται πάνω στο φόντο όπως στον
  *    browser, και κρίνεται το ΧΕΙΡΟΤΕΡΟ 5% των λόγων (`worstPercentile`) — ο μέσος όρος κρύβει την κηλίδα.
  * 6. **ΜΕ ΠΟΙΟ ΚΑΤΩΦΛΙ**: WCAG 1.4.3 — 3:1 για «μεγάλο» κείμενο, αλλιώς 4,5:1. «Μεγάλο» κρίνεται σε CSS px, με τη
@@ -30,8 +31,11 @@ import {
   worstPercentile,
 } from '@/lib/color/wcag-contrast';
 
+import { degToRad } from '@/lib/geometry/angle';
+import { pointInPolygon } from '@/lib/geometry/planar-polygon';
 import { layerAppearanceAt, layerWindow } from '../layer-animation';
 import { animatedBox } from '../render-timeline-frame';
+import { pointsBounds, turnedBoxCorners, type FrameVector } from '../rotated-box';
 import { frameTimeSec, locateTimelineTime, timelineGeometry, timelineSceneSpans } from '../timeline-timing';
 import type { TimelineBox, TimelineScene, TimelineTextLayer, VideoTimeline } from '../timeline-types';
 
@@ -56,6 +60,12 @@ export interface TextLayerAddress {
   readonly layerId: string;
 }
 
+/** Πού μετρά ο έλεγχος (κλάσματα): το κουτί και, για γυρισμένο στρώμα, το γυρισμένο σχήμα μέσα του. */
+export interface TextContrastRegion extends TimelineBox {
+  /** Γυρισμένο στρώμα ⇒ οι 4 γωνίες του· μετρούνται μόνο τα εικονοστοιχεία με κέντρο μέσα σε αυτές. */
+  readonly outline?: readonly FrameVector[];
+}
+
 /** Τι πρέπει να μετρήσει ο καλών για ένα στρώμα. */
 export interface TextContrastTarget extends TextLayerAddress {
   /** Η στιγμή του δείγματος, ευθυγραμμισμένη σε καρέ. */
@@ -63,8 +73,8 @@ export interface TextContrastTarget extends TextLayerAddress {
   readonly frame: number;
   /** Το χρονολόγιο χωρίς το στρώμα και ό,τι είναι από πάνω του — από αυτό ζωγραφίζεται το φόντο. */
   readonly background: VideoTimeline;
-  /** Το κουτί του στρώματος εκείνη τη στιγμή, σε κλάσματα του καρέ. */
-  readonly box: TimelineBox;
+  /** Το κουτί του στρώματος εκείνη τη στιγμή, σε κλάσματα του καρέ (γυρισμένο ⇒ το περιβάλλον + `outline`). */
+  readonly box: TextContrastRegion;
   /** Το CSS χρώμα του στρώματος (το κανονικοποιεί ο καλών, ο browser είναι ο αναλυτής). */
   readonly color: string;
   /** Αδιαφάνεια του στρώματος εκείνη τη στιγμή (1 σε ηρεμία). */
@@ -149,11 +159,22 @@ function layerTarget(at: SceneAt, layer: TimelineTextLayer, layerIndex: number):
     chapterIndex: at.chapterIndex, sceneIndex: at.sceneIndex, sceneId: at.scene.id, layerId: layer.id,
     atSec, frame,
     background: backgroundOf(at.timeline, at.chapterIndex, at.sceneIndex, layerIndex),
-    box: animatedBox(layer, look, UNIT_FRAME),
+    box: contrastRegion(animatedBox(layer, look, UNIT_FRAME), layer, geometry),
     color: layer.color,
     opacity: look.opacity,
     limit: textContrastLimit(layer, geometry),
   };
+}
+
+/** Το κουτί της στιγμής· γυρισμένο ⇒ το περιβάλλον κουτί των γωνιών του, με τις γωνίες ως `outline`. */
+function contrastRegion(
+  box: TimelineBox,
+  layer: TimelineTextLayer,
+  frame: { readonly width: number; readonly height: number },
+): TextContrastRegion {
+  if (!layer.rotation) return box;
+  const outline = turnedBoxCorners(box, degToRad(layer.rotation), frame.width / frame.height);
+  return { ...pointsBounds(outline), outline };
 }
 
 /** Ένας στόχος ανά στρώμα κειμένου που φαίνεται, με σειρά βίντεο (σκηνή) και ζωγραφικής (στρώμα). */
@@ -176,9 +197,10 @@ export function textContrastTargets(timeline: VideoTimeline): readonly TextContr
 export function judgeTextContrast(
   rgba: Uint8ClampedArray,
   size: { readonly width: number; readonly height: number },
-  box: TimelineBox,
+  box: TextContrastRegion,
   ink: TextInk,
 ): number {
+  const { outline } = box;
   const { width, height } = size;
   const x0 = Math.max(0, Math.floor(box.x * width));
   const x1 = Math.min(width, Math.ceil((box.x + box.w) * width));
@@ -187,6 +209,7 @@ export function judgeTextContrast(
   const ratios: number[] = [];
   for (let y = y0; y < y1; y += 1) {
     for (let x = x0; x < x1; x += 1) {
+      if (outline && !pointInPolygon({ x: (x + 0.5) / width, y: (y + 0.5) / height }, outline)) continue;
       const i = (y * width + x) * 4;
       const background: Rgb = { r: rgba[i], g: rgba[i + 1], b: rgba[i + 2] };
       const text = compositeOver(ink, background, ink.alpha);

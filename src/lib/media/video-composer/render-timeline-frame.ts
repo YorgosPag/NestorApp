@@ -8,9 +8,12 @@
  * @module lib/media/video-composer/render-timeline-frame
  */
 
+import { transformContext } from '@/lib/geometry/affine-2x3';
+import { degToRad } from '@/lib/geometry/angle';
 import { layerAppearanceAt, type LayerAppearance } from './layer-animation';
 import { drawFittedImage, paintImageLayer, paintRectLayer, paintTextLayer, type PixelBox } from './paint-layers';
 import { sceneScratchCanvas } from './frame-canvas';
+import { turnAboutAffine } from './rotated-box';
 import { frameCompositionAt, isSceneGeometryAtRest, type SceneLook, type SceneOnScreen } from './scene-transition';
 import type {
   TimelineAssets,
@@ -81,6 +84,10 @@ function paintLayer(fc: FrameContext, layer: TimelineLayer, look: LayerAppearanc
   const box = animatedBox(layer, look, fc.frame);
   fc.ctx.save();
   fc.ctx.globalAlpha = look.opacity;
+  // ADR-957 §3.30 — ONE turn about the animated box centre, in pixels (square); the painters stay unturned.
+  if (layer.rotation) {
+    transformContext(fc.ctx, turnAboutAffine(degToRad(layer.rotation), { x: box.x + box.w / 2, y: box.y + box.h / 2 }));
+  }
   if (layer.kind === 'text') paintTextLayer(fc.ctx, layer, box, fc.frame.h, resolveLayerFontFamily(layer, fc.timeline));
   else if (layer.kind === 'image') paintImageLayer(fc.ctx, layer, box, requireAsset(fc.assets, layer.assetId));
   else paintRectLayer(fc.ctx, layer, box);

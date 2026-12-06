@@ -72,6 +72,18 @@ export function normalizeAngleDeg(degrees: number): number {
 }
 
 /**
+ * Γωνία σε μοίρες στο `(-180, 180]` — το εύρος που **δείχνει** ένας επεξεργαστής (Figma `rotation`, ADR-957 §3.30):
+ * το `-180` απεικονίζεται στο `180`, όπως το {@link normalizeAngleDiff} κάνει με το `-π`. Μη πεπερασμένη είσοδος
+ * επιστρέφεται ως έχει (`NaN`) — την κρίνει ο καλών.
+ *
+ * @example normalizeAngleDegSigned(270) // → -90 · normalizeAngleDegSigned(-180) // → 180 · normalizeAngleDegSigned(540) // → 180
+ */
+export function normalizeAngleDegSigned(degrees: number): number {
+  const wrapped = normalizeAngleDeg(degrees);
+  return wrapped > 180 ? wrapped - 360 : wrapped === 0 ? 0 : wrapped;
+}
+
+/**
  * Γωνία κειμένου που **δεν διαβάζεται ποτέ ανάποδα** (ADR-112 — AutoCAD/Revit/MicroStation): πάνω από 90° κατά μέτρο
  * στρίβει κατά π. Είσοδος από `atan2`, δηλαδή στο `(-π, π]`.
  *

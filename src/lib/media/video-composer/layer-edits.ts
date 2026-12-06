@@ -19,6 +19,7 @@
  */
 
 import { isVideoFontId, type VideoFontId } from '@/config/video-fonts';
+import { normalizeAngleDegSigned } from '@/lib/geometry/angle';
 import { clamp } from '@/lib/geometry/scalar';
 import { MAX_WRAPPED_LINES } from '@/lib/text/text-wrap-lines';
 import type { TimelineTextMeasure } from './canvas-text-measure';
@@ -36,9 +37,11 @@ import { resolveLayerFontFamily } from './video-font-loading';
 
 export const LAYER_EDITS_SCHEMA_VERSION = 1;
 
-/** What a person may change on a layer. `box` applies to every kind; the rest only to text layers. */
+/** What a person may change on a layer. `box` and `rotation` apply to every kind; the rest only to text layers. */
 export interface LayerEdit {
   readonly box?: TimelineBox;
+  /** Degrees, clockwise on screen, `(-180, 180]` — `TimelineLayerBase.rotation` (ADR-957 §3.30). */
+  readonly rotation?: number;
   readonly text?: string;
   readonly fontId?: VideoFontId;
   readonly fontSize?: number;
@@ -82,11 +85,26 @@ export function clampEditedBox(box: TimelineBox): TimelineBox {
   return { x: clamp(box.x, min - w, 1 - min), y: clamp(box.y, min - h, 1 - min), w, h };
 }
 
+/**
+ * ADR-957 §3.30 — a TURNED box keeps its CENTRE inside the frame. Not its bounding box: that depends on the frame's
+ * aspect, which a change does not carry (`applyLayerEdit` · `readLayerEdits`). The centre is inside the box AND the
+ * frame, so the layer can always be grabbed. Unturned boxes keep `clampEditedBox` alone (bit for bit).
+ */
+function clampTurnedBox(box: TimelineBox, rotation: number | undefined): TimelineBox {
+  const clamped = clampEditedBox(box);
+  if (rotation === undefined || rotation === 0) return clamped;
+  const cx = clamp(clamped.x + clamped.w / 2, 0, 1);
+  const cy = clamp(clamped.y + clamped.h / 2, 0, 1);
+  return { ...clamped, x: cx - clamped.w / 2, y: cy - clamped.h / 2 };
+}
+
 function clampEdit(edit: LayerEdit): LayerEdit {
   const { fontSize, lineHeight } = LAYER_EDIT_LIMITS;
+  const rotation = edit.rotation !== undefined ? normalizeAngleDegSigned(edit.rotation) : undefined;
   return {
     ...edit,
-    ...(edit.box ? { box: clampEditedBox(edit.box) } : {}),
+    ...(rotation !== undefined ? { rotation } : {}),
+    ...(edit.box ? { box: clampTurnedBox(edit.box, rotation) } : {}),
     ...(edit.fontSize !== undefined ? { fontSize: clamp(edit.fontSize, fontSize.min, fontSize.max) } : {}),
     ...(edit.lineHeight !== undefined ? { lineHeight: clamp(edit.lineHeight, lineHeight.min, lineHeight.max) } : {}),
   };
@@ -147,6 +165,7 @@ function readEdit(value: Fields): LayerEdit {
   const verticalAlign = oneOf(VERTICAL_ALIGNS, value.verticalAlign);
   return clampEdit({
     ...(box ? { box } : {}),
+    ...(finite(value.rotation) ? { rotation: value.rotation } : {}),
     ...(typeof value.text === 'string' ? { text: value.text } : {}),
     ...(isVideoFontId(value.fontId) ? { fontId: value.fontId } : {}),
     ...(finite(value.fontSize) ? { fontSize: value.fontSize } : {}),
@@ -195,9 +214,10 @@ function autoHeightBox(layer: TimelineTextLayer, ctx: ApplyContext): TimelineBox
 
 function editedLayer(layer: TimelineLayer, edit: LayerEdit, ctx: ApplyContext): TimelineLayer {
   const box = edit.box ?? layer.box;
-  if (layer.kind !== 'text') return edit.box ? { ...layer, box } : layer;
-  const { box: _box, ...textFields } = edit;
-  const merged: TimelineTextLayer = { ...layer, ...textFields, box };
+  const turn = edit.rotation !== undefined ? { rotation: edit.rotation } : {};
+  if (layer.kind !== 'text') return edit.box || edit.rotation !== undefined ? { ...layer, ...turn, box } : layer;
+  const { box: _box, rotation: _rotation, ...textFields } = edit;
+  const merged: TimelineTextLayer = { ...layer, ...textFields, ...turn, box };
   return { ...merged, box: autoHeightBox(merged, ctx) };
 }
 

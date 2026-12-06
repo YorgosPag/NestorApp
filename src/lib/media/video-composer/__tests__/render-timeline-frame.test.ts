@@ -73,3 +73,31 @@ describe('renderTimelineFrame (ADR-957 Φ2 · Δ20α)', () => {
     expect(timelineStructureProblems(timeline([])).map((p) => p.code)).toEqual(['empty-timeline']);
   });
 });
+
+describe('renderTimelineFrame — turned layers (ADR-957 §3.30 Κ2)', () => {
+  const plate: TimelineLayer = { id: 'r', kind: 'rect', fill: '#123456', box: { x: 0.1, y: 0.1, w: 0.2, h: 0.1 } };
+  const paint = (layer: TimelineLayer) => {
+    const rec = recordingContext();
+    renderTimelineFrame(rec.ctx, timeline([chapter('c', [scene('s', 2, [layer])])]), 0.5, SIZE, new Map());
+    return rec.calls;
+  };
+
+  it('rotation absent or 0 ⇒ the SAME calls, and no transform at all', () => {
+    const plain = paint(plate);
+    expect(paint({ ...plate, rotation: 0 })).toEqual(plain);
+    expect(plain.some((c) => c.startsWith('transform('))).toBe(false);
+  });
+
+  it('a turned layer gets ONE transform about its pixel centre, before it is painted; the painter stays unturned', () => {
+    const calls = paint({ ...plate, rotation: 90 });
+    const transforms = calls.filter((c) => c.startsWith('transform('));
+    expect(transforms).toHaveLength(1);
+    // Box in pixels: x 100..300, y 200..400 ⇒ centre (200, 300). A quarter turn about it: x′ = −y + 500, y′ = x + 100.
+    const [a, b, c, d, e, f] = transforms[0].slice('transform('.length, -1).split(',').map(Number);
+    [[a, 0], [b, 1], [c, -1], [d, 0], [e, 500], [f, 100]].forEach(([got, want]) => expect(got).toBeCloseTo(want, 9));
+    const turnAt = calls.indexOf(transforms[0]);
+    const unturned = paint(plate).filter((call) => !call.startsWith('transform('));
+    expect(calls.filter((call) => !call.startsWith('transform('))).toEqual(unturned);
+    expect(calls.lastIndexOf('fill()')).toBeGreaterThan(turnAt);
+  });
+});
