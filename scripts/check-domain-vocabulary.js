@@ -62,7 +62,7 @@
 const fs = require('fs');
 const path = require('path');
 const PROJECT_ROOT = path.resolve(__dirname, '..');
-const { STATES, BLOCKING, MIN_REASON, scanFile, verifyRoot, boundToSibling } = require('./lib/domain-vocabulary/scan');
+const { STATES, BLOCKING, MIN_REASON, parseSource, scanParsed, verifyRoot, boundToSibling } = require('./lib/domain-vocabulary/scan');
 const { collectSourceFiles, isAnalysedSourcePath } = require('./lib/module-graph/scan-config');
 const { toPosix } = require('./lib/module-graph/resolve-specifier');
 const { createCommitView } = require('./lib/git-index-snapshot');
@@ -132,27 +132,151 @@ function parseConfig(text) {
  * λεξιλόγιο έφερνε την πύλη πιο κοντά στο SKIP_ (μάθημα CHECK 3.52).
  * Εδώ το προφίλτρο κρίνεται για όλα τα λεξιλόγια στο ΙΔΙΟ πέρασμα και κρατιούνται
  * μόνο οι υποψήφιοι (~2.200 αρχεία). Η σειρά αρχείων ανά λεξιλόγιο μένει ίδια.
- * Με `noPrefilter` όλα τα λεξιλόγια μοιράζονται ΤΟΝ ΙΔΙΟ πίνακα (ένα αντίγραφο).
+ *
+ * Επιστρέφει υποψήφιους ΣΤΗ ΣΕΙΡΑ ΤΩΝ ΑΡΧΕΙΩΝ, ο καθένας με τα λεξιλόγια που τον κράτησαν (σειρά μητρώου)·
+ * με `noPrefilter` κάθε αρχείο κρατιέται για όλα.
  */
 function readCandidates(files, readText, vocabularies, noPrefilter) {
-  const all = [];
-  const byVocab = new Map(vocabularies.map(v => [v, noPrefilter ? all : []]));
+  const entries = [];
   for (const abs of files) {
     const text = readText(abs);
     if (text === null) continue;
-    if (noPrefilter) {
-      all.push({ abs, text });
-      continue;
-    }
-    for (const vocab of vocabularies) {
+    const vocabs = noPrefilter ? vocabularies : vocabularies.filter(vocab => {
       let seen = 0;
       for (const value of vocab.values) {
         if (text.includes(value) && ++seen >= vocab.threshold) break;
       }
-      if (seen >= vocab.threshold) byVocab.get(vocab).push({ abs, text });
+      return seen >= vocab.threshold;
+    });
+    if (vocabs.length) entries.push({ abs, text, vocabs });
+  }
+  return entries;
+}
+
+const elapsed = t0 => Number(process.hrtime.bigint() - t0) / 1e6;
+
+/**
+ * Βήμα 1: Η ΡΙΖΑ ΟΡΙΖΕΙ ΑΚΟΜΗ ΤΟ ΛΕΞΙΛΟΓΙΟ, και οι δηλωμένες εξαιρέσεις υπάρχουν με λόγο; Χωρίς αυτό κάθε
+ * άλλη ετυμηγορία κρίνεται έναντι μητρώου που δεν αντιστοιχεί σε κώδικα — fail-closed. Επιστρέφει ανά
+ * λεξιλόγιο `{ head, exemptions }`· `exemptions === null` ⇒ το λεξιλόγιο ΔΕΝ σαρώνεται.
+ */
+function verifyVocabularies(vocabularies, source, root, bump) {
+  const verified = new Map();
+  for (const vocab of vocabularies) {
+    const head = [];
+    const drift = detail => {
+      bump(STATES.ROOT_DRIFT);
+      head.push({ state: STATES.ROOT_DRIFT, vocabulary: vocab.id, file: vocab.root, detail });
+      verified.set(vocab, { head, exemptions: null });
+    };
+    const rootAbs = path.join(root, vocab.root);
+    const rootText = source.readText(rootAbs);
+    if (rootText === null) { drift('η ρίζα δεν υπάρχει'); continue; }
+    const verdict = verifyRoot(rootText, rootAbs, vocab);
+    if (!verdict.ok) { drift(verdict.reason); continue; }
+    bump(STATES.ROOT);
+    const exemptions = new Map((vocab.exemptions || []).map(e => [e.file, e]));
+    for (const [file, entry] of exemptions) {
+      if (source.readText(path.join(root, file)) === null) {
+        bump(STATES.ORPHAN_DECLARATION);
+        head.push({ state: STATES.ORPHAN_DECLARATION, vocabulary: vocab.id, file,
+          detail: 'δηλωμένη εξαίρεση για αρχείο που δεν υπάρχει' });
+      } else if (!entry.reason || String(entry.reason).trim().length < MIN_REASON) {
+        bump(STATES.REASONLESS_DECLARATION);
+        head.push({ state: STATES.REASONLESS_DECLARATION, vocabulary: vocab.id, file,
+          detail: `ο λόγος είναι υποχρεωτικός (≥${MIN_REASON} χαρακτήρες)` });
+      }
+    }
+    verified.set(vocab, { head, exemptions });
+  }
+  return verified;
+}
+
+/**
+ * Κατάσταση κάθε εύρηματος ενός ζεύγους (αρχείο × λεξιλόγιο) — δεμένο σε αδελφό · δηλωμένη εξαίρεση · ως έχει.
+ *
+ * 🔴 ΤΟ ΑΡΧΕΙΟ ΤΗΣ ΡΙΖΑΣ ΣΑΡΩΝΕΤΑΙ ΚΙ ΑΥΤΟ — ΔΙΟΡΘΩΘΗΚΕ 2026-09-02 (ADR-841 Α9.4). Μέχρι τότε η γραμμή ήταν
+ * `if (rel === vocab.root) continue;` και παρέκαμπτε ΟΛΟΚΛΗΡΟ το αρχείο, όχι μόνο τη ρίζα: κάθε ΔΕΥΤΕΡΗ
+ * απαρίθμηση γραμμένη ΔΙΠΛΑ στη ρίζα ήταν ΑΟΡΑΤΗ. ⚠️ Παρακάμπτεται ΜΟΝΟ ο κόμβος της ρίζας, ονομαστικά — το
+ * `verifyRoot` την έχει ήδη κρίνει, και χωρίς αυτή την εξαίρεση θα μετριόταν δεύτερη φορά ως `untyped-vocabulary`.
+ */
+function classifyHits(hits, rel, vocab, ctx) {
+  const skipSymbol = rel === vocab.root ? vocab.rootSymbol : null;
+  const { exemptions } = ctx.verified.get(vocab);
+  const body = ctx.body.get(vocab);
+  for (const hit of hits) {
+    if (hit.name === skipSymbol) continue; // η ίδια η ρίζα — κρίθηκε από το verifyRoot
+    const sibling = hit.state === STATES.UNTYPED_VOCABULARY ? boundToSibling(hit, ctx.vocabularies) : null;
+    const state = sibling !== null
+      ? STATES.BOUND_ELSEWHERE
+      : hit.state === STATES.UNTYPED_VOCABULARY && exemptions.has(rel)
+        ? STATES.DECLARED_EXEMPT
+        : hit.state;
+    ctx.bump(state);
+    if (state !== STATES.BOUND) body.push({ ...hit, state, vocabulary: vocab.id, ...(sibling ? { boundTo: sibling } : {}) });
+  }
+}
+
+/** Ένα parse· `null` = μη αναλύσιμο αρχείο (το φυλά το CHECK 3.70, όχι αυτό). */
+function parseEntry(entry, ctx) {
+  const t0 = process.hrtime.bigint();
+  ctx.stats.parses += 1;
+  try {
+    return parseSource(entry.abs, entry.text);
+  } catch {
+    return null;
+  } finally {
+    ctx.stats.ms.parse += elapsed(t0);
+  }
+}
+
+/** Ένα ζεύγος (αρχείο × λεξιλόγιο) πάνω σε ΗΔΗ παρσαρισμένο αρχείο. Αποτυχία ανάλυσης ⇒ παραλείπεται ΜΟΝΟ το ζεύγος. */
+function scanPair(sf, entry, vocab, ctx) {
+  ctx.stats.pairs += 1;
+  const rel = toPosix(path.relative(ctx.root, entry.abs));
+  const t0 = process.hrtime.bigint();
+  let hits;
+  try {
+    hits = scanParsed(sf, vocab, rel);
+  } catch {
+    return;
+  } finally {
+    ctx.stats.ms.scan += elapsed(t0);
+  }
+  classifyHits(hits, rel, vocab, ctx);
+}
+
+const scanned = (vocab, ctx) => ctx.verified.get(vocab).exemptions !== null;
+
+/**
+ * Βήμα 2 (προεπιλογή): πέρασμα ΑΡΧΕΙΟ-εξωτερικό — ΕΝΑ parse ανά υποψήφιο, κοινό για όλα τα λεξιλόγια που τον
+ * κράτησε το προφίλτρο (μοντέλο ESLint/Semgrep). Το `sf` αφήνεται αμέσως: ΟΧΙ Map όλων των AST (κίνδυνος OOM
+ * δίπλα στους άλλους workers). Κάθε λεξιλόγιο γράφει στο ΔΙΚΟ του `body`, στη σειρά των αρχείων — άρα η σειρά
+ * ευρημάτων ανά λεξιλόγιο είναι ίδια με το πέρασμα ανά ζεύγος.
+ */
+function scanPerFile(entries, ctx) {
+  for (const entry of entries) {
+    const live = entry.vocabs.filter(v => scanned(v, ctx));
+    if (!live.length) continue;
+    const sf = parseEntry(entry, ctx);
+    if (sf === null) continue;
+    for (const vocab of live) scanPair(sf, entry, vocab, ctx);
+  }
+}
+
+/**
+ * Σημαία ΑΝΑΦΟΡΑΣ `parsePerPair`: ο παλιός βρόχος ΛΕΞΙΛΟΓΙΟ-εξωτερικός, ένα parse ανά ζεύγος. Υπάρχει ΜΟΝΟ για την
+ * άγκυρα ισοδυναμίας Κ9 (όπως το `noPrefilter` για την Κ4) — ποτέ στην πύλη.
+ */
+function scanPerPair(entries, ctx) {
+  for (const vocab of ctx.vocabularies) {
+    if (!scanned(vocab, ctx)) continue;
+    for (const entry of entries) {
+      if (!entry.vocabs.includes(vocab)) continue;
+      const sf = parseEntry(entry, ctx);
+      if (sf !== null) scanPair(sf, entry, vocab, ctx);
     }
   }
-  return byVocab;
 }
 
 function measure(opts = {}) {
@@ -163,94 +287,30 @@ function measure(opts = {}) {
   if (!opts.files && files.length < 1000) {
     throw new Error(`ΦΡΟΥΡΟΣ: μόνο ${files.length} αρχεία σαρώθηκαν — η σάρωση δεν κοίταξε`);
   }
-  const findings = [];
   const tally = Object.fromEntries(Object.values(STATES).map(s => [s, 0]));
   const bump = s => {
     if (!(s in tally)) throw new Error(`ΑΓΝΩΣΤΗ ΚΑΤΑΣΤΑΣΗ: ${s}`);
     tally[s] += 1;
   };
 
-  const candidates = readCandidates(files, source.readText, cfg.vocabularies, opts.noPrefilter);
+  // ⚠️ ΠΡΟΦΙΛΤΡΟ ΚΕΙΜΕΝΟΥ — 17,9s → ~2s. Είναι ΑΣΦΑΛΕΣ και ο λόγος είναι δομικός, όχι εμπειρικός: μια δήλωση
+  // που απαριθμεί ≥threshold τιμές του λεξιλογίου ΠΡΕΠΕΙ να περιέχει τουλάχιστον τόσες από αυτές ως κείμενο στο
+  // αρχείο — το AST δεν μπορεί να δει ταυτοποιητή που δεν υπάρχει στα bytes. Το φίλτρο ΥΠΕΡ-εκτιμά (περνά και
+  // σχόλια, που το AST μετά αγνοεί) και ποτέ δεν υπο-εκτιμά. Επαληθευμένο ζωντανά (άγκυρα Κ4).
+  // ⚠️ Πύλη που κοστίζει 18s δεν είναι αυστηρότερη — είναι ανενεργή, γιατί ο επόμενος βάζει SKIP_ (μάθημα CHECK 3.52).
+  const tRead = process.hrtime.bigint();
+  const entries = readCandidates(files, source.readText, cfg.vocabularies, opts.noPrefilter);
+  const stats = { files: files.length, candidates: entries.length, pairs: 0, parses: 0,
+    ms: { read: elapsed(tRead), parse: 0, scan: 0 } };
 
-  for (const vocab of cfg.vocabularies) {
-    const rootAbs = path.join(root, vocab.root);
-    // 1. Η ΡΙΖΑ ΟΡΙΖΕΙ ΑΚΟΜΗ ΤΟ ΛΕΞΙΛΟΓΙΟ; Χωρίς αυτό κάθε άλλη ετυμηγορία
-    //    κρίνεται έναντι μητρώου που δεν αντιστοιχεί σε κώδικα — fail-closed.
-    const rootText = source.readText(rootAbs);
-    if (rootText === null) {
-      bump(STATES.ROOT_DRIFT);
-      findings.push({ state: STATES.ROOT_DRIFT, vocabulary: vocab.id, file: vocab.root, detail: 'η ρίζα δεν υπάρχει' });
-      continue;
-    }
-    const verdict = verifyRoot(rootText, rootAbs, vocab);
-    if (!verdict.ok) {
-      bump(STATES.ROOT_DRIFT);
-      findings.push({ state: STATES.ROOT_DRIFT, vocabulary: vocab.id, file: vocab.root, detail: verdict.reason });
-      continue;
-    }
-    bump(STATES.ROOT);
-
-    // 2. Οι δηλωμένες εξαιρέσεις υπάρχουν και έχουν λόγο;
-    const exemptions = new Map((vocab.exemptions || []).map(e => [e.file, e]));
-    for (const [file, entry] of exemptions) {
-      if (source.readText(path.join(root, file)) === null) {
-        bump(STATES.ORPHAN_DECLARATION);
-        findings.push({ state: STATES.ORPHAN_DECLARATION, vocabulary: vocab.id, file,
-          detail: 'δηλωμένη εξαίρεση για αρχείο που δεν υπάρχει' });
-      } else if (!entry.reason || String(entry.reason).trim().length < MIN_REASON) {
-        bump(STATES.REASONLESS_DECLARATION);
-        findings.push({ state: STATES.REASONLESS_DECLARATION, vocabulary: vocab.id, file,
-          detail: `ο λόγος είναι υποχρεωτικός (≥${MIN_REASON} χαρακτήρες)` });
-      }
-    }
-
-    // 3. Κάθε δήλωση εκτός ρίζας.
-    //
-    // ⚠️ ΠΡΟΦΙΛΤΡΟ ΚΕΙΜΕΝΟΥ — 17,9s → ~2s. Είναι ΑΣΦΑΛΕΣ και ο λόγος είναι
-    // δομικός, όχι εμπειρικός: μια δήλωση που απαριθμεί ≥threshold τιμές του
-    // λεξιλογίου ΠΡΕΠΕΙ να περιέχει τουλάχιστον τόσες από αυτές ως κείμενο στο
-    // αρχείο — το AST δεν μπορεί να δει ταυτοποιητή που δεν υπάρχει στα bytes.
-    // Το φίλτρο ΥΠΕΡ-εκτιμά (περνά και σχόλια, που το AST μετά αγνοεί) και ποτέ
-    // δεν υπο-εκτιμά. Επαληθευμένο ζωντανά: ταυτόσημη λογιστική με και χωρίς.
-    //
-    // ⚠️ Πύλη που κοστίζει 18s δεν είναι αυστηρότερη — είναι ανενεργή, γιατί ο
-    // επόμενος βάζει SKIP_ (μάθημα CHECK 3.52).
-    // 🔴 ΤΟ ΑΡΧΕΙΟ ΤΗΣ ΡΙΖΑΣ ΣΑΡΩΝΕΤΑΙ ΚΙ ΑΥΤΟ — ΔΙΟΡΘΩΘΗΚΕ 2026-09-02 (ADR-841 Α9.4).
-    //
-    // Μέχρι σήμερα η γραμμή ήταν `if (rel === vocab.root) continue;` και παρέκαμπτε
-    // ΟΛΟΚΛΗΡΟ το αρχείο, όχι μόνο τη ρίζα. Άρα κάθε ΔΕΥΤΕΡΗ απαρίθμηση γραμμένη
-    // ΔΙΠΛΑ στη ρίζα — το πιο φυσικό μέρος να τη γράψει κανείς — ήταν ΑΟΡΑΤΗ:
-    // «πράσινο επειδή κανείς δεν κοίταξε», το σχήμα που αυτή η πύλη υπάρχει για
-    // να κλείσει. Δεν φάνηκε ποτέ επειδή το μόνο λεξιλόγιο του μητρώου
-    // (`project-status`) έχει ρίζα που δεν περιέχει τίποτε άλλο· το αποκάλυψε το
-    // δεύτερο (`registry-authority`), όπου δύο ολικοί πίνακες ζουν στο ίδιο αρχείο.
-    //
-    // ⚠️ Παρακάμπτεται ΜΟΝΟ ο κόμβος της ρίζας, ονομαστικά — το `verifyRoot` την
-    // έχει ήδη κρίνει παραπάνω, και χωρίς αυτή την εξαίρεση θα μετριόταν δεύτερη
-    // φορά ως `untyped-vocabulary` (η ρίζα ΔΕΝ αναφέρει τον εαυτό της στον τύπο της).
-    for (const { abs, text } of candidates.get(vocab)) {
-      const rel = toPosix(path.relative(root, abs));
-      const skipSymbol = rel === vocab.root ? vocab.rootSymbol : null;
-      let hits;
-      try {
-        hits = scanFile(abs, text, vocab, rel);
-      } catch {
-        continue; // μη αναλύσιμο αρχείο: το φυλά το CHECK 3.70, όχι αυτό
-      }
-      for (const hit of hits) {
-        if (hit.name === skipSymbol) continue; // η ίδια η ρίζα — κρίθηκε από το verifyRoot
-        const sibling = hit.state === STATES.UNTYPED_VOCABULARY ? boundToSibling(hit, cfg.vocabularies) : null;
-        const state = sibling !== null
-          ? STATES.BOUND_ELSEWHERE
-          : hit.state === STATES.UNTYPED_VOCABULARY && exemptions.has(rel)
-            ? STATES.DECLARED_EXEMPT
-            : hit.state;
-        bump(state);
-        if (state !== STATES.BOUND) findings.push({ ...hit, state, vocabulary: vocab.id, ...(sibling ? { boundTo: sibling } : {}) });
-      }
-    }
-  }
-  return { findings, tally, vocabularies: cfg.vocabularies.length };
+  // Βήμα 1: ρίζες + εξαιρέσεις ανά λεξιλόγιο. Βήμα 2: σάρωση. Βήμα 3: συναρμολόγηση ΑΝΑ ΛΕΞΙΛΟΓΙΟ
+  // (`head` πριν από `body`) ⇒ ίδια σειρά ευρημάτων με τον παλιό βρόχο λεξιλόγιο-εξωτερικό (άγκυρα Κ9).
+  const verified = verifyVocabularies(cfg.vocabularies, source, root, bump);
+  const ctx = { root, bump, stats, verified, vocabularies: cfg.vocabularies,
+    body: new Map(cfg.vocabularies.map(v => [v, []])) };
+  (opts.parsePerPair ? scanPerPair : scanPerFile)(entries, ctx);
+  const findings = cfg.vocabularies.flatMap(v => [...verified.get(v).head, ...ctx.body.get(v)]);
+  return { findings, tally, vocabularies: cfg.vocabularies.length, stats };
 }
 
 function report(result, log = console.log) {
@@ -259,6 +319,12 @@ function report(result, log = console.log) {
   log('🏷️  CHECK 3.73 — Πύλη λεξιλογίου τομέα (ADR-812)');
   log('');
   log(`   λεξιλόγια στο μητρώο: ${result.vocabularies}`);
+  if (result.stats) {
+    const { stats: s } = result;
+    const ms = n => `${Math.round(n)}ms`;
+    log(`   σάρωση: ${s.files} αρχεία → ${s.candidates} υποψήφια · ${s.parses} parse για ${s.pairs} ζεύγη ` +
+      `(ανάγνωση ${ms(s.ms.read)} · parse ${ms(s.ms.parse)} · ανάλυση ${ms(s.ms.scan)})`);
+  }
   log('');
   // ⚠️ Οι μπλοκάρουσες τυπώνονται ΠΑΝΤΑ, ακόμα και στο μηδέν: ένα «0» που δεν
   // τυπώνεται διαβάζεται ως «δεν υπάρχει τέτοιος έλεγχος» (μάθημα CHECK 3.48).

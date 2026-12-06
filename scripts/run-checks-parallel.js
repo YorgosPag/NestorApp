@@ -56,6 +56,7 @@ const os           = require('os');
 const path         = require('path');
 const { runThread: runGateThread, prepareCommitRun } = require('./lib/gate-worker');
 const { listStagedPaths } = require('./lib/git-index-snapshot');
+const { shellSliceRoute } = require('./lib/i18n-shell-slice/triggers');
 const { describeSkip, resolveGateScope, unknownReaders } = require('./lib/gate-scope/resolve');
 const { timed, reportTiming } = require('./lib/gate-timing');
 
@@ -115,7 +116,8 @@ const processes = [];
 // ΕΝΑ φίλτρο για όλες τις πύλες, από ΕΝΑ μητρώο (`scripts/lib/gate-scope/registry.js`) — κανένα `if` ανά πύλη.
 // Κρίνονται ΟΛΕΣ οι αλλαγές του ευρετηρίου, και οι διαγραφές (`everyChange`), όχι το `STAGED_ALL_FILES` (μόνο ACM).
 // Ισχύει αυτόματα και στο `wt:land`, που ξαναδεσμεύει μέσα από τον ίδιο hook (ADR-925).
-const scope = resolveGateScope(listStagedPaths({ repoRoot: cwd, everyChange: true }));
+const everyStagedChange = listStagedPaths({ repoRoot: cwd, everyChange: true });
+const scope = resolveGateScope(everyStagedChange);
 /** Κάθε πύλη που ο δρομολογητής θα έτρεχε — για τον έλεγχο ακεραιότητας των δηλωμένων αναγνωστών. */
 const routedIds = new Set();
 /** Οι πύλες που θα έτρεχαν, αλλά τα αρχεία του commit δεν είναι είσοδός τους. */
@@ -184,8 +186,12 @@ if (!skipI18nTypes && (localeFiles.length > 0 || allFiles.includes('src/types/i1
 // triggers: a locale edit (the sliced VALUES move), any staged .ts/.tsx (it may
 // BE a shell module, or may newly resolve a specifier the walk could not), and
 // an edit to the generated output or its config. Layer 1 never builds the
-// module graph — measured 0,7s against the manifest — so it belongs in Phase 1
-// beside 3.33; the full graph rebuild is Layer 2, in CI.
+// module graph, so it belongs in Phase 1 beside 3.33; the full graph rebuild is
+// Layer 2, in CI. ⚠️ Το παλιό «measured 0,7s» ήταν μπαγιάτικο: μετρημένα 46,4 s
+// σειριακά / 78,8 s στη Φάση 1 (2026-12-06, ζεστή cache).
+// 🔑 ΜΙΑ ΕΚΤΕΛΕΣΗ (2026-12-06, ADR-744 §23.9): η Φάση 0.10 του hook καταργήθηκε. Σκανδάλη ΚΑΙ ορίσματα
+// παίρνουν την ΕΝΩΣΗ της με όσα έκρινε εδώ — διαγραφές και μετονομασίες μαζί (`everyStagedChange`,
+// `--no-renames`). Η κλάση μονοπατιών ζει ΜΙΑ φορά, στο `i18n-shell-slice/triggers.js`.
 // 🔴 ADR-744 §30 — ΚΑΙ ΟΙ ΚΑΘΟΛΙΚΕΣ ΕΙΣΟΔΟΙ ΤΟΥ ΓΕΝΝΗΤΟΡΑ, ΑΠΟ ΤΟ ΜΗΤΡΩΟ ΤΟΥΣ: tsconfig των
 // aliases, και ο ΚΩΔΙΚΑΣ του γεννήτορα (κλειστότητα `require`). Μια λίστα μονοπατιών εδώ θα
 // απέκλινε σιωπηλά (σχήμα 3.34: 63). Το μητρώο δεν φορτώνει typescript (~50ms, μετρημένο).
@@ -207,8 +213,9 @@ const shellSliceTriggers = [
   ...allFiles.filter(f => f.startsWith('src/i18n/generated/') || f === '.i18n-shell-slice.json'),
   ...(allFiles.length > 0 ? shellSliceGlobalInputFiles() : []),
 ];
-if (!skipShellSlice && shellSliceTriggers.length > 0)
-  addThread('3.34', 'i18n shell slice', 'scripts/check-i18n-shell-slice.js', ['--index', ...tsFiles]);
+const shellSlice = shellSliceRoute({ baseTriggers: shellSliceTriggers, tsFiles, everyChange: everyStagedChange });
+if (!skipShellSlice && shellSlice.run)
+  addThread('3.34', 'i18n shell slice', 'scripts/check-i18n-shell-slice.js', ['--index', ...shellSlice.files]);
 
 // CHECK 3.36 (ADR-752) — «φορτώνεται» το namespace; Έξι namespaces είχαν αρχεία
 // locale, τύπους και καταναλωτές αλλά κανένα `case` στο namespace-loaders.ts:

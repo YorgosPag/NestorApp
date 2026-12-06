@@ -349,6 +349,92 @@ describe('CHECK 3.73 — Μ13: λεξιλόγια-ΑΔΕΛΦΙΑ που μοιρ
     const found = blocking(runWithSibling());
     expect(found.map(f => f.name).sort()).toEqual(['LOOSE_ICONS', 'Loose']);
   });
+
+  /**
+   * 🔑 **ΕΝΑ PARSE ΑΝΑ ΑΡΧΕΙΟ (2026-12-06, ADR-812).** Το πέρασμα έγινε αρχείο-εξωτερικό: ένα `SourceFile` κοινό για
+   * όλα τα λεξιλόγια που κράτησε το προφίλτρο. Το fixture του αδελφού είναι το σωστό πεδίο δοκιμής: το ίδιο αρχείο
+   * είναι υποψήφιο για ΔΥΟ λεξιλόγια, και υπάρχουν και μπλοκάρουσες (σειρά ευρημάτων ανά λεξιλόγιο).
+   */
+  const loadedWithSibling = () => {
+    writeSibling([
+      "type Loose = 'planning' | 'in_progress' | 'completed' | 'on_hold';",
+      'export const LOOSE_ICONS: Readonly<Record<Loose, string>> = {',
+      "  planning: 'a', in_progress: 'b', completed: 'c', on_hold: 'd',",
+      '};',
+    ]);
+    mutate(tmpRoot, 'src/domain/cards/project/useProjectCardModel.ts',
+      'Record<ProjectStatus, GridCardBadgeVariant>', 'Record<string, GridCardBadgeVariant>');
+    mutateConfig(tmpRoot, cfg => { cfg.vocabularies.push(SIBLING); });
+  };
+  const runSiblingWith = extra => run(tmpRoot, { files: [...filesOf(tmpRoot), path.join(tmpRoot, SIBLING_REL)], ...extra });
+
+  it('Κ9 — ένα parse ανά αρχείο ⇒ ΤΑΥΤΟΣΗΜΑ tally ΚΑΙ ευρήματα (μαζί η σειρά) με το parse ανά ζεύγος', () => {
+    loadedWithSibling();
+    const reference = runSiblingWith({ parsePerPair: true, noPrefilter: true });
+    expect(blocking(reference).length).toBeGreaterThanOrEqual(3); // ΠΑΡΟΝΟΜΑΣΤΗΣ: υπάρχει σειρά να κριθεί
+    for (const noPrefilter of [false, true]) {
+      for (const parsePerPair of [false, true]) {
+        const r = runSiblingWith({ noPrefilter, parsePerPair });
+        expect(r.tally).toEqual(reference.tally);
+        expect(r.findings).toEqual(reference.findings);
+      }
+    }
+  });
+
+  it('Κ10 — ΕΝΑ parse ανά υποψήφιο αρχείο, και το fixture ΕΧΕΙ αρχείο υποψήφιο για δύο λεξιλόγια', () => {
+    loadedWithSibling();
+    const { stats } = runSiblingWith({});
+    expect(stats.pairs).toBeGreaterThan(stats.parses); // αλλιώς η άγκυρα δεν αποδεικνύει τίποτα
+    expect(stats.parses).toBe(stats.candidates);
+    const perPair = runSiblingWith({ parsePerPair: true }).stats;
+    expect(perPair.parses).toBe(perPair.pairs);
+    expect(perPair.pairs).toBe(stats.pairs);
+  });
+
+  it('Κ12 — λεξιλόγιο που ρίχνει στην ΑΝΑΛΥΣΗ παραλείπει ΜΟΝΟ τα δικά του ζεύγη, όχι το αρχείο για όλα', () => {
+    const clean = runWithSibling();
+    // `derivedTypes` μη επαναλήψιμο ⇒ το `scanParsed` ρίχνει για το «σπασμένο»· η ρίζα του όμως κρίνεται πράσινη.
+    mutateConfig(tmpRoot, cfg => { cfg.vocabularies.unshift({ ...cfg.vocabularies[0], id: 'broken-probe', derivedTypes: 5 }); });
+    const r = runWithSibling();
+    expect(r.tally[STATES.ROOT]).toBe(clean.tally[STATES.ROOT] + 1);
+    expect(r.tally[STATES.BOUND]).toBe(clean.tally[STATES.BOUND]);
+    expect(r.tally[STATES.BOUND]).toBeGreaterThanOrEqual(3);
+  });
+
+  it('Κ9β — η ΣΚΙΑ κρίνεται ανά λεξιλόγιο ακόμη κι όταν το AST είναι κοινό (ίδιο αποτέλεσμα με parse ανά ζεύγος)', () => {
+    // Το ίδιο αρχείο: σκιάζει τη ρίζα του `project-status` αλλά ΟΧΙ του αδελφού — άρα οι δύο κρίσεις ΠΡΕΠΕΙ να διαφέρουν.
+    writeSibling();
+    const probe = path.join(tmpRoot, 'src/lib/shadow-two-vocabularies.ts');
+    fs.writeFileSync(probe, [
+      "export type ProjectStatus = 'planning' | 'done';",
+      'export const BOTH_ICONS: Readonly<Record<ProjectStatus, string>> = {',
+      "  planning: 'a', in_progress: 'b', completed: 'c', on_hold: 'd', review: 'e', cancelled: 'f',",
+      '};',
+      '',
+    ].join(EOL));
+    mutateConfig(tmpRoot, cfg => { cfg.vocabularies.push(SIBLING); });
+    const files = [...filesOf(tmpRoot), path.join(tmpRoot, SIBLING_REL), probe];
+    const shared = run(tmpRoot, { files });
+    const perPair = run(tmpRoot, { files, parsePerPair: true });
+    const own = shared.findings.filter(f => f.name === 'BOTH_ICONS');
+    expect(own.map(f => f.vocabulary).sort()).toEqual(['project-status', 'sibling-stage']); // ΠΑΡΟΝΟΜΑΣΤΗΣ
+    expect(shared.tally).toEqual(perPair.tally);
+    expect(shared.findings).toEqual(perPair.findings);
+  });
+
+  it('Κ13 — ανά λεξιλόγιο, τα ευρήματα ΡΙΖΑΣ/ΕΞΑΙΡΕΣΕΩΝ προηγούνται των ευρημάτων ΣΩΜΑΤΟΣ (σειρά αναφοράς)', () => {
+    mutate(tmpRoot, 'src/domain/cards/project/useProjectCardModel.ts',
+      'Record<ProjectStatus, GridCardBadgeVariant>', 'Record<string, GridCardBadgeVariant>');
+    mutateConfig(tmpRoot, cfg => {
+      cfg.vocabularies[0].exemptions = [...(cfg.vocabularies[0].exemptions || []),
+        { file: 'src/does-not-exist.ts', reason: 'Εξαίρεση-φάντασμα μόνο για την άγκυρα σειράς Κ13 του μέτρου Β.' }];
+    });
+    const states = run(tmpRoot).findings.map(f => f.state);
+    const orphan = states.indexOf(STATES.ORPHAN_DECLARATION);
+    const untyped = states.indexOf(STATES.UNTYPED_VOCABULARY);
+    expect(orphan).toBeGreaterThanOrEqual(0);
+    expect(untyped).toBeGreaterThan(orphan);
+  });
 });
 
 describe('CHECK 3.73 — Μ15: δεσμός κατά ΤΑΥΤΟΤΗΤΑ, όχι κατά ορθογραφία', () => {

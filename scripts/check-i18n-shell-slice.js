@@ -126,13 +126,21 @@ function readManifest(config, root = PROJECT_ROOT) {
   }
 }
 
-function fail(reason, remedy = REGENERATE) {
+/**
+ * Η θεραπεία αναπαραγωγής της ΤΡΕΧΟΥΣΑΣ εκτέλεσης. Στην όψη του commit (`--index`) είναι η γέννηση από το ευρετήριο —
+ * το μήνυμα που έδινε η πρώην Φάση 0.10 του hook (ADR-744 §23.9), που καταργήθηκε 2026-12-06: χωρίς αυτό, η μία
+ * εκτέλεση θα έχανε πληροφορία που έδιναν οι δύο.
+ */
+let regenerateRemedy = REGENERATE;
+
+function fail(reason, remedy = regenerateRemedy) {
   console.error(`${RED}❌ CHECK 3.34 FAIL — ${reason}${NC}`);
   console.error('');
   console.error('Remediation:');
   console.error(`  1) Regenerate: ${remedy}`);
   console.error('  2) Stage the result: git add src/i18n/generated/');
   console.error('  3) Never hand-edit those files — they are machine output (ADR-744).');
+  console.error('  ⚠️  ΜΗΝ ανεβάσεις τη σφράγιση για να γίνει πράσινο — η θεραπεία είναι σχεδόν πάντα να ΚΟΠΕΙ η εισαγωγή.');
   console.error('');
   console.error('Emergency skip (justify to Giorgio): SKIP_I18N_SHELL_SLICE=1 git commit ...');
   process.exit(1);
@@ -318,6 +326,7 @@ function main() {
  * Ο `fail()` κάνει `process.exit` ⇒ ο καθαρισμός δένεται στο `exit`, όχι σε `finally`.
  */
 function runLayerOneOnIndex(workingConfig, stagedFiles) {
+  regenerateRemedy = 'npm run generate:i18n-shell-slice:index  (γεννά από το index — και σταδιοποίησε τα artifacts)';
   // 🔑 ADR-744 §30 — τα αρχεία των καθολικών εισόδων έρχονται από το ΜΗΤΡΩΟ, όχι από χειρόγραφη
   // λίστα εδώ (ήταν: config · tsconfig · keyConstants — χωρίς bundles, μητρώα, toolchain).
   let materialized;

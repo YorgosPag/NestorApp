@@ -861,6 +861,46 @@ describe('Ξ — §32: ο G ξαναϋπολογίζει ΜΟΝΟ ό,τι άγγ
     expect(result.reasons[0]).toContain('beta: −card');                                         // η θεραπεία
   }, 90_000);
 
+  /**
+   * 🔑 ΜΙΑ ΕΚΤΕΛΕΣΗ (2026-12-06, ADR-744 §23.9): τα αρχεία-ορίσματα της 3.34 βγαίνουν από το `shellSliceFiles` — ΟΠΩΣ στον
+   * δρομολογητή, ποτέ χειρόγραφα — πάνω στις ΠΡΑΓΜΑΤΙΚΕΣ λίστες του git. Δίπλα, οι δύο πρώην κλήσεις, για να φαίνεται τι
+   * έκρινε η καθεμία: η Φάση 1 (μόνο ACM) ΔΕΝ βλέπει καμία από τις δύο αλλαγές· η 0.10 (ACMD) βλέπει τη διαγραφή, ΟΧΙ τη
+   * μετονομασία (το git τη δίνει ως `R`).
+   */
+  const { shellSliceRoute } = require(path.join(LIB, 'triggers'));
+  const { listStagedPaths } = require(path.resolve(__dirname, '..', 'lib', 'git-index-snapshot'));
+  const stagedBy = (root, filter) => git(root, 'diff', '--cached', '--name-only', `--diff-filter=${filter}`)
+    .split('\n').filter(Boolean);
+  const hookTsFiles = root => stagedBy(root, 'ACM').filter(f => /\.(ts|tsx)$/.test(f) && !f.endsWith('.d.ts'));
+
+  function routeOf(root) {
+    git(root, 'add', '-A');
+    const tsFiles = hookTsFiles(root);
+    return { tsFiles, ...shellSliceRoute({ baseTriggers: tsFiles, tsFiles, everyChange: listStagedPaths({ repoRoot: root, everyChange: true }) }) };
+  }
+
+  it('Ξ4α 🔴 ΜΙΑ ΕΚΤΕΛΕΣΗ, ΔΙΑΓΡΑΦΗ: commit χωρίς καμία ACM σκανδάλη ⇒ η 3.34 ΤΡΕΧΕΙ και κοκκινίζει· η Φάση 1 μόνη πράσινη', () => {
+    const repo = committedRepo();
+    fs.rmSync(path.join(repo.root, CARD));
+    const route = routeOf(repo.root);
+    expect(route.tsFiles).toEqual([]);                                                          // ΠΑΡΟΝΟΜΑΣΤΗΣ
+    expect(route.run).toBe(true);
+    expect(judge(repo, route.tsFiles).reasons).toEqual([]);                                     // η παλιά Φάση 1: τυφλή
+    expect(judge(repo, route.files).reasons.join(' ')).toContain('beta: −card');
+  }, 90_000);
+
+  it('Ξ4β 🔴 ΜΙΑ ΕΚΤΕΛΕΣΗ, ΜΕΤΟΝΟΜΑΣΙΑ (`git mv`): η 0.10 ΚΑΙ η Φάση 1 πράσινες (κενό) · η μία εκτέλεση ΚΟΚΚΙΝΗ', () => {
+    const repo = committedRepo();
+    git(repo.root, 'mv', CARD, 'src/kit/card-moved.tsx');
+    const route = routeOf(repo.root);
+    expect(git(repo.root, 'diff', '--cached', '--name-status')).toMatch(/^R\d+\t/m);             // ΠΑΡΟΝΟΜΑΣΤΗΣ: είναι `R`
+    const zeroTen = stagedBy(repo.root, 'ACMD').filter(f => /^src\/.*\.(ts|tsx)$/.test(f));
+    expect(judge(repo, zeroTen).reasons).toEqual([]);                                           // η πρώην 0.10: τυφλή
+    expect(judge(repo, route.tsFiles).reasons).toEqual([]);                                     // η πρώην Φάση 1: τυφλή
+    expect(route.files).toEqual(expect.arrayContaining([CARD, 'src/kit/card-moved.tsx']));
+    expect(judge(repo, route.files).reasons.join(' ')).toContain('−card');
+  }, 90_000);
+
   it('Ξ5 🔴 barrel που ο walk ΔΙΑΒΑΖΕΙ (consulted): re-export σε άλλο αρχείο ⇒ ΚΟΚΚΙΝΟ με +card2 −card', () => {
     const repo = committedRepo();
     repo.write(KIT, `export { Card } from './card2';${NL}`);

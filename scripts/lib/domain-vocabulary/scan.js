@@ -150,10 +150,22 @@ function shadowedBinders(sf, binders) {
   return shadowed;
 }
 
-/** Σάρωση ενός αρχείου έναντι ενός λεξιλογίου. */
-function scanFile(file, text, vocab, relPath) {
-  const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true,
+/**
+ * ΕΝΑ parse ανά αρχείο, κοινό για ΟΛΑ τα λεξιλόγια (2026-12-06, ADR-812 · μοντέλο ESLint/Semgrep).
+ * Το `scanParsed` ΔΙΑΒΑΖΕΙ μόνο το AST (καμία μετάλλαξη), άρα το ίδιο `SourceFile` μοιράζεται με ασφάλεια.
+ */
+function parseSource(file, text) {
+  return ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true,
     /\.tsx$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+}
+
+/** Σάρωση ενός αρχείου έναντι ενός λεξιλογίου (περιτύλιγμα: parse + σάρωση). */
+function scanFile(file, text, vocab, relPath) {
+  return scanParsed(parseSource(file, text), vocab, relPath);
+}
+
+/** Σάρωση ενός ΗΔΗ παρσαρισμένου αρχείου έναντι ενός λεξιλογίου. */
+function scanParsed(sf, vocab, relPath) {
   const values = new Set(vocab.values);
   // 🔴 ΔΕΣΜΟΣ ΚΑΤΑ ΤΑΥΤΟΤΗΤΑ, ΟΧΙ ΚΑΤΑ ΟΡΘΟΓΡΑΦΙΑ (2026-10-30, ADR-327 §8.5.4). Ο δεσμός κρίνεται από το ΟΝΟΜΑ
   // του τύπου, άρα ένα αρχείο που δηλώνει ΔΙΚΟ του ομώνυμο (`type SocialPlatform = 'linkedin' | …`) έκανε κάθε
@@ -224,4 +236,4 @@ function verifyRoot(rootText, rootFile, vocab) {
   return { ok: true, declared };
 }
 
-module.exports = { STATES, BLOCKING, MIN_REASON, scanFile, verifyRoot, enumeratedValues, typeSurfaceOf, boundToSibling };
+module.exports = { STATES, BLOCKING, MIN_REASON, parseSource, scanFile, scanParsed, verifyRoot, enumeratedValues, typeSurfaceOf, boundToSibling };

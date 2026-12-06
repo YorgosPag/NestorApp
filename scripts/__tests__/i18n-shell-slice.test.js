@@ -1648,3 +1648,60 @@ describe('Group Δ — νέα αρχεία που λύνουν άλυτους sp
     expect(MG.CANDIDATE_EXTENSIONS).not.toContain('.json');
   });
 });
+
+/**
+ * 🔑 ΜΙΑ ΕΚΤΕΛΕΣΗ ΤΗΣ 3.34 (2026-12-06, ADR-744 §23.9 — μέτρο Α της ταχύτητας commit). Η Φάση 0.10 του hook
+ * καταργήθηκε· η κλήση της Φάσης 1 παίρνει την ΕΝΩΣΗ σκανδαλών και ορισμάτων. Οι άγκυρες κλειδώνουν ότι η μία κλήση
+ * κρίνει ⊇ ό,τι έκριναν ΚΑΙ οι δύο — ποτέ τομή. Οι άκρη-σε-άκρη (διαγραφή · μετονομασία) ζουν δίπλα στο fixture του G,
+ * στο `i18n-lazy-route-namespaces.test.js` (Ξ4α · Ξ4β).
+ */
+describe('Group Μ — ΜΙΑ εκτέλεση: ένωση της πρώην Φάσης 0.10 με τη Φάση 1', () => {
+  const { shellSliceFiles, shellSliceRoute, shellSliceChanges } = require(path.join(LIB, 'triggers'));
+  /** Η όψη του hook: ACM **με** ανίχνευση μετονομασιών ⇒ το `R` λείπει· `.ts/.tsx` όλου του repo χωρίς `.d.ts`. */
+  const TS_FILES = ['src/a.ts', 'scripts/z.ts'];
+  /** `--no-renames`: το `R src/x.ts → src/y.ts` γίνεται «D παλιό + A νέο». */
+  const EVERY_CHANGE = ['scripts/z.ts', 'src/a.ts', 'src/i18n/locales/el/c.json', 'src/shell/b.ts',
+    'src/types/foo.d.ts', 'src/x.ts', 'src/y.ts', 'HANDOFFS/note.md'];
+  /** Ό,τι έδινε η 0.10: ACMD (ανίχνευση μετονομασιών ενεργή ⇒ χωρίς x/y) ∩ η κλάση μονοπατιών. */
+  const ZERO_TEN = ['src/a.ts', 'src/i18n/locales/el/c.json', 'src/shell/b.ts', 'src/types/foo.d.ts'];
+
+  it('Μ1 — τα ορίσματα ⊇ της 0.10 ΚΑΙ ⊇ της παλιάς Φάσης 1, συν τη μετονομασία (και τα δύο μονοπάτια)', () => {
+    const args = shellSliceFiles({ tsFiles: TS_FILES, everyChange: EVERY_CHANGE });
+    expect(args).not.toContain('--index');                                // η σημαία ζει ΚΥΡΙΟΛΕΚΤΙΚΑ στη δρομολόγηση (Μ4)
+    expect(args.slice(0, TS_FILES.length)).toEqual(TS_FILES);        // η παλιά έξοδος μένει πρώτη, ίδια
+    expect(args).toEqual(expect.arrayContaining([...ZERO_TEN, ...TS_FILES, 'src/x.ts', 'src/y.ts']));
+    expect(new Set(args).size).toBe(args.length);                         // ένωση, όχι διπλοεγγραφή
+    expect(args).not.toContain('HANDOFFS/note.md');
+  });
+
+  it('Μ2 — commit ΜΟΝΟ-διαγραφής shell module (καμία ACM σκανδάλη) ⇒ η πύλη ΤΡΕΧΕΙ και παίρνει τη διαγραφή', () => {
+    const route = shellSliceRoute({ baseTriggers: [], tsFiles: [], everyChange: ['src/shell/b.ts'] });
+    expect(route.run).toBe(true);
+    expect(route.files).toEqual(['src/shell/b.ts']);
+  });
+
+  it('Μ3 — μόνο locale ⇒ σκανδάλη· μόνο handoff ⇒ καμία (η εμβέλεια ADR-924 §9 δεν χάνει τίποτα)', () => {
+    expect(shellSliceChanges(['src/i18n/locales/en/x.json'])).toEqual(['src/i18n/locales/en/x.json']);
+    expect(shellSliceRoute({ baseTriggers: [], tsFiles: [], everyChange: ['HANDOFFS/a.md'] }).run).toBe(false);
+  });
+
+  it('Μ4 — ΚΑΛΩΔΙΩΣΗ: `everyChange: true` · η 3.107 ΒΛΕΠΕΙ `--index` + αναγνώστη · ο hook ΔΕΝ τρέχει πια την 3.34', () => {
+    const repo = path.resolve(__dirname, '..', '..');
+    const runner = fs.readFileSync(path.join(repo, 'scripts/run-checks-parallel.js'), 'utf8');
+    expect(runner).toMatch(/const everyStagedChange = listStagedPaths\(\{ repoRoot: cwd, everyChange: true \}\);/);
+    expect(runner).toMatch(/shellSliceRoute\(\{ baseTriggers: shellSliceTriggers, tsFiles, everyChange: everyStagedChange \}\)/);
+    // 🔴 2026-12-06: με `shellSlice.args` (σημαία μέσα στη συνάρτηση) η CHECK 3.107 μέτρησε την 3.34 «undeclared» και το
+    // commit έπεσε. Η άγκυρα ρωτά ΤΗΝ ΙΔΙΑ τη μηχανή της 3.107, όχι ένα regex που της μοιάζει.
+    const { dispatchesOf, classifyDispatch } = require(path.join(repo, 'scripts/lib/gate-commit-view/inventory'));
+    const disk = {
+      has: rel => fs.existsSync(path.join(repo, rel)),
+      readText: rel => { try { return fs.readFileSync(path.join(repo, rel), 'utf8'); } catch { return null; } },
+    };
+    const gate = dispatchesOf(runner).find(d => d.id === '3.34');
+    expect(gate).toBeDefined();
+    expect(classifyDispatch(gate, disk)).toEqual(expect.objectContaining({ asksIndex: true, reader: true, missing: false }));
+    // ⛔ Ούτε σχόλιο «CHECK 3.34» στον hook: η 3.66 θα το μετρούσε ως πύλη του hook (`HOOK_RE`).
+    const hook = fs.readFileSync(path.join(repo, 'scripts/git-hooks/pre-commit'), 'utf8');
+    expect(hook).not.toMatch(/check-i18n-shell-slice|CHECK 3\.34/);
+  });
+});
