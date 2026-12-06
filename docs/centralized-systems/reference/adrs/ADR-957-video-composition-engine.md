@@ -1822,6 +1822,17 @@ Reel εταιρείας η αλλαγή γλώσσας/τρόπου αλλάζε
 όπως στο `keyframe-measurement`). Αρχεία (νέα, `src/app/(bare)/test-harness/mascot-owl/`): `page.tsx` ·
 `MascotOwlHarness.tsx` · `mascot-owl-timeline.ts` · `mascot-owl.module.css` · `mascot-owl-timeline.test.ts`.
 
+**Κοινός σκελετός χαρακτήρων (2026-12-06, ADR-956 Δ42(β) βήμα 1)** <!-- Δ42β-skeleton -->. Τα αρχεία της κουκουβάγιας χωρίστηκαν σε
+**σκελετό** και **χαρακτήρα**: `mascot/owl-rig.ts` → `mascot/mascot-rig.ts` (μόνο τύποι `Mascot*`, το `view` μέσα στο
+rig) + `mascot/characters/nestor-owl.ts` (σχήματα, `view`, παλέτα) · `mascot/owl-pose.ts` → `mascot/mascot-pose.ts`
+(`mascotPoseAt` · `MASCOT_MOTION` · `MascotSpeechCue`· `beak*`→`mouth*`, `wing*`→`limb*`) · νέο
+`mascot/mascot-characters.ts` = κλειστό λεξιλόγιο (`MASCOT_CHARACTERS` με `audience`, `CLIENT_MASCOT_CHARACTERS`
+παράγεται). `TimelineMascotLayer.character: MascotCharacterId`. Ο ζωγράφος (`resolveMascotInk` · `mascotFitInBox(view, box)`)
+διαβάζει το rig **από τη ρίζα**· άγνωστος χαρακτήρας ⇒ δεν ζωγραφίζει τίποτα. Η σημασιολογία της λίστας 1–5 παραπάνω μένει
+ίδια· ισχύουν τα νέα ονόματα. **Bit-ίδιο**: φρουρός «παγωμένο σχέδιο» στο `paint-mascot-layer.test.ts` (1.656 κλήσεις
+καμβά, fnv1a `1688099842`, μετρημένο πριν και μετά). Tests: `mascot-pose.test.ts` (ήταν `owl-pose.test.ts`) ·
+`mascot-characters.test.ts` (νέο).
+
 ---
 
 ### 3.33 Ο παρουσιαστής στο reel — η διάταξη ΚΡΑΤΑ θέση (2026-12-06, ADR-956 Δ42α · εγκρίσεις μέσω συντονιστή) <!-- Δ42α-presenter -->
@@ -1976,6 +1987,7 @@ over-photos/cards/hook-only) × 3 σχήματα: φρουρός «χωρίς π
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-06 | **§3.32 — κοινός σκελετός χαρακτήρων (ADR-956 Δ42β βήμα 1).** `mascot-rig` (τύποι) + `characters/nestor-owl` (δεδομένα) · `mascot-pose` · `mascot-characters` (ρίζα με `audience`, `CLIENT_MASCOT_CHARACTERS` παράγεται) · `character: MascotCharacterId` · ζωγράφος από τη ρίζα, άγνωστος ⇒ τίποτα. Συμπεριφορά bit-ίδια (φρουρός fnv1a). Barrel: μόνο νέα διαδρομή της παλέτας. |
 | 2026-12-06 | **§3.33 — ο παρουσιαστής στο reel: η διάταξη κρατά θέση** (ADR-956 Δ42α). Σταθερή γωνία κάτω-δεξιά ανά προφίλ (`reelPresenterAnchor`) μέσα στο `coveredAreasFor`· η περιοχή κειμένου την αφαιρεί μόνο με ενεργό παρουσιαστή· εξαίρεση ανά είδος σκηνής (κάρτα σχεδίου, κλείσιμο)· `finishReelPresenter`· `presenter?` στους δύο προσαρμογείς (απόν ⇒ ταυτόσημο). `safe-zone-check` εξάγει `boxesOverlap` · `isBackdropLayer` · `FrameSize` (ίδια σημασιολογία) — σβήστηκαν τα δίδυμα. jest 202/202 · 11 snapshots αμετάβλητα · Μ1–Μ6 6/6 · jscpd 0. |
 | 2026-12-06 | **§3.30 — κέρσορες λαβών που γυρίζουν με το στρώμα + γωνία στο live region (4g).** Νέα: `lib/cursor/resize-cursor.ts` (`CompassHandle` · `COMPASS_HANDLE_DEG` · `nativeResizeCursorAt` κανονικοποιημένο · `resizeCursorAt` PNG συνεχούς γωνίας, cache ανά άξονα 1° και dpr) · `hooks/layout/useElementCursor.ts`. `resizeCursorFor(edge, { rotationRad })` (0 ⇒ ίδιες τιμές, μέσω `nativeResizeCursorAt` — ένας ορισμός) · γνωστό όριο: cache στο dpr του render · `ResizeEdge = CompassHandle`. `SelectionFrame`: το `HANDLE_CURSOR` σβήστηκε. Boy Scout `CaptureSpotFootprintHandles`: `cursorOf`/`RESIZE_CURSOR` → SSoT, από βήματα 45° σε συνεχή γωνία. `LayerEditOverlay`: `media.frameEdit.turned` (el/en) μόνο όταν το στρώμα είναι γυρισμένο, στο τέλος της κίνησης. Μέτρηση Δ1 και πηγές (tldraw · Excalidraw): βλ. §3.30. |
 | 2026-12-06 | **§3.26 — auto height μόνο όταν αλλάζουν οι γραμμές (c0d).** `relaysLines` + `LINE_LAYOUT_FIELDS` · ένας βοηθός `sameFieldValues` (εξήχθη από το `sameAppliedLayer`) · χρώμα/στοίχιση/μετακίνηση/γωνία κρατούν το κουτί της πηγής · μέγεθος (w ή h) ή πεδίο διάταξης με άλλη τιμή ⇒ auto height. Tests Τ1–Τ5 + verticalAlign με 3 γραμμές· μεταλλάξεις Μ1–Μ4. |

@@ -55,7 +55,7 @@ export {
   type VideoFacts,
 } from './platform-constraints';
 export { collectTimelineAssetIds, renderTimelineFrame } from './render-timeline-frame';
-export { NESTOR_MASCOT_PALETTE } from './mascot/owl-rig';
+export { NESTOR_MASCOT_PALETTE } from './mascot/characters/nestor-owl';
 export { renderCoverFrame, sampleTimelineFrame, scoreCoverFrame, type TimelineFrameSample } from './render-poster-frame';
 export {
   boxesOverlap,

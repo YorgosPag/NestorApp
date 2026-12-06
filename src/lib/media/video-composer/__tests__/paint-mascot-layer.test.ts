@@ -1,11 +1,12 @@
 /**
- * ADR-957 §3.32 · ADR-956 Ε5 — the mascot painter: colour roles resolve from the layer palette, the owl fits whole
+ * ADR-957 §3.32 · ADR-956 Ε5 · Δ42 — the mascot painter: colour roles resolve from the layer palette, a character fits whole
  * and centred in its box, every `save` is matched by a `restore`, and the frame painter routes the new layer and the
  * drafting-paper background to their painters. The recipe identifies a mascot by its character.
  */
+import { fnv1a32 } from '@/lib/hash/fnv1a';
 import { layerBasis, readBasis } from '../recipe/recipe-basis';
-import { NESTOR_MASCOT_PALETTE, OWL_VIEW } from '../mascot/owl-rig';
-import { owlFitInBox, paintMascotLayer, resolveOwlInk } from '../mascot/paint-mascot-layer';
+import { NESTOR_MASCOT_PALETTE, NESTOR_OWL_RIG } from '../mascot/characters/nestor-owl';
+import { mascotFitInBox, paintMascotLayer, resolveMascotInk } from '../mascot/paint-mascot-layer';
 import { paintDraftingPaper, DRAFTING_PAPER } from '../paint-drafting-paper';
 import { renderTimelineFrame } from '../render-timeline-frame';
 import type { TimelineCanvasContext, TimelineMascotLayer } from '../timeline-types';
@@ -24,28 +25,29 @@ const OWL: TimelineMascotLayer = {
   palette: NESTOR_MASCOT_PALETTE, speech: [{ startSec: 0, endSec: 2, text: 'Καλώς ήρθατε' }],
 };
 
-describe('resolveOwlInk', () => {
+describe('resolveMascotInk', () => {
   it('roles come from the palette, fixed colours stay', () => {
-    expect(resolveOwlInk('primary', NESTOR_MASCOT_PALETTE)).toBe('#1f4fbf');
-    expect(resolveOwlInk('secondary', NESTOR_MASCOT_PALETTE)).toBe('#f2b632');
-    expect(resolveOwlInk({ fixed: '#2a2f3a' }, NESTOR_MASCOT_PALETTE)).toBe('#2a2f3a');
+    expect(resolveMascotInk('primary', NESTOR_MASCOT_PALETTE)).toBe('#1f4fbf');
+    expect(resolveMascotInk('secondary', NESTOR_MASCOT_PALETTE)).toBe('#f2b632');
+    expect(resolveMascotInk({ fixed: '#2a2f3a' }, NESTOR_MASCOT_PALETTE)).toBe('#2a2f3a');
   });
 
   it('the shade is the primary at 80 %, and a non-hex primary falls back to itself', () => {
-    expect(resolveOwlInk('primary-shade', { primary: '#ff8000', secondary: '#000' })).toBe('rgb(204, 102, 0)');
-    expect(resolveOwlInk('primary-shade', { primary: 'teal', secondary: '#000' })).toBe('teal');
+    expect(resolveMascotInk('primary-shade', { primary: '#ff8000', secondary: '#000' })).toBe('rgb(204, 102, 0)');
+    expect(resolveMascotInk('primary-shade', { primary: 'teal', secondary: '#000' })).toBe('teal');
   });
 });
 
-describe('owlFitInBox', () => {
-  it('fits the owl whole, centred, keeping its proportions', () => {
+describe('mascotFitInBox', () => {
+  it('fits the character whole, centred, keeping its proportions', () => {
     const box = { x: 100, y: 50, w: 400, h: 1000 };
-    const fit = owlFitInBox(box);
-    expect(fit.scale).toBeCloseTo(400 / OWL_VIEW.w, 9);
-    const left = fit.x + OWL_VIEW.x * fit.scale;
-    const top = fit.y + OWL_VIEW.y * fit.scale;
+    const view = NESTOR_OWL_RIG.view;
+    const fit = mascotFitInBox(view, box);
+    expect(fit.scale).toBeCloseTo(400 / view.w, 9);
+    const left = fit.x + view.x * fit.scale;
+    const top = fit.y + view.y * fit.scale;
     expect(left).toBeCloseTo(100, 9);
-    expect(top + (OWL_VIEW.h * fit.scale) / 2).toBeCloseTo(50 + 500, 9);
+    expect(top + (view.h * fit.scale) / 2).toBeCloseTo(50 + 500, 9);
   });
 });
 
@@ -59,11 +61,29 @@ describe('paintMascotLayer', () => {
     expect(log.filter((l) => l.startsWith('fill(')).length).toBeGreaterThan(10);
   });
 
+  it('a character outside the vocabulary (stored data) paints nothing — never a stand-in (Δ42α)', () => {
+    const log: string[] = [];
+    const stray = { ...OWL, character: 'robot' } as unknown as TimelineMascotLayer;
+    paintMascotLayer(recordingContext(log), stray, { x: 0, y: 0, w: 360, h: 640 }, 0.7);
+    expect(log).toEqual([]);
+  });
+
   it('another palette ⇒ the same drawing in other colours', () => {
     const log: string[] = [];
     paintMascotLayer(recordingContext(log), { ...OWL, palette: { primary: '#0f7a5c', secondary: '#f4e9d0' } }, { x: 0, y: 0, w: 360, h: 640 }, 0.7);
     expect(log).toContain('fillStyle=#0f7a5c');
     expect(log).not.toContain('fillStyle=#1f4fbf');
+  });
+});
+
+describe('the owl drawing is frozen (ADR-956 Δ42β step 1: skeleton split ⇒ bit-identical)', () => {
+  it('every canvas call at five instants, with and without speech, hashes to the frozen value', () => {
+    const log: string[] = [];
+    for (const sec of [0, 0.05, 0.7, 1.9, 3.37]) {
+      paintMascotLayer(recordingContext(log), OWL, { x: 12, y: 34, w: 360, h: 640 }, sec);
+      paintMascotLayer(recordingContext(log), { ...OWL, id: 'owl-2', speech: undefined }, { x: 0, y: 0, w: 1080, h: 1920 }, sec);
+    }
+    expect({ calls: log.length, hash: fnv1a32(log.join('\n')) }).toEqual({ calls: 1656, hash: 1688099842 });
   });
 });
 

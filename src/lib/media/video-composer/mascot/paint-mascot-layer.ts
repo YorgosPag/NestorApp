@@ -1,9 +1,10 @@
 /**
- * ADR-956 Ε5 · ADR-957 §3.32 — painter of the mascot layer: the flat owl (`owl-rig`) in the pose of the instant
- * (`owl-pose`), fitted into the layer box, coloured from the layer palette.
+ * ADR-956 Ε5 · Δ42 · ADR-957 §3.32 — painter of the mascot layer: the layer's character (`mascot-characters`) on the
+ * shared skeleton (`mascot-rig`), in the pose of the instant (`mascot-pose`), fitted into the layer box, coloured from
+ * the layer palette. ONE painter for every character: it reads the skeleton, never a particular character.
  *
  * 🔑 Called from the ONE frame painter (`render-timeline-frame`), so preview and export are the same frame (Δ20α).
- * 🔑 Synchronous, no assets: the owl is vector shapes, so nothing has to be loaded before the first frame.
+ * 🔑 Synchronous, no assets: a character is vector shapes, so nothing has to be loaded before the first frame.
  *
  * @module lib/media/video-composer/mascot/paint-mascot-layer
  */
@@ -12,16 +13,17 @@ import { parseHex } from '@/lib/color/hex-parse';
 import { degToRad } from '@/lib/geometry/angle';
 import type { PixelBox } from '../paint-layers';
 import type { MascotPalette, TimelineCanvasContext, TimelineMascotLayer } from '../timeline-types';
-import { NESTOR_OWL_RIG, OWL_VIEW, type OwlBone, type OwlEye, type OwlInk, type OwlPoint, type OwlShape } from './owl-rig';
-import { owlPhaseOf, owlPoseAt, type OwlPose } from './owl-pose';
+import { mascotCharacterOf } from './mascot-characters';
+import { mascotPhaseOf, mascotPoseAt, type MascotPose } from './mascot-pose';
+import type { MascotBone, MascotEye, MascotInk, MascotPoint, MascotRig, MascotShape, MascotView } from './mascot-rig';
 
 const PUPIL = '#141821';
 const EYE_WHITE = '#ffffff';
-/** The wings are the primary colour darkened by this factor (the sketch's `brightness(.8)`). */
+/** `primary-shade` = the primary colour darkened by this factor (the owl sketch's `brightness(.8)`). */
 const SHADE_FACTOR = 0.8;
 
 /** Fill/stroke colour of an ink role for this palette. */
-export function resolveOwlInk(ink: OwlInk, palette: MascotPalette): string {
+export function resolveMascotInk(ink: MascotInk, palette: MascotPalette): string {
   if (typeof ink === 'object') return ink.fixed;
   if (ink === 'secondary') return palette.secondary;
   if (ink === 'primary') return palette.primary;
@@ -42,7 +44,7 @@ function pathOf(d: string): Path2D {
   return cached;
 }
 
-function paintShape(ctx: TimelineCanvasContext, shape: OwlShape, palette: MascotPalette): void {
+function paintShape(ctx: TimelineCanvasContext, shape: MascotShape, palette: MascotPalette): void {
   ctx.save();
   if (shape.opacity !== undefined) ctx.globalAlpha *= shape.opacity;
   const g = shape.geometry;
@@ -53,12 +55,12 @@ function paintShape(ctx: TimelineCanvasContext, shape: OwlShape, palette: Mascot
     ctx.ellipse(g.cx, g.cy, g.rx, g.ry, degToRad(g.turnDeg ?? 0), 0, 2 * Math.PI);
   }
   if (shape.fill) {
-    ctx.fillStyle = resolveOwlInk(shape.fill, palette);
+    ctx.fillStyle = resolveMascotInk(shape.fill, palette);
     if (outline) ctx.fill(outline);
     else ctx.fill();
   }
   if (shape.stroke) {
-    ctx.strokeStyle = resolveOwlInk(shape.stroke.ink, palette);
+    ctx.strokeStyle = resolveMascotInk(shape.stroke.ink, palette);
     ctx.lineWidth = shape.stroke.width;
     ctx.lineCap = shape.stroke.round ? 'round' : 'butt';
     if (outline) ctx.stroke(outline);
@@ -67,19 +69,19 @@ function paintShape(ctx: TimelineCanvasContext, shape: OwlShape, palette: Mascot
   ctx.restore();
 }
 
-function paintShapes(ctx: TimelineCanvasContext, shapes: readonly OwlShape[], palette: MascotPalette): void {
+function paintShapes(ctx: TimelineCanvasContext, shapes: readonly MascotShape[], palette: MascotPalette): void {
   for (const shape of shapes) paintShape(ctx, shape, palette);
 }
 
 /** Turn by `deg` and squash vertically by `scaleY`, both about `pivot`. */
-function aboutPivot(ctx: TimelineCanvasContext, pivot: OwlPoint, deg: number, scaleY = 1): void {
+function aboutPivot(ctx: TimelineCanvasContext, pivot: MascotPoint, deg: number, scaleY = 1): void {
   ctx.translate(pivot.x, pivot.y);
   if (deg) ctx.rotate(degToRad(deg));
   if (scaleY !== 1) ctx.scale(1, scaleY);
   ctx.translate(-pivot.x, -pivot.y);
 }
 
-function paintBone(ctx: TimelineCanvasContext, bone: OwlBone, palette: MascotPalette, deg: number, scaleY = 1): void {
+function paintBone(ctx: TimelineCanvasContext, bone: MascotBone, palette: MascotPalette, deg: number, scaleY = 1): void {
   ctx.save();
   aboutPivot(ctx, bone.pivot, deg, scaleY);
   paintShapes(ctx, bone.shapes, palette);
@@ -94,7 +96,7 @@ function disc(ctx: TimelineCanvasContext, x: number, y: number, r: number, colou
 }
 
 /** White, pupil and highlight; the lid squashes the whole eye, the gaze moves pupil and highlight only. */
-function paintEye(ctx: TimelineCanvasContext, eye: OwlEye, pose: OwlPose): void {
+function paintEye(ctx: TimelineCanvasContext, eye: MascotEye, pose: MascotPose): void {
   const { x, y } = eye.centre;
   ctx.save();
   aboutPivot(ctx, eye.centre, 0, pose.eyeOpen);
@@ -104,41 +106,46 @@ function paintEye(ctx: TimelineCanvasContext, eye: OwlEye, pose: OwlPose): void 
   ctx.restore();
 }
 
-function paintHead(ctx: TimelineCanvasContext, pose: OwlPose, palette: MascotPalette): void {
-  const head = NESTOR_OWL_RIG.head;
+function paintHead(ctx: TimelineCanvasContext, head: MascotRig['head'], pose: MascotPose, palette: MascotPalette): void {
   ctx.save();
   ctx.translate(0, pose.headLift);
   aboutPivot(ctx, head.pivot, pose.headTurnDeg);
   paintShapes(ctx, head.under, palette);
   for (const eye of head.eyes) paintEye(ctx, eye, pose);
-  paintShapes(ctx, head.upperBeak, palette);
-  paintBone(ctx, head.lowerBeak, palette, 0, pose.beakOpen);
+  paintShapes(ctx, head.upperMouth, palette);
+  paintBone(ctx, head.lowerMouth, palette, 0, pose.mouthOpen);
   paintShapes(ctx, head.over, palette);
   ctx.restore();
 }
 
-/** Fits the owl's frame (`OWL_VIEW`) into `box`, whole and centred, keeping its proportions. */
-export function owlFitInBox(box: PixelBox): { readonly scale: number; readonly x: number; readonly y: number } {
-  const scale = Math.min(box.w / OWL_VIEW.w, box.h / OWL_VIEW.h);
+/** Fits a character's frame (`view`) into `box`, whole and centred, keeping its proportions. */
+export function mascotFitInBox(view: MascotView, box: PixelBox): { readonly scale: number; readonly x: number; readonly y: number } {
+  const scale = Math.min(box.w / view.w, box.h / view.h);
   return {
     scale,
-    x: box.x + (box.w - OWL_VIEW.w * scale) / 2 - OWL_VIEW.x * scale,
-    y: box.y + (box.h - OWL_VIEW.h * scale) / 2 - OWL_VIEW.y * scale,
+    x: box.x + (box.w - view.w * scale) / 2 - view.x * scale,
+    y: box.y + (box.h - view.h * scale) / 2 - view.y * scale,
   };
 }
 
-/** Paints the mascot layer at `sceneSec` (seconds of its scene) into `box` (pixels). */
+/**
+ * Paints the mascot layer at `sceneSec` (seconds of its scene) into `box` (pixels). A character outside the vocabulary
+ * (a stored timeline is data) paints NOTHING — never a stand-in, which would put a platform character in a client's
+ * video (Δ42α).
+ */
 export function paintMascotLayer(ctx: TimelineCanvasContext, layer: TimelineMascotLayer, box: PixelBox, sceneSec: number): void {
-  const pose = owlPoseAt(sceneSec, layer.startSec ?? 0, layer.speech ?? [], owlPhaseOf(layer.id));
-  const fit = owlFitInBox(box);
-  const rig = NESTOR_OWL_RIG;
+  const character = mascotCharacterOf(layer.character);
+  if (!character) return;
+  const rig = character.rig;
+  const pose = mascotPoseAt(sceneSec, layer.startSec ?? 0, layer.speech ?? [], mascotPhaseOf(layer.id));
+  const fit = mascotFitInBox(rig.view, box);
   ctx.save();
   ctx.translate(fit.x, fit.y);
   ctx.scale(fit.scale, fit.scale);
   paintShapes(ctx, rig.base, layer.palette);
   paintBone(ctx, rig.body, layer.palette, 0, pose.breath);
-  paintBone(ctx, rig.wingLeft, layer.palette, pose.wingLeftDeg);
-  paintBone(ctx, rig.wingRight, layer.palette, pose.wingRightDeg);
-  paintHead(ctx, pose, layer.palette);
+  paintBone(ctx, rig.limbLeft, layer.palette, pose.limbLeftDeg);
+  paintBone(ctx, rig.limbRight, layer.palette, pose.limbRightDeg);
+  paintHead(ctx, rig.head, pose, layer.palette);
   ctx.restore();
 }

@@ -20,7 +20,8 @@
 import type { VIDEO_OUTPUT_PROFILES } from '@/config/media-constants';
 import type { VideoFontId } from '@/config/video-fonts';
 import type { PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
-import type { OwlSpeechCue } from './mascot/owl-pose';
+import type { MascotCharacterId } from './mascot/mascot-characters';
+import type { MascotSpeechCue } from './mascot/mascot-pose';
 
 /** Version of the stored shape. Bump ⇒ write a reader for the previous one (tolerant reader). */
 export const TIMELINE_SCHEMA_VERSION = 1;
@@ -145,16 +146,16 @@ export interface MascotPalette {
 }
 
 /**
- * ADR-957 §3.32 · ADR-956 Ε5 — a presenter drawn by code (the flat owl of Nestor), fitted whole into `box` and
- * animated by a pure function of time (`mascot/owl-pose`): breath, blink, gaze, greeting, and a beak that follows
- * `speech`. No assets to load.
+ * ADR-957 §3.32 · ADR-956 Ε5 · Δ42 — a presenter drawn by code (a character of the closed vocabulary
+ * `mascot/mascot-characters`, e.g. the flat owl of Nestor), fitted whole into `box` and animated by a pure function of
+ * time (`mascot/mascot-pose`): breath, blink, gaze, greeting, and a mouth that follows `speech`. No assets to load.
  */
 export interface TimelineMascotLayer extends TimelineLayerBase {
   readonly kind: 'mascot';
-  readonly character: 'nestor-owl';
+  readonly character: MascotCharacterId;
   readonly palette: MascotPalette;
-  /** What the mascot says, in seconds of the SCENE; absent ⇒ silent (beak at rest). */
-  readonly speech?: readonly OwlSpeechCue[];
+  /** What the mascot says, in seconds of the SCENE; absent ⇒ silent (mouth at rest). */
+  readonly speech?: readonly MascotSpeechCue[];
 }
 
 export type TimelineLayer = TimelineTextLayer | TimelineImageLayer | TimelineRectLayer | TimelineMascotLayer;
