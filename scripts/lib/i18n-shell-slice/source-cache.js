@@ -30,7 +30,6 @@
 
 'use strict';
 
-const crypto = require('node:crypto');
 const fs = require('node:fs');
 const path = require('node:path');
 
@@ -38,6 +37,7 @@ const MG = require('../module-graph');
 const { collectSourceFiles, isAnalysedSourcePath } = require('../module-graph/scan-config');
 const { createCommitView, listTreeEntries, readIndexTexts } = require('../git-index-snapshot');
 const { stableStringify, sha256, toLf } = require('./slice-build');
+const CP = require('../cache/content-pack');
 
 /**
  * Αλλάζει όταν αλλάζει το ΣΧΗΜΑ των records ή όταν μια ΠΗΓΗ αποδείχθηκε λάθος — όχι ο κώδικας του
@@ -48,11 +48,8 @@ const CACHE_SCHEMA = 2;
 const CACHE_REL = path.join('node_modules', '.cache', 'nestor', 'i18n-shell-slice');
 const SOURCE_ROOTS = ['src'];
 
-/** Το git blob sha ενός κειμένου — ίδιο με το `git hash-object` για τα ίδια bytes. */
-function gitBlobSha(text) {
-  const body = Buffer.from(text, 'utf8');
-  return crypto.createHash('sha1').update(`blob ${body.length}\0`).update(body).digest('hex');
-}
+/** Το git blob sha: από τη ΜΙΑ συσκευασία (`scripts/lib/cache/content-pack.js`). */
+const { gitBlobSha, writeFileAtomic } = CP;
 
 function memoize(read) {
   const texts = new Map();
@@ -105,58 +102,11 @@ function createIndexSources({ repoRoot, root }) {
   };
 }
 
-/** Ατομική εγγραφή: παράλληλος πράκτορας / νήμα του hook βλέπει παλιό ή νέο, ποτέ μισό. Σφάλμα ⇒ ρίχνει. */
-function writeFileAtomic(file, text) {
-  fs.mkdirSync(path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, text);
-  fs.renameSync(tmp, file);
-}
-
 /**
- * Μία «συσκευασία» ανά χώρο ονομάτων: `{ schema, records: { κλειδί: { mod?, facts? } } }`.
- * Ένα αρχείο αντί για χιλιάδες (Windows: το άνοιγμα αρχείου είναι το ακριβό, όχι τα bytes).
+ * Η συσκευασία (`openPack`) και η ατομική εγγραφή μεταφέρθηκαν στο `scripts/lib/cache/content-pack.js`
+ * (2026-12-06, ADR-744 §31) ώστε να τις μοιράζεται και η CHECK 3.73. Ίδια συμπεριφορά· το σχήμα περνά ρητά.
  */
-function openPack(dir, namespace) {
-  const file = dir ? path.join(dir, `${namespace}.json`) : null;
-  let records = {};
-  if (file) {
-    try {
-      const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (stored && stored.schema === CACHE_SCHEMA && stored.records) records = stored.records;
-    } catch { /* αστοχία μνήμης — ξαναχτίζουμε */ }
-  }
-  const counts = { hits: 0, misses: 0, records: Object.keys(records).length };
-  // Mark-and-sweep: γράφεται ΜΟΝΟ ό,τι άγγιξε αυτό το πέρασμα ⇒ η μνήμη = το σύνολο εργασίας του
-  // walk, ποτέ η ιστορία του repo (κάθε commit θα πρόσθετε records που κανείς δεν ξαναζητά).
-  const touched = new Set();
-  let dirty = false;
-  return {
-    counts,
-    read(key, part) {
-      const value = key && records[key] ? records[key][part] : undefined;
-      counts[value === undefined ? 'misses' : 'hits'] += 1;
-      if (value !== undefined) touched.add(key);
-      return value;
-    },
-    write(key, part, value) {
-      if (!key || !file) return;
-      records[key] = { ...records[key], [part]: value };
-      touched.add(key);
-      dirty = true;
-    },
-    persist() {
-      if (!file || (!dirty && touched.size === counts.records)) return;
-      try {
-        const kept = Object.fromEntries([...touched].sort().map(key => [key, records[key]]));
-        writeFileAtomic(file, JSON.stringify({ schema: CACHE_SCHEMA, records: kept }));
-        for (const other of fs.readdirSync(dir)) {
-          if (other !== path.basename(file) && other.endsWith('.json')) fs.rmSync(path.join(dir, other), { force: true });
-        }
-      } catch { /* μόνο ταχύτητα — ποτέ ορθότητα */ }
-    },
-  };
-}
+const openPack = (dir, namespace) => CP.openPack(dir, namespace, CACHE_SCHEMA);
 
 /**
  * Ο χώρος ονομάτων: ο κώδικας που ΤΡΕΧΕΙ + ό,τι διαβάζουν τα τοπικά γεγονότα (bundles).

@@ -42,15 +42,15 @@
 
 'use strict';
 
-const fs = require('node:fs');
 const path = require('node:path');
-const { builtinModules } = require('node:module');
 
 const { CONFIG_FILE, DEFAULTS } = require('./config');
 const { LAZY_CONFIG } = require('./lazy-route-census');
-const { digestOf, toLf } = require('./slice-build');
+const { digestOf } = require('./slice-build');
 const { NAMESPACE_BUNDLES_FILE, NAMESPACE_COMPAT_FILE } = require('../i18n-namespace-extract');
-const { readRunningCode, isRunningCodeFile } = require('../gate-trap');
+const TD = require('../toolchain-digest');
+
+const { requiredSpecifiers, assertLiteralRequires, runningCodeSource } = TD;
 
 /** Το tsconfig από το οποίο ο γεννήτορας ΚΑΙ η πύλη διαβάζουν aliases — δηλωμένο ΕΔΩ, μία φορά. */
 const TS_PATH_ALIAS_CONFIG = 'tsconfig.base.json';
@@ -61,7 +61,6 @@ const TS_PATH_ALIAS_CONFIG = 'tsconfig.base.json';
  * Το CLI του γεννήτορα μένει έξω: γράφει τα κείμενα αυτούσια, δεν αποφασίζει περιεχόμενο.
  */
 const TOOLCHAIN_ENTRY = 'scripts/lib/i18n-shell-slice/route-slices.js';
-const TOOLCHAIN_EXTENSIONS = Object.freeze(['', '.js', '/index.js']);
 
 // ─── Το config: ΟΛΙΚΗ ταξινόμηση πεδίων ─────────────────────────────────────
 
@@ -177,113 +176,10 @@ function lazyRouteParts(root, config) {
 }
 
 // ─── Toolchain: η κλειστότητα `require` του action ──────────────────────────
+// Η μηχανή ζει στο `scripts/lib/toolchain-digest.js` (2026-12-06, κοινή με τη CHECK 3.73)· εδώ μένει ΜΟΝΟ η αρχή.
 
-// `$` αποκλείεται: specifier δεν το περιέχει ποτέ, ενώ το `require('${x}')` ενός μηνύματος σφάλματος
-// (αυτού εδώ του αρχείου — μετρημένο) θα γινόταν «πακέτο» με όνομα `${x}`.
-const REQUIRE_CALL = /\brequire\s*\(\s*(['"])([^'"$]+)\1\s*\)/g;
-
-/**
- * Οι κυριολεκτικοί specifiers ενός module, από το ΩΜΟ κείμενο (σχόλια μαζί) ⇒ υπερσύνολο: το λάθος
- * του είναι ψευδώς κόκκινο, ποτέ ψευδώς πράσινο. Χωρίς parser, επειδή το καλεί και η σκανδάλη του hook.
- */
-function requiredSpecifiers(text) {
-  return [...text.matchAll(REQUIRE_CALL)].map(match => match[2]);
-}
-
-/**
- * Η ΑΡΝΗΣΗ — όπως της δυναμικής `t()`: `require(<έκφραση>)` είναι είσοδος που ο κατάλογος δεν ξέρει.
- * Με AST, όχι regex: μετρημένο, ο σαρωτής σχολίων έδινε ψευδή άρνηση πάνω στο docblock ΑΥΤΟΥ του αρχείου.
- * Τρέχει μόνο στον υπολογισμό του digest, όπου ο parser φορτώνεται ούτως ή άλλως.
- */
-function assertLiteralRequires(text, relFile) {
-  const ts = require('typescript');
-  const source = ts.createSourceFile(relFile, text, ts.ScriptTarget.Latest, false, ts.ScriptKind.JS);
-  const visit = node => {
-    if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === 'require') {
-      const [argument] = node.arguments;
-      if (!argument || !ts.isStringLiteralLike(argument)) {
-        const line = source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
-        throw new Error(`ADR-744 §30: μη κυριολεκτικό require στο ${relFile}:${line} — το toolchain digest δεν ξέρει την είσοδό του.`);
-      }
-    }
-    ts.forEachChild(node, visit);
-  };
-  visit(source);
-}
-
-/**
- * Η πηγή κειμένου της κλειστότητας: `{ isFile(rel), read(rel) }` (σχετικά με τη ρίζα). Προεπιλογή: ο **κώδικας που
- * τρέχει** στη ρίζα (`readRunningCode` — ρητή ανάγνωση κώδικα, ADR-924 §4.2)· η `materializeGlobalInputs` δίνει την
- * ΟΨΗ ΤΟΥ COMMIT (Φ4 — η παγίδα του worker έπιασε την ανακάλυψη του toolchain να διαβάζει τον δίσκο, όπου ο κώδικας του
- * γεννήτορα αποκλίνει από ό,τι θα δεσμευτεί).
- */
-function runningCodeSource(root) {
-  return {
-    isFile: rel => isRunningCodeFile(path.join(root, rel)),
-    read: rel => readRunningCode(path.join(root, rel)),
-  };
-}
-
-function resolveLocal(source, fromRel, spec) {
-  const base = path.posix.join(path.posix.dirname(fromRel), spec);
-  for (const ext of TOOLCHAIN_EXTENSIONS) {
-    const candidate = `${base}${ext}`;
-    if (source.isFile(candidate)) return candidate;
-  }
-  throw new Error(`ADR-744 §30: το require('${spec}') του ${fromRel} δεν λύνεται σε αρχείο.`);
-}
-
-const isBuiltin = spec => spec.startsWith('node:') || builtinModules.includes(spec.split('/')[0]);
-const packageOf = spec => spec.split('/').slice(0, spec.startsWith('@') ? 2 : 1).join('/');
-
-/**
- * @param {string} root
- * @param {{isFile: (rel: string) => boolean, read: (rel: string) => string}} [source] προεπιλογή ο δίσκος της ρίζας
- * @returns {{files: string[], packages: string[]}} ταξινομημένα
- */
-function toolchainClosure(root, source = runningCodeSource(root)) {
-  const files = new Set();
-  const packages = new Set();
-  const queue = [TOOLCHAIN_ENTRY];
-  while (queue.length > 0) {
-    const relFile = queue.pop();
-    if (files.has(relFile)) continue;
-    if (!source.isFile(relFile)) throw new Error(`ADR-744 §30: module του toolchain λείπει: ${relFile}`);
-    files.add(relFile);
-    for (const spec of requiredSpecifiers(source.read(relFile))) {
-      if (spec.startsWith('.')) queue.push(resolveLocal(source, relFile, spec));
-      else if (!isBuiltin(spec)) packages.add(packageOf(spec));
-    }
-  }
-  return { files: [...files].sort(), packages: [...packages].sort() };
-}
-
-/** Η έκδοση που ΟΝΤΩΣ φορτώνεται (Nx `externalDependencies`): από το `main` προς τα πάνω ως το package.json του. */
-function installedVersion(name) {
-  let dir = path.dirname(require.resolve(name));
-  for (;;) {
-    const manifest = path.join(dir, 'package.json');
-    if (fs.existsSync(manifest)) {
-      const pkg = JSON.parse(fs.readFileSync(manifest, 'utf8'));
-      if (pkg.name === name) return pkg.version;
-    }
-    const parent = path.dirname(dir);
-    if (parent === dir) throw new Error(`ADR-744 §30: δεν βρέθηκε package.json για το «${name}».`);
-    dir = parent;
-  }
-}
-
-function toolchainParts(root) {
-  const { files, packages } = toolchainClosure(root);
-  const parts = {};
-  for (const relFile of files) {
-    const text = toLf(readRunningCode(path.join(root, relFile)));
-    assertLiteralRequires(text, relFile);
-    parts[relFile] = text;
-  }
-  for (const name of packages) parts[`npm:${name}`] = installedVersion(name);
-  return parts;
-}
+const toolchainClosure = (root, source) => TD.toolchainClosure(root, { entry: TOOLCHAIN_ENTRY, source });
+const toolchainParts = root => TD.toolchainParts(root, { entry: TOOLCHAIN_ENTRY });
 
 // ─── Το μητρώο ──────────────────────────────────────────────────────────────
 

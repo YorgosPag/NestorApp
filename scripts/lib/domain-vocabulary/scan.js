@@ -236,4 +236,7 @@ function verifyRoot(rootText, rootFile, vocab) {
   return { ok: true, declared };
 }
 
-module.exports = { STATES, BLOCKING, MIN_REASON, parseSource, scanFile, scanParsed, verifyRoot, enumeratedValues, typeSurfaceOf, boundToSibling };
+/** Η έκδοση του typescript που ΟΝΤΩΣ φορτώθηκε: μπαίνει στο αλάτι της μνήμης (`scan-cache.js`). */
+const TS_VERSION = ts.version;
+
+module.exports = { TS_VERSION, STATES, BLOCKING, MIN_REASON, parseSource, scanFile, scanParsed, verifyRoot, enumeratedValues, typeSurfaceOf, boundToSibling };

@@ -3786,3 +3786,27 @@ G, ζεστή μνήμη, ο ίδιος κώδικας με το hook (στιγ�
 
 **Ανοιχτό.** Χωρίς τη σειριακή 0.10 το πρώτο parse των σταδιοποιημένων γίνεται **μέσα** στη Φάση 1, υπό ανταγωνισμό
 (timeout worker 120 s). Το περιθώριο δεν το ξέρω αριθμητικά ⇒ μέτρηση στα επόμενα `.git/precommit-timing/gates.jsonl`.
+
+## §38 — Η ΣΥΣΚΕΥΑΣΙΑ ΚΑΙ Η ΚΛΕΙΣΤΟΤΗΤΑ ΤΟΥ TOOLCHAIN ΣΤΟ `scripts/lib` (2026-12-06 · μέτρο Β3 της ταχύτητας commit, ADR-812 §9)
+
+**Γιατί.** Η CHECK 3.73 απέκτησε μνήμη σάρωσης (ADR-812 §9) με την **ίδια** ανάγκη με την 3.34: συσκευασία ανά χώρο ονομάτων
+(§32.13) και αλάτι από τον κώδικα που τρέχει (§30). Ένα δεύτερο αντίγραφο θα ήταν ο κλώνος που απαγορεύει το N.18.
+
+**Τι μετακινήθηκε, αυτούσιο.**
+- `openPack` + `gitBlobSha` (από το `source-cache.js`) → `scripts/lib/cache/content-pack.js`, πάνω στο SSoT
+  `scripts/lib/fs/atomic-write.js`. Έκλεισε έτσι το **διπλό** `writeFileAtomic`, και το σχήμα περνά πλέον **ρητά**
+  (παράμετρος, όχι σταθερά του αρχείου). Το `source-cache.js` κάνει **re-export** για τους υπάρχοντες καταναλωτές.
+- `toolchainClosure` / `toolchainParts` και οι βοηθοί τους (από το `global-inputs.js`) → `scripts/lib/toolchain-digest.js`,
+  με την αρχή (`entry`) ως παράμετρο. Το `global-inputs.js` κρατά **μόνο** το δικό του `TOOLCHAIN_ENTRY` και λεπτά wrappers
+  με τα **ίδια** ονόματα στα exports.
+
+**Απόδειξη «καμία αλλαγή συμπεριφοράς».**
+1. `computeGlobalInputs` πριν/μετά: **ίσα όλα** τα ids εκτός από το toolchain, και το toolchain διαφέρει **μόνο** στα αρχεία
+   που μετακινήθηκαν (`global-inputs.js` · `source-cache.js`) ή προστέθηκαν στην κλειστότητα (`content-pack.js` ·
+   `atomic-write.js` · `text-eol.js` · `toolchain-digest.js`). **ΕΠΙΒΕΒΑΙΩΘΗΚΕ** 2026-12-06 (globalInputs του manifest του HEAD ↔ `computeGlobalInputs` τώρα): `config` · `keyConstants` · `lazyRoutes` · `namespaceBundles` · `tsPathAliases` ίσα· στο `toolchain` διαφέρουν μόνο τα `global-inputs.js` · `source-cache.js` (αλλαγμένα) και τα `content-pack.js` · `atomic-write.js` · `text-eol.js` · `toolchain-digest.js` (νέα).
+2. Αναγέννηση: `shell-slice.el.json`, `whole.json` και `routes/*` **byte-ίσα** (`cmp`)· το manifest διαφέρει **μόνο** σε
+   toolchain + σφραγίδα. Επαληθεύεται από τον συντονιστή στο commit: `git diff --cached --stat -- src/i18n/generated/` ⇒ μόνο το manifest.
+3. `npm run test:i18n-shell-slice` + `i18n-lazy-route-namespaces.test.js` πράσινα. **214/214** πράσινα (2 σουίτες, 2026-12-06).
+
+⚠️ Επειδή τα μετακινημένα αρχεία ανήκουν στην κλειστότητα της 3.34, **κάθε** αλλαγή τους αλλάζει το toolchain digest ⇒ το
+manifest **ξαναγεννιέται στο ίδιο commit** (`npm run generate:i18n-shell-slice:index`), αλλιώς η 3.34 μπλοκάρει ως μπαγιάτικο.

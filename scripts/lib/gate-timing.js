@@ -82,4 +82,4 @@ function reportTiming({ cwd, results, wallMs, concurrency }) {
   appendTimingRecord({ cwd, results, wallMs, concurrency });
 }
 
-module.exports = { timed, reportTiming };
+module.exports = { timed, reportTiming, timingDir };

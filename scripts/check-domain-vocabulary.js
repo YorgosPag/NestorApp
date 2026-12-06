@@ -66,6 +66,9 @@ const { STATES, BLOCKING, MIN_REASON, parseSource, scanParsed, verifyRoot, bound
 const { collectSourceFiles, isAnalysedSourcePath } = require('./lib/module-graph/scan-config');
 const { toPosix } = require('./lib/module-graph/resolve-specifier');
 const { createCommitView } = require('./lib/git-index-snapshot');
+const { gitBlobSha } = require('./lib/cache/content-pack');
+const { toLf } = require('./lib/text-eol');
+const { runCached, formatCacheLine, printCacheReport } = require('./lib/domain-vocabulary/scan-cache');
 
 const CONFIG_REL = '.domain-vocabulary.json';
 const CONFIG_PATH = path.join(PROJECT_ROOT, CONFIG_REL);
@@ -73,14 +76,20 @@ const SCANNED_ROOTS = /^(src|packages)\//;
 
 /** Η πηγή του ΔΙΣΚΟΥ — η προεπιλογή (σουίτα, `npm run`). */
 function diskSource(root) {
+  const readText = abs => {
+    try {
+      return fs.readFileSync(abs, 'utf8');
+    } catch {
+      return null;
+    }
+  };
   return {
     files: collectSourceFiles(root),
-    readText(abs) {
-      try {
-        return fs.readFileSync(abs, 'utf8');
-      } catch {
-        return null;
-      }
+    readText,
+    // Κλειδί της μνήμης (ADR-812 §9): blob sha του κειμένου ΜΕ LF (ίδιο με το ευρετήριο υπό autocrlf) + μονοπάτι.
+    keyOf(abs) {
+      const text = readText(abs);
+      return text === null ? null : `${gitBlobSha(toLf(text))} ${toPosix(path.relative(root, abs))}`;
     },
   };
 }
@@ -96,9 +105,15 @@ function commitSource(root) {
     repoRoot: root,
     include: rel => rel === CONFIG_REL || (SCANNED_ROOTS.test(rel) && isAnalysedSourcePath(rel)),
   });
+  const relOf = abs => toPosix(path.relative(root, abs));
   return {
     files: view.files.filter(rel => rel !== CONFIG_REL).map(rel => toPosix(path.join(root, rel))),
-    readText: abs => view.readText(toPosix(path.relative(root, abs))),
+    readText: abs => view.readText(relOf(abs)),
+    // Κλειδί της μνήμης (ADR-812 §9): το blob sha του ΕΥΡΕΤΗΡΙΟΥ, δωρεάν (`ls-files -s`), χωρίς ανάγνωση κειμένου.
+    keyOf(abs) {
+      const rel = relOf(abs);
+      return view.has(rel) ? `${view.entries.get(rel)} ${rel}` : null;
+    },
   };
 }
 
@@ -143,14 +158,23 @@ function parseConfig(text) {
 function readCandidates(files, readText, vocabularies, opts = {}) {
   const keep = opts.noPrefilter ? () => vocabularies
     : opts.includesPrefilter ? includesPrefilter(vocabularies) : regexPrefilter(vocabularies);
+  const { memo } = opts;
+  const byId = new Map(vocabularies.map(v => [v.id, v]));
   const entries = [];
   let prefilterMs = 0;
   for (const abs of files) {
+    // Μνήμη (ADR-812 §9): γνωστό κλειδί ⇒ ούτε ανάγνωση ούτε προφίλτρο· το κείμενο διαβάζεται ΜΟΝΟ αν χρειαστεί parse.
+    const known = memo ? memo.pre(abs) : undefined;
+    if (known !== undefined) {
+      if (known.length) entries.push({ abs, text: null, vocabs: known.map(id => byId.get(id)) });
+      continue;
+    }
     const text = readText(abs);
     if (text === null) continue;
     const t0 = process.hrtime.bigint();
     const vocabs = keep(text);
     prefilterMs += elapsed(t0);
+    if (memo) memo.setPre(abs, vocabs.map(v => v.id));
     if (vocabs.length) entries.push({ abs, text, vocabs });
   }
   return { entries, prefilterMs };
@@ -273,7 +297,7 @@ function parseEntry(entry, ctx) {
   const t0 = process.hrtime.bigint();
   ctx.stats.parses += 1;
   try {
-    return parseSource(entry.abs, entry.text);
+    return parseSource(entry.abs, entry.text === null ? ctx.readText(entry.abs) : entry.text);
   } catch {
     return null;
   } finally {
@@ -294,6 +318,7 @@ function scanPair(sf, entry, vocab, ctx) {
   } finally {
     ctx.stats.ms.scan += elapsed(t0);
   }
+  if (ctx.memo) ctx.memo.setHits(entry.abs, vocab.id, hits);
   classifyHits(hits, rel, vocab, ctx);
 }
 
@@ -308,10 +333,18 @@ const scanned = (vocab, ctx) => ctx.verified.get(vocab).exemptions !== null;
 function scanPerFile(entries, ctx) {
   for (const entry of entries) {
     const live = entry.vocabs.filter(v => scanned(v, ctx));
-    if (!live.length) continue;
-    const sf = parseEntry(entry, ctx);
-    if (sf === null) continue;
-    for (const vocab of live) scanPair(sf, entry, vocab, ctx);
+    let sf; // parse ΜΟΝΟ αν κάποιο ζεύγος λείπει από τη μνήμη (ADR-812 §9)
+    for (const vocab of live) {
+      const cached = ctx.memo ? ctx.memo.hits(entry.abs, vocab.id) : undefined;
+      if (cached !== undefined) {
+        ctx.stats.pairs += 1;
+        classifyHits(cached, toPosix(path.relative(ctx.root, entry.abs)), vocab, ctx);
+        continue;
+      }
+      if (sf === undefined) sf = parseEntry(entry, ctx);
+      if (sf === null) break; // μη αναλύσιμο: κανένα ζεύγος του (στη μνήμη γράφονται μόνο επιτυχίες)
+      scanPair(sf, entry, vocab, ctx);
+    }
   }
 }
 
@@ -357,11 +390,12 @@ function measure(opts = {}) {
   // Βήμα 1: ρίζες + εξαιρέσεις ανά λεξιλόγιο. Βήμα 2: σάρωση. Βήμα 3: συναρμολόγηση ΑΝΑ ΛΕΞΙΛΟΓΙΟ
   // (`head` πριν από `body`) ⇒ ίδια σειρά ευρημάτων με τον παλιό βρόχο λεξιλόγιο-εξωτερικό (άγκυρα Κ9).
   const verified = verifyVocabularies(cfg.vocabularies, source, root, bump);
-  const ctx = { root, bump, stats, verified, vocabularies: cfg.vocabularies,
+  const ctx = { root, bump, stats, verified, vocabularies: cfg.vocabularies, memo: opts.memo, readText: source.readText,
     body: new Map(cfg.vocabularies.map(v => [v, []])) };
   (opts.parsePerPair ? scanPerPair : scanPerFile)(entries, ctx);
   const findings = cfg.vocabularies.flatMap(v => [...verified.get(v).head, ...ctx.body.get(v)]);
-  return { findings, tally, vocabularies: cfg.vocabularies.length, stats };
+  const candidateList = entries.map(e => [toPosix(path.relative(root, e.abs)), e.vocabs.map(v => v.id)]);
+  return { findings, tally, vocabularies: cfg.vocabularies.length, stats, candidateList };
 }
 
 function report(result, log = console.log) {
@@ -404,15 +438,22 @@ function report(result, log = console.log) {
   return blocking.length;
 }
 
-/** `measureOpts` μόνο για τα tests (μίνι-repo)· η πύλη το καλεί χωρίς. */
+/** `measureOpts` μόνο για τα tests (μίνι-repo, `cacheArgs` για τη μνήμη)· η πύλη το καλεί χωρίς. */
 function main(argv = process.argv.slice(2), measureOpts = {}) {
   if (process.env.SKIP_DOMAIN_VOCABULARY === '1') {
     console.log('⏭️  CHECK 3.73 παραλείφθηκε (SKIP_DOMAIN_VOCABULARY=1)');
     return 0;
   }
+  // Αναφορά της μνήμης (ADR-812 §9): ημερολόγιο + κριτήριο εξόδου από τη σκιά. ΑΝΑΦΟΡΑ, όχι πύλη ⇒ πάντα 0.
+  if (argv.includes('--cache-report')) return printCacheReport({ root: PROJECT_ROOT, cfg: loadConfig() });
   let result;
+  let cache;
   try {
-    result = measure({ ...(argv.includes('--index') ? { source: commitSource(PROJECT_ROOT) } : {}), ...measureOpts });
+    const root = measureOpts.root || PROJECT_ROOT;
+    const source = measureOpts.source || (argv.includes('--index') ? commitSource(root) : diskSource(root));
+    const cfg = measureOpts.config || parseConfig(source.readText(path.join(root, CONFIG_REL)));
+    const opts = { ...measureOpts, root, source, config: cfg };
+    ({ result, cache } = runCached({ measure, opts, cfg, source, root, ...(measureOpts.cacheArgs || {}) }));
   } catch (err) {
     // Fail-closed ΜΕ ΟΝΟΜΑ: λάθος μητρώο (π.χ. κενή τιμή) ⇒ αποτυχία της πύλης, όχι stack trace.
     console.log('');
@@ -421,6 +462,7 @@ function main(argv = process.argv.slice(2), measureOpts = {}) {
     return 1;
   }
   const blocking = report(result);
+  console.log(formatCacheLine(cache));
   if (blocking > 0) {
     console.log('');
     console.log(`❌ CHECK 3.73 ΑΠΕΤΥΧΕ — ${blocking} μπλοκάρουσα(ες) παραβίαση(εις)`);
