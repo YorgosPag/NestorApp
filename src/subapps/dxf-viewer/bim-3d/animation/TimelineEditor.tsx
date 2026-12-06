@@ -34,6 +34,7 @@ import { ANIMATION_LIMITS } from './presets/animation-presets';
 import { formatTime, waypointTimesSec } from './timeline-time-format';
 import { TimelineScrubber, type TimelineScrubberMarker } from '@/components/ui/media/timeline-scrubber';
 import { TimelineWaypointForm } from './TimelineWaypointForm';
+import { UpcomingRenderCodecNote } from './CodecCompatibilityNote';
 
 const AXIS_OPTIONS: readonly AnimationAxis[] = ['x', 'y', 'z'];
 const DIRECTION_OPTIONS: readonly AnimationDirection[] = ['cw', 'ccw'];
@@ -149,6 +150,9 @@ export function TimelineEditor() {
         onDirectionChange={setDirection}
         t={t}
       />
+
+      {/* ADR-957 §3.9 Φ2 — ο codec της εξαγωγής, πριν από την εξαγωγή (ήρεμη γραμμή, όχι διάλογος). */}
+      <UpcomingRenderCodecNote fps={fps} />
 
       <button
         type="button"

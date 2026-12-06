@@ -15,7 +15,11 @@
 import { useEffect, useState } from 'react';
 
 import { timelineCodecProbe, type VideoTimeline } from '@/lib/media/video-composer';
-import { detectEncodableVideoCodec, type EncodableVideoCodec } from '@/lib/media/video-encoding';
+import {
+  detectEncodableVideoCodec,
+  type EncodableVideoCodec,
+  type VideoCodecProbe,
+} from '@/lib/media/video-encoding';
 
 interface Detected {
   readonly key: string;
@@ -23,7 +27,15 @@ interface Detected {
 }
 
 export function useEncodableVideoCodec(timeline: VideoTimeline): EncodableVideoCodec | undefined {
-  const { width, height, frameRate, bitrate } = timelineCodecProbe(timeline);
+  return useEncodableVideoCodecForProbe(timelineCodecProbe(timeline));
+}
+
+/**
+ * ADR-957 §3.9 Φ2 — the same question for ANY export that owns its probe (the 3D animation render asks with its own
+ * geometry). Keyed by the probe's VALUES, never its identity: a fresh object with the same numbers asks nothing again.
+ */
+export function useEncodableVideoCodecForProbe(probe: VideoCodecProbe): EncodableVideoCodec | undefined {
+  const { width, height, frameRate, bitrate } = probe;
   const key = `${width}x${height}@${frameRate}:${bitrate}`;
   const [detected, setDetected] = useState<Detected | null>(null);
 

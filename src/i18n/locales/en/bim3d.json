@@ -897,7 +897,8 @@
       "codecNotice": {
         "vp9Limited": {
           "label": "VP9 · limited compatibility",
-          "detail": "Saved as VP9 because this browser cannot encode H.264. It cannot be used as a listing video, and Instagram and YouTube recommend H.264. For H.264, export from Chrome or Edge."
+          "detail": "Saved as VP9 because this browser cannot encode H.264. It cannot be used as a listing video, and Instagram and YouTube recommend H.264. For H.264, export from Chrome or Edge.",
+          "upcomingDetail": "This browser cannot encode H.264, so the export will be written as VP9. It will not be usable as a listing video, and Instagram and YouTube recommend H.264. For H.264, export from Chrome or Edge."
         }
       },
       "error": {

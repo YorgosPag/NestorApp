@@ -43,6 +43,7 @@ import { estimateEncodedBytes } from '@/lib/media/video-encoding';
 import { useRenderQueueStore, withActiveRenderJob, type JobRecord } from './RenderQueueStore';
 import { BimAnimationsService, type UpdateRenderJobInput } from '../services/bim-animations.service';
 import { detectSupportedCodec, exportAnimationMP4 } from './MP4Exporter';
+import { ANIMATION_RENDER_SIZE } from './render-codec-probe';
 import { buildWaypointPath } from './core/WaypointPathBuilder';
 import { serializeCheckpoint } from './render-checkpoint';
 import { endLease, leaseTokenOfJob } from './render-job-lease';
@@ -81,8 +82,6 @@ export interface QueueProcessorContext {
 }
 
 const PROGRESS_PERSIST_INTERVAL_MS = DXF_TIMING.persist.PROGRESS_INTERVAL; // ADR-516
-const DEFAULT_RENDER_WIDTH = 1920;
-const DEFAULT_RENDER_HEIGHT = 1080;
 
 export function useAnimationQueueProcessor(ctx: QueueProcessorContext): void {
   const ctxRef = useRef(ctx);
@@ -254,7 +253,7 @@ interface RenderedVideo {
 async function renderBlob(run: RenderRun, signal: AbortSignal): Promise<RenderedVideo | null> {
   const { config, callbacks } = run;
   // ADR-957 Μ3 — probe the geometry that is actually rendered, not a fixed 1080p.
-  const codec = await detectSupportedCodec({ width: DEFAULT_RENDER_WIDTH, height: DEFAULT_RENDER_HEIGHT, fps: config.fps });
+  const codec = await detectSupportedCodec({ ...ANIMATION_RENDER_SIZE, fps: config.fps });
   const frames = buildWaypointPath(config.waypoints, config);
   if (frames.length === 0) {
     finalizeFailed(run, 'no-frames', callbacks);
@@ -273,8 +272,8 @@ async function renderBlob(run: RenderRun, signal: AbortSignal): Promise<Rendered
     scene: manager.scene,
     frames,
     fps: config.fps,
-    width: DEFAULT_RENDER_WIDTH,
-    height: DEFAULT_RENDER_HEIGHT,
+    width: ANIMATION_RENDER_SIZE.width,
+    height: ANIMATION_RENDER_SIZE.height,
     codec,
     signal,
     onProgress: createProgressReporter(run),

@@ -19,6 +19,12 @@ jest.mock('@/i18n', () => ({
   useTranslation: () => ({ t: (key: string) => key }),
 }));
 
+// ADR-957 §3.9 Φ2 — η γραμμή codec ρωτά ασύγχρονα τον browser· τη συμπεριφορά της την ελέγχει το
+// `render-codec-hint.test.tsx`. Εδώ μένει έξω, ώστε η καρτέλα να μετριέται χωρίς ασύγχρονες ενημερώσεις.
+jest.mock('../CodecCompatibilityNote', () => ({
+  UpcomingRenderCodecNote: () => null,
+}));
+
 function makeWaypoint(idx: number): Waypoint {
   return {
     position: { x: idx, y: 0, z: 0 },

@@ -26,6 +26,12 @@ import {
   type EncodableVideoCodec,
 } from '@/lib/media/video-encoding';
 import { createOffscreenCaptureRenderer } from '../scene/scene-setup';
+import {
+  ANIMATION_RENDER_SIZE,
+  animationCodecProbe,
+  toAnimationCodec,
+  type CodecDetectionProbe,
+} from './render-codec-probe';
 import type { AnimationCodec, AnimationFps, InterpolatedFrame } from './animation-types';
 
 // ---------------------------------------------------------------------------
@@ -33,28 +39,16 @@ import type { AnimationCodec, AnimationFps, InterpolatedFrame } from './animatio
 // ---------------------------------------------------------------------------
 
 const ENCODER_CODEC: Record<AnimationCodec, EncodableVideoCodec> = { h264: 'avc', vp9: 'vp9' };
-const ANIMATION_CODEC: Record<EncodableVideoCodec, AnimationCodec> = { avc: 'h264', vp9: 'vp9' };
 
-/** Geometry the codec must encode. Defaults = the historical 1920×1080 @ 30 probe. */
-export interface CodecDetectionProbe {
-  readonly width: number;
-  readonly height: number;
-  readonly fps: number;
-}
-
-const DEFAULT_PROBE: CodecDetectionProbe = { width: 1920, height: 1080, fps: 30 };
+/** Defaults = the historical 1920×1080 @ 30 probe. Probe + reverse vocabulary: `render-codec-probe` (ADR-957 §3.9 Φ2). */
+const DEFAULT_PROBE: CodecDetectionProbe = { ...ANIMATION_RENDER_SIZE, fps: 30 };
 
 /**
  * Detect which codec the current browser can encode for `probe`. Tries H.264 first; falls back to
  * VP9. Throws if neither works (WebCodecs absent or both codecs rejected).
  */
 export async function detectSupportedCodec(probe: CodecDetectionProbe = DEFAULT_PROBE): Promise<AnimationCodec> {
-  const codec = await detectEncodableVideoCodec({
-    width: probe.width,
-    height: probe.height,
-    frameRate: probe.fps,
-  });
-  return ANIMATION_CODEC[codec];
+  return toAnimationCodec(await detectEncodableVideoCodec(animationCodecProbe(probe)));
 }
 
 // ---------------------------------------------------------------------------
