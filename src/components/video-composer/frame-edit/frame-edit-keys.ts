@@ -6,6 +6,8 @@
  * - Tab / Shift+Tab: the next layer on screen, down / up the stack (Figma); past the end, Tab leaves the frame.
  * - Arrows (a layer selected): nudge 1 output pixel, Shift ×10. Without a selection they stay the player's.
  * - Enter (a text layer selected): type its text in place.
+ * - `[` / `]` (a layer selected): turn −1° / +1°, Shift ±15° (ADR-957 §3.30 Π7, Figma). Asked by the PHYSICAL key
+ *   (`code`): Shift turns `[` into `{`, and a Greek layout types other characters on the same key.
  * - Escape: {@link consumeFrameEditEscape} — the ONE place the frame editor (overlay AND in-place text field) asks
  *   «is it Escape?» (allowlist `escape-command-bus`, with reason). Two stages (Figma · VS Code · Revit): it consumes
  *   the key ONLY while there is something to end (a drag, a selection, typing); with nothing left the key bubbles on
@@ -18,7 +20,7 @@ import type { KeyboardEvent } from 'react';
 
 import { claimEscape } from '@/lib/a11y/escape-layers';
 import { isModalKeyboardScopeActive } from '@/lib/a11y/keyboard-scope';
-import type { FramePoint } from '@/lib/media/video-composer';
+import { ROTATION_SNAP, type FramePoint } from '@/lib/media/video-composer';
 
 /** The owner of the press in the `escape-layers` contract (ADR-364 §10.15.γ — rung 3, «owner on the element»). */
 export const FRAME_EDIT_ESCAPE_OWNER_ID = 'video-composer/frame-edit';
@@ -42,10 +44,13 @@ export function consumeFrameEditEscape(event: KeyboardEvent<Element>, end: () =>
 export type FrameEditKeyAction =
   | { readonly kind: 'cycle'; readonly step: 1 | -1 }
   | { readonly kind: 'nudge'; readonly direction: FramePoint; readonly shift: boolean }
-  | { readonly kind: 'type' };
+  | { readonly kind: 'type' }
+  | { readonly kind: 'rotate'; readonly stepDeg: number };
 
 export interface FrameEditKeyInput {
   readonly key: string;
+  /** The physical key (`KeyboardEvent.code`); absent ⇒ judged by `key` alone. */
+  readonly code?: string;
   readonly shiftKey: boolean;
   readonly ctrlKey: boolean;
   readonly metaKey: boolean;
@@ -55,6 +60,14 @@ export interface FrameEditKeyInput {
 export interface FrameEditKeyContext {
   readonly hasSelection: boolean;
   readonly selectionIsText: boolean;
+}
+
+/** Physical key → turn direction: `]` clockwise (+), `[` counter-clockwise (−). */
+const TURN_KEYS: Readonly<Record<string, 1 | -1>> = { BracketLeft: -1, BracketRight: 1 };
+
+function turnDirection(event: FrameEditKeyInput): 1 | -1 | undefined {
+  if (event.code !== undefined && event.code !== '') return TURN_KEYS[event.code];
+  return event.key === '[' ? -1 : event.key === ']' ? 1 : undefined;
 }
 
 const ARROWS: Readonly<Record<string, FramePoint>> = {
@@ -74,5 +87,8 @@ export function frameEditKeyAction(event: FrameEditKeyInput, ctx: FrameEditKeyCo
   const direction = ARROWS[event.key];
   if (direction) return ctx.hasSelection ? { kind: 'nudge', direction, shift: event.shiftKey } : null;
   if (event.key === 'Enter' && !event.shiftKey) return ctx.selectionIsText ? { kind: 'type' } : null;
-  return null;
+  const turn = turnDirection(event);
+  if (turn === undefined || !ctx.hasSelection) return null;
+  const { keyStepDeg, shiftStepDeg } = ROTATION_SNAP;
+  return { kind: 'rotate', stepDeg: turn * (event.shiftKey ? shiftStepDeg : keyStepDeg) };
 }

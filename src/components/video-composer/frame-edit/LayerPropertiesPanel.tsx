@@ -37,7 +37,8 @@ export function LayerPropertiesPanel({ timeline, edits }: LayerPropertiesPanelPr
   const commit = (patch: LayerEdit) => edits.edit(key, patch);
   return (
     <section aria-label={t('media.frameEdit.panel.label')} className="flex flex-col gap-4">
-      <LayerBoxFields box={layer.box} frame={frame} autoHeight={layer.kind === 'text'} onCommit={(box) => commit({ box })} />
+      <LayerBoxFields box={layer.box} frame={frame} autoHeight={layer.kind === 'text'} onCommit={(box) => commit({ box })}
+        rotation={layer.rotation ?? 0} onRotationCommit={(rotation) => commit({ rotation })} />
       {layer.kind === 'text' ? <TextStyleFields layer={layer} frame={frame} onCommit={commit} /> : null}
       <Button variant="outline" size="sm" className="self-start" disabled={!(key in edits.state.doc.edits)}
         onClick={() => edits.reset(key)}>

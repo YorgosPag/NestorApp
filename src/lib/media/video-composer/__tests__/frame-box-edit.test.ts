@@ -13,8 +13,10 @@ import {
   snapMovedBox,
   snapResizedBox,
   toLocalDelta,
+  turnedBoxBounds,
 } from '../frame-box-edit';
 import { LAYER_EDIT_LIMITS } from '../layer-edits';
+import { toFrameDelta } from '../rotated-box';
 import type { TimelineBox, TimelineLayer } from '../timeline-types';
 import { chapter, scene, timeline } from './timeline-fixtures';
 
@@ -194,6 +196,64 @@ describe('snapping', () => {
     expect(got.x).not.toContain(0.2);
     const withZones = snapLinesAt({ timeline: tl, timeSec: 0.5, platforms: ['instagram-reels'], exclude: { sceneId: 's', layerId: 'me' } });
     expect(withZones.y.length).toBeGreaterThan(got.y.length);
+  });
+});
+
+describe('snapping a TURNED box with its turned bounds (ADR-957 §3.30 Π5 — Figma)', () => {
+  const TURN = { rotation: Math.PI / 6, aspect: 16 / 9 };
+
+  /** Where the point at (`sx`, `sy`) ∈ {−1, 0, 1}² of a box turned by TURN lands, in frame fractions. */
+  const pointOf = (box: TimelineBox, sx: number, sy: number) => {
+    const d = toFrameDelta({ x: (sx * box.w) / 2, y: (sy * box.h) / 2 }, TURN.rotation, TURN.aspect);
+    return { x: box.x + box.w / 2 + d.x, y: box.y + box.h / 2 + d.y };
+  };
+
+  it('angle 0 ⇒ the unturned path, the same bits (characterisation)', () => {
+    const lines = { x: [0, 0.5, 1], y: [0, 0.5, 1] };
+    const flat = { rotation: 0, aspect: 16 / 9 };
+    const moved: TimelineBox = { x: 0.305, y: 0.71, w: 0.4, h: 0.2 };
+    expect(snapMovedBox(moved, lines, 0.01, flat)).toEqual(snapMovedBox(moved, lines, 0.01));
+    const corner = resizeBox(BOX, 'se', { x: 0.195, y: 0.0975 }, SQUARE);
+    expect(snapResizedBox(corner, BOX, 'se', lines, 0.01, false, flat)).toEqual(snapResizedBox(corner, BOX, 'se', lines, 0.01));
+    expect(turnedBoxBounds(BOX, flat)).toBe(BOX);
+  });
+
+  it('a turned MOVE puts an edge of its turned bounds on the line; the box keeps its shape', () => {
+    const bounds = turnedBoxBounds(BOX, TURN);
+    const line = bounds.x - 0.004;
+    const { box, guides } = snapMovedBox(BOX, { x: [line], y: [] }, 0.01, TURN);
+    expect(turnedBoxBounds(box, TURN).x).toBeCloseTo(line, 12);
+    expect([box.w, box.h, box.y]).toEqual([BOX.w, BOX.h, BOX.y]);
+    expect(guides).toEqual([{ axis: 'x', at: line }]);
+  });
+
+  it('a turned CORNER resize puts the bounds edge on the line, the opposite corner fixed, the proportion kept', () => {
+    const resized = resizeBox(BOX, 'se', { x: 0.03, y: 0.04 }, TURN);
+    const right = turnedBoxBounds(resized.box, TURN);
+    const line = right.x + right.w + 0.003;
+    const snapped = snapResizedBox(resized, BOX, 'se', { x: [line], y: [] }, 0.01, false, TURN);
+    const bounds = turnedBoxBounds(snapped.box, TURN);
+    expect(bounds.x + bounds.w).toBeCloseTo(line, 12);
+    expect(snapped.guides).toEqual([{ axis: 'x', at: line }]);
+    expect(snapped.box.w / BOX.w).toBeCloseTo(snapped.scale, 12);
+    expect(snapped.box.h / BOX.h).toBeCloseTo(snapped.scale, 12);
+    const anchor = pointOf(snapped.box, -1, -1);
+    expect(anchor.x).toBeCloseTo(pointOf(BOX, -1, -1).x, 12);
+    expect(anchor.y).toBeCloseTo(pointOf(BOX, -1, -1).y, 12);
+  });
+
+  it('a turned SIDE resize puts the bounds edge on the line, the middle of the opposite side fixed', () => {
+    const resized = resizeBox(BOX, 'e', { x: 0.04, y: 0.01 }, TURN);
+    const right = turnedBoxBounds(resized.box, TURN);
+    const line = right.x + right.w - 0.003;
+    const snapped = snapResizedBox(resized, BOX, 'e', { x: [line], y: [] }, 0.01, false, TURN);
+    const bounds = turnedBoxBounds(snapped.box, TURN);
+    expect(bounds.x + bounds.w).toBeCloseTo(line, 12);
+    expect(snapped.box.h).toBe(BOX.h);
+    expect(snapped.scale).toBe(1);
+    const anchor = pointOf(snapped.box, -1, 0);
+    expect(anchor.x).toBeCloseTo(pointOf(BOX, -1, 0).x, 12);
+    expect(anchor.y).toBeCloseTo(pointOf(BOX, -1, 0).y, 12);
   });
 });
 

@@ -569,7 +569,7 @@
     },
     "frameEdit": {
       "region": "Edit frame layers",
-      "instructions": "Click a layer to select it. Drag to move it, or drag the handles to resize. Tab: next layer · arrows: move (Shift ×10) · Enter: edit text · Esc: deselect.",
+      "instructions": "Click a layer to select it. Drag to move it, or drag the handles to resize. Tab: next layer · arrows: move (Shift ×10) · Enter: edit text · top handle: rotate · [ ]: ±1° (Shift ±15°) · Esc: deselect.",
       "layer": "Layer: {name}",
       "selected": "Selected: {name}",
       "deselected": "Nothing selected",
@@ -577,6 +577,7 @@
       "inTransition": "Editing is not available inside a scene transition — move the playhead.",
       "undone": "Last change undone",
       "redone": "Change redone",
+      "angle": "{deg}°",
       "panel": {
         "label": "Layer properties",
         "empty": "Select a layer on the frame (click or Tab) to see its properties.",
@@ -586,7 +587,8 @@
           "x": "X",
           "y": "Y",
           "w": "Width",
-          "h": "Height"
+          "h": "Height",
+          "rotation": "Rotation (°)"
         },
         "text": {
           "legend": "Text",

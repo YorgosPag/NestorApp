@@ -7,7 +7,7 @@
  * 🔑 It edits only a still frame: a press while playing pauses first and edits the frame that was clicked; inside a
  *   scene transition it refuses and says why (a wipe may clip the box).
  * 🔑 Keyboard (focusable group; keys it does not consume bubble to the player region): Tab/Shift+Tab walk the layers
- *   and LEAVE at the end (no trap) · arrows nudge · Enter types · Esc cancels a drag, else deselects
+ *   and LEAVE at the end (no trap) · arrows nudge · `[` / `]` turn ±1° (Shift ±15°, ADR-957 §3.30) · Enter types · Esc cancels a drag, else deselects
  *   (`frame-edit-keys`). The selection and its geometry are announced in a polite live region.
  * 🔑 Geometry comes from `layersOnScreenAt` — exactly what the painter paints and the preflight checks.
  *
@@ -28,6 +28,7 @@ import {
   layersOnScreenAt,
   nudgeLayerEdit,
   timelineGeometry,
+  turnLayerEdit,
   type LayerOnScreen,
   type VideoTimeline,
 } from '@/lib/media/video-composer';
@@ -97,6 +98,7 @@ function useFrameKeyboard(props: LayerEditOverlayProps, frame: FrameState, cance
     if (!selected) return;
     const key = keyOfLayerOnScreen(selected);
     if (action.kind === 'nudge') edits.edit(key, nudgeLayerEdit(selected, action.direction, timeline, action.shift));
+    else if (action.kind === 'rotate') edits.edit(key, turnLayerEdit(selected, action.stepDeg));
     else edits.startTyping(key);
   };
 }
@@ -155,6 +157,7 @@ export function LayerEditOverlay(props: LayerEditOverlayProps) {
     rootRef, timeline, timeSec, platforms, selected, beginEdit,
     onSelect: edits.select,
     onCommit: edits.edit,
+    onPreview: edits.preview,
   });
   const { drag, preview } = gesture;
   const onKeyDown = useFrameKeyboard(props, frame, () => {
@@ -184,11 +187,14 @@ export function LayerEditOverlay(props: LayerEditOverlayProps) {
       onKeyDown={onKeyDown}
     >
       <p id={hintId} className="sr-only">{t('media.frameEdit.instructions')}</p>
-      {hovered && hovered !== selected ? <FrameBoxOutline box={hovered.box} variant="hover" /> : null}
+      {hovered && hovered !== selected ? <FrameBoxOutline box={hovered.box} rotation={hovered.rotation} variant="hover" /> : null}
       {selected && !typing ? (
         <SelectionFrame
           box={preview?.screenBox ?? selected.box}
+          rotation={preview?.rotation ?? selected.rotation}
           onHandlePointerDown={(event, handle) => drag.begin(event, { kind: 'resize', handle })}
+          onTurnPointerDown={(event) => drag.begin(event, { kind: 'rotate' })}
+          turnReadout={preview?.turnDeg === undefined ? null : t('media.frameEdit.angle', { deg: Math.round(preview.turnDeg * 10) / 10 })}
           handlers={drag.handlers}
         />
       ) : null}
@@ -197,6 +203,7 @@ export function LayerEditOverlay(props: LayerEditOverlayProps) {
         <InlineTextEditor
           layer={typing.layer}
           box={typing.box}
+          rotation={typing.rotation}
           timeline={timeline}
           frameHeightPx={frameHeightPx}
           layerName={layerName(typing)}

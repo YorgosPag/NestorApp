@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/lib/geometry/angle.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:80bd7806a1199eb5425807377ab97328ff261eba4e55c3f502f9673b2d0ec2aa
+// sha256:cb926e92efded38f111f9bd39911c2200ce469bcc27467d0de4996e0a5fdcea4
 
 /**
  * =============================================================================
@@ -104,6 +104,28 @@ export function normalizeAngleDeg(degrees: number): number {
 export function normalizeAngleDegSigned(degrees: number): number {
   const wrapped = normalizeAngleDeg(degrees);
   return wrapped > 180 ? wrapped - 360 : wrapped === 0 ? 0 : wrapped;
+}
+
+/**
+ * Κούμπωμα γωνίας στο πλησιέστερο πολλαπλάσιο του `stepDeg`, **μόνο** αν απέχει έως `toleranceDeg` (μαγνήτης)·
+ * `toleranceDeg = Infinity` ⇒ πάντα (βήμα). Αποτέλεσμα στο `(-180, 180]` ({@link normalizeAngleDegSigned}). Μη
+ * θετικό ή μη πεπερασμένο βήμα ⇒ μόνο κανονικοποίηση. Το `snapped` λέει αν κούμπωσε.
+ *
+ * 🔑 ADR-957 §3.30 Π6: η γενική πράξη· η πολιτική (ποιο βήμα, ποια ανοχή) ανήκει στον καλούντα. Το
+ *   `AngleUtils.snapAngleToStep` του dxf-viewer κάνει την ίδια ερώτηση πίσω από το σύνορο του subapp (CHECK 3.62)
+ *   — υποψήφιο για ενοποίηση, δεν αγγίχθηκε.
+ *
+ * @example snapAngleDeg(88, 90, 3) // → { deg: 90, snapped: true } · snapAngleDeg(-172, 15, Infinity) // → { deg: -165, … }
+ */
+export function snapAngleDeg(
+  degrees: number,
+  stepDeg: number,
+  toleranceDeg: number,
+): { readonly deg: number; readonly snapped: boolean } {
+  if (!(stepDeg > 0) || !Number.isFinite(stepDeg)) return { deg: normalizeAngleDegSigned(degrees), snapped: false };
+  const nearest = Math.round(degrees / stepDeg) * stepDeg;
+  if (Math.abs(degrees - nearest) > toleranceDeg) return { deg: normalizeAngleDegSigned(degrees), snapped: false };
+  return { deg: normalizeAngleDegSigned(nearest), snapped: true };
 }
 
 /**

@@ -20,7 +20,7 @@ import {
 } from '@/config/video-platform-specs';
 import { pointInPolygon } from '@/lib/geometry/planar-polygon';
 import { LAYER_EDIT_LIMITS } from './layer-edits';
-import { pointsBounds, toFrameDelta, toLocalDelta } from './rotated-box';
+import { pointsBounds, toFrameDelta, toLocalDelta, turnedBoxCorners } from './rotated-box';
 import { sceneLayersOnScreen, type LayerOnScreen } from './layers-on-screen';
 import { frameCompositionAt } from './scene-transition';
 import { safeZoneApplies, safeZoneCoveredBoxes } from './safe-zone-check';
@@ -134,8 +134,19 @@ function anchoredBox(
   return { x: x + turned.x - shift.x, y: y + turned.y - shift.y, w, h };
 }
 
-/** Snapping judges the unturned edges until Φ3 Κ5 (the guides go to the turned outline's bounds — Figma). */
-const UNTURNED = { rotation: 0, aspect: 1 } as const;
+/** A box's turn: radians clockwise on screen, and the frame width / height it turns in (square space). */
+export interface BoxTurn {
+  readonly rotation: number;
+  readonly aspect: number;
+}
+
+/** No turn: the default of every snap — the unturned path, bit for bit as before §3.30. */
+const UNTURNED: BoxTurn = { rotation: 0, aspect: 1 };
+
+/** The axis-aligned bounds of `box` turned about its centre: what a turned box snaps with (Figma, ADR-957 §3.30 Π5). */
+export function turnedBoxBounds(box: TimelineBox, turn: BoxTurn): TimelineBox {
+  return turn.rotation === 0 ? box : pointsBounds(turnedBoxCorners(box, turn.rotation, turn.aspect));
+}
 
 /** The scale a corner drag asks for: the motion projected on the box diagonal, in a square space. */
 function cornerScale(box: TimelineBox, local: FramePoint, handle: BoxHandle, opts: ResizeOptions): number {
@@ -237,8 +248,16 @@ function nearestSnap(values: readonly number[], lines: readonly number[], thresh
   return best;
 }
 
-/** A MOVED box: its left/centre/right and top/middle/bottom snap, each axis on its own. */
-export function snapMovedBox(box: TimelineBox, lines: SnapLines, threshold: number): SnapResult {
+/**
+ * A MOVED box: its left/centre/right and top/middle/bottom snap, each axis on its own. A turned box (`turn`) snaps
+ * with the edges of its turned bounds, and the box moves by the same shift (a move does not change the shape).
+ */
+export function snapMovedBox(box: TimelineBox, lines: SnapLines, threshold: number, turn: BoxTurn = UNTURNED): SnapResult {
+  if (turn.rotation !== 0) {
+    const bounds = turnedBoxBounds(box, turn);
+    const snapped = snapMovedBox(bounds, lines, threshold);
+    return { ...snapped, box: { ...box, x: box.x + snapped.box.x - bounds.x, y: box.y + snapped.box.y - bounds.y } };
+  }
   const sx = nearestSnap(edgesOf(box, 'x'), lines.x, threshold);
   const sy = nearestSnap(edgesOf(box, 'y'), lines.y, threshold);
   const guides: SnapGuide[] = [];
@@ -253,9 +272,69 @@ function draggedEdge(box: TimelineBox, axis: 'x' | 'y', sign: -1 | 1): number {
   return sign === 1 ? far : near;
 }
 
+/** What a turned resize changes: the uniform scale (corner) or the length of the dragged side. */
+interface TurnedResize {
+  readonly start: TimelineBox;
+  readonly handle: BoxHandle;
+  readonly alt: boolean;
+  readonly turn: BoxTurn;
+}
+
+function sizeAtParam(r: TurnedResize, param: number): { readonly w: number; readonly h: number } {
+  if (isCornerHandle(r.handle)) return { w: r.start.w * param, h: r.start.h * param };
+  return handleSigns(r.handle).sx !== 0 ? { w: param, h: r.start.h } : { w: r.start.w, h: param };
+}
+
+function boxAtParam(r: TurnedResize, param: number): TimelineBox {
+  return anchoredBox(r.start, r.handle, sizeAtParam(r, param), r.alt, r.turn);
+}
+
+/** The smallest parameter a resize allows: `minBoxSide` on the short side (corner) or on the dragged side. */
+function minParam(r: TurnedResize): number {
+  const min = LAYER_EDIT_LIMITS.minBoxSide;
+  return isCornerHandle(r.handle) ? min / Math.min(r.start.w, r.start.h) : min;
+}
+
+interface ParamSnap {
+  readonly param: number;
+  readonly shift: number;
+  readonly guide: SnapGuide;
+}
+
+/**
+ * The snap of a turned resize: the 4 edges of the turned bounds are affine in the parameter (the anchor is fixed on
+ * screen and the turn is fixed), so two evaluations give each edge's slope, and the parameter that puts an edge on a
+ * line is solved exactly. The closest edge within `threshold` wins; edges that do not move never snap.
+ */
+function snapTurnedParam(r: TurnedResize, param: number, lines: SnapLines, threshold: number): ParamSnap | null {
+  const now = turnedBoxBounds(boxAtParam(r, param), r.turn);
+  const next = turnedBoxBounds(boxAtParam(r, param + 1), r.turn);
+  let best: ParamSnap | null = null;
+  for (const axis of ['x', 'y'] as const) {
+    const [nearNow, , farNow] = edgesOf(now, axis);
+    const [nearNext, , farNext] = edgesOf(next, axis);
+    for (const [edge, slope] of [[nearNow, nearNext - nearNow], [farNow, farNext - farNow]] as const) {
+      if (Math.abs(slope) < 1e-12) continue;
+      const snap = nearestSnap([edge], lines[axis], threshold);
+      if (!snap || (best && Math.abs(snap.shift) >= Math.abs(best.shift))) continue;
+      best = { param: param + snap.shift / slope, shift: snap.shift, guide: { axis, at: snap.at } };
+    }
+  }
+  return best && best.param >= minParam(r) ? best : null;
+}
+
+function snapTurnedResize(resized: ResizeResult, r: TurnedResize, lines: SnapLines, threshold: number): SnapResult {
+  const corner = isCornerHandle(r.handle);
+  const param = corner ? resized.scale : handleSigns(r.handle).sx !== 0 ? resized.box.w : resized.box.h;
+  const snap = snapTurnedParam(r, param, lines, threshold);
+  if (!snap) return { ...resized, guides: [] };
+  return { box: boxAtParam(r, snap.param), guides: [snap.guide], scale: corner ? snap.param : 1 };
+}
+
 /**
  * A RESIZED box: only the edges the handle drags snap. A corner keeps its proportion — the axis that snaps closer
- * decides the scale, the other follows (Figma).
+ * decides the scale, the other follows (Figma). A turned box (`turn`, ADR-957 §3.30 Π5) snaps with the edges of its
+ * turned bounds that the drag moves, its anchor staying fixed on screen.
  */
 export function snapResizedBox(
   resized: ResizeResult,
@@ -264,7 +343,9 @@ export function snapResizedBox(
   lines: SnapLines,
   threshold: number,
   alt = false,
+  turn: BoxTurn = UNTURNED,
 ): SnapResult {
+  if (turn.rotation !== 0) return snapTurnedResize(resized, { start, handle, alt, turn }, lines, threshold);
   const { sx, sy } = handleSigns(handle);
   const box = resized.box;
   const snapX = sx === 0 ? null : nearestSnap([draggedEdge(box, 'x', sx)], lines.x, threshold);

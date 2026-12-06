@@ -61,6 +61,28 @@ describe('frameEditKeyAction', () => {
   it('player keys are not ours (Space, J/K/L)', () => {
     for (const k of [' ', 'j', 'k', 'l']) expect(frameEditKeyAction(key(k), SELECTED_TEXT)).toBeNull();
   });
+
+  it('§3.30 — `[` / `]` turn a selected layer by ∓1°, Shift ∓15° (Figma), by the PHYSICAL key', () => {
+    expect(frameEditKeyAction(key(']', { code: 'BracketRight' }), SELECTED_SHAPE)).toEqual({ kind: 'rotate', stepDeg: 1 });
+    expect(frameEditKeyAction(key('[', { code: 'BracketLeft' }), SELECTED_TEXT)).toEqual({ kind: 'rotate', stepDeg: -1 });
+    // Shift on a US layout types `{` / `}` — the physical key still decides.
+    expect(frameEditKeyAction(key('{', { code: 'BracketLeft', shiftKey: true }), SELECTED_SHAPE)).toEqual({ kind: 'rotate', stepDeg: -15 });
+    expect(frameEditKeyAction(key('}', { code: 'BracketRight', shiftKey: true }), SELECTED_SHAPE)).toEqual({ kind: 'rotate', stepDeg: 15 });
+  });
+
+  it('§3.30 — another layout puts another character on the bracket keys: the code wins; no code ⇒ the key', () => {
+    expect(frameEditKeyAction(key('+', { code: 'BracketRight' }), SELECTED_SHAPE)).toEqual({ kind: 'rotate', stepDeg: 1 });
+    expect(frameEditKeyAction(key(']', { code: 'Digit9' }), SELECTED_SHAPE)).toBeNull();
+    expect(frameEditKeyAction(key(']'), SELECTED_SHAPE)).toEqual({ kind: 'rotate', stepDeg: 1 });
+    expect(frameEditKeyAction(key('['), SELECTED_SHAPE)).toEqual({ kind: 'rotate', stepDeg: -1 });
+  });
+
+  it('§3.30 — without a selection, or with Ctrl/Cmd/Alt, the brackets are not ours', () => {
+    expect(frameEditKeyAction(key(']', { code: 'BracketRight' }), NOTHING)).toBeNull();
+    expect(frameEditKeyAction(key(']', { code: 'BracketRight', ctrlKey: true }), SELECTED_SHAPE)).toBeNull();
+    expect(frameEditKeyAction(key('[', { code: 'BracketLeft', altKey: true }), SELECTED_SHAPE)).toBeNull();
+    expect(frameEditKeyAction(key('[', { code: 'BracketLeft', metaKey: true }), SELECTED_SHAPE)).toBeNull();
+  });
 });
 
 describe('consumeFrameEditEscape — the escape-layers contract (rung 3, owner on the element)', () => {

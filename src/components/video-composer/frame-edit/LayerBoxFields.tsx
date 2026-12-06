@@ -7,6 +7,8 @@
  * NumericField scrub handle: a scrub commits on every step and would record dozens of history steps.
  *
  * 🔑 A text box has AUTO height (§3.26): its H is shown, never typed — the lines decide it.
+ * 🔑 ADR-957 §3.30 Π6: the 5th field is the turn in degrees (the keyboard alternative of the turn handle). No
+ *   min/max: what is typed wraps to (−180, 180] (270 ⇒ −90, Figma), one undo step per commit.
  *
  * @module components/video-composer/frame-edit/LayerBoxFields
  */
@@ -16,6 +18,7 @@ import { useId } from 'react';
 import { Label } from '@/components/ui/label';
 import { NumericField } from '@/components/ui/numeric-field';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
+import { normalizeAngleDegSigned } from '@/lib/geometry/angle';
 import {
   boxFromOutputPixels,
   boxToOutputPixels,
@@ -30,13 +33,16 @@ export interface LayerBoxFieldsProps {
   readonly frame: Pick<VideoFrameGeometry, 'width' | 'height'>;
   readonly autoHeight: boolean;
   readonly onCommit: (box: TimelineBox) => void;
+  /** Stored turn, degrees clockwise (absent = 0). */
+  readonly rotation: number;
+  readonly onRotationCommit: (degrees: number) => void;
 }
 
 const FIELDS: readonly (keyof BoxInPixels)[] = ['x', 'y', 'w', 'h'];
 /** The draft while typing lives in the field itself; only `onCommit` (Enter · blur · arrow) writes a history step. */
 const IGNORE_WHILE_TYPING = (): void => undefined;
 
-export function LayerBoxFields({ box, frame, autoHeight, onCommit }: LayerBoxFieldsProps) {
+export function LayerBoxFields({ box, frame, autoHeight, onCommit, rotation, onRotationCommit }: LayerBoxFieldsProps) {
   const { t } = useTranslation('files-media');
   const baseId = useId();
   const px = boxToOutputPixels(box, frame);
@@ -59,6 +65,19 @@ export function LayerBoxFields({ box, frame, autoHeight, onCommit }: LayerBoxFie
           />
         </p>
       ))}
+      <p className="m-0 flex items-center gap-2">
+        <Label htmlFor={`${baseId}-rotation`} className="w-14 shrink-0">{t('media.frameEdit.panel.box.rotation')}</Label>
+        <NumericField
+          id={`${baseId}-rotation`}
+          value={rotation}
+          step={1}
+          onValueChange={IGNORE_WHILE_TYPING}
+          onCommit={(value) => {
+            const turned = normalizeAngleDegSigned(value);
+            if (Number.isFinite(turned) && turned !== rotation) onRotationCommit(turned);
+          }}
+        />
+      </p>
     </fieldset>
   );
 }

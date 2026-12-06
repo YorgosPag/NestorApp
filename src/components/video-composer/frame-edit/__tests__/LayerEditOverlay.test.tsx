@@ -10,7 +10,7 @@ import React from 'react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 
 import { installPointerEvents } from '@/test-utils/pointer-event';
-import type { TimelineLayer } from '@/lib/media/video-composer';
+import { frameAspect, type TimelineLayer } from '@/lib/media/video-composer';
 import { chapter, scene, timeline } from '@/lib/media/video-composer/__tests__/timeline-fixtures';
 
 import { useLayerEdits, type LayerEditsController } from '../../editor/use-layer-edits';
@@ -150,6 +150,81 @@ describe('LayerEditOverlay', () => {
     expect(edits.state.doc.edits[TEXT_KEY]?.text).toBe('Καλημέρα');
     expect(edits.history.past).toHaveLength(1);
     expect(screen.queryByRole('textbox')).toBeNull();
+  });
+
+  it('Ε9 — the turn handle: the canvas draft follows the pointer, pointerup records ONE step and clears it', () => {
+    const { container } = render(<Harness />);
+    act(() => edits.select(RECT_KEY));
+    const handle = container.querySelector<HTMLElement>('[data-frame-turn-handle]');
+    if (!handle) throw new Error('no turn handle');
+    // RECT's centre is (75, 75) px of the mocked 100 × 100 box. Angles are measured in the SQUARE space of the
+    // frame (x · aspect — `rotated-box`), so on this 9:16 timeline «up → up-right» is atan(20·aspect / 20).
+    const aspect = frameAspect(TL);
+    const deg = (dx: number, dy: number) => (Math.atan2(dx * aspect, dy) * 180) / Math.PI;
+    fireEvent.pointerDown(handle, at(75, 55));
+    fireEvent.pointerMove(frameRoot(), at(95, 55));
+    expect(edits.draft?.key).toBe(RECT_KEY);
+    expect(edits.draft?.patch.rotation).toBeCloseTo(deg(20, 20), 9);
+    expect(edits.history.past).toHaveLength(0);
+    expect(edits.state.doc.edits[RECT_KEY]).toBeUndefined();
+    fireEvent.pointerMove(frameRoot(), at(95, 57));
+    fireEvent.pointerUp(frameRoot(), at(95, 57));
+    expect(edits.draft).toBeNull();
+    expect(edits.history.past).toHaveLength(1);
+    // The LAST pointer position, (20, −18) px from the centre — far from 0/90, so the magnet is off.
+    expect(edits.state.doc.edits[RECT_KEY]?.rotation).toBeCloseTo(deg(20, 18), 9);
+  });
+
+  it('Ε9β — the press itself turns nothing: a press and release without a move records no step', () => {
+    const { container } = render(<Harness />);
+    act(() => edits.select(RECT_KEY));
+    const handle = container.querySelector<HTMLElement>('[data-frame-turn-handle]');
+    if (!handle) throw new Error('no turn handle');
+    fireEvent.pointerDown(handle, at(75, 55));
+    fireEvent.pointerUp(frameRoot(), at(75, 55));
+    expect(edits.draft).toBeNull();
+    expect(edits.history.past).toHaveLength(0);
+  });
+
+  it('Ε10 — Esc during a turn: the draft is cleared, nothing recorded', () => {
+    const { container } = render(<Harness />);
+    act(() => edits.select(RECT_KEY));
+    const handle = container.querySelector<HTMLElement>('[data-frame-turn-handle]');
+    if (!handle) throw new Error('no turn handle');
+    fireEvent.pointerDown(handle, at(75, 55));
+    fireEvent.pointerMove(frameRoot(), at(95, 55));
+    expect(edits.draft).not.toBeNull();
+    fireEvent.keyDown(frameRoot(), { key: 'Escape' });
+    expect(edits.draft).toBeNull();
+    fireEvent.pointerUp(frameRoot(), at(95, 55));
+    expect(edits.history.past).toHaveLength(0);
+  });
+
+  it('Ε11 — `]` on the frame turns the selected layer by +1° as ONE step (the physical key)', () => {
+    render(<Harness />);
+    act(() => edits.select(RECT_KEY));
+    fireEvent.keyDown(frameRoot(), { key: ']', code: 'BracketRight' });
+    expect(edits.history.past).toHaveLength(1);
+    expect(edits.state.doc.edits[RECT_KEY]?.rotation).toBe(1);
+    // The harness hands the overlay the SOURCE timeline (the workspace hands it the edited one), so each press turns
+    // from the source's 0°: Shift+`[` ⇒ −15, a second ONE step.
+    fireEvent.keyDown(frameRoot(), { key: '{', code: 'BracketLeft', shiftKey: true });
+    expect(edits.history.past).toHaveLength(2);
+    expect(edits.state.doc.edits[RECT_KEY]?.rotation).toBe(-15);
+  });
+
+  it('Ε12 — `[ ]` pressed elsewhere (e.g. the timeline lane, where they pick start/end) never turn the layer', () => {
+    render(
+      <>
+        <Harness />
+        <button type="button">lane</button>
+      </>,
+    );
+    act(() => edits.select(RECT_KEY));
+    fireEvent.keyDown(screen.getByRole('button', { name: 'lane' }), { key: ']', code: 'BracketRight' });
+    fireEvent.keyDown(screen.getByText('media.frameEdit.instructions'), { key: '[', code: 'BracketLeft' });
+    expect(edits.history.past).toHaveLength(0);
+    expect(edits.state.doc.edits[RECT_KEY]).toBeUndefined();
   });
 
   it('Ε8 — no commit while an IME composition is open; unchanged text records nothing', () => {

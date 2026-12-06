@@ -7,14 +7,20 @@
  *
  * 🔑 Handles are pointer targets only (`aria-hidden`): the keyboard alternative of every drag is the arrows on the
  *   selected layer plus the X/Y/W/H fields of the panel (WCAG 2.5.7) — never a tab stop per handle.
+ * 🔑 ADR-957 §3.30 Π6: a turned layer's frame turns WITH it — one group placed at the unturned box and turned about
+ *   its centre (CSS px ⇒ the same square-space turn the painter makes); outline, handles and the turn handle live in
+ *   the group's own fractions. The turn handle is a stalk above the middle of the top edge (Canva · CapCut — also a
+ *   good touch target). Its keyboard alternative: `[` / `]` and the angle field of the panel (WCAG 2.5.7).
+ * 🔑 The angle readout is NOT in the turned group: it sits unturned at the box centre, so it never reads upside down.
  *
  * @module components/video-composer/frame-edit/SelectionFrame
  */
 
-import { useRef, type PointerEvent } from 'react';
+import { useRef, type PointerEvent, type ReactNode } from 'react';
 
 import { useFractionalPlacement } from '@/hooks/layout/useFractionalPlacement';
 import type { PointerDragElementHandlers } from '@/hooks/gestures/usePointerDrag';
+import { radToDeg } from '@/lib/geometry/angle';
 import { BOX_HANDLES, handlePoint, type BoxHandle, type SnapGuide, type TimelineBox } from '@/lib/media/video-composer';
 import { cn } from '@/lib/utils';
 
@@ -29,32 +35,56 @@ const HANDLE_CURSOR: Readonly<Record<BoxHandle, string>> = {
   w: 'cursor-ew-resize',
 };
 
-/** An outline of a box of the frame. */
-export function FrameBoxOutline({ box, variant }: { readonly box: TimelineBox; readonly variant: 'hover' | 'selected' }) {
+/** The group's own space: handles and outline are placed in fractions of the (unturned) box. */
+const UNIT_BOX: TimelineBox = { x: 0, y: 0, w: 1, h: 1 };
+
+/** The layer's own space on the frame: its unturned box, turned about its centre (`rotation` radians, clockwise). */
+function TurnedGroup({ box, rotation, children }: {
+  readonly box: TimelineBox;
+  readonly rotation: number;
+  readonly children: ReactNode;
+}) {
   const ref = useRef<HTMLSpanElement>(null);
-  useFractionalPlacement(ref, { start: box.x, width: box.w, top: box.y, height: box.h });
+  const rotateDeg = rotation === 0 ? undefined : radToDeg(rotation);
+  useFractionalPlacement(ref, { start: box.x, width: box.w, top: box.y, height: box.h, rotateDeg });
+  return (
+    <span ref={ref} data-frame-group="" className="pointer-events-none absolute block">
+      {children}
+    </span>
+  );
+}
+
+function GroupOutline({ variant }: { readonly variant: 'hover' | 'selected' }) {
   return (
     <span
-      ref={ref}
       aria-hidden="true"
-      className={cn(
-        'pointer-events-none absolute block border-primary',
-        variant === 'hover' ? 'border' : 'border-2',
-      )}
+      className={cn('pointer-events-none absolute inset-0 block border-primary', variant === 'hover' ? 'border' : 'border-2')}
     />
+  );
+}
+
+/** An outline of a box of the frame, turned with its layer. */
+export function FrameBoxOutline({ box, rotation = 0, variant }: {
+  readonly box: TimelineBox;
+  readonly rotation?: number;
+  readonly variant: 'hover' | 'selected';
+}) {
+  return (
+    <TurnedGroup box={box} rotation={rotation}>
+      <GroupOutline variant={variant} />
+    </TurnedGroup>
   );
 }
 
 interface HandleProps {
   readonly handle: BoxHandle;
-  readonly box: TimelineBox;
   readonly onPointerDown: (event: PointerEvent<HTMLElement>, handle: BoxHandle) => void;
   readonly handlers: PointerDragElementHandlers;
 }
 
-function ResizeHandle({ handle, box, onPointerDown, handlers }: HandleProps) {
+function ResizeHandle({ handle, onPointerDown, handlers }: HandleProps) {
   const ref = useRef<HTMLSpanElement>(null);
-  const at = handlePoint(box, handle);
+  const at = handlePoint(UNIT_BOX, handle);
   useFractionalPlacement(ref, { start: at.x, top: at.y });
   return (
     <span
@@ -62,7 +92,7 @@ function ResizeHandle({ handle, box, onPointerDown, handlers }: HandleProps) {
       aria-hidden="true"
       data-frame-handle={handle}
       className={cn(
-        'absolute block h-2 w-2 -translate-x-1/2 -translate-y-1/2 border border-primary bg-background',
+        'pointer-events-auto absolute block h-2 w-2 -translate-x-1/2 -translate-y-1/2 border border-primary bg-background',
         HANDLE_CURSOR[handle],
       )}
       onPointerDown={(event) => {
@@ -75,19 +105,71 @@ function ResizeHandle({ handle, box, onPointerDown, handlers }: HandleProps) {
   );
 }
 
-export interface SelectionFrameProps {
-  readonly box: TimelineBox;
-  readonly onHandlePointerDown: HandleProps['onPointerDown'];
+interface TurnHandleProps {
+  readonly onPointerDown: (event: PointerEvent<HTMLElement>) => void;
   readonly handlers: PointerDragElementHandlers;
 }
 
-export function SelectionFrame({ box, onHandlePointerDown, handlers }: SelectionFrameProps) {
+/** The stalk above the middle of the top edge and its knob — the pointer target of a turn. */
+function TurnHandle({ onPointerDown, handlers }: TurnHandleProps) {
+  return (
+    <span aria-hidden="true" className="absolute bottom-full left-1/2 flex -translate-x-1/2 flex-col items-center">
+      <span
+        data-frame-turn-handle=""
+        className="pointer-events-auto block h-3 w-3 cursor-grab rounded-full border border-primary bg-background active:cursor-grabbing"
+        onPointerDown={(event) => {
+          event.stopPropagation();
+          onPointerDown(event);
+        }}
+        {...handlers}
+      />
+      <span className="block h-4 w-px bg-primary" />
+    </span>
+  );
+}
+
+/**
+ * The angle while turning, unturned at the box centre (never upside down). Painted with the design system's tooltip pair
+ * (`bg-popover` + `text-popover-foreground` + `shadow-md`, `ui/tooltip`): a surface token is never used as ink (CHECK 3.38).
+ */
+function TurnReadout({ box, text }: { readonly box: TimelineBox; readonly text: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  useFractionalPlacement(ref, { start: box.x + box.w / 2, top: box.y + box.h / 2 });
+  return (
+    <span
+      ref={ref}
+      aria-hidden="true"
+      data-frame-turn-readout=""
+      className="pointer-events-none absolute block -translate-x-1/2 -translate-y-1/2 rounded bg-popover px-1 text-xs tabular-nums text-popover-foreground shadow-md"
+    >
+      {text}
+    </span>
+  );
+}
+
+export interface SelectionFrameProps {
+  readonly box: TimelineBox;
+  /** Turn of the layer on screen, radians clockwise; absent = 0. */
+  readonly rotation?: number;
+  readonly onHandlePointerDown: HandleProps['onPointerDown'];
+  readonly onTurnPointerDown: TurnHandleProps['onPointerDown'];
+  /** While turning: the readout (e.g. «45°»), else `null`. */
+  readonly turnReadout: string | null;
+  readonly handlers: PointerDragElementHandlers;
+}
+
+export function SelectionFrame(props: SelectionFrameProps) {
+  const { box, rotation = 0, onHandlePointerDown, onTurnPointerDown, turnReadout, handlers } = props;
   return (
     <>
-      <FrameBoxOutline box={box} variant="selected" />
-      {BOX_HANDLES.map((handle) => (
-        <ResizeHandle key={handle} handle={handle} box={box} onPointerDown={onHandlePointerDown} handlers={handlers} />
-      ))}
+      <TurnedGroup box={box} rotation={rotation}>
+        <GroupOutline variant="selected" />
+        {BOX_HANDLES.map((handle) => (
+          <ResizeHandle key={handle} handle={handle} onPointerDown={onHandlePointerDown} handlers={handlers} />
+        ))}
+        <TurnHandle onPointerDown={onTurnPointerDown} handlers={handlers} />
+      </TurnedGroup>
+      {turnReadout !== null ? <TurnReadout box={box} text={turnReadout} /> : null}
     </>
   );
 }

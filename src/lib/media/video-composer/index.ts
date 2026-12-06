@@ -147,9 +147,11 @@ export {
   framePointAt,
   gestureFrameAt,
   nudgeLayerEdit,
+  turnLayerEdit,
   type FrameEditGesture,
   type GestureFrame,
 } from './frame-edit-session';
+export { ROTATION_SNAP } from './rotation-snap';
 export {
   applyEditorStep,
   audioStep,

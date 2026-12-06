@@ -38,7 +38,6 @@ import { useTranslation } from '@/i18n/hooks/useTranslation';
 import {
   collectTimelineMusicIds,
   frameTimeSec,
-  withLayerTextHidden,
   withTimelineAudio,
   type LayerOnScreen,
   type TimelineAssets,
@@ -64,7 +63,7 @@ import { useAudioEdits } from './use-audio-edits';
 import { useEditorHistory, type EditorHistoryController } from './use-editor-history';
 import { useEditorPictureChecks } from './use-editor-picture-checks';
 import { useEditorRecipe, useRecipeEdits, type EditorRecipeOptions } from './use-editor-recipe';
-import type { LayerEditsController } from './use-layer-edits';
+import { usePaintedTimeline, type LayerEditsController } from './use-layer-edits';
 import { useVideoEditorShortcuts } from './useVideoEditorShortcuts';
 
 export interface VideoEditorWorkspaceProps {
@@ -144,7 +143,10 @@ function useVideoEditorState(props: VideoEditorWorkspaceProps) {
   });
   useEditorRecipe({ source: props.timeline, options: props.recipe, edits: handle, audio: audio.settled, poster, history });
   const { typingKey } = layerEdits.state;
-  const painted = useMemo(() => withLayerTextHidden(captions.displayTimeline, typingKey), [captions.displayTimeline, typingKey]);
+  // Preview only: a gesture's draft follows the pointer live (§3.30), the text being typed is hidden (§3.27).
+  const painted = usePaintedTimeline({
+    display: captions.displayTimeline, source: props.timeline, doc: layerEdits.state.doc, typingKey, draft: layerEdits.draft,
+  });
   const engine = useTimelinePlayerEngine({
     timeline: painted, assets, loop: false, autoPlay: props.autoPlay ?? false,
     suspended: exportJob.exporting, repaintKey: fonts.version,

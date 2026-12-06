@@ -9,10 +9,12 @@ import {
   gestureFrameAt,
   nudgeLayerEdit,
   toBaseBox,
+  turnLayerEdit,
   type GestureContext,
 } from '../frame-edit-session';
+import { degToRad } from '@/lib/geometry/angle';
 import type { LayerOnScreen } from '../layers-on-screen';
-import { turnedBoxCorners } from '../rotated-box';
+import { toFrameDelta, turnedBoxCorners } from '../rotated-box';
 import type { TimelineBox, TimelineLayer, TimelineTextLayer } from '../timeline-types';
 import { chapter, scene, timeline } from './timeline-fixtures';
 
@@ -105,6 +107,66 @@ describe('gestureFrameAt — resize', () => {
       { kind: 'resize', target: on(rect), from: { x: 0.6, y: 0.4 }, handle: 'se' }, { x: 0.8, y: 0.5 }, CTX,
     );
     expect(Object.keys(frame.edit)).toEqual(['box']);
+  });
+});
+
+describe('gestureFrameAt — rotate (ADR-957 §3.30 Π6)', () => {
+  // A rect turned 30° about its centre (0.4, 0.3); a pointer on a circle of radius 0.25 around it.
+  const RECT = { id: 'r', kind: 'rect', fill: '#000', box: BOX, rotation: 30 } as TimelineLayer;
+  const target: LayerOnScreen = { ...on(RECT), rotation: degToRad(30) };
+  const centre = { x: 0.4, y: 0.3 };
+  /** The point `deg` clockwise from straight above the centre (square frame). */
+  const around = (deg: number) => ({ x: centre.x + 0.25 * Math.sin(degToRad(deg)), y: centre.y - 0.25 * Math.cos(degToRad(deg)) });
+  const turn = (toDeg: number, ctx: Partial<GestureContext> = {}) =>
+    gestureFrameAt({ kind: 'rotate', target, from: around(0) }, around(toDeg), { ...CTX, ...ctx });
+
+  it('the angle is RELATIVE to the press: a press without motion keeps the stored angle (no jump)', () => {
+    const frame = turn(0);
+    expect(frame.turnDeg).toBeCloseTo(30, 9);
+    expect(frame.edit).toEqual({ rotation: frame.turnDeg });
+    expect(frame.rotation).toBeCloseTo(degToRad(30), 12);
+    expect(frame.screenBox).toBe(BOX);
+  });
+
+  it('the stored angle + how far the pointer went round the centre', () => {
+    expect(turn(37).turnDeg).toBeCloseTo(67, 9);
+    expect(turn(-50).turnDeg).toBeCloseTo(-20, 9);
+  });
+
+  it('the magnet holds near a right angle (no key) — Ctrl/⌘ releases it', () => {
+    expect(turn(58).turnDeg).toBe(90);
+    expect(turn(58, { suspend: true }).turnDeg).toBeCloseTo(88, 9);
+  });
+
+  it('Shift ⇒ a multiple of 15°; Ctrl/⌘ with Shift ⇒ the raw angle', () => {
+    expect(turn(37, { shift: true }).turnDeg).toBe(60);
+    expect(turn(37, { shift: true, suspend: true }).turnDeg).toBeCloseTo(67, 9);
+  });
+});
+
+describe('gestureFrameAt — resize of a TURNED layer goes along its own axes (ADR-957 §3.30, the fixed bug)', () => {
+  it('a drag along the turned x axis widens the box by exactly that much', () => {
+    const RECT = { id: 'r', kind: 'rect', fill: '#000', box: BOX, rotation: 30 } as TimelineLayer;
+    const target: LayerOnScreen = { ...on(RECT), rotation: degToRad(30) };
+    const along = toFrameDelta({ x: 0.05, y: 0 }, degToRad(30), 1);
+    const from = { x: 0.6, y: 0.3 };
+    const frame = gestureFrameAt({ kind: 'resize', target, from, handle: 'e' }, { x: from.x + along.x, y: from.y + along.y }, CTX);
+    expect(frame.screenBox.w).toBeCloseTo(BOX.w + 0.05, 12);
+    expect(frame.rotation).toBeCloseTo(degToRad(30), 12);
+  });
+});
+
+describe('turnLayerEdit — the keyboard turn `[` / `]`', () => {
+  const layer = (rotation?: number) => on({ id: 'r', kind: 'rect', fill: '#000', box: BOX, rotation } as TimelineLayer);
+
+  it('the stored angle + the step, ONE edit of the rotation only', () => {
+    expect(turnLayerEdit(layer(10), 1)).toEqual({ rotation: 11 });
+    expect(turnLayerEdit(layer(), -15)).toEqual({ rotation: -15 });
+  });
+
+  it('wraps to (−180, 180]', () => {
+    expect(turnLayerEdit(layer(175), 15)).toEqual({ rotation: -170 });
+    expect(turnLayerEdit(layer(-179), -1)).toEqual({ rotation: 180 });
   });
 });
 

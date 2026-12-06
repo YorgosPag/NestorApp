@@ -11,6 +11,9 @@
  * 🔑 Μη πεπερασμένος αριθμός (NaN · ∞) ⇒ 0: ποτέ `NaN%` στο CSS, που ο browser θα αγνοούσε σιωπηλά.
  * 🔑 Καταναλωτές: οι λωρίδες του επεξεργαστή βίντεο (`lanes/`, ADR-957 §3.21) και το inline κείμενο στο καρέ
  *   (ADR-957 §3.27). Το `LaneSpan` (`{ start, width }`) ταιριάζει δομικά.
+ * 🔑 `rotateDeg` (ADR-957 §3.30, προσθετικό): στροφή γύρω από το κέντρο του στοιχείου (`transform: rotate()`,
+ *   δεξιόστροφα, σε px οθόνης ⇒ ένα τετράγωνο μένει τετράγωνο). Χωρίς αυτό δεν γράφεται `transform`· αν είχε
+ *   γραφτεί, καθαρίζεται — ίδιος κανόνας με τα υπόλοιπα πεδία.
  */
 import { useLayoutEffect, type RefObject } from 'react';
 
@@ -22,6 +25,8 @@ export interface FractionalPlacement {
   /** Πάνω άκρη. */
   readonly top?: number;
   readonly height?: number;
+  /** Στροφή σε μοίρες γύρω από το κέντρο, δεξιόστροφα· απούσα ⇒ καμία. */
+  readonly rotateDeg?: number;
 }
 
 /** Ένα κλάσμα ως ποσοστό CSS· μη πεπερασμένο ⇒ 0. */
@@ -34,8 +39,13 @@ function place(style: CSSStyleDeclaration, property: 'left' | 'width' | 'top' | 
   else style.setProperty(property, fractionToPercent(value));
 }
 
+function turn(style: CSSStyleDeclaration, degrees: number | undefined): void {
+  if (degrees === undefined) style.removeProperty('transform');
+  else style.setProperty('transform', `rotate(${Number.isFinite(degrees) ? degrees : 0}deg)`);
+}
+
 export function useFractionalPlacement(ref: RefObject<HTMLElement | null>, placement: FractionalPlacement): void {
-  const { start, width, top, height } = placement;
+  const { start, width, top, height, rotateDeg } = placement;
   useLayoutEffect(() => {
     const element = ref.current;
     if (!element) return;
@@ -43,5 +53,6 @@ export function useFractionalPlacement(ref: RefObject<HTMLElement | null>, place
     place(element.style, 'width', width);
     place(element.style, 'top', top);
     place(element.style, 'height', height);
-  }, [ref, start, width, top, height]);
+    turn(element.style, rotateDeg);
+  }, [ref, start, width, top, height, rotateDeg]);
 }

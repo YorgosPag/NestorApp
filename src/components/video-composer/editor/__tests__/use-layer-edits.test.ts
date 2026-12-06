@@ -5,9 +5,24 @@
  */
 import { act, renderHook } from '@testing-library/react';
 
-import { EMPTY_LAYER_EDITS } from '@/lib/media/video-composer/layer-edits';
+import type { TimelineLayer, TimelineTextLayer, VideoTimeline } from '@/lib/media/video-composer';
+import { chapter, scene, timeline } from '@/lib/media/video-composer/__tests__/timeline-fixtures';
+import { applyLayerEdit, EMPTY_LAYER_EDITS, type LayerEdit, type LayerEditsDocument } from '@/lib/media/video-composer/layer-edits';
 
-import { initialLayerEditsState, layerEditsReducer, useLayerEdits, type LayerEditsState } from '../use-layer-edits';
+import {
+  initialLayerEditsState,
+  layerEditsReducer,
+  useEditedTimeline,
+  useLayerEdits,
+  usePaintedTimeline,
+  type LayerEditDraft,
+  type LayerEditsState,
+} from '../use-layer-edits';
+
+// jsdom has no canvas: a deterministic width, so the auto height (K7) of a text layer is known.
+jest.mock('@/lib/media/video-composer/canvas-text-measure', () => ({
+  createCanvasTextMeasure: () => (text: string, fontPx: number) => text.length * fontPx * 0.5,
+}));
 
 const BOX = { x: 0.1, y: 0.1, w: 0.3, h: 0.1 };
 const KEY = 's1/t1';
@@ -100,5 +115,90 @@ describe('useLayerEdits — steps in the ONE editor history', () => {
     expect(result.current.history.past).toHaveLength(2);
     act(() => result.current.undo());
     expect(result.current.state.doc).toBe(edited);
+  });
+});
+
+describe('the draft of a gesture — painted, never recorded (ADR-957 §3.30)', () => {
+  const RECT: TimelineLayer = { id: 'r', kind: 'rect', fill: '#000', box: BOX };
+  const TL = timeline([chapter('c', [scene('s1', 2, [RECT])])]);
+  const RECT_KEY = 's1/r';
+  const turnOf = (shown: VideoTimeline) => shown.chapters[0].scenes[0].layers[0].rotation;
+  const setup = () => renderHook(() => useLayerEdits()).result;
+
+  it('preview sets the draft; the document and the history do NOT move', () => {
+    const result = setup();
+    act(() => result.current.preview({ key: RECT_KEY, patch: { rotation: 30 } }));
+    expect(result.current.draft).toEqual({ key: RECT_KEY, patch: { rotation: 30 } });
+    expect(result.current.state.doc).toBe(EMPTY_LAYER_EDITS);
+    expect(result.current.history.past).toHaveLength(0);
+    act(() => result.current.preview(null));
+    expect(result.current.draft).toBeNull();
+  });
+
+  it('selecting a layer clears the draft: it never outlives its layer', () => {
+    const result = setup();
+    act(() => result.current.preview({ key: RECT_KEY, patch: { rotation: 30 } }));
+    act(() => result.current.select('s1/other'));
+    expect(result.current.draft).toBeNull();
+  });
+
+  it('usePaintedTimeline: no draft and nothing typed ⇒ the display timeline ITSELF', () => {
+    const { result } = renderHook(() => usePaintedTimeline({ display: TL, source: TL, doc: EMPTY_LAYER_EDITS, typingKey: null, draft: null }));
+    expect(result.current).toBe(TL);
+  });
+
+  it('usePaintedTimeline: the draft is painted on top, clamped as its commit will be (270 ⇒ −90)', () => {
+    const { result } = renderHook(() => usePaintedTimeline({
+      display: TL, source: TL, doc: EMPTY_LAYER_EDITS, typingKey: null, draft: { key: RECT_KEY, patch: { rotation: 270 } },
+    }));
+    expect(turnOf(result.current)).toBe(-90);
+    expect(turnOf(TL)).toBeUndefined();
+  });
+
+  it('usePaintedTimeline: the draft paints exactly what its commit will paint', () => {
+    const patch = { box: { x: 0.3, y: 0.2, w: 0.25, h: 0.15 }, rotation: 12 };
+    const drafted = renderHook(() => usePaintedTimeline({
+      display: TL, source: TL, doc: EMPTY_LAYER_EDITS, typingKey: null, draft: { key: RECT_KEY, patch },
+    })).result.current;
+    const result = setup();
+    act(() => result.current.edit(RECT_KEY, patch));
+    const committed = renderHook(() => useEditedTimeline(TL, result.current.state.doc)).result.current;
+    expect(drafted.chapters[0].scenes[0].layers[0]).toEqual(committed.chapters[0].scenes[0].layers[0]);
+  });
+
+  /**
+   * Δ5-Β: the document keeps the RAW placement and `withLayerEdits` settles it (K7 · `clampPlacedBox`). A draft on a
+   * layer that is ALREADY edited must start from the source like its commit, never from the settled layer of `display`.
+   */
+  function draftAgainstCommit(source: VideoTimeline, key: string, stored: LayerEdit, patch: LayerEdit) {
+    const doc: LayerEditsDocument = applyLayerEdit(EMPTY_LAYER_EDITS, key, stored);
+    const draft: LayerEditDraft = { key, patch };
+    const painted = renderHook(() => {
+      const display = useEditedTimeline(source, doc);
+      return usePaintedTimeline({ display, source, doc, typingKey: null, draft });
+    }).result.current;
+    const committed = renderHook(() => useEditedTimeline(source, applyLayerEdit(doc, key, patch))).result.current;
+    return { painted: painted.chapters[0].scenes[0].layers[0], committed: committed.chapters[0].scenes[0].layers[0] };
+  }
+
+  it('A — turned text with an auto height (K7 along its own axes): draft 60° over a stored 30° ≡ its commit', () => {
+    const TEXT: TimelineTextLayer = {
+      id: 't', kind: 'text', text: 'aaaa bbbb', fontSize: 0.02, fontWeight: 700, color: '#fff',
+      align: 'start', verticalAlign: 'top', box: { x: 0.1, y: 0.2, w: 0.5, h: 0.3 },
+    };
+    const source = timeline([chapter('c', [scene('s1', 2, [TEXT])])]);
+    const { painted, committed } = draftAgainstCommit(source, 's1/t', { rotation: 30 }, { rotation: 60 });
+    expect(committed.rotation).toBe(60);
+    expect(committed.box.h).not.toBe(TEXT.box.h);
+    expect(painted).toEqual(committed);
+  });
+
+  it('B — a turned box out of the frame (clampPlacedBox pulls it back): draft 60° over a stored 30° ≡ its commit', () => {
+    const OUT: TimelineLayer = { id: 'r', kind: 'rect', fill: '#000', box: { x: 1.2, y: 0.4, w: 0.4, h: 0.2 } };
+    const source = timeline([chapter('c', [scene('s1', 2, [OUT])])]);
+    const { painted, committed } = draftAgainstCommit(source, 's1/r', { rotation: 30 }, { rotation: 60 });
+    expect(committed.rotation).toBe(60);
+    expect(committed.box.x).toBeLessThan(OUT.box.x);
+    expect(painted).toEqual(committed);
   });
 });

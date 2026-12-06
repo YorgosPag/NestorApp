@@ -11,6 +11,8 @@
  *  Η4 — εστίαση στη σκηνή (F) ⇒ ούτε γραμμή κορυφής ούτε inspector· ξανά F ⇒ επιστρέφουν.
  *  Η5 — οι λωρίδες είναι ΕΞΩ από την περιοχή πληκτρολογίου του player: τα J/K/L τους δεν φτάνουν στη μηχανή.
  *  Η6 — ήχος που ακόμη μιξάρεται ⇒ η εξαγωγή μπλοκάρεται με λόγο· έτοιμος ⇒ χωρίς λόγο.
+ *  Η7 — το draft μιας χειρονομίας στρώματος φτάνει ΜΟΝΟ στη μηχανή του player (painted)· το overlay (hit test ·
+ *       κουμπώματα) κρατά το displayTimeline (ADR-957 §3.30).
  *
  * Τα mocks μπαίνουν στα ΟΡΙΑ των modules (hooks μέσων · μηχανή player · παιδιά UI). Ό,τι συνδέει ο ίδιος ο ξενιστής
  * (`useVideoEditorShortcuts` + `video-editor-shortcuts`) μένει αληθινό.
@@ -20,7 +22,7 @@ import React, { useState } from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 
 import { galleryReel, PHOTO_A } from '@/lib/media/video-composer/__tests__/recipe-fixtures';
-import type { TimelineAssets } from '@/lib/media/video-composer';
+import { layerEditKey, type TimelineAssets, type VideoTimeline } from '@/lib/media/video-composer';
 
 import type { VideoEditorInspectorProps } from '../VideoEditorInspector';
 import type { VideoEditorSplitProps } from '../VideoEditorSplit';
@@ -56,25 +58,40 @@ jest.mock('@/hooks/media/useTimelineAudioMix', () => ({
 }));
 jest.mock('@/hooks/media/useTimelineExport', () => ({ useTimelineExport: () => ({ exporting: false }) }));
 jest.mock('@/hooks/media/useTimelineFonts', () => ({ useTimelineFonts: () => ({ report: null, version: 0 }) }));
+// The auto height of an edited text layer measures on a canvas (Η7) — jsdom has none: a fixed width per character.
+jest.mock('@/lib/media/video-composer/canvas-text-measure', () => ({
+  createCanvasTextMeasure: () => (text: string, fontPx: number) => text.length * fontPx * 0.5,
+}));
 
 // ── Όρια: η μηχανή του player και η επιφάνεια ζωγραφικής ───────────────────────────────────────────────────────────
 
 const mockEngineKeyDown = jest.fn();
+/** What the host hands the player engine (the PAINTED timeline) and the frame overlay — Η7. */
+const mockEngineTimeline = jest.fn();
+const mockOverlayTimeline = jest.fn();
 
 jest.mock('../../use-timeline-player-engine', () => ({
-  useTimelinePlayerEngine: () => ({
-    canvasRef: { current: null },
-    timing: { fps: 30 },
-    playback: { frame: 0, rate: null, seekFrame: () => undefined, pause: () => undefined },
-    resolution: null,
-    onKeyDown: (event: unknown) => mockEngineKeyDown(event),
-  }),
+  useTimelinePlayerEngine: (input: { readonly timeline: unknown }) => {
+    mockEngineTimeline(input.timeline);
+    return {
+      canvasRef: { current: null },
+      timing: { fps: 30 },
+      playback: { frame: 0, rate: null, seekFrame: () => undefined, pause: () => undefined },
+      resolution: null,
+      onKeyDown: (event: unknown) => mockEngineKeyDown(event),
+    };
+  },
 }));
 jest.mock('../../PlayerStage', () => ({
   PlayerStage: ({ overlay }: { readonly overlay: React.ReactNode }) => <figure data-testid="stage-canvas">{overlay}</figure>,
 }));
 jest.mock('../../PlayerTransport', () => ({ PlayerTransport: () => <button type="button">transport</button> }));
-jest.mock('../../frame-edit/LayerEditOverlay', () => ({ LayerEditOverlay: () => null }));
+jest.mock('../../frame-edit/LayerEditOverlay', () => ({
+  LayerEditOverlay: ({ timeline: shown }: { readonly timeline: unknown }) => {
+    mockOverlayTimeline(shown);
+    return null;
+  },
+}));
 jest.mock('../../SafeZoneOverlay', () => ({ SafeZoneOverlay: () => null }));
 jest.mock('../../lanes/TimelineLanes', () => ({
   TimelineLanes: ({ children }: { readonly children: React.ReactNode }) => <div data-testid="lanes">{children}</div>,
@@ -85,6 +102,8 @@ jest.mock('../../audio/AudioLane', () => ({ AudioLane: () => <button type="butto
 // ── Όρια: η κατάσταση επεξεργασίας (έχει δικά της tests) ──────────────────────────────────────────────────────────────
 
 const mockHistory = { undo: jest.fn(), redo: jest.fn() };
+/** The layer-edit draft of a gesture in progress (Η7); `null` = no gesture. */
+let mockDraft: { readonly key: string; readonly patch: { readonly rotation: number } } | null = null;
 
 jest.mock('../use-editor-history', () => ({ useEditorHistory: () => mockHistory }));
 jest.mock('../use-audio-edits', () => {
@@ -97,7 +116,8 @@ jest.mock('../use-audio-edits', () => {
   };
 });
 jest.mock('../use-editor-recipe', () => {
-  const { EMPTY_TIMELINE_AUDIO } = jest.requireActual<typeof import('@/lib/media/video-composer')>('@/lib/media/video-composer');
+  const { EMPTY_TIMELINE_AUDIO, EMPTY_LAYER_EDITS } =
+    jest.requireActual<typeof import('@/lib/media/video-composer')>('@/lib/media/video-composer');
   const { galleryReel: reel, PHOTO_A: photo } =
     jest.requireActual<typeof import('@/lib/media/video-composer/__tests__/recipe-fixtures')>('@/lib/media/video-composer/__tests__/recipe-fixtures');
   const picture = reel([photo]).source;
@@ -105,7 +125,7 @@ jest.mock('../use-editor-recipe', () => {
     useEditorRecipe: () => undefined,
     useRecipeEdits: () => ({
       seed: { audio: EMPTY_TIMELINE_AUDIO, posterFrame: null },
-      layerEdits: { state: { typingKey: null } },
+      layerEdits: { state: { typingKey: null, doc: EMPTY_LAYER_EDITS }, draft: mockDraft },
       transitions: { timeline: picture, setTransition: () => undefined, applyToAll: () => undefined },
       stale: { stale: [], discard: () => undefined },
       handle: {},
@@ -176,6 +196,7 @@ function region(name: string): HTMLElement {
 
 beforeEach(() => {
   mockMixStatus = 'ready';
+  mockDraft = null;
   jest.clearAllMocks();
 });
 
@@ -239,5 +260,30 @@ describe('VideoEditorWorkspace — ο ξενιστής', () => {
     mockMixStatus = 'ready';
     render(<Host />);
     expect(screen.queryByTestId('blocked')).toBeNull();
+  });
+
+  it('Η7 — το draft φτάνει ΜΟΝΟ στη μηχανή (painted)· το overlay κρατά το displayTimeline', () => {
+    const picture = galleryReel([PHOTO_A]).source;
+    const scene = picture.chapters.flatMap((chapter) => chapter.scenes).find((candidate) => candidate.layers.length > 0);
+    if (!scene) throw new Error('fixture without a layer');
+    const layer = scene.layers[0];
+    const key = layerEditKey(scene.id, layer.id);
+    const turnOf = (shown: VideoTimeline) =>
+      shown.chapters
+        .flatMap((chapter) => chapter.scenes)
+        .find((candidate) => candidate.id === scene.id)
+        ?.layers.find((candidate) => candidate.id === layer.id)?.rotation;
+
+    render(<Host />);
+    const settled = mockEngineTimeline.mock.calls.at(-1)?.[0] as VideoTimeline;
+    expect(turnOf(settled)).toBeUndefined();
+
+    mockDraft = { key, patch: { rotation: 30 } };
+    render(<Host />);
+    const painted = mockEngineTimeline.mock.calls.at(-1)?.[0] as VideoTimeline;
+    const overlay = mockOverlayTimeline.mock.calls.at(-1)?.[0] as VideoTimeline;
+    expect(turnOf(painted)).toBe(30);
+    expect(overlay).not.toBe(painted);
+    expect(turnOf(overlay)).toBeUndefined();
   });
 });

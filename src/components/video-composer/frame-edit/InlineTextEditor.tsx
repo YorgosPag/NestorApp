@@ -19,6 +19,7 @@
 import { useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
 
 import { useFractionalPlacement } from '@/hooks/layout/useFractionalPlacement';
+import { radToDeg } from '@/lib/geometry/angle';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import {
   resolveLayerFontFamily,
@@ -32,8 +33,10 @@ import { consumeFrameEditEscape } from './frame-edit-keys';
 
 export interface InlineTextEditorProps {
   readonly layer: TimelineTextLayer;
-  /** The layer's box on screen (frame fractions). */
+  /** The layer's box on screen (frame fractions) — unturned for a turned layer. */
   readonly box: TimelineBox;
+  /** Its turn on screen, radians clockwise: the field turns with the text it edits (ADR-957 §3.30 · Figma/Canva). */
+  readonly rotation: number;
   readonly timeline: Pick<VideoTimeline, 'fontFamily'>;
   /** Height of the preview frame in CSS px (0 ⇒ not measured yet). */
   readonly frameHeightPx: number;
@@ -64,12 +67,13 @@ function useTypography(ref: RefObject<HTMLTextAreaElement | null>, props: Inline
 }
 
 export function InlineTextEditor(props: InlineTextEditorProps) {
-  const { layer, box, layerName, onFinish } = props;
+  const { layer, box, rotation, layerName, onFinish } = props;
   const { t } = useTranslation('files-media');
   const ref = useRef<HTMLTextAreaElement>(null);
   const [draft, setDraft] = useState(layer.text);
   const finished = useRef(false);
-  useFractionalPlacement(ref, { start: box.x, width: box.w, top: box.y, height: box.h });
+  const rotateDeg = rotation === 0 ? undefined : radToDeg(rotation);
+  useFractionalPlacement(ref, { start: box.x, width: box.w, top: box.y, height: box.h, rotateDeg });
   useTypography(ref, props);
 
   useLayoutEffect(() => {

@@ -110,6 +110,19 @@ describe('LayerPropertiesPanel', () => {
     expect(edits.state.doc.edits[TEXT_KEY]?.fontWeight).toBe(700);
   });
 
+  it('Π7 — rotation (°): 270 on Enter commits −90 (wrapped to (−180, 180]) as ONE step', async () => {
+    const user = userEvent.setup();
+    render(<Harness />);
+    act(() => edits.select(RECT_KEY));
+    const angle = screen.getByRole('spinbutton', { name: 'media.frameEdit.panel.box.rotation' });
+    expect(angle).toHaveAttribute('aria-valuenow', '0');
+    await user.click(angle);
+    await user.clear(angle);
+    await user.type(angle, '270{Enter}');
+    expect(steps()).toBe(1);
+    expect(edits.state.doc.edits[RECT_KEY]?.rotation).toBe(-90);
+  });
+
   it('Π6 — Reset: disabled without an edit; ONE step; undo brings the edit back', () => {
     render(<Harness />);
     act(() => edits.select(TEXT_KEY));

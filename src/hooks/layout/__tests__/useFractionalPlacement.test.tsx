@@ -34,6 +34,23 @@ describe('useFractionalPlacement', () => {
     expect(style.width).toBe('');
   });
 
+  it('GUARD (ADR-957 §3.30): without `rotateDeg` no transform is written — the placement of every consumer is unchanged', () => {
+    const { getByTestId } = render(<Placed placement={{ start: 0.25, width: 0.5, top: 0.1, height: 0.2 }} />);
+    const { style } = getByTestId('placed');
+    expect(style.transform).toBe('');
+    expect([style.left, style.width, style.top, style.height]).toEqual(['25%', '50%', '10%', '20%']);
+  });
+
+  it('`rotateDeg` turns about the centre; going away clears it; non-finite ⇒ 0', () => {
+    const { getByTestId, rerender } = render(<Placed placement={{ start: 0.1, rotateDeg: 30 }} />);
+    const { style } = getByTestId('placed');
+    expect(style.transform).toBe('rotate(30deg)');
+    rerender(<Placed placement={{ start: 0.1, rotateDeg: Number.NaN }} />);
+    expect(style.transform).toBe('rotate(0deg)');
+    rerender(<Placed placement={{ start: 0.1 }} />);
+    expect(style.transform).toBe('');
+  });
+
   it('a non-finite value becomes 0, never NaN%', () => {
     expect(fractionToPercent(Number.NaN)).toBe('0%');
     expect(fractionToPercent(Number.POSITIVE_INFINITY)).toBe('0%');

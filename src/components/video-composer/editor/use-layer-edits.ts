@@ -10,6 +10,8 @@
  * 🔑 A change that changes nothing records nothing (`layerEditsStep` ⇒ `null`).
  * 🔑 Undo/redo come back as `restore`: the document is set, nothing is recorded (restoring is not a new edit).
  * 🔑 Selection and the text being typed are UI state: never in the history, never stored.
+ * 🔑 ADR-957 §3.30 — the DRAFT of a gesture in progress is UI state too: outside the reducer, never a step, painted
+ *   only by the player (`usePaintedTimeline`), never by the recipe, cover, checks or export (`useEditedTimeline`).
  *
  * @module components/video-composer/editor/use-layer-edits
  */
@@ -21,11 +23,15 @@ import {
   applyLayerEdit,
   createCanvasTextMeasure,
   EMPTY_LAYER_EDITS,
+  layerByKey,
+  layerEditKey,
   layerEditsStep,
   removeLayerEdit,
   withLayerEdits,
+  withLayerTextHidden,
   type LayerEdit,
   type LayerEditsDocument,
+  type TimelineLayer,
   type TimelineTextMeasure,
   type VideoEditorHistoryState,
   type VideoTimeline,
@@ -77,8 +83,22 @@ export function layerEditsReducer(state: LayerEditsState, action: LayerEditsActi
   }
 }
 
+/**
+ * ADR-957 §3.30 — the change a gesture in progress proposes (`GestureFrame.edit`), for the PICTURE only: never in the
+ * document, never a step. Replaced whole on every move, `null` when the gesture ends however it ends. Painted through
+ * the SAME road as its commit (`applyLayerEdit` → `withLayerEdits` on the source), never patched onto the edited layer.
+ */
+export interface LayerEditDraft {
+  readonly key: string;
+  readonly patch: LayerEdit;
+}
+
 export interface LayerEditsController {
   readonly state: LayerEditsState;
+  /** The gesture's live change, painted but not recorded (`usePaintedTimeline`); `null` outside a gesture. */
+  readonly draft: LayerEditDraft | null;
+  /** Sets (each move) or clears (`null`, the gesture's end) the draft. Selecting another layer clears it too. */
+  readonly preview: (draft: LayerEditDraft | null) => void;
   /** The ONE editor history this controller records into (read-only here). */
   readonly history: History<VideoEditorHistoryState>;
   readonly edit: (key: string, patch: LayerEdit) => void;
@@ -115,28 +135,96 @@ export function useLayerEdits(history?: EditorHistoryController, initialDoc?: La
   useEditorStepHandler(owner, 'layer-edits', (stored) => dispatch({ type: 'restore', doc: stored.doc }));
   const edit = useCallback((key: string, patch: LayerEdit) => dispatch({ type: 'edit', key, patch }), [dispatch]);
   const reset = useCallback((key: string) => dispatch({ type: 'reset', key }), [dispatch]);
-  const select = useCallback((key: string | null) => dispatch({ type: 'select', key }), [dispatch]);
+  const [draft, setDraft] = useState<LayerEditDraft | null>(null);
+  // A new selection ends any gesture's preview: a draft never outlives the layer it was drawn for.
+  const select = useCallback((key: string | null) => {
+    setDraft(null);
+    dispatch({ type: 'select', key });
+  }, [dispatch]);
   const startTyping = useCallback((key: string) => dispatch({ type: 'type-start', key }), [dispatch]);
   const endTyping = useCallback(() => dispatch({ type: 'type-end' }), [dispatch]);
   const restore = useCallback((doc: LayerEditsDocument) => dispatch({ type: 'restore', doc }), [dispatch]);
   return useMemo(
-    () => ({ state, history: owner.history, edit, reset, select, startTyping, endTyping, undo, redo, restore }),
-    [state, owner.history, edit, reset, select, startTyping, endTyping, undo, redo, restore],
+    () => ({ state, draft, history: owner.history, edit, reset, select, startTyping, endTyping, undo, redo, restore, preview: setDraft }),
+    [state, draft, owner.history, edit, reset, select, startTyping, endTyping, undo, redo, restore],
   );
 }
 
 /**
- * The source with the person's layer edits — the FIRST step of the editor's one timeline (before transitions and
- * audio). The canvas measurer is created on the first measurement only: with no edits nothing is measured, so the
+ * A text measurer in the painter's font string, created on the FIRST measurement only: with nothing to measure the
  * server render never asks for a canvas.
  */
-export function useEditedTimeline(source: VideoTimeline, doc: LayerEditsDocument): VideoTimeline {
+function useLazyTextMeasure(source: VideoTimeline): TimelineTextMeasure {
   const measurer = useRef<TimelineTextMeasure | null>(null);
+  return useCallback<TimelineTextMeasure>((text, fontPx, fontWeight, fontFamily) => {
+    measurer.current ??= createCanvasTextMeasure(source.fontFamily);
+    return measurer.current(text, fontPx, fontWeight, fontFamily);
+  }, [source]);
+}
+
+/**
+ * The source with the person's layer edits — the FIRST step of the editor's one timeline (before transitions and
+ * audio). Settled edits only: a gesture's draft never reaches it (recipe · cover · checks · export read from here).
+ */
+export function useEditedTimeline(source: VideoTimeline, doc: LayerEditsDocument): VideoTimeline {
+  const measure = useLazyTextMeasure(source);
+  return useMemo(() => withLayerEdits(source, doc, measure), [source, doc, measure]);
+}
+
+/** `timeline` with the layer of `key` swapped for `next`; every other chapter, scene and layer kept by reference. */
+function withLayerReplaced(timeline: VideoTimeline, key: string, next: TimelineLayer): VideoTimeline {
+  let found = false;
+  const chapters = timeline.chapters.map((chapter) => ({
+    ...chapter,
+    scenes: chapter.scenes.map((scene) => {
+      if (!scene.layers.some((layer) => layerEditKey(scene.id, layer.id) === key)) return scene;
+      found = true;
+      return { ...scene, layers: scene.layers.map((layer) => (layerEditKey(scene.id, layer.id) === key ? next : layer)) };
+    }),
+  }));
+  return found ? { ...timeline, chapters } : timeline;
+}
+
+/**
+ * The draft through the SAME road as its commit (ADR-957 §3.30): `applyLayerEdit` on the stored edit of that key, then
+ * `withLayerEdits` on the SOURCE — a document of ONE key, so only that layer is edited. Patching the already edited
+ * layer of `display` instead would run K7 and `clampPlacedBox` twice now that the document keeps the raw placement
+ * (Δ5-Β) ⇒ the picture under the pointer ≠ the commit ⇒ a jump on release.
+ */
+function withLayerDraft(
+  display: VideoTimeline,
+  source: VideoTimeline,
+  doc: LayerEditsDocument,
+  draft: LayerEditDraft,
+  measure: TimelineTextMeasure,
+): VideoTimeline {
+  const stored = doc.edits[draft.key];
+  const single = applyLayerEdit({ ...doc, edits: stored ? { [draft.key]: stored } : {} }, draft.key, draft.patch);
+  const layer = layerByKey(withLayerEdits(source, single, measure), draft.key);
+  return layer ? withLayerReplaced(display, draft.key, layer) : display;
+}
+
+/** What `usePaintedTimeline` paints from: the editor's source and its settled layer-edits document. */
+export interface PaintedTimelineInput {
+  /** The timeline the player shows without a gesture (`captions.displayTimeline`). */
+  readonly display: VideoTimeline;
+  /** The source BEFORE the layer edits — the input of `useEditedTimeline`. */
+  readonly source: VideoTimeline;
+  readonly doc: LayerEditsDocument;
+  readonly typingKey: string | null;
+  readonly draft: LayerEditDraft | null;
+}
+
+/**
+ * PREVIEW ONLY (ADR-957 §3.30): what the player paints — `display` with the gesture's draft on top (through the same
+ * road as its commit, `withLayerDraft`, so the release does not jump) and the text being typed hidden. No draft and
+ * nothing typed ⇒ `display` itself. Only the player engine reads this; the frame overlay keeps hit-testing and
+ * snapping `display`.
+ */
+export function usePaintedTimeline({ display, source, doc, typingKey, draft }: PaintedTimelineInput): VideoTimeline {
+  const measure = useLazyTextMeasure(source);
   return useMemo(() => {
-    const measure: TimelineTextMeasure = (text, fontPx, fontWeight, fontFamily) => {
-      measurer.current ??= createCanvasTextMeasure(source.fontFamily);
-      return measurer.current(text, fontPx, fontWeight, fontFamily);
-    };
-    return withLayerEdits(source, doc, measure);
-  }, [source, doc]);
+    const drafted = draft ? withLayerDraft(display, source, doc, draft, measure) : display;
+    return withLayerTextHidden(drafted, typingKey);
+  }, [display, source, doc, typingKey, draft, measure]);
 }

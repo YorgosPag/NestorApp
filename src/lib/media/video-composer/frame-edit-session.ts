@@ -11,29 +11,35 @@
  * 🔑 A corner keeps the proportion and scales the font size with it (Figma · Canva): the text grows with its box.
  * 🔑 Snapping in frame fractions; the threshold comes in from the UI (a few CSS pixels / the overlay size), so it
  *   feels the same at any zoom. Shift on a move = one axis only (Figma). Snapping can be suspended by the caller.
+ * 🔑 ADR-957 §3.30 Π5–Π7: a TURNED layer moves and resizes along its own axes and snaps with its turned bounds; the
+ *   handle above it turns it about its centre (`rotation-snap`: relative to the press, Ε5 magnet · Shift 15° · Ctrl free).
  *
  * @module lib/media/video-composer/frame-edit-session
  */
 
+import { degToRad, normalizeAngleDegSigned } from '@/lib/geometry/angle';
 import {
   nudgeBox,
   resizeBox,
   snapMovedBox,
   snapResizedBox,
   type BoxHandle,
+  type BoxTurn,
   type FramePoint,
   type SnapGuide,
   type SnapLines,
 } from './frame-box-edit';
 import type { LayerEdit } from './layer-edits';
 import type { LayerOnScreen } from './layers-on-screen';
+import { pointerTurnDeg, rotationSnapMode, snapLayerRotationDeg, squareOffset } from './rotation-snap';
 import { timelineGeometry } from './timeline-timing';
 import type { TimelineBox, VideoTimeline } from './timeline-types';
 
 /** A gesture started on a layer: the layer as it was on screen at the press, and the press point. */
 export type FrameEditGesture =
   | { readonly kind: 'move'; readonly target: LayerOnScreen; readonly from: FramePoint }
-  | { readonly kind: 'resize'; readonly target: LayerOnScreen; readonly from: FramePoint; readonly handle: BoxHandle };
+  | { readonly kind: 'resize'; readonly target: LayerOnScreen; readonly from: FramePoint; readonly handle: BoxHandle }
+  | { readonly kind: 'rotate'; readonly target: LayerOnScreen; readonly from: FramePoint };
 
 export interface GestureContext {
   /** Snap targets at the press (`snapLinesAt`), or `null` while snapping is suspended. */
@@ -46,11 +52,17 @@ export interface GestureContext {
   readonly shift: boolean;
   /** Resize about the centre. */
   readonly alt: boolean;
+  /** Ctrl/⌘ held: no snapping at all (also of a turn — Ε5). Absent = false. */
+  readonly suspend?: boolean;
 }
 
 export interface GestureFrame {
   /** The box on screen now — what the overlay draws. */
   readonly screenBox: TimelineBox;
+  /** Its turn on screen now, radians clockwise (the overlay turns the frame by it). */
+  readonly rotation: number;
+  /** A turn gesture: the angle being set, degrees in (−180, 180] — the readout next to the handle. */
+  readonly turnDeg?: number;
   /** Snap guides to draw. */
   readonly guides: readonly SnapGuide[];
   /** The change to the layer's stored values. */
@@ -98,32 +110,63 @@ function movedDelta(from: FramePoint, to: FramePoint, shift: boolean): FramePoin
   return Math.abs(delta.x) >= Math.abs(delta.y) ? { x: delta.x, y: 0 } : { x: 0, y: delta.y };
 }
 
+const turnOf = (target: LayerOnScreen, ctx: GestureContext): BoxTurn => ({ rotation: target.rotation, aspect: ctx.aspect });
+
 function moveFrame(gesture: Extract<FrameEditGesture, { kind: 'move' }>, to: FramePoint, ctx: GestureContext): GestureFrame {
   const start = gesture.target.box;
   const delta = movedDelta(gesture.from, to, ctx.shift);
   const moved = { ...start, x: start.x + delta.x, y: start.y + delta.y };
-  const snapped = ctx.lines ? snapMovedBox(moved, ctx.lines, ctx.threshold) : { box: moved, guides: [] };
+  const snapped = ctx.lines
+    ? snapMovedBox(moved, ctx.lines, ctx.threshold, turnOf(gesture.target, ctx))
+    : { box: moved, guides: [] };
   // Shift locks an axis: a snap must not move the box along the locked one.
   const box = ctx.shift
     ? { ...snapped.box, x: delta.x === 0 ? start.x : snapped.box.x, y: delta.y === 0 ? start.y : snapped.box.y }
     : snapped.box;
   const guides = snapped.guides.filter((g) => !ctx.shift || (g.axis === 'x' ? delta.x !== 0 : delta.y !== 0));
-  return { screenBox: box, guides, edit: editOf(gesture.target, box, 1) };
+  return { screenBox: box, rotation: gesture.target.rotation, guides, edit: editOf(gesture.target, box, 1) };
 }
 
 function resizeFrame(gesture: Extract<FrameEditGesture, { kind: 'resize' }>, to: FramePoint, ctx: GestureContext): GestureFrame {
-  const start = gesture.target.box;
+  const { target } = gesture;
+  const start = target.box;
   const delta = { x: to.x - gesture.from.x, y: to.y - gesture.from.y };
-  const resized = resizeBox(start, gesture.handle, delta, { aspect: ctx.aspect, alt: ctx.alt });
+  const resized = resizeBox(start, gesture.handle, delta, { aspect: ctx.aspect, alt: ctx.alt, rotation: target.rotation });
   const snapped = ctx.lines
-    ? snapResizedBox(resized, start, gesture.handle, ctx.lines, ctx.threshold, ctx.alt)
+    ? snapResizedBox(resized, start, gesture.handle, ctx.lines, ctx.threshold, ctx.alt, turnOf(target, ctx))
     : { ...resized, guides: [] };
-  return { screenBox: snapped.box, guides: snapped.guides, edit: editOf(gesture.target, snapped.box, snapped.scale) };
+  const edit = editOf(target, snapped.box, snapped.scale);
+  return { screenBox: snapped.box, rotation: target.rotation, guides: snapped.guides, edit };
+}
+
+/** The stored turn of a layer, degrees (absent = 0). */
+const storedTurnDeg = (target: LayerOnScreen): number => target.layer.rotation ?? 0;
+
+/**
+ * A turn about the box centre: the stored angle + how far the pointer went round the centre SINCE THE PRESS, snapped
+ * by Ε5. The magnet's pull is the snap threshold along the pointer's circle, in the square space (frame-height units).
+ */
+function rotateFrame(gesture: Extract<FrameEditGesture, { kind: 'rotate' }>, to: FramePoint, ctx: GestureContext): GestureFrame {
+  const { target } = gesture;
+  const box = target.box;
+  const centre = { x: box.x + box.w / 2, y: box.y + box.h / 2 };
+  const raw = storedTurnDeg(target) + pointerTurnDeg(centre, gesture.from, to, ctx.aspect);
+  const offset = squareOffset(to, centre, ctx.aspect);
+  const pull = { pullAlongArc: ctx.threshold * Math.min(ctx.aspect, 1), radius: Math.hypot(offset.x, offset.y) };
+  const mode = rotationSnapMode({ shift: ctx.shift, suspend: ctx.suspend ?? false });
+  const turnDeg = snapLayerRotationDeg(raw, mode, pull);
+  return { screenBox: box, rotation: degToRad(turnDeg), turnDeg, guides: [], edit: { rotation: turnDeg } };
 }
 
 /** The gesture from its press to the pointer at `to`. */
 export function gestureFrameAt(gesture: FrameEditGesture, to: FramePoint, ctx: GestureContext): GestureFrame {
-  return gesture.kind === 'move' ? moveFrame(gesture, to, ctx) : resizeFrame(gesture, to, ctx);
+  if (gesture.kind === 'move') return moveFrame(gesture, to, ctx);
+  return gesture.kind === 'resize' ? resizeFrame(gesture, to, ctx) : rotateFrame(gesture, to, ctx);
+}
+
+/** Keyboard turn of a layer (`[` / `]`): the stored angle + `stepDeg`, wrapped to (−180, 180] — one history step. */
+export function turnLayerEdit(target: LayerOnScreen, stepDeg: number): LayerEdit {
+  return { rotation: normalizeAngleDegSigned(storedTurnDeg(target) + stepDeg) };
 }
 
 /** Arrow-key nudge of a layer on screen: one output-video pixel (×10 with Shift), written to its own box. */
