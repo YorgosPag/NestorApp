@@ -14,7 +14,8 @@
 import { NumericField, type NumericFieldProps } from './NumericField';
 import { COUNT_SCALE, DECIMAL_SCALE, MILLI_QUANTITY_SCALE, modelOfDisplay, MONEY_SCALE, PERCENT_SCALE, type ValueScale } from './scaled-value';
 
-type PassthroughProps = Omit<NumericFieldProps, 'value' | 'onValueChange' | 'blankValue' | 'emptyValue' | 'min' | 'max'>;
+// `onCommit` is NOT passed through: it would receive the DISPLAY value (cents, ‰…), never the model.
+type PassthroughProps = Omit<NumericFieldProps, 'value' | 'onValueChange' | 'onCommit' | 'blankValue' | 'emptyValue' | 'min' | 'max'>;
 
 interface RequiredValueProps extends PassthroughProps {
   readonly value: number;

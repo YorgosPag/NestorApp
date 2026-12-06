@@ -20,6 +20,7 @@ import {
   Frame,
   Image as ImageIcon,
   Keyboard,
+  Layers,
   ListChecks,
   Music,
   type LucideIcon,
@@ -40,9 +41,12 @@ import { PosterFramePicker } from '../PosterFramePicker';
 import { PreflightPanel } from '../PreflightPanel';
 import { SafeZonePanel } from '../SafeZonePanel';
 import { TimelineExportPanel } from '../TimelineExportPanel';
+import { LayerPropertiesPanel } from '../frame-edit/LayerPropertiesPanel';
 import type { TimelinePlayerEngine } from '../use-timeline-player-engine';
+import type { LayerEditsController } from './use-layer-edits';
 import type { VideoEditorTab } from './VideoEditorInspector';
 
+export const LAYER_TAB_ID = 'layer';
 export const SAFE_ZONES_TAB_ID = 'safe-zones';
 export const POSTER_TAB_ID = 'poster';
 export const SUBTITLES_TAB_ID = 'subtitles';
@@ -65,6 +69,8 @@ export interface EngineTabContext {
   /** Δ49 — the tracks of the music lane (registry), so the export panel can carry each creator credit. */
   readonly music: readonly MusicAsset[];
   readonly preflight: readonly VideoPreflightIssue[];
+  /** §3.28 — the «Στρώμα» panel edits the layer selected on the frame, through THE same controller as the overlay. */
+  readonly layerEdits: LayerEditsController;
   readonly frame: number;
   readonly fps: number;
   readonly seekFrame: (frame: number) => void;
@@ -80,6 +86,7 @@ interface EngineTabSpec {
 
 /** THE registry of the engine's tabs, in display order. One line per tab. */
 export const ENGINE_TABS: readonly EngineTabSpec[] = [
+  { id: LAYER_TAB_ID, labelKey: 'media.editor.tabs.layer', icon: Layers, render: (c) => <LayerPropertiesPanel timeline={c.timeline} edits={c.layerEdits} /> },
   { id: SAFE_ZONES_TAB_ID, labelKey: 'media.editor.tabs.safeZones', icon: Frame, render: (c) => <SafeZonePanel timeline={c.timeline} zones={c.zones} fps={c.fps} onSeekFrame={c.seekFrame} /> },
   { id: POSTER_TAB_ID, labelKey: 'media.editor.tabs.poster', icon: ImageIcon, render: (c) => <PosterFramePicker poster={c.poster} currentFrame={c.frame} fps={c.fps} onSeekFrame={c.seekFrame} fileName={c.coverFileName} /> },
   { id: SUBTITLES_TAB_ID, labelKey: 'media.editor.tabs.subtitles', icon: Captions, render: (c) => <CaptionsPanel captions={c.captions} /> },

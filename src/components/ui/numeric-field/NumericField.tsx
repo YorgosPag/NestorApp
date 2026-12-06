@@ -55,6 +55,7 @@ export const NumericField = React.forwardRef<HTMLInputElement, NumericFieldProps
   {
     value,
     onValueChange,
+    onCommit,
     min,
     max,
     step,
@@ -72,6 +73,7 @@ export const NumericField = React.forwardRef<HTMLInputElement, NumericFieldProps
   const { inputProps: fieldProps, scrubHandleProps, isScrubbing } = useNumericField({
     value,
     onValueChange,
+    onCommit,
     min,
     max,
     step,

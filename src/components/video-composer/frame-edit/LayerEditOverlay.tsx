@@ -20,6 +20,7 @@ import type { VideoPlatformId } from '@/config/video-platform-specs';
 import { useSizeObserver } from '@/hooks/media/useElementSize';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import {
+  boxToOutputPixels,
   cycleLayerOnScreen,
   framePointAt,
   hitTestLayer,
@@ -28,7 +29,6 @@ import {
   nudgeLayerEdit,
   timelineGeometry,
   type LayerOnScreen,
-  type TimelineBox,
   type VideoTimeline,
 } from '@/lib/media/video-composer';
 
@@ -48,13 +48,6 @@ export interface LayerEditOverlayProps {
   readonly platforms: readonly VideoPlatformId[];
   readonly edits: LayerEditsController;
   readonly layerName: (on: LayerOnScreen) => string;
-}
-
-/** Output-video pixels of a box, for the live region. */
-function boxInPixels(timeline: VideoTimeline, box: TimelineBox) {
-  const { width, height } = timelineGeometry(timeline);
-  const px = (value: number, size: number) => Math.round(value * size);
-  return { x: px(box.x, width), y: px(box.y, height), w: px(box.w, width), h: px(box.h, height) };
 }
 
 function useFrameHeight(ref: RefObject<HTMLElement | null>): number {
@@ -173,7 +166,7 @@ export function LayerEditOverlay(props: LayerEditOverlayProps) {
   const pointer = useOverlayPointer(rootRef, props, frame, drag);
   const { hovered } = pointer;
   const typing = selected?.layer.kind === 'text' && edits.state.typingKey === keyOfLayerOnScreen(selected) ? selected : null;
-  const announcement = selected ? `${t('media.frameEdit.selected', { name: layerName(selected) })}. ${t('media.frameEdit.geometry', boxInPixels(timeline, selected.box))}` : t('media.frameEdit.deselected');
+  const announcement = selected ? `${t('media.frameEdit.selected', { name: layerName(selected) })}. ${t('media.frameEdit.geometry', boxToOutputPixels(selected.box, timelineGeometry(timeline)))}` : t('media.frameEdit.deselected');
 
   return (
     <div

@@ -65,7 +65,8 @@ export const LAYER_EDIT_LIMITS = {
   lineHeight: { min: 0.8, max: 3 },
 } as const;
 
-const FONT_WEIGHTS: readonly TimelineTextLayer['fontWeight'][] = [400, 500, 600, 700, 800];
+/** Every weight a text layer may have — the order of the weight menu. */
+export const TEXT_LAYER_FONT_WEIGHTS: readonly TimelineTextLayer['fontWeight'][] = [400, 500, 600, 700, 800];
 const TEXT_ALIGNS: readonly TimelineTextAlign[] = ['start', 'center', 'end'];
 const VERTICAL_ALIGNS: readonly TimelineVerticalAlign[] = ['top', 'middle', 'bottom'];
 
@@ -141,7 +142,7 @@ function oneOf<T>(allowed: readonly T[], value: unknown): T | undefined {
 /** One stored edit, field by field: a field of the wrong type is dropped, never coerced. */
 function readEdit(value: Fields): LayerEdit {
   const box = readBox(value.box);
-  const fontWeight = oneOf(FONT_WEIGHTS, value.fontWeight);
+  const fontWeight = oneOf(TEXT_LAYER_FONT_WEIGHTS, value.fontWeight);
   const align = oneOf(TEXT_ALIGNS, value.align);
   const verticalAlign = oneOf(VERTICAL_ALIGNS, value.verticalAlign);
   return clampEdit({

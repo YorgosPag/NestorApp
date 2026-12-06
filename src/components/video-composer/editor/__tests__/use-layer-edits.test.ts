@@ -64,6 +64,24 @@ describe('layerEditsReducer', () => {
     expect(state.typingKey).toBeNull();
   });
 
+  it('§3.28 — reset returns the layer to the source as ONE step', () => {
+    const edited = run(initialLayerEditsState(), { type: 'edit', key: KEY, patch: { box: BOX, color: '#ff0000' } });
+    const reset = run(edited, { type: 'reset', key: KEY });
+    expect(KEY in reset.doc.edits).toBe(false);
+    expect(reset.history.past).toHaveLength(2);
+  });
+
+  it('§3.28 — reset of a layer without an edit records nothing', () => {
+    const state = run(initialLayerEditsState(), { type: 'edit', key: 's1/t2', patch: { box: BOX } });
+    expect(run(state, { type: 'reset', key: KEY })).toBe(state);
+  });
+
+  it('§3.28 — undo after reset brings the edit back', () => {
+    const edited = run(initialLayerEditsState(), { type: 'edit', key: KEY, patch: { box: BOX } });
+    const undone = run(edited, { type: 'reset', key: KEY }, { type: 'undo' });
+    expect(undone.doc).toBe(edited.doc);
+  });
+
   it('selecting another layer ends typing', () => {
     const state = run(initialLayerEditsState(), { type: 'type-start', key: KEY }, { type: 'select', key: 's1/t2' });
     expect(state.typingKey).toBeNull();

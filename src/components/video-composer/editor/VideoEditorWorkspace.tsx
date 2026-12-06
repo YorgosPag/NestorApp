@@ -188,6 +188,7 @@ function useVideoEditorState(props: VideoEditorWorkspaceProps) {
   useMixPlayback({ buffer: exportJob.exporting ? null : audio.buffer, playback: engine.playback, fps: engine.timing.fps });
   const state: EngineTabState = {
     timeline, zones, poster, exportJob, coverFileName, captions, preflight, audio: audio.panel, music: audio.tracks,
+    layerEdits,
   };
   return {
     state, engine, transitions, audioPending: audio.pending, musicLane: audio.lane, layerEdits,

@@ -109,12 +109,26 @@ export type { LayerOnScreen } from './layers-on-screen';
 export {
   applyLayerEdit,
   EMPTY_LAYER_EDITS,
+  LAYER_EDIT_LIMITS,
   layerEditKey,
+  removeLayerEdit,
   withLayerEdits,
   withLayerTextHidden,
   type LayerEdit,
   type LayerEditsDocument,
 } from './layer-edits';
+// ADR-957 §3.28 — the layer properties panel (Φ2β).
+export {
+  boxFromOutputPixels,
+  boxToOutputPixels,
+  fontChangePatch,
+  fontSizeFromOutputPixels,
+  fontSizeToOutputPixels,
+  layerByKey,
+  toHexColour,
+  videoFontWeights,
+  type BoxInPixels,
+} from './layer-properties';
 export {
   BOX_HANDLES,
   handlePoint,

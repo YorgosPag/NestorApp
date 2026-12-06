@@ -22,6 +22,7 @@ import {
   createCanvasTextMeasure,
   EMPTY_LAYER_EDITS,
   layerEditsStep,
+  removeLayerEdit,
   withLayerEdits,
   type LayerEdit,
   type LayerEditsDocument,
@@ -41,6 +42,7 @@ export interface LayerEditsState {
 
 export type LayerEditsAction =
   | { readonly type: 'edit'; readonly key: string; readonly patch: LayerEdit }
+  | { readonly type: 'reset'; readonly key: string }
   | { readonly type: 'select'; readonly key: string | null }
   | { readonly type: 'type-start'; readonly key: string }
   | { readonly type: 'type-end' }
@@ -52,7 +54,11 @@ export function initialLayerEditsState(doc: LayerEditsDocument = EMPTY_LAYER_EDI
 }
 
 function withEdit(state: LayerEditsState, key: string, patch: LayerEdit): LayerEditsState {
-  const doc = applyLayerEdit(state.doc, key, patch);
+  return withDoc(state, applyLayerEdit(state.doc, key, patch));
+}
+
+/** One history step from the current document to `doc` — none when nothing changed (same document). */
+function withDoc(state: LayerEditsState, doc: LayerEditsDocument): LayerEditsState {
   const step = layerEditsStep(state.doc, doc);
   return step ? { ...state, doc, history: recordHistory(state.history, step) } : state;
 }
@@ -69,6 +75,8 @@ export function layerEditsReducer(state: LayerEditsState, action: LayerEditsActi
   switch (action.type) {
     case 'edit':
       return withEdit(state, action.key, action.patch);
+    case 'reset':
+      return withDoc(state, removeLayerEdit(state.doc, action.key));
     case 'select':
       return state.selectedKey === action.key ? state : { ...state, selectedKey: action.key, typingKey: null };
     case 'type-start':
@@ -86,6 +94,8 @@ export function layerEditsReducer(state: LayerEditsState, action: LayerEditsActi
 export interface LayerEditsController {
   readonly state: LayerEditsState;
   readonly edit: (key: string, patch: LayerEdit) => void;
+  /** «Reset this layer»: back to the source, as ONE step. */
+  readonly reset: (key: string) => void;
   readonly select: (key: string | null) => void;
   readonly startTyping: (key: string) => void;
   readonly endTyping: () => void;
@@ -96,14 +106,15 @@ export interface LayerEditsController {
 export function useLayerEdits(initialDoc?: LayerEditsDocument): LayerEditsController {
   const [state, dispatch] = useReducer(layerEditsReducer, initialDoc, initialLayerEditsState);
   const edit = useCallback((key: string, patch: LayerEdit) => dispatch({ type: 'edit', key, patch }), []);
+  const reset = useCallback((key: string) => dispatch({ type: 'reset', key }), []);
   const select = useCallback((key: string | null) => dispatch({ type: 'select', key }), []);
   const startTyping = useCallback((key: string) => dispatch({ type: 'type-start', key }), []);
   const endTyping = useCallback(() => dispatch({ type: 'type-end' }), []);
   const undo = useCallback(() => dispatch({ type: 'undo' }), []);
   const redo = useCallback(() => dispatch({ type: 'redo' }), []);
   return useMemo(
-    () => ({ state, edit, select, startTyping, endTyping, undo, redo }),
-    [state, edit, select, startTyping, endTyping, undo, redo],
+    () => ({ state, edit, reset, select, startTyping, endTyping, undo, redo }),
+    [state, edit, reset, select, startTyping, endTyping, undo, redo],
   );
 }
 

@@ -1278,6 +1278,58 @@ Ctrl/Cmd+Shift+Z · Ctrl+Y με το ΦΥΣΙΚΟ πλήκτρο — σε ελλ
 
 **Εκτός Φ2α.** Αποθήκευση εγγράφου (Κ5) · πάνελ ιδιοτήτων (Φ2β) · περιστροφή (Φ3) · σετ OFL (Φ4).
 
+### 3.28 Πάνελ ιδιοτήτων στρώματος — θέση/μέγεθος σε px εξόδου · τυπογραφία · επαναφορά (Φ2β)
+
+**Τι δίνει.** Καρτέλα **«Στρώμα»** στο πάνελ ιδιοτήτων (`ENGINE_TABS`, `LAYER_TAB_ID = 'layer'`) για το στρώμα
+που είναι επιλεγμένο στο καρέ (§3.27):
+- **Θέση/μέγεθος (κάθε είδος)**: X · Y · Π · Υ σε **px εξόδου** — η εναλλακτική χωρίς σύρσιμο που υποσχέθηκε η
+  §3.27 αρχή 7 (WCAG 2.5.7). Σε κείμενο το Υ **φαίνεται, δεν γράφεται**: το ύψος είναι αυτόματο (§3.26).
+- **Τυπογραφία (μόνο κείμενο)**: γραμματοσειρά · πάχος · μέγεθος (px εξόδου) · διάστιχο · χρώμα · στοίχιση
+  οριζόντια/κατακόρυφη (SegmentedControl με εικονίδια + `aria-label`).
+- **«Επαναφορά στρώματος»** ⇒ `removeLayerEdit`, **ένα** βήμα αναίρεσης· ανενεργή όταν το στρώμα δεν έχει αλλαγή.
+- Χωρίς επιλογή (ή με μπαγιάτικο κλειδί): **μία γραμμή** που λέει πώς επιλέγεις (κλικ ή Tab στο καρέ) — ποτέ άδειο
+  πλαίσιο πεδίων.
+
+**Αρχές.**
+1. **Μία δέσμευση = ένα βήμα** (§3.27 αρχή 2), μέσα από τον ίδιο reducer (`use-layer-edits`, νέα ενέργεια `reset`
+   μέσω `withDoc` ⇒ αλλαγή που δεν αλλάζει τίποτα δεν γράφει βήμα). Αριθμός = **`NumericField.onCommit`** (Enter ·
+   blur · βέλος — νέο στο ADR-706): το `onValueChange` είναι ζωντανό ανά πλήκτρο και το «216»+Enter έγραφε **4**
+   βήματα (το βρήκε το RTL Π2). Απλό `<Label>`, **όχι** η λαβή scrub · Select/Segmented = στην επιλογή ·
+   **χρώμα = στο native `change`** του picker (`LayerColourField`, `addEventListener`): το React `onChange` είναι το
+   DOM `input`, που πυροδοτείται σε κάθε κίνηση μέσα στον picker — εκεί κρατιέται μόνο τοπικό draft.
+2. **Το στρώμα βρίσκεται κατά ΚΛΕΙΔΙ** (`layerByKey(timeline, 'sceneId/layerId')`) στο **επεξεργασμένο** timeline
+   (αυτό που ζωγραφίζει ο player), ποτέ κατά χρόνο: το πάνελ δείχνει σωστά όταν η κεφαλή είναι έξω από το παράθυρο
+   του στρώματος ή παίζει το βίντεο. Γράφει στο **δικό του** κουτί (βάσης), ποτέ στο κινούμενο. Γι' αυτό μένει
+   **ενεργό** όσο παίζει ή μέσα σε μετάβαση (απόφαση Ε2) — δεν υπάρχει ο κίνδυνος του καρέ (§3.27 αρχή 4).
+3. **px ↔ κλάσματα = ΜΙΑ μετατροπή** (`layer-properties`: `boxToOutputPixels`/`boxFromOutputPixels` ·
+   `fontSizeToOutputPixels`/`FromOutputPixels`, μέγεθος = κλάσμα του **ύψους**). Την καλούν **και** τα πεδία **και** το
+   live region του `LayerEditOverlay` (το ιδιωτικό `boxInPixels` διαγράφηκε): αριθμός που διαβάζεις = αριθμός που
+   ξαναγράφεις (κυκλικό test).
+4. **Μόνο πραγματικά πάχη** (`videoFontWeights`, από τα faces του `VIDEO_FONTS`): η Liberation Sans έχει 400/700, άρα
+   το 600 θα το **ζωγράφιζε ψεύτικο** ο browser — το μενού δεν το προσφέρει. Αλλαγή γραμματοσειράς φέρνει στο **ίδιο**
+   patch το πλησιέστερο πραγματικό πάχος (`fontChangePatch`, ισοπαλία ⇒ ελαφρύτερο). Χωρίς `fontId` (οικογένεια του
+   timeline) ⇒ όλα τα πάχη.
+5. **Χρώμα χωρίς μαντεψιά** (`toHexColour`): `#rgb` ⇒ `#rrggbb`· άλλη μορφή CSS (`rgba(…)`, όνομα) ⇒ `null` — ο picker
+   δείχνει μαύρο αλλά **δεν γράφει τίποτα** μέχρι να διαλέξει ο άνθρωπος.
+6. **Η καρτέλα δεν ανοίγει μόνη της** στην επιλογή (απόφαση Ε1, §3.20 δ): ο άνθρωπος μένει στην καρτέλα που διάλεξε.
+
+**Εκτός Φ2β (καταγραφή).** Ζωντανή προεπισκόπηση χρώματος όσο σέρνεις στον picker (Ε3 — θέλει δεύτερο κανάλι
+προσωρινής αλλαγής εκτός ιστορίας) · χρώματα εταιρείας / swatches (Ε4 — το timeline δεν κουβαλά παλέτα).
+
+**Αρχεία.** `lib/media/video-composer/layer-properties.ts` (νέο, καθαρό) · `layer-edits.ts` (`TEXT_LAYER_FONT_WEIGHTS`
+εξαγόμενο) · `index.ts` · `editor/use-layer-edits.ts` (`reset`) · `frame-edit/LayerPropertiesPanel.tsx` ·
+`LayerBoxFields.tsx` · `TextStyleFields.tsx` · `LayerColourField.tsx` (νέα) · `frame-edit/LayerEditOverlay.tsx` ·
+`ui/numeric-field/*` (`onCommit`, ADR-706) ·
+`editor/useVideoEditorTabs.tsx` (`LAYER_TAB_ID`, ΠΡΩΤΗ στο `ENGINE_TABS` · πεδίο `layerEdits` του `EngineTabContext`) · `editor/VideoEditorWorkspace.tsx` (`layerEdits` στο `state` του `useVideoEditorState`· το `c.timeline` = το επεξεργασμένο timeline, άρα περιέχει τις layer-edits) · locales `files-media` (`media.editor.tabs.layer`
+· `media.frameEdit.panel.*`).
+
+**Tests.** `layer-properties` 13/13 (νέο) · `use-layer-edits` 11/11 (+3: reset = 1 βήμα · reset χωρίς αλλαγή = 0 ·
+αναίρεση το ξαναφέρνει) · `LayerPropertiesPanel` 6/6 (νέο RTL: Π1 κενή κατάσταση · Π2 X σε Enter = 1 βήμα στο δικό
+του κουτί · Π3 αυτόματο ύψος κειμένου · Π4 χρώμα `input` = 0 / `change` = 1 · Π5 πάχη Liberation = 400/700 ·
+Π6 επαναφορά) · `LayerEditOverlay` 9/9 (αμετάβλητο, νέα πηγή του live region) · `NumericField` 39/39 (+6 `onCommit`, μεταλλάξεις 2/2) · `video-editor-tabs-registry` 5/5 · `useListingReel-late-listing` 2/2 (καταναλωτής του Workspace).
+
+---
+
 ## 4. Ευρήματα έρευνας (2026-12-01)
 
 ### 4.1 Ο muxer — ✅ ΑΠΟΦΑΣΙΣΤΗΚΕ: Mediabunny (Μ6, Giorgio 2026-12-01)
@@ -1393,6 +1445,7 @@ Ctrl/Cmd+Shift+Z · Ctrl+Y με το ΦΥΣΙΚΟ πλήκτρο — σε ελλ
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-06 | **§3.28 Φ2β — πάνελ ιδιοτήτων στρώματος.** Καρτέλα «Στρώμα»: X/Y/Π/Υ σε px εξόδου (εναλλακτική χωρίς σύρσιμο, WCAG 2.5.7· Υ κειμένου μόνο ανάγνωση) · γραμματοσειρά · πάχος (μόνο τα πραγματικά της, `videoFontWeights`· αλλαγή γραμματοσειράς φέρνει το πλησιέστερο στο ΙΔΙΟ patch) · μέγεθος px · διάστιχο · χρώμα (δέσμευση στο native `change`, ποτέ στο `input`) · στοίχιση · «Επαναφορά στρώματος» (`reset` ⇒ `removeLayerEdit`, ΕΝΑ βήμα). Στρώμα κατά κλειδί στο επεξεργασμένο timeline, ενεργό και όσο παίζει. Νέο `layer-properties.ts` = η ΜΙΑ μετατροπή px ↔ κλάσματα, κοινή με το live region του `LayerEditOverlay` (ιδιωτικό `boxInPixels` διαγράφηκε). Τα αριθμητικά πεδία γράφουν μόνο μέσω του νέου `NumericField.onCommit` (ADR-706): το ζωντανό `onValueChange` έγραφε 4 βήματα για «216»+Enter (το βρήκε το RTL). Jest: `layer-properties` 13/13 · `use-layer-edits` 11/11 · `LayerPropertiesPanel` 6/6 (νέο RTL) · `LayerEditOverlay` 9/9 · `NumericField` 39/39 (+6, μεταλλάξεις 2/2). |
 | 2026-12-06 | **§3.19 λωρίδα μουσικής Σ3 βήμα 3 — `AudioLane` στον επεξεργαστή (Γ2).** Νέα: `components/video-composer/audio/{AudioLane,AudioClipWaveform,AudioFadeHandle}.tsx` · `lib/…/audio/waveform-path.ts` (όλη η αριθμητική του SVG, `viewBox 0 0 στήλες 2`). `audio-mix-plan.ts`: `effectiveFadesSec`, η ΜΙΑ απάντηση «ποια fades ακούγονται», που τη ρωτούν ο μίκτης (`clipEnvelope`) και οι λαβές. Barrel `audio/index.ts` + `effectiveFadesSec` · `EffectiveFades` · `waveform-path`. Mount: στο `VideoEditorWorkspace`, κάτω από τη `SceneLane` στο ΙΔΙΟ `TimelineLanes`, με `playheadSec` + `durationSec` (ΕΝΑ playhead, Π3). Το `useEditorAudio` δίνει `lane` με τα ΙΔΙΑ `audio` · `ctx` · `decoded` (`ready` και `loading`) · επιλογή με το πάνελ. **Λαβές fade**: η ράμπα είναι `pointer-events-none`· σέρνεται μόνο τετράγωνο `size-2.5` στο `top-0`, ώστε οι λαβές κοπής (`data-lane-edge`) να μένουν πατήσιμες σε όλο το ύψος. Πριν, το `elementFromPoint` στις άκρες έδινε `fade:in/out`. Στον browser μετά τη διόρθωση: `elementFromPoint` στις δύο άκρες (5/10/50/90% ύψους) ⇒ `data-lane-edge` 8/8· κέντρο τετραγώνου ⇒ λαβή fade 2/2. **Μετρήσεις (dev:emulator, τίμια):** ταβάνι περιβάλλοντος ~24 fps (παύση, μηδέν script) ⇒ τα **60 fps ΔΕΝ αποδείχθηκαν**. Path 3.376 σημεία. Zoom-out με SVG 20,8 fps / script 30 ms έναντι χωρίς SVG 23,8 fps / 20 ms, κανένα long frame ⇒ κόστος main-thread **αμελητέο**. Raster GPU **δεν μετρήθηκε**. Το SVG μένει (ed). Κοπή με πληκτρολόγιο σε κάθε καρέ: 4,6 fps · 4,2 s script σε 5 s ⇒ αιτία **ΟΧΙ η λωρίδα** (render React ~30–35 ms/αλλαγή). Μέτρηση με Long Animation Frames + stack της `setTimeout` τη στιγμή του προγραμματισμού (όχι DevTools Performance panel: δεν ανοίγει από την επέκταση). Κάθε αλλαγή ήχου ξαναξεκινά hooks **μόνο εικόνας** που παίρνουν το timeline με τον ήχο: `measureTextContrast` (`useTextContrastProbe`) ~380–850 ms · `buildSuggestions` (`usePosterFrame`) ~360–390 ms · `useFilmstrip` έως ~460 ms, σε κομμάτια 50–190 ms. Μετά το debounce 300 ms, η μίξη (`OfflineAudioContext.startRendering.then`) μπλοκάρει **~1,5 s σε ΕΝΑ task**. Χωρίς πάτημα: μηδέν long frames. Διόρθωση: χωριστό βήμα (βλ. πρόταση στον ed). Tests: `AudioLane` 9/9 (Η9 κλειδώνει τη δομή των λαβών, γιατί στο jsdom δεν υπάρχει `elementFromPoint`) · `waveform-path` · `audio-effective-fades` (σύνολο 29/29). |
 | 2026-12-06 | **Μ4: ένα `ready` ανήκει και στην ΕΚΤΕΛΕΣΗ του effect, τέλος στο `drawImage … detached`.** Όταν το effect του `useTimelineAssets` ξανατρέχει με **ίδιο** κλειδί (Fast Refresh · `<Activity>` της React 19), το cleanup κλείνει τα `ImageBitmap`. Το αποτέλεσμα όμως ταίριαζε ακόμη στο κλειδί (`sources` + προσπάθεια) ⇒ `ready` με κλεισμένες πηγές ⇒ ο ζωγράφος (`paint-layers.ts:85`) έριχνε τη σελίδα (το είδαμε στο dev, μετά από Fast Refresh, 2026-12-05 22:00Z). Θεραπεία στον **ΕΝΑ** hook: το `KeyedResult` κουβαλά `run` (μετρητής σε `useRef`)· το cleanup τον προχωρά ⇒ `loading` στο **ίδιο** render. Ο μετρητής αλλάζει μόνο στο commit, άρα η ανάγνωσή του στο render είναι σταθερή. Εμβέλεια: σήμερα **μόνο dev** (`reactStrictMode: false` · κανένα `<Activity>` στο `src`· το unmount πετά το state). Test: νέα περίπτωση στο `hooks/media/__tests__/useTimelineAssets.test.tsx`, με `<Activity>` hidden→visible σε δικό του component (το `rerender` του `renderHook` δεν δίνει props στο wrapper). Υπάρχει στενή τυπωμένη γέφυρα, γιατί το `@types/react` είναι 18.3. Πράσινο 6/6. Μετάλλαξη χωρίς τον έλεγχο `run`: κόκκινο 1/6, η νέα περίπτωση. |
 | 2026-12-05 | **§3.25 — το κείμενο του διαλόγου σημείου εστίασης λέει την αλήθεια για την προσαρμογή.** Το `property-market:photoFocalPoint.descriptionVideo` (el+en) υποσχόταν κόψιμο σε «κάθε σχήμα», ενώ ο ζωγράφος δείχνει ολόκληρη τη φωτογραφία πάνω σε θολό φόντο όταν το κόψιμο κρατά λιγότερο από `VIDEO_ADAPTIVE_FIT.minCoverKeptFraction` (0,7). Το νέο κείμενο λέει ότι κόβουν γύρω από το σημείο μόνο τα σχήματα που κρατούν αρκετή εικόνα, και ότι τα υπόλοιπα δείχνουν ολόκληρη τη φωτογραφία. Ζωντανή δοκιμή με emulator: φωτογραφία 4:3 ⇒ αυτόματο σημείο 72/28 πάνω στο θέμα, κόψιμο στο 1:1 και στο 16:9, ολόκληρη στο 9:16· χειροκίνητο σημείο και «Αυτόματο» σωστά. Κανένα νέο κλειδί. |

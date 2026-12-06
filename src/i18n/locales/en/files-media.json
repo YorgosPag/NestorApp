@@ -364,7 +364,8 @@
         "subtitles": "Subtitles",
         "audio": "Audio",
         "preflight": "Preflight",
-        "keyboard": "Keys"
+        "keyboard": "Keys",
+        "layer": "Layer"
       }
     },
     "videoExport": {
@@ -559,6 +560,47 @@
       "inTransition": "Editing is not available inside a scene transition — move the playhead.",
       "undone": "Last change undone",
       "redone": "Change redone",
+      "panel": {
+        "label": "Layer properties",
+        "empty": "Select a layer on the frame (click or Tab) to see its properties.",
+        "reset": "Reset layer",
+        "box": {
+          "legend": "Position and size (output px)",
+          "x": "X",
+          "y": "Y",
+          "w": "Width",
+          "h": "Height"
+        },
+        "text": {
+          "legend": "Text",
+          "font": "Typeface",
+          "videoFont": "Video default",
+          "weight": "Weight",
+          "size": "Size (px)",
+          "lineHeight": "Line height (×)",
+          "colour": "Colour",
+          "alignment": "Alignment",
+          "align": "Horizontal alignment",
+          "verticalAlign": "Vertical alignment",
+          "aligns": {
+            "start": "Left",
+            "center": "Centre",
+            "end": "Right"
+          },
+          "verticalAligns": {
+            "top": "Top",
+            "middle": "Middle",
+            "bottom": "Bottom"
+          },
+          "weights": {
+            "400": "Regular (400)",
+            "500": "Medium (500)",
+            "600": "Semibold (600)",
+            "700": "Bold (700)",
+            "800": "Extra bold (800)"
+          }
+        }
+      },
       "handles": {
         "nw": "Top-left handle",
         "n": "Top handle",

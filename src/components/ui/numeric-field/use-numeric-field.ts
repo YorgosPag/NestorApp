@@ -52,6 +52,15 @@ export interface UseNumericFieldOptions extends NumericBounds {
   /** Called with the committed model value. Never called with NaN. */
   onValueChange: (value: number) => void;
   /**
+   * Called ONCE per finished edit — Enter · blur · an arrow / Page / Home / End step · Escape back to the value of
+   * focus · the end of a scrub — and only when the value differs from the last one reported. Never while typing.
+   *
+   * `onValueChange` is a LIVE sync (every parsable keystroke, every scrub step), right for a form draft but wrong
+   * for an undo history: «216» + Enter would record «2», «21», «216». A caller that records history listens here
+   * (ADR-706 §changelog 2026-12-06 · ADR-957 §3.28).
+   */
+  onCommit?: (value: number) => void;
+  /**
    * Model value that renders as a BLANK field, letting the caller's
    * `placeholder` show through — the `number`-model way to say "not filled in".
    *
@@ -92,6 +101,7 @@ function multiplierFor(event: React.KeyboardEvent | PointerEvent): number {
 export function useNumericField({
   value,
   onValueChange,
+  onCommit,
   min,
   max,
   step,
@@ -120,6 +130,17 @@ export function useNumericField({
   const [isScrubbing, setIsScrubbing] = React.useState(false);
   /** Value to restore when the user presses Escape. */
   const valueOnFocus = React.useRef(value);
+  /** The last value reported to `onCommit` (reset to the model on focus / scrub start). */
+  const lastReported = React.useRef(value);
+
+  const report = React.useCallback(
+    (settled: number) => {
+      if (!onCommit || settled === lastReported.current) return;
+      lastReported.current = settled;
+      onCommit(settled);
+    },
+    [onCommit],
+  );
 
   const commit = React.useCallback(
     (next: number) => {
@@ -130,13 +151,15 @@ export function useNumericField({
       const settled =
         blankValue !== undefined && next === blankValue ? next : clampToBounds(stripFloatNoise(next), bounds);
       if (settled !== value) onValueChange(settled);
+      report(settled);
       return settled;
     },
-    [blankValue, bounds, onValueChange, value],
+    [blankValue, bounds, onValueChange, report, value],
   );
 
   const handleFocus = React.useCallback(() => {
     valueOnFocus.current = value;
+    lastReported.current = value;
     setDraft(toEditText(value));
   }, [value, toEditText]);
 
@@ -233,6 +256,7 @@ export function useNumericField({
       const startX = event.clientX;
       const startValue = value;
       let committed = value;
+      lastReported.current = value;
 
       const onMove = (moveEvent: PointerEvent) => {
         const steps = Math.trunc((moveEvent.clientX - startX) / PIXELS_PER_STEP);
@@ -248,12 +272,13 @@ export function useNumericField({
         handle.removeEventListener('pointermove', onMove);
         handle.removeEventListener('pointerup', onUp);
         setIsScrubbing(false);
+        report(committed);
       };
 
       handle.addEventListener('pointermove', onMove);
       handle.addEventListener('pointerup', onUp);
     },
-    [bounds, disabled, onValueChange, value],
+    [bounds, disabled, onValueChange, report, value],
   );
 
   const displayValue = draft ?? (isBlank ? '' : formatForDisplay(value));

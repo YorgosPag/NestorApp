@@ -349,6 +349,81 @@ describe('NumericField — blankValue (empty-looking model value)', () => {
   });
 });
 
+// ADR-706 (2026-12-06) · ADR-957 §3.28 — `onCommit`: ONE call per finished edit, never per keystroke. A caller
+// that records undo history listens here; `onValueChange` stays the live sync it always was.
+describe('NumericField — onCommit (one call per finished edit)', () => {
+  function CommitHarness({ initial = 108, onCommit }: { initial?: number; onCommit: (v: number) => void }) {
+    const [value, setValue] = React.useState(initial);
+    return <NumericField aria-label="x" value={value} step={1} onValueChange={setValue} onCommit={onCommit} />;
+  }
+
+  it('«216» + Enter ⇒ ONE call (the keystrokes «2», «21» are never reported)', async () => {
+    const onCommit = jest.fn();
+    const user = userEvent.setup();
+    render(<CommitHarness onCommit={onCommit} />);
+    await user.click(field());
+    await user.clear(field());
+    await user.type(field(), '216{Enter}');
+    await user.tab();
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith(216);
+  });
+
+  it('blur commits ONCE', async () => {
+    const onCommit = jest.fn();
+    const user = userEvent.setup();
+    render(<CommitHarness onCommit={onCommit} />);
+    await user.click(field());
+    await user.clear(field());
+    await user.type(field(), '50');
+    expect(onCommit).not.toHaveBeenCalled();
+    await user.tab();
+    expect(onCommit).toHaveBeenCalledTimes(1);
+    expect(onCommit).toHaveBeenCalledWith(50);
+  });
+
+  it('Escape back to the value of focus, then blur ⇒ NO call (nothing changed)', async () => {
+    const onCommit = jest.fn();
+    const user = userEvent.setup();
+    render(<CommitHarness onCommit={onCommit} />);
+    await user.click(field());
+    await user.clear(field());
+    await user.type(field(), '216{Escape}');
+    await user.tab();
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(field()).toHaveValue('108');
+  });
+
+  it('Escape after a committed Enter reports the way back (ONE more call)', async () => {
+    const onCommit = jest.fn();
+    const user = userEvent.setup();
+    render(<CommitHarness onCommit={onCommit} />);
+    await user.click(field());
+    await user.clear(field());
+    await user.type(field(), '216{Enter}{Escape}');
+    expect(onCommit.mock.calls).toEqual([[216], [108]]);
+  });
+
+  it('each arrow step is ONE call', async () => {
+    const onCommit = jest.fn();
+    const user = userEvent.setup();
+    render(<CommitHarness onCommit={onCommit} />);
+    await user.click(field());
+    await user.keyboard('{ArrowUp}{ArrowUp}');
+    await user.tab();
+    expect(onCommit.mock.calls).toEqual([[109], [110]]);
+  });
+
+  it('focus and blur without typing ⇒ NO call', async () => {
+    const onCommit = jest.fn();
+    const user = userEvent.setup();
+    render(<CommitHarness onCommit={onCommit} />);
+    await user.click(field());
+    await user.tab();
+    expect(onCommit).not.toHaveBeenCalled();
+  });
+});
+
 // ADR-598 «(θ)»: με `label` η ετικέτα ονομάζει ΠΑΝΤΑ το πεδίο — και χωρίς ρητό `id`.
 describe('NumericField — label names the field', () => {
   it('label χωρίς id ⇒ το πεδίο βρίσκεται από την ετικέτα του', () => {
