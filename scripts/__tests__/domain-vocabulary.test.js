@@ -422,6 +422,83 @@ describe('CHECK 3.73 — Μ13: λεξιλόγια-ΑΔΕΛΦΙΑ που μοιρ
     expect(shared.findings).toEqual(perPair.findings);
   });
 
+  /**
+   * 🔑 **ΕΝΑ REGEX ΑΝΤΙ ΓΙΑ `includes` (2026-12-06, ADR-812).** Το προφίλτρο επιτρέπεται μόνο να ΥΠΕΡ-εκτιμά· εδώ
+   * απαιτείται κάτι αυστηρότερο: ΤΑΥΤΟΣΗΜΑ υποψήφια με τον παλιό βρόχο. Τα κείμενα στοχεύουν τις τρεις παγίδες:
+   * τιμή-ΠΡΟΘΕΜΑ άλλης (`in` μέσα στο `in_progress`), ΕΠΙΚΑΛΥΠΤΟΜΕΝΕΣ τιμές (`aba`/`bab` στο `abab`) και
+   * ειδικοί χαρακτήρες regex (`a.b` ≠ `aXb`, `c+`, `(x)`, `$`).
+   */
+  it('Κ14 — το regex-προφίλτρο κρατά ΤΑΥΤΟΣΗΜΑ υποψήφια με το `includes` (προθέματα · επικαλύψεις · ειδικοί χαρακτήρες)', () => {
+    const vocabularies = [
+      { id: 'prefix', values: ['in', 'in_progress', 'progress'], threshold: 3 },
+      { id: 'overlap', values: ['aba', 'bab'], threshold: 2 },
+      { id: 'special', values: ['a.b', 'c+', '(x)', '$'], threshold: 2 },
+      { id: 'duplicate', values: ['progress', 'progress'], threshold: 2 }, // μετρά ανά εμφάνιση, όχι ανά σύνολο
+      { id: 'greek', values: ['Σε εξέλιξη', 'Ολοκληρώθηκε'], threshold: 2 },
+    ];
+    const texts = {
+      t1: 'const s = "in_progress";',          // in + in_progress + progress ΜΟΝΟ μέσω προθέματος/επικάλυψης
+      t2: 'in progress',                        // in + progress, ΟΧΙ in_progress
+      t3: 'abab',                               // aba + bab επικαλυπτόμενα
+      t4: 'aba bab',
+      t5: 'aXb cc (x)',                         // a.b ΔΕΝ υπάρχει ως κείμενο
+      t6: 'a.b and c+ and $',
+      t7: 'nothing here',
+      t8: 'Σε εξέλιξη · Ολοκληρώθηκε',
+      t9: 'σε εξέλιξη · ολοκληρώθηκε',
+    };
+    const files = Object.keys(texts);
+    const ids = opts => Object.fromEntries(gate.readCandidates(files, f => texts[f], vocabularies, opts).entries
+      .map(e => [e.abs, e.vocabs.map(v => v.id)]));
+    const reference = ids({ includesPrefilter: true });
+    expect(reference).toEqual({ // ΠΑΡΟΝΟΜΑΣΤΗΣ
+      t1: ['prefix', 'duplicate'], t2: ['duplicate'], t3: ['overlap'], t4: ['overlap'], t6: ['special'], // t5: μόνο το `(x)` ⇒ κάτω από το κατώφλι
+      t8: ['greek'], // t9: διαφέρει ΜΟΝΟ στα κεφαλαία ⇒ ΟΧΙ (φρουρός για μελλοντική σημαία i/u)
+    });
+    expect(ids({})).toEqual(reference);
+  });
+
+  it('Κ14β — κενή τιμή στο μητρώο ⇒ ΑΡΝΗΣΗ με όνομα (regex που ταιριάζει παντού = φίλτρο που δεν φιλτράρει)', () => {
+    expect(() => gate.readCandidates(['f'], () => 'x', [{ id: 'empty', values: ['ok', ''], threshold: 1 }], {}))
+      .toThrow(/ΠΡΟΦΙΛΤΡΟ: κενή/);
+  });
+
+  it('Κ14ε — `values` ως ΚΕΙΜΕΝΟ αντί για πίνακα ⇒ ΑΡΝΗΣΗ (αλλιώς το προφίλτρο μετρά χαρακτήρες = σιωπηλό πράσινο)', () => {
+    mutateConfig(tmpRoot, cfg => { cfg.vocabularies[0].values = 'in_progress'; });
+    expect(() => run(tmpRoot)).toThrow(/values πρέπει να είναι πίνακας/);
+  });
+
+  it('Κ14ζ — λάθος μητρώο (κενή τιμή) ⇒ η ΠΥΛΗ αποτυγχάνει με «❌ CHECK 3.73» και exit 1, όχι stack trace', () => {
+    mutateConfig(tmpRoot, cfg => { cfg.vocabularies[0].values.push(''); });
+    const spy = jest.spyOn(console, 'log').mockImplementation(() => {});
+    try {
+      expect(gate.main([], { root: tmpRoot, files: filesOf(tmpRoot), configPath: path.join(tmpRoot, '.domain-vocabulary.json') }))
+        .toBe(1);
+      const out = spy.mock.calls.flat().join('\n');
+      expect(out).toContain('❌ CHECK 3.73 ΑΠΕΤΥΧΕ');
+      expect(out).toContain('ΜΗ ΚΕΝΑ');
+    } finally {
+      spy.mockRestore();
+    }
+  });
+
+  it('Κ14δ — λεξιλόγια ΧΩΡΙΣ τιμές ⇒ ίδιο αποτέλεσμα με το `includes`, όχι regex `(?=())` που ταιριάζει παντού', () => {
+    const vocabularies = [{ id: 'none', values: [], threshold: 0 }, { id: 'none-strict', values: [], threshold: 1 }];
+    const ids = opts => gate.readCandidates(['f'], () => 'text', vocabularies, opts).entries.map(e => e.vocabs.map(v => v.id));
+    expect(ids({ includesPrefilter: true })).toEqual([['none']]);
+    expect(ids({})).toEqual([['none']]);
+  });
+
+  it('Κ14γ — ολόκληρη η πύλη: regex-προφίλτρο ⇒ ΤΑΥΤΟΣΗΜΑ tally ΚΑΙ ευρήματα με το `includesPrefilter`', () => {
+    loadedWithSibling();
+    const reference = runSiblingWith({ includesPrefilter: true });
+    expect(blocking(reference).length).toBeGreaterThanOrEqual(3); // ΠΑΡΟΝΟΜΑΣΤΗΣ
+    const r = runSiblingWith({});
+    expect(r.stats.candidates).toBe(reference.stats.candidates);
+    expect(r.tally).toEqual(reference.tally);
+    expect(r.findings).toEqual(reference.findings);
+  });
+
   it('Κ13 — ανά λεξιλόγιο, τα ευρήματα ΡΙΖΑΣ/ΕΞΑΙΡΕΣΕΩΝ προηγούνται των ευρημάτων ΣΩΜΑΤΟΣ (σειρά αναφοράς)', () => {
     mutate(tmpRoot, 'src/domain/cards/project/useProjectCardModel.ts',
       'Record<ProjectStatus, GridCardBadgeVariant>', 'Record<string, GridCardBadgeVariant>');

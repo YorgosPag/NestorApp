@@ -119,6 +119,10 @@ function parseConfig(text) {
     if (String(v.reason).trim().length < MIN_REASON) {
       throw new Error(`λεξιλόγιο «${v.id}»: ο λόγος είναι υποχρεωτικός (≥${MIN_REASON} χαρακτήρες)`);
     }
+    // 🔴 Κείμενο αντί για πίνακα (`"in_progress"`) θα γινόταν ΣΙΩΠΗΛΟ ΠΡΑΣΙΝΟ: το προφίλτρο θα μετρούσε ΧΑΡΑΚΤΗΡΕΣ.
+    if (!Array.isArray(v.values) || !v.values.every(x => typeof x === 'string' && x.length > 0)) {
+      throw new Error(`λεξιλόγιο «${v.id}»: το values πρέπει να είναι πίνακας από ΜΗ ΚΕΝΑ κείμενα`);
+    }
   }
   return cfg;
 }
@@ -134,26 +138,73 @@ function parseConfig(text) {
  * μόνο οι υποψήφιοι (~2.200 αρχεία). Η σειρά αρχείων ανά λεξιλόγιο μένει ίδια.
  *
  * Επιστρέφει υποψήφιους ΣΤΗ ΣΕΙΡΑ ΤΩΝ ΑΡΧΕΙΩΝ, ο καθένας με τα λεξιλόγια που τον κράτησαν (σειρά μητρώου)·
- * με `noPrefilter` κάθε αρχείο κρατιέται για όλα.
+ * με `noPrefilter` κάθε αρχείο κρατιέται για όλα· με `includesPrefilter` κρίνει ο παλιός βρόχος (μόνο για την Κ14).
  */
-function readCandidates(files, readText, vocabularies, noPrefilter) {
+function readCandidates(files, readText, vocabularies, opts = {}) {
+  const keep = opts.noPrefilter ? () => vocabularies
+    : opts.includesPrefilter ? includesPrefilter(vocabularies) : regexPrefilter(vocabularies);
   const entries = [];
+  let prefilterMs = 0;
   for (const abs of files) {
     const text = readText(abs);
     if (text === null) continue;
-    const vocabs = noPrefilter ? vocabularies : vocabularies.filter(vocab => {
-      let seen = 0;
-      for (const value of vocab.values) {
-        if (text.includes(value) && ++seen >= vocab.threshold) break;
-      }
-      return seen >= vocab.threshold;
-    });
+    const t0 = process.hrtime.bigint();
+    const vocabs = keep(text);
+    prefilterMs += elapsed(t0);
     if (vocabs.length) entries.push({ abs, text, vocabs });
   }
-  return entries;
+  return { entries, prefilterMs };
 }
 
 const elapsed = t0 => Number(process.hrtime.bigint() - t0) / 1e6;
+
+/**
+ * Σημαία ΑΝΑΦΟΡΑΣ `includesPrefilter`: ο παλιός βρόχος, ένα `includes` ανά (αρχείο × λεξιλόγιο × τιμή) — 42,2s στην
+ * όψη του commit (ίδια εκτέλεση με το regex: 5,5s). Υπάρχει ΜΟΝΟ για την άγκυρα ισοδυναμίας Κ14 (όπως το `noPrefilter` / `parsePerPair`) — ποτέ στην πύλη.
+ */
+function includesPrefilter(vocabularies) {
+  return text => vocabularies.filter(vocab => {
+    let seen = 0;
+    for (const value of vocab.values) {
+      if (text.includes(value) && ++seen >= vocab.threshold) break;
+    }
+    return seen >= vocab.threshold;
+  });
+}
+
+const escapeRegExp = s => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/**
+ * ΠΡΟΦΙΛΤΡΟ: ΕΝΑ regex για ΟΛΕΣ τις μοναδικές τιμές, κτισμένο ΜΙΑ φορά ανά εκτέλεση (2026-12-06, ADR-812) — 42,2s → 5,5s.
+ * ΑΚΡΙΒΗΣ σημασιολογία του `includes`, όχι προσέγγιση:
+ *  · lookahead `(?=(…))` ⇒ ταίριασμα σε ΚΑΘΕ θέση, άρα και τα ΕΠΙΚΑΛΥΠΤΟΜΕΝΑ (ένα `/(…)/g` θα τα κατανάλωνε).
+ *  · ΜΑΚΡΥΤΕΡΗ ΠΡΩΤΗ + επέκταση ΠΡΟΘΕΜΑΤΩΝ: κάθε τιμή v που ξεκινά στη θέση p είναι πρόθεμα της μακρύτερης w που
+ *    ταιριάζει στο p (και οι δύο είναι προθέματα του κειμένου από το p, |w| ≥ |v|). Άρα «προθέματα του w» = ΟΛΕΣ
+ *    οι τιμές που ξεκινούν στο p — π.χ. το `in_progress` φέρνει και το `in`.
+ * ⚠️ ΟΧΙ ripgrep: διαβάζει τον δίσκο, όχι την όψη του commit (ADR-924), και το Aho-Corasick του δεν δίνει
+ * επικαλυπτόμενα ⇒ θα ΥΠΟ-εκτιμούσε. Το προφίλτρο επιτρέπεται μόνο να ΥΠΕΡ-εκτιμά. Άγκυρα: Κ14.
+ */
+function regexPrefilter(vocabularies) {
+  const distinct = [...new Set(vocabularies.flatMap(v => v.values))];
+  for (const v of distinct) {
+    if (typeof v !== 'string' || v.length === 0) {
+      throw new Error(`ΠΡΟΦΙΛΤΡΟ: κενή ή μη-κειμενική τιμή ${JSON.stringify(v)} στο μητρώο — θα ταίριαζε ΠΑΝΤΟΥ (fail-closed)`);
+    }
+  }
+  const byLen = [...distinct].sort((a, b) => b.length - a.length);
+  // Μηδέν τιμές ⇒ `(?=())` θα ταίριαζε παντού με `m[1] === ''` — κανένα regex, κανένα ταίριασμα (όπως το `includes`).
+  const re = distinct.length ? new RegExp(`(?=(${byLen.map(escapeRegExp).join('|')}))`, 'g') : null;
+  const prefixes = new Map(distinct.map(w => [w, distinct.filter(x => w.startsWith(x))]));
+  return text => {
+    const has = new Set();
+    if (re) for (const m of text.matchAll(re)) for (const p of prefixes.get(m[1])) has.add(p);
+    return vocabularies.filter(vocab => {
+      let seen = 0; // ανά ΕΜΦΑΝΙΣΗ στο `values`, όχι τομή συνόλων — διπλή τιμή μετρά δύο φορές, όπως στο `includes`
+      for (const value of vocab.values) if (has.has(value)) seen += 1;
+      return seen >= vocab.threshold;
+    });
+  };
+}
 
 /**
  * Βήμα 1: Η ΡΙΖΑ ΟΡΙΖΕΙ ΑΚΟΜΗ ΤΟ ΛΕΞΙΛΟΓΙΟ, και οι δηλωμένες εξαιρέσεις υπάρχουν με λόγο; Χωρίς αυτό κάθε
@@ -299,9 +350,9 @@ function measure(opts = {}) {
   // σχόλια, που το AST μετά αγνοεί) και ποτέ δεν υπο-εκτιμά. Επαληθευμένο ζωντανά (άγκυρα Κ4).
   // ⚠️ Πύλη που κοστίζει 18s δεν είναι αυστηρότερη — είναι ανενεργή, γιατί ο επόμενος βάζει SKIP_ (μάθημα CHECK 3.52).
   const tRead = process.hrtime.bigint();
-  const entries = readCandidates(files, source.readText, cfg.vocabularies, opts.noPrefilter);
+  const { entries, prefilterMs } = readCandidates(files, source.readText, cfg.vocabularies, opts);
   const stats = { files: files.length, candidates: entries.length, pairs: 0, parses: 0,
-    ms: { read: elapsed(tRead), parse: 0, scan: 0 } };
+    ms: { read: elapsed(tRead) - prefilterMs, prefilter: prefilterMs, parse: 0, scan: 0 } };
 
   // Βήμα 1: ρίζες + εξαιρέσεις ανά λεξιλόγιο. Βήμα 2: σάρωση. Βήμα 3: συναρμολόγηση ΑΝΑ ΛΕΞΙΛΟΓΙΟ
   // (`head` πριν από `body`) ⇒ ίδια σειρά ευρημάτων με τον παλιό βρόχο λεξιλόγιο-εξωτερικό (άγκυρα Κ9).
@@ -323,7 +374,7 @@ function report(result, log = console.log) {
     const { stats: s } = result;
     const ms = n => `${Math.round(n)}ms`;
     log(`   σάρωση: ${s.files} αρχεία → ${s.candidates} υποψήφια · ${s.parses} parse για ${s.pairs} ζεύγη ` +
-      `(ανάγνωση ${ms(s.ms.read)} · parse ${ms(s.ms.parse)} · ανάλυση ${ms(s.ms.scan)})`);
+      `(ανάγνωση ${ms(s.ms.read)} · προφίλτρο ${ms(s.ms.prefilter)} · parse ${ms(s.ms.parse)} · ανάλυση ${ms(s.ms.scan)})`);
   }
   log('');
   // ⚠️ Οι μπλοκάρουσες τυπώνονται ΠΑΝΤΑ, ακόμα και στο μηδέν: ένα «0» που δεν
@@ -353,12 +404,22 @@ function report(result, log = console.log) {
   return blocking.length;
 }
 
-function main(argv = process.argv.slice(2)) {
+/** `measureOpts` μόνο για τα tests (μίνι-repo)· η πύλη το καλεί χωρίς. */
+function main(argv = process.argv.slice(2), measureOpts = {}) {
   if (process.env.SKIP_DOMAIN_VOCABULARY === '1') {
     console.log('⏭️  CHECK 3.73 παραλείφθηκε (SKIP_DOMAIN_VOCABULARY=1)');
     return 0;
   }
-  const result = measure(argv.includes('--index') ? { source: commitSource(PROJECT_ROOT) } : {});
+  let result;
+  try {
+    result = measure({ ...(argv.includes('--index') ? { source: commitSource(PROJECT_ROOT) } : {}), ...measureOpts });
+  } catch (err) {
+    // Fail-closed ΜΕ ΟΝΟΜΑ: λάθος μητρώο (π.χ. κενή τιμή) ⇒ αποτυχία της πύλης, όχι stack trace.
+    console.log('');
+    console.log(`❌ CHECK 3.73 ΑΠΕΤΥΧΕ — ${err.message}`);
+    console.log('');
+    return 1;
+  }
   const blocking = report(result);
   if (blocking > 0) {
     console.log('');
@@ -373,4 +434,4 @@ function main(argv = process.argv.slice(2)) {
 }
 
 if (require.main === module) process.exit(main());
-module.exports = { measure, report, main, loadConfig, diskSource, commitSource, STATES, BLOCKING };
+module.exports = { measure, report, main, loadConfig, diskSource, commitSource, readCandidates, STATES, BLOCKING };
