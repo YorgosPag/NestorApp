@@ -407,7 +407,7 @@
     "test:coverage": "jest --coverage",
     "test:ci": "jest --runInBand --reporters=default --coverage",
     "rules:build": "node scripts/build-firestore-rules.js",
-    "emulator": "node scripts/build-firestore-rules.js && firebase emulators:start --only firestore,auth,storage",
+    "emulator": "node scripts/build-firestore-rules.js && firebase emulators:start --only firestore,auth,storage --import=./emulator-data --export-on-exit",
     "emulator:firestore": "node scripts/build-firestore-rules.js && firebase emulators:start --only firestore",
     "dev:emulator": "cross-env FIRESTORE_EMULATOR_HOST=localhost:8080 FIREBASE_AUTH_EMULATOR_HOST=localhost:9099 STORAGE_EMULATOR_HOST=http://localhost:9199 NEXT_DIST_DIR=.next-emulator NODE_OPTIONS=--max-old-space-size=4096 next dev --turbopack",
     "emulator:seed-demo": "tsx scripts/emulator-seed-demo-tenant.ts",
