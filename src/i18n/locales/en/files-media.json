@@ -578,6 +578,7 @@
       "undone": "Last change undone",
       "redone": "Change redone",
       "angle": "{deg}°",
+      "turned": "Rotated {deg}°",
       "panel": {
         "label": "Layer properties",
         "empty": "Select a layer on the frame (click or Tab) to see its properties.",

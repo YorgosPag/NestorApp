@@ -14,9 +14,10 @@
  *   και στους ρυθμιστές του επιθεωρητή (WCAG 2.5.7). Το `<title>` είναι στοιχείο SVG, όχι χαρακτηριστικό HTML (CHECK 3.23).
  */
 
-import type { PointerEvent } from 'react';
+import { useRef, type PointerEvent } from 'react';
 
-import { normalizeAngleDeg, radToDeg } from '@/lib/geometry/angle';
+import { useElementCursor } from '@/hooks/layout/useElementCursor';
+import { resizeCursorFor } from '@/hooks/useResizable';
 import { pointAlongHeading, reachInsideBox } from '@/lib/geometry/view-cone';
 import { footprintCorners, footprintPoint, footprintSize, type FootprintGeometry } from '@/lib/listings/photo-capture-footprint';
 import {
@@ -33,15 +34,6 @@ import type { DragKind } from './use-capture-spot-gestures';
 
 /** Πόσο πάνω από την πάνω πλευρά κάθεται η λαβή περιστροφής — σε μήκη κώνου, ώστε να μην πέφτει πάνω στις γωνίες. */
 const ROTATE_REACH = 0.35;
-
-/** Οι τέσσερις κέρσορες αλλαγής μεγέθους, ανά 45° από την κατακόρυφο (`n`, `ne`, `e`, `se` — οι αντίθετοι ίδιοι). */
-const RESIZE_CURSOR = ['cursor-ns-resize', 'cursor-nesw-resize', 'cursor-ew-resize', 'cursor-nwse-resize'] as const;
-
-/** Ο κέρσορας μιας λαβής **στην οθόνη**: η κατεύθυνσή της στη φωτογραφία (n = 0°, ανά 45°) + η περιστροφή του αποτυπώματος. */
-function cursorOf(handle: FootprintHandle, headingRad: number): (typeof RESIZE_CURSOR)[number] {
-  const degrees = normalizeAngleDeg(FOOTPRINT_HANDLES.indexOf(handle) * 45 + radToDeg(headingRad));
-  return RESIZE_CURSOR[Math.round(degrees / 45) % 4];
-}
 
 export interface FootprintHandleLabels {
   /** Λαβή γωνίας — πλάτος και ύψος. */
@@ -72,9 +64,39 @@ export function CaptureSpotFootprintBody({ spot, image, onHandle }: Pick<Footpri
   );
 }
 
+interface FootprintResizeHandleProps {
+  readonly handle: FootprintHandle;
+  readonly spot: FootprintGeometry;
+  readonly image: ImageSize;
+  readonly metrics: CaptureSpotMetrics;
+  readonly label: string;
+  readonly onPointerDown: (event: PointerEvent<SVGElement>) => void;
+}
+
+/**
+ * Μία λαβή μεγέθους. Ο κέρσορας **ακολουθεί την περιστροφή σε ΣΥΝΕΧΗ γωνία** (ADR-957 §3.30): η κατεύθυνση της λαβής
+ * (n = 0°) + η περιστροφή του αποτυπώματος, από το ΕΝΑ SSoT `resizeCursorFor` — PNG μέσω ref (`useElementCursor`),
+ * με τον πλησιέστερο εγγενή κέρσορα πάντα ως εφεδρεία.
+ */
+function FootprintResizeHandle({ handle, spot, image, metrics, label, onPointerDown }: FootprintResizeHandleProps) {
+  const ref = useRef<SVGRectElement>(null);
+  useElementCursor(ref, resizeCursorFor(handle, { rotationRad: spot.headingRad }));
+  const { width, height } = footprintSize(spot, image);
+  const sign = FOOTPRINT_HANDLE_SIGN[handle];
+  const corner = sign.x !== 0 && sign.y !== 0;
+  const at = footprintPoint(spot, image, { x: (sign.x * width) / 2, y: (sign.y * height) / 2 });
+  const half = metrics.handle * (corner ? 0.7 : 0.55);
+  return (
+    <rect ref={ref} x={at.x - half} y={at.y - half} width={half * 2} height={half * 2} strokeWidth={metrics.stroke}
+      className={SPACE_HANDLE_CLASS} data-footprint-handle={handle} onPointerDown={onPointerDown}>
+      <title>{label}</title>
+    </rect>
+  );
+}
+
 export function CaptureSpotFootprintHandles({ spot, image, metrics, labels, onHandle }: FootprintHandlesProps) {
   const center = { x: spot.x * image.width, y: spot.y * image.height };
-  const { width, height } = footprintSize(spot, image);
+  const { height } = footprintSize(spot, image);
   // ⚠️ Η λαβή κοντεύει, ποτέ δεν βγαίνει από την εικόνα: εκεί το SVG την κόβει ⇒ απρόσιτη στο ποντίκι (ADR-897 §6).
   const wanted = height / 2 + metrics.cone * ROTATE_REACH;
   const rotate = pointAlongHeading(center, spot.headingRad,
@@ -86,15 +108,9 @@ export function CaptureSpotFootprintHandles({ spot, image, metrics, labels, onHa
         className="pointer-events-none stroke-chart-1" />
       {FOOTPRINT_HANDLES.map((handle) => {
         const sign = FOOTPRINT_HANDLE_SIGN[handle];
-        const corner = sign.x !== 0 && sign.y !== 0;
-        const at = footprintPoint(spot, image, { x: (sign.x * width) / 2, y: (sign.y * height) / 2 });
-        const half = metrics.handle * (corner ? 0.7 : 0.55);
         return (
-          <rect key={handle} x={at.x - half} y={at.y - half} width={half * 2} height={half * 2} strokeWidth={metrics.stroke}
-            className={cn(SPACE_HANDLE_CLASS, cursorOf(handle, spot.headingRad))} data-footprint-handle={handle}
-            onPointerDown={onHandle(`resize-${handle}`)}>
-            <title>{corner ? labels.scale : labels.side}</title>
-          </rect>
+          <FootprintResizeHandle key={handle} handle={handle} spot={spot} image={image} metrics={metrics}
+            label={sign.x !== 0 && sign.y !== 0 ? labels.scale : labels.side} onPointerDown={onHandle(`resize-${handle}`)} />
         );
       })}
       <circle cx={rotate.x} cy={rotate.y} r={metrics.handle} strokeWidth={metrics.stroke}

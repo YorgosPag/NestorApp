@@ -155,6 +155,23 @@ describe('resizeCursorFor', () => {
 
   it('καλύπτει και τις 8 άκρες (καμία δεν πέφτει σε σιωπηλή προεπιλογή)', () => {
     expect(RESIZE_EDGES).toHaveLength(8);
-    expect(new Set(RESIZE_EDGES.map(resizeCursorFor)).size).toBe(4);
+    expect(new Set(RESIZE_EDGES.map((edge) => resizeCursorFor(edge))).size).toBe(4);
+  });
+
+  it('ADR-957 §3.30 — γυρισμένο αντικείμενο ⇒ PNG στη γωνία της λαβής + εγγενής εφεδρεία· `{}` ⇒ η λέξη-κλειδί', () => {
+    const origCreate = document.createElement.bind(document);
+    const ctx = new Proxy({}, { get: () => () => undefined, set: () => true });
+    const create = jest.spyOn(document, 'createElement').mockImplementation((tag: string) =>
+      tag === 'canvas'
+        ? ({ width: 0, height: 0, getContext: () => ctx, toDataURL: () => 'data:image/png;base64,X' } as unknown as HTMLCanvasElement)
+        : origCreate(tag),
+    );
+    try {
+      // «πάνω» λαβή σε στρώμα γυρισμένο 45° ⇒ σέρνεται διαγώνια ⇒ εφεδρεία nesw.
+      expect(resizeCursorFor('n', { rotationRad: Math.PI / 4 })).toMatch(/^url\("data:image\/png;base64,X"\) \d+ \d+, nesw-resize$/);
+      expect(resizeCursorFor('n', {})).toBe('ns-resize');
+    } finally {
+      create.mockRestore();
+    }
   });
 });

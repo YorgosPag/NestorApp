@@ -1608,6 +1608,25 @@ t − 10⁻⁶ **δεν** αρκεί (ελάχιστη μετακίνηση). Ε
 προσδοκία: το έγγραφο κρατά την ακατέργαστη θέση και ο περιορισμός ελέγχεται στο εφαρμοσμένο χρονολόγιο. Μεταλλάξεις 3/3
 σκοτώθηκαν: clamp χωρίς τη γωνία της πηγής · Κ7 χωρίς `toFrameDelta` · Β χωρίς κόψιμο από το καρέ.
 
+**Κέρσορες λαβών που γυρίζουν με το στρώμα + γωνία στο live region (4g).** Οι εγγενείς κέρσορες αλλαγής μεγέθους είναι
+τέσσερις άξονες· σε στρώμα γυρισμένο 30° η «πάνω» λαβή σέρνεται υπό 30° και κανένας δεν το λέει. Το ΕΝΑ SSoT
+`resizeCursorFor(edge, { rotationRad = 0 } = {})` (`hooks/useResizable.ts`): σε 0 rad η **ίδια** λέξη-κλειδί με πριν (Δ2), από τον **ΕΝΑ** ορισμό «γωνία → εγγενής»
+(`nativeResizeCursorAt(COMPASS_HANDLE_DEG[edge])`, όχι δεύτερος πίνακας από τα γράμματα)·
+αλλιώς `resizeCursorAt` (`lib/cursor/resize-cursor.ts`) = διπλό βέλος σε **ΣΥΝΕΧΗ** γωνία (όπως το tldraw), **PNG** μέσω του
+ενός ρασταροποιητή `raster-cursor` (ADR-549 Φ8: ο Chrome απορρίπτει SVG data-URL), με τον πλησιέστερο εγγενή ΠΑΝΤΑ στο τέλος
+της τιμής ως εφεδρεία, **κανονικοποιημένο** και σε αρνητική γωνία (το Excalidraw, `resizeTest.ts`, κάνει
+`(i + round(a/(π/4))) % 4` ⇒ δείκτης −1). Το δεύτερο όρισμα είναι αντικείμενο: ένα `.map(resizeCursorFor)` θα περνούσε τον
+δείκτη ως γωνία. Ο κέρσορας μπαίνει μέσω ref (`hooks/layout/useElementCursor`, `style.setProperty` σε layout effect), ποτέ
+inline style (N.3). **Μέτρηση (Δ1):** Chrome, 200 δείγματα (+20 προθέρμανση), canvas 32² + διπλό βέλος + `toDataURL`, dpr 1:
+median 0,20 ms · p95 0,40 ms · p99 1,40 ms · μία ακίδα 99,5 ms (μάλλον GC) · ~1,5 KB/εικόνα (σε σελίδα τρίτου, μόνο με τοπικό
+JS) ⇒ 8 λαβές × p95 ≈ 3,2 ms/καρέ στη χειρονομία ⇒ **cache ανά άξονα 1° και dpr** (≤ 180 × ~1,5 KB ανά dpr).
+**Γνωστό όριο:** η τιμή κλειδώνει στο dpr της ώρας του render· μετακίνηση σε οθόνη άλλου dpr **χωρίς** νέο render κρατά
+το παλιό μέγεθος ως την επόμενη απόδοση της λαβής (η εφεδρεία δεν επηρεάζεται). Καταναλωτές:
+`SelectionFrame` (λαβές του επεξεργαστή) και, Boy Scout, `CaptureSpotFootprintHandles` (ADR-897): το τοπικό `cursorOf` σε
+βήματα 45° έγινε **συνεχής γωνία** (Δ3). Live region (`LayerEditOverlay`, polite): `media.frameEdit.turned` «Περιστροφή
+{deg}°» **μόνο** όταν το δεσμευμένο στρώμα είναι γυρισμένο, από το `selected` και ΟΧΙ από την προεπισκόπηση ⇒ ανακοινώνεται
+στο τέλος της κίνησης, ποτέ ανά καρέ.
+
 ### 3.31 Κ5 — η συνταγή του βίντεο: επεμβάσεις χωριστά από το παραγόμενο χρονολόγιο, δεμένες με την ΠΗΓΗ (Φ1 · καθαρή lib)
 
 **Γιατί.** Τίποτα από όσα αλλάζει ο άνθρωπος στον επεξεργαστή δεν επιβίωνε. Το `ReelStudioOverlay` κάνει unmount στο κλείσιμο, και στο
@@ -1920,6 +1939,7 @@ Reel εταιρείας η αλλαγή γλώσσας/τρόπου αλλάζε
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-06 | **§3.30 — κέρσορες λαβών που γυρίζουν με το στρώμα + γωνία στο live region (4g).** Νέα: `lib/cursor/resize-cursor.ts` (`CompassHandle` · `COMPASS_HANDLE_DEG` · `nativeResizeCursorAt` κανονικοποιημένο · `resizeCursorAt` PNG συνεχούς γωνίας, cache ανά άξονα 1° και dpr) · `hooks/layout/useElementCursor.ts`. `resizeCursorFor(edge, { rotationRad })` (0 ⇒ ίδιες τιμές, μέσω `nativeResizeCursorAt` — ένας ορισμός) · γνωστό όριο: cache στο dpr του render · `ResizeEdge = CompassHandle`. `SelectionFrame`: το `HANDLE_CURSOR` σβήστηκε. Boy Scout `CaptureSpotFootprintHandles`: `cursorOf`/`RESIZE_CURSOR` → SSoT, από βήματα 45° σε συνεχή γωνία. `LayerEditOverlay`: `media.frameEdit.turned` (el/en) μόνο όταν το στρώμα είναι γυρισμένο, στο τέλος της κίνησης. Μέτρηση Δ1 και πηγές (tldraw · Excalidraw): βλ. §3.30. |
 | 2026-12-06 | **§3.26 — auto height μόνο όταν αλλάζουν οι γραμμές (c0d).** `relaysLines` + `LINE_LAYOUT_FIELDS` · ένας βοηθός `sameFieldValues` (εξήχθη από το `sameAppliedLayer`) · χρώμα/στοίχιση/μετακίνηση/γωνία κρατούν το κουτί της πηγής · μέγεθος (w ή h) ή πεδίο διάταξης με άλλη τιμή ⇒ auto height. Tests Τ1–Τ5 + verticalAlign με 3 γραμμές· μεταλλάξεις Μ1–Μ4. |
 | 2026-12-06 | **§3.30 — βήμα χωρίς ορατή αλλαγή (c0c).** `applyVisibleLayerEdit` + `appliedLayer` (ΕΝΑΣ δρόμος με το draft· Boy Scout `withLayerDraft`) · όψη γραμμένη στο commit, κρίση απέναντι στη δεμένη πηγή (Δ3, χωρίς καλωδίωση του `bound`) · `lazyTextMeasure` ένας ανά πηγή (χωρίς αλλαγή συμπεριφοράς) · `layerByKey` από `layer-edits` (η γέφυρα στο `layer-properties` σβήστηκε). |
 | 2026-12-06 | **§3.30 — Δ5-Β: θέση γυρισμένου στρώματος + Κ7 auto-height (c0).** Το έγγραφο κρατά μόνο όρια μεγέθους και ακατέργαστη θέση. Η θέση κρίνεται στο `withLayerEdits` (`editedLayer`) με νέο `clampPlacedBox`: ό,τι **φαίνεται** (γυρισμένο σχήμα ∩ καρέ, `clipPolygonByConvex2D`) ≥ `min(minBoxSide, ορατή έκταση κεντραρισμένο)` ανά άξονα, με ελάχιστη μετακίνηση προς το κέντρο του καρέ (διχοτόμηση 30 βημάτων). Γωνία = `edit.rotation ?? layer.rotation ?? 0`, άρα κρίνεται και η γυρισμένη πηγή. Κ7: η άγκυρα του `verticalAlign` σε τοπικό χώρο (`toFrameDelta`, συμπέρασμα από το Figma API). Το `clampTurnedBox` (Κ1, «κέντρο μέσα») διαγράφηκε. **ΕΝΑΣ κανόνας για κάθε γωνία/kind** (review c3 #1–#4): μία σειρά box → auto height/Κ7 → τοποθέτηση, που τρέχει **μόνο** όταν αλλάζει η εφαρμοσμένη γεωμετρία έναντι της πηγής. Αλλαγή μόνο στυλ δεν μετακινεί ποτέ στρώμα. Αγύριστο = μόνο θέση (`clampUnturnedPosition`, ίδια bits με το `clampEditedBox` για πλευρές ≥ min). Bits αλλάζουν **μόνο** με θέση εκτός ορίων, όπου η παλιά σειρά ήταν λάθος (αντιπαράδειγμα στο (3): κουτί εντελώς αόρατο). Μόνο `layer-edits.ts` + test. Jest **31/31** · μονοτονία ✅ παντού · μεταλλάξεις 4/4 (Δ5-Β) + **4/4** (κανόνας: alwaysPlace · onlyEditBox · clampEditedEnd · oldOrder). |

@@ -8,7 +8,8 @@
  *   scene transition it refuses and says why (a wipe may clip the box).
  * 🔑 Keyboard (focusable group; keys it does not consume bubble to the player region): Tab/Shift+Tab walk the layers
  *   and LEAVE at the end (no trap) · arrows nudge · `[` / `]` turn ±1° (Shift ±15°, ADR-957 §3.30) · Enter types · Esc cancels a drag, else deselects
- *   (`frame-edit-keys`). The selection and its geometry are announced in a polite live region.
+ *   (`frame-edit-keys`). The selection, its geometry and (when turned) its angle are announced in a
+ *   polite live region — once a gesture ends, never per frame.
  * 🔑 Geometry comes from `layersOnScreenAt` — exactly what the painter paints and the preflight checks.
  *
  * @module components/video-composer/frame-edit/LayerEditOverlay
@@ -19,6 +20,7 @@ import { useCallback, useId, useMemo, useRef, useState, type KeyboardEvent, type
 import type { VideoPlatformId } from '@/config/video-platform-specs';
 import { useSizeObserver } from '@/hooks/media/useElementSize';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
+import { radToDeg } from '@/lib/geometry/angle';
 import {
   boxToOutputPixels,
   cycleLayerOnScreen,
@@ -73,6 +75,26 @@ function useFrameState({ timeline, timeSec, playing, edits }: LayerEditOverlayPr
       ? null
       : onScreen.find((on) => keyOfLayerOnScreen(on) === selectedKey) ?? null;
   return { onScreen, inTransition, selected };
+}
+
+/**
+ * The polite live region's text: the selected layer, its geometry and — only when it is turned — its angle (ADR-957
+ * §3.30). Built from the COMMITTED `selected`, never the gesture preview: a drag or a turn is announced once, at its end,
+ * not on every frame of the move.
+ */
+function frameAnnouncement(
+  selected: LayerOnScreen | null,
+  timeline: VideoTimeline,
+  layerName: (on: LayerOnScreen) => string,
+  t: ReturnType<typeof useTranslation>['t'],
+): string {
+  if (!selected) return t('media.frameEdit.deselected');
+  const parts = [
+    t('media.frameEdit.selected', { name: layerName(selected) }),
+    t('media.frameEdit.geometry', boxToOutputPixels(selected.box, timelineGeometry(timeline))),
+  ];
+  if (selected.rotation !== 0) parts.push(t('media.frameEdit.turned', { deg: Math.round(radToDeg(selected.rotation) * 10) / 10 }));
+  return parts.join('. ');
 }
 
 function useFrameKeyboard(props: LayerEditOverlayProps, frame: FrameState, cancelDrag: () => boolean) {
@@ -169,7 +191,7 @@ export function LayerEditOverlay(props: LayerEditOverlayProps) {
   const pointer = useOverlayPointer(rootRef, props, frame, drag);
   const { hovered } = pointer;
   const typing = selected?.layer.kind === 'text' && edits.state.typingKey === keyOfLayerOnScreen(selected) ? selected : null;
-  const announcement = selected ? `${t('media.frameEdit.selected', { name: layerName(selected) })}. ${t('media.frameEdit.geometry', boxToOutputPixels(selected.box, timelineGeometry(timeline)))}` : t('media.frameEdit.deselected');
+  const announcement = frameAnnouncement(selected, timeline, layerName, t);
 
   return (
     <div

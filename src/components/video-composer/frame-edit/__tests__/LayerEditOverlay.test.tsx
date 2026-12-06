@@ -16,9 +16,12 @@ import { chapter, scene, timeline } from '@/lib/media/video-composer/__tests__/t
 import { useLayerEdits, type LayerEditsController } from '../../editor/use-layer-edits';
 import { LayerEditOverlay } from '../LayerEditOverlay';
 
+// Key echo, plus the values when there are any — so an announcement's numbers (the angle, ADR-957 §3.30) are assertable.
 jest.mock('@/i18n/hooks/useTranslation', () => ({
-  useTranslation: () =>
-    jest.requireActual<typeof import('@/test-utils/i18n-mock')>('@/test-utils/i18n-mock').keyEchoTranslation(),
+  useTranslation: () => ({
+    ...jest.requireActual<typeof import('@/test-utils/i18n-mock')>('@/test-utils/i18n-mock').keyEchoTranslation(),
+    t: (key: string, values?: Readonly<Record<string, unknown>>) => (values ? `${key} ${JSON.stringify(values)}` : key),
+  }),
 }));
 
 const TEXT: TimelineLayer = {
@@ -29,18 +32,23 @@ const RECT: TimelineLayer = { id: 'r', kind: 'rect', fill: '#000', box: { x: 0.6
 const TL = timeline([chapter('c', [scene('s', 2, [TEXT, RECT])])]);
 const TEXT_KEY = 's/t';
 const RECT_KEY = 's/r';
+/** A layer turned 30° clockwise (ADR-957 §3.30). */
+const TURNED: TimelineLayer = { id: 'q', kind: 'rect', fill: '#000', box: { x: 0.3, y: 0.3, w: 0.4, h: 0.2 }, rotation: 30 };
+const TURNED_TL = timeline([chapter('c', [scene('s', 2, [TURNED])])]);
+const TURNED_KEY = 's/q';
 
 let edits: LayerEditsController;
 
-function Harness({ playing = false, onPause = () => undefined, onParentKey }: {
+function Harness({ playing = false, onPause = () => undefined, onParentKey, tl = TL }: {
   readonly playing?: boolean;
   readonly onPause?: () => void;
   readonly onParentKey?: (event: React.KeyboardEvent) => void;
+  readonly tl?: typeof TL;
 }) {
   edits = useLayerEdits();
   return (
     <section onKeyDown={onParentKey}>
-      <LayerEditOverlay timeline={TL} timeSec={0.5} playing={playing} onPause={onPause} platforms={[]}
+      <LayerEditOverlay timeline={tl} timeSec={0.5} playing={playing} onPause={onPause} platforms={[]}
         edits={edits} layerName={(on) => on.layer.id} />
     </section>
   );
@@ -53,6 +61,9 @@ const captured = new Set<number>();
 
 beforeAll(() => {
   installPointerEvents();
+  // A turned handle rasterizes its cursor (ADR-957 §3.30): jsdom has no 2D context, so say so quietly — the cursor falls
+  // back to its native keyword (Ε13 mocks the canvas where the PNG itself is asserted).
+  jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   jest.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({
     left: 0, top: 0, width: 100, height: 100, right: 100, bottom: 100, x: 0, y: 0, toJSON: () => ({}),
   } as DOMRect);
@@ -225,6 +236,55 @@ describe('LayerEditOverlay', () => {
     fireEvent.keyDown(screen.getByText('media.frameEdit.instructions'), { key: '[', code: 'BracketLeft' });
     expect(edits.history.past).toHaveLength(0);
     expect(edits.state.doc.edits[RECT_KEY]).toBeUndefined();
+  });
+
+  describe('ADR-957 §3.30 — resize cursors turn with the layer; the angle is announced, once', () => {
+    const PNG = 'data:image/png;base64,TURNED';
+    const liveRegion = (container: HTMLElement) => container.querySelector('[aria-live="polite"]')?.textContent ?? '';
+    const handleCursor = (container: HTMLElement, handle: string) =>
+      container.querySelector<HTMLElement>(`[data-frame-handle="${handle}"]`)?.style.getPropertyValue('cursor');
+
+    beforeEach(() => {
+      const origCreate = document.createElement.bind(document);
+      const ctx = new Proxy({}, { get: () => () => undefined, set: () => true });
+      jest.spyOn(document, 'createElement').mockImplementation((tag: string) =>
+        tag === 'canvas'
+          ? ({ width: 0, height: 0, getContext: () => ctx, toDataURL: () => PNG } as unknown as HTMLCanvasElement)
+          : origCreate(tag),
+      );
+    });
+    afterEach(() => jest.mocked(document.createElement).mockRestore());
+
+    it('Ε13 — a turned layer: the «top» handle gets the PNG at 30° with the nearest native fallback; the angle is announced', () => {
+      const { container } = render(<Harness tl={TURNED_TL} />);
+      act(() => edits.select(TURNED_KEY));
+      expect(handleCursor(container, 'n')).toBe(`url("${PNG}") 12 12, nesw-resize`);
+      expect(handleCursor(container, 'e')).toBe(`url("${PNG}") 12 12, nwse-resize`);
+      expect(liveRegion(container)).toContain('media.frameEdit.turned {"deg":30}');
+    });
+
+    it('Ε13β — an unturned layer: the native keyword as before, and no angle in the announcement', () => {
+      const { container } = render(<Harness />);
+      act(() => edits.select(RECT_KEY));
+      expect(handleCursor(container, 'n')).toBe('ns-resize');
+      expect(handleCursor(container, 'nw')).toBe('nwse-resize');
+      expect(liveRegion(container)).not.toContain('media.frameEdit.turned');
+    });
+
+    it('(θ) Ε14 — while a turn is dragged the live region does NOT change (announced at the end, never per frame)', () => {
+      const { container } = render(<Harness tl={TURNED_TL} />);
+      act(() => edits.select(TURNED_KEY));
+      const before = liveRegion(container);
+      const turnHandle = container.querySelector<HTMLElement>('[data-frame-turn-handle]');
+      if (!turnHandle) throw new Error('no turn handle');
+      fireEvent.pointerDown(turnHandle, at(50, 30));
+      fireEvent.pointerMove(frameRoot(), at(80, 40));
+      expect(edits.draft?.patch.rotation).not.toBe(30);
+      expect(liveRegion(container)).toBe(before);
+      fireEvent.pointerMove(frameRoot(), at(85, 60));
+      expect(liveRegion(container)).toBe(before);
+      fireEvent.pointerUp(frameRoot(), at(85, 60));
+    });
   });
 
   it('Ε8 — no commit while an IME composition is open; unchanged text records nothing', () => {

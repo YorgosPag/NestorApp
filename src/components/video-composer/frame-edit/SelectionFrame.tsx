@@ -18,22 +18,13 @@
 
 import { useRef, type PointerEvent, type ReactNode } from 'react';
 
+import { useElementCursor } from '@/hooks/layout/useElementCursor';
 import { useFractionalPlacement } from '@/hooks/layout/useFractionalPlacement';
 import type { PointerDragElementHandlers } from '@/hooks/gestures/usePointerDrag';
+import { resizeCursorFor } from '@/hooks/useResizable';
 import { radToDeg } from '@/lib/geometry/angle';
 import { BOX_HANDLES, handlePoint, type BoxHandle, type SnapGuide, type TimelineBox } from '@/lib/media/video-composer';
 import { cn } from '@/lib/utils';
-
-const HANDLE_CURSOR: Readonly<Record<BoxHandle, string>> = {
-  nw: 'cursor-nwse-resize',
-  se: 'cursor-nwse-resize',
-  ne: 'cursor-nesw-resize',
-  sw: 'cursor-nesw-resize',
-  n: 'cursor-ns-resize',
-  s: 'cursor-ns-resize',
-  e: 'cursor-ew-resize',
-  w: 'cursor-ew-resize',
-};
 
 /** The group's own space: handles and outline are placed in fractions of the (unturned) box. */
 const UNIT_BOX: TimelineBox = { x: 0, y: 0, w: 1, h: 1 };
@@ -82,19 +73,22 @@ interface HandleProps {
   readonly handlers: PointerDragElementHandlers;
 }
 
-function ResizeHandle({ handle, onPointerDown, handlers }: HandleProps) {
+/**
+ * A resize handle. Its cursor turns WITH the layer (ADR-957 §3.30): on a layer turned 30° the «top» handle drags at 30°,
+ * so the cursor is the one SSoT `resizeCursorFor` at that continuous angle — a PNG data-URL, set through a ref
+ * (`useElementCursor`, never an inline style), the nearest native cursor always kept as fallback.
+ */
+function ResizeHandle({ handle, rotation, onPointerDown, handlers }: HandleProps & { readonly rotation: number }) {
   const ref = useRef<HTMLSpanElement>(null);
   const at = handlePoint(UNIT_BOX, handle);
   useFractionalPlacement(ref, { start: at.x, top: at.y });
+  useElementCursor(ref, resizeCursorFor(handle, { rotationRad: rotation }));
   return (
     <span
       ref={ref}
       aria-hidden="true"
       data-frame-handle={handle}
-      className={cn(
-        'pointer-events-auto absolute block h-2 w-2 -translate-x-1/2 -translate-y-1/2 border border-primary bg-background',
-        HANDLE_CURSOR[handle],
-      )}
+      className="pointer-events-auto absolute block h-2 w-2 -translate-x-1/2 -translate-y-1/2 border border-primary bg-background"
       onPointerDown={(event) => {
         // The handle's own drag: the frame under it must not start a move.
         event.stopPropagation();
@@ -165,7 +159,7 @@ export function SelectionFrame(props: SelectionFrameProps) {
       <TurnedGroup box={box} rotation={rotation}>
         <GroupOutline variant="selected" />
         {BOX_HANDLES.map((handle) => (
-          <ResizeHandle key={handle} handle={handle} onPointerDown={onHandlePointerDown} handlers={handlers} />
+          <ResizeHandle key={handle} handle={handle} rotation={rotation} onPointerDown={onHandlePointerDown} handlers={handlers} />
         ))}
         <TurnHandle onPointerDown={onTurnPointerDown} handlers={handlers} />
       </TurnedGroup>

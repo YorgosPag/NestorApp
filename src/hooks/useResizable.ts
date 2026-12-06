@@ -36,6 +36,13 @@ import {
   type PanelPosition,
   type PanelSize,
 } from '@/components/ui/floating/floating-panel-geometry';
+import {
+  COMPASS_HANDLE_DEG,
+  nativeResizeCursorAt,
+  resizeCursorAt,
+  type CompassHandle,
+} from '@/lib/cursor/resize-cursor';
+import { radToDeg } from '@/lib/geometry/angle';
 
 // ============================================================================
 // ΤΥΠΟΙ
@@ -46,9 +53,9 @@ import {
  *
  * Σύμβαση σημείων του ορίζοντα (n/s/e/w), όπως σε κάθε window manager και στο CSS
  * `resize`/`cursor` (`nwse-resize`, `nesw-resize`, …) — άρα το `cursor` προκύπτει από το id
- * χωρίς πίνακα αντιστοίχισης.
+ * χωρίς πίνακα αντιστοίχισης. Η ίδια ένωση με τις λαβές πυξίδας του `@/lib/cursor/resize-cursor`.
  */
-export type ResizeEdge = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+export type ResizeEdge = CompassHandle;
 
 /** Και οι 8 λαβές, σε σταθερή σειρά — για απόδοση χωρίς literal πίνακα στο component. */
 export const RESIZE_EDGES: readonly ResizeEdge[] = ['n', 's', 'e', 'w', 'ne', 'nw', 'se', 'sw'];
@@ -156,12 +163,25 @@ export function computeResizedGeometry(
   return { x, y, width, height };
 }
 
-/** `cursor` για κάθε άκρη — προκύπτει από τα γράμματα, χωρίς πίνακα 8 εγγραφών. */
-export function resizeCursorFor(edge: ResizeEdge): string {
-  if (edge === 'n' || edge === 's') return 'ns-resize';
-  if (edge === 'e' || edge === 'w') return 'ew-resize';
-  if (edge === 'ne' || edge === 'sw') return 'nesw-resize';
-  return 'nwse-resize';
+/** Πώς είναι γυρισμένο το αντικείμενο που φέρει τη λαβή. */
+export interface ResizeCursorOptions {
+  /** Περιστροφή σε rad, δεξιόστροφα στην οθόνη· απούσα = 0. */
+  readonly rotationRad?: number;
+}
+
+/**
+ * `cursor` για κάθε άκρη — ο ΕΝΑΣ τόπος (ADR-723 · ADR-957 §3.30).
+ *
+ * Σε 0 rad: η εγγενής λέξη-κλειδί, από τον ΕΝΑ ορισμό «γωνία → εγγενής» (`nativeResizeCursorAt`, ίδιες τιμές με πριν) —
+ * όχι δεύτερος πίνακας από τα γράμματα. Σε γυρισμένο αντικείμενο: διπλό βέλος PNG στη ΣΥΝΕΧΗ γωνία της λαβής, με τον
+ * πλησιέστερο εγγενή ως εφεδρεία (`@/lib/cursor/resize-cursor`).
+ * ⚠️ Το δεύτερο όρισμα είναι αντικείμενο, ΟΧΙ αριθμός: ένα `RESIZE_EDGES.map(resizeCursorFor)` θα περνούσε τον δείκτη
+ * ως γωνία — έτσι είναι σφάλμα τύπου, και στον χρόνο εκτέλεσης ένας αριθμός δίνει 0.
+ */
+export function resizeCursorFor(edge: ResizeEdge, { rotationRad = 0 }: ResizeCursorOptions = {}): string {
+  const handleDeg = COMPASS_HANDLE_DEG[edge];
+  if (rotationRad !== 0) return resizeCursorAt(handleDeg + radToDeg(rotationRad));
+  return nativeResizeCursorAt(handleDeg);
 }
 
 // ============================================================================

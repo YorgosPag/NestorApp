@@ -61,6 +61,9 @@ const FLOORPLANS: CaptureSpotFloorplan[] = [
 ];
 
 beforeAll(() => {
+  // Λαβή γυρισμένου αποτυπώματος ⇒ κέρσορας PNG (ADR-957 §3.30): το jsdom δεν έχει 2D context ⇒ το λέμε ήσυχα, και ο
+  // κέρσορας πέφτει στη λέξη-κλειδί εφεδρείας.
+  jest.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   // Ταυτοτικός πίνακας οθόνης + `DOMPoint` — ό,τι λείπει από το jsdom για το «κλικ ⇒ pixel εικόνας».
   const identity = { inverse: () => identity };
   Object.defineProperty(SVGElement.prototype, 'getScreenCTM', { configurable: true, value: () => identity });
@@ -286,6 +289,8 @@ describe('Χ9 — 🛰️ ADR-897 §3.14: «Από ψηλά» και «Δεν έ
     pressAt(surface(), 500, 250); // αποτύπωμα 250 × 187,5 px με κέντρο (500, 250) σε κάτοψη 1000 × 500
     const east = document.querySelector('[data-footprint-handle="e"]');
     if (east === null) throw new Error('no east handle');
+    // ADR-957 §3.30: ο κέρσορας από το ΕΝΑ SSoT `resizeCursorFor`· αγύριστο αποτύπωμα ⇒ ο ίδιος εγγενής με πριν.
+    expect((east as SVGElement).style.getPropertyValue('cursor')).toBe('ew-resize');
     act(() => {
       fireEvent.pointerDown(east, { clientX: 625, clientY: 250, button: 0, pointerId: 2 });
       fireEvent.pointerMove(surface(), { clientX: 750, clientY: 250, button: 0, pointerId: 2 });
