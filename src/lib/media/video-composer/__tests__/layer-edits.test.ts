@@ -3,9 +3,13 @@
  * nothing is edited, and AUTO HEIGHT measured with the painter's own layout.
  */
 
+import { degToRad } from '@/lib/geometry/angle';
+import { clipPolygonByConvex2D } from '@/lib/geometry/planar-polygon-clip';
 import type { TimelineTextMeasure } from '../canvas-text-measure';
 import {
   applyLayerEdit,
+  clampEditedBox,
+  clampPlacedBox,
   EMPTY_LAYER_EDITS,
   LAYER_EDIT_LIMITS,
   layerEditKey,
@@ -15,6 +19,7 @@ import {
   withLayerTextHidden,
 } from '../layer-edits';
 import { fittingLineCount, textLayerMetrics } from '../paint-layers';
+import { pointsBounds, turnedBoxCorners } from '../rotated-box';
 import { resolveLayerFontFamily } from '../video-font-loading';
 import type { TimelineLayer, TimelineTextLayer, VideoTimeline } from '../timeline-types';
 import { chapter, scene, timeline } from './timeline-fixtures';
@@ -32,8 +37,19 @@ function reel(layers: readonly TimelineLayer[]): VideoTimeline {
   return timeline([chapter('c', [scene('s', 2, layers)])]);
 }
 
+/** The reel fixture is 1080 × 1920. */
+const REEL_ASPECT = 1080 / 1920;
+const FRAME = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
+/** Oracle: how far the turned box, cut by the frame, reaches along each axis. */
+function shownExtent(box: { x: number; y: number; w: number; h: number }, radians: number, aspect: number) {
+  const shown = clipPolygonByConvex2D(turnedBoxCorners(box, radians, aspect), FRAME);
+  return shown.length === 0 ? { w: 0, h: 0 } : pointsBounds(shown);
+}
+
 const KEY = layerEditKey('s', 't');
+const RECT_KEY = layerEditKey('s', 'r');
 const editedText = (tl: VideoTimeline) => tl.chapters[0].scenes[0].layers.find((l) => l.id === 't') as TimelineTextLayer;
+const appliedRect = (tl: VideoTimeline) => tl.chapters[0].scenes[0].layers.find((l) => l.id === 'r') as TimelineLayer;
 
 describe('layer edits — document', () => {
   it('no edits ⇒ the SAME timeline object (nothing re-rendered, nothing re-compared)', () => {
@@ -41,22 +57,24 @@ describe('layer edits — document', () => {
     expect(withLayerEdits(tl, EMPTY_LAYER_EDITS, measure)).toBe(tl);
   });
 
-  it('applyLayerEdit merges into the layer edit and clamps to the limits', () => {
+  it('applyLayerEdit merges into the layer edit and clamps to the SIZE limits (the position stays raw — §3.30 Δ5-Β)', () => {
     let doc = applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { fontSize: 9, color: '#f00' });
     doc = applyLayerEdit(doc, KEY, { lineHeight: 0.1, box: { x: -5, y: 0, w: 0, h: 2 } });
     expect(doc.edits[KEY]).toEqual({
       fontSize: LAYER_EDIT_LIMITS.fontSize.max,
       color: '#f00',
       lineHeight: LAYER_EDIT_LIMITS.lineHeight.min,
-      box: { x: 0, y: 0, w: LAYER_EDIT_LIMITS.minBoxSide, h: 1 },
+      box: { x: -5, y: 0, w: LAYER_EDIT_LIMITS.minBoxSide, h: 1 },
     });
     expect(EMPTY_LAYER_EDITS.edits).toEqual({});
   });
 
-  it('a box may hang over the edge, but a grabbable strip always stays inside the frame', () => {
-    const doc = applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { box: { x: 0.99, y: -0.9, w: 0.4, h: 0.5 } });
+  it('a box may hang over the edge, but a grabbable strip always stays inside the frame (judged when applied)', () => {
+    const box = { x: 0.99, y: -0.9, w: 0.4, h: 0.5 };
+    const doc = applyLayerEdit(EMPTY_LAYER_EDITS, RECT_KEY, { box });
     const min = LAYER_EDIT_LIMITS.minBoxSide;
-    expect(doc.edits[KEY].box).toEqual({ x: 1 - min, y: min - 0.5, w: 0.4, h: 0.5 });
+    expect(doc.edits[RECT_KEY].box).toEqual(box);
+    expect(appliedRect(withLayerEdits(reel([rect]), doc, measure)).box).toEqual({ x: 1 - min, y: min - 0.5, w: 0.4, h: 0.5 });
   });
 
   it('removeLayerEdit resets one layer; an absent key ⇒ the same document', () => {
@@ -145,6 +163,13 @@ describe('layer edits — no empty change, preview-only hiding (§3.27)', () => 
   });
 });
 
+const BOXES_OUTSIDE = [
+  { x: 0.99, y: -0.9, w: 0.4, h: 0.5 },
+  { x: -5, y: 0, w: 0, h: 2 },
+  { x: -0.35, y: 0.97, w: 0.03, h: 0.7 },
+  { x: 0.3, y: 0.3, w: 1.7, h: 0.015 },
+];
+
 describe('layer edits — rotation (ADR-957 §3.30, Φ3)', () => {
   const BOXES = [
     { x: 0.99, y: -0.9, w: 0.4, h: 0.5 },
@@ -162,20 +187,15 @@ describe('layer edits — rotation (ADR-957 §3.30, Φ3)', () => {
     }
   });
 
-  it('a TURNED box keeps its centre inside the frame [0,1]² (the bounding box needs an aspect a change does not carry)', () => {
-    const doc = applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { box: { x: 0.99, y: -0.9, w: 0.4, h: 0.5 }, rotation: 30 });
-    const box = doc.edits[KEY].box!;
-    expect(box.w).toBe(0.4);
-    expect(box.h).toBe(0.5);
-    expect(box.x + box.w / 2).toBeCloseTo(1, 12);
-    expect(box.y + box.h / 2).toBeCloseTo(0, 12);
-    for (const inside of BOXES) {
-      const b = applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { box: inside, rotation: -135 }).edits[KEY].box!;
-      expect(b.x + b.w / 2).toBeGreaterThanOrEqual(0);
-      expect(b.x + b.w / 2).toBeLessThanOrEqual(1);
-      expect(b.y + b.h / 2).toBeGreaterThanOrEqual(0);
-      expect(b.y + b.h / 2).toBeLessThanOrEqual(1);
-    }
+  it('a TURNED edit keeps its raw position in the document; the applied layer shows ≥ minBoxSide per axis', () => {
+    const box = { x: 0.99, y: -0.9, w: 0.4, h: 0.5 };
+    const doc = applyLayerEdit(EMPTY_LAYER_EDITS, RECT_KEY, { box, rotation: 30 });
+    expect(doc.edits[RECT_KEY].box).toEqual(box);
+    const applied = appliedRect(withLayerEdits(reel([rect]), doc, measure));
+    expect(applied.box).toEqual(clampPlacedBox(box, degToRad(30), REEL_ASPECT));
+    const shown = shownExtent(applied.box, degToRad(30), REEL_ASPECT);
+    expect(shown.w).toBeGreaterThanOrEqual(LAYER_EDIT_LIMITS.minBoxSide);
+    expect(shown.h).toBeGreaterThanOrEqual(LAYER_EDIT_LIMITS.minBoxSide);
   });
 
   it('a turn that wraps to 0 (360°) clamps like an unturned box', () => {
@@ -200,7 +220,162 @@ describe('layer edits — rotation (ADR-957 §3.30, Φ3)', () => {
     const layers = withLayerEdits(tl, doc, measure).chapters[0].scenes[0].layers;
     expect(layers[1]).toEqual({ ...rect, rotation: 12 });
     expect(layers[0].rotation).toBe(-45);
-    expect(layers[0].box.x).toBe(textLayer.box.x);
+    // K7: auto height keeps the TOP EDGE put along the box's own axes — both top corners, not only one.
+    const before = turnedBoxCorners(textLayer.box, degToRad(-45), REEL_ASPECT);
+    const after = turnedBoxCorners(layers[0].box, degToRad(-45), REEL_ASPECT);
+    for (const corner of [0, 1]) {
+      expect(after[corner].x).toBeCloseTo(before[corner].x, 12);
+      expect(after[corner].y).toBeCloseTo(before[corner].y, 12);
+    }
+    expect(layers[0].box.x).not.toBeCloseTo(textLayer.box.x, 6);
     expect(layers[0].box.w).toBe(textLayer.box.w);
+  });
+});
+
+describe('layer edits — placement of a turned box (ADR-957 §3.30 Δ5-Β)', () => {
+  const ASPECTS = [16 / 9, 9 / 16];
+  const OUTSIDE_CENTRES = [
+    [-1, 0.5], [2, 0.5], [0.5, -1], [0.5, 2], [-1, -1], [2, -1], [-1, 2], [2, 2],
+  ] as const;
+  const boxAt = (cx: number, cy: number, w = 0.3, h = 0.1) => ({ x: cx - w / 2, y: cy - h / 2, w, h });
+  const towardCentre = (box: { x: number; y: number; w: number; h: number }, t: number) => ({
+    ...box,
+    x: box.x + t * (0.5 - (box.x + box.w / 2)),
+    y: box.y + t * (0.5 - (box.y + box.h / 2)),
+  });
+  /** Required per axis: min(minBoxSide, what the box shows when centred). */
+  const required = (box: { x: number; y: number; w: number; h: number }, radians: number, aspect: number) => {
+    const centred = shownExtent(towardCentre(box, 1), radians, aspect);
+    const min = LAYER_EDIT_LIMITS.minBoxSide;
+    return { w: Math.min(min, centred.w), h: Math.min(min, centred.h) };
+  };
+
+  it('(β) every angle 0..345/15°, every side and corner: the visible part meets the requirement, with the LEAST move', () => {
+    for (const aspect of ASPECTS) {
+      for (let deg = 15; deg < 360; deg += 15) {
+        const radians = degToRad(deg);
+        for (const [cx, cy] of OUTSIDE_CENTRES) {
+          const box = boxAt(cx, cy);
+          const need = required(box, radians, aspect);
+          const meets = (t: number) => {
+            const shown = shownExtent(towardCentre(box, t), radians, aspect);
+            return shown.w >= need.w && shown.h >= need.h;
+          };
+          // Monotone along the line: once it shows enough, moving further in never shows less.
+          let reached = false;
+          for (let step = 0; step <= 100; step += 1) {
+            const ok = meets(step / 100);
+            if (reached) expect({ deg, aspect, cx, cy, step, ok }).toEqual({ deg, aspect, cx, cy, step, ok: true });
+            reached ||= ok;
+          }
+          const placed = clampPlacedBox(box, radians, aspect);
+          const shown = shownExtent(placed, radians, aspect);
+          expect(shown.w).toBeGreaterThanOrEqual(need.w);
+          expect(shown.h).toBeGreaterThanOrEqual(need.h);
+          // Least move: the fraction of the way it went (along the axis it moved more) minus a hair does NOT meet it.
+          const t = Math.abs(0.5 - cx) >= Math.abs(0.5 - cy)
+            ? (placed.x + placed.w / 2 - cx) / (0.5 - cx)
+            : (placed.y + placed.h / 2 - cy) / (0.5 - cy);
+          expect(meets(t - 1e-6)).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('what a box can show at all is the limit: minBoxSide tall, turned 90° in 16:9, is never minBoxSide across', () => {
+    const min = LAYER_EDIT_LIMITS.minBoxSide;
+    const box = boxAt(3, 0.5, 0.3, min);
+    const need = required(box, degToRad(90), 16 / 9);
+    expect(need.w).toBeCloseTo(min / (16 / 9), 12);
+    const shown = shownExtent(clampPlacedBox(box, degToRad(90), 16 / 9), degToRad(90), 16 / 9);
+    expect(shown.w).toBeGreaterThanOrEqual(need.w);
+    expect(shown.h).toBeGreaterThanOrEqual(need.h);
+  });
+
+  it('a turned box that already shows enough stays put — the SAME object', () => {
+    const box = boxAt(0.5, 0.5);
+    expect(clampPlacedBox(box, degToRad(30), 16 / 9)).toBe(box);
+  });
+
+  it('(γ) unturned: the applied timeline keeps the old bits (clamp → auto height)', () => {
+    for (const box of BOXES_OUTSIDE) {
+      const doc = applyLayerEdit(EMPTY_LAYER_EDITS, RECT_KEY, { box });
+      const applied = appliedRect(withLayerEdits(reel([rect]), doc, measure)).box;
+      const old = clampEditedBox(box);
+      for (const field of ['x', 'y', 'w', 'h'] as const) expect(Object.is(applied[field], old[field])).toBe(true);
+    }
+  });
+
+  it('a text layer TURNED by its source is placed even when the edit changes only the text (K7 resizes it)', () => {
+    // −90°: the local TOP edge is the shape's left side on screen, at x = 0.995; K7 keeps it there and grows to the right.
+    const h = 0.02;
+    const box = { x: 0.995 + h / 2 / REEL_ASPECT - 0.25, y: 0.4, w: 0.5, h };
+    const edge: TimelineTextLayer = { ...textLayer, rotation: -90, box };
+    const doc = applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { text: 'one\ntwo\nthree\nfour\nfive', fontSize: 0.1 });
+    const applied = editedText(withLayerEdits(reel([edge]), doc, measure));
+    const shown = shownExtent(applied.box, degToRad(-90), REEL_ASPECT);
+    expect(applied.box.h).toBeGreaterThan(0.1); // it really grew
+    // Denominator: K7 alone (same size, local top edge still at x = 0.995, centre y unchanged) shows too little.
+    const unsettled = { x: 0.995 + applied.box.h / 2 / REEL_ASPECT - 0.25, y: 0.41 - applied.box.h / 2, w: 0.5, h: applied.box.h };
+    expect(shownExtent(unsettled, degToRad(-90), REEL_ASPECT).w).toBeLessThan(LAYER_EDIT_LIMITS.minBoxSide);
+    expect(shown.w).toBeGreaterThanOrEqual(LAYER_EDIT_LIMITS.minBoxSide);
+    expect(shown.h).toBeGreaterThanOrEqual(LAYER_EDIT_LIMITS.minBoxSide);
+  });
+
+  it('a layer that arrives TURNED from its source is judged turned, even when the edit carries only a box', () => {
+    const turnedRect: TimelineLayer = { ...rect, rotation: 30 };
+    const box = { x: 0.99, y: -0.9, w: 0.4, h: 0.5 };
+    const doc = applyLayerEdit(EMPTY_LAYER_EDITS, RECT_KEY, { box });
+    const applied = appliedRect(withLayerEdits(reel([turnedRect]), doc, measure)).box;
+    expect(applied).toEqual(clampPlacedBox(box, degToRad(30), REEL_ASPECT));
+    expect(applied).not.toEqual(clampEditedBox(box));
+  });
+});
+
+describe('layer edits — ONE placement rule: only a change of applied geometry places (ADR-957 §3.30 Δ5-Β, #2/#3)', () => {
+  const frameH = 1920;
+  const oneLine = (layer: TimelineTextLayer, lines: number) => (lines * textLayerMetrics(layer, frameH).linePx) / frameH;
+  const visibleY = (b: { y: number; h: number }) => Math.min(b.y + b.h, 1) - Math.max(b.y, 0);
+
+  it('(α) unturned, inside the limits: the SAME bits as the old order (clamp → auto height)', () => {
+    const plain = editedText(withLayerEdits(reel([textLayer]), applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { text: 'one\ntwo\nthree' }), measure));
+    expect([Object.is(plain.box.x, 0.1), Object.is(plain.box.y, 0.2), Object.is(plain.box.w, 0.5)]).toEqual([true, true, true]);
+    expect(Object.is(plain.box.h, oneLine(plain, 3))).toBe(true);
+    const box = { x: 0.1, y: 0.2, w: 0.3, h: 0.2 };
+    const boxed = editedText(withLayerEdits(reel([textLayer]), applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { box, text: 'α' }), measure));
+    expect([Object.is(boxed.box.x, box.x), Object.is(boxed.box.y, box.y), Object.is(boxed.box.w, box.w)]).toEqual([true, true, true]);
+  });
+
+  it('(α2) an auto height shorter than minBoxSide (small font) keeps its height — placement moves, never resizes', () => {
+    const doc = applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { text: 'a', fontSize: 0.01 });
+    const layer = editedText(withLayerEdits(reel([textLayer]), doc, measure));
+    expect(layer.box.h).toBeLessThan(LAYER_EDIT_LIMITS.minBoxSide);
+    expect(Object.is(layer.box.h, oneLine(layer, 1))).toBe(true);
+  });
+
+  it('(β) counter-example of the old order: a box out of the limits is judged on its FINAL height, not the old one', () => {
+    const box = { x: 0.1, y: -0.5, w: 0.3, h: 0.3 };
+    const layer = editedText(withLayerEdits(reel([textLayer]), applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { box, text: 'a' }), measure));
+    // Denominator: clamping with the OLD height first, then shrinking to one line from the top, shows nothing at all.
+    expect(clampEditedBox(box).y + layer.box.h).toBeLessThanOrEqual(0);
+    expect(visibleY(layer.box)).toBeGreaterThanOrEqual(LAYER_EDIT_LIMITS.minBoxSide - 1e-12);
+  });
+
+  it('(γ) a change of STYLE alone never moves a layer — even a turned one its source left at the edge', () => {
+    const h = oneLine(textLayer, 1);
+    const box = { x: 0.995 + h / 2 / REEL_ASPECT - 0.25, y: 0.4, w: 0.5, h };
+    const edge: TimelineTextLayer = { ...textLayer, rotation: -90, box };
+    expect(shownExtent(box, degToRad(-90), REEL_ASPECT).w).toBeLessThan(LAYER_EDIT_LIMITS.minBoxSide); // denominator
+    const applied = editedText(withLayerEdits(reel([edge]), applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { color: '#f00' }), measure));
+    expect(applied.color).toBe('#f00');
+    expect(applied.box).toEqual(box);
+  });
+
+  it('(δ) unturned, a text-only edit that shrinks the box out of the frame is placed (the class closed for every angle)', () => {
+    const source: TimelineTextLayer = { ...textLayer, box: { x: 0.1, y: -0.28, w: 0.5, h: 0.3 } };
+    expect(visibleY(source.box)).toBeGreaterThanOrEqual(LAYER_EDIT_LIMITS.minBoxSide - 1e-12);
+    const layer = editedText(withLayerEdits(reel([source]), applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { text: 'a' }), measure));
+    expect(source.box.y + layer.box.h).toBeLessThanOrEqual(0); // the top edge alone would leave it out of the frame
+    expect(visibleY(layer.box)).toBeGreaterThanOrEqual(LAYER_EDIT_LIMITS.minBoxSide - 1e-12);
   });
 });

@@ -7,7 +7,9 @@
  *   stored document holds that this build does not understand is dropped, never trusted.
  * 🔑 Changes are `(document, key, patch) → document` (`applyLayerEdit`) — the shape the ONE undo/redo history of the
  *   video editor records (the audio lane follows the same shape).
- * 🔑 Limits are applied when a change is MADE, so a stored document is always inside them.
+ * 🔑 SIZE limits are applied when a change is MADE, so a stored document is always inside them. PLACEMENT is judged
+ *   where the turn AND the frame are known — when the edits are applied (`clampPlacedBox`, ADR-957 §3.30 Δ5-Β): the
+ *   document keeps the raw position, and a layer that arrives turned from its source is judged turned.
  * 🔑 AUTO HEIGHT (Figma · CapCut): an edited text box is exactly as tall as its lines; `verticalAlign` says which
  *   edge stays put while it grows. The lines come from the painter's own layout (`layoutTextLines`) in the font the
  *   painter uses (`resolveLayerFontFamily`), so the box never cuts a line the painter would paint.
@@ -19,12 +21,14 @@
  */
 
 import { isVideoFontId, type VideoFontId } from '@/config/video-fonts';
-import { normalizeAngleDegSigned } from '@/lib/geometry/angle';
+import { degToRad, normalizeAngleDegSigned } from '@/lib/geometry/angle';
+import { clipPolygonByConvex2D } from '@/lib/geometry/planar-polygon-clip';
 import { clamp } from '@/lib/geometry/scalar';
 import { MAX_WRAPPED_LINES } from '@/lib/text/text-wrap-lines';
 import { isFiniteNumber, isPlainRecord } from '@/lib/type-guards';
 import type { TimelineTextMeasure } from './canvas-text-measure';
 import { layoutTextLines, textLayerMetrics } from './paint-layers';
+import { type FrameVector, pointsBounds, toFrameDelta, turnedBoxCorners } from './rotated-box';
 import { timelineGeometry } from './timeline-timing';
 import type {
   TimelineBox,
@@ -81,31 +85,81 @@ export function layerEditKey(sceneId: string, layerId: string): string {
 /** A box inside the limits: sides ≥ `minBoxSide` and ≤ the frame, at least `minBoxSide` of it inside the frame. */
 export function clampEditedBox(box: TimelineBox): TimelineBox {
   const min = LAYER_EDIT_LIMITS.minBoxSide;
-  const w = clamp(box.w, min, 1);
-  const h = clamp(box.h, min, 1);
-  return { x: clamp(box.x, min - w, 1 - min), y: clamp(box.y, min - h, 1 - min), w, h };
+  return clampUnturnedPosition({ ...box, w: clamp(box.w, min, 1), h: clamp(box.h, min, 1) });
+}
+
+/** Unturned placement: the position only, so at least `min(minBoxSide, side)` of each side stays inside the frame. */
+function clampUnturnedPosition(box: TimelineBox): TimelineBox {
+  const needW = Math.min(LAYER_EDIT_LIMITS.minBoxSide, box.w);
+  const needH = Math.min(LAYER_EDIT_LIMITS.minBoxSide, box.h);
+  return { ...box, x: clamp(box.x, needW - box.w, 1 - needW), y: clamp(box.y, needH - box.h, 1 - needH) };
+}
+
+/** The frame, in frame fractions — the convex cutter of `clampPlacedBox`. */
+const FRAME_OUTLINE: readonly FrameVector[] = [
+  { x: 0, y: 0 },
+  { x: 1, y: 0 },
+  { x: 1, y: 1 },
+  { x: 0, y: 1 },
+];
+const PLACEMENT_BISECTION_STEPS = 30;
+
+/** How far the part of the turned box that shows inside the frame reaches along each axis (frame fractions). */
+function visibleExtent(box: TimelineBox, radians: number, aspect: number): { readonly w: number; readonly h: number } {
+  const shown = clipPolygonByConvex2D(turnedBoxCorners(box, radians, aspect), FRAME_OUTLINE);
+  if (shown.length === 0) return { w: 0, h: 0 };
+  const { w, h } = pointsBounds(shown);
+  return { w, h };
+}
+
+/** `box` with its centre moved the fraction `t` of the way to the centre of the frame. */
+function movedTowardCentre(box: TimelineBox, t: number): TimelineBox {
+  return { ...box, x: box.x + t * (0.5 - (box.x + box.w / 2)), y: box.y + t * (0.5 - (box.y + box.h / 2)) };
 }
 
 /**
- * ADR-957 §3.30 — a TURNED box keeps its CENTRE inside the frame. Not its bounding box: that depends on the frame's
- * aspect, which a change does not carry (`applyLayerEdit` · `readLayerEdits`). The centre is inside the box AND the
- * frame, so the layer can always be grabbed. Unturned boxes keep `clampEditedBox` alone (bit for bit).
+ * ADR-957 §3.30 Δ5-Β — where a box may stand, judged on what SHOWS: the box turned by `radians` (clockwise, in the
+ * square space of a frame of `aspect` = width / height), cut by the frame, must reach at least `minBoxSide` along
+ * EACH axis, so it can still be seen and grabbed.
+ *
+ * Unturned, the axes ARE independent: only the position is clamped, per axis by `min(minBoxSide, side)` — for a box
+ * whose sides are ≥ `minBoxSide` (every box of the document) that is `clampEditedBox`, bit for bit; an auto height
+ * shorter than `minBoxSide` (a small font) keeps its height.
+ *
+ * Turned, the axes are not independent, so the box moves the LEAST it can along ONE line — its centre toward the
+ * frame centre — found by bisection. Required per axis = `min(minBoxSide, what it shows when centred)` («as much as it
+ * can show centred»): a box `minBoxSide` tall, turned 90° in a 16:9 frame, reaches only `minBoxSide / 1.78` across in
+ * ANY place. So the centred position always meets the requirement, and a box that already meets it stays put.
  */
-function clampTurnedBox(box: TimelineBox, rotation: number | undefined): TimelineBox {
-  const clamped = clampEditedBox(box);
-  if (rotation === undefined || rotation === 0) return clamped;
-  const cx = clamp(clamped.x + clamped.w / 2, 0, 1);
-  const cy = clamp(clamped.y + clamped.h / 2, 0, 1);
-  return { ...clamped, x: cx - clamped.w / 2, y: cy - clamped.h / 2 };
+export function clampPlacedBox(box: TimelineBox, radians: number, aspect: number): TimelineBox {
+  if (radians === 0) return clampUnturnedPosition(box);
+  const min = LAYER_EDIT_LIMITS.minBoxSide;
+  const centred = visibleExtent(movedTowardCentre(box, 1), radians, aspect);
+  const need = { w: Math.min(min, centred.w), h: Math.min(min, centred.h) };
+  const shows = (candidate: TimelineBox): boolean => {
+    const extent = visibleExtent(candidate, radians, aspect);
+    return extent.w >= need.w && extent.h >= need.h;
+  };
+  if (shows(box)) return box;
+  let low = 0;
+  let high = 1;
+  for (let step = 0; step < PLACEMENT_BISECTION_STEPS; step += 1) {
+    const mid = (low + high) / 2;
+    if (shows(movedTowardCentre(box, mid))) high = mid;
+    else low = mid;
+  }
+  return movedTowardCentre(box, high);
 }
 
+/** The document keeps SIZE limits only; placement waits for the turn and the frame (`clampPlacedBox`). */
 function clampEdit(edit: LayerEdit): LayerEdit {
-  const { fontSize, lineHeight } = LAYER_EDIT_LIMITS;
+  const { fontSize, lineHeight, minBoxSide } = LAYER_EDIT_LIMITS;
   const rotation = edit.rotation !== undefined ? normalizeAngleDegSigned(edit.rotation) : undefined;
+  const box = edit.box && { ...edit.box, w: clamp(edit.box.w, minBoxSide, 1), h: clamp(edit.box.h, minBoxSide, 1) };
   return {
     ...edit,
     ...(rotation !== undefined ? { rotation } : {}),
-    ...(edit.box ? { box: clampTurnedBox(edit.box, rotation) } : {}),
+    ...(box ? { box } : {}),
     ...(edit.fontSize !== undefined ? { fontSize: clamp(edit.fontSize, fontSize.min, fontSize.max) } : {}),
     ...(edit.lineHeight !== undefined ? { lineHeight: clamp(edit.lineHeight, lineHeight.min, lineHeight.max) } : {}),
   };
@@ -193,8 +247,10 @@ interface ApplyContext {
 /**
  * AUTO HEIGHT: the box as tall as the lines the painter will lay out in it, anchored by `verticalAlign`
  * (top edge · centre · bottom edge stays put). Painted with `fittingLineCount`, the box holds exactly these lines.
+ * K7 (ADR-957 §3.30 Δ5-Β): a TURNED box keeps that edge put along its OWN axes (Figma: the height grows from the
+ * node's local top-left) — the centre's motion is turned with `toFrameDelta`, as `anchoredBox` does for a resize.
  */
-function autoHeightBox(layer: TimelineTextLayer, ctx: ApplyContext): TimelineBox {
+function autoHeightBox(layer: TimelineTextLayer, ctx: ApplyContext, radians: number): TimelineBox {
   const { fontPx, linePx } = textLayerMetrics(layer, ctx.frame.height);
   if (!(fontPx > 0) || !(linePx > 0)) return layer.box;
   const family = resolveLayerFontFamily(layer, ctx.timeline);
@@ -202,18 +258,41 @@ function autoHeightBox(layer: TimelineTextLayer, ctx: ApplyContext): TimelineBox
   const lines = layoutTextLines(runWidth, layer.text, layer.box.w * ctx.frame.width, MAX_WRAPPED_LINES).length;
   const h = (Math.max(1, lines) * linePx) / ctx.frame.height;
   const { box } = layer;
-  if (layer.verticalAlign === 'middle') return { ...box, y: box.y + (box.h - h) / 2, h };
-  if (layer.verticalAlign === 'bottom') return { ...box, y: box.y + box.h - h, h };
-  return { ...box, h };
+  // The same expressions as before K7, so an unturned box keeps its bits.
+  const y =
+    layer.verticalAlign === 'middle'
+      ? box.y + (box.h - h) / 2
+      : layer.verticalAlign === 'bottom'
+        ? box.y + box.h - h
+        : box.y;
+  if (radians === 0) return { ...box, y, h };
+  const shift = y + h / 2 - (box.y + box.h / 2);
+  const turned = toFrameDelta({ x: 0, y: shift }, radians, ctx.frame.width / ctx.frame.height);
+  return { ...box, x: box.x + turned.x, y: y + turned.y - shift, h };
 }
 
+/**
+ * ONE rule for every angle and kind (ADR-957 §3.30 Δ5-Β): the box → (text) auto height / K7 → placement LAST, and
+ * placement runs only when that APPLIED geometry (box + turn) differs from the source's. A change of style alone that
+ * leaves the box as it was never moves a layer (Figma · Canva: content never repositions a node); when the geometry
+ * changes, `clampPlacedBox` moves it only if it would show less than it must, and then the least it can.
+ */
 function editedLayer(layer: TimelineLayer, edit: LayerEdit, ctx: ApplyContext): TimelineLayer {
-  const box = edit.box ?? layer.box;
+  const sourceDeg = normalizeAngleDegSigned(layer.rotation ?? 0);
+  const turnDeg = edit.rotation ?? sourceDeg;
   const turn = edit.rotation !== undefined ? { rotation: edit.rotation } : {};
-  if (layer.kind !== 'text') return edit.box || edit.rotation !== undefined ? { ...layer, ...turn, box } : layer;
+  const radians = degToRad(turnDeg);
+  const box = edit.box ?? layer.box;
+  const place = (shaped: TimelineBox): TimelineBox =>
+    sameBox(shaped, layer.box) && turnDeg === sourceDeg
+      ? shaped
+      : clampPlacedBox(shaped, radians, ctx.frame.width / ctx.frame.height);
+  if (layer.kind !== 'text') {
+    return edit.box === undefined && edit.rotation === undefined ? layer : { ...layer, ...turn, box: place(box) };
+  }
   const { box: _box, rotation: _rotation, ...textFields } = edit;
   const merged: TimelineTextLayer = { ...layer, ...textFields, ...turn, box };
-  return { ...merged, box: autoHeightBox(merged, ctx) };
+  return { ...merged, box: place(autoHeightBox(merged, ctx, radians)) };
 }
 
 /**
