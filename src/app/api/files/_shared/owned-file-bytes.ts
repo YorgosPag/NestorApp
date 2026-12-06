@@ -61,6 +61,7 @@ import { storagePathCustody } from '@/lib/storage/storage-path-custody';
 import { fileDownloadName } from '@/lib/files/file-download-name';
 import type { FileRecord } from '@/types/file-record';
 
+import { recordHasDeliverableBytes } from './deliverable-record';
 import type { FileCustodyCaller } from './file-custody-route';
 import { fileResource, personalFileResource } from './file-ownership';
 
@@ -82,6 +83,11 @@ export interface FileBytesRecord {
   userDrawingUnits?: FileRecord['userDrawingUnits'];
   /** ADR-922 — η καταγεγραμμένη έκβαση της εικόνας δημοσίευσης ενός DXF. */
   publishRaster?: FileRecord['publishRaster'];
+  /**
+   * ADR-880 §6 #4 — το αυτόματο σημείο εστίασης **του asset**, όπως το έγραψε ο server στο ανέβασμα. `unknown` επίτηδες:
+   * το στενεύει ο **ένας** αναγνώστης τριών καταστάσεων (`readAssetFocalPoint`), όχι η παράδοση.
+   */
+  imageFocalPoint?: unknown;
   /**
    * ADR-922 §3.7 — **σε ποιον ανήκει** το αρχείο, όπως βγήκε από τη βάση: η πόρτα που αλλάζει την εικόνα δημοσίευσης
    * βρίσκει από εδώ την αγγελία που πρέπει να ξαναπροβληθεί (`refreshListingsAfterFileChanges`). `unknown` επίτηδες —
@@ -229,10 +235,9 @@ async function ownedPersonalRecord(query: OwnedFileBytesQuery, uid: string): Pro
   return { outcome: 'record', data };
 }
 
-/** (3)+(4) Η **κοινή** ουρά: υπάρχει αντικείμενο να δοθεί; — και τα bytes. */
-async function deliverRecordBytes(data: FileBytesRecord, fileId: string): Promise<OwnedFileBytes> {
-  if (data.isDeleted === true) return REFUSED;
-  if (data.storagePath === undefined || data.storagePath.length === 0) return REFUSED;
+/** (3)+(4) Η **κοινή** ουρά: υπάρχει αντικείμενο να δοθεί; (`recordHasDeliverableBytes`) — και τα bytes. */
+export async function deliverRecordBytes(data: FileBytesRecord, fileId: string): Promise<OwnedFileBytes> {
+  if (!recordHasDeliverableBytes(data)) return REFUSED;
 
   // (4) τα bytes — `fileRecordBucket(data)` είναι ο SSoT (ADR-895 Α2): ο κάδος
   //     αποφασίζεται από την εγγραφή (`storagePlacement`), ποτέ σιωπηλά.

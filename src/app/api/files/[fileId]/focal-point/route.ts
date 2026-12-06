@@ -15,10 +15,14 @@
  *
  * ⚠️ **Δεν αποθηκεύει τίποτα.** Η αλήθεια του αυτόματου είναι το ράφι (μεταδεδομένο των παραγώγων)·
  * αυτό είναι **προεπισκόπηση** της ίδιας συνάρτησης — ίδιες είσοδοι ⇒ ίδιο σημείο.
- * ⚠️ **`heavy`**: κάθε κλήση αποκωδικοποιεί εικόνα χρήστη — ίδια βαθμίδα με το `files/classify`.
+ * ⚠️ **`heavy`**: μια κλήση **μπορεί** να αποκωδικοποιήσει εικόνα χρήστη — ίδια βαθμίδα με το `files/classify`.
+ * 🔑 **Πρώτα το γεγονός του asset** (ADR-880 §6 #4): αν ο server έγραψε ήδη `FileRecord.imageFocalPoint` (σημείο ή
+ *   `null` = κέντρο), η απάντηση είναι **αυτό** — το ίδιο που θα διαβάσει το ράφι — χωρίς λήψη και αποκωδικοποίηση.
+ *   Απόν ή σκουπίδι ⇒ ο κινητήρας, όπως πριν. Ένας αναγνώστης τριών καταστάσεων: `readAssetFocalPoint`.
  * ⚠️ **Κάθε άρνηση είναι το ΙΔΙΟ 404** (όχι μαντείο ύπαρξης) — ίδιο συμβόλαιο με τη `download`.
  */
 
+import { readAssetFocalPoint } from '@/lib/listings/photo-focal-point';
 import { withHeavyRateLimit } from '@/lib/middleware/with-rate-limit';
 import { detectFocalPointInBytes } from '@/services/listings/public-shelf-focal-point';
 import type { FileSegment } from '../../_shared/container-route-responses';
@@ -35,6 +39,7 @@ export const maxDuration = 30;
 const handleGet = ownedFileInsightHandler({
   action: 'focal-point',
   compute: detectFocalPointInBytes,
+  fromRecord: (record) => readAssetFocalPoint(record.imageFocalPoint),
   toBody: (focalPoint) => ({ focalPoint }),
 });
 
