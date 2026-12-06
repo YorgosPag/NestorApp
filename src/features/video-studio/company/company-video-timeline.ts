@@ -44,6 +44,7 @@ import { getPrimaryPhone } from '@/types/contacts/helpers';
 import { DEFAULT_REEL_ASPECT } from '../reel-kit/reel-aspect';
 import { captionChunks, type ReelTextMeasure } from '../reel-kit/reel-captions';
 import { REEL_FONT_FAMILY } from '../reel-kit/reel-frame';
+import { finishReelPresenter, type ReelPresenter } from '../reel-kit/reel-presenter';
 import {
   closingScene,
   reelSceneKit,
@@ -79,6 +80,8 @@ export interface CompanyVideoTimelineInput extends CompanyVideoReadinessInput {
   readonly presentationMode?: CompanyPresentationMode;
   /** `fileId → αυτόματο σημείο` (ADR-957 §3.25 Β4). Απόν ⇒ μόνο οι δηλώσεις του ανθρώπου. */
   readonly detectedFocalPoints?: ReadonlyMap<string, PhotoFocalPoint>;
+  /** ADR-956 Δ42α — παρουσιαστής σε σταθερή γωνία· απόν ⇒ βίντεο ταυτόσημο. ⚠️ Δ42(α): ΟΧΙ η κουκουβάγια σε πελάτη. */
+  readonly presenter?: ReelPresenter;
 }
 
 export interface CompanyVideoLanguageVersion {
@@ -228,11 +231,13 @@ export function buildCompanyVideoTimelines(input: CompanyVideoTimelineInput): Co
     return { kind: 'self-contact-unusable', reason: 'not-loaded' };
   }
   const mode = input.presentationMode ?? 'over-photos';
-  const kit = reelSceneKit(input.profile ?? DEFAULT_REEL_ASPECT, input.measure);
+  const kit = reelSceneKit(input.profile ?? DEFAULT_REEL_ASPECT, input.measure, input.presenter ?? null);
   const data = companyDataOf(contact, input.detectedFocalPoints);
   const versions = readiness.presentationLanguages.map((language) => ({
     language,
-    timeline: timelineFor({ kit, data, language, presentation: contact.companyPresentation?.[language] ?? '' }, mode),
+    timeline: finishReelPresenter(
+      timelineFor({ kit, data, language, presentation: contact.companyPresentation?.[language] ?? '' }, mode),
+    ),
   }));
   return { kind: 'built', readiness, presentationMode: mode, sources: sourcesOf(identity.brandLogo.fileId, data.photos), versions };
 }

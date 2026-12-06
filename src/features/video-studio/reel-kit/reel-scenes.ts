@@ -30,17 +30,39 @@ import {
   fontSizeFor,
   regionSlice,
   type ReelTextRole,
+  reelPresenterAnchor,
 } from './reel-frame';
+import { presenterLayer, REEL_PRESENTER_BY_SCENE_KIND, type ReelPresenter, type ReelSceneKind } from './reel-presenter';
+
+/** Ο παρουσιαστής του βίντεο και η ΣΤΑΘΕΡΗ γωνία του (ADR-956 Δ42α). */
+interface PlacedPresenter {
+  readonly presenter: ReelPresenter;
+  readonly box: TimelineBox;
+}
 
 /** Ό,τι χρειάζεται κάθε κατασκευαστής σκηνής. */
 export interface ReelSceneKit {
   readonly profile: VideoOutputProfileId;
   readonly region: TimelineBox;
   readonly measure: ReelTextMeasure;
+  /** `null` ⇒ κανένας παρουσιαστής ⇒ διάταξη ταυτόσημη με πριν τον Δ42α. */
+  readonly presenter: PlacedPresenter | null;
 }
 
-export function reelSceneKit(profile: VideoOutputProfileId, measure: ReelTextMeasure): ReelSceneKit {
-  return { profile, region: reelTextRegion(profile), measure };
+/**
+ * Ο kit του προφίλ. Με `presenter` η περιοχή κειμένου ΑΦΑΙΡΕΙ τη γωνία του (η διάταξη κρατά θέση)· αν η γωνία δεν
+ * χωρά στο προφίλ, κανένας παρουσιαστής και διάταξη όπως χωρίς αυτόν.
+ */
+export function reelSceneKit(profile: VideoOutputProfileId, measure: ReelTextMeasure, presenter: ReelPresenter | null = null): ReelSceneKit {
+  const box = presenter !== null ? reelPresenterAnchor(profile) : null;
+  const placed = presenter !== null && box !== null ? { presenter, box } : null;
+  return { profile, region: reelTextRegion(profile, { presenter: placed !== null }), measure, presenter: placed };
+}
+
+/** Το στρώμα του παρουσιαστή για σκηνή ΕΙΔΟΥΣ `kind` — ΤΕΛΕΥΤΑΙΟ, πάνω από όλα· κανένα αν το είδος εξαιρείται. */
+function presenterLayers(kit: ReelSceneKit, kind: ReelSceneKind): TimelineLayer[] {
+  if (kit.presenter === null || !REEL_PRESENTER_BY_SCENE_KIND[kind]) return [];
+  return [presenterLayer(kit.presenter.presenter, kit.presenter.box)];
 }
 
 /** Τα πλαίσια του κειμένου, ως κλάσματα της περιοχής: ένα σημείο για σκηνές **και** σπάσιμο κειμένου. */
@@ -150,6 +172,7 @@ export function introScene(kit: ReelSceneKit, input: IntroSceneInput): TimelineS
       ...(input.logoAssetId !== null ? [markLayer(kit, 'introLogo', 'logo', input.logoAssetId)] : []),
       wholeTextLayer(kit, 'name', input.companyName, 'introName', ['name', 'body', 'caption']),
       ...hook.layers,
+      ...presenterLayers(kit, 'intro'),
     ],
   };
 }
@@ -175,7 +198,7 @@ export function photoScene(kit: ReelSceneKit, input: PhotoSceneInput): TimelineS
     id: input.id,
     durationSec: Math.max(REEL_TIMING.photoDwellSec, body.endSec, caption.endSec),
     background: photoBackground(input.assetId, input.focalPoint),
-    layers: [...(hasText ? [SCRIM] : []), ...body.layers, ...caption.layers],
+    layers: [...(hasText ? [SCRIM] : []), ...body.layers, ...caption.layers, ...presenterLayers(kit, 'photo')],
   };
 }
 
@@ -186,15 +209,18 @@ export function textCardScene(kit: ReelSceneKit, id: string, chunk: string): Tim
     id,
     durationSec: body.endSec + REEL_TIMING.textExitSec,
     background: { kind: 'color', color: REEL_PALETTE.card },
-    layers: body.layers,
+    layers: [...body.layers, ...presenterLayers(kit, 'textCard')],
   };
 }
 
 /** Το κουτί του σχεδίου στην κάρτα: σχεδόν όλο το καρέ — η κάτοψη διαβάζεται μόνο μεγάλη. */
 const FIGURE_BOX: TimelineBox = { x: 0.06, y: 0.12, w: 0.88, h: 0.76 };
 
-/** Σχέδιο (κάτοψη) **ολόκληρο** σε λευκό χαρτί — `contain`, ποτέ κομμένο από `cover` (ADR-961 Φ2). */
-export function figureCardScene(id: string, assetId: string): TimelineScene {
+/**
+ * Σχέδιο (κάτοψη) **ολόκληρο** σε λευκό χαρτί — `contain`, ποτέ κομμένο από `cover` (ADR-961 Φ2).
+ * Χωρίς παρουσιαστή: «πλήρες γραφικό» (`REEL_PRESENTER_BY_SCENE_KIND.figureCard`).
+ */
+export function figureCardScene(kit: ReelSceneKit, id: string, assetId: string): TimelineScene {
   return {
     id,
     durationSec: REEL_TIMING.photoDwellSec + REEL_TIMING.closingSec / 2,
@@ -202,7 +228,7 @@ export function figureCardScene(id: string, assetId: string): TimelineScene {
     layers: [{
       id: 'figure', kind: 'image', assetId, fit: 'contain', box: FIGURE_BOX,
       enter: { kind: 'fade', durationSec: REEL_TIMING.textEnterSec },
-    }],
+    }, ...presenterLayers(kit, 'figureCard')],
   };
 }
 
@@ -238,6 +264,6 @@ export function closingScene(kit: ReelSceneKit, input: ClosingSceneInput): Timel
     id: 'closing',
     durationSec: REEL_TIMING.closingSec,
     background: { kind: 'color', color: REEL_PALETTE.card },
-    layers,
+    layers: [...layers, ...presenterLayers(kit, 'closing')],
   };
 }

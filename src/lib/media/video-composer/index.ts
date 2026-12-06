@@ -58,12 +58,17 @@ export { collectTimelineAssetIds, renderTimelineFrame } from './render-timeline-
 export { NESTOR_MASCOT_PALETTE } from './mascot/owl-rig';
 export { renderCoverFrame, sampleTimelineFrame, scoreCoverFrame, type TimelineFrameSample } from './render-poster-frame';
 export {
+  boxesOverlap,
+  isBackdropLayer,
+  OVERLAP_EPSILON,
   safeZoneApplies,
   safeZoneCoveredBoxes,
   safeZoneIntrusionsAt,
   safeZoneIssues,
+  type FrameSize,
   type SafeZoneIssue,
 } from './safe-zone-check';
+export { pointsBounds, turnedBoxCorners } from './rotated-box';
 export {
   isTimelineCompositionError,
   TIMELINE_COMPOSITION_ERROR_CODES,

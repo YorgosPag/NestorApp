@@ -29,6 +29,7 @@ import type { CompanyClosingCard } from '../company/company-video-timeline';
 import { DEFAULT_REEL_ASPECT } from '../reel-kit/reel-aspect';
 import { captionChunks, type ReelTextMeasure } from '../reel-kit/reel-captions';
 import { REEL_FONT_FAMILY } from '../reel-kit/reel-frame';
+import { finishReelPresenter, type ReelPresenter } from '../reel-kit/reel-presenter';
 import {
   cardFrame,
   closingScene,
@@ -67,6 +68,8 @@ export interface ListingVideoTimelineInput extends ListingVideoReadinessInput {
   readonly measure: ReelTextMeasure;
   /** Απόν ⇒ `DEFAULT_REEL_ASPECT` (9:16, Δ5 · ADR-957 §3.24). */
   readonly profile?: VideoOutputProfileId;
+  /** ADR-956 Δ42α — παρουσιαστής σε σταθερή γωνία· απόν ⇒ βίντεο ταυτόσημο. ⚠️ Δ42(α): ΟΧΙ η κουκουβάγια σε πελάτη. */
+  readonly presenter?: ReelPresenter;
 }
 
 export type ListingVideoBuild =
@@ -123,7 +126,7 @@ function scenesOf(kit: ReelSceneKit, ready: Ready, input: ListingVideoTimelineIn
       id: `photo-${i + 1}`, assetId: listingVideoPhotoAsset(i + 1), focalPoint: readPhotoFocalPoint(photo.focalPoint),
       bodyChunks: [], captionChunks: [],
     })),
-    ...(floorplan !== null ? [figureCardScene('floorplan', LISTING_VIDEO_FLOORPLAN_ASSET)] : []),
+    ...(floorplan !== null ? [figureCardScene(kit, 'floorplan', LISTING_VIDEO_FLOORPLAN_ASSET)] : []),
     ...factCards(kit, input.language, input.texts.facts),
     closingOf(kit, listing.title, closing),
   ];
@@ -134,10 +137,10 @@ export function buildListingVideoTimeline(input: ListingVideoTimelineInput): Lis
   const readiness = listingVideoReadiness(input);
   if (readiness.kind !== 'ready') return readiness;
   if (input.closing === null) return { kind: 'pending' };
-  const kit = reelSceneKit(input.profile ?? DEFAULT_REEL_ASPECT, input.measure);
-  const timeline: VideoTimeline = {
+  const kit = reelSceneKit(input.profile ?? DEFAULT_REEL_ASPECT, input.measure, input.presenter ?? null);
+  const timeline: VideoTimeline = finishReelPresenter({
     schemaVersion: TIMELINE_SCHEMA_VERSION, profile: kit.profile, fontFamily: REEL_FONT_FAMILY,
     chapters: [{ id: 'listing', title: readiness.listing.title, scenes: scenesOf(kit, readiness, input, input.closing) }],
-  };
+  });
   return { kind: 'built', readiness, sources: sourcesOf(readiness, input.closing), timeline };
 }

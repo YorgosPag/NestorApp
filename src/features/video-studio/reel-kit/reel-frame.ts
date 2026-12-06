@@ -23,6 +23,8 @@
 import { VIDEO_OUTPUT_PROFILES } from '@/config/media-constants';
 import { VIDEO_PLATFORM_IDS, VIDEO_PLATFORM_SPECS, type PlatformBox } from '@/config/video-platform-specs';
 import {
+  boxesOverlap,
+  OVERLAP_EPSILON,
   safeZoneApplies,
   safeZoneCoveredBoxes,
   TIMELINE_SCHEMA_VERSION,
@@ -60,7 +62,8 @@ export const REEL_FONT_FAMILY = 'system-ui, sans-serif';
 const TITLE_SAFE_MARGIN = 0.05;
 /** Ζώνη χαμηλότερη από αυτό (κλάσμα του ύψους) δεν χωρά λογότυπο + όνομα + μία πρόταση. */
 const MIN_REGION_HEIGHT = 0.25;
-const EPSILON = 1e-9;
+/** Ανοχή ΑΡΙΘΜΗΤΙΚΗΣ στη διάσπαση της περιοχής σε ζώνες — όχι ανοχή επικάλυψης (εκείνη = `OVERLAP_EPSILON` της μηχανής). */
+const SPLIT_EPSILON = 1e-9;
 
 function titleSafeBands(): PlatformBox[] {
   const m = TITLE_SAFE_MARGIN;
@@ -72,8 +75,14 @@ function titleSafeBands(): PlatformBox[] {
   ];
 }
 
-/** Κάθε περιοχή που ΔΕΝ δέχεται κείμενο στο προφίλ: περιθώριο τίτλων + ζώνες των πλατφορμών της αναλογίας. */
-export function coveredAreasFor(profile: VideoOutputProfileId): readonly PlatformBox[] {
+/** Τι κρατά η διάταξη για άλλους πέρα από τις πλατφόρμες. Απόν ⇒ τίποτα ⇒ η διάταξη πριν τον παρουσιαστή, ίδια. */
+export interface ReelLayoutOptions {
+  /** ADR-956 Δ42α — η γωνία του παρουσιαστή ({@link reelPresenterAnchor}) δεν δέχεται κείμενο. */
+  readonly presenter?: boolean;
+}
+
+/** Η ασφαλής περιοχή του προφίλ, ως εμπόδια: περιθώριο τίτλων + ζώνες των πλατφορμών της αναλογίας. */
+function safeAreaBounds(profile: VideoOutputProfileId): PlatformBox[] {
   const probe = { schemaVersion: TIMELINE_SCHEMA_VERSION, profile, fontFamily: REEL_FONT_FAMILY, chapters: [] };
   const platformAreas = VIDEO_PLATFORM_IDS
     .map((id) => VIDEO_PLATFORM_SPECS[id].safeZone)
@@ -82,10 +91,60 @@ export function coveredAreasFor(profile: VideoOutputProfileId): readonly Platfor
   return [...titleSafeBands(), ...platformAreas];
 }
 
+/** Κάθε περιοχή που ΔΕΝ δέχεται κείμενο στο προφίλ — με ενεργό παρουσιαστή, και η γωνία του. */
+export function coveredAreasFor(profile: VideoOutputProfileId, options: ReelLayoutOptions = {}): readonly PlatformBox[] {
+  const safe = safeAreaBounds(profile);
+  const anchor = options.presenter ? reelPresenterAnchor(profile) : null;
+  return anchor !== null ? [...safe, anchor] : safe;
+}
+
+
+function isFree(box: TimelineBox, obstacles: readonly PlatformBox[]): boolean {
+  const e = OVERLAP_EPSILON;
+  const inFrame = box.x >= -e && box.y >= -e && box.x + box.w <= 1 + e && box.y + box.h <= 1 + e;
+  return inFrame && obstacles.every((o) => !boxesOverlap(box, o));
+}
+
+/**
+ * Η **κατώτερη, και μετά δεξιότερη** θέση όπου ένα κουτί `w × h` δεν τέμνει κανένα εμπόδιο· καμία ⇒ `null`.
+ * Η βέλτιστη θέση ακουμπά με την κάτω ακμή της την κορυφή κάποιου εμποδίου (ή το κάτω άκρο του καρέ) και με τη δεξιά
+ * της την αριστερή ακμή κάποιου εμποδίου (ή το δεξί άκρο) — αλλιώς θα κατέβαινε/θα πήγαινε δεξιότερα. Άρα αρκεί να
+ * δοκιμαστούν αυτοί οι συνδυασμοί.
+ */
+export function bottomRightFreeBox(size: { w: number; h: number }, obstacles: readonly PlatformBox[]): TimelineBox | null {
+  const rights = [1, ...obstacles.map((o) => o.x)];
+  const bottoms = [1, ...obstacles.map((o) => o.y)];
+  let best: TimelineBox | null = null;
+  for (const bottom of bottoms) {
+    for (const right of rights) {
+      const box = { x: right - size.w, y: bottom - size.h, w: size.w, h: size.h };
+      if (!isFree(box, obstacles)) continue;
+      const lower = best === null || box.y > best.y + OVERLAP_EPSILON;
+      const sameRowRighter = best !== null && Math.abs(box.y - best.y) <= OVERLAP_EPSILON && box.x > best.x;
+      if (lower || sameRowRighter) best = box;
+    }
+  }
+  return best;
+}
+
+/** Πλευρά του τετραγώνου του παρουσιαστή, ως κλάσμα της ΜΙΚΡΗΣ πλευράς. ⚠️ Κρίση πράκτορα, όχι μέτρηση. */
+export const REEL_PRESENTER_SHORT_SIDE = 0.22;
+
+/**
+ * ADR-956 Δ42α — **η ΣΤΑΘΕΡΗ γωνία του παρουσιαστή** στο προφίλ (το «bug» του broadcast · το watermark του YouTube):
+ * τετράγωνο {@link REEL_PRESENTER_SHORT_SIDE} της μικρής πλευράς, κάτω-δεξιά μέσα στην ασφαλή περιοχή, **ακουμπώντας
+ * την ακμή της** χωρίς επιπλέον κενό (title-safe 5% στα 16:9/1:1 · ακμή ζώνης πλατφόρμας στο 9:16). `null` ⇒ δεν χωρά.
+ */
+export function reelPresenterAnchor(profile: VideoOutputProfileId): TimelineBox | null {
+  const { width, height } = VIDEO_OUTPUT_PROFILES[profile];
+  const side = REEL_PRESENTER_SHORT_SIDE * Math.min(width, height);
+  return bottomRightFreeBox({ w: side / width, h: side / height }, safeAreaBounds(profile));
+}
+
 /** Το φαρδύτερο ελεύθερο οριζόντιο διάστημα της λωρίδας [y0, y1]. */
 function widestFreeSpan(covered: readonly PlatformBox[], y0: number, y1: number): { x: number; w: number } {
   const blocked = covered
-    .filter((c) => c.y < y1 - EPSILON && c.y + c.h > y0 + EPSILON)
+    .filter((c) => c.y < y1 - SPLIT_EPSILON && c.y + c.h > y0 + SPLIT_EPSILON)
     .map((c) => [c.x, c.x + c.w] as const)
     .sort((a, b) => a[0] - b[0]);
   let best = { x: 0, w: 0 };
@@ -105,7 +164,7 @@ function candidateRegions(covered: readonly PlatformBox[]): TimelineBox[] {
   for (let i = 0; i < edges.length; i++) {
     for (let j = i + 1; j < edges.length; j++) {
       const span = widestFreeSpan(covered, edges[i], edges[j]);
-      if (span.w > EPSILON) out.push({ x: span.x, y: edges[i], w: span.w, h: edges[j] - edges[i] });
+      if (span.w > SPLIT_EPSILON) out.push({ x: span.x, y: edges[i], w: span.w, h: edges[j] - edges[i] });
     }
   }
   return out;
@@ -114,14 +173,15 @@ function candidateRegions(covered: readonly PlatformBox[]): TimelineBox[] {
 /**
  * **Η περιοχή του κειμένου** του προφίλ: το φαρδύτερο ελεύθερο ορθογώνιο με ύψος ≥ {@link MIN_REGION_HEIGHT}
  * (ισοπαλία ⇒ το ψηλότερο). Το πλάτος προηγείται: μια στενή στήλη σπάει κάθε πρόταση σε λέξεις.
+ * Με `presenter` η γωνία του παρουσιαστή αφαιρείται — η διάταξη ΚΡΑΤΑ θέση γι' αυτόν (ADR-956 Δ42α).
  */
-export function reelTextRegion(profile: VideoOutputProfileId): TimelineBox {
-  const candidates = candidateRegions(coveredAreasFor(profile));
-  const tallEnough = candidates.filter((c) => c.h >= MIN_REGION_HEIGHT - EPSILON);
+export function reelTextRegion(profile: VideoOutputProfileId, options: ReelLayoutOptions = {}): TimelineBox {
+  const candidates = candidateRegions(coveredAreasFor(profile, options));
+  const tallEnough = candidates.filter((c) => c.h >= MIN_REGION_HEIGHT - SPLIT_EPSILON);
   const pool = tallEnough.length > 0 ? tallEnough : candidates;
   const best = pool.reduce<TimelineBox | null>((acc, c) => {
-    if (acc === null || c.w > acc.w + EPSILON) return c;
-    return Math.abs(c.w - acc.w) <= EPSILON && c.h > acc.h ? c : acc;
+    if (acc === null || c.w > acc.w + SPLIT_EPSILON) return c;
+    return Math.abs(c.w - acc.w) <= SPLIT_EPSILON && c.h > acc.h ? c : acc;
   }, null);
   return best ?? { x: TITLE_SAFE_MARGIN, y: TITLE_SAFE_MARGIN, w: 1 - 2 * TITLE_SAFE_MARGIN, h: 1 - 2 * TITLE_SAFE_MARGIN };
 }

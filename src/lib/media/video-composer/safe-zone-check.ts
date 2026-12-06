@@ -44,7 +44,7 @@ export interface SafeZoneIssue {
 }
 
 /** Overlap below this (fraction of the frame) is a shared edge, not an intrusion. */
-const OVERLAP_EPSILON = 1e-6;
+export const OVERLAP_EPSILON = 1e-6;
 /** Aspect mismatch tolerated when deciding whether a zone applies (9:16 = 0.5625). */
 const ASPECT_TOLERANCE = 0.01;
 
@@ -66,21 +66,30 @@ export function safeZoneApplies(zone: PlatformSafeZone, timeline: VideoTimeline)
   return Math.abs(width / height - zone.aspect.w / zone.aspect.h) <= ASPECT_TOLERANCE;
 }
 
-function overlaps(a: PlatformBox, b: PlatformBox): boolean {
+/**
+ * Do two boxes (frame fractions) share more than an edge? The ONE box-overlap test of the composer: the safe-zone check
+ * and the reel layout that keeps room for the presenter (ADR-956 Δ42α) both ask here.
+ */
+export function boxesOverlap(a: PlatformBox, b: PlatformBox): boolean {
   const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
   const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
   return w > OVERLAP_EPSILON && h > OVERLAP_EPSILON;
 }
 
 /** The frame: its size in pixels (a turn and an overlap band are measured in pixels, never in fractions). */
-interface FrameSize {
+export interface FrameSize {
   readonly width: number;
   readonly height: number;
 }
 
 const FRAME_CORNERS: readonly FrameVector[] = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }];
 
-function isBackdrop(layer: TimelineLayer, frame: FrameSize): boolean {
+/**
+ * Is `layer` a backdrop — meant to run under everything (full-bleed photo, scrim)? Unturned: its box covers the whole
+ * frame. Turned: its turned shape still holds all four frame corners (§3.30 Ε3). The ONE answer, shared with the reel
+ * presenter's collision check (ADR-956 Δ42α).
+ */
+export function isBackdropLayer(layer: TimelineLayer, frame: FrameSize): boolean {
   const { x, y, w, h } = layer.box;
   if (!layer.rotation) return x <= 0 && y <= 0 && x + w >= 1 && y + h >= 1;
   const shape = turnedBoxCorners(layer.box, degToRad(layer.rotation), frame.width / frame.height);
@@ -92,7 +101,7 @@ const toPixels = (points: readonly FrameVector[], frame: FrameSize): FrameVector
 
 /** Does `on` cover part of `zone` beyond a shared edge? Unturned: the box test, unchanged. Turned: its outline. */
 function intrudes(on: LayerOnScreen, zone: PlatformBox, frame: FrameSize): boolean {
-  if (on.rotation === 0) return overlaps(on.box, zone);
+  if (on.rotation === 0) return boxesOverlap(on.box, zone);
   const tolerance = OVERLAP_EPSILON * Math.min(frame.width, frame.height);
   return polygonsOverlap(toPixels(on.outline, frame), toPixels(turnedBoxCorners(zone, 0, 1), frame), tolerance);
 }
@@ -125,7 +134,7 @@ function forEachIntrusion(
   visit: (platform: VideoPlatformId, intrusion: SafeZoneIntrusion) => void,
 ): void {
   for (const layerOn of sceneLayersOnScreen(on, frame.width / frame.height)) {
-    if (isBackdrop(layerOn.layer, frame)) continue;
+    if (isBackdropLayer(layerOn.layer, frame)) continue;
     const box = layerOn.rotation === 0 ? layerOn.box : pointsBounds(layerOn.outline);
     for (const [platform, covered] of zones) {
       if (covered.some((c) => intrudes(layerOn, c, frame))) visit(platform, { layerId: layerOn.layer.id, box });
