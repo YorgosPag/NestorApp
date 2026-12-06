@@ -7,15 +7,22 @@
  *
  * Loudness: `normalize-loudness.ts` — one gain to `AUDIO_MIX.targetLufs` under `AUDIO_MIX.truePeakCeilingDbtp`, and the
  * true-peak limiter only when gain alone cannot reach it. The FINAL measurement is returned for the preflight.
+ * It runs in a Worker (`normalize-loudness-client.ts`: 0.9–4.7 s of math, measured): the rendered buffer keeps its
+ * samples, the Worker gets COPIES. A Worker that fails ⇒ the SAME function on the main thread, from the buffer that
+ * still holds the samples (belt-and-suspenders, logged) — the mix is never lost to a Worker.
  *
  * @module lib/media/video-composer/audio/render-audio-mix
  */
 
 import { AUDIO_ENCODING, AUDIO_MIX } from '@/config/media-constants';
+import { createModuleLogger } from '@/lib/telemetry';
 import type { AudioMixPlan, GainPoint, ScheduledAudioSource } from './audio-mix-plan';
 import type { LoudnessMeasurement, PcmAudio } from './loudness';
-import { normalizeLoudness, type LoudnessLimit } from './normalize-loudness';
+import { normalizeLoudness, type LoudnessLimit, type NormalizedLoudness } from './normalize-loudness';
+import { normalizeLoudnessOffThread } from './normalize-loudness-client';
 import type { TimelineAudioAssets } from '../timeline-types';
+
+const logger = createModuleLogger('render-audio-mix');
 
 export interface RenderedAudioMix {
   readonly buffer: AudioBuffer;
@@ -63,9 +70,24 @@ function requireBuffer(assets: TimelineAudioAssets, assetId: string): AudioBuffe
   return buffer;
 }
 
-function pcmOf(buffer: AudioBuffer): PcmAudio {
-  const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => buffer.getChannelData(i));
+/** The buffer's samples — `copy` ⇒ fresh arrays the Worker may take (transfer detaches them). */
+function pcmOf(buffer: AudioBuffer, copy: boolean): PcmAudio {
+  const channels = Array.from({ length: buffer.numberOfChannels }, (_, i) => {
+    const data = buffer.getChannelData(i);
+    return copy ? data.slice() : data;
+  });
   return { sampleRate: buffer.sampleRate, channels };
+}
+
+/** Off the main thread; a failed Worker (never an abort) ⇒ the same function here, from the untouched buffer. */
+async function normalizedOf(buffer: AudioBuffer, signal: AbortSignal | undefined): Promise<NormalizedLoudness> {
+  try {
+    return await normalizeLoudnessOffThread(pcmOf(buffer, true), signal);
+  } catch (error: unknown) {
+    signal?.throwIfAborted();
+    logger.warn('loudness worker failed — normalising on the main thread', { error: String(error) });
+    return normalizeLoudness(pcmOf(buffer, false));
+  }
 }
 
 /** Writes the normalised samples back into the rendered buffer (no-op for a channel returned as it was). */
@@ -99,7 +121,7 @@ export async function renderAudioMix(
   signal?.throwIfAborted();
   const buffer = await renderPlan(plan, assets);
   signal?.throwIfAborted();
-  const normalized = normalizeLoudness(pcmOf(buffer));
+  const normalized = await normalizedOf(buffer, signal);
   writeChannels(buffer, normalized.channels);
   return {
     buffer,
