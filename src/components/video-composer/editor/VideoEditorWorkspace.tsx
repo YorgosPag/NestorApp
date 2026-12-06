@@ -159,6 +159,9 @@ function useEditorAudio(source: VideoTimeline, playheadSec: RefObject<() => numb
  * ONE timeline — the source with the person's layer edits (§3.27), the editor's transitions (§3.21 Κ1β) and the panel's
  * audio — feeds all of them. The player paints `captions.displayTimeline` (captions hidden ⇒ preview only, §3.18) without
  * the text being typed on the frame (§3.27); export and cover always use the full timeline.
+ * What is only PICTURE (cover · text contrast · captions ⇒ the painted timeline · the stage with its filmstrip) reads
+ * `picture` = the same timeline WITHOUT the sound (`transitions.timeline`): a level/fade change does not re-run 0.4–0.9 s
+ * of frame analysis, nor rebuild the engine's timeline (§3.19, measured; captions: `useCaptionTrack-audio-free`).
  */
 function useVideoEditorState(props: VideoEditorWorkspaceProps) {
   const { assets, fileName, coverFileName } = props;
@@ -168,14 +171,15 @@ function useVideoEditorState(props: VideoEditorWorkspaceProps) {
   const playheadSec = useRef<() => number>(() => 0);
   const audio = useEditorAudio(transitions.timeline, playheadSec);
   const { timeline } = audio;
+  const picture = transitions.timeline;
   const exportJob = useTimelineExport({
     timeline, assets, audioAssets: audio.audioAssets, audioPending: audio.pending, fileName,
   });
   const zones = useSafeZones(timeline);
-  const poster = usePosterFrame(timeline, assets);
-  const captions = useCaptionTrack(timeline, fileName);
+  const poster = usePosterFrame(picture, assets);
+  const captions = useCaptionTrack(picture, fileName);
   const codec = useEncodableVideoCodec(timeline);
-  const contrast = useTextContrastProbe(timeline, assets);
+  const contrast = useTextContrastProbe(picture, assets);
   const fonts = useTimelineFonts(timeline);
   const preflight = useVideoPreflight(timeline, zones.platforms, audio.report, codec, contrast, fonts.report);
   const { typingKey } = layerEdits.state;
@@ -192,7 +196,7 @@ function useVideoEditorState(props: VideoEditorWorkspaceProps) {
   };
   return {
     state, engine, transitions, audioPending: audio.pending, musicLane: audio.lane, layerEdits,
-    displayTimeline: captions.displayTimeline,
+    displayTimeline: captions.displayTimeline, picture,
   };
 }
 
@@ -224,7 +228,7 @@ function FrameOverlays({ timeline, engine, zones, layerEdits }: FrameOverlaysPro
 
 export function VideoEditorWorkspace(props: VideoEditorWorkspaceProps) {
   const { assets } = props;
-  const { state, engine, transitions, audioPending, musicLane, layerEdits, displayTimeline } = useVideoEditorState(props);
+  const { state, engine, transitions, audioPending, musicLane, layerEdits, displayTimeline, picture } = useVideoEditorState(props);
   const { timeline, exportJob, zones } = state;
   const { t } = useTranslation('files-media');
   const inspectorHost = useInspectorHost();
@@ -249,7 +253,7 @@ export function VideoEditorWorkspace(props: VideoEditorWorkspaceProps) {
       )}
       <VideoEditorSplit host={inspectorHost} hideInspector={shortcuts.stageFocus}
         stage={
-          <PlayerRegion regionRef={playerRegion} engine={engine} timeline={timeline} assets={assets}
+          <PlayerRegion regionRef={playerRegion} engine={engine} timeline={picture} assets={assets}
             suspended={exportJob.exporting}
             lanes={
               <TimelineLanes label={t('media.transitions.lanes')}
