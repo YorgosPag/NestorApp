@@ -98,7 +98,12 @@ describe('Μ0 — η πύλη στο ΠΡΑΓΜΑΤΙΚΟ δέντρο', () => {
     // Χωρίς αυτό, ένα σπασμένο προφίλτρο θα έδινε «0 παραβιάσεις» επειδή
     // δεν διάβασε αρχείο — το σχήμα «0 = κανείς δεν κοίταξε».
     expect(real.rows.length).toBeGreaterThan(20);
-    expect(idsOf(real, STATES.INLINE_DECIDER).length).toBeGreaterThan(5);
+    // ⚠️ Ο παρονομαστής ΔΕΝ είναι πια οι inline κριτές: η εκστρατεία τους έφτασε στο 0
+    // (`bb2022e5fd`) και ο Κ1 έγινε ZERO-TOL (ΖΤ). «Κοίταξε» = βρήκε σύνολα ρόλων και τα
+    // ΤΑΞΙΝΟΜΗΣΕ — σε όποια από τις τέσσερις καταστάσεις συνόλου (σήμερα 0+1+1+10 = 12).
+    const classifiedSets = [STATES.INLINE_DECIDER, STATES.DECLARED_DECIDER, STATES.SSOT, STATES.POLICY_DECLARATION]
+      .reduce((n, s) => n + idsOf(real, s).length, 0);
+    expect(classifiedSets).toBeGreaterThan(5);
   });
 
   it('Μ0γ — τα λεξιλόγια διαβάστηκαν από το SSoT και ΔΕΝ είναι κενά', () => {
@@ -262,6 +267,7 @@ describe('Λ — η λογιστική δεν χάνεται σιωπηλά', ()
     const produced = new Set();
     const D = "const A = ['super_admin', 'company_admin'];\nexport const ok = (r) => A.includes(r);\n";
     const G = "const A = ['super_admin', 'company_admin', 'foreman'];\nexport const ok = (r) => A.includes(r);\n";
+    produced.add(idsOf(miniRepo({ 'src/x.ts': D }).verdict, STATES.INLINE_DECIDER).length ? STATES.INLINE_DECIDER : '');
     produced.add(idsOf(miniRepo({ 'src/x.ts': G }).verdict, STATES.GHOST_ROLE).length ? STATES.GHOST_ROLE : '');
     produced.add(idsOf(miniRepo({ 'src/x.ts': D }, { inlineDeciders: [{ id: 'src/z.ts', why: 'q'.repeat(MIN_REASON) }] }).verdict, STATES.ORPHAN_DECLARATION).length ? STATES.ORPHAN_DECLARATION : '');
     produced.add(idsOf(miniRepo({ 'src/x.ts': D }, { inlineDeciders: [{ id: 'src/x.ts', why: 'μικρό' }] }).verdict, STATES.REASONLESS_DECLARATION).length ? STATES.REASONLESS_DECLARATION : '');
@@ -290,6 +296,42 @@ describe('Λ — η λογιστική δεν χάνεται σιωπηλά', ()
     produced.add(idsOf(miniRepo({ 'src/p.ts': PROBE }).verdict, STATES.INLINE_AFFORDANCE).length ? STATES.INLINE_AFFORDANCE : '');
 
     for (const state of BLOCKING) expect([...produced]).toContain(state);
+  });
+});
+
+// =============================================================================
+// ΖΤ — Ο Κ1 ΕΙΝΑΙ ΜΗΔΕΝΙΚΗΣ ΑΝΟΧΗΣ (ADR-801 §2.20, 2026-12-06)
+// =============================================================================
+//
+// Η εκστρατεία έφτασε στο 0 (`bb2022e5fd`). Από εκεί και πέρα ένα ratchet δεν
+// προστατεύει τίποτα: θα δεχόταν ξανά inline κριτή μόλις κάποιος τον έγραφε στη
+// baseline με ένα `--write-baseline`. Zero-tol = η μπλοκάρουσα κατάσταση κρίνεται
+// ΠΡΙΝ από τη baseline (`runGuardedSetRatchetCli`) και ΔΕΝ σπέρνεται ποτέ.
+
+describe('ΖΤ — ο Κ1 είναι μηδενικής ανοχής', () => {
+  const DECIDER = "const A = ['super_admin', 'company_admin'];\nexport const ok = (r) => A.includes(r);\n";
+
+  it('ΖΤ1 — ΟΝΟΜΑΣΤΙΚΑ: το inline-decider ανήκει στο BLOCKING (όχι κυκλικός παρονομαστής, Μ0δ)', () => {
+    expect(BLOCKING).toContain('inline-decider');
+  });
+
+  it('ΖΤ2 — δέντρο με ΕΝΑ inline σύνολο ρόλων ⇒ ⛔, και η baseline ΔΕΝ μπορεί να το «επιτρέψει»', () => {
+    const { verdict } = miniRepo({ 'src/x.ts': DECIDER });
+    const blocking = verdict.rows.filter((r) => BLOCKING.includes(r.state));
+    expect(blocking.map((r) => `${r.state}:${r.id}`)).toEqual(['inline-decider:src/x.ts']);
+    // Η «άδεια» της baseline θα ερχόταν από σπορά: η σπορά ΑΡΝΕΙΤΑΙ.
+    const gate = require('../check-authority-registry');
+    expect(() => gate.buildPayload({
+      blocking, violationIds: ['src/x.ts'], declarations: [],
+    })).toThrow(/άρνηση σποράς/);
+  });
+
+  it('ΖΤ3 — ο ΔΗΛΩΜΕΝΟΣ κριτής (Κ2, με λόγο) ΔΕΝ μπλοκάρει: το κλειστό σύνολο μένει η μόνη πόρτα', () => {
+    const { verdict } = miniRepo(
+      { 'src/x.ts': DECIDER },
+      { inlineDeciders: [{ id: 'src/x.ts', why: 'q'.repeat(MIN_REASON) }] },
+    );
+    expect(verdict.rows.filter((r) => BLOCKING.includes(r.state))).toEqual([]);
   });
 });
 

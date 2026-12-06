@@ -78,6 +78,8 @@ const {
 // («φτάνει φίλτρο μισθωτή;») αλλά πάνω στο **ίδιο** αντικείμενο· το αντικείμενο έχει έναν
 // ιδιοκτήτη.
 const { createChainContext, scanFileChains } = require('./firestore-query-chain');
+// R5 (ADR-747 §R5): «ποιος αποφασίζει ΑΝ εφαρμόζεται το φίλτρο;» — δικό του module.
+const { withRoleScope, collectRoleLocals } = require('./firestore-role-scope');
 
 /**
  * Ονόματα που, όταν τυλίγουν ή παράγουν το query, **εγγυώνται** το φίλτρο.
@@ -332,13 +334,15 @@ function scanAdminQueries(filePath, src, sf, ctx, lines, sites, consumed) {
   // εκτελούνται αλλού**. Το CHECK 3.91 ΔΕΝ το ζητά — εκεί η ερώτηση είναι «ποιο ερώτημα
   // εκτελείται;», και ένας κατασκευαστής δεν εκτελεί. Δύο ερωτήσεις, ένας αναλυτής, ρητή
   // διαφορά — όχι δύο αναλυτές.
+  let roleLocals = null;   // μία φορά ανά αρχείο, μόνο αν υπάρχει σημείο
   for (const site of scanFileChains(filePath, ctx.chain, { includeUnterminated: true })) {
     const { fields, hasWhere, unresolved } = tenantShapeOf(site.clauses);
     const coll = site.collectionKey
       ? { key: site.collectionKey, name: site.collectionName }
       : null;
 
-    sites.push(classify({
+    roleLocals = roleLocals || collectRoleLocals(sf);
+    sites.push(withRoleScope(site, roleLocals, classify({
       rule: 'R2-admin',
       file: filePath,
       // Η ΡΙΖΑ, όχι το τέρμα: εκεί είναι γραμμένο το ερώτημα στα μάτια του ανθρώπου, και
@@ -357,7 +361,7 @@ function scanAdminQueries(filePath, src, sf, ctx, lines, sites, consumed) {
       requiresWhere: true,
       hasWhere,
       docScoped: site.docScoped,
-    }));
+    })));
   }
 }
 

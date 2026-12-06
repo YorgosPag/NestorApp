@@ -97,6 +97,17 @@ function loadBaseline(input = projectInput()) {
   }
 }
 
+/** ⛔ Ένα zero-tol που κλειδώνεται με ένα `--write-baseline` δεν είναι zero-tol (πρότυπο 3.44/3.58/3.68). */
+function assertSeedable(scan) {
+  if (scan.roleScoped.length > 0) {
+    throw new Error(`άρνηση σποράς: ${scan.roleScoped.length} R5 (ο ρόλος αποφασίζει την εμβέλεια) δεν μπαίνουν σε baseline`);
+  }
+}
+
+function printRoleScoped(roleScoped, out) {
+  for (const s of roleScoped) out(`  ${c.bold(rel(s.file))}${c.cyan(`:${s.line}`)}  [${s.rule}]  ${s.detail}`);
+}
+
 function writeBaseline(perFile, totals) {
   const files = {};
   for (const key of Object.keys(perFile).sort()) files[key] = perFile[key];
@@ -134,6 +145,8 @@ function scanTargets(targets, input = projectInput()) {
     }
   }
   const violations = all.filter((s) => s.status === 'violation');
+  // R5 (ADR-747 §R5) — ZERO-TOL: ΕΚΤΟΣ του per-file ratchet, ώστε καμία baseline να μην το «επιτρέπει».
+  const roleScoped = all.filter((s) => s.status === 'role-scoped');
   const perFile = {};
   for (const v of violations) {
     const k = rel(v.file);
@@ -142,8 +155,10 @@ function scanTargets(targets, input = projectInput()) {
   return {
     sites: all,
     violations,
+    roleScoped,
     perFile,
     totals: {
+      roleScoped: roleScoped.length,
       violations: violations.length,
       unanalyzable: all.filter((s) => s.status === 'unanalyzable').length,
       exempt: all.filter((s) => s.status === 'exempt').length,
@@ -168,7 +183,11 @@ function runReport(targets, input) {
   console.log(c.dim(`  · ρητή εξαίρεση      : ${totals.exempt}`));
   console.log(c.yellow(`  ? μη αναλύσιμα       : ${totals.unanalyzable}`));
   console.log(c.red(`  ✖ ΧΩΡΙΣ ΦΙΛΤΡΟ       : ${totals.violations}  σε ${Object.keys(perFile).length} αρχεία`));
+  // ⚠️ Τυπώνεται ΚΑΙ ΣΤΟ ΜΗΔΕΝ: ένα «0» που δεν φαίνεται διαβάζεται ως «δεν υπάρχει τέτοιος έλεγχος».
+  console.log(c.red(`  ⛔ R5 ρόλος→εμβέλεια : ${totals.roleScoped}`));
   console.log('');
+  printRoleScoped(sites.filter((s) => s.status === 'role-scoped'), console.log);
+  if (totals.roleScoped) console.log('');
   // ισοπαλία ⇒ όνομα: ντετερμινιστικό σε κάθε ΛΣ (ήταν η σειρά του `readdir`)
   const byFile = Object.entries(perFile).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
   for (const [f, n] of byFile) console.log(`  ${String(n).padStart(3)}  ${f}`);
@@ -179,6 +198,21 @@ function runReport(targets, input) {
 function runCheck(targets, { full, input }) {
   const { sites, violations, perFile, totals } = scanTargets(targets, input);
   const baseline = loadBaseline(input);
+
+  // ⛔ R5 ΠΡΙΝ από τη baseline — ZERO-TOL σε κάθε λειτουργία (staged ΚΑΙ --all).
+  const roleScoped = sites.filter((s) => s.status === 'role-scoped');
+  if (roleScoped.length > 0) {
+    console.error('');
+    console.error(c.red(c.bold('🚫 CHECK 3.35 R5 — ο ΡΟΛΟΣ του καλούντος αποφασίζει αν εφαρμόζεται το φίλτρο χώρου')));
+    console.error('');
+    printRoleScoped(roleScoped, console.error);
+    console.error('');
+    console.error(c.yellow('  Ο ρόλος μόνος δεν ξέρει σε ποιον χώρο στέκεται ο καλών (super_admin μέσα σε /o/<εταιρεία>).'));
+    console.error('  Ρώτα το SSoT εμβέλειας: resolveTenantListScopeFromUrl + tenantScopedCollection(scope) ·');
+    console.error('  δεδομένα έργου: resolveSuperAdminProjectScope (ADR-356). Νόμιμα cross-tenant ⇒ // tenant-scope-exempt: <λόγος>');
+    console.error('');
+    process.exit(1);
+  }
 
   if (!baseline) {
     console.error(c.red('🚫 CHECK 3.35: λείπει το baseline αρχείο.'));
@@ -272,7 +306,9 @@ function main() {
     skipEnv: 'SKIP_FIRESTORE_TENANT_SCOPE',
     baselineFlag: '--write-baseline',
     generate(targets, input) {
-      const { perFile, totals } = scanTargets(targets, input);
+      const scan = scanTargets(targets, input);
+      assertSeedable(scan);
+      const { perFile, totals } = scan;
       const payload = writeBaseline(perFile, totals);
       console.log(c.green(`✔ baseline γράφτηκε: ${payload._meta.totalViolations} παραβιάσεις σε ${payload._meta.totalFiles} αρχεία`));
     },
@@ -283,4 +319,4 @@ function main() {
 
 if (require.main === module) main();
 
-module.exports = { scanTargets, loadBaseline, writeBaseline, isScannable, resolveTargets, BASELINE_FILE };
+module.exports = { scanTargets, assertSeedable, loadBaseline, writeBaseline, isScannable, resolveTargets, BASELINE_FILE };

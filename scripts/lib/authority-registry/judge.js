@@ -6,7 +6,7 @@
  * **ΤΡΕΙΣ ΑΝΕΞΑΡΤΗΤΟΙ ΚΑΝΟΝΕΣ, ΠΟΤΕ ΕΝΑΣ ΜΕ «Ή»** (μάθημα CHECK 3.41) — και το
  * κριτήριο του διαχωρισμού είναι ότι έχουν **ΔΙΑΦΟΡΕΤΙΚΗ ΘΕΡΑΠΕΙΑ**:
  *
- *   Κ1 🔴 `inline-decider`      → *κάλεσε τον κριτή*
+ *   Κ1 ⛔ `inline-decider`      → *κάλεσε τον κριτή* (ZERO-TOL από 2026-12-06, ADR-801 §2.20· ήταν ratchet)
  *   Κ2 ⛔ `orphan-declaration` · `reasonless-declaration` → *δήλωσε με λόγο, ή σβήσε τη δήλωση*
  *   Κ3 ⛔ `ghost-role` · `orphan-legacy` → ***σβήσε τον νεκρό κλάδο***
  *
@@ -40,6 +40,10 @@ const STATES = {
 
 /** ⛔ Όσες **δεν μπαίνουν ΠΟΤΕ σε baseline** — το `buildPayload` ρίχνει. */
 const BLOCKING = [
+  // Κ1 — ZERO-TOL από 2026-12-06 (ADR-801 §2.20): η εκστρατεία έφτασε στο 0 (`bb2022e5fd`).
+  // Ως ratchet θα δεχόταν ξανά inline κριτή με ένα `--write-baseline`. Η πόρτα για τον σκόπιμο
+  // κριτή μένει ΜΟΝΟ το κλειστό σύνολο `inlineDeciders[]` με λόγο ≥40 (Κ2).
+  STATES.INLINE_DECIDER,
   STATES.ORPHAN_DECLARATION,
   STATES.REASONLESS_DECLARATION,
   STATES.GHOST_ROLE,

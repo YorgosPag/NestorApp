@@ -108,6 +108,7 @@ const TENANT_FIELD = 'companyId';
  *                                        ο άξονας, όχι πεδίο
  * @property {Clause[]}    clauses
  * @property {boolean}     rootUnknown
+ * @property {object|null} rootNode   ο κόμβος TS της ρίζας (CHECK 3.35 R5: «ζει σε κλάδο ρόλου;»)
  */
 
 /**
@@ -368,6 +369,9 @@ function collectSite(node, resolver, sites, filePath, claimed, skipIfClaimed = f
       docScoped: resolved.docScoped,
       clauses: resolved.clauses,
       rootUnknown: resolved.rootUnknown,
+      // CHECK 3.35 R5: «ζει η ρίζα μέσα σε κλάδο που αποφασίζει ο ρόλος;» — ερώτηση πάνω στον ΚΟΜΒΟ,
+      // που η γραμμή δεν απαντά. Το CHECK 3.91 τον αγνοεί.
+      rootNode: resolved.rootNode,
     });
   }
   void ctx;

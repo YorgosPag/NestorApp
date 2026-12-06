@@ -271,6 +271,63 @@ describe('4. Admin SDK — τα σχήματα, ένα προς ένα', () => {
 });
 
 // ═══════════════════════════════════════════════════════════════════════════
+describe('4β. 🔴 R5 — ο ΡΟΛΟΣ του καλούντος αποφασίζει ΑΝ εφαρμόζεται το φίλτρο χώρου (ADR-747 §R5)', () => {
+// ═══════════════════════════════════════════════════════════════════════════
+// Το κενό που άφησε περάσει 6 διαδρομές (ADR-702 §10): ο R2 ρωτά «υπάρχει where(companyId);»,
+// όχι «ποιος αποφασίζει αν εφαρμόζεται». Ένα where(companyId) μέσα σε `if (!isSuperAdmin)` μετρούσε
+// πράσινο, και το εναλλακτικό `collection(X).get()` στον κλάδο του ρόλου μετρούσε «εκτός εμβέλειας».
+
+  const FILE = fixture('role-scope.ts.fixture');
+  let byFn;
+  beforeAll(() => { byFn = statusesByEnclosingFunction(FILE); });
+
+  test('R5: τοπική μεταβλητή ρόλου ρυθμίζει το φίλτρο ⇒ role-scoped', () => {
+    expect(byFn.r5_conditionalFilterByRoleLocal).toEqual(['role-scoped']);
+  });
+
+  test('R5: σύγκριση globalRole μέσα στη συνθήκη ⇒ role-scoped', () => {
+    expect(byFn.r5_conditionalFilterByInlineRole).toEqual(['role-scoped']);
+  });
+
+  test('R5: εναλλακτικό ερώτημα χωρίς φίλτρο στον κλάδο του ρόλου ⇒ role-scoped (το φιλτραρισμένο αδελφάκι μένει ok)', () => {
+    expect([...byFn.r5_unfilteredAlternative].sort()).toEqual(['ok', 'role-scoped']);
+  });
+
+  test('ΘΕΡΑΠΕΙΑ: tenantScopedCollection(scope) ⇒ καμία R5', () => {
+    expect(byFn.ok_ssotListScope).not.toContain('role-scoped');
+  });
+
+  test('`if (filterCompanyId)` από το SSoT (ADR-356) ΔΕΝ είναι ρόλος ⇒ καμία R5', () => {
+    expect(byFn.ok_filterCompanyIdFromSsot).not.toContain('role-scoped');
+  });
+
+  test('ρόλος που ΑΡΝΕΙΤΑΙ (Κ1′ του 3.68) δεν είναι εμβέλεια ερωτήματος ⇒ καμία R5', () => {
+    expect(byFn.ok_roleDeniesNotScopes).not.toContain('role-scoped');
+  });
+
+  test('τα υπάρχοντα σχήματα δεν αλλάζουν: boolean ΠΑΡΑΜΕΤΡΟΣ δεν είναι ρόλος καλούντος', () => {
+    const shapes = statusesByEnclosingFunction(fixture('admin-sdk-shapes.ts.fixture'));
+    expect(Object.values(shapes).flat()).not.toContain('role-scoped');
+  });
+
+  test('⛔ ZERO-TOL: το R5 ΔΕΝ μπαίνει στο per-file ratchet και η σπορά ΑΡΝΕΙΤΑΙ', () => {
+    const scan = gate.scanTargets([FILE]);
+    expect(scan.roleScoped).toHaveLength(3);
+    expect(scan.totals.roleScoped).toBe(3);
+    // καμία R5 στον αριθμό που κλειδώνει η baseline — αλλιώς ένα --write-baseline θα τις «επέτρεπε»
+    expect(scan.violations.filter((v) => v.status === 'role-scoped')).toEqual([]);
+    expect(() => gate.assertSeedable(scan)).toThrow(/R5/);
+  });
+
+  test('η αναφορά ΟΝΟΜΑΖΕΙ τη θεραπεία (SSoT εμβέλειας), όχι «πρόσθεσε where»', () => {
+    const scan = gate.scanTargets([FILE]);
+    for (const s of scan.roleScoped) {
+      expect(s.rule).toBe('R5-role-scope');
+      expect(s.detail).toMatch(/tenantScopedCollection|resolveSuperAdminProjectScope/);
+    }
+  });
+});
+
 describe('5. Η ρητή εξαίρεση απαιτεί ΛΟΓΟ', () => {
 // ═══════════════════════════════════════════════════════════════════════════
 

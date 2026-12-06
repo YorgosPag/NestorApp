@@ -1,0 +1,70 @@
+/**
+ * FIXTURE — R5: «ο ρόλος του καλούντος αποφασίζει ΑΝ εφαρμόζεται το φίλτρο χώρου» (ADR-747 §R5 · ADR-702 §10).
+ *
+ * Τα `r5_*` είναι τα σχήματα των 6 διαδρομών πριν τα βήματα 1–2 της «εμβέλειας χώρου»: το φίλτρο
+ * ΥΠΑΡΧΕΙ στο σημείο, άρα ο R2 τα έβαφε πράσινα· αλλά το αν εφαρμόζεται το αποφάσιζε ο ρόλος,
+ * ΟΧΙ το SSoT εμβέλειας. Τα `ok_*` είναι οι θεραπείες και τα νόμιμα γειτονικά σχήματα.
+ */
+
+import { getAdminFirestore } from '@/lib/firebase-admin';
+import { COLLECTIONS } from '@/config/firestore-collections';
+import { FIELDS } from '@/config/firestore-field-constants';
+import { isRoleBypass } from '@/lib/auth/roles';
+import { resolveTenantListScopeFromUrl } from '@/lib/auth/tenant-scope';
+import { resolveSuperAdminProjectScope } from '@/lib/auth/super-admin-scope';
+import { scopeQueryToCompany, tenantScopedCollection } from '@/lib/firestore/tenant-scoped-query';
+
+/** R5 — τοπική μεταβλητή ρόλου (το σχήμα του dxf-levels/dxf-dimension-styles). */
+export async function r5_conditionalFilterByRoleLocal(ctx: AuthContext, buildingId: string) {
+  const isSuperAdmin = isRoleBypass(ctx.globalRole);
+  let q = getAdminFirestore()
+    .collection(COLLECTIONS.BUILDINGS)
+    .where(FIELDS.PROJECT_ID, '==', buildingId);
+  if (!isSuperAdmin) {
+    q = q.where(FIELDS.COMPANY_ID, '==', ctx.companyId);
+  }
+  return q.get();
+}
+
+/** R5 — σύγκριση ρόλου γραμμένη μέσα στη συνθήκη. */
+export async function r5_conditionalFilterByInlineRole(ctx: AuthContext, projectId: string) {
+  let q = getAdminFirestore().collection(COLLECTIONS.BUILDINGS).where('projectId', '==', projectId);
+  if (ctx.globalRole !== 'super_admin') q = q.where('companyId', '==', ctx.companyId);
+  return q.get();
+}
+
+/** R5 — εναλλακτικό ερώτημα ΧΩΡΙΣ φίλτρο στον κλάδο του ρόλου (το σχήμα του storages/common-spaces). */
+export async function r5_unfilteredAlternative(ctx: AuthContext) {
+  let snapshot;
+  if (isRoleBypass(ctx.globalRole)) {
+    snapshot = await getAdminFirestore().collection(COLLECTIONS.BUILDINGS).get();
+  } else {
+    snapshot = await getAdminFirestore()
+      .collection(COLLECTIONS.BUILDINGS)
+      .where(FIELDS.COMPANY_ID, '==', ctx.companyId)
+      .get();
+  }
+  return snapshot;
+}
+
+/** OK — η θεραπεία: το SSoT αποφασίζει, ο βοηθός εφαρμόζει. */
+export async function ok_ssotListScope(ctx: AuthContext, url: string, projectId: string) {
+  const scope = resolveTenantListScopeFromUrl(url, ctx);
+  return tenantScopedCollection(COLLECTIONS.BUILDINGS, scope).where(FIELDS.PROJECT_ID, '==', projectId).get();
+}
+
+/** OK — `if (filterCompanyId)`: τιμή από το SSoT (ADR-356), όχι ρόλος. */
+export async function ok_filterCompanyIdFromSsot(ctx: AuthContext, projectId: string) {
+  const { filterCompanyId } = resolveSuperAdminProjectScope(ctx);
+  let q = getAdminFirestore().collection(COLLECTIONS.BUILDINGS).where(FIELDS.PROJECT_ID, '==', projectId);
+  if (filterCompanyId) q = scopeQueryToCompany(q, filterCompanyId);
+  return q.get();
+}
+
+/** OK για τον R5 — ο ρόλος ΑΡΝΕΙΤΑΙ (Κ1′ του 3.68), δεν ρυθμίζει την εμβέλεια του ερωτήματος. */
+export async function ok_roleDeniesNotScopes(ctx: AuthContext) {
+  if (!isRoleBypass(ctx.globalRole)) {
+    throw new Error('forbidden');
+  }
+  return getAdminFirestore().collection(COLLECTIONS.BUILDINGS).where(FIELDS.COMPANY_ID, '==', ctx.companyId).get();
+}
