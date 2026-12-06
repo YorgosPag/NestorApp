@@ -42,7 +42,9 @@ import type { NextRequest } from 'next/server';
 
 import { buildRequestContext } from '@/lib/auth/auth-context';
 import { extractBearerToken } from '@/lib/auth/token-credentials';
-import { isAuthenticated } from '@/lib/auth/types';
+import { isAuthenticated, isValidGlobalRole } from '@/lib/auth/types';
+import { ADMINISTRATIVE_ROLES } from '@/lib/auth/roles';
+import { decideBoundaryCeiling, type RoutePolicy } from '@/lib/auth/route-policy-ceiling';
 import { generateRequestId } from '@/services/enterprise-id.service';
 import {
   getMcpResourceUri,
@@ -68,16 +70,25 @@ import type { CapabilityContext } from '../registry';
  * αφού μετρήθηκε ότι είχε **μηδέν** καταναλωτές. *Ένα σχόλιο δεν είναι
  * φρουρός* (CHECK 3.36): η αφαίρεση του δολώματος είναι η θεραπεία.
  *
- * 🔶 **Αυτό το σύνολο μένει ρητό, και είναι απόφαση**: απαντά *«ποιον θεωρεί
- * διαχειριστή το επίπεδο ικανοτήτων του AI agent;»*. Ο κριτής του ADR-801 κρίνει
- * **ικανότητα** (`PermissionId`), όχι *«είναι διαχειριστής;»*. Μετακινείται στο
- * `decideCapability` όταν αποκτήσει τη δική του ικανότητα στο `PERMISSIONS` —
- * όχι νωρίτερα, γιατί μια ικανότητα χωρίς όνομα δεν είναι κριτήριο.
+ * ✅ **ADR-801 §2.18 — η κρίση ζει στον κριτή, όχι σε δική μας λίστα.** Η ερώτηση
+ * *«ποιον θεωρεί διαχειριστή το επίπεδο ικανοτήτων του AI agent;»* είναι το ταβάνι
+ * `ADMINISTRATIVE_ROLES`, το ίδιο με των διαχειριστικών πορτών. Ρωτιέται ο
+ * `decideBoundaryCeiling` πάνω σε **μία** δήλωση. Μετακινείται στο `decideCapability`
+ * όταν αποκτήσει τη δική του ικανότητα στο `PERMISSIONS`.
  */
-const ADMIN_GLOBAL_ROLES: readonly string[] = ['super_admin', 'company_admin'];
+export const AGENT_ADMIN_CAPABILITY = {
+  requiredGlobalRoles: ADMINISTRATIVE_ROLES,
+} as const satisfies RoutePolicy;
 
-function isAdminGlobalRole(globalRole: string): boolean {
-  return ADMIN_GLOBAL_ROLES.includes(globalRole);
+/**
+ * Το `globalRole` της εγγραφής token είναι `string` (από τη βάση): άγνωστη τιμή ⇒
+ * όχι διαχειριστής. Η εγγραφή token δεν κουβαλά MFA· η δήλωση δεν το απαιτεί.
+ */
+function isAdminGlobalRole(globalRole: string, mfaEnrolled: boolean): boolean {
+  return (
+    isValidGlobalRole(globalRole) &&
+    decideBoundaryCeiling({ globalRole, mfaEnrolled }, AGENT_ADMIN_CAPABILITY).verdict === 'granted'
+  );
 }
 
 // ============================================================================
@@ -200,7 +211,7 @@ export async function resolveMcpIdentity(request: NextRequest): Promise<McpIdent
       scopes: record.scopes,
       context: {
         companyId: record.companyId,
-        isAdmin: isAdminGlobalRole(record.globalRole),
+        isAdmin: isAdminGlobalRole(record.globalRole, false),
         requestId: generateRequestId(),
       },
     };
@@ -229,7 +240,7 @@ async function resolveFirebaseIdentity(request: NextRequest): Promise<McpIdentit
     scopes: [MCP_REQUIRED_SCOPE],
     context: {
       companyId: ctx.companyId,
-      isAdmin: isAdminGlobalRole(ctx.globalRole),
+      isAdmin: isAdminGlobalRole(ctx.globalRole, ctx.mfaEnrolled),
       requestId: generateRequestId(),
     },
   };

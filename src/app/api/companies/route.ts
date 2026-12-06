@@ -1,6 +1,8 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { withAuth } from '@/lib/auth';
 import type { AuthContext, PermissionCache } from '@/lib/auth';
+import { decideBoundaryCeiling } from '@/lib/auth/route-policy-ceiling';
+import { PLATFORM_COMPANY_DIRECTORY_READ } from '@/lib/auth/workspace-route-policies';
 import { getAdminFirestore } from '@/lib/firebaseAdmin';
 import { CacheHelpers } from '@/lib/cache/enterprise-api-cache';
 import { COLLECTIONS } from '@/config/firestore-collections';
@@ -69,10 +71,10 @@ async function handleGetCompanies(request: NextRequest, ctx: AuthContext): Promi
   logger.info('[Companies/List] Loading companies', { email: ctx.email, companyId: ctx.companyId, globalRole: ctx.globalRole });
 
   // =========================================================================
-  // 🏢 ENTERPRISE RBAC: Unified authorization logic
-  // Same pattern as /api/projects/bootstrap (SAP/Salesforce standard)
+  // 🏢 ENTERPRISE RBAC: ίδια δήλωση με το /api/projects/bootstrap (ADR-801 §2.16).
+  // Επιλέγει ροή (όλος ο κατάλογος ή μόνο ο χώρος), δεν αρνείται.
   // =========================================================================
-  const isAdmin = ctx.globalRole === 'super_admin' || ctx.globalRole === 'company_admin';
+  const isAdmin = decideBoundaryCeiling(ctx, PLATFORM_COMPANY_DIRECTORY_READ).verdict === 'granted';
 
   try {
     // =========================================================================

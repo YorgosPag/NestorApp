@@ -51,6 +51,7 @@
  */
 
 import { isValidPermission, type GlobalRole, type PermissionId } from './types';
+import { ADMINISTRATIVE_ROLES } from './roles';
 
 /**
  * Το όριο της Firebase για το custom claims payload, σε bytes.
@@ -62,26 +63,23 @@ import { isValidPermission, type GlobalRole, type PermissionId } from './types';
  */
 export const FIREBASE_CLAIM_LIMIT_BYTES = 1000;
 
-/**
- * Οι ρόλοι που παίρνουν `admin_access` **ρητά** στο claim.
+/*
+ * Ποιοι ρόλοι παίρνουν `admin_access` **ρητά** στο claim: το `ADMINISTRATIVE_ROLES` (ADR-801 §2.19).
  *
  * 🔑 **ΓΙΑΤΙ ΡΗΤΑ, ΑΦΟΥ Ο ΚΑΤΑΛΟΓΟΣ ΤΟ ΕΧΕΙ ΗΔΗ**: η μηχανή του καταλόγου
  * (`office-navigation/resolve-office-navigation.ts`) κάνει **ωμό `includes`** πάνω στο claim — δεν
  * ρωτά κριτή, δεν κοιτά ρόλο — και **και οι 8** δηλώσεις του ζητούν αυτό το ένα
  * id. Χωρίς τη ρητή προσθήκη, ο διαχειριστής θα έχανε ολόκληρο το μενού.
  *
- * ⚠️ Μετρημένο ότι οι δύο ρόλοι το χρειάζονται για **διαφορετικό** λόγο:
- * ο `company_admin` το έχει μέσα στα 54 του καταλόγου (που πλέον δεν
- * αντιγράφονται), ενώ ο `super_admin` έχει `permissions: []` — όλη του η δύναμη
- * είναι το `isBypass`, οπότε δεν θα το έπαιρνε από πουθενά.
+ * ⚠️ Οι δύο ρόλοι το χρειάζονται για **διαφορετικό** λόγο: ο `company_admin` το έχει
+ * μέσα στα 54 του καταλόγου (που πλέον δεν αντιγράφονται), ενώ ο `super_admin` έχει
+ * `permissions: []` — όλη του η δύναμη είναι το `isBypass`. «Από κατάλογο **ή** από
+ * bypass» είναι **ακριβώς** ο ορισμός του `ADMINISTRATIVE_ROLES` (`roles.ts`), οπότε
+ * δεν κρατάμε δική μας λίστα (ήταν το `ROLES_WITH_EXPLICIT_ADMIN_ACCESS`).
  *
  * ⛔ **ΔΕΝ κρίνει «επιτρέπεται;»** — απαντά «τι γράφω στο token;». Ο κριτής
  * παραμένει ο `decideCapability`.
  */
-const ROLES_WITH_EXPLICIT_ADMIN_ACCESS: readonly GlobalRole[] = [
-  'super_admin',
-  'company_admin',
-];
 
 /** Ό,τι ξέρουμε τη στιγμή που συνθέτουμε το claim. */
 export interface ClaimPayloadInput {
@@ -190,7 +188,7 @@ export function composeClaimPayload(input: ClaimPayloadInput): ClaimPayload {
     : [];
 
   const permissions = new Set<PermissionId>(explicit);
-  if (ROLES_WITH_EXPLICIT_ADMIN_ACCESS.includes(input.globalRole)) {
+  if (ADMINISTRATIVE_ROLES.includes(input.globalRole)) {
     permissions.add('admin_access');
   }
 

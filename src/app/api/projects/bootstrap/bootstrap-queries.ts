@@ -12,6 +12,8 @@
 import { getErrorMessage } from "@/lib/error-utils";
 import type { AuthContext } from "@/lib/auth";
 import { resolveSuperAdminProjectScope } from "@/lib/auth";
+import { decideBoundaryCeiling } from "@/lib/auth/route-policy-ceiling";
+import { PLATFORM_COMPANY_DIRECTORY_READ } from "@/lib/auth/workspace-route-policies";
 import { COLLECTIONS } from "@/config/firestore-collections";
 import { FIELDS } from "@/config/firestore-field-constants";
 import type { CompanyContact } from "@/types/contacts";
@@ -45,8 +47,9 @@ export async function fetchCompanies(
   adminDb: FirebaseFirestore.Firestore,
   ctx: AuthContext,
 ): Promise<CompanyFetchResult> {
+  // ADR-801 §2.16: ίδια δήλωση με το GET /api/companies. Επιλέγει ροή, δεν αρνείται.
   const isAdmin =
-    ctx.globalRole === "super_admin" || ctx.globalRole === "company_admin";
+    decideBoundaryCeiling(ctx, PLATFORM_COMPANY_DIRECTORY_READ).verdict === "granted";
   const companyIds: string[] = [];
   const companyMap = new Map<string, { id: string; name: string }>();
 

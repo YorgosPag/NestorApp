@@ -25,3 +25,22 @@ export const WORKSPACE_IDENTITY_WRITE = {
 export const AI_PROCESSING_WRITE = {
   requiredGlobalRoles: ADMINISTRATIVE_ROLES,
 } as const satisfies RoutePolicy;
+
+/**
+ * **Ανάγνωση του καταλόγου εταιρειών ΟΛΗΣ της πλατφόρμας** (ADR-801 §2.16). Δεν είναι πόρτα που αρνείται: το
+ * `GET /api/companies` και το `GET /api/projects/bootstrap` τη ρωτούν (`decideBoundaryCeiling`) για να διαλέξουν
+ * **ροή**. Όποιος περνά φορτώνει όλο τον κατάλογο, οι υπόλοιποι μόνο τη δική τους εταιρεία.
+ * Μία δήλωση για τις δύο διαδρομές, ώστε να μη χρειάζεται δεύτερο σημείο αν αλλάξει ποιος βλέπει τον κατάλογο.
+ */
+export const PLATFORM_COMPANY_DIRECTORY_READ = {
+  requiredGlobalRoles: ADMINISTRATIVE_ROLES,
+} as const satisfies RoutePolicy;
+
+/**
+ * **Onboarding οργάνωσης του χώρου** (ADR-326 Phase 8 · ADR-801 §2.17): ολοκλήρωση ή παράλειψη, στο
+ * `POST /api/onboarding/organization`. Το GET της ίδιας διαδρομής ρωτά την ίδια δήλωση (`affordanceOf`) για να δείξει
+ * την κατάσταση, και άρα το banner, μόνο σε όποιον μπορεί να κάνει την πράξη.
+ */
+export const ORGANIZATION_ONBOARDING_WRITE = {
+  requiredGlobalRoles: ADMINISTRATIVE_ROLES,
+} as const satisfies RoutePolicy;

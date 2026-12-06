@@ -11,9 +11,9 @@
  *                       Engineering + Legal optional) and marks onboarding complete.
  *   action='skip'     — marks onboarding skipped; triggers 7-day banner / cron reminder.
  *
- * Auth:   withAuth — ΔΗΛΩΤΙΚΟ ταβάνι `requiredGlobalRoles: ADMINISTRATIVE_ROLES` στο POST
- *         (ADR-801 §2.11). Το GET μένει ανοιχτό ΕΠΙΤΗΔΕΣ: απαντά `{ state: null }` σε
- *         μη-διαχειριστή — απόκριση, όχι άρνηση.
+ * Auth:   withAuth — το POST δηλώνει `ORGANIZATION_ONBOARDING_WRITE` (ADR-801 §2.11 · §2.17).
+ *         Το GET μένει ανοιχτό ΕΠΙΤΗΔΕΣ και ρωτά την ΙΔΙΑ δήλωση (`affordanceOf`): όποιος
+ *         δεν θα περνούσε από το POST παίρνει `{ state: null }` — απόκριση, όχι άρνηση.
  * Rate:   withStandardRateLimit
  * Store:  companies/{companyId}.settings.onboarding  (Admin SDK)
  *
@@ -24,8 +24,10 @@
 import 'server-only';
 
 import { NextRequest, NextResponse } from 'next/server';
-import { ADMINISTRATIVE_ROLES, withAuth } from '@/lib/auth';
+import { withAuth } from '@/lib/auth';
 import type { AuthContext, PermissionCache } from '@/lib/auth';
+import { affordanceOf } from '@/lib/auth/route-policy';
+import { ORGANIZATION_ONBOARDING_WRITE } from '@/lib/auth/workspace-route-policies';
 import { withStandardRateLimit } from '@/lib/middleware/with-rate-limit';
 import { getErrorMessage } from '@/lib/error-utils';
 import { DEPARTMENT_CODES } from '@/config/department-codes';
@@ -66,10 +68,11 @@ const DEPT_CODE_MAP: Record<DeptSelection, DepartmentCode> = {
 async function handleGet(
   _req: NextRequest,
   ctx: AuthContext,
-  _cache: PermissionCache,
+  cache: PermissionCache,
 ): Promise<NextResponse> {
-  const isAdmin = ctx.globalRole === 'company_admin' || ctx.globalRole === 'super_admin';
-  if (!isAdmin) return NextResponse.json({ state: null });
+  // ADR-801 §2.17: το GET είναι το affordance του POST: «θα με άφηνε η πόρτα του onboarding;»
+  const canOnboard = await affordanceOf(ctx, ORGANIZATION_ONBOARDING_WRITE, cache);
+  if (!canOnboard) return NextResponse.json({ state: null });
 
   const state = await getOnboardingState(ctx.companyId);
   return NextResponse.json({ state });
@@ -133,5 +136,5 @@ export const GET = withStandardRateLimit(async function GET(request: NextRequest
 });
 
 export const POST = withStandardRateLimit(async function POST(request: NextRequest) {
-  return withAuth(handlePost, { requiredGlobalRoles: ADMINISTRATIVE_ROLES })(request);
+  return withAuth(handlePost, ORGANIZATION_ONBOARDING_WRITE)(request);
 });

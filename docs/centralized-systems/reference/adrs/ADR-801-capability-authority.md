@@ -789,6 +789,106 @@ CHECK 3.68: Κ1 **7 → 6**, Κ3/Κ5 **0**.
 mock που περνά την κλήση, άρα η άρνηση δεν δοκιμάζεται πια εκεί. **Μεταλλάξεις 4/4 κόκκινες**: ταβάνι → `BYPASS_ROLES`
 (2) · GET χωρίς δήλωση (1) · export χωρίς δήλωση (1) · αντίγραφο ίδιας τιμής `{ ...SPEND_ANALYTICS_READ }` (1).
 
+### 2.16 Εκστρατεία Κ1 — `companies` + `projects/bootstrap`: μία δήλωση για τον κατάλογο της πλατφόρμας (2026-12-06)
+
+Τρίτο και τέταρτο αρχείο της εκστρατείας (Κ1 **5 → 3**). Το `GET /api/companies` (`companies/route.ts`) και το
+`fetchCompanies` του `GET /api/projects/bootstrap` (`bootstrap-queries.ts`) έκαναν την **ίδια** ερώτηση με την **ίδια**
+λίστα (`super_admin || company_admin`). Το companies το έγραφε κιόλας: «Same pattern as /api/projects/bootstrap». Δεν
+αρνούνται τίποτα, αλλά διαλέγουν **ροή**. Όποιος περνά φορτώνει τον κατάλογο εταιρειών **όλης** της πλατφόρμας (companies:
+`contacts` type=company · bootstrap: `navigation_companies`, με επιστροφή σε tenant αν είναι κενό). Οι υπόλοιποι φορτώνουν
+μόνο τη δική τους εταιρεία. Στο companies το ίδιο boolean ορίζει και το κλειδί cache (`companies:admin` ή
+`companies:tenant:<id>`).
+
+- **Δήλωση** `PLATFORM_COMPANY_DIRECTORY_READ = { requiredGlobalRoles: ADMINISTRATIVE_ROLES }` στο
+  `workspace-route-policies.ts`, δίπλα στις ομόλογες `WORKSPACE_IDENTITY_WRITE` · `AI_PROCESSING_WRITE`.
+- Και οι δύο τοποθεσίες: `isAdmin = decideBoundaryCeiling(ctx, PLATFORM_COMPANY_DIRECTORY_READ).verdict === 'granted'`.
+  Χρησιμοποιείται ο σύγχρονος κριτής και όχι το `affordanceOf`, γιατί η δήλωση δεν έχει `permissions` και το `fetchCompanies`
+  δεν έχει cache. Η υπογραφή του `fetchCompanies(adminDb, ctx)` μένει ίδια.
+- **Συμπεριφορά: καμία αλλαγή.** `ADMINISTRATIVE_ROLES` = bypass ∪ ρόλοι με `admin_access` = {`super_admin`, `company_admin`},
+  δηλαδή ακριβώς η παλιά λίστα. Η άγκυρα το καρφώνει ως σύνολο.
+- ⚠️ **Ανοιχτό ερώτημα, δεν αγγίχτηκε:** ο `company_admin` βλέπει τον κατάλογο εταιρειών **όλης** της πλατφόρμας, όχι μόνο
+  του χώρου του. Είναι υπαρκτή συμπεριφορά και διατηρείται. Αν είναι θέμα απομόνωσης tenant, αποφασίζει ο Giorgio (το
+  μετέφερε ο συντονιστής).
+
+**Άγκυρα** `lib/auth/__tests__/platform-company-directory-boundary.test.ts`: Α = πίνακας **αναμενόμενων τιμών** (4 ρόλοι ×
+MFA) πάνω στη **ροή που παρατηρείται** (κλειδί cache στο companies · πρώτη συλλογή στο `fetchCompanies`) · Β = η δήλωση
+`toBe` `ADMINISTRATIVE_ROLES` + κατάσκοπος του κριτή: και οι δύο τοποθεσίες τον ρωτούν με **τη** δήλωση (`toBe`).
+**20/20 πράσινα. Μεταλλάξεις 3/3 κόκκινες** (αντίγραφο + `trap`): ανάποδος κλάδος στο companies (8) · σκληρή λίστα πίσω
+στο bootstrap (1) · αντίγραφο ίδιας τιμής `{ ...PLATFORM_COMPANY_DIRECTORY_READ }` στο companies (1). Καμία άλλη σουίτα
+δεν φόρτωνε τα δύο αρχεία. CHECK 3.68: Κ1 **5 → 3** · Κ1′ «ρόλος ρυθμίζει ροή» 36 → 31 · Κ3/Κ5 **0**.
+
+### 2.17 Εκστρατεία Κ1 — `onboarding/organization`: το GET είναι το affordance του POST (2026-12-06)
+
+Πέμπτο αρχείο της εκστρατείας (Κ1 **3 → 2**). Στο `onboarding/organization/route.ts` (ADR-326 Phase 8) το POST δήλωνε
+inline `{ requiredGlobalRoles: ADMINISTRATIVE_ROLES }`. Το GET είναι ανοιχτό επίτηδες: σε μη διαχειριστή απαντά
+`{ state: null }` και το `OnboardingBanner` δεν εμφανίζεται. Το έκρινε όμως με δική του λίστα
+(`company_admin || super_admin`). Στην ουσία το GET είναι το **affordance** του POST: δείχνει την κατάσταση, και άρα το
+banner, μόνο σε όποιον μπορεί να κάνει την πράξη.
+
+- **Δήλωση** `ORGANIZATION_ONBOARDING_WRITE = { requiredGlobalRoles: ADMINISTRATIVE_ROLES }` στο `workspace-route-policies.ts`.
+- POST: `withAuth(handlePost, ORGANIZATION_ONBOARDING_WRITE)`. GET: `affordanceOf(ctx, ORGANIZATION_ONBOARDING_WRITE, cache)`,
+  όπως τα `canEdit` του §2.12, με το cache που ο handler είχε ήδη. Πρότυπο Odoo `groups`: μία δήλωση, δύο καταναλωτές.
+- **Συμπεριφορά: καμία αλλαγή** για τους 4 ρόλους. MFA δεν απαιτείται ούτε πριν ούτε μετά.
+
+**Άγκυρα** `app/api/onboarding/organization/__tests__/onboarding-affordance.test.ts` (12): Α = πίνακας **αναμενόμενων
+τιμών** του GET (4 ρόλοι × MFA → κατάσταση ή `null`) · Β = η δήλωση `toBe` `ADMINISTRATIVE_ROLES` · το POST δηλώνει **τη**
+σταθερά στο `withAuth` (`toBe`) · κατάσκοπος του `affordanceOf`: το GET ρωτά **τη** σταθερά (`toBe`). Το `checkPermission`
+είναι mock που ρίχνει, γιατί η δήλωση δεν έχει `permissions`. **Μεταλλάξεις 3/3 κόκκινες** (αντίγραφο + `trap`): ανάποδος
+κλάδος GET (8) · σκληρή λίστα πίσω στο GET (1) · POST με αντίγραφο `{ ...ORGANIZATION_ONBOARDING_WRITE }` (1).
+CHECK 3.68: Κ1 **3 → 2** · Κ1′ «ρόλος ρυθμίζει ροή» 31 → 30 · Κ3/Κ5 **0**.
+
+### 2.18 Εκστρατεία Κ1 — `mcp-identity.ts`: ο διαχειριστής του AI agent κρίνεται από τον κριτή (2026-12-06)
+
+Έκτο αρχείο της εκστρατείας (Κ1 **2 → 1**). Το `transport/mcp-identity.ts` (ADR-738 §7) υπολογίζει το
+`CapabilityContext.isAdmin` του MCP endpoint σε **δύο** διαδρομές: OAuth access token (το `globalRole` είναι `string` της
+εγγραφής token) και Firebase ID token (`AuthContext`). Το έκρινε με δική του λίστα `ADMIN_GLOBAL_ROLES`
+(`super_admin` · `company_admin`).
+
+- **Δήλωση** `AGENT_ADMIN_CAPABILITY = { requiredGlobalRoles: ADMINISTRATIVE_ROLES }`, εξαγόμενη, στο ίδιο αρχείο. Είναι
+  έννοια του επιπέδου ικανοτήτων του agent και όχι πόρτα route, οπότε δεν μπήκε στο `workspace-route-policies.ts`.
+  Μεταφέρεται στο `decideCapability` όταν η ικανότητα αποκτήσει γραμμή στο `PERMISSIONS`.
+- `isAdminGlobalRole(role, mfa) = isValidGlobalRole(role) && decideBoundaryCeiling({ globalRole, mfaEnrolled },
+  AGENT_ADMIN_CAPABILITY).verdict === 'granted'`. Ο φράχτης `isValidGlobalRole` μένει, γιατί η εγγραφή token φέρει
+  `string`. Μια άγνωστη τιμή (π.χ. το legacy `'admin'`) δεν φτάνει καν στον κριτή. Η διαδρομή token περνά `mfa=false`
+  (η εγγραφή δεν το κουβαλά), η Firebase περνά `ctx.mfaEnrolled`. Η δήλωση δεν απαιτεί MFA.
+- Σβήστηκε το `ADMIN_GLOBAL_ROLES`.
+- **Συμπεριφορά: καμία αλλαγή.** `ADMINISTRATIVE_ROLES` = {`super_admin`, `company_admin`}, δηλαδή η παλιά λίστα.
+
+**Άγκυρα** στο υπάρχον `services/agent-capability/transport/__tests__/mcp-identity.test.ts` (νέο `describe`, +17 →
+**46/46**). Α = πίνακας **αναμενόμενων τιμών**, γραμμένος με το χέρι, **και στις δύο διαδρομές** (`super_admin` /
+`company_admin` → `true` · `internal_user` / `external_user` / `'admin'` / `''` → `false`, το Firebase με και χωρίς MFA).
+Β = η δήλωση `toBe` `ADMINISTRATIVE_ROLES` · κατάσκοπος του `decideBoundaryCeiling` (`requireActual`): και οι δύο
+διαδρομές τον ρωτούν με **τη** δήλωση (`toBe`), ενώ ο άγνωστος ρόλος δεν τον ρωτά καθόλου. **Μεταλλάξεις 3/3 κόκκινες**
+(αντίγραφο + `trap`, ταυτόσημη επαναφορά με `cmp`): ανάποδη ετυμηγορία (10) · σκληρή λίστα πίσω (2) · αντίγραφο ίδιας
+τιμής `{ ...AGENT_ADMIN_CAPABILITY }` (2). CHECK 3.68: Κ1 **2 → 1** · Κ1′ «ρόλος ρυθμίζει ροή» 30 (αμετάβλητο) · Κ3/Κ5 **0**.
+
+### 2.19 Εκστρατεία Κ1 — `claim-payload.ts`: το ρητό `admin_access` είναι το `ADMINISTRATIVE_ROLES` (2026-12-06)
+
+Έβδομο και τελευταίο αρχείο της εκστρατείας (Κ1 **1 → 0**). Το `composeClaimPayload` (ADR-813 Φάση Β) δεν κρίνει
+«επιτρέπεται;». Συνθέτει το claim και προσθέτει **ρητά** `admin_access` σε δύο ρόλους, γιατί η μηχανή του καταλόγου
+(`resolve-office-navigation.ts`) κάνει ωμό `includes` πάνω στο claim. Η λίστα ήταν ιδιωτική
+(`ROLES_WITH_EXPLICIT_ADMIN_ACCESS = ['super_admin', 'company_admin']`). Το σχόλιό της εξηγούσε ότι ο `company_admin` το
+χρειάζεται από τον κατάλογο και ο `super_admin` από το bypass. Αυτός είναι **ακριβώς** ο ορισμός του
+`ADMINISTRATIVE_ROLES` (`roles.ts`: `isRoleBypass(role) || getRolePermissions(role).includes('admin_access')`).
+
+- **Θεραπεία, όχι εξαίρεση** (εγκεκριμένη από τον συντονιστή): σβήστηκε η λίστα· γράφει πλέον
+  `if (ADMINISTRATIVE_ROLES.includes(input.globalRole)) permissions.add('admin_access')`. Κανένας κύκλος εισαγωγών (το
+  `roles.ts` δεν εισάγει το `claim-payload`).
+- Ο ρόλος εδώ είναι ρόλος **δεδομένου** (`input.`), όχι του καλούντος. Γι' αυτό ο Κ5 (`inline-affordance`) σωστά δεν το
+  βλέπει (`callerRoleReceivers`).
+- **Συμπεριφορά: καμία αλλαγή** για τους 4 `GLOBAL_ROLES`.
+
+**Άγκυρα** στο υπάρχον `lib/auth/__tests__/claim-payload.test.ts` (νέο `describe`, +6 → **23/23**): πίνακας
+**αναμενόμενων τιμών** με το χέρι (`super_admin` / `company_admin` → `['admin_access']` · `internal_user` / `external_user`
+→ `[]`), με έλεγχο ότι καλύπτει **κάθε** `GLOBAL_ROLES`. Επιπλέον, άγκυρα **πηγής**: με `jest.isolateModules` + `doMock`
+του `../roles`, όταν το `ADMINISTRATIVE_ROLES` γίνει `['internal_user']` ακολουθεί και το claim (`internal_user` → admin ·
+`company_admin` → τίποτα). Έτσι πιάνεται και μια δεύτερη λίστα **ίδιων τιμών**, που κανένας πίνακας τιμών δεν τη βλέπει.
+**Μεταλλάξεις 3/3 κόκκινες** (αντίγραφο + `trap`, ταυτόσημη επαναφορά με `cmp`): ανάποδη συνθήκη (8) · σκληρή λίστα ίδιων
+τιμών (1, μόνο η άγκυρα πηγής) · χάνεται ο `company_admin` (3). CHECK 3.68: Κ1 **1 → 0** · Κ1′ 30 (αμετάβλητο) · Κ3/Κ5 **0**.
+
+**Η εκστρατεία Κ1 έφτασε στο 0.** Μένει μία δηλωμένη εξαίρεση (`RolePermissionMatrix.tsx`, Κ2) και ο
+Κ1′ «ρόλος ρυθμίζει ροή» (30, μόνο αναφορά).
+
 ## 3. Η έρευνα — τι κάνουν οι μεγάλοι
 
 
@@ -1007,6 +1107,10 @@ commit**.* Το ίδιο ισχύει και για τον αριθμό ADR.
 
 | Ημ/νία | Τι |
 |---|---|
+| 2026-12-06 | **§2.19 — Κ1 1 → 0: το ρητό `admin_access` του claim είναι το `ADMINISTRATIVE_ROLES`.** Σβήστηκε το `ROLES_WITH_EXPLICIT_ADMIN_ACCESS` του `claim-payload.ts`· το `composeClaimPayload` ρωτά το `ADMINISTRATIVE_ROLES` («από κατάλογο ή από bypass» = ο ορισμός του). Καμία αλλαγή συμπεριφοράς. Άγκυρα: +6 tests (23/23), με άγκυρα πηγής (`doMock` του `roles`)· 3/3 μεταλλάξεις. **Η εκστρατεία Κ1 έφτασε στο 0.** |
+| 2026-12-06 | **§2.18 — Κ1 2 → 1: το `isAdmin` του MCP ρωτά τον κριτή.** `AGENT_ADMIN_CAPABILITY` (`ADMINISTRATIVE_ROLES`) στο `mcp-identity.ts`· και οι δύο διαδρομές (OAuth token · Firebase) κρίνουν μέσω `decideBoundaryCeiling` πάνω σε αυτή τη δήλωση, πίσω από τον φράχτη `isValidGlobalRole`. Σβήστηκε το `ADMIN_GLOBAL_ROLES`. Καμία αλλαγή συμπεριφοράς. Άγκυρα: +17 tests (46/46), 3/3 μεταλλάξεις. |
+| 2026-12-06 | **§2.17 — Κ1 3 → 2: το onboarding οργάνωσης ρωτά μία δήλωση στην πόρτα και στο banner.** `ORGANIZATION_ONBOARDING_WRITE` (`ADMINISTRATIVE_ROLES`): το POST τη δηλώνει στο `withAuth`, το GET τη ρωτά με `affordanceOf` για να δώσει την κατάσταση, και άρα το banner, μόνο σε όποιον θα περνούσε από το POST. Καμία αλλαγή συμπεριφοράς. Άγκυρα: 12 tests, 3/3 μεταλλάξεις. |
+| 2026-12-06 | **§2.16 — Κ1 5 → 3: μία δήλωση για τον κατάλογο εταιρειών της πλατφόρμας.** `PLATFORM_COMPANY_DIRECTORY_READ` (`ADMINISTRATIVE_ROLES`) στο `workspace-route-policies.ts`· το `GET /api/companies` και το `fetchCompanies` του bootstrap τη ρωτούν μέσω `decideBoundaryCeiling` για να διαλέξουν ροή (όλος ο κατάλογος ή μόνο ο χώρος), αντί για δική τους λίστα. Καμία αλλαγή συμπεριφοράς. Ανοιχτό για τον Giorgio: ο `company_admin` βλέπει τον κατάλογο όλης της πλατφόρμας. |
 | 2026-12-06 | **§2.15 — Κ1 6 → 5: το Spend Analytics δηλώνει την πρόσβασή του στο σύνορο.** `SPEND_ANALYTICS_READ` (`ADMINISTRATIVE_ROLES`) στο `withAuth` των πορτών GET + export, αντί για έλεγχο μέσα στον handler· η σελίδα ρωτά `decideBoundaryCeiling` πάνω στην ίδια δήλωση. Καμία αλλαγή στο ποιος περνά. ⚠️ Το σώμα του 403 γίνεται το κοινό του `withAuth` (`ROLE_REQUIRED`) αντί για `{ error: 'Forbidden' }` (εγκεκριμένο). Άγκυρα: 14 tests, 4/4 μεταλλάξεις. |
 | 2026-12-06 | **§2.14 — Κ1 7 → 6: το `useRoutePrefetch` ρωτά την πόρτα `ROLE_MANAGEMENT_READ`.** Ο `decideBoundaryCeiling` μεταφέρθηκε αυτούσιος στο νέο `route-policy-ceiling.ts` (χωρίς `server-only`, ώστε να τον ρωτά και ο πελάτης)· το `route-policy.ts` τον επανεξάγει. Αφαιρέθηκαν οι νεκροί κλάδοι `agent`/`sales`/`viewer`/`guest`· το legacy `'admin'` (`users/dev-admin`) κρατά μία ισότητα συμβατότητας ως τη Φάση 2β, και η δήλωση `legacyRoleNames: admin` σβήστηκε (`orphan-legacy`). Καμία αλλαγή για τους `GLOBAL_ROLES`. Άγκυρα: 21 tests, 4/4 μεταλλάξεις. |
 | 2026-12-06 | **§2.13.3 — C-γ2: η οθόνη της κονσόλας ρόλων διαβάζει `capabilities`.** Η σελίδα δεν κρίνει ρόλο: πρόσβαση = 403 του `GET users`· κουμπιά πλατφόρμας = `canEditPlatform`· επιλογές ρόλου = `grantableRoles`· εξαγωγή = `canExport`· μέλη έργου = `canWrite`. Η έγκριση αιτήματος ένταξης κρέμεται από το `useInviteCapability` ⇒ **ο `company_admin` τη βλέπει πλέον** (η πόρτα τον δεχόταν ήδη). CHECK 3.68 Κ1: φεύγει το `RoleManagementPageContent.tsx`. Άγκυρες: 2 νέες σουίτες. |

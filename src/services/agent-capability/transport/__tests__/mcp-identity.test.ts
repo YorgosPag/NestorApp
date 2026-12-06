@@ -12,10 +12,26 @@ jest.mock('@/lib/oauth/oauth-token-store', () => ({ lookupToken: jest.fn() }));
 jest.mock('@/lib/auth/auth-context', () => ({ buildRequestContext: jest.fn() }));
 jest.mock('@/services/enterprise-id.service', () => ({ generateRequestId: () => 'req_fixed' }));
 
+// ─── Κατάσκοπος του κριτή (ADR-801 §2.18): περνά στον πραγματικό, κρατά ΠΟΙΑ δήλωση ρωτήθηκε ───
+const mockAskedPolicies: RoutePolicy[] = [];
+jest.mock('@/lib/auth/route-policy-ceiling', () => {
+  const actual = jest.requireActual<typeof import('@/lib/auth/route-policy-ceiling')>('@/lib/auth/route-policy-ceiling');
+  return {
+    ...actual,
+    decideBoundaryCeiling: (...args: Parameters<typeof actual.decideBoundaryCeiling>) => {
+      mockAskedPolicies.push(args[1]);
+      return actual.decideBoundaryCeiling(...args);
+    },
+  };
+});
+
 import { lookupToken } from '@/lib/oauth/oauth-token-store';
 import { buildRequestContext } from '@/lib/auth/auth-context';
 import { getMcpResourceUri } from '@/lib/oauth/oauth-config';
+import { ADMINISTRATIVE_ROLES } from '@/lib/auth/roles';
+import type { RoutePolicy } from '@/lib/auth/route-policy-ceiling';
 import {
+  AGENT_ADMIN_CAPABILITY,
   buildInsufficientScopeChallenge,
   buildInvalidTokenChallenge,
   buildUnauthenticatedChallenge,
@@ -53,6 +69,7 @@ function tokenRecord(overrides: Record<string, unknown> = {}) {
 beforeEach(() => {
   mockLookup.mockReset();
   mockBuildContext.mockReset();
+  mockAskedPolicies.length = 0;
 });
 
 describe('extractBearerToken', () => {
@@ -244,6 +261,74 @@ describe('resolveMcpIdentity — fallback Firebase', () => {
       expect(identity.failure.kind).toBe('invalid_token');
       expect(identity.failure.challenge).toContain('error="invalid_token"');
     }
+  });
+});
+
+// ============================================================================
+// ADR-801 §2.18 — «ποιος είναι διαχειριστής για τον AI agent;» = ο ΚΡΙΤΗΣ, πάνω σε ΜΙΑ δήλωση
+// ============================================================================
+
+/** Πίνακας αναμενόμενων τιμών — γραμμένος με το χέρι, ΟΧΙ παραγόμενος από το `ADMINISTRATIVE_ROLES`. */
+const EXPECTED_ADMIN: ReadonlyArray<readonly [string, boolean]> = [
+  ['super_admin', true],
+  ['company_admin', true],
+  ['internal_user', false],
+  ['external_user', false],
+  ['admin', false], // άλλο λεξιλόγιο (παλιό `isAdminRole`) — άγνωστη τιμή
+  ['', false],
+];
+
+async function isAdminViaOAuth(globalRole: string): Promise<boolean> {
+  mockLookup.mockResolvedValue({ ok: true, record: tokenRecord({ globalRole }) });
+  const identity = await resolveMcpIdentity(requestWith({ authorization: 'Bearer t' }));
+  if (!identity.ok) throw new Error('αναμενόταν ok');
+  return identity.context.isAdmin;
+}
+
+async function isAdminViaFirebase(globalRole: string, mfaEnrolled: boolean): Promise<boolean> {
+  mockLookup.mockResolvedValue({ ok: false, rejection: 'not_found' });
+  mockBuildContext.mockResolvedValue({
+    isAuthenticated: true,
+    uid: 'usr_3',
+    email: 'c@d.gr',
+    companyId: 'comp_fb',
+    globalRole,
+    mfaEnrolled,
+  });
+  const identity = await resolveMcpIdentity(requestWith({ authorization: 'Bearer fb' }));
+  if (!identity.ok) throw new Error('αναμενόταν ok');
+  return identity.context.isAdmin;
+}
+
+describe('ADR-801 §2.18 — isAdmin από τον κριτή του συνόρου', () => {
+  it('η δήλωση ζητά ΑΚΡΙΒΩΣ το ταβάνι ADMINISTRATIVE_ROLES (ίδια αναφορά, όχι αντίγραφο)', () => {
+    expect(AGENT_ADMIN_CAPABILITY.requiredGlobalRoles).toBe(ADMINISTRATIVE_ROLES);
+  });
+
+  it.each(EXPECTED_ADMIN)('OAuth token, ρόλος "%s" ⇒ isAdmin %s', async (role, expected) => {
+    expect(await isAdminViaOAuth(role)).toBe(expected);
+  });
+
+  it.each(EXPECTED_ADMIN)('Firebase, ρόλος "%s" ⇒ isAdmin %s (με ή χωρίς MFA)', async (role, expected) => {
+    expect(await isAdminViaFirebase(role, false)).toBe(expected);
+    expect(await isAdminViaFirebase(role, true)).toBe(expected);
+  });
+
+  it('OAuth: ρωτιέται ο κριτής, με ΤΗ δήλωση (όχι αντίγραφο της)', async () => {
+    await isAdminViaOAuth('company_admin');
+    expect(mockAskedPolicies).toHaveLength(1);
+    expect(mockAskedPolicies[0]).toBe(AGENT_ADMIN_CAPABILITY);
+  });
+
+  it('Firebase: ρωτιέται ο κριτής, με ΤΗ δήλωση (όχι αντίγραφο της)', async () => {
+    await isAdminViaFirebase('internal_user', true);
+    expect(mockAskedPolicies).toHaveLength(1);
+    expect(mockAskedPolicies[0]).toBe(AGENT_ADMIN_CAPABILITY);
+  });
+
+  it('άγνωστος ρόλος δεν φτάνει καν στον κριτή (φράχτης isValidGlobalRole)', async () => {
+    await isAdminViaOAuth('admin');
+    expect(mockAskedPolicies).toHaveLength(0);
   });
 });
 

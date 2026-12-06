@@ -243,3 +243,41 @@ describe('ADR-813 Φάση Β — Ο: το όριο φυλάγεται και α
     expect(claimPayloadBytes(payload)).toBeGreaterThan(naive);
   });
 });
+
+// ============================================================================
+// ADR-801 §2.19 — ποιος παίρνει ρητά `admin_access`: το ADMINISTRATIVE_ROLES, όχι δική μας λίστα
+// ============================================================================
+
+describe('ADR-801 §2.19 — το ρητό `admin_access` ακολουθεί το ADMINISTRATIVE_ROLES', () => {
+  /** Πίνακας αναμενόμενων τιμών — γραμμένος με το χέρι, ΟΧΙ παραγόμενος. */
+  const EXPECTED: ReadonlyArray<readonly [GlobalRole, readonly PermissionId[]]> = [
+    ['super_admin', ['admin_access']],
+    ['company_admin', ['admin_access']],
+    ['internal_user', []],
+    ['external_user', []],
+  ];
+
+  it('ο πίνακας καλύπτει ΚΑΘΕ καθολικό ρόλο', () => {
+    expect(EXPECTED.map(([role]) => role).sort()).toEqual([...GLOBAL_ROLES].sort());
+  });
+
+  it.each(EXPECTED)('ρόλος %s ⇒ permissions %j (χωρίς extras)', (role, expected) => {
+    expect(composeClaimPayload({ companyId: COMPANY, globalRole: role }).permissions).toEqual(expected);
+  });
+
+  it('ΠΗΓΗ: αν αλλάξει το ADMINISTRATIVE_ROLES, ακολουθεί και το claim (καμία δεύτερη λίστα)', () => {
+    jest.isolateModules(() => {
+      jest.doMock('../roles', () => ({
+        ...jest.requireActual<typeof import('../roles')>('../roles'),
+        ADMINISTRATIVE_ROLES: Object.freeze(['internal_user']),
+      }));
+      const { composeClaimPayload: composeWithSwappedSource } =
+        jest.requireActual<typeof import('../claim-payload')>('../claim-payload');
+      expect(composeWithSwappedSource({ companyId: COMPANY, globalRole: 'internal_user' }).permissions).toEqual([
+        'admin_access',
+      ]);
+      expect(composeWithSwappedSource({ companyId: COMPANY, globalRole: 'company_admin' }).permissions).toEqual([]);
+    });
+    jest.dontMock('../roles');
+  });
+});

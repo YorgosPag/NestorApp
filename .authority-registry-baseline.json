@@ -2,14 +2,8 @@
   "_doc": "CHECK 3.68 / ADR-801 §4 — violations = inline κριτές (Κ1) · declarations = κλειστό σύνολο εξαιρέσεων (Κ2).",
   "_warning": "Ο Κ3 (φάντασμα ρόλου) και οι ορφανές δηλώσεις είναι ZERO-TOLERANCE και ΔΕΝ μπαίνουν ΠΟΤΕ εδώ.",
   "_health": "Ο αριθμός ΔΕΝ είναι δείκτης υγείας: μετρά «όσα δεν ρωτούν ΑΚΟΜΗ τον κριτή». Θεραπεία = decideCapability.",
-  "generatedAt": "2026-12-05",
-  "violations": [
-    "src/app/api/companies/route.ts",
-    "src/app/api/onboarding/organization/route.ts",
-    "src/app/api/projects/bootstrap/bootstrap-queries.ts",
-    "src/lib/auth/claim-payload.ts",
-    "src/services/agent-capability/transport/mcp-identity.ts"
-  ],
+  "generatedAt": "2026-12-06",
+  "violations": [],
   "declarations": [
     "src/components/admin/role-management/components/RolePermissionMatrix.tsx"
   ]
