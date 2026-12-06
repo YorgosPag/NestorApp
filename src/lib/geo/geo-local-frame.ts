@@ -20,6 +20,7 @@
 
 import type { GeoPoint } from '@/types/geo/coordinates';
 import { EARTH_RADIUS_METERS } from './geo-distance';
+import { DEGREES_TO_RADIANS } from '@/lib/geometry/angle';
 import { distanceToSegment } from '@/lib/geometry/planar-polygon';
 
 /** Σημείο σε τοπικά μέτρα — `x` κατά μήκος του παραλλήλου, `y` κατά μήκος του μεσημβρινού. */
@@ -45,7 +46,7 @@ export interface LocalPoint {
  * επιπέδου — η προβολή απλώς την εφαρμόζει.
  */
 export function toLocalMetres(points: readonly GeoPoint[], origin: GeoPoint): readonly LocalPoint[] {
-  const metresPerDegree = (Math.PI / 180) * EARTH_RADIUS_METERS;
+  const metresPerDegree = DEGREES_TO_RADIANS * EARTH_RADIUS_METERS;
   const cosLat = Math.cos((origin.lat * Math.PI) / 180);
 
   return points.map((point) => ({
@@ -64,7 +65,7 @@ export function toLocalMetres(points: readonly GeoPoint[], origin: GeoPoint): re
  * συντεταγμένες για τον χάρτη.
  */
 export function fromLocalMetres(point: LocalPoint, origin: GeoPoint): GeoPoint {
-  const metresPerDegree = (Math.PI / 180) * EARTH_RADIUS_METERS;
+  const metresPerDegree = DEGREES_TO_RADIANS * EARTH_RADIUS_METERS;
   const cosLat = Math.cos((origin.lat * Math.PI) / 180);
 
   return {

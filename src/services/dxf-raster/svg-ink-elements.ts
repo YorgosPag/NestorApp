@@ -20,6 +20,7 @@ import type { Point2D } from '../../subapps/dxf-viewer/rendering/types/point2d';
 import type { StrokePrimitive } from '../../subapps/dxf-viewer/rendering/entities/shared/scene-stroke-geometry';
 import type { InkPen, InkPiece } from './scene-entity-ink';
 import type { PlotColorRole, PlottedPaint } from '../../subapps/dxf-viewer/config/print-color-policy';
+import { degToRad } from '../../lib/geometry/angle';
 import { svgPathDataOf } from './svg-text-ink';
 
 /** World → SVG canvas, as the serializer frames it. */
@@ -56,7 +57,6 @@ function widthOf(pen: SvgPen, piecePen: InkPen | undefined): number {
   return piecePen?.widthMm !== undefined ? pen.fmt(pen.paperWidthPx(piecePen.widthMm)) : pen.strokeWidth;
 }
 
-const DEG = Math.PI / 180;
 
 function at(pen: SvgPen, p: Point2D): string {
   return `${pen.fmt(pen.tx(p.x))} ${pen.fmt(pen.ty(p.y))}`;
@@ -71,7 +71,7 @@ function arcData(pen: SvgPen, center: Point2D, radius: number, startDeg: number,
   let sweep = (endDeg - startDeg) % 360;
   if (sweep <= 0) sweep += 360;
   const r = pen.fmt(radius * pen.scale);
-  const point = (deg: number): Point2D => ({ x: center.x + radius * Math.cos(deg * DEG), y: center.y + radius * Math.sin(deg * DEG) });
+  const point = (deg: number): Point2D => ({ x: center.x + radius * Math.cos(degToRad(deg)), y: center.y + radius * Math.sin(degToRad(deg)) });
   const parts = [`M ${at(pen, point(startDeg))}`];
   // A single SVG arc cannot close on itself: split a (near-)full turn in two.
   const legs = sweep > 359.999 ? [sweep / 2, sweep / 2] : [sweep];

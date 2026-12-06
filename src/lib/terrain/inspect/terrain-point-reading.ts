@@ -16,6 +16,7 @@
  */
 
 import type { OrientationType } from '@/constants/property-features-enterprise';
+import { radToDeg } from '@/lib/geometry/angle';
 import { orientationOfAzimuth } from '@/lib/geometry/azimuth-orientation';
 import { distanceToRing, pointInPolygon } from '@/lib/geometry/planar-polygon';
 import { downslopeAzimuth, slopePct } from '@/lib/terrain/publication/terrain-slope';
@@ -53,13 +54,12 @@ export interface TerrainPointReading {
   readonly nearestContour: NearestContour | null;
 }
 
-const DEG = 180 / Math.PI;
 
 function slopeOf(index: TerrainInspectIndex, triangle: number) {
   const plane = index.planes[triangle];
   if (plane === null) return { pct: 0, deg: 0, azimuth: null };
   const pct = slopePct(plane);
-  return { pct, deg: Math.atan(pct / 100) * DEG, azimuth: downslopeAzimuth(plane.a, plane.b) };
+  return { pct, deg: radToDeg(Math.atan(pct / 100)), azimuth: downslopeAzimuth(plane.a, plane.b) };
 }
 
 function boundaryOf(index: TerrainInspectIndex, x: number, y: number): BoundaryReading | null {

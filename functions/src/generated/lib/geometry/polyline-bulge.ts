@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/lib/geometry/polyline-bulge.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:c5cced673e0aeaa9077c8e826fc0b5ab4dd4824f81436aaeaa7854e80905c1a1
+// sha256:734d81af98c2c76726c1b552215ee6dd10678e3e7527baa095c86e6855803d36
 
 /**
  * POLYLINE BULGE (SSoT) — the arc segments of an AutoCAD polyline (ADR-510 Φ3a · moved here by ADR-920 Β6.11 Ζ1).
@@ -25,6 +25,7 @@
  * @module lib/geometry/polyline-bulge
  */
 
+import { radToDeg } from './angle';
 import type { PlanarPoint } from './planar-polygon';
 
 /** Below this |bulge| (and chord length) a segment is treated as straight. */
@@ -46,7 +47,7 @@ function tessellateSignedArc(
   sweepRad: number,
   maxSegDeg: number
 ): PlanarPoint[] {
-  const sweepDeg = Math.abs(sweepRad) * (180 / Math.PI);
+  const sweepDeg = radToDeg(Math.abs(sweepRad));
   const steps = Math.max(2, Math.ceil(sweepDeg / Math.max(1e-6, maxSegDeg)));
   const pts: PlanarPoint[] = [];
   for (let i = 0; i <= steps; i += 1) {

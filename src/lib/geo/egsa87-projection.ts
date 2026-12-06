@@ -14,7 +14,7 @@
  * @see https://pubs.usgs.gov/pp/1395/report.pdf — Snyder, Map Projections §8 (Transverse Mercator)
  */
 
-const DEG = Math.PI / 180;
+import { degToRad, DEGREES_TO_RADIANS } from '@/lib/geometry/angle';
 
 // GRS80 ellipsoid + ΕΓΣΑ87 grid constants.
 const A = 6_378_137.0;                    // semi-major axis (m)
@@ -22,7 +22,7 @@ const F = 1 / 298.257222101;              // flattening
 const E2 = F * (2 - F);                   // first eccentricity²
 const EP2 = E2 / (1 - E2);                // second eccentricity² (e'²)
 const K0 = 0.9996;                        // scale factor on the central meridian
-const LON0 = 24 * DEG;                    // central meridian (24° E), radians
+const LON0 = degToRad(24);                   // central meridian (24° E), radians
 const FALSE_EASTING = 500_000.0;          // m
 const FALSE_NORTHING = 0.0;               // m
 
@@ -62,8 +62,8 @@ function footpointLatitude(N: number): number {
 
 /** Geographic (deg) → ΕΓΣΑ87 grid (m). Forward Transverse Mercator (Snyder 8-9…8-11). */
 export function geographicToGrid(lat: number, lon: number): GridEN {
-  const phi = lat * DEG;
-  const dl = lon * DEG - LON0;
+  const phi = degToRad(lat);
+  const dl = degToRad(lon) - LON0;
   const sinP = Math.sin(phi);
   const cosP = Math.cos(phi);
   const nu = A / Math.sqrt(1 - E2 * sinP * sinP);
@@ -102,7 +102,7 @@ export function gridToGeographic(E: number, N: number): LatLon {
     D - (1 + 2 * T1 + C1) * D ** 3 / 6
     + (5 - 2 * C1 + 28 * T1 - 3 * C1 * C1 + 8 * EP2 + 24 * T1 * T1) * D ** 5 / 120
   ) / cosP1;
-  return { lat: phi / DEG, lon: lon / DEG };
+  return { lat: phi / DEGREES_TO_RADIANS, lon: lon / DEGREES_TO_RADIANS };
 }
 
 /**
@@ -113,6 +113,6 @@ export function gridToGeographic(E: number, N: number): LatLon {
  */
 export function meridianConvergenceDeg(E: number, N: number): number {
   const { lat, lon } = gridToGeographic(E, N);
-  const dl = (lon - 24) * DEG;
-  return Math.atan(Math.tan(dl) * Math.sin(lat * DEG)) / DEG;
+  const dl = degToRad(lon - 24);
+  return Math.atan(Math.tan(dl) * Math.sin(degToRad(lat))) / DEGREES_TO_RADIANS;
 }

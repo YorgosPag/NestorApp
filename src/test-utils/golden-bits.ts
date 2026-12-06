@@ -28,6 +28,24 @@ export function numberFieldBits(record: object): Record<string, string> {
   return Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b)).map(([key, value]) => [key, float64Bits(value)]));
 }
 
+/** Μια τιμή όπου κάθε αριθμός, σε κάθε βάθος, έχει γίνει τα bits του (έξοδος του {@link deepFloat64Bits}). */
+export type DeepBits = string | number | boolean | null | DeepBits[] | { [key: string]: DeepBits };
+
+/**
+ * Κάθε αριθμός σε **κάθε βάθος** ως bits ({@link float64Bits}). Τα κλειδιά ταξινομούνται, ώστε το JSON να μη
+ * χορεύει. Οι συμβολοσειρές και τα booleans μένουν αυτούσια, και το `undefined` γίνεται `null`.
+ */
+export function deepFloat64Bits(value: unknown): DeepBits {
+  if (typeof value === 'number') return float64Bits(value);
+  if (typeof value === 'string' || typeof value === 'boolean' || value === null || value === undefined) return value ?? null;
+  if (Array.isArray(value)) return value.map(deepFloat64Bits);
+  if (typeof value === 'object') {
+    const entries = Object.entries(value as Record<string, unknown>).sort(([a], [b]) => a.localeCompare(b));
+    return Object.fromEntries(entries.map(([k, v]) => [k, deepFloat64Bits(v)]));
+  }
+  return String(value);
+}
+
 /** Τα bytes μιας μάσκας ή εικόνας ως base64 — σύγκριση pixel προς pixel. */
 export function bytesBase64(bytes: Uint8Array): string {
   return Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength).toString('base64');

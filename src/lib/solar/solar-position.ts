@@ -12,14 +12,13 @@
  * ⚠️ Ακρίβεια ±5° (χωρίς εξίσωση του χρόνου): αρκεί για φωτισμό και για **εκτίμηση ωρών ήλιου**, όχι για αστρονομία.
  */
 
+import { degToRad, DEGREES_TO_RADIANS } from '@/lib/geometry/angle';
 import { clamp } from '@/lib/geometry/scalar';
 
 export interface SolarAngles {
   azimuthDeg: number;
   elevationDeg: number;
 }
-
-const DEG = Math.PI / 180;
 
 function dayOfYear(date: Date): number {
   const start = new Date(date.getFullYear(), 0, 0);
@@ -31,12 +30,12 @@ function dayOfYear(date: Date): number {
  * @param doy ημέρα του έτους (1 = 1 Ιανουαρίου)
  */
 export function solarPositionAtSolarHour(doy: number, solarHour: number, latDeg: number): SolarAngles {
-  const declinationDeg = 23.45 * Math.sin(DEG * (360 / 365) * (doy - 81));
+  const declinationDeg = 23.45 * Math.sin(degToRad(360 / 365) * (doy - 81));
   const hourAngleDeg = 15 * (solarHour - 12);
 
-  const latRad = latDeg * DEG;
-  const decRad = declinationDeg * DEG;
-  const hRad = hourAngleDeg * DEG;
+  const latRad = degToRad(latDeg);
+  const decRad = degToRad(declinationDeg);
+  const hRad = degToRad(hourAngleDeg);
 
   const sinEl = clamp(
     Math.sin(latRad) * Math.sin(decRad) + Math.cos(latRad) * Math.cos(decRad) * Math.cos(hRad),
@@ -44,14 +43,14 @@ export function solarPositionAtSolarHour(doy: number, solarHour: number, latDeg:
     1,
   );
   const elevationRad = Math.asin(sinEl);
-  const elevationDeg = elevationRad / DEG;
+  const elevationDeg = elevationRad / DEGREES_TO_RADIANS;
 
   const cosEl = Math.cos(elevationRad);
   const cosAz = cosEl < 1e-6
     ? 0
     : clamp((Math.sin(decRad) - sinEl * Math.sin(latRad)) / (cosEl * Math.cos(latRad)), -1, 1);
 
-  let azimuthDeg = Math.acos(cosAz) / DEG;
+  let azimuthDeg = Math.acos(cosAz) / DEGREES_TO_RADIANS;
   if (solarHour > 12) azimuthDeg = 360 - azimuthDeg;
 
   return { azimuthDeg, elevationDeg };

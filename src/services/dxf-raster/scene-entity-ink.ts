@@ -45,6 +45,7 @@ import {
 import { DEFAULT_DISPLAY_UNIT, type DisplayUnit } from '../../subapps/dxf-viewer/config/units';
 import type { SceneUnits } from '../../subapps/dxf-viewer/utils/scene-units';
 import { computeSceneBounds } from '../../lib/dxf-scene/scene-bounds';
+import { radToDeg, RADIANS_TO_DEGREES } from '../../lib/geometry/angle';
 import { forEachInkPoint, sceneEntityTextInk } from './svg-text-ink';
 import { isServerPaintedType } from './server-raster-coverage';
 import type { PlotColorRole } from '../../subapps/dxf-viewer/config/print-color-policy';
@@ -121,13 +122,12 @@ export function sceneInkEnvironmentOf(
 
 // ── Dimension ─────────────────────────────────────────────────────────────────────────────────
 
-const RAD_TO_DEG = 180 / Math.PI;
 
 /** The angular arc of the plan as a visible-CCW stroke arc. */
 function arcStroke(arc: DimPlotArc): StrokePrimitive {
   const ccw = arc.endRad - arc.startRad >= 0;
-  const a = (ccw ? arc.startRad : arc.endRad) * RAD_TO_DEG;
-  const b = (ccw ? arc.endRad : arc.startRad) * RAD_TO_DEG;
+  const a = radToDeg(ccw ? arc.startRad : arc.endRad);
+  const b = radToDeg(ccw ? arc.endRad : arc.startRad);
   return { kind: 'arc', center: arc.center, radius: arc.radius, startDeg: a, endDeg: b };
 }
 
@@ -162,7 +162,7 @@ function inspectionPillPath(t: DimTextPlot, halfW: number, halfH: number): Point
 
 function dimensionTextPieces(r: ResolvedDimensionRender, t: DimTextPlot, out: InkPiece[]): number {
   const family = r.style.textFontFamily || 'arial';
-  const rotationDeg = t.rotation * RAD_TO_DEG;
+  const rotationDeg = radToDeg(t.rotation);
   let missing = 0;
   if (t.maskText && r.style.dimtfill !== 'none') {
     const w = emTextWidthOf(t.maskText, t.primaryHeight, family);
@@ -268,7 +268,7 @@ function commandPoints(b: Box, commands: readonly WorldPathCommand[]): void {
 function arcPoints(b: Box, center: Point2D, r: number, startDeg: number, endDeg: number): void {
   let sweep = (endDeg - startDeg) % 360;
   if (sweep <= 0) sweep += 360;
-  const at = (deg: number) => grow(b, center.x + r * Math.cos(deg / RAD_TO_DEG), center.y + r * Math.sin(deg / RAD_TO_DEG));
+  const at = (deg: number) => grow(b, center.x + r * Math.cos(deg / RADIANS_TO_DEGREES), center.y + r * Math.sin(deg / RADIANS_TO_DEGREES));
   at(startDeg);
   at(startDeg + sweep);
   const first = Math.ceil(startDeg / 90) * 90;
@@ -281,7 +281,7 @@ function strokePoints(b: Box, prim: StrokePrimitive): void {
     case 'circle': grow(b, prim.center.x - prim.radius, prim.center.y - prim.radius); grow(b, prim.center.x + prim.radius, prim.center.y + prim.radius); return;
     case 'arc': arcPoints(b, prim.center, prim.radius, prim.startDeg, prim.endDeg); return;
     case 'ellipse': {
-      const t = prim.rotationDeg / RAD_TO_DEG;
+      const t = prim.rotationDeg / RADIANS_TO_DEGREES;
       const hw = Math.hypot(prim.rx * Math.cos(t), prim.ry * Math.sin(t));
       const hh = Math.hypot(prim.rx * Math.sin(t), prim.ry * Math.cos(t));
       grow(b, prim.center.x - hw, prim.center.y - hh); grow(b, prim.center.x + hw, prim.center.y + hh);

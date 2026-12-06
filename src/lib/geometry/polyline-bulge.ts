@@ -21,6 +21,7 @@
  * @module lib/geometry/polyline-bulge
  */
 
+import { radToDeg } from './angle';
 import type { PlanarPoint } from './planar-polygon';
 
 /** Below this |bulge| (and chord length) a segment is treated as straight. */
@@ -42,7 +43,7 @@ function tessellateSignedArc(
   sweepRad: number,
   maxSegDeg: number
 ): PlanarPoint[] {
-  const sweepDeg = Math.abs(sweepRad) * (180 / Math.PI);
+  const sweepDeg = radToDeg(Math.abs(sweepRad));
   const steps = Math.max(2, Math.ceil(sweepDeg / Math.max(1e-6, maxSegDeg)));
   const pts: PlanarPoint[] = [];
   for (let i = 0; i <= steps; i += 1) {

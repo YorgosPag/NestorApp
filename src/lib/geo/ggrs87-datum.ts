@@ -48,6 +48,8 @@
  * @see https://epsg.org/transformation/EPSG::1272 — GGRS87 to WGS 84 (1)
  */
 
+import { degToRad, DEGREES_TO_RADIANS } from '@/lib/geometry/angle';
+
 /**
  * Γεωγραφικές συντεταγμένες (μοίρες) — υπερσύνολο του `LatLon` της προβολής.
  *
@@ -63,8 +65,6 @@ export interface GeodeticPoint {
   /** Ελλειψοειδές ύψος (m) στο ελλειψοειδές-προορισμό. */
   readonly height: number;
 }
-
-const DEG = Math.PI / 180;
 
 /**
  * Οι δύο σχεδόν-ταυτόσημες μορφές της Γης που εμπλέκονται. Ονομάζονται ξεχωριστά **επίτηδες**:
@@ -103,8 +103,8 @@ interface Ecef {
 
 /** Γεωδαιτικό (μοίρες, υψόμετρο m) → ECEF (m) πάνω στο `e`. Κλειστός τύπος, χωρίς επανάληψη. */
 function geodeticToEcef(lat: number, lon: number, height: number, e: Ellipsoid): Ecef {
-  const phi = lat * DEG;
-  const lambda = lon * DEG;
+  const phi = degToRad(lat);
+  const lambda = degToRad(lon);
   const e2 = e.f * (2 - e.f);
   const sinPhi = Math.sin(phi);
   const cosPhi = Math.cos(phi);
@@ -140,8 +140,8 @@ function ecefToGeodetic(p: Ecef, e: Ellipsoid): { lat: number; lon: number; heig
   const sinPhi = Math.sin(phi);
   const nu = e.a / Math.sqrt(1 - e2 * sinPhi * sinPhi);
   return {
-    lat: phi / DEG,
-    lon: lambda / DEG,
+    lat: phi / DEGREES_TO_RADIANS,
+    lon: lambda / DEGREES_TO_RADIANS,
     height: r / Math.cos(phi) - nu,
   };
 }

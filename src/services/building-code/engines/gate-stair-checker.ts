@@ -31,6 +31,7 @@ import {
   winderWalklineWarnings,
 } from '@/subapps/dxf-viewer/bim/geometry/stairs/stair-winder-walkline-rule';
 import { computeBalancedBandPlan } from '@/subapps/dxf-viewer/bim/geometry/stairs/stair-winder-balanced-band';
+import { degToRad } from '@/lib/geometry/angle';
 
 // ─── Public input / output shapes ────────────────────────────────────────────
 
@@ -205,7 +206,6 @@ function checkEgress(
 
 // ─── Winder corner going (ADR-630 — direction-changing stairs) ───────────────
 
-const WINDER_DEG2RAD = Math.PI / 180;
 
 const WINDER_WARNING_KEYS: Readonly<Record<WinderRuleWarningCode, string>> = {
   'winder-inner-going-below-min': 'tools.stair.validator.winder.innerGoingBelowMin',
@@ -216,11 +216,11 @@ const WINDER_WARNING_KEYS: Readonly<Record<WinderRuleWarningCode, string>> = {
 /** Absolute per-tread angular sweep + wedge count for the direction-changing variants. */
 function winderSweep(variant: StairVariantParams): { sweepRad: number; count: number } | null {
   if (variant.kind === 'winder' && variant.winderCount > 0) {
-    return { sweepRad: Math.abs(variant.turnAngle) * WINDER_DEG2RAD / variant.winderCount, count: variant.winderCount };
+    return { sweepRad: degToRad(Math.abs(variant.turnAngle)) / variant.winderCount, count: variant.winderCount };
   }
   if (isLShapeWindersVariant(variant) && variant.winderCount > 0) {
     // L-shape-with-winders is a fixed 90° quarter-turn (see computeLShapeWithWinders).
-    return { sweepRad: (90 * WINDER_DEG2RAD) / variant.winderCount, count: variant.winderCount };
+    return { sweepRad: degToRad(90) / variant.winderCount, count: variant.winderCount };
   }
   return null;
 }

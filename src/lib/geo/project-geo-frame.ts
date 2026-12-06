@@ -15,8 +15,10 @@
  * (`geo-referencing/__tests__/project-geo-frame-agreement.test.ts`). ADR-937 §3.1 — πριν από αυτό το φύλλο, το
  * IFC είχε δική του, **αντίθετη** ερμηνεία του ίδιου πεδίου.
  *
- * ⚠️ Φύλλο χωρίς runtime εισαγωγές.
+ * ⚠️ Φύλλο: μόνη runtime εισαγωγή το `lib/geometry/angle`, που κι αυτό δεν εισάγει τίποτα.
  */
+
+import { degToRad } from '@/lib/geometry/angle';
 
 /** Τα ελάχιστα πεδία του `Project` που ορίζουν τη γεωαναφορά (μέτρα / μοίρες, όπως αποθηκεύονται). */
 export interface ProjectGeoFrameFields {
@@ -35,8 +37,6 @@ export interface ProjectGeoFrame {
   readonly northRotationDeg: number;
 }
 
-const DEG_TO_RAD = Math.PI / 180;
-
 /**
  * Το πλαίσιο του έργου, ή `null` όταν το έργο **δεν** είναι γεωαναφερμένο (λείπει το επίπεδο ζεύγος
  * `basePoint.x/y`). Το `null` δεν είναι σφάλμα: σημαίνει «ταυτοτικό», και ο καταναλωτής δεν ισχυρίζεται θέση.
@@ -49,13 +49,13 @@ export function projectGeoFrame(fields: ProjectGeoFrameFields | null | undefined
 
 /** Ο άξονας +X του έργου, εκφρασμένος στον κόσμο (μοναδιαίο διάνυσμα `(cos r, sin r)`). */
 export function projectXAxisInWorld(northRotationDeg: number): readonly [number, number] {
-  const rad = northRotationDeg * DEG_TO_RAD;
+  const rad = degToRad(northRotationDeg);
   return [Math.cos(rad), Math.sin(rad)];
 }
 
 /** Ο αληθινός Βορράς, εκφρασμένος στο σύστημα του έργου (μοναδιαίο διάνυσμα `(sin r, cos r)`). */
 export function trueNorthInProject(northRotationDeg: number): readonly [number, number] {
-  const rad = northRotationDeg * DEG_TO_RAD;
+  const rad = degToRad(northRotationDeg);
   return [Math.sin(rad), Math.cos(rad)];
 }
 

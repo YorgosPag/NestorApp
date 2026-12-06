@@ -12,10 +12,9 @@
  * 🔑 Σύμβαση: **0° = +Y («Βορράς»), δεξιόστροφα προς +X («Ανατολή»)**: +Y→0, +X→90, −Y→180, −X→270.
  */
 
-import { normalizeAngleDeg } from '@/lib/geometry/angle';
+import { normalizeAngleDeg, radToDeg } from '@/lib/geometry/angle';
 import { shoelaceArea, type PlanarPoint } from '@/lib/geometry/planar-polygon';
 
-const RAD_TO_DEG = 180 / Math.PI;
 
 /** Κάτω από αυτό το μήκος ένα διάνυσμα θεωρείται εκφυλισμένο (μηδενικό). */
 const DEGENERATE_LENGTH_EPS = 0.001;
@@ -23,7 +22,7 @@ const DEGENERATE_LENGTH_EPS = 0.001;
 /** Αζιμούθιο (μοίρες ∈ [0,360)) του διανύσματος `(dx,dy)` — `null` για (σχεδόν) μηδενικό διάνυσμα. */
 export function directionAzimuthDeg(dx: number, dy: number): number | null {
   if (Math.hypot(dx, dy) < DEGENERATE_LENGTH_EPS) return null;
-  return normalizeAngleDeg(Math.atan2(dx, dy) * RAD_TO_DEG);
+  return normalizeAngleDeg(radToDeg(Math.atan2(dx, dy)));
 }
 
 /**

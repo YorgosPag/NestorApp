@@ -38,6 +38,7 @@
  */
 
 import { distanceMeters, EARTH_RADIUS_METERS } from '@/lib/geo/geo-distance';
+import { DEGREES_TO_RADIANS } from '@/lib/geometry/angle';
 import { geoRingsNearestEdgeMetres, isPointInGeoRings } from '@/lib/geo/geo-ring';
 import type {
   GeoArea,
@@ -347,7 +348,7 @@ export function areasOverlap(a: GeoArea, b: GeoArea): boolean {
 // ============================================================================
 
 /** Μέτρα ανά μοίρα **γεωγραφικού πλάτους** — σταθερό σε όλη τη σφαίρα (≈ 111 195 m). */
-const METRES_PER_DEGREE_LATITUDE = (Math.PI / 180) * EARTH_RADIUS_METERS;
+const METRES_PER_DEGREE_LATITUDE = DEGREES_TO_RADIANS * EARTH_RADIUS_METERS;
 
 /** Μοίρες → ακτίνια, γραμμένο μία φορά. */
 function toRadians(degrees: number): number {

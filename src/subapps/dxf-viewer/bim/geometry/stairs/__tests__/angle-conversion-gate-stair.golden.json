@@ -1,0 +1,380 @@
+{
+ "services/gate-stair-checker[band-plan input]": [
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3ff921fb54442d18",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3ff921fb54442d18",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3fe921fb54442d18",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "400921fb54442d18",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3fe2992580eac535",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3fbf46bb9c109324",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "4007c742f9f71d95",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "40069380b9a584b9",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "40055fbe7953ebdf",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "40042bfc39025304",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "4002f839f8b0ba29",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "4001c477b85f214e",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "400090b5780d8873",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3ffeb9e66f77df2f",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3ffc5261eed4ad79",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3ff9eadd6e317bc3",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3ff78358ed8e4a0d",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3ff51bd46ceb1857",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3ff2b44fec47e6a1",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3ff04ccb6ba4b4eb",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3febca8dd603066a",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3fe6fb84d4bca300",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3fe22c7bd3763f91",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3fdabae5a45fb846",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3fd11cd3a1d2f172",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3fbdfb067d18aa7a",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3fa0fa831a34e1f0",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3fc77ac4cba6c635",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3fd55b74686029ef",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3fdef9866aecf0c2",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3fe44bcc36bcdbd0",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3fe91ad538033f3e",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3fede9de3949a2a8",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3ff15c739d480309",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3ff3c3f81deb34c0",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3ff62b7c9e8e6677",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3ff893011f31982a",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3ffafa859fd4c9e1",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3ffd620a2077fb98",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "3fffc98ea11b2d4e",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "4001188990df2f83",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "40024c4bd130c85d",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "4003800e11826138",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "4004b3d051d3fa14",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "4005e792922592ed",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "40071b54d2772bc9",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "4008000000000000"
+  },
+  {
+   "n1": "433fffffffffffff",
+   "n2": "433fffffffffffff",
+   "tread": "4071800000000000",
+   "turnRad": "4002d97c7f3321d2",
+   "walklineRadius": "4082c00000000000",
+   "winderCount": "401c000000000000"
+  }
+ ]
+}
