@@ -187,7 +187,8 @@ describe('the draft of a gesture — painted, never recorded (ADR-957 §3.30)', 
       align: 'start', verticalAlign: 'top', box: { x: 0.1, y: 0.2, w: 0.5, h: 0.3 },
     };
     const source = timeline([chapter('c', [scene('s1', 2, [TEXT])])]);
-    const { painted, committed } = draftAgainstCommit(source, 's1/t', { rotation: 30 }, { rotation: 60 });
+    // Text that changes ⇒ auto height (§3.26: a turn alone keeps the box), so K7 really runs in draft and commit.
+    const { painted, committed } = draftAgainstCommit(source, 's1/t', { rotation: 30, text: 'aaaa\nbbbb' }, { rotation: 60 });
     expect(committed.rotation).toBe(60);
     expect(committed.box.h).not.toBe(TEXT.box.h);
     expect(painted).toEqual(committed);

@@ -10,9 +10,11 @@
  * 🔑 SIZE limits are applied when a change is MADE, so a stored document is always inside them. PLACEMENT is judged
  *   where the turn AND the frame are known — when the edits are applied (`clampPlacedBox`, ADR-957 §3.30 Δ5-Β): the
  *   document keeps the raw position, and a layer that arrives turned from its source is judged turned.
- * 🔑 AUTO HEIGHT (Figma · CapCut): an edited text box is exactly as tall as its lines; `verticalAlign` says which
- *   edge stays put while it grows. The lines come from the painter's own layout (`layoutTextLines`) in the font the
- *   painter uses (`resolveLayerFontFamily`), so the box never cuts a line the painter would paint.
+ * 🔑 AUTO HEIGHT (Figma · CapCut): a text box whose LINES an edit re-lays (text · font · size · weight · line height ·
+ *   box size) is exactly as tall as its lines; `verticalAlign` says which edge stays put while it grows. The lines come
+ *   from the painter's own layout (`layoutTextLines`) in the font the painter uses (`resolveLayerFontFamily`), so the
+ *   box never cuts a line the painter would paint. A change of style, place or turn alone keeps the source's box
+ *   (§3.26: Figma's `textAutoResize` leaves a fixed box only by an explicit change, never by a colour).
  * 🔑 No edits ⇒ the SAME timeline object; layers without an edit keep their identity ⇒ identical frames.
  *
  * Key = `sceneId/layerId` (`layerEditKey`): a layer id is unique only inside its scene.
@@ -282,6 +284,22 @@ function autoHeightBox(layer: TimelineTextLayer, ctx: ApplyContext, radians: num
   return { ...box, x: box.x + turned.x, y: y + turned.y - shift, h };
 }
 
+/** The fields of a text edit that change WHERE its lines break, and so how tall they are (ADR-957 §3.26). */
+const LINE_LAYOUT_FIELDS = ['text', 'fontId', 'fontSize', 'fontWeight', 'lineHeight'] as const satisfies readonly (keyof LayerEdit)[];
+
+/**
+ * AUTO HEIGHT runs only when the edit re-lays the lines AGAINST THE SOURCE (§3.26): a layout field of another value,
+ * or a box of another size — a side handle re-wraps, and a text box's height is never typed: the lines decide it.
+ * The same value the source already has is not a change (the rule of `applyVisibleLayerEdit`).
+ */
+function relaysLines(source: TimelineTextLayer, edited: TimelineTextLayer): boolean {
+  return (
+    !sameFieldValues(source, edited, LINE_LAYOUT_FIELDS) ||
+    source.box.w !== edited.box.w ||
+    source.box.h !== edited.box.h
+  );
+}
+
 /**
  * ONE rule for every angle and kind (ADR-957 §3.30 Δ5-Β): the box → (text) auto height / K7 → placement LAST, and
  * placement runs only when that APPLIED geometry (box + turn) differs from the source's. A change of style alone that
@@ -303,7 +321,8 @@ function editedLayer(layer: TimelineLayer, edit: LayerEdit, ctx: ApplyContext): 
   }
   const { box: _box, rotation: _rotation, ...textFields } = edit;
   const merged: TimelineTextLayer = { ...layer, ...textFields, ...turn, box };
-  return { ...merged, box: place(autoHeightBox(merged, ctx, radians)) };
+  const shaped = relaysLines(layer, merged) ? autoHeightBox(merged, ctx, radians) : box;
+  return { ...merged, box: place(shaped) };
 }
 
 /**
@@ -351,14 +370,19 @@ export function appliedLayer(view: LayerEditView, key: string, edit: LayerEdit |
   return layerByKey(withLayerEdits(view.timeline, doc, view.measure), key);
 }
 
+/** Field by field with `===` — the ONE «same values» of this module (`sameAppliedLayer` · `relaysLines`). */
+function sameFieldValues(a: object, b: object, fields: readonly string[]): boolean {
+  const valuesA = new Map<string, unknown>(Object.entries(a));
+  const valuesB = new Map<string, unknown>(Object.entries(b));
+  return fields.every((field) => valuesA.get(field) === valuesB.get(field));
+}
+
 /** What a person SEES of a layer is the same: field by field, the box by value, a turn of `undefined` ≡ 0. */
 function sameAppliedLayer(a: TimelineLayer, b: TimelineLayer): boolean {
   if (a === b) return true;
   if ((a.rotation ?? 0) !== (b.rotation ?? 0) || !sameBox(a.box, b.box)) return false;
-  const fieldsA = new Map<string, unknown>(Object.entries(a));
-  const fieldsB = new Map<string, unknown>(Object.entries(b));
-  const rest = [...new Set([...fieldsA.keys(), ...fieldsB.keys()])].filter((f) => f !== 'box' && f !== 'rotation');
-  return rest.every((field) => fieldsA.get(field) === fieldsB.get(field));
+  const rest = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((f) => f !== 'box' && f !== 'rotation');
+  return sameFieldValues(a, b, rest);
 }
 
 /**

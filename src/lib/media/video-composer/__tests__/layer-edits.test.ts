@@ -14,6 +14,7 @@ import {
   EMPTY_LAYER_EDITS,
   LAYER_EDIT_LIMITS,
   layerEditKey,
+  type LayerEdit,
   readLayerEdits,
   removeLayerEdit,
   withLayerEdits,
@@ -22,7 +23,7 @@ import {
 import { fittingLineCount, textLayerMetrics } from '../paint-layers';
 import { pointsBounds, turnedBoxCorners } from '../rotated-box';
 import { resolveLayerFontFamily } from '../video-font-loading';
-import type { TimelineLayer, TimelineTextLayer, VideoTimeline } from '../timeline-types';
+import type { TimelineBox, TimelineLayer, TimelineTextLayer, VideoTimeline } from '../timeline-types';
 import { chapter, scene, timeline } from './timeline-fixtures';
 
 /** 1 px per character per font pixel ÷ 2 — deterministic, family-blind. */
@@ -124,8 +125,11 @@ describe('layer edits — applying (auto height)', () => {
     ['middle', (b: { y: number; h: number }) => b.y + b.h / 2, 0.35],
     ['bottom', (b: { y: number; h: number }) => b.y + b.h, 0.5],
   ] as const)('verticalAlign %s keeps that edge where it was', (verticalAlign, edge, expected) => {
-    const doc = applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { verticalAlign });
-    expect(edge(editedText(withLayerEdits(reel([textLayer]), doc, measure)).box)).toBeCloseTo(expected, 12);
+    // Three lines ⇒ the box really changes height (§3.26: verticalAlign alone keeps the source box).
+    const doc = applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { verticalAlign, text: 'one\ntwo\nthree' });
+    const layer = editedText(withLayerEdits(reel([textLayer]), doc, measure));
+    expect(layer.box.h).toBeCloseTo(3 * pitch(layer), 12); // denominator: not the source height 0.3
+    expect(edge(layer.box)).toBeCloseTo(expected, 12);
   });
 
   it('measures in the layer family the painter will use', () => {
@@ -141,6 +145,54 @@ describe('layer edits — applying (auto height)', () => {
     const out = withLayerEdits(reel([textLayer, rect]), doc, measure).chapters[0].scenes[0].layers;
     expect(out[0]).toBe(textLayer);
     expect(out[1]).toEqual({ ...rect, box: { x: 0.1, y: 0.1, w: 0.5, h: 0.5 } });
+  });
+});
+
+describe('layer edits — auto height only when the LINES change (ADR-957 §3.26)', () => {
+  const frameH = 1920;
+  const pitch = (layer: TimelineTextLayer) => textLayerMetrics(layer, frameH).linePx / frameH;
+  const applied = (source: TimelineTextLayer, patch: LayerEdit) =>
+    editedText(withLayerEdits(reel([source]), applyLayerEdit(EMPTY_LAYER_EDITS, KEY, patch), measure));
+  const sameBits = (a: TimelineBox, b: TimelineBox) => (['x', 'y', 'w', 'h'] as const).every((f) => Object.is(a[f], b[f]));
+  const linesShown = (layer: TimelineTextLayer) =>
+    fittingLineCount(layer.box.h * frameH, textLayerMetrics(layer, frameH).linePx);
+
+  it('Τ1 · a change of colour alone keeps the source box, bit for bit', () => {
+    expect(applied(textLayer, { fontSize: 0.021 }).box.h).toBeLessThan(textLayer.box.h / 2); // denominator: layout resizes
+    const layer = applied(textLayer, { color: '#f00' });
+    expect(layer.color).toBe('#f00');
+    expect(sameBits(layer.box, textLayer.box)).toBe(true);
+  });
+
+  it('Τ2 · a source that cuts its lines still cuts them after a change of colour (no hidden line revealed)', () => {
+    const cut: TimelineTextLayer = { ...textLayer, text: 'one\ntwo\nthree', box: { ...textLayer.box, h: 1.5 * pitch(textLayer) } };
+    expect(linesShown(cut)).toBe(1);
+    expect(linesShown(applied(cut, { fontWeight: 400 }))).toBe(3); // denominator: a layout change re-lays all three
+    expect(linesShown(applied(cut, { color: '#f00' }))).toBe(1);
+  });
+
+  const KEEPS_THE_BOX: readonly (readonly [string, LayerEdit])[] = [
+    ['align', { align: 'center' }],
+    ['verticalAlign', { verticalAlign: 'bottom' }],
+    ['a move', { box: { ...textLayer.box, x: 0.2, y: 0.3 } }],
+    ['a turn', { rotation: 30 }],
+  ];
+  it.each(KEEPS_THE_BOX)('Τ3 · %s alone keeps the source height', (_name, patch) => {
+    expect(Object.is(applied(textLayer, patch).box.h, textLayer.box.h)).toBe(true);
+  });
+
+  it('Τ4 · a layout field set to the value the source already has is NOT a change of the lines', () => {
+    const same: readonly LayerEdit[] = [
+      { text: textLayer.text },
+      { fontSize: textLayer.fontSize },
+      { fontWeight: textLayer.fontWeight },
+    ];
+    for (const patch of same) expect(sameBits(applied(textLayer, patch).box, textLayer.box)).toBe(true);
+  });
+
+  it('Τ5 · a side handle that drags only the height still hands the height to the lines (H is never typed)', () => {
+    const layer = applied(textLayer, { box: { ...textLayer.box, h: 0.4 } });
+    expect(layer.box.h).toBeCloseTo(pitch(layer), 12);
   });
 });
 
@@ -217,7 +269,8 @@ describe('layer edits — rotation (ADR-957 §3.30, Φ3)', () => {
   it('the turn lands on the layer for every kind; a rotation-only edit keeps the box', () => {
     const tl = reel([textLayer, rect]);
     let doc = applyLayerEdit(EMPTY_LAYER_EDITS, layerEditKey('s', 'r'), { rotation: 12 });
-    doc = applyLayerEdit(doc, KEY, { rotation: -45 });
+    // Text that changes ⇒ auto height (§3.26: a turn alone keeps the box), so K7 below really runs.
+    doc = applyLayerEdit(doc, KEY, { rotation: -45, text: 'aaaa\nbbbb' });
     const layers = withLayerEdits(tl, doc, measure).chapters[0].scenes[0].layers;
     expect(layers[1]).toEqual({ ...rect, rotation: 12 });
     expect(layers[0].rotation).toBe(-45);
