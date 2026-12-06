@@ -57,6 +57,7 @@ const path         = require('path');
 const { runThread: runGateThread, prepareCommitRun } = require('./lib/gate-worker');
 const { listStagedPaths } = require('./lib/git-index-snapshot');
 const { describeSkip, resolveGateScope, unknownReaders } = require('./lib/gate-scope/resolve');
+const { timed, reportTiming } = require('./lib/gate-timing');
 
 const RED    = '\x1b[0;31m';
 const GREEN  = '\x1b[0;32m';
@@ -1450,10 +1451,12 @@ async function main() {
 
   // ADR-924 Φ4 — ΜΙΑ όψη του commit για όλη την εκτέλεση (+ παγίδα και κατάστιχο σε κάθε worker με `--index`).
   const run = prepareCommitRun({ cwd, checks: threads });
+  const startedAt = Date.now();
   const results = await runBounded([
-    ...threads.map(check => () => runThread(check, run)),
-    ...processes.map(check => () => runProcess(check)),
+    ...threads.map(check => timed('thread', () => runThread(check, run))),
+    ...processes.map(check => timed('process', () => runProcess(check))),
   ], CONCURRENCY);
+  const wallMs = Date.now() - startedAt;
 
   let failed = false;
   for (const r of results) {
@@ -1466,6 +1469,9 @@ async function main() {
       process.stdout.write(`${RED}  ⛔ CHECK ${r.id} (${r.name}) exited ${r.exitCode}${NC}\n`);
     }
   }
+
+  // Μόνο τύπωμα (+ JSON στο .git/) — δεν αλλάζει την ετυμηγορία.
+  reportTiming({ cwd, results, wallMs, concurrency: CONCURRENCY });
 
   if (failed) {
     process.exit(1);

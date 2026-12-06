@@ -43,6 +43,17 @@ esac
 #    δεν υπάρχουν στο repo· όποια λίστα το χρειάζεται εγγυημένα, παίρνει `-z` (`listStagedPaths`).
 export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=core.quotepath GIT_CONFIG_VALUE_0=off
 
+# ─── Μέτρηση χρόνου ανά φάση (μόνο τύπωμα + .git/precommit-timing/phases.jsonl) ──
+# Δεν αλλάζει τι τρέχει ούτε τον κωδικό εξόδου. Λείπει το αρχείο ⇒ ο hook τρέχει ακριβώς όπως πριν.
+if [[ -f "scripts/lib/hook-timing.sh" ]]; then
+    # shellcheck source=../lib/hook-timing.sh
+    source scripts/lib/hook-timing.sh
+    trap hook_timing_report EXIT
+else
+    hook_phase() { :; }
+fi
+hook_phase "0 staged lists + reserved names + project rules + memory (3.31)"
+
 # ─── Staged file sets ─────────────────────────────────────────────────────────
 STAGED_FILES=$(git diff --cached --name-only --diff-filter=ACM)
 # CHECK 3.79 (ADR-858): σκίαση γεννιέται ΜΟΝΟ όταν εμφανίζεται αρχείο — προσθήκη ή
@@ -138,6 +149,7 @@ if [[ -z "$SKIP_MEMORY_GATE" ]]; then
     echo -e "${GREEN}  ${MEMORY_GATE_OUTPUT}${NC}"
 fi
 
+hook_phase "0 precompute triggers (incl. 3.10 query scan)"
 # ─── Precompute trigger variables ─────────────────────────────────────────────
 NAV_TRIGGER_FILES=$(echo "$STAGED_FILES" | grep -E '(src/config/office-navigation/catalog-[a-z]+\.ts|src/i18n/locales/(el|en)/navigation\.json)$' || true)
 RULES_COVERAGE_TRIGGERS=$(echo "$STAGED_FILES" | grep -E '^firestore\.rules$|^tests/firestore-rules/' || true)
@@ -162,6 +174,7 @@ $f"
 done
 QUERY_FILES=$(echo "$QUERY_FILES" | grep -v '^$' || true)
 
+hook_phase "0.5 hardcoded strings (3.5 + 3.6)"
 # ═══════════════════════════════════════════════════════════════════════════════
 # PHASE 0.5: SYNC — bash checks that deadlock inside the Node worker+spawn combo
 # CHECK 3.5: Hardcoded i18n defaultValue strings
@@ -181,6 +194,7 @@ if [[ -n "$TS_FILES" ]]; then
     fi
 fi
 
+hook_phase "0.6 jscpd diff (3.28)"
 # ═══════════════════════════════════════════════════════════════════════════════
 # PHASE 0.6: SYNC — CHECK 3.28 jscpd clone diff gate (ADR-584)
 # Token-based copy/paste detector on the STAGED src files only. Blocks clones
@@ -209,6 +223,7 @@ if [[ -z "${SKIP_JSCPD_DIFF:-}" ]] && [[ -f "scripts/check-jscpd-ratchet.js" ]] 
     fi
 fi
 
+hook_phase "0.7 dxf tsc smoke (3.29)"
 # ═══════════════════════════════════════════════════════════════════════════════
 # PHASE 0.7: SYNC — CHECK 3.29 DXF Viewer tsc ratchet, SMOKE only (ADR-663)
 # The root tsconfig EXCLUDES src/subapps/dxf-viewer/**, so `npm run typecheck`
@@ -233,6 +248,7 @@ if [[ -z "${SKIP_DXF_TSC_SMOKE:-}" ]] && [[ -f "scripts/check-dxf-tsc-ratchet.js
     fi
 fi
 
+hook_phase "0.8 barrel dead-code smoke (3.30)"
 # ═══════════════════════════════════════════════════════════════════════════════
 # PHASE 0.8: SYNC — CHECK 3.30 barrel-aware dead-export ratchet, SMOKE only
 # (ADR-700 §1). knip (CHECK 3.22) treats every barrel as an entry point, so a
@@ -264,6 +280,7 @@ if [[ -z "${SKIP_BARREL_DEADCODE_SMOKE:-}" ]] && [[ -f "scripts/check-barrel-dea
     fi
 fi
 
+hook_phase "0.9 chart palette (3.32)"
 # ═══════════════════════════════════════════════════════════════════════════════
 # PHASE 0.9: SYNC — CHECK 3.32 categorical chart palette (ADR-710 §10). ZERO TOL.
 #
@@ -302,6 +319,7 @@ if [[ -z "${SKIP_CHART_PALETTE:-}" ]] && [[ -f "scripts/validate-chart-palette.j
     fi
 fi
 
+hook_phase "0.10 i18n shell slice (3.34)"
 # ═══════════════════════════════════════════════════════════════════════════════
 # PHASE 0.10: SYNC — CHECK 3.34 i18n shell-slice freshness, LAYER 1 (ADR-744 §23.9)
 #
@@ -359,6 +377,7 @@ if [[ -z "${SKIP_I18N_SHELL_SLICE:-}" ]] && [[ -f "scripts/check-i18n-shell-slic
     fi
 fi
 
+hook_phase "1 run-checks-parallel"
 # ═══════════════════════════════════════════════════════════════════════════════
 # PHASE 1: Node.js worker_threads orchestrator
 # — one node process, all checks run in parallel threads (JS) or processes (.sh)
@@ -385,6 +404,7 @@ if [[ $PHASE1_EXIT -ne 0 ]]; then
     exit 1
 fi
 
+hook_phase "2 dead-code (3.22, may wait on tty)"
 # ═══════════════════════════════════════════════════════════════════════════════
 # PHASE 2: SYNC — Dead-code ratchet (CHECK 3.22)
 # Sequential because of interactive /dev/tty prompt.
@@ -542,6 +562,7 @@ if [[ -z "${SKIP_DEADCODE_CHECK:-}" ]] && [[ -n "$TS_FILES" ]] && [[ -f ".deadco
     fi
 fi
 
+hook_phase "3 jest test areas (5/5B/...)"
 # ═══════════════════════════════════════════════════════════════════════════════
 # PHASE 3: SYNC — Unified Test Runner (CHECK 5 + 5B)
 #
@@ -930,6 +951,7 @@ if [[ ${#TEST_AREA_NAMES[@]} -gt 0 ]]; then
     echo -e "${GREEN}  ✅ All ${#TEST_AREA_NAMES[@]} test area(s) passed${NC} ${UNIFIED_PASS_INFO:+— $UNIFIED_PASS_INFO}"
 fi
 
+hook_phase "4 warnings + 6B/6C/6D + license (12) + gitleaks (14)"
 # ═══════════════════════════════════════════════════════════════════════════════
 # PHASE 4: INFO — Non-blocking warnings + bookkeeping
 # ═══════════════════════════════════════════════════════════════════════════════
