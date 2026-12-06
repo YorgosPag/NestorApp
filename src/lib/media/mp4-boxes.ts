@@ -57,6 +57,30 @@ export interface Mp4Facts {
   readonly fastStart: boolean;
 }
 
+/**
+ * ADR-957 §3.9 Φ3 — **η ΡΙΖΑ του λεξιλογίου «οικογένεια codec βίντεο»** (CHECK 3.73). Περιγραφή, όχι κρίση: λέει τι
+ * είναι το βίντεο, ποτέ αν το δεχόμαστε. Ό,τι δεν αναγνωρίζεται ⇒ `'other'` — ωμό fourCC δεν βγαίνει ποτέ προς τα έξω.
+ */
+export const VIDEO_CODEC_FAMILIES = ['h264', 'hevc', 'vp9', 'av1', 'other'] as const;
+export type VideoCodecFamily = (typeof VIDEO_CODEC_FAMILIES)[number];
+
+/** Ό,τι **είναι** ένα βίντεο (ADR-957 §3.9 Φ3) — χωρίς όρια, προφίλ ή κρίση ήχου· αυτά είναι της αποδοχής. */
+export interface Mp4Description {
+  readonly ok: true;
+  readonly description: {
+    readonly codec: VideoCodecFamily;
+    readonly durationSec: number;
+    readonly width: number;
+    readonly height: number;
+    readonly fastStart: boolean;
+  };
+}
+
+/** Γιατί ένα αρχείο **δεν περιγράφεται**: μόνο όταν δεν διαβάζεται ως βίντεο MP4 — ποτέ για λόγο αποδοχής. */
+export type Mp4DescribeRefusal = Extract<Mp4Refusal, 'not-mp4' | 'malformed' | 'no-video-track'>;
+
+export type Mp4DescribeResult = Mp4Description | { readonly ok: false; readonly refusal: Mp4DescribeRefusal };
+
 export type Mp4Inspection =
   | {
       readonly ok: true;
@@ -71,6 +95,19 @@ export type Mp4Inspection =
 const H264_SAMPLE_ENTRIES: readonly string[] = ['avc1', 'avc3'];
 /** HEVC — ό,τι γράφει το iPhone εξ ορισμού. Ονομάζεται χωριστά: το μήνυμα λέει τι να αλλάξει. */
 const HEVC_SAMPLE_ENTRIES: readonly string[] = ['hvc1', 'hev1', 'dvh1', 'dvhe'];
+
+/** Sample entry → οικογένεια — χτισμένο από τις **ίδιες** λίστες που κρίνει η αποδοχή, ώστε να μη διαφωνήσουν ποτέ. */
+const FAMILY_BY_SAMPLE_ENTRY: ReadonlyMap<string, Exclude<VideoCodecFamily, 'other'>> = new Map([
+  ...H264_SAMPLE_ENTRIES.map((entry) => [entry, 'h264'] as const),
+  ...HEVC_SAMPLE_ENTRIES.map((entry) => [entry, 'hevc'] as const),
+  ['vp09', 'vp9'] as const,
+  ['av01', 'av1'] as const,
+]);
+
+/** Η ΜΙΑ απάντηση «ποια οικογένεια codec είναι αυτή η εγγραφή `stsd`;» — άγνωστη ⇒ `'other'`. */
+export function videoCodecFamilyOf(sampleEntryType: string): VideoCodecFamily {
+  return FAMILY_BY_SAMPLE_ENTRY.get(sampleEntryType) ?? 'other';
+}
 /**
  * Προφίλ H.264 που παίζει **κάθε** browser: Baseline (66) · Main (77) · Extended (88) · High (100).
  * Τα High 10 (110) · 4:2:2 (122) · 4:4:4 (244) δεν αποκωδικοποιούνται σε κινητά.
@@ -156,9 +193,15 @@ export async function scanTopBoxes(source: ByteSource): Promise<Mp4TopBox[]> {
   return boxes;
 }
 
-async function requireMp4Brand(source: ByteSource, boxes: readonly Mp4TopBox[]): Promise<void> {
+/** Πρώτο κουτί `ftyp` — αλλιώς δεν είναι ISO BMFF. Κοινό σε περιγραφή και αποδοχή. */
+function requireFtyp(boxes: readonly Mp4TopBox[]): Mp4TopBox {
   const ftyp = boxes[0];
   if (ftyp === undefined || ftyp.type !== 'ftyp' || ftyp.size < 16) throw new Mp4Refused('not-mp4');
+  return ftyp;
+}
+
+async function requireMp4Brand(source: ByteSource, boxes: readonly Mp4TopBox[]): Promise<void> {
+  const ftyp = requireFtyp(boxes);
   const head = await source.read(ftyp.offset, 16);
   if (fourCC(head, 8) === BRAND_QUICKTIME) throw new Mp4Refused('quicktime-container');
 }
@@ -211,15 +254,23 @@ function videoDimensions(moov: Uint8Array, trak: InnerBox, entry: InnerBox): { w
   return isQuarterTurned(moov, trak) ? { width: coded.height, height: coded.width } : coded;
 }
 
-function factsOf(moov: Uint8Array, fastStart: boolean, limits: Mp4Limits): Mp4Facts {
-  const root: InnerBox = { type: 'moov', start: 8, end: moov.byteLength };
-  if (childOf(moov, root, 'mvex') !== null) throw new Mp4Refused('fragmented');
+const moovRootOf = (moov: Uint8Array): InnerBox => ({ type: 'moov', start: 8, end: moov.byteLength });
 
-  const traks = childrenOf(moov, root.start, root.end).filter((box) => box.type === 'trak');
+/** Η (πρώτη) οπτική διαδρομή και η εγγραφή `stsd` της — κοινό σε περιγραφή και αποδοχή. */
+function videoTrackOf(moov: Uint8Array, traks: readonly InnerBox[]): { video: InnerBox; entry: InnerBox } {
   const video = traks.find((trak) => handlerOf(moov, trak) === 'vide');
   if (video === undefined) throw new Mp4Refused('no-video-track');
   const entry = sampleEntryOf(moov, video);
   if (entry === null) throw new Mp4Refused('malformed');
+  return { video, entry };
+}
+
+function factsOf(moov: Uint8Array, fastStart: boolean, limits: Mp4Limits): Mp4Facts {
+  const root = moovRootOf(moov);
+  if (childOf(moov, root, 'mvex') !== null) throw new Mp4Refused('fragmented');
+
+  const traks = childrenOf(moov, root.start, root.end).filter((box) => box.type === 'trak');
+  const { video, entry } = videoTrackOf(moov, traks);
   requirePlayableH264(moov, entry);
 
   for (const trak of traks.filter((candidate) => handlerOf(moov, candidate) === 'soun')) {
@@ -237,6 +288,13 @@ async function inspectOrThrow(source: ByteSource, limits: Mp4Limits): Promise<Mp
   await requireMp4Brand(source, boxes);
   if (boxes.some((box) => box.type === 'moof')) throw new Mp4Refused('fragmented');
 
+  const { moov, fastStart } = await readMoov(source, boxes);
+  const facts = factsOf(moov, fastStart, limits);
+  return { ok: true, facts, boxes, moov };
+}
+
+/** Το `moov` ολόκληρο (μέσα στο όριο μνήμης) και αν προηγείται των δειγμάτων — κοινό σε περιγραφή και αποδοχή. */
+async function readMoov(source: ByteSource, boxes: readonly Mp4TopBox[]): Promise<{ moov: Uint8Array; fastStart: boolean }> {
   const moovBox = boxes.find((box) => box.type === 'moov');
   const mdatBox = boxes.find((box) => box.type === 'mdat');
   if (moovBox === undefined || mdatBox === undefined) throw new Mp4Refused('malformed');
@@ -245,8 +303,46 @@ async function inspectOrThrow(source: ByteSource, limits: Mp4Limits): Promise<Mp
 
   const moov = await source.read(moovBox.offset, moovBox.size);
   if (moov.byteLength !== moovBox.size || viewOf(moov).getUint32(0) !== moovBox.size) throw new Mp4Refused('malformed');
-  const facts = factsOf(moov, moovBox.offset < mdatBox.offset, limits);
-  return { ok: true, facts, boxes, moov };
+  return { moov, fastStart: moovBox.offset < mdatBox.offset };
+}
+
+async function describeOrThrow(source: ByteSource): Promise<Mp4Description> {
+  const boxes = await scanTopBoxes(source);
+  requireFtyp(boxes);
+  const { moov, fastStart } = await readMoov(source, boxes);
+  const root = moovRootOf(moov);
+  const traks = childrenOf(moov, root.start, root.end).filter((box) => box.type === 'trak');
+  const { video, entry } = videoTrackOf(moov, traks);
+  return {
+    ok: true,
+    description: {
+      codec: videoCodecFamilyOf(entry.type),
+      durationSec: durationOf(moov, root),
+      ...videoDimensions(moov, video, entry),
+      fastStart,
+    },
+  };
+}
+
+const DESCRIBE_REFUSALS: readonly Mp4DescribeRefusal[] = ['not-mp4', 'malformed', 'no-video-track'];
+
+function describeRefusalOf(refusal: Mp4Refusal): Mp4DescribeRefusal {
+  return DESCRIBE_REFUSALS.find((candidate) => candidate === refusal) ?? 'malformed';
+}
+
+/**
+ * ADR-957 §3.9 Φ3 — **τι ΕΙΝΑΙ αυτό το βίντεο;** (codec · διάρκεια · διαστάσεις · fast start). Δεν κρίνει ποτέ:
+ * ένα VP9, ένα HEVC, ένα 10λεπτο ή ένα QuickTime **περιγράφονται**. Την κρίση «το δεχόμαστε;» την κάνει το
+ * {@link inspectMp4}. Δεν πετά ποτέ· άρνηση μόνο όταν το αρχείο δεν διαβάζεται ως βίντεο MP4.
+ */
+export async function describeMp4(source: ByteSource): Promise<Mp4DescribeResult> {
+  try {
+    return await describeOrThrow(source);
+  } catch (error) {
+    if (error instanceof Mp4Refused) return { ok: false, refusal: describeRefusalOf(error.refusal) };
+    if (error instanceof RangeError) return { ok: false, refusal: 'malformed' };
+    throw error;
+  }
 }
 
 /**
