@@ -7,7 +7,7 @@
  * inlined in the pre-commit hook. Runs as a worker thread in run-checks-parallel.js.
  *
  * Detects:
- *   - API key patterns (sk-*, sk_live_*, AIza*, ghp_*, xoxb-*, AAAA*)
+ *   - API key patterns (sk-*, sk_live_*, AIza*, ghp_*, xoxb-*, FCM `AAAA<7>:<140>`)
  *   - Hardcoded password/secret/private_key/api_key assignments
  *   - PEM private keys (BEGIN * PRIVATE KEY)
  *
@@ -30,9 +30,9 @@ const YELLOW = '\x1b[1;33m';
 const NC     = '\x1b[0m';
 
 // Files to skip entirely
-// `roboto-bold-font-data.ts` (ADR-805, 2026-11-24): base64 TTF — μια σειρά 247 «A» (μηδενικά bytes) ταίριαζε στο
-// `AAAA…{100,}` του κλειδιού FCM. Ίδια εξαίρεση με το Regular στο `.gitleaks.toml` (G12 triage).
-const FILE_SKIP_RE = /(\.(png|jpg|ico|woff|lock)$|(^|[\\/])src[\\/]services[\\/]gantt-export[\\/]roboto-bold-font-data\.ts$|\.env\.(example|sample)|node_modules|scripts[\\/]git-hooks[\\/]|\.github[\\/]workflows[\\/]|docs[\\/]architecture-review[\\/]|(^|[\\/])\.gitleaks\.toml$|(^|[\\/])check-secret-scan(\.test)?\.js$)/;
+// (ADR-598 2026-12-06: η εξαίρεση του `roboto-bold-font-data.ts` ΑΦΑΙΡΕΘΗΚΕ. Υπήρχε μόνο επειδή ο παλιός κλάδος FCM
+// `AAAA…{100,}` έπιανε base64 δεδομένων· με το ακριβές σχήμα το αρχείο είναι καθαρό και ξαναβλέπεται από ΟΛΟΥΣ τους κανόνες.)
+const FILE_SKIP_RE = /(\.(png|jpg|ico|woff|lock)$|\.env\.(example|sample)|node_modules|scripts[\\/]git-hooks[\\/]|\.github[\\/]workflows[\\/]|docs[\\/]architecture-review[\\/]|(^|[\\/])\.gitleaks\.toml$|(^|[\\/])check-secret-scan(\.test)?\.js$)/;
 
 // Line-level patterns
 // Το `(^|[^a-zA-Z0-9])` είναι όριο λέξης, όχι χαλάρωση: ένα πραγματικό κλειδί
@@ -40,7 +40,12 @@ const FILE_SKIP_RE = /(\.(png|jpg|ico|woff|lock)$|(^|[\\/])src[\\/]services[\\/]
 // URL με «…sk-λέξη-λέξη…» έσκαγε ως κλειδί — π.χ. το `autodesk-helped-make-mcp`
 // σε παραπομπή ADR. Ψευδώς θετικό blocking check = θόρυβος που εκπαιδεύει στο
 // να το προσπερνάς (ADR-738 βιβλιογραφία, 2026-07-31).
-const API_KEY_RE     = /(^|[^a-zA-Z0-9])(sk-[a-zA-Z0-9_-]{20,}|sk_live_[a-zA-Z0-9]{20,}|AIza[a-zA-Z0-9_-]{35}|ghp_[a-zA-Z0-9]{36}|xoxb-[a-zA-Z0-9-]+|AAAA[a-zA-Z0-9_-]{100,})/;
+//
+// FCM legacy server key = ΑΚΡΙΒΕΣ σχήμα `AAAA` + 7 + `:` + 140 (secrets-patterns-db «FCM Server Key» · GitHub
+// `firebase_cloud_messaging_server_key`). Ο παλιός κλάδος `AAAA[a-zA-Z0-9_-]{100,}` ΔΕΝ έπιανε κανένα πραγματικό
+// κλειδί (το `:` κόβει τη σειρά στους 11 χαρακτήρες) και έπιανε ΜΟΝΟ base64 δεδομένων με μηδενικά bytes
+// (γραμματοσειρά ADR-805 · golden εικόνας). Το base64 δεν περιέχει ποτέ `:` ⇒ η κλάση κλείνει δομικά (ADR-598 2026-12-06).
+const API_KEY_RE     = /(^|[^a-zA-Z0-9])(sk-[a-zA-Z0-9_-]{20,}|sk_live_[a-zA-Z0-9]{20,}|AIza[a-zA-Z0-9_-]{35}|ghp_[a-zA-Z0-9]{36}|xoxb-[a-zA-Z0-9-]+|AAAA[a-zA-Z0-9_-]{7}:[a-zA-Z0-9_-]{140}(?![a-zA-Z0-9_-]))/;
 const SECRET_RE      = /(password|secret|private_key|api_key)\s*[:=]\s*['"]([^'"]{8,})['"]/i;
 // 🔴 Η ΤΙΜΗ ΚΡΙΝΕΙ, ΟΧΙ ΜΟΝΟ ΤΟ ΟΝΟΜΑ (2026-09-11): το `resetPassword: 'action.titles.resetPassword'`
 // είναι κλειδί i18n, όχι κωδικός — και μπλόκαρε το ADR-850. Κλειδί = διαδρομή αναγνωριστικών με
@@ -77,10 +82,15 @@ function scanFile(filePath) {
   return violations;
 }
 
+/** Εξαιρείται ολόκληρο το αρχείο; (ΕΝΑ σημείο: το `main` και η άγκυρα Σ8 ρωτούν το ίδιο.) */
+function isSkippedPath(file) {
+  return FILE_SKIP_RE.test(file.replace(/\\/g, '/'));
+}
+
 function main(files) {
   const allViolations = [];
   for (const file of files) {
-    if (!file || FILE_SKIP_RE.test(file.replace(/\\/g, '/'))) continue;
+    if (!file || isSkippedPath(file)) continue;
     allViolations.push(...scanFile(file));
   }
 
@@ -102,6 +112,6 @@ function main(files) {
   return 1;
 }
 
-module.exports = { scanFile };
+module.exports = { scanFile, isSkippedPath };
 
 if (require.main === module) process.exit(main(process.argv.slice(2).filter(Boolean)));
