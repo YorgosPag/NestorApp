@@ -16,6 +16,7 @@
 import { renderHook } from '@testing-library/react';
 import { useCanvasBackingStore } from '../useCanvasBackingStore';
 import type { Viewport } from '../../../rendering/types/Types';
+import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 
 jest.mock('../../../systems/cursor/utils', () => ({
   getDevicePixelRatio: () => 1, // dpr=1 → backing == CSS ώστε τα νούμερα να διαβάζονται άμεσα
@@ -28,14 +29,11 @@ const REAL: Viewport = { width: 1540, height: 752 };
 /** Τελευταίος ResizeObserver callback που στήθηκε — για χειροκίνητη πυροδότηση. */
 let lastObserverCallback: ResizeObserverCallback | null = null;
 
-let getContextSpy: jest.SpyInstance;
+// jsdom χωρίς canvas ⇒ getContext('2d') === null (ADR-799)· ο hook ζητά μόνο το setTransform.
+stub2dContextForSuite(['setTransform']);
 
 beforeAll(() => {
-  // jsdom δεν έχει ούτε 2D context ούτε ResizeObserver.
-  getContextSpy = jest
-    .spyOn(HTMLCanvasElement.prototype, 'getContext')
-    .mockReturnValue({ setTransform: jest.fn() } as unknown as ReturnType<HTMLCanvasElement['getContext']>);
-
+  // jsdom δεν έχει ResizeObserver.
   globalThis.ResizeObserver = class {
     constructor(cb: ResizeObserverCallback) { lastObserverCallback = cb; }
     observe() {}
@@ -43,8 +41,6 @@ beforeAll(() => {
     disconnect() { lastObserverCallback = null; }
   } as unknown as typeof ResizeObserver;
 });
-
-afterAll(() => getContextSpy.mockRestore());
 
 beforeEach(() => { lastObserverCallback = null; });
 

@@ -20,6 +20,7 @@ import type { ViewTransform, Viewport } from '../../../rendering/types/Types';
 import type { DxfScene } from '../dxf-types';
 import { DxfBitmapCache, type BitmapCacheRenderInputs } from '../dxf-bitmap-cache';
 import { IDLE_RERASTER_MS, overscannedRenderTransform, overscannedViewport } from '../dxf-bitmap-cache-anchor';
+import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 
 interface RenderCall {
   transform: ViewTransform;
@@ -64,15 +65,8 @@ const ANCHOR: ViewTransform = { scale: 1, offsetX: 0, offsetY: 0 };
 /** `computeOverscanPx({800,600})` = 0.2 × 600 = 120 CSS px per side ⇒ raster 1040×840. */
 const OVERSCAN = 120;
 
-let getContextSpy: jest.SpyInstance;
-
-beforeAll(() => {
-  getContextSpy = jest
-    .spyOn(HTMLCanvasElement.prototype, 'getContext')
-    .mockReturnValue({ setTransform: jest.fn() } as unknown as ReturnType<HTMLCanvasElement['getContext']>);
-});
-
-afterAll(() => getContextSpy.mockRestore());
+// jsdom χωρίς canvas ⇒ getContext('2d') === null (ADR-799)· το ensureOffscreen ζητά μόνο το setTransform.
+stub2dContextForSuite(['setTransform']);
 
 beforeEach(() => {
   mockRenderCalls.length = 0;

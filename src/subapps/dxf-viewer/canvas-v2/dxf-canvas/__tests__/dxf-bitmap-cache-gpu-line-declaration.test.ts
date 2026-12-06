@@ -11,6 +11,7 @@
 
 import type { DxfRenderOptions, DxfScene } from '../dxf-types';
 import { DxfBitmapCache } from '../dxf-bitmap-cache';
+import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 
 const mockOptions: DxfRenderOptions[] = [];
 
@@ -34,14 +35,8 @@ jest.mock('../../../state/bim-render-settings-store', () => ({
   useBimRenderSettingsStore: { getState: () => ({ drawingScale: 50, viewRange: {}, objectStyles: {} }) },
 }));
 
-let getContextSpy: jest.SpyInstance;
-
-beforeAll(() => {
-  getContextSpy = jest
-    .spyOn(HTMLCanvasElement.prototype, 'getContext')
-    .mockReturnValue({ setTransform: jest.fn() } as unknown as ReturnType<HTMLCanvasElement['getContext']>);
-});
-afterAll(() => getContextSpy.mockRestore());
+// jsdom χωρίς canvas ⇒ getContext('2d') === null (ADR-799)· το ensureOffscreen ζητά μόνο το setTransform.
+stub2dContextForSuite(['setTransform']);
 beforeEach(() => { mockOptions.length = 0; });
 
 describe('bitmap cache — δήλωση του στρώματος γραμμών GPU', () => {

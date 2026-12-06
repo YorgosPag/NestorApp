@@ -23,6 +23,7 @@ import { useBimRenderSettingsStore } from '../../../state/bim-render-settings-st
 import { DEFAULT_OBJECT_STYLES } from '../../../config/bim-object-styles';
 import { DEFAULT_DRAWING_SCALE } from '../../../config/bim-render-settings-types';
 import { DEFAULT_VIEW_RANGE } from '../../../config/bim-view-range';
+import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 
 // Entity renderer: irrelevant to cache-key invalidation — make rebuild() a no-op render.
 jest.mock('../DxfRenderer', () => ({
@@ -53,19 +54,8 @@ const TRANSFORM: ViewTransform = { scale: 1, offsetX: 0, offsetY: 0 };
 const VIEWPORT: Viewport = { width: 800, height: 600 };
 const BASE_OPTIONS = { showGrid: false, showLayerNames: false, wireframeMode: false };
 
-let getContextSpy: jest.SpyInstance;
-
-beforeAll(() => {
-  // jsdom returns null for getContext('2d'); ensureOffscreen only needs setTransform.
-  getContextSpy = jest
-    .spyOn(HTMLCanvasElement.prototype, 'getContext')
-    // Cast to the full getContext return union (includes GPUCanvasContext via @webgpu/types overload).
-    .mockReturnValue({ setTransform: jest.fn() } as unknown as ReturnType<HTMLCanvasElement['getContext']>);
-});
-
-afterAll(() => {
-  getContextSpy.mockRestore();
-});
+// jsdom χωρίς canvas ⇒ getContext('2d') === null (ADR-799)· το ensureOffscreen ζητά μόνο το setTransform.
+stub2dContextForSuite(['setTransform']);
 
 beforeEach(() => {
   act(() => {

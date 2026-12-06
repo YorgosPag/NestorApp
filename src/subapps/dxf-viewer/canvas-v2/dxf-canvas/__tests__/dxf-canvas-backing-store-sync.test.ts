@@ -19,6 +19,7 @@ import { renderHook } from '@testing-library/react';
 import { useDxfCanvasRenderer } from '../dxf-canvas-renderer';
 import type { Viewport } from '../../../rendering/types/Types';
 import type { DxfRenderOptions } from '../dxf-types';
+import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 
 // ── Frame scheduler: κρατάμε το tick για να το καλέσουμε χειροκίνητα ──────────
 let capturedTick: (() => void) | null = null;
@@ -137,20 +138,8 @@ function renderTick(canvas: HTMLCanvasElement, viewport: Viewport) {
   return { view, viewportRef };
 }
 
-let getContextSpy: jest.SpyInstance;
-
-beforeAll(() => {
-  getContextSpy = jest
-    .spyOn(HTMLCanvasElement.prototype, 'getContext')
-    .mockReturnValue({
-      setTransform: jest.fn(),
-      clearRect: jest.fn(),
-      save: jest.fn(),
-      restore: jest.fn(),
-    } as unknown as ReturnType<HTMLCanvasElement['getContext']>);
-});
-
-afterAll(() => getContextSpy.mockRestore());
+// jsdom χωρίς canvas ⇒ getContext('2d') === null (ADR-799).
+stub2dContextForSuite(['setTransform', 'clearRect', 'save', 'restore']);
 
 beforeEach(() => {
   rulerWidths.length = 0;

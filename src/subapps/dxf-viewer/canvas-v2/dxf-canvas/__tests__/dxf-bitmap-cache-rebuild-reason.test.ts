@@ -30,6 +30,7 @@ import type { DxfScene } from '../dxf-types';
 import { DxfBitmapCache, type BitmapCacheRenderInputs } from '../dxf-bitmap-cache';
 import { resetPerf, snapshotPerfRows } from '../../../systems/cursor/mouse-handler-perf';
 import { rasterRebuildReasonCounter, type RasterRebuildReason } from '../dxf-canvas-perf-stages';
+import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 
 jest.mock('../DxfRenderer', () => ({
   DxfRenderer: jest.fn().mockImplementation(() => ({ render: jest.fn() })),
@@ -78,17 +79,9 @@ function recordedCounters(): string[] {
   return snapshotPerfRows().filter((r) => r.stage.startsWith('n:raster-why-')).map((r) => r.stage);
 }
 
-let getContextSpy: jest.SpyInstance;
-
-beforeAll(() => {
-  getContextSpy = jest
-    .spyOn(HTMLCanvasElement.prototype, 'getContext')
-    .mockReturnValue({ setTransform: jest.fn() } as unknown as ReturnType<HTMLCanvasElement['getContext']>);
-});
-afterAll(() => {
-  getContextSpy.mockRestore();
-  setPerfFlag(false);
-});
+// jsdom χωρίς canvas ⇒ getContext('2d') === null (ADR-799)· το ensureOffscreen ζητά μόνο το setTransform.
+stub2dContextForSuite(['setTransform']);
+afterAll(() => setPerfFlag(false));
 
 beforeEach(() => {
   mockGestureActive = false;

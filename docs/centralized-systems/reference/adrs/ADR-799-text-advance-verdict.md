@@ -417,7 +417,51 @@ null`). **Δύο απαντήσεις στο ίδιο ερώτημα**: το doc
 
 ---
 
+## 8. Ο ρητός 2D context των tests — `stub2dContextForSuite` (`src/test-utils/canvas-2d.ts`)
+
+Το γεγονός του §1 (`getContext('2d') === null` στο jsdom) έχει και δεύτερη συνέπεια, έξω από τη
+μέτρηση κειμένου: ο κώδικας που φτιάχνει **μόνος του** καμβάδες (π.χ. οι offscreen του bitmap cache
+του dxf) δεν προχωρά χωρίς context. Κάθε τέτοια σουίτα έγραφε με το χέρι το ίδιο τετράστιχο
+(`let spy` · `beforeAll` → `spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(…)` ·
+cast · `afterAll(mockRestore)`). Μετρημένο 2026-12-06: **19** αρχεία με αυτό το `spyOn`, από τα
+οποία **9** του dxf με πανομοιότυπο μπλοκ.
+
+**Απόφαση:** **ρητός, opt-in** βοηθός ανά σουίτα, **όχι** καθολικό stub στο `jest.setup.js` (για τον
+ίδιο λόγο που ο §7 απορρίπτει την καθολική όψη: θα έκρυβε σε **κάθε** σουίτα το ότι δεν υπάρχει canvas).
+- `stub2dContextForSuite(methods)` · καλείται στο top level ή μέσα σε `describe`· δηλώνει **μόνο του**
+  `beforeAll` + `afterAll(restore)` (πρότυπο: το `cleanup` του Testing Library), άρα η επαναφορά δεν
+  ξεχνιέται.
+- Το context έχει **ΜΟΝΟ** τις μεθόδους που δηλώνει η σουίτα (ένα `jest.fn` η καθεμία). Ο τύπος δέχεται
+  μόνο **ονόματα μεθόδων** του `CanvasRenderingContext2D`, όχι πεδία. Κάθε καμβάς παίρνει το **ΙΔΙΟ**
+  αντικείμενο, όπως έκανε το `mockReturnValue` των σουιτών. Ο getter που επιστρέφει **πετά** έξω από τη
+  σουίτα: δεν δίνει μπαγιάτικο context.
+- Το **ένα** cast (`as unknown as ReturnType<HTMLCanvasElement['getContext']>`, λόγω της υπερφόρτωσης
+  `GPUCanvasContext` του `@webgpu/types`) ζει σε **ένα** σημείο αντί για εννιά.
+- Ό,τι **άλλο** λείπει από το jsdom (`ResizeObserver`, `HTMLImageElement.decode`) **μένει τοπικό** στη
+  σουίτα που το χρειάζεται: ο βοηθός απαντά σε **μία** ερώτηση.
+- **Συγγενής, όχι διπλότυπος**: `createRecordingCanvas` (`src/subapps/dxf-viewer/testing/paint-recorder.ts`,
+  ADR-775) αφορά **ένα** στιγμιότυπο που δίνει το test, με καταγραφή. Αυτός εδώ αφορά **όλους** τους
+  καμβάδες της σουίτας (stub στο prototype), όπου ο κώδικας φτιάχνει τους δικούς του.
+- Σπίτι: `src/test-utils/`, όχι `src/subapps/dxf-viewer/testing/`, γιατί οι επόμενοι καταναλωτές είναι
+  και video · listings · view-cube.
+
+**Βήματα:** (1) ✅ ο βοηθός + οι 9 σουίτες του dxf (bitmap cache · backing store). (2) Οι υπόλοιπες 10
+(video · listings · view-cube · dxf print · text-advance), η καθεμία με το δικό της commit, που φέρνει
+και τη δική της συνάρτηση μόνο όταν αποκτά καταναλωτή.
+
+**Άγκυρες:** `src/test-utils/__tests__/canvas-2d.test.ts`: (α) μόνο τα δηλωμένα κλειδιά · (β) ίδιο
+αντικείμενο σε δύο καμβάδες = ο getter · (γ) μετά τη σουίτα το εγγενές του jsdom (`null`) · (δ) ο
+getter πετά έξω από τη σουίτα. Μεταλλάξεις **4/4 κόκκινες**: χωρίς restore · νέο αντικείμενο ανά κλήση ·
+αγνοεί τη λίστα · δεν μηδενίζει το context.
+
+---
+
 ## Changelog
+
+* **2026-12-06 — §8: ρητός 2D context για τα tests (`stub2dContextForSuite`).** Νέο `src/test-utils/canvas-2d.ts`
+  + άγκυρα 4 tests. Οι 9 σουίτες του dxf (7 `dxf-bitmap-cache-*` · `dxf-canvas-backing-store-sync` ·
+  `useCanvasBackingStore`) αφήνουν το χειρόγραφο μπλοκ `spyOn(getContext)` για μία κλήση. Μετρημένο: 9 σουίτες
+  **83/83 πριν = 83/83 μετά**, άγκυρα 4/4, μεταλλάξεις 4/4 κόκκινες. Το `ResizeObserver` / `decode` μένουν τοπικά.
 
 * **2026-10-31 — το τέλος γραμμής δεν είναι αλλαγή.** Η απογραφή έκανε hash τον δίσκο (CRLF με `autocrlf`), η πύλη το
   index (LF): 21 από τις 22 «μπαγιάτικες» εισόδους διέφεραν **μόνο** σε αυτό, και κάθε commit με `*.test.ts` έπεφτε. Το

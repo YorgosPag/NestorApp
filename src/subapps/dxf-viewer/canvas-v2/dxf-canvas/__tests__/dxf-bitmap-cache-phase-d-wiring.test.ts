@@ -17,6 +17,7 @@
 import { DxfBitmapCache, type BitmapCacheRenderInputs } from '../dxf-bitmap-cache';
 import type { DxfScene } from '../dxf-types';
 import type { ViewTransform, Viewport } from '../../../rendering/types/Types';
+import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 
 // Entity renderer is irrelevant to key invalidation — make render() a no-op.
 jest.mock('../DxfRenderer', () => ({
@@ -45,16 +46,8 @@ const TRANSFORM: ViewTransform = { scale: 1, offsetX: 0, offsetY: 0 };
 const VIEWPORT: Viewport = { width: 800, height: 600 };
 const BASE: BitmapCacheRenderInputs = { showGrid: false, showLayerNames: false, wireframeMode: false };
 
-let getContextSpy: jest.SpyInstance;
-
-beforeAll(() => {
-  getContextSpy = jest
-    .spyOn(HTMLCanvasElement.prototype, 'getContext')
-    // Cast to the full getContext return union (includes GPUCanvasContext via @webgpu/types overload).
-    .mockReturnValue({ setTransform: jest.fn() } as unknown as ReturnType<HTMLCanvasElement['getContext']>);
-});
-
-afterAll(() => getContextSpy.mockRestore());
+// jsdom χωρίς canvas ⇒ getContext('2d') === null (ADR-799)· το ensureOffscreen ζητά μόνο το setTransform.
+stub2dContextForSuite(['setTransform']);
 
 function freshCache(inputs: BitmapCacheRenderInputs = BASE): DxfBitmapCache {
   const cache = new DxfBitmapCache();

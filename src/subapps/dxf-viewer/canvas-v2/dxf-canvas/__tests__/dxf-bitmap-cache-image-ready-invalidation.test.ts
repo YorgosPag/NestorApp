@@ -19,6 +19,7 @@ import {
   HatchImageCache,
   subscribeImageAssetReady,
 } from '../../../rendering/entities/shared/hatch-image-cache';
+import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 
 // Entity renderer: άσχετος με το cache-key invalidation — rebuild() = no-op render.
 jest.mock('../DxfRenderer', () => ({
@@ -39,19 +40,13 @@ const TRANSFORM: ViewTransform = { scale: 1, offsetX: 0, offsetY: 0 };
 const VIEWPORT: Viewport = { width: 800, height: 600 };
 const BASE_OPTIONS = { showGrid: false, showLayerNames: false, wireframeMode: false };
 
-let getContextSpy: jest.SpyInstance;
+// jsdom χωρίς canvas ⇒ getContext('2d') === null (ADR-799)· το ensureOffscreen ζητά μόνο το setTransform.
+stub2dContextForSuite(['setTransform']);
 
 beforeAll(() => {
-  getContextSpy = jest
-    .spyOn(HTMLCanvasElement.prototype, 'getContext')
-    .mockReturnValue({ setTransform: jest.fn() } as unknown as ReturnType<HTMLCanvasElement['getContext']>);
   // jsdom δεν υλοποιεί `HTMLImageElement.decode()` — το decode εδώ πετυχαίνει αμέσως.
   (HTMLImageElement.prototype as unknown as { decode: () => Promise<void> }).decode = () =>
     Promise.resolve();
-});
-
-afterAll(() => {
-  getContextSpy.mockRestore();
 });
 
 /** Αφήνει το ουρά microtask του `load()` (resolveSrc → decode → set → notify) να τρέξει. */
