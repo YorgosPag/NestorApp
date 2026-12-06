@@ -1599,6 +1599,49 @@ Reel εταιρείας η αλλαγή γλώσσας/τρόπου αλλάζε
 
 ---
 
+### 3.32 Στρώμα `mascot` + φόντο `drafting-paper` — η επίπεδη κουκουβάγια του Νέστωρ (2026-12-06, ADR-956 Ε5 · εγκρίσεις μέσω συντονιστή)
+
+**Τι δίνει.** Παρουσιαστή ζωγραφισμένο **με κώδικα**, μέσα στη μηχανή: η επίπεδη κουκουβάγια του σκίτσου (γυαλιά · μαίανδρος ·
+κλαδί ελιάς) γίνεται μέλος `TimelineMascotLayer` (`kind: 'mascot'`, `character: 'nestor-owl'`, `palette`, `speech?`) του
+`TimelineLayer`. Το φόντο α2 «Χαρτί σχεδίου» γίνεται μέλος `{ kind: 'drafting-paper', tint }` του `TimelineBackground`.
+Κανένα asset, καμία φόρτωση, κανένα πακέτο.
+
+**Αρχές.**
+1. **Ο ΕΝΑΣ ζωγράφος (Δ20α).** Ο `paintLayer`/`paintBackground` του `render-timeline-frame` διακλαδώνει στους νέους ζωγράφους ⇒
+   ίδιο καρέ σε player, προέλεγχο και εξαγωγή. Το `paintLayer` δέχεται πλέον και τον χρόνο σκηνής (`sceneSec`), τον οποίο
+   χρειάζεται μόνο η μασκότ.
+2. **Η στάση είναι καθαρή συνάρτηση χρόνου** (`mascot/owl-pose.ts`, `owlPoseAt`): χωρίς ρολόι, χωρίς `Math.random`, χωρίς
+   κατάσταση ανάμεσα σε καρέ ⇒ κάθε καρέ ζωγραφίζεται μόνο του (μετάβαση σε χρόνο, λωρίδα, εξώφυλλο). Φάση ανά στρώμα από το
+   `fnv1a32(layer.id)`, ώστε δύο μασκότ να μη βλεφαρίζουν μαζί.
+3. **Κινήσεις**: ανάσα (κλίμακα κορμού γύρω από τα πόδια) · βλεφάρισμα κάθε 3,6″ **πίσω από τα γυαλιά** · ματιά (μόνο η κόρη
+   μετακινείται) · μικροκινήσεις κεφαλιού και νεύμα όταν μιλά · χαιρετισμός με τη δεξιά φτερούγα στο πρώτο 1,1″ **του στρώματος**.
+   Ο χαιρετισμός ξεκινά και τελειώνει σε ηρεμία· το σκίτσο είχε άλμα ~12° στο τέλος του, που διορθώθηκε με περιβάλλουσα `sin(πu)`.
+4. **Ράμφος = ρυθμός κειμένου, ΟΧΙ lip-sync.** Οι λέξεις κάθε `speech` μοιράζονται στο παράθυρό του ανάλογα με το μήκος τους
+   (`wordSpans`), με «συλλαβές» ~0,16″. Δεν υπάρχει ακόμη φωνή (ADR-956 Δ27)· όταν υπάρξει, ο χρονισμός της αντικαθιστά τα `wordSpans`.
+5. **Χρώμα = ρόλος, όχι τιμή** (`mascot/owl-rig.ts`): `primary` · `secondary` · `primary-shade` (80% του primary) από την παλέτα
+   του στρώματος. Γυαλιά, ράμφος, πόδια και ελιά κρατούν δικά τους χρώματα. Ο ίδιος σκελετός φορά οποιαδήποτε παλέτα (ADR-956 Δ42β).
+   `NESTOR_MASCOT_PALETTE` = `#1f4fbf` / `#f2b632`, τα χρώματα του σκίτσου (απόφαση Giorgio 2026-12-06).
+6. **Χαρτί σχεδίου** (`paint-drafting-paper.ts`): το πλέγμα μετριέται από τη **μικρή** πλευρά του καρέ (1/360) ⇒ ίδια τετράγωνα σε
+   9:16 · 16:9 · 1:1. Η απόχρωση μπαίνει με `globalAlpha` πάνω στο χαρτί, που είναι η μορφή καμβά του `color-mix(… , white)` του
+   σκίτσου ⇒ δουλεύει κάθε χρώμα CSS.
+7. **Συνταγή (§3.31)**: νέα ετικέτα βάσης `mascot:` + χαρακτήρας (`recipe-basis.ts`, **μόνο προσθήκη**· οι υπάρχουσες ετικέτες
+   ανέγγιχτες). Η μασκότ αναγνωρίζεται από το **ποια είναι**, όχι από τη στάση ή την παλέτα της.
+
+**Εύρος (μετρημένο πριν).** Από τα 9 αρχεία που διακλαδώνουν ανά `kind`, στη μεταγλώττιση έσπαγαν μόνο 2: το
+`render-timeline-frame` (το `else` ζωγράφιζε ορθογώνιο) και το `recipe-basis` (`layer.fill`). Τα άλλα 7 ρωτούν `=== 'text'`/`'image'`
+και αφήνουν τα υπόλοιπα να περάσουν. Το όνομα του είδους στις λίστες (`media.safeZones.layerKinds.mascot`, el «Μασκότ» / en
+«Mascot») το πρόσθεσε η εργασία του επεξεργαστή στο `files-media.json`.
+
+**Εκτός αυτού του βήματος.** Κανένας παραγωγός (reel · εταιρεία) δεν φτιάχνει ακόμη στρώμα μασκότ. Στον επεξεργαστή η μασκότ
+μετακινείται/αλλάζει μέγεθος σαν κουτί (γενική γεωμετρία), χωρίς δικό της πάνελ ιδιοτήτων. Τα μεγέθη των κινήσεων είναι του
+σκίτσου (`OWL_MOTION`)· δεν τα έχει δει ακόμη ο Giorgio σε βίντεο.
+
+**Αρχεία.** Νέα: `mascot/owl-rig.ts` · `mascot/owl-pose.ts` · `mascot/paint-mascot-layer.ts` · `paint-drafting-paper.ts`. Αλλαγές:
+`timeline-types.ts` · `render-timeline-frame.ts` · `recipe/recipe-basis.ts`. Tests: `__tests__/owl-pose.test.ts` ·
+`__tests__/paint-mascot-layer.test.ts`.
+
+---
+
 ## 4. Ευρήματα έρευνας (2026-12-01)
 
 ### 4.1 Ο muxer — ✅ ΑΠΟΦΑΣΙΣΤΗΚΕ: Mediabunny (Μ6, Giorgio 2026-12-01)
@@ -1715,6 +1758,7 @@ Reel εταιρείας η αλλαγή γλώσσας/τρόπου αλλάζε
 | Ημερομηνία | Αλλαγή |
 |---|---|
 | 2026-12-06 | **§3.31 — το εξώφυλλο κρατά το καρέ (c0).** Νέα: `recipe/bind-poster.ts` (`VideoRecipePoster` με άγκυρα σκηνής · `anchorPoster` · `placePoster`) · `recipe/scene-index.ts` (`indexTimeline` + `resolveScene` μετακινημένα αυτούσια από το `bind-recipe.ts`) · `editor/use-editor-picture-checks.ts` (μετακίνηση από το `useVideoEditorState`, ίδια σειρά). Αλλαγές: `usePosterFrame` (οι νέες προτάσεις κρατούν το εξώφυλλο του ανθρώπου και το ξαναζωγραφίζουν · `release` · η τελευταία αίτηση κερδίζει) · `bindRecipeEdits` (+ `posterFrame`, μπαγιάτικο `{ kind: 'poster' }`) · `video-recipe.ts` (`readPoster` με άγκυρα · σύνθεση: ζωντανό ή μπαγιάτικο εξώφυλλο) · `rebase-recipe.ts` (`rebaseRecipe` με εξώφυλλο· το `rebaseRecipeEdits` το καλεί · `staleId` `poster`) · `use-editor-recipe.ts` (input `poster`, rebind εξωφύλλου, σύνθεση με άγκυρα) · `VideoEditorWorkspace.tsx` · `preflight-issue-text.ts` (στόχος `poster`) · i18n el/en `recipeStale.targets.poster` + `safeZones.layerKinds.mascot` (για την §3.32). Δ1 μπαγιάτικο στον προέλεγχο με «Απόρριψη» · Δ2 μέσα σε μετάβαση μένει · Δ3 εκτός αναίρεσης. Η διάσπαση `VideoEditorWorkspace()` ακυρώθηκε (24 γραμμές). Tests: βλ. §3.31. |
+| 2026-12-06 | **§3.32 — στρώμα `mascot` + φόντο `drafting-paper` (ADR-956 Ε5).** Η επίπεδη κουκουβάγια του Νέστωρ ζωγραφίζεται με κώδικα από τον ΕΝΑ ζωγράφο του καρέ. Η στάση είναι καθαρή συνάρτηση χρόνου (ανάσα · βλεφάρισμα · ματιά · χαιρετισμός · ράμφος στον ρυθμό του `speech`, όχι lip-sync). Χρώμα από ρόλους παλέτας. Χαρτί σχεδίου με πλέγμα από τη μικρή πλευρά. Ετικέτα συνταγής `mascot:` (μόνο προσθήκη). Χωρίς UI επεξεργαστή. Tests: δείτε §3.32. |
 | 2026-12-06 | **§3.9 Φ3 Β4 — η αγγελία ξέρει την άρνηση codec πριν τη δημοσίευση: ένας κριτής codec, «exclude» με ονομαστική αιτία** (`21533d2e36`). Η `codecAcceptanceRefusal` (`mp4-boxes.ts`) είναι η μία κρίση οικογένειας codec για τον ψήστη (`requirePlayableH264`) και την αγγελία (`knownListingVideoRefusal` πάνω στο `videoFacts`). `LISTING_VIDEO_KNOWN_REFUSAL = 'exclude'` (Giorgio): το γνωστό απορριπτέο HEVC/VP9/AV1 μένει έξω από τη μία θέση βίντεο· χωρίς μέτρηση αποφασίζει ο ψήστης. `videoFacts` στους `ListingFileCandidate` + `AgencyMediaCandidate`. Προβολή Functions: `mp4-boxes` (3.93). Jest 4 σουίτες 64/64 (κόκκινο πρώτα: θέση βίντεο 4/7, άγκυρα 6) · μεταλλάξεις 7/7 σκοτώθηκαν. |
 | 2026-12-06 | **§3.31 Κ5 Φ2 — ο editor με συνταγή (Γ2).** Νέα: `editor/use-editor-recipe.ts` (seed · ΕΝΑ `onChange` ανά βήμα με `dequal` · rebind πριν το paint, μαζί με ΟΛΗ την ιστορία· καμία σύνθεση στο ενδιάμεσο render) · `recipe/rebase-recipe.ts` (`rebaseRecipeEdits` · `rebaseEditorHistory` · `mergeStale`) · tests `use-editor-recipe` 8/8 · `recipe-rebase` 7/7 · `recipe-fixtures.ts`. Αλλαγές: μεταβάσεις στη ΜΙΑ ιστορία (Δ1) · «Απόρριψη» μπαγιάτικης = αναιρέσιμο βήμα `recipe-stale` (Δ2) · είδος προελέγχου `recipe-stale` (ομάδα `recipe`) · ήχος `initialAudio` + `settled` · εξώφυλλο `initialFrame` + `pickedFrame` · `use-layer-edits` `restore` · `use-editor-history` `transform` · `recipe-basis.ts`: ετικέτες σε ΕΝΑΝ πίνακα + `readBasis` (SSoT, ίδια αποθηκευμένη μορφή) · η `rebase-recipe` στο barrel του `recipe/` · `recipe-bind.test.ts` πάνω στο κοινό `galleryReel` · i18n el/en. Δ4: ζώνες/υπότιτλοι εκτός συνταγής. Tests 8/8 · 7/7 · 9/9 · παλινδρόμηση 6/6 · 5/5 · 11/11 · μεταλλάξεις 3/3 κόκκινες · jscpd:diff 0. |
 | 2026-12-06 | **§3.31 Κ5 Φ1 — η συνταγή του βίντεο, δεμένη με την ΠΗΓΗ (Γ2).** Νέο `video-composer/recipe/`: βάση επέμβασης = URL φωτογραφίας / κείμενο (όχι hash) · `bindRecipeEdits` (μετακινημένη φωτογραφία ⇒ η επέμβαση την ακολουθεί· χαμένη/αλλαγμένη/διπλή ⇒ μπαγιάτικη, κρατιέται, δηλώνεται) · `VideoRecipe` v1 + `readVideoRecipe` (`newer` ⇒ ποτέ αποθήκευση από πάνω) + `composeVideoRecipe` · `applyVideoRecipe` = bind + οι 3 υπάρχοντες εφαρμοστές με τη σειρά του editor. Ανεκτικοί `readTimelineAudio` · `readSceneTransitionOverrides`. `layer-edits.ts` → `isPlainRecord` + `isFiniteNumber` (type-guards). Αποφάσεις Ε1–Ε5 από την πρακτική των μεγάλων (οδηγία Giorgio). §3.30: «Κ5–Κ7» → «Π5–Π7» (σύγκρουση ονομάτων). Tests 10/10 (διόρθωση καταμέτρησης 2026-12-06) · 10/10 · 33/33 · 20/20 · jscpd:diff 0. |

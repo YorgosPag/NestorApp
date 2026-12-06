@@ -38,14 +38,16 @@ export interface RecipeBases {
 export const EMPTY_RECIPE_BASES: RecipeBases = { layers: {}, scenes: {} };
 
 /** What a basis names: a picture (its source) · a text (its words) · a fill · a scene without a photo (its id). */
-export type BasisKind = 'image' | 'text' | 'fill' | 'scene';
+export type BasisKind = 'image' | 'text' | 'fill' | 'scene' | 'mascot';
 
 /**
  * §3.31 Φ2 — the tag each basis starts with: written ONLY by the builders below and read ONLY by `readBasis`, so no
  * reader re-spells `'txt:'`. ⚠️ Stored in recipes: a tag is never changed, only added.
  */
-const BASIS_TAG: Readonly<Record<BasisKind, string>> = { image: 'img:', text: 'txt:', fill: 'rect:', scene: 'id:' };
-const BASIS_KINDS: readonly BasisKind[] = ['image', 'text', 'fill', 'scene'];
+const BASIS_TAG: Readonly<Record<BasisKind, string>> = {
+  image: 'img:', text: 'txt:', fill: 'rect:', scene: 'id:', mascot: 'mascot:',
+};
+const BASIS_KINDS: readonly BasisKind[] = ['image', 'text', 'fill', 'scene', 'mascot'];
 
 /** A basis read back: its kind and what follows the tag (the URL · the text · the fill · the scene id). */
 export interface BasisParts {
@@ -70,6 +72,8 @@ export function sceneBasis(scene: TimelineScene, sources: TimelineAssetSources):
 export function layerBasis(layer: TimelineLayer, sources: TimelineAssetSources): LayerBasis {
   if (layer.kind === 'image') return `${BASIS_TAG.image}${sourceOf(layer.assetId, sources)}`;
   if (layer.kind === 'text') return `${BASIS_TAG.text}${layer.text}`;
+  // ADR-957 §3.32 — a mascot is identified by WHO it is (its character), not by its pose or palette.
+  if (layer.kind === 'mascot') return `${BASIS_TAG.mascot}${layer.character}`;
   return `${BASIS_TAG.fill}${layer.fill}`;
 }
 

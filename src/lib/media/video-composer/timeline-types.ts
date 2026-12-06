@@ -20,6 +20,7 @@
 import type { VIDEO_OUTPUT_PROFILES } from '@/config/media-constants';
 import type { VideoFontId } from '@/config/video-fonts';
 import type { PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
+import type { OwlSpeechCue } from './mascot/owl-pose';
 
 /** Version of the stored shape. Bump ⇒ write a reader for the previous one (tolerant reader). */
 export const TIMELINE_SCHEMA_VERSION = 1;
@@ -137,10 +138,34 @@ export interface TimelineRectLayer extends TimelineLayerBase {
   readonly cornerRadius?: number;
 }
 
-export type TimelineLayer = TimelineTextLayer | TimelineImageLayer | TimelineRectLayer;
+/** ADR-956 Δ16 · Δ42β — the two colours a mascot wears (any CSS colour; the shade of `primary` needs a hex). */
+export interface MascotPalette {
+  readonly primary: string;
+  readonly secondary: string;
+}
+
+/**
+ * ADR-957 §3.32 · ADR-956 Ε5 — a presenter drawn by code (the flat owl of Nestor), fitted whole into `box` and
+ * animated by a pure function of time (`mascot/owl-pose`): breath, blink, gaze, greeting, and a beak that follows
+ * `speech`. No assets to load.
+ */
+export interface TimelineMascotLayer extends TimelineLayerBase {
+  readonly kind: 'mascot';
+  readonly character: 'nestor-owl';
+  readonly palette: MascotPalette;
+  /** What the mascot says, in seconds of the SCENE; absent ⇒ silent (beak at rest). */
+  readonly speech?: readonly OwlSpeechCue[];
+}
+
+export type TimelineLayer = TimelineTextLayer | TimelineImageLayer | TimelineRectLayer | TimelineMascotLayer;
 
 export type TimelineBackground =
   | { readonly kind: 'color'; readonly color: string }
+  /**
+   * ADR-957 §3.32 · ADR-956 Ε5 (α2) — white drawing paper with a faint engineer's grid in `tint` and a tinted floor
+   * band under the mascot's plinth. Painted, no asset.
+   */
+  | { readonly kind: 'drafting-paper'; readonly tint: string }
   | {
     readonly kind: 'image';
     readonly assetId: string;

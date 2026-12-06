@@ -13,6 +13,8 @@ import { degToRad } from '@/lib/geometry/angle';
 import { layerAppearanceAt, type LayerAppearance } from './layer-animation';
 import { drawFittedImage, paintImageLayer, paintRectLayer, paintTextLayer, type PixelBox } from './paint-layers';
 import { sceneScratchCanvas } from './frame-canvas';
+import { paintMascotLayer } from './mascot/paint-mascot-layer';
+import { paintDraftingPaper } from './paint-drafting-paper';
 import { turnAboutAffine } from './rotated-box';
 import { frameCompositionAt, isSceneGeometryAtRest, type SceneLook, type SceneOnScreen } from './scene-transition';
 import type {
@@ -56,6 +58,10 @@ function paintBackground(
     ctx.fillRect(frame.x, frame.y, frame.w, frame.h);
     return;
   }
+  if (background.kind === 'drafting-paper') {
+    paintDraftingPaper(ctx, frame, background.tint);
+    return;
+  }
   drawFittedImage(ctx, requireAsset(assets, background.assetId), frame, background.fit, background.focalPoint);
 }
 
@@ -80,7 +86,7 @@ interface FrameContext {
   readonly timeline: Pick<VideoTimeline, 'fontFamily'>;
 }
 
-function paintLayer(fc: FrameContext, layer: TimelineLayer, look: LayerAppearance): void {
+function paintLayer(fc: FrameContext, layer: TimelineLayer, look: LayerAppearance, sceneSec: number): void {
   const box = animatedBox(layer, look, fc.frame);
   fc.ctx.save();
   fc.ctx.globalAlpha = look.opacity;
@@ -90,6 +96,7 @@ function paintLayer(fc: FrameContext, layer: TimelineLayer, look: LayerAppearanc
   }
   if (layer.kind === 'text') paintTextLayer(fc.ctx, layer, box, fc.frame.h, resolveLayerFontFamily(layer, fc.timeline));
   else if (layer.kind === 'image') paintImageLayer(fc.ctx, layer, box, requireAsset(fc.assets, layer.assetId));
+  else if (layer.kind === 'mascot') paintMascotLayer(fc.ctx, layer, box, sceneSec);
   else paintRectLayer(fc.ctx, layer, box);
   fc.ctx.restore();
 }
@@ -99,7 +106,7 @@ function paintScene(fc: FrameContext, scene: TimelineScene, localSec: number): v
   paintBackground(fc.ctx, scene.background, fc.frame, fc.assets);
   for (const layer of scene.layers) {
     const look = layerAppearanceAt(layer, localSec, scene.durationSec);
-    if (look && look.opacity > 0) paintLayer(fc, layer, look);
+    if (look && look.opacity > 0) paintLayer(fc, layer, look, localSec);
   }
 }
 
