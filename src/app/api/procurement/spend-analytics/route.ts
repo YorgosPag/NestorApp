@@ -19,12 +19,12 @@ import 'server-only';
  * @see ADR-603 API Route-Handler Factory SSoT
  */
 
-import { defineRoute, ok, httpError } from '@/lib/api/define-route';
+import { defineRoute, ok } from '@/lib/api/define-route';
 import {
   computeSpendAnalytics,
   type SpendAnalyticsFilters,
 } from '@/services/procurement/aggregators/spendAnalyticsAggregator';
-import { canViewSpendAnalytics } from '@/lib/auth/permissions/spend-analytics';
+import { SPEND_ANALYTICS_READ } from '@/lib/auth/permissions/spend-analytics';
 import { getCurrentQuarterRange } from '@/lib/date/quarter-helpers';
 import { parseFilterArray } from '@/lib/url-filters/multi-value';
 
@@ -34,10 +34,9 @@ import { parseFilterArray } from '@/lib/url-filters/multi-value';
 
 export const GET = defineRoute({
   rateLimit: 'heavy',
+  auth: SPEND_ANALYTICS_READ,
   fallbackError: 'Unknown error',
   handler: async ({ req, auth }) => {
-    if (!canViewSpendAnalytics(auth.globalRole)) httpError(403, 'Forbidden');
-
     const p = req.nextUrl.searchParams;
     const defaultRange = getCurrentQuarterRange(new Date());
 

@@ -768,6 +768,27 @@ server module, `role-management-affordances.ts` (`usersConsoleCapabilities` · `
 `role-management-route-policies` · `with-auth-boundary-equivalence` · `users-capabilities` · `identity-route`.
 CHECK 3.68: Κ1 **7 → 6**, Κ3/Κ5 **0**.
 
+### 2.15 Εκστρατεία Κ1 — `spend-analytics.ts`: η πρόσβαση δηλώνεται στο σύνορο (2026-12-06)
+
+Δεύτερο αρχείο της εκστρατείας (Κ1 **6 → 5**). Το `lib/auth/permissions/spend-analytics.ts` κρατούσε
+`new Set(['super_admin', 'company_admin'])` — το `ADMINISTRATIVE_ROLES` ξαναγραμμένο — και το ρωτούσαν **μέσα στον handler**
+οι πόρτες `GET /api/procurement/spend-analytics` και `…/export`, και η σελίδα `procurement/analytics` (ADR-331 D10).
+
+- **Δήλωση** `SPEND_ANALYTICS_READ = { requiredGlobalRoles: ADMINISTRATIVE_ROLES }` στο ίδιο αρχείο. Οι δύο πόρτες τη
+  δηλώνουν στο `withAuth` (η GET μέσω `defineRoute({ auth })`)· ο έλεγχος στον handler σβήστηκε.
+- Η σελίδα κρατά το `canViewSpendAnalytics(role)`, που ρωτά πλέον `decideBoundaryCeiling(…, SPEND_ANALYTICS_READ)` (§2.14).
+  Ρόλος εκτός `GLOBAL_ROLES` ⇒ `false`, όπως και το παλιό `Set`.
+- ⚠️ **Αλλαγή στο σύρμα, εγκεκριμένη από τον συντονιστή:** το σώμα του 403 γίνεται το κοινό του `withAuth`
+  (`{ error: 'Insufficient role', code: 'ROLE_REQUIRED', details: { requiredRoles } }`) αντί για `{ error: 'Forbidden' }`.
+  Το status μένει **403**· ο μόνος πελάτης (`useSpendAnalytics`) ελέγχει μόνο το `res.ok`. Η άρνηση γίνεται πλέον στο Step 4,
+  δηλαδή πριν τον handler, με το ίδιο log ρόλου που γράφουν όλες οι πόρτες με ταβάνι.
+
+**Άγκυρα** `lib/auth/permissions/__tests__/spend-analytics-boundary.test.ts` (14): Α = πίνακας αναμενόμενων τιμών
+(4 ρόλοι × MFA + `''`/`admin`/`agent`) · Β = **ταυτότητα αναφοράς** (`toBe`) της δήλωσης στις δύο πόρτες. Το
+`adr603-batch-c.route.test.ts` έχασε το mock του `canViewSpendAnalytics` και την περίπτωση 403: εκεί το `withAuth` είναι
+mock που περνά την κλήση, άρα η άρνηση δεν δοκιμάζεται πια εκεί. **Μεταλλάξεις 4/4 κόκκινες**: ταβάνι → `BYPASS_ROLES`
+(2) · GET χωρίς δήλωση (1) · export χωρίς δήλωση (1) · αντίγραφο ίδιας τιμής `{ ...SPEND_ANALYTICS_READ }` (1).
+
 ## 3. Η έρευνα — τι κάνουν οι μεγάλοι
 
 
@@ -986,6 +1007,7 @@ commit**.* Το ίδιο ισχύει και για τον αριθμό ADR.
 
 | Ημ/νία | Τι |
 |---|---|
+| 2026-12-06 | **§2.15 — Κ1 6 → 5: το Spend Analytics δηλώνει την πρόσβασή του στο σύνορο.** `SPEND_ANALYTICS_READ` (`ADMINISTRATIVE_ROLES`) στο `withAuth` των πορτών GET + export, αντί για έλεγχο μέσα στον handler· η σελίδα ρωτά `decideBoundaryCeiling` πάνω στην ίδια δήλωση. Καμία αλλαγή στο ποιος περνά. ⚠️ Το σώμα του 403 γίνεται το κοινό του `withAuth` (`ROLE_REQUIRED`) αντί για `{ error: 'Forbidden' }` (εγκεκριμένο). Άγκυρα: 14 tests, 4/4 μεταλλάξεις. |
 | 2026-12-06 | **§2.14 — Κ1 7 → 6: το `useRoutePrefetch` ρωτά την πόρτα `ROLE_MANAGEMENT_READ`.** Ο `decideBoundaryCeiling` μεταφέρθηκε αυτούσιος στο νέο `route-policy-ceiling.ts` (χωρίς `server-only`, ώστε να τον ρωτά και ο πελάτης)· το `route-policy.ts` τον επανεξάγει. Αφαιρέθηκαν οι νεκροί κλάδοι `agent`/`sales`/`viewer`/`guest`· το legacy `'admin'` (`users/dev-admin`) κρατά μία ισότητα συμβατότητας ως τη Φάση 2β, και η δήλωση `legacyRoleNames: admin` σβήστηκε (`orphan-legacy`). Καμία αλλαγή για τους `GLOBAL_ROLES`. Άγκυρα: 21 tests, 4/4 μεταλλάξεις. |
 | 2026-12-06 | **§2.13.3 — C-γ2: η οθόνη της κονσόλας ρόλων διαβάζει `capabilities`.** Η σελίδα δεν κρίνει ρόλο: πρόσβαση = 403 του `GET users`· κουμπιά πλατφόρμας = `canEditPlatform`· επιλογές ρόλου = `grantableRoles`· εξαγωγή = `canExport`· μέλη έργου = `canWrite`. Η έγκριση αιτήματος ένταξης κρέμεται από το `useInviteCapability` ⇒ **ο `company_admin` τη βλέπει πλέον** (η πόρτα τον δεχόταν ήδη). CHECK 3.68 Κ1: φεύγει το `RoleManagementPageContent.tsx`. Άγκυρες: 2 νέες σουίτες. |
 | 2026-12-05 | **§2.13.2 — C-γ1: capabilities μέσα στον πόρο.** Τα GET users · audit-log · project-members επιστρέφουν `data.capabilities` (`canEditPlatform` + `grantableRoles` · `canExport` · `canWrite`) από τις δηλώσεις του §2.13.1 μέσω `affordanceOf`, και τον κριτή `decideRoleGrant`. Νέο `roleGranterOf(ctx)` (κοινό στην πόρτα `set-user-claims` και στο GET users). Ο υπολογισμός ζει σε ΕΝΑ server module, το `role-management-affordances.ts`. Αποκλίσεις από τον πίνακα του §2.13.1: όχι `canChangeRole`/`canSuspend` ανά χρήστη (ένα `canEditPlatform`), όχι `canApprove` (το απαντά ήδη το `useInviteCapability`). Άγκυρες ισοδυναμίας «πεδίο ≡ πόρτα» ανά ρόλο σε 3 σουίτες. Ο πελάτης ακολουθεί στο C-γ2. |

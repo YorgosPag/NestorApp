@@ -7,9 +7,7 @@
     "src/app/api/companies/route.ts",
     "src/app/api/onboarding/organization/route.ts",
     "src/app/api/projects/bootstrap/bootstrap-queries.ts",
-    "src/components/layout/useRoutePrefetch.ts",
     "src/lib/auth/claim-payload.ts",
-    "src/lib/auth/permissions/spend-analytics.ts",
     "src/services/agent-capability/transport/mcp-identity.ts"
   ],
   "declarations": [

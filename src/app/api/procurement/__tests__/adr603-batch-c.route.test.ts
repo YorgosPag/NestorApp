@@ -6,7 +6,7 @@
  * codes, and validation-guard messages — through the REAL factory:
  *
  *   - project-overview-stats (GET, projectId guard → 400)
- *   - spend-analytics (GET, role guard → 403)
+ *   - spend-analytics (GET — το ταβάνι ρόλου ζει στο σύνορο: `spend-analytics-boundary.test.ts`)
  *   - supplier-metrics (+comparison) (GET, supplierId guard → 400)
  *   - vendor-invites (GET, vendorContactId guard → 400)
  *   - sourcing-events/[eventId]/aggregate (GET, 404 not-found)
@@ -80,10 +80,6 @@ jest.mock('@/services/procurement/aggregators/projectBoqCoverageStats', () => ({
 var spendSvc = { computeSpendAnalytics: jest.fn(async () => ({ total: 100 })) };
 jest.mock('@/services/procurement/aggregators/spendAnalyticsAggregator', () => ({
   computeSpendAnalytics: (...a: unknown[]) => spendSvc.computeSpendAnalytics(...a),
-}));
-var permSvc = { canViewSpendAnalytics: jest.fn(() => true) };
-jest.mock('@/lib/auth/permissions/spend-analytics', () => ({
-  canViewSpendAnalytics: (...a: unknown[]) => permSvc.canViewSpendAnalytics(...a),
 }));
 jest.mock('@/lib/date/quarter-helpers', () => ({
   getCurrentQuarterRange: () => ({ from: '2026-01-01', to: '2026-03-31' }),
@@ -207,7 +203,6 @@ const BASE = 'https://app.test/api/procurement';
 
 beforeEach(() => {
   jest.clearAllMocks();
-  permSvc.canViewSpendAnalytics.mockReturnValue(true);
   fsDoc.get.mockResolvedValue({ exists: true, data: () => ({ extractedData: { x: 1 } }) });
   emailSvc.getPurchaseOrder.mockResolvedValue({ companyId: 'comp_1', supplierId: null, poNumber: 'PO-1' });
   emailSvc.sendPurchaseOrderEmail.mockResolvedValue({ success: true, messageId: 'msg_1' });
@@ -237,13 +232,6 @@ describe('spend-analytics — GET', () => {
     const res = (await spendGet(req(`${BASE}/spend-analytics`))) as Envelope;
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ success: true, data: { total: 100 } });
-  });
-
-  it('forbidden role → 403 Forbidden', async () => {
-    permSvc.canViewSpendAnalytics.mockReturnValue(false);
-    const res = (await spendGet(req(`${BASE}/spend-analytics`))) as Envelope;
-    expect(res.status).toBe(403);
-    expect((await res.json()).error).toBe('Forbidden');
   });
 });
 

@@ -28,7 +28,7 @@ import {
   computeSpendAnalytics,
   type SpendAnalyticsFilters,
 } from '@/services/procurement/aggregators/spendAnalyticsAggregator';
-import { canViewSpendAnalytics } from '@/lib/auth/permissions/spend-analytics';
+import { SPEND_ANALYTICS_READ } from '@/lib/auth/permissions/spend-analytics';
 import { getCurrentQuarterRange } from '@/lib/date/quarter-helpers';
 import { formatSpendAnalyticsCsv } from '@/lib/export/analytics-csv';
 import { buildSpendAnalyticsWorkbook } from '@/lib/export/analytics-xlsx';
@@ -56,10 +56,6 @@ async function handleGet(
   ctx: AuthContext,
   _cache: PermissionCache,
 ): Promise<NextResponse> {
-  if (!canViewSpendAnalytics(ctx.globalRole)) {
-    return NextResponse.json({ success: false, error: 'Forbidden' }, { status: 403 });
-  }
-
   const format = (request.nextUrl.searchParams.get('format') ?? 'xlsx').toLowerCase();
   if (format !== 'csv' && format !== 'xlsx') {
     return NextResponse.json(
@@ -97,4 +93,4 @@ async function handleGet(
   }
 }
 
-export const GET = withHeavyRateLimit(withAuth(handleGet));
+export const GET = withHeavyRateLimit(withAuth(handleGet, SPEND_ANALYTICS_READ));
