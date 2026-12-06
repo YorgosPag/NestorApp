@@ -109,15 +109,19 @@ export {
 } from './video-font-loading';
 export type { LayerOnScreen } from './layers-on-screen';
 export {
+  appliedLayer,
   applyLayerEdit,
+  applyVisibleLayerEdit,
   EMPTY_LAYER_EDITS,
   LAYER_EDIT_LIMITS,
+  layerByKey,
   layerEditKey,
   removeLayerEdit,
   withLayerEdits,
   withLayerTextHidden,
   type LayerEdit,
   type LayerEditsDocument,
+  type LayerEditView,
 } from './layer-edits';
 // ADR-957 §3.28 — the layer properties panel (Φ2β).
 export {
@@ -126,7 +130,6 @@ export {
   fontChangePatch,
   fontSizeFromOutputPixels,
   fontSizeToOutputPixels,
-  layerByKey,
   toHexColour,
   videoFontWeights,
   type BoxInPixels,

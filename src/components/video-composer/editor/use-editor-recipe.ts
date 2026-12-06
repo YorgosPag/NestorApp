@@ -127,7 +127,7 @@ export interface RecipeEditsHandle {
  */
 export function useRecipeEdits(source: VideoTimeline, options: EditorRecipeOptions | undefined, history: EditorHistoryController) {
   const [seed] = useState(() => seedEditorRecipe(source, options));
-  const layerEdits = useLayerEdits(history, seed.edits.layerEdits);
+  const layerEdits = useLayerEdits(history, seed.edits.layerEdits, source);
   const transitions = useSceneTransitions(useEditedTimeline(source, layerEdits.state.doc), history, seed.edits.transitions);
   const stale = useRecipeStale(history, seed.edits.stale);
   const { restore: restoreDoc, state: { doc } } = layerEdits;

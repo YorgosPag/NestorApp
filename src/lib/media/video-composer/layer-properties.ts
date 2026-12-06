@@ -13,9 +13,9 @@
  */
 
 import { isVideoFontId, VIDEO_FONTS, type VideoFontId } from '@/config/video-fonts';
-import { layerEditKey, TEXT_LAYER_FONT_WEIGHTS, type LayerEdit } from './layer-edits';
+import { TEXT_LAYER_FONT_WEIGHTS, type LayerEdit } from './layer-edits';
 import type { VideoFrameGeometry } from './timeline-timing';
-import type { TimelineBox, TimelineLayer, TimelineTextLayer, VideoTimeline } from './timeline-types';
+import type { TimelineBox, TimelineTextLayer } from './timeline-types';
 
 type FontWeight = TimelineTextLayer['fontWeight'];
 type FrameSize = Pick<VideoFrameGeometry, 'width' | 'height'>;
@@ -26,17 +26,6 @@ export interface BoxInPixels {
   readonly y: number;
   readonly w: number;
   readonly h: number;
-}
-
-/** The layer of `key` in the timeline, or `null` (a stale key: the layer is gone). */
-export function layerByKey(timeline: VideoTimeline, key: string): TimelineLayer | null {
-  for (const chapter of timeline.chapters) {
-    for (const scene of chapter.scenes) {
-      const layer = scene.layers.find((candidate) => layerEditKey(scene.id, candidate.id) === key);
-      if (layer) return layer;
-    }
-  }
-  return null;
 }
 
 export function boxToOutputPixels(box: TimelineBox, frame: FrameSize): BoxInPixels {

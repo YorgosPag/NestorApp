@@ -82,6 +82,17 @@ export function layerEditKey(sceneId: string, layerId: string): string {
   return `${sceneId}/${layerId}`;
 }
 
+/** The layer of `key` in the timeline, or `null` (a stale key: the layer is gone) — the inverse of `layerEditKey`. */
+export function layerByKey(timeline: VideoTimeline, key: string): TimelineLayer | null {
+  for (const chapter of timeline.chapters) {
+    for (const scene of chapter.scenes) {
+      const layer = scene.layers.find((candidate) => layerEditKey(scene.id, candidate.id) === key);
+      if (layer) return layer;
+    }
+  }
+  return null;
+}
+
 /** A box inside the limits: sides ≥ `minBoxSide` and ≤ the frame, at least `minBoxSide` of it inside the frame. */
 export function clampEditedBox(box: TimelineBox): TimelineBox {
   const min = LAYER_EDIT_LIMITS.minBoxSide;
@@ -319,6 +330,54 @@ export function withLayerEdits(
       })),
     })),
   };
+}
+
+// ── A step only when something CHANGES on screen ─────────────────────────────
+
+/** The source and what lays the edits on it — the editor's ONE way to see an edit (`withLayerEdits`). */
+export interface LayerEditView {
+  /** The timeline BEFORE the layer edits. */
+  readonly timeline: VideoTimeline;
+  readonly measure: TimelineTextMeasure;
+}
+
+/**
+ * The layer of `key` as `withLayerEdits` shows it under the edit of that key ALONE (`null`: no such layer) — the ONE
+ * road from an edit to what it looks like: the history judges a change by it (`applyVisibleLayerEdit`) and a gesture's
+ * preview is painted by it (`withLayerDraft`), so the picture and the step never disagree.
+ */
+export function appliedLayer(view: LayerEditView, key: string, edit: LayerEdit | undefined): TimelineLayer | null {
+  const doc: LayerEditsDocument = { schemaVersion: LAYER_EDITS_SCHEMA_VERSION, edits: edit ? { [key]: edit } : {} };
+  return layerByKey(withLayerEdits(view.timeline, doc, view.measure), key);
+}
+
+/** What a person SEES of a layer is the same: field by field, the box by value, a turn of `undefined` ≡ 0. */
+function sameAppliedLayer(a: TimelineLayer, b: TimelineLayer): boolean {
+  if (a === b) return true;
+  if ((a.rotation ?? 0) !== (b.rotation ?? 0) || !sameBox(a.box, b.box)) return false;
+  const fieldsA = new Map<string, unknown>(Object.entries(a));
+  const fieldsB = new Map<string, unknown>(Object.entries(b));
+  const rest = [...new Set([...fieldsA.keys(), ...fieldsB.keys()])].filter((f) => f !== 'box' && f !== 'rotation');
+  return rest.every((field) => fieldsA.get(field) === fieldsB.get(field));
+}
+
+/**
+ * `applyLayerEdit`, but a change that leaves the APPLIED layer as it is ⇒ the SAME document (ADR-957 §3.30): a turn
+ * the magnet brings back to 0, a box already held at the edge dragged further out (the document keeps the raw
+ * position, Δ5-Β), a move that snaps back where it started. The document and the history stay in step: no undo step
+ * and no «Reset» for a change nobody can see. A key with no layer in the view ⇒ `applyLayerEdit` as is.
+ */
+export function applyVisibleLayerEdit(
+  doc: LayerEditsDocument,
+  key: string,
+  patch: LayerEdit,
+  view: LayerEditView,
+): LayerEditsDocument {
+  const next = applyLayerEdit(doc, key, patch);
+  if (next === doc) return doc;
+  const before = appliedLayer(view, key, doc.edits[key]);
+  const after = appliedLayer(view, key, next.edits[key]);
+  return before && after && sameAppliedLayer(before, after) ? doc : next;
 }
 
 /**

@@ -16,14 +16,15 @@
  * @module components/video-composer/editor/use-layer-edits
  */
 
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react';
 
 import type { History } from '@/lib/history/edit-history';
 import {
+  appliedLayer,
   applyLayerEdit,
+  applyVisibleLayerEdit,
   createCanvasTextMeasure,
   EMPTY_LAYER_EDITS,
-  layerByKey,
   layerEditKey,
   layerEditsStep,
   removeLayerEdit,
@@ -31,6 +32,7 @@ import {
   withLayerTextHidden,
   type LayerEdit,
   type LayerEditsDocument,
+  type LayerEditView,
   type TimelineLayer,
   type TimelineTextMeasure,
   type VideoEditorHistoryState,
@@ -48,7 +50,13 @@ export interface LayerEditsState {
 }
 
 export type LayerEditsAction =
-  | { readonly type: 'edit'; readonly key: string; readonly patch: LayerEdit }
+  | {
+      readonly type: 'edit';
+      readonly key: string;
+      readonly patch: LayerEdit;
+      /** What the edit is judged against: with it, a change nobody can see is NOT a change (`applyVisibleLayerEdit`). */
+      readonly view?: LayerEditView;
+    }
   | { readonly type: 'reset'; readonly key: string }
   | { readonly type: 'select'; readonly key: string | null }
   | { readonly type: 'type-start'; readonly key: string }
@@ -68,7 +76,9 @@ function withDoc(state: LayerEditsState, doc: LayerEditsDocument): LayerEditsSta
 export function layerEditsReducer(state: LayerEditsState, action: LayerEditsAction): LayerEditsState {
   switch (action.type) {
     case 'edit':
-      return withDoc(state, applyLayerEdit(state.doc, action.key, action.patch));
+      return withDoc(state, action.view
+        ? applyVisibleLayerEdit(state.doc, action.key, action.patch, action.view)
+        : applyLayerEdit(state.doc, action.key, action.patch));
     case 'reset':
       return withDoc(state, removeLayerEdit(state.doc, action.key));
     case 'select':
@@ -115,14 +125,36 @@ export interface LayerEditsController {
 }
 
 /**
- * The frame-edit state, recording into `history` — the editor's ONE history. Without one (a surface that edits layers
- * alone, a test) it records into a history of its own.
+ * The view an edit is judged against, read at EVENT time (a getter, never a snapshot). Written at COMMIT
+ * (`useLayoutEffect`), never during render: a render React discards (concurrent) would otherwise leave a source no one
+ * sees. 🔑 Invariant (ADR-957 §3.30): at every event this source is the one the document is BOUND to — this effect
+ * and the recipe's re-binding of a rebuilt source (`useRebaseOnSourceChange`, which never reads the view) both close
+ * in the SAME commit, synchronously and before paint, so no pointer or key event falls between them.
+ * No source ⇒ no view ⇒ every change is a step (a surface that edits layers alone, a test).
  */
-export function useLayerEdits(history?: EditorHistoryController, initialDoc?: LayerEditsDocument): LayerEditsController {
+function useLayerEditView(source: VideoTimeline | undefined): RefObject<LayerEditView | null> {
+  const view = useRef<LayerEditView | null>(null);
+  useLayoutEffect(() => {
+    view.current = source ? { timeline: source, measure: lazyTextMeasure(source) } : null;
+  }, [source]);
+  return view;
+}
+
+/**
+ * The frame-edit state, recording into `history` — the editor's ONE history. Without one (a surface that edits layers
+ * alone, a test) it records into a history of its own. With `source` (the timeline BEFORE the layer edits) an edit
+ * that changes nothing on screen records no step (`applyVisibleLayerEdit`).
+ */
+export function useLayerEdits(
+  history?: EditorHistoryController,
+  initialDoc?: LayerEditsDocument,
+  source?: VideoTimeline,
+): LayerEditsController {
   const own = useEditorHistory();
   const owner = history ?? own;
   const { record, undo, redo } = owner;
   const [state, setState] = useState(() => initialLayerEditsState(initialDoc));
+  const view = useLayerEditView(source);
   const latest = useRef(state);
   const dispatch = useCallback((action: LayerEditsAction) => {
     const before = latest.current;
@@ -133,7 +165,10 @@ export function useLayerEdits(history?: EditorHistoryController, initialDoc?: La
     if (action.type !== 'restore') record(layerEditsStep(before.doc, after.doc));
   }, [record]);
   useEditorStepHandler(owner, 'layer-edits', (stored) => dispatch({ type: 'restore', doc: stored.doc }));
-  const edit = useCallback((key: string, patch: LayerEdit) => dispatch({ type: 'edit', key, patch }), [dispatch]);
+  const edit = useCallback((key: string, patch: LayerEdit) => {
+    const now = view.current;
+    dispatch(now ? { type: 'edit', key, patch, view: now } : { type: 'edit', key, patch });
+  }, [dispatch, view]);
   const reset = useCallback((key: string) => dispatch({ type: 'reset', key }), [dispatch]);
   const [draft, setDraft] = useState<LayerEditDraft | null>(null);
   // A new selection ends any gesture's preview: a draft never outlives the layer it was drawn for.
@@ -152,14 +187,20 @@ export function useLayerEdits(history?: EditorHistoryController, initialDoc?: La
 
 /**
  * A text measurer in the painter's font string, created on the FIRST measurement only: with nothing to measure the
- * server render never asks for a canvas.
+ * server render never asks for a canvas. The same CODE for the edited, the painted and the judging view: one instance
+ * per source identity.
+ * (No observable change from the ref it replaces: its only caller, `autoHeightBox`, always passes the family.)
  */
+function lazyTextMeasure(source: VideoTimeline): TimelineTextMeasure {
+  let measurer: TimelineTextMeasure | null = null;
+  return (text, fontPx, fontWeight, fontFamily) => {
+    measurer ??= createCanvasTextMeasure(source.fontFamily);
+    return measurer(text, fontPx, fontWeight, fontFamily);
+  };
+}
+
 function useLazyTextMeasure(source: VideoTimeline): TimelineTextMeasure {
-  const measurer = useRef<TimelineTextMeasure | null>(null);
-  return useCallback<TimelineTextMeasure>((text, fontPx, fontWeight, fontFamily) => {
-    measurer.current ??= createCanvasTextMeasure(source.fontFamily);
-    return measurer.current(text, fontPx, fontWeight, fontFamily);
-  }, [source]);
+  return useMemo(() => lazyTextMeasure(source), [source]);
 }
 
 /**
@@ -200,7 +241,7 @@ function withLayerDraft(
 ): VideoTimeline {
   const stored = doc.edits[draft.key];
   const single = applyLayerEdit({ ...doc, edits: stored ? { [draft.key]: stored } : {} }, draft.key, draft.patch);
-  const layer = layerByKey(withLayerEdits(source, single, measure), draft.key);
+  const layer = appliedLayer({ timeline: source, measure }, draft.key, single.edits[draft.key]);
   return layer ? withLayerReplaced(display, draft.key, layer) : display;
 }
 

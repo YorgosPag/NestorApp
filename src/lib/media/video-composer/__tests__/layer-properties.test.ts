@@ -5,13 +5,13 @@
  */
 
 import type { TimelineLayer } from '../timeline-types';
+import { layerByKey } from '../layer-edits';
 import {
   boxFromOutputPixels,
   boxToOutputPixels,
   fontChangePatch,
   fontSizeFromOutputPixels,
   fontSizeToOutputPixels,
-  layerByKey,
   nearestFontWeight,
   toHexColour,
   videoFontWeights,

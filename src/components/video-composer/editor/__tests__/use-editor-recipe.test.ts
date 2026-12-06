@@ -26,6 +26,7 @@ import {
   type VideoRecipe,
 } from '@/lib/media/video-composer';
 import {
+  BADGE_ASSET,
   galleryReel,
   PHOTO_A,
   PHOTO_B,
@@ -197,5 +198,25 @@ describe('useEditorRecipe — the editor as a persistent document (ADR-957 §3.3
     act(() => hook.rerender({ reel: galleryReel([PHOTO_B, PHOTO_A]), options: undefined }));
     expect(Object.keys(hook.result.current.edits.layerEdits.state.doc.edits)).toEqual([key]);
     expect(hook.result.current.edits.stale.stale).toEqual([]);
+  });
+
+  it('9 · a rebuilt source ⇒ the next edit is judged against the source the edits are BOUND to (Δ3 · §3.30)', () => {
+    const BOX_A = { x: 0.1, y: 0.1, w: 0.2, h: 0.1 };
+    const BOX_B = { x: 0.5, y: 0.5, w: 0.2, h: 0.1 };
+    const boxOf = (url: string | undefined) => (url === PHOTO_B ? BOX_B : BOX_A);
+    const reelOf = (photos: readonly string[]) =>
+      galleryReel(photos, (i) => [{ id: 'badge', kind: 'image', assetId: BADGE_ASSET, fit: 'contain', box: boxOf(photos[i]) }]);
+    const before = reelOf([PHOTO_A, PHOTO_B]);
+    const key = layerEditKey('photo-1', 'badge');
+    // denominator: photo-1 shows A ⇒ BOX_B is a visible move ⇒ ONE step
+    const first = mount(before, null);
+    act(() => first.result.current.edits.layerEdits.edit(key, { box: BOX_B }));
+    expect(first.result.current.history.history.past).toHaveLength(1);
+    // the gallery reordered: photo-1 now shows B, whose badge IS at BOX_B ⇒ nothing changes on screen ⇒ no step
+    const { result, rebuild } = mount(before, null);
+    act(() => rebuild(reelOf([PHOTO_B, PHOTO_A])));
+    const steps = result.current.history.history.past.length;
+    act(() => result.current.edits.layerEdits.edit(key, { box: BOX_B }));
+    expect(result.current.history.history.past).toHaveLength(steps);
   });
 });

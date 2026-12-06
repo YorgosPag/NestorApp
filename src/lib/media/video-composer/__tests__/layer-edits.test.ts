@@ -8,6 +8,7 @@ import { clipPolygonByConvex2D } from '@/lib/geometry/planar-polygon-clip';
 import type { TimelineTextMeasure } from '../canvas-text-measure';
 import {
   applyLayerEdit,
+  applyVisibleLayerEdit,
   clampEditedBox,
   clampPlacedBox,
   EMPTY_LAYER_EDITS,
@@ -377,5 +378,36 @@ describe('layer edits — ONE placement rule: only a change of applied geometry 
     const layer = editedText(withLayerEdits(reel([source]), applyLayerEdit(EMPTY_LAYER_EDITS, KEY, { text: 'a' }), measure));
     expect(source.box.y + layer.box.h).toBeLessThanOrEqual(0); // the top edge alone would leave it out of the frame
     expect(visibleY(layer.box)).toBeGreaterThanOrEqual(LAYER_EDIT_LIMITS.minBoxSide - 1e-12);
+  });
+});
+
+describe('applyVisibleLayerEdit — a step only when the APPLIED layer changes (ADR-957 §3.30)', () => {
+  const source = { x: 0.1, y: 0.1, w: 0.3, h: 0.3 };
+  const view = { timeline: reel([textLayer, { ...rect, box: source }]), measure };
+
+  it('a turn the magnet brings back to 0, on an unturned source ⇒ the SAME document', () => {
+    expect(applyLayerEdit(EMPTY_LAYER_EDITS, RECT_KEY, { rotation: 0 })).not.toBe(EMPTY_LAYER_EDITS); // denominator
+    expect(applyVisibleLayerEdit(EMPTY_LAYER_EDITS, RECT_KEY, { rotation: 0 }, view)).toBe(EMPTY_LAYER_EDITS);
+  });
+
+  it('a box already held at the edge, dragged further out ⇒ the SAME document (the raw position is not a change)', () => {
+    const doc = applyLayerEdit(EMPTY_LAYER_EDITS, RECT_KEY, { box: { ...source, x: 2 } });
+    const further = { box: { ...source, x: 3 } };
+    expect(applyLayerEdit(doc, RECT_KEY, further)).not.toBe(doc); // denominator
+    expect(applyVisibleLayerEdit(doc, RECT_KEY, further, view)).toBe(doc);
+  });
+
+  it('a move that lands back on the source box ⇒ the SAME document', () => {
+    expect(applyVisibleLayerEdit(EMPTY_LAYER_EDITS, RECT_KEY, { box: { ...source } }, view)).toBe(EMPTY_LAYER_EDITS);
+  });
+
+  it('a visible change ⇒ exactly the document of applyLayerEdit', () => {
+    const patch = { box: { ...source, x: 0.2 } };
+    expect(applyVisibleLayerEdit(EMPTY_LAYER_EDITS, RECT_KEY, patch, view)).toEqual(applyLayerEdit(EMPTY_LAYER_EDITS, RECT_KEY, patch));
+    expect(applyVisibleLayerEdit(EMPTY_LAYER_EDITS, KEY, { color: '#f00' }, view).edits[KEY]).toEqual({ color: '#f00' });
+  });
+
+  it('a key with no layer in the view ⇒ applyLayerEdit as is', () => {
+    expect(applyVisibleLayerEdit(EMPTY_LAYER_EDITS, 's/gone', { rotation: 0 }, view).edits['s/gone']).toEqual({ rotation: 0 });
   });
 });

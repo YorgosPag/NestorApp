@@ -202,3 +202,37 @@ describe('the draft of a gesture — painted, never recorded (ADR-957 §3.30)', 
     expect(painted).toEqual(committed);
   });
 });
+
+describe('useLayerEdits with its source — a step only when the APPLIED layer changes (ADR-957 §3.30)', () => {
+  const SOURCE_BOX = { x: 0.1, y: 0.1, w: 0.3, h: 0.3 };
+  const RECT: TimelineLayer = { id: 'r', kind: 'rect', fill: '#000', box: SOURCE_BOX };
+  const TL = timeline([chapter('c', [scene('s1', 2, [RECT])])]);
+  const RECT_KEY = 's1/r';
+  const withSource = () => renderHook(() => useLayerEdits(undefined, undefined, TL)).result;
+
+  it('a turn the magnet brings back to 0 ⇒ no step', () => {
+    const result = withSource();
+    act(() => result.current.edit(RECT_KEY, { rotation: 0 }));
+    expect(result.current.state.doc).toBe(EMPTY_LAYER_EDITS);
+    expect(result.current.history.past).toHaveLength(0);
+  });
+
+  it('a box held at the edge, dragged further out ⇒ no second step', () => {
+    const result = withSource();
+    act(() => result.current.edit(RECT_KEY, { box: { ...SOURCE_BOX, x: 2 } }));
+    act(() => result.current.edit(RECT_KEY, { box: { ...SOURCE_BOX, x: 3 } }));
+    expect(result.current.history.past).toHaveLength(1);
+  });
+
+  it('a visible change ⇒ ONE step', () => {
+    const result = withSource();
+    act(() => result.current.edit(RECT_KEY, { box: { ...SOURCE_BOX, x: 0.2 } }));
+    expect(result.current.history.past).toHaveLength(1);
+  });
+
+  it('without a source (denominator): the same turn back to 0 IS a step, as before', () => {
+    const result = renderHook(() => useLayerEdits()).result;
+    act(() => result.current.edit(RECT_KEY, { rotation: 0 }));
+    expect(result.current.history.past).toHaveLength(1);
+  });
+});
