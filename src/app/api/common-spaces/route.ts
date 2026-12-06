@@ -15,8 +15,9 @@ import { NextRequest } from 'next/server';
 import { withAuth } from '@/lib/auth';
 import type { AuthContext } from '@/lib/auth';
 import { requireBuildingInTenant } from '@/lib/auth/tenant-isolation';
-import { isRoleBypass } from '@/lib/auth/roles';
 import { getAdminFirestore } from '@/lib/firebaseAdmin';
+import { resolveTenantListScopeFromUrl } from '@/lib/auth/tenant-scope';
+import { tenantScopedCollection } from '@/lib/firestore/tenant-scoped-query';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { FIELDS } from '@/config/firestore-field-constants';
 import { ApiError, apiSuccess, type ApiSuccessResponse } from '@/lib/api/ApiErrorHandler';
@@ -51,7 +52,7 @@ interface CommonSpaceCreateData {
 // GET
 // =============================================================================
 
-async function queryCommonSpaces(ctx: AuthContext, buildingId: string | null) {
+async function queryCommonSpaces(request: NextRequest, ctx: AuthContext, buildingId: string | null) {
   const db = getAdminFirestore();
   if (buildingId) {
     // 🔒 Ο φύλακας του κτιρίου ΠΡΙΝ το ερώτημα: ξένο ή ανύπαρκτο ⇒ 404 (ADR-742 §7septies).
@@ -60,14 +61,14 @@ async function queryCommonSpaces(ctx: AuthContext, buildingId: string | null) {
     // tenant-scope-exempt: γονέας επαληθευμένος πριν (requireBuildingInTenant)
     return db.collection(COLLECTIONS.COMMON_SPACES).where(FIELDS.BUILDING_ID, '==', buildingId).get();
   }
-  const collection = db.collection(COLLECTIONS.COMMON_SPACES);
-  if (isRoleBypass(ctx.globalRole)) return collection.get();
-  return collection.where(FIELDS.COMPANY_ID, '==', ctx.companyId).get();
+  // 🔒 ADR-702 §10 — η εμβέλεια από το SSoT, όχι από `isRoleBypass`: ο super_admin μέσα σε
+  // `/o/<εταιρεία>` βλέπει ΜΟΝΟ εκείνη· καθολική όψη μόνο χωρίς χώρο και χωρίς `?companyId=`.
+  return tenantScopedCollection(COLLECTIONS.COMMON_SPACES, resolveTenantListScopeFromUrl(request.url, ctx)).get();
 }
 
 async function handleList(request: NextRequest, ctx: AuthContext): Promise<ApiSuccessResponse<CommonSpacesListData>> {
   const buildingId = new URL(request.url).searchParams.get('buildingId')?.trim() || null;
-  const snapshot = await queryCommonSpaces(ctx, buildingId);
+  const snapshot = await queryCommonSpaces(request, ctx, buildingId);
   const commonSpaces = snapshot.docs
     .filter((doc) => !isRetired(doc.data()))
     .map((doc) => mapCommonSpaceDoc(doc.id, doc.data()));

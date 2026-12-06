@@ -16,6 +16,8 @@ import type { AuthContext } from '@/lib/auth';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { ApiError, apiSuccess, type ApiSuccessResponse } from '@/lib/api/ApiErrorHandler';
 import { getAdminFirestore } from '@/lib/firebaseAdmin';
+import { resolveTenantListScopeFromUrl } from '@/lib/auth/tenant-scope';
+import { tenantScopedCollection } from '@/lib/firestore/tenant-scoped-query';
 import { createModuleLogger } from '@/lib/telemetry';
 import { createEntity } from '@/lib/firestore/entity-creation.service';
 import { withVersionCheck, ConflictError } from '@/lib/firestore/version-check';
@@ -126,20 +128,18 @@ export async function handleListDxfLevels(
     // 4 κτήρια, 3 έργα, μία λίστα**. Προαιρετικό εσκεμμένα — απουσία = η παλιά
     // συμπεριφορά, ώστε κανένας υπάρχων καλών να μη χάσει σιωπηλά δεδομένα.
     const buildingId = searchParams.get('buildingId');
-    const isSuperAdmin = ctx.globalRole === 'super_admin';
 
-    const db = getAdminFirestore();
-    let query = db.collection(COLLECTIONS.DXF_VIEWER_LEVELS).orderBy('order', 'asc');
-
-    if (!isSuperAdmin) {
-      query = query.where('companyId', '==', ctx.companyId);
-    }
+    // 🔒 ADR-702 §10 — η εμβέλεια από το SSoT, όχι από `if (super_admin)`: ο super_admin μέσα σε
+    // `/o/<εταιρεία>` βλέπει ΜΟΝΟ εκείνη· καθολική όψη μόνο χωρίς χώρο και χωρίς `?companyId=`.
+    const scope = resolveTenantListScopeFromUrl(request.url, ctx);
+    let query = tenantScopedCollection(COLLECTIONS.DXF_VIEWER_LEVELS, scope);
     if (buildingId) {
       query = query.where('buildingId', '==', buildingId);
     }
     if (floorId) {
       query = query.where('floorId', '==', floorId);
     }
+    query = query.orderBy('order', 'asc');
 
     const snapshot = await query.get();
     const levels = snapshot.docs.map((doc) => ({

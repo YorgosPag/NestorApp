@@ -21,7 +21,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAdminFirestore } from '@/lib/firebaseAdmin';
 import { withAuth } from '@/lib/auth';
 import type { AuthContext, PermissionCache } from '@/lib/auth';
-import { isRoleBypass } from '@/lib/auth/roles';
+import { resolveSuperAdminProjectScope } from '@/lib/auth/super-admin-scope';
+import { projectScopedChildren } from '../../_shared/project-scoped-children';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { isRetired } from '@/lib/firestore/trashed-status';
 import { FIELDS } from '@/config/firestore-field-constants';
@@ -121,7 +122,9 @@ export const GET = withStandardRateLimit(async function GET(
 
         // Ξεχωριστή ερώτηση από την ιδιοκτησία: **προνόμιο**, όχι κυριότητα —
         // ρυθμίζει το εύρος των ερωτημάτων για κτήρια/ιδιοκτησίες παρακάτω.
-        const isSuperAdmin = isRoleBypass(ctx.globalRole);
+        // 🔒 ADR-702 §10.6 — η εμβέλεια από το SSoT του ADR-356, όχι από `isRoleBypass`: ο super_admin
+        //    μέσα σε `/o/<εταιρεία>` φιλτράρει εκείνη· χωρίς χώρο καμία εταιρεία, αλλά πάντα ΕΝΑ έργο.
+        const projectScope = resolveSuperAdminProjectScope(ctx);
 
         const project = { id: projectDoc.id, ...projectData } as Record<string, unknown> & { id: string; name?: string };
         logger.info('Project found and ownership verified', { projectName: project.name || 'Unnamed Project' });
@@ -130,17 +133,12 @@ export const GET = withStandardRateLimit(async function GET(
         // STEP 2: GET BUILDINGS (Admin SDK + Tenant Filter)
         // ============================================================================
 
-        logger.info('Fetching buildings for project', { projectId, isSuperAdmin });
+        logger.info('Fetching buildings for project', { projectId, scope: projectScope.mode });
 
-        // 🏢 ENTERPRISE: Super Admin skips companyId filter (cross-tenant)
         // 🏢 ADR-209: Single query with normalized projectId (handles string/number mismatch)
-        let buildingsQuery = getAdminFirestore()
-          .collection(COLLECTIONS.BUILDINGS)
-          .where(FIELDS.PROJECT_ID, '==', normalizeProjectIdForQuery(projectId));
-        if (!isSuperAdmin) {
-          buildingsQuery = buildingsQuery.where(FIELDS.COMPANY_ID, '==', ctx.companyId);
-        }
-        const buildingsSnapshot = await buildingsQuery.get();
+        const buildingsSnapshot = await projectScopedChildren(
+          COLLECTIONS.BUILDINGS, FIELDS.PROJECT_ID, normalizeProjectIdForQuery(projectId), projectScope,
+        ).get();
 
         logger.info('Found buildings (tenant-scoped)', { count: buildingsSnapshot.docs.length });
 
@@ -155,13 +153,9 @@ export const GET = withStandardRateLimit(async function GET(
 
           // 🏠 UNITS
           logger.info('Fetching units for building', { buildingId: building.id });
-          let unitsQuery = getAdminFirestore()
-            .collection(COLLECTIONS.PROPERTIES)
-            .where(FIELDS.BUILDING_ID, '==', building.id);
-          if (!isSuperAdmin) {
-            unitsQuery = unitsQuery.where(FIELDS.COMPANY_ID, '==', ctx.companyId);
-          }
-          const unitsSnapshot = await unitsQuery.get();
+          const unitsSnapshot = await projectScopedChildren(
+            COLLECTIONS.PROPERTIES, FIELDS.BUILDING_ID, building.id, projectScope,
+          ).get();
 
           // Το δέντρο του έργου δείχνει ό,τι είναι στην καθημερινή δουλειά — έξω κάδος και αρχείο (ADR-281).
           const units = unitsSnapshot.docs

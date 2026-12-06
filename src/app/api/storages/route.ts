@@ -5,6 +5,8 @@ import type { AuthContext, PermissionCache } from '@/lib/auth';
 import { getAdminFirestore } from '@/lib/firebaseAdmin';
 import { isRoleBypass } from '@/lib/auth/roles';
 import { isPayloadOwnedByCompany } from '@/lib/auth/tenant-ownership';
+import { resolveTenantListScopeFromUrl, tenantScopeLabel } from '@/lib/auth/tenant-scope';
+import { tenantScopedCollection } from '@/lib/firestore/tenant-scoped-query';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { FIELDS } from '@/config/firestore-field-constants';
 import type { Storage, StorageType } from '@/types/storage/contracts';
@@ -151,19 +153,12 @@ async function handleGetStorages(request: NextRequest, ctx: AuthContext): Promis
         .collection(COLLECTIONS.STORAGE)
         .where(FIELDS.PROJECT_ID, '==', requestedProjectId)
         .get();
-    } else if (ctx.globalRole === 'super_admin') {
-      // 🏢 ADR-232: Super admin — load ALL storages
-      logger.info('Querying all storages (super admin)');
-      snapshot = await getAdminFirestore()
-        .collection(COLLECTIONS.STORAGE)
-        .get();
     } else {
-      // 🏢 ENTERPRISE: Fetch by companyId for tenant isolation
-      logger.info('Querying all storages for company', { companyId: ctx.companyId });
-      snapshot = await getAdminFirestore()
-        .collection(COLLECTIONS.STORAGE)
-        .where(FIELDS.COMPANY_ID, '==', ctx.companyId)
-        .get();
+      // 🔒 ADR-702 §10 — ΕΝΑΣ κλάδος για όλους: η εμβέλεια από το SSoT, όχι από `if (super_admin)`.
+      // Ο super_admin μέσα σε `/o/<εταιρεία>` βλέπει ΜΟΝΟ εκείνη (ADR-232 καθολική όψη: μόνο χωρίς χώρο).
+      const scope = resolveTenantListScopeFromUrl(request.url, ctx);
+      logger.info('Querying storages in scope', { scope: tenantScopeLabel(scope) });
+      snapshot = await tenantScopedCollection(COLLECTIONS.STORAGE, scope).get();
     }
 
     // =========================================================================

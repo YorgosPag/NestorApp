@@ -24,6 +24,8 @@ import type { AuthContext } from '@/lib/auth';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { ApiError, apiSuccess, type ApiSuccessResponse } from '@/lib/api/ApiErrorHandler';
 import { getAdminFirestore, FieldValue } from '@/lib/firebaseAdmin';
+import { resolveTenantListScopeFromUrl } from '@/lib/auth/tenant-scope';
+import { tenantScopedCollection } from '@/lib/firestore/tenant-scoped-query';
 import { createModuleLogger } from '@/lib/telemetry';
 import { createEntity } from '@/lib/firestore/entity-creation.service';
 import { withVersionCheck, ConflictError } from '@/lib/firestore/version-check';
@@ -50,21 +52,15 @@ const logger = createModuleLogger('DxfDimensionStylesRoute');
 // ── List ─────────────────────────────────────────────────────────────────────
 
 export async function handleListDxfDimStyles(
-  _request: NextRequest,
+  request: NextRequest,
   ctx: AuthContext
 ): Promise<NextResponse<DxfDimStylesListResponse>> {
   try {
-    const isSuperAdmin = ctx.globalRole === 'super_admin';
-    const db = getAdminFirestore();
-
+    // 🔒 ADR-702 §10 — η εμβέλεια από το SSoT, όχι από `if (super_admin)`: ο super_admin μέσα σε
+    // `/o/<εταιρεία>` βλέπει ΜΟΝΟ εκείνη· καθολική όψη μόνο χωρίς χώρο και χωρίς `?companyId=`.
     // Single-field filter only (companyId) → no composite index required (CHECK 3.15).
-    // `.limit()` yields a Query base so the conditional `.where()` narrowing type-checks.
-    let query = db.collection(COLLECTIONS.DXF_DIMENSION_STYLES).limit(500);
-    if (!isSuperAdmin) {
-      query = query.where('companyId', '==', ctx.companyId);
-    }
-
-    const snapshot = await query.get();
+    const scope = resolveTenantListScopeFromUrl(request.url, ctx);
+    const snapshot = await tenantScopedCollection(COLLECTIONS.DXF_DIMENSION_STYLES, scope).limit(500).get();
     const styles = snapshot.docs.map((doc) => ({
       id: doc.id,
       ...doc.data(),

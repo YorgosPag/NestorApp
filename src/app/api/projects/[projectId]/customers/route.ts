@@ -20,7 +20,8 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAdminFirestore } from '@/lib/firebaseAdmin';
 import { withAuth, logAuditEvent, requireProjectInTenant, TenantIsolationError } from '@/lib/auth';
 import type { AuthContext, PermissionCache } from '@/lib/auth';
-import { isRoleBypass } from '@/lib/auth/roles';
+import { resolveSuperAdminProjectScope } from '@/lib/auth/super-admin-scope';
+import { projectScopedChildren } from '../../_shared/project-scoped-children';
 import { isPayloadOwnedByCompany } from '@/lib/auth/tenant-ownership';
 import { getContactDisplayName, getPrimaryPhone, getPrimaryEmail } from '@/types/contacts';
 import type { Contact } from '@/types/contacts';
@@ -80,20 +81,18 @@ export const GET = withStandardRateLimit(async function GET(
 
         // ============================================================================
         // STEP 2: GET BUILDINGS FOR THIS PROJECT (Admin SDK + Tenant Filter)
-        // 🏢 ENTERPRISE: Super Admin skips companyId filter (cross-tenant)
+        // 🔒 ADR-702 §10.6 — η εμβέλεια από το SSoT του ADR-356, όχι από `isRoleBypass`: ο super_admin
+        //    μέσα σε `/o/<εταιρεία>` φιλτράρει εκείνη· χωρίς χώρο καμία εταιρεία, αλλά πάντα ΕΝΑ έργο.
         // ============================================================================
 
-        const isSuperAdmin = isRoleBypass(ctx.globalRole);
-        logger.info('Fetching buildings for project', { isSuperAdmin });
+        const projectScope = resolveSuperAdminProjectScope(ctx);
+        const { filterCompanyId } = projectScope;
+        logger.info('Fetching buildings for project', { scope: projectScope.mode });
 
         // 🏢 ADR-209: Single query with normalized projectId (handles string/number mismatch)
-        let buildingsQuery = getAdminFirestore()
-          .collection(COLLECTIONS.BUILDINGS)
-          .where(FIELDS.PROJECT_ID, '==', normalizeProjectIdForQuery(projectId));
-        if (!isSuperAdmin) {
-          buildingsQuery = buildingsQuery.where(FIELDS.COMPANY_ID, '==', ctx.companyId);
-        }
-        const buildingsSnapshot = await buildingsQuery.get();
+        const buildingsSnapshot = await projectScopedChildren(
+          COLLECTIONS.BUILDINGS, FIELDS.PROJECT_ID, normalizeProjectIdForQuery(projectId), projectScope,
+        ).get();
 
         if (buildingsSnapshot.docs.length === 0) {
           logger.info('No buildings found for project');
@@ -116,13 +115,9 @@ export const GET = withStandardRateLimit(async function GET(
         const allProperties: Record<string, unknown>[] = [];
 
         for (const buildingId of buildingIds) {
-          let propertiesQuery = getAdminFirestore()
-            .collection(COLLECTIONS.PROPERTIES)
-            .where(FIELDS.BUILDING_ID, '==', buildingId);
-          if (!isSuperAdmin) {
-            propertiesQuery = propertiesQuery.where(FIELDS.COMPANY_ID, '==', ctx.companyId);
-          }
-          const propertiesSnapshot = await propertiesQuery.get();
+          const propertiesSnapshot = await projectScopedChildren(
+            COLLECTIONS.PROPERTIES, FIELDS.BUILDING_ID, buildingId, projectScope,
+          ).get();
 
           allProperties.push(...propertiesSnapshot.docs.map(propertyDoc => propertyDoc.data()));
         }
@@ -175,12 +170,13 @@ export const GET = withStandardRateLimit(async function GET(
           .where('__name__', 'in', limitedCustomerIds)
           .get();
 
-        // Filter contacts to ensure tenant isolation (extra safety — skip for super admin)
-        const tenantContacts = isSuperAdmin
-          ? contactsSnapshot.docs
+        // Filter contacts to ensure tenant isolation (extra safety) — ίδια εμβέλεια με τα ερωτήματα πάνω:
+        // καμία μόνο για super_admin χωρίς χώρο (ADR-702 §10.6).
+        const tenantContacts = filterCompanyId
           // ADR-742 §4 — σκέτο `===`: επαφή με κενό `companyId` και καλών με
           // χαλασμένο token «ταίριαζαν». Φίλτρο λίστας, άρα **σιωπηλό** (§7ter.1).
-          : contactsSnapshot.docs.filter(doc => isPayloadOwnedByCompany(doc.data(), ctx.companyId));
+          ? contactsSnapshot.docs.filter(doc => isPayloadOwnedByCompany(doc.data(), filterCompanyId))
+          : contactsSnapshot.docs;
 
         logger.info('Contacts found', { count: tenantContacts.length });
 

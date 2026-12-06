@@ -408,5 +408,120 @@ network responses (όχι μόνο του UI):
 
 | Ημ/νία | Αλλαγή |
 |---|---|
+| 2026-12-06 | 🔴 **ΤΕΣΣΕΡΙΣ ΛΙΣΤΕΣ ΠΑΡΕΚΑΜΠΤΑΝ ΤΟ SSoT — ο super_admin ΜΕΣΑ σε `/o/<εταιρεία>` έπαιρνε ΚΑΘΟΛΙΚΗ όψη** (§10, βήμα 1 του σχεδίου «εμβέλεια χώρου», cc #5). Τα `dxf-levels` · `dxf-dimension-styles` · `storages` (χωρίς παράμετρο) · `common-spaces` (χωρίς `buildingId`) αποφάσιζαν με χειρόγραφο `if (super_admin)` / `isRoleBypass` και **δεν ρωτούσαν** το `resolveTenantListScope`. Έτσι η διόρθωση της 2026-09-12 (ο χώρος της διεύθυνσης μετρά) **δεν τις έφτασε ποτέ**. Μετρημένο με test χαρακτηρισμού (19/19 «καθολική όψη») πριν από κάθε αλλαγή. **Θεραπεία χωρίς νέα λογική κρίσης**: `resolveTenantListScopeFromUrl` + `tenantScopedCollection`, και στο `storages` οι κλάδοι super_admin/tenant έγιναν **ένας**. **Άγκυρα**: το test έγινε άγκυρα ορθότητας (`super-admin-workspace-scope-characterization.test.ts`, 23 περιπτώσεις). Βγήκε **κόκκινη πρώτα** (8/23: «μέσα σε /o/comp_A» + «`?companyId=comp_B`» × 4) και μετά 23/23. **Μεταλλάξεις 3/3 σκοτωμένες**: (α) ο ρόλος ξανά αποφασίζει στο dim-styles ⇒ 2 κόκκινες · (β) λάθος δόγμα `resolveTenantScopeFromUrl` στο common-spaces ⇒ κόκκινη η «χωρίς χώρο» · (γ) αγνόηση του `?companyId` στο storages ⇒ κόκκινη η `comp_B`. CHECK 3.68 Κ1′ («ρόλος ρυθμίζει ροή»): **30 → 26**. Κανένας ρόλος εκτός του super_admin δεν αλλάζει συμπεριφορά (`isBypass` = μόνο ο super_admin). **+Βήμα 2 (§10.6)**: `projects/[projectId]/customers` και `projects/structure/[projectId]` ρωτούν πλέον το `resolveSuperAdminProjectScope` (ADR-356, δεδομένα έργου), μαζί και το φίλτρο επαφών στη μνήμη. Άγκυρα κόκκινη πρώτα 3/28, μετά 28/28. Μεταλλάξεις 3/3. Κ1′ **26 → 21** (συνολικά 30 → 21). |
 | 2026-09-12 | 🔴🔴 **ΤΟ ΔΟΓΜΑ ΤΗΣ ΛΙΣΤΑΣ ΑΓΝΟΟΥΣΕ ΤΟΝ ΧΩΡΟ ΤΗΣ ΔΙΕΥΘΥΝΣΗΣ** *(ADR-787 §5.3 ζ, όριο 1)*. Το `resolveTenantListScope` διάβαζε **μόνο** το `?companyId=` — και ο πελάτης το στέλνει σε **ΕΝΑ** σημείο όλου του `src/` (μετρημένο: `SimpleProjectDialog.tsx:106`). Άρα κάθε αίτημα super-admin χωρίς εκείνο το ερώτημα έπαιρνε **`all-tenants`**, ακόμα και μέσα στο `/o/<ΡΟΗ>/buildings`: **λάθος δεδομένα κάτω από διεύθυνση που ονομάζει μία εταιρεία** — η κλάση (α) του ADR-787 §9. Το πλήρωσαν 5 διαδρομές (`buildings-list.handler` · `properties/route` · `floors.shared` · `contacts/owner-property-stats` · `admin/migrate-address-labels`). **Θεραπεία**: όταν δεν υπάρχει `?companyId=` αλλά το αίτημα **δήλωσε** χώρο (`ctx.requestedWorkspace?.kind === 'org'`, δήλωση **κριμένη** από τον `decideMembership` στο σύνορο), η λίστα φιλτράρει στο `ctx.companyId`. Το `?companyId=` **προηγείται επίτηδες**: είναι όρισμα της πράξης, ενώ ο χώρος είναι το περιβάλλον της. Το `all-tenants` μένει **μόνο** για αίτημα που δεν ονόμασε **τίποτα** — *«make any cross-tenant administrative path explicit»* (OWASP Multi-Tenant Cheat Sheet). **+Νέος κοινός φρουρός** `assertQueryableWorkspace(ctx)`: δηλωμένος **ιδιωτικός** χώρος **πετά** `TenantIsolationError` αντί να γίνει `all-tenants` — δεύτερη γραμμή άμυνας, γιατί οι δύο τύποι εμβέλειας μπορούν να εκφράσουν «μία εταιρεία» και «όλες», **όχι** «καμία». Τον ρωτά **και** το δόγμα του ADR-356 (ένας φρουρός, δύο δόγματα — N.18). Άγκυρες: Δ1-Δ7 στο `tenant-scope.test.ts`· μεταλλάξεις Μ6/Μ7 σκοτωμένες. |
 | 2026-07-25 | **Δημιουργία.** Κύκλος #4 της εκστρατείας (μετά 697/698/699). `resolveTenantListScope` + `requireTenantScope` + `tenantScopedCollection` + `tenant-scope-http` + `asApiError`. Διορθώθηκε η απόκλιση buildings↔properties/floors (§1.3) και το ανεξέλεγκτο `?companyId=` στα iso19650 (§1.4). Boy Scout: `loadFloorInTenant`, `guardParentScope`, `tenantIsolationResponse`, πρώτη χρήση `defineRoute` (ADR-602). 68 νέα tests + anchor με self-test· επιδιορθώθηκε και το προϋπάρχον κόκκινο `floors.handlers.create-kind` (§7.2) — ο κανόνας ADR-461 ήταν ανεπαλήθευτος γιατί η σουίτα έσκαγε πριν τον φτάσει. Registry module `tenant-query-scope`. |
+
+---
+
+## 10. Ο διαχειριστής πλατφόρμας μέσα σε χώρο πελάτη βλέπει ΜΟΝΟ αυτόν τον χώρο (2026-12-06)
+
+### 10.1 Το εύρημα
+
+Η διόρθωση της 2026-09-12 (§9) έκανε το `resolveTenantListScope` να τιμά τη δήλωση χώρου
+(`requestedWorkspace.kind === 'org'`). Τέσσερις λίστες χωρίς γονέα όμως **δεν το ρωτούσαν ποτέ**:
+αποφάσιζαν μόνες τους, με χειρόγραφο κλάδο ρόλου, οπότε η διόρθωση δεν τις έφτασε.
+
+| Διαδρομή | Πριν | Επίπτωση σε super_admin μέσα σε `/o/A` |
+|---|---|---|
+| `dxf-levels.handlers.ts` (`handleListDxfLevels`) | `if (!isSuperAdmin) where(companyId)` | καθολική όψη |
+| `dxf-dimension-styles.handlers.ts` (`handleListDxfDimStyles`) | ίδιο | καθολική όψη |
+| `storages/route.ts` (χωρίς `projectId`/`buildingId`) | `else if (=== 'super_admin') collection.get()` | καθολική όψη |
+| `common-spaces/route.ts` (χωρίς `buildingId`) | `if (isRoleBypass) collection.get()` | καθολική όψη |
+
+**Γιατί καμία πύλη δεν το έπιασε:** το CHECK 3.35 ρωτά «έχει η αλυσίδα `where(companyId)`;». Ένα
+`where(companyId)` **μέσα σε** `if (!isSuperAdmin)` μετρά ως φιλτραρισμένο. Η πύλη δεν ρωτά **ποιος
+αποφασίζει αν εφαρμόζεται** το φίλτρο. Αυτό είναι το βήμα 4 του σχεδίου (κανόνας R5 στο CHECK 3.35, ADR-747).
+
+### 10.2 Η έρευνα: πώς το κάνουν οι μεγάλοι
+
+| Παίκτης | Διαχειριστής πλατφόρμας μέσα σε χώρο πελάτη |
+|---|---|
+| Odoo (multi-company) | Ορατότητα = `company_id in company_ids`, δηλαδή οι εταιρείες που **επέλεξε** στον διακόπτη. Επιλεγμένη εταιρεία ⇒ μόνο αυτή. |
+| Google Workspace (reseller) | Ανοίγει **τη** κονσόλα **ενός** πελάτη, με ρητό δικαίωμα. |
+| Microsoft Entra | Ο tenant **είναι** το σύνορο ασφαλείας. |
+| Salesforce («Log in as») | Πρόσβαση σε **έναν** οργανισμό, ανακλητή, καταγεγραμμένη. |
+
+Κοινός παρονομαστής: μέσα σε χώρο πελάτη ⇒ **μόνο** εκείνος ο χώρος. Η καθολική όψη υπάρχει μόνο ως
+**ρητή** διαδρομή χωρίς χώρο, όπως λέει ήδη το §9 και το OWASP (*«make any cross-tenant administrative path
+explicit»*). **Δεν χρειάστηκε νέα πολιτική, χρειάστηκε να εφαρμοστεί η υπάρχουσα.**
+Πηγές: [Odoo Multi-company Guidelines](https://www.odoo.com/documentation/master/developer/howtos/company.html) ·
+[Google: Access a customer's Admin console](https://knowledge.workspace.google.com/reseller/workspace/customers/access-a-customers-admin-console) ·
+[Microsoft Entra: delegated administration](https://learn.microsoft.com/en-us/entra/architecture/secure-introduction) ·
+[Salesforce: Log In to Subscriber Orgs](https://developer.salesforce.com/docs/atlas.en-us.pkg2_dev.meta/pkg2_dev/lma_logging_in_to_sub_org.htm) ·
+[AWS SaaS Lens SEC 2](https://wa.aws.amazon.com/saas.question.SEC_2.en.html).
+
+### 10.3 Η θεραπεία: καμία νέα λογική κρίσης
+
+```ts
+const scope = resolveTenantListScopeFromUrl(request.url, ctx);   // κρίση: §2.1 + §9
+let query = tenantScopedCollection(COLLECTIONS.X, scope);        // εφαρμογή: §2.3
+```
+
+- `dxf-levels`: πρώτα το scope, μετά `buildingId`/`floorId`, μετά `orderBy('order')`. Το σχήμα του ερωτήματος
+  για super_admin μέσα σε χώρο είναι **το ίδιο** με όσο ήδη έτρεχε για κάθε άλλο ρόλο, άρα δεν χρειάζεται νέος
+  δείκτης. Αυτό το λέει η ανάγνωση του κώδικα· η μέτρηση γίνεται με το CHECK 3.91 στο βήμα 4.
+- `dxf-dimension-styles`: `tenantScopedCollection(...).limit(500)`.
+- `storages`: οι κλάδοι super_admin και tenant έγιναν **ένας**.
+- `common-spaces`: ο κλάδος χωρίς `buildingId`· το import `isRoleBypass` έφυγε.
+
+| Καλών | Φίλτρο `companyId` |
+|---|---|
+| super_admin μέσα σε `/o/comp_A` | `comp_A` (**αλλαγή**: πριν κανένα) |
+| super_admin χωρίς χώρο | κανένα (αμετάβλητο, νόμιμη ρητή όψη) |
+| super_admin με `?companyId=comp_B` | `comp_B` (**αλλαγή**: πριν κανένα) |
+| οποιοσδήποτε άλλος ρόλος | ο δικός του χώρος (αμετάβλητο· `isBypass` έχει μόνο ο super_admin) |
+
+### 10.4 Επαλήθευση
+
+- **Άγκυρα:** `src/lib/auth/__tests__/super-admin-workspace-scope-characterization.test.ts`. Γεννήθηκε ως
+  χαρακτηρισμός (19/19 «καθολική όψη»)· έγινε άγκυρα ορθότητας, **κόκκινη πρώτα** (8/23), μετά 23/23.
+  Οι δύο διαδρομές παιδιών έργου (`customers` · `structure`) μένουν εκεί ως χαρακτηρισμός μέχρι το βήμα 2.
+- Η υπάρχουσα σουίτα `dxf-levels/__tests__/level-building-scope-guard.test.ts`: 11/11.
+- **Μεταλλάξεις 3/3** (αντίγραφο + `trap` + `cmp`): (α) ο ρόλος αποφασίζει ξανά ⇒ 2 κόκκινες · (β) δόγμα
+  `resolveTenantScopeFromUrl` ⇒ κόκκινη η «χωρίς χώρο» · (γ) αγνόηση του `?companyId` ⇒ κόκκινη η `comp_B`.
+- CHECK 3.68 Κ1′ (`npm run authority-registry:report`): 🔶 «ρόλος ρυθμίζει ροή» **30 → 26**.
+
+### 10.5 Τι μένει (σχέδιο `HANDOFFS/2026-12-06_cc5_tenant-scope-plan.md`)
+
+- **Βήμα 4:** κανόνας R5 στο CHECK 3.35, ώστε ο ρόλος που αποφασίζει **αν** εφαρμόζεται το φίλτρο χώρου να είναι παράβαση.
+
+### 10.6 Τα παιδιά ΕΝΟΣ έργου: το άλλο δόγμα (ADR-356), όχι λίστα περιήγησης
+
+`projects/[projectId]/customers` και `projects/structure/[projectId]` είχαν το ίδιο χειρόγραφο
+`if (!isSuperAdmin) where(companyId)`. Εδώ το πρόβλημα ήταν μικρότερο (🟡), γιατί η εμβέλεια είναι πάντα **ένα**
+έργο (`where(projectId)`, μετά από έλεγχο ιδιοκτησίας). Έμενε όμως ανοιχτή η διαρροή από **ασυνεπή** έγγραφα:
+κτίριο, μονάδα ή επαφή άλλης εταιρείας κρεμασμένα κάτω από έργο της A.
+
+Αυτά είναι δεδομένα **έργου**, όχι λίστα περιήγησης, άρα ρωτούν το **ADR-356** (§6.1, «project-data routes …
+should delegate»), όχι το `resolveTenantListScope`. Η διαφορά: το `?companyId=` **δεν** μετρά εδώ, μόνο ο χώρος.
+
+```ts
+const projectScope = resolveSuperAdminProjectScope(ctx);                     // κρίση: ADR-356
+// εφαρμογή: ΕΝΑΣ βοηθός (`projects/_shared/project-scoped-children.ts`) — κτίρια ανά έργο · ακίνητα/μονάδες ανά κτίριο
+projectScopedChildren(COLLECTIONS.BUILDINGS, FIELDS.PROJECT_ID, normalizeProjectIdForQuery(projectId), projectScope)
+const { filterCompanyId } = projectScope;
+// customers, φίλτρο επαφών στη μνήμη (ADR-742 §4):
+filterCompanyId ? docs.filter(d => isPayloadOwnedByCompany(d.data(), filterCompanyId)) : docs
+```
+
+| Καλών | Φίλτρο | Επαφές άλλης εταιρείας (customers) |
+|---|---|---|
+| super_admin μέσα σε `/o/comp_A` | `comp_A` (**αλλαγή**) | κόβονται (**αλλαγή**) |
+| super_admin χωρίς χώρο | κανένα, μέσα στο ένα έργο (αμετάβλητο) | περνούν (αμετάβλητο) |
+| οποιοσδήποτε άλλος ρόλος | ο δικός του χώρος (αμετάβλητο) | κόβονται (αμετάβλητο) |
+
+**Επαλήθευση:**
+- Άγκυρα (ίδιο αρχείο με §10.4): νέες γραμμές «super_admin χωρίς χώρο» και ένα test για το **φίλτρο επαφών στη
+  μνήμη** (δύο αγοραστές, ο ένας επαφή της comp_B). **Κόκκινη πρώτα** 3/28, μετά 28/28.
+- `project-tenant-concealment.test.ts` 11/11.
+- **Μεταλλάξεις 3/3** (αντίγραφο + `trap` + `cmp`): (δ) ο ρόλος (`mode === 'tenant'`) αποφασίζει το φίλτρο επαφών ⇒
+  κόκκινη · (ε) ο ρόλος αποφασίζει το φίλτρο κτιρίων στο structure ⇒ κόκκινη · (ζ) πάντα `ctx.companyId` ⇒ κόκκινες
+  οι 2 γραμμές «χωρίς χώρο».
+- **CHECK 3.28 (jscpd)**: η πρώτη εκδοχή έγραφε την τριάδα `collection · where(γονέας) · if (filterCompanyId)
+  scopeQueryToCompany` **τέσσερις** φορές (κτίρια + ακίνητα/μονάδες, στις δύο διαδρομές) και ο hook μπλόκαρε κλώνο 8
+  γραμμών. Θεραπεία: **ένας** βοηθός εφαρμογής, `projectScopedChildren(συλλογή, πεδίο γονέα, τιμή, εμβέλεια)`, δίπλα
+  στους άλλους κοινούς βοηθούς έργου. Η κρίση μένει στο `resolveSuperAdminProjectScope`. Άγκυρα 28/28 · concealment
+  11/11 · `jscpd:diff` καθαρό.
+- CHECK 3.68 Κ1′: **26 → 21**. CHECK 3.35: customers 1 και structure 2, **ίδια** με τη baseline (`__name__ in` των
+  επαφών · αποθήκες/θέσεις στάθμευσης ανά κτίριο, εκτός εμβέλειας).
