@@ -81,34 +81,11 @@ export function throttleMouseEvents(
 }
 
 /**
- * Get current device pixel ratio
+ * 🏢 ADR-117 · ADR-549 Φ8 — η ανάγνωση του dpr και η μετατροπή CSS px → pixel συσκευής ζουν στο
+ * `@/lib/cursor/device-pixels` (ανυψώθηκαν για να τα μοιράζεται ο ρασταροποιητής δεικτών εκτός dxf).
+ * Επανεξάγονται εδώ αμετάβλητα για τους υπάρχοντες importers.
  */
-export function getDevicePixelRatio(): number {
-  return typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
-}
-
-/**
- * 🏢 ADR-117: DPI-Aware Pixel Calculations Centralization
- * Convert CSS pixels to device/physical pixels
- *
- * Use this for canvas buffer size calculations where you need
- * to multiply CSS dimensions by DPR and round to integers.
- *
- * @param cssPixels - Value in CSS pixels
- * @param dpr - Device pixel ratio (defaults to current device)
- * @returns Rounded physical pixel value
- *
- * @example
- * // Before (scattered pattern):
- * canvas.width = Math.round(width * dpr);
- *
- * // After (centralized):
- * canvas.width = toDevicePixels(width, dpr);
- */
-export function toDevicePixels(cssPixels: number, dpr?: number): number {
-  const ratio = dpr ?? getDevicePixelRatio();
-  return Math.round(cssPixels * ratio);
-}
+export { getDevicePixelRatio, toDevicePixels } from '@/lib/cursor/device-pixels';
 
 /**
  * Scale crosshair size for device pixel ratio

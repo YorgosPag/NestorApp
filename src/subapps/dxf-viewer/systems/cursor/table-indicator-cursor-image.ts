@@ -50,7 +50,10 @@
  * @see docs/centralized-systems/reference/adrs/ADR-739-canvas-table-system.md §31
  */
 
-import { getDevicePixelRatio, toDevicePixels } from './utils';
+// 🔴 ADR-549 Φ8 — ο ΕΝΑΣ ρασταροποιητής (dpr ⇒ συρρίκνωση CSS ⇒ φράγμα συσκευής ⇒ canvas ⇒ PNG ⇒
+// σημείο ενέργειας ⇒ `image-set` ή `url`) ζει στο lib: τον μοιράζονται το σταυρόνημα, αυτή η μονάδα
+// και οι κέρσορες αλλαγής μεγέθους εκτός dxf. Εδώ μένει ΜΟΝΟ το μελάνι.
+import { rasterizeCursorValue, type RasterCursorSpec } from '@/lib/cursor/raster-cursor';
 // 🔴 ADR-768 Βήμα 5 (N.7.1) — τα **σχήματα** μετακόμισαν όταν ο τέταρτος ένοικος πέρασε τις 500
 // γραμμές. Η τομή είναι η ίδια που ήδη δηλώνει ο `rasterizeCursorValue`: εδώ το **τίμημα της
 // συσκευής**, εκεί το **μελάνι**.
@@ -64,12 +67,6 @@ import {
 // Το ίδιο δημόσιο πρόσωπο με πριν: ο τύπος γεννιέται πλέον δίπλα στη γεωμετρία του, αλλά οι
 // καταναλωτές του builder δεν οφείλουν να μάθουν ότι υπάρχει δεύτερο αρχείο.
 export type { TableArrowDirection };
-
-/**
- * Μέγιστη πλευρά δείκτη σε **pixel συσκευής**. Πάνω από αυτό, Windows/Chrome απορρίπτουν
- * σιωπηλά τη δήλωση — δες την κεφαλίδα. Ίδια τιμή με το σταυρόνημα, ίδιος λόγος.
- */
-const MAX_CURSOR_DEVICE_PX = 32;
 
 /** Ζητούμενη πλευρά **του βέλους** σε CSS px· συρρικνώνεται ώστε το φυσικό να μένει υπό όριο. */
 const ARROW_CSS_PX = 20;
@@ -104,57 +101,13 @@ const GESTURE_CROSS_CSS_PX = 22;
 /** Μικρότερη πλευρά που ζωγραφίζουμε ποτέ (κρατά το βέλος αναγνωρίσιμο σε ακραίο dpr). */
 const MIN_CURSOR_CSS_PX = 10;
 
+/** Η αίτηση προς τον ρασταροποιητή: όλοι οι δείκτες του πίνακα μοιράζονται το ίδιο κάτω όριο. */
+function spec(requestedCssPx: number, fallback: string): RasterCursorSpec {
+  return { requestedCssPx, minCssPx: MIN_CURSOR_CSS_PX, fallback };
+}
+
 /** Πάχος φωτοστέφανου σε CSS px — δες την κεφαλίδα για το γιατί ζωγραφίζεται πρώτο. */
 const OUTLINE_CSS_PX = 2;
-
-/**
- * 🔴 **Ο ΕΝΑΣ ΡΑΣΤΑΡΟΠΟΙΗΤΗΣ** — και οι **τρεις** παγίδες της κεφαλίδας, γραμμένες μία φορά.
- *
- * Εξήχθη όταν γεννήθηκε ο **δεύτερος** καταναλωτής (ο σταυρός συμπλήρωσης, ADR-754 §14): η
- * αλληλουχία «dpr ⇒ συρρίκνωση CSS ⇒ φράγμα συσκευής ⇒ canvas ⇒ `toDataURL` ⇒ σημείο ενέργειας
- * ⇒ `image-set` ή `url`» είναι ~20 γραμμές που **δεν** επιτρέπεται να υπάρχουν δύο φορές: το
- * CHECK 3.28 (jscpd, N.18) τις χαρακτηρίζει sibling clone, και —πολύ χειρότερα— η μία θα
- * ξεχνούσε τη διόρθωση του `emittedCssSize` σε `dpr < 1` και ο δείκτης της θα διάβαζε λάθος
- * pixel, **σιωπηλά**.
- *
- * Ό,τι μένει στον καλούντα είναι **μόνο το μελάνι** — και ο μετασχηματισμός του, επίτηδες: το
- * βέλος θέλει συντεταγμένες **CSS px** (το πάχος του φωτοστέφανου είναι σχεδιαστικό μέγεθος),
- * ο σταυρός θέλει **pixel συσκευής** (η ευκρίνειά του είναι όλο του το νόημα). Ένας
- * επιβεβλημένος κοινός μετασχηματισμός θα ακύρωνε το ένα από τα δύο.
- */
-function rasterizeCursorValue(
-  requestedCssPx: number,
-  fallback: string,
-  draw: (ctx: CanvasRenderingContext2D, cssSize: number, devicePx: number, dpr: number) => void,
-): string {
-  // Χωρίς canvas (SSR / περιβάλλον test): ο δείκτης υποβαθμίζεται σε κάτι λογικό αντί να πετάξει.
-  if (typeof document === 'undefined') return fallback;
-
-  const dpr = getDevicePixelRatio();
-  const maxCssForDevice = MAX_CURSOR_DEVICE_PX / dpr;
-  const cssSize = Math.max(MIN_CURSOR_CSS_PX, Math.min(requestedCssPx, maxCssForDevice));
-  const devicePx = Math.min(toDevicePixels(cssSize, dpr), MAX_CURSOR_DEVICE_PX);
-
-  const canvas = document.createElement('canvas');
-  canvas.width = devicePx;
-  canvas.height = devicePx;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return fallback;
-
-  draw(ctx, cssSize, devicePx, dpr);
-
-  const dataUrl = canvas.toDataURL('image/png');
-  // Το εμφανιζόμενο μέγεθος διαφέρει ανά διαδρομή εκπομπής, και το σημείο ενέργειας δηλώνεται σε
-  // **εμφανιζόμενα** CSS px: με `image-set(... Nx)` το ράστερ δείχνεται στο `cssSize`, με σκέτο
-  // `url()` δείχνεται 1:1 στο `devicePx`. Ίδια διόρθωση με το σταυρόνημα (ADR-549 Φ8, 2026-07-04)
-  // — χωρίς αυτήν, σε dpr κάτω από 1 (σελίδα στο 80%) το σημείο ενέργειας ξεφεύγει από το κέντρο.
-  const emittedCssSize = dpr > 1 ? cssSize : devicePx;
-  const hot = Math.round(emittedCssSize / 2);
-
-  return dpr > 1
-    ? `image-set(url("${dataUrl}") ${dpr}x) ${hot} ${hot}, ${fallback}`
-    : `url("${dataUrl}") ${hot} ${hot}, ${fallback}`;
-}
 
 /**
  * Χτίζει τιμή CSS `cursor`: PNG του παχιού βέλους με σημείο ενέργειας στο **κέντρο** του, συν
@@ -164,7 +117,7 @@ export function buildTableArrowCursorValue(direction: TableArrowDirection): stri
   // `pointer` ως εφεδρεία: δηλώνει «πατιέται», που είναι ακριβώς το μήνυμα του βέλους. Ένα
   // `default` θα έλεγε το αντίθετο, και είναι η τιμή που πραγματικά εμφανίζεται αν το PNG
   // απορριφθεί — δηλαδή η εφεδρεία ΔΕΝ είναι διακοσμητική.
-  return rasterizeCursorValue(ARROW_CSS_PX, 'pointer', (ctx, cssSize, devicePx) => {
+  return rasterizeCursorValue(spec(ARROW_CSS_PX, 'pointer'), (ctx, cssSize, devicePx) => {
     // Ζωγραφίζουμε σε συντεταγμένες CSS px πάνω σε φυσικό backing store → ευκρινές σε HiDPI.
     ctx.scale(devicePx / cssSize, devicePx / cssSize);
     traceArrow(ctx, cssSize, direction);
@@ -225,7 +178,7 @@ export function buildTableArrowCursorValue(direction: TableArrowDirection): stri
  * `'round'` τις στρογγύλευε σε δείκτη 18 px — δηλαδή ακριβώς το «δεν έχει καθαρές γραμμές».
  */
 export function buildTableMoveCursorValue(): string {
-  return rasterizeCursorValue(GESTURE_CROSS_CSS_PX, 'move', (ctx, cssSize, devicePx) =>
+  return rasterizeCursorValue(spec(GESTURE_CROSS_CSS_PX, 'move'), (ctx, cssSize, devicePx) =>
     inkWhiteBodyBlackInnerOutline(ctx, cssSize, devicePx, traceMoveCross),
   );
 }
@@ -309,7 +262,7 @@ function inkWhiteBodyBlackInnerOutline(
  * το ράστερ έφτασε στην οθόνη το απαντά το όργανο του §31.11 (`fingerprintCursorValue`).
  */
 export function buildTableFillCursorValue(): string {
-  return rasterizeCursorValue(GESTURE_CROSS_CSS_PX, 'crosshair', (ctx, _cssSize, devicePx, dpr) => {
+  return rasterizeCursorValue(spec(GESTURE_CROSS_CSS_PX, 'crosshair'), (ctx, _cssSize, devicePx, dpr) => {
     // Πάχος **σε pixel συσκευής**: 1 στο 100%, 2 στο 200%, 3 στο 300%. Ποτέ κλάσμα — δες την
     // κεφαλίδα για το γιατί το κλάσμα είναι όλο το πρόβλημα.
     const bar = Math.max(1, Math.round(dpr));
@@ -369,7 +322,7 @@ const PAINT_CURSOR_CSS_PX = 24;
 
 /** Χτίζει τιμή CSS `cursor` για το οπλισμένο πινέλο μορφοποίησης. Δες την κεφαλίδα από πάνω. */
 export function buildTableFormatPaintCursorValue(): string {
-  return rasterizeCursorValue(PAINT_CURSOR_CSS_PX, 'copy', (ctx, cssSize, devicePx) =>
+  return rasterizeCursorValue(spec(PAINT_CURSOR_CSS_PX, 'copy'), (ctx, cssSize, devicePx) =>
     inkWhiteBodyBlackInnerOutline(ctx, cssSize, devicePx, tracePaintGlyph),
   );
 }

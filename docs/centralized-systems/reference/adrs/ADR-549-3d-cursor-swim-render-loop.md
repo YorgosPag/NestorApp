@@ -347,6 +347,19 @@ compositing — αν big-player πρακτική το διαψεύδει, ακο
 ---
 
 ## Changelog
+- **2026-12-06** — ♻️ **Phase 8 — ο ρασταροποιητής δεικτών υλικού ανυψώθηκε στο `src/lib/cursor/` (ΧΩΡΙΣ αλλαγή συμπεριφοράς · ADR-957 §3.30, commit 4g-0).**
+  **Γιατί:** οι κέρσορες αλλαγής μεγέθους που γυρίζουν με το στρώμα (επεξεργαστής βίντεο, 4g) χρειάζονται τον ΙΔΙΟ μηχανισμό
+  PNG + όριο 32 pixel συσκευής + σημείο ενέργειας σε dpr < 1, έξω από το dxf. Δεύτερη υλοποίηση = δεύτερη ευκαιρία να
+  ξεχαστεί η διόρθωση της 2026-07-04 (παρακάτω).
+  **Τι:** `src/lib/cursor/raster-cursor.ts` = `rasterizeCursorValue(spec, ink)` + `MAX_CURSOR_DEVICE_PX` (το κάτω όριο CSS
+  γίνεται παράμετρος `minCssPx`: 8 σταυρόνημα · 10 δείκτες πίνακα) · `src/lib/cursor/device-pixels.ts` =
+  `getDevicePixelRatio` / `toDevicePixels` (το `systems/cursor/utils.ts` τα **ξαναεξάγει** για τους υπάρχοντες importers).
+  **Boy Scout (εγκρίθηκε, 87):** το `buildCrosshairCursorValue` ήταν **κλώνος** του ρασταροποιητή (ίδια αλληλουχία dpr ⇒
+  συρρίκνωση ⇒ φράγμα ⇒ canvas ⇒ PNG ⇒ hotspot ⇒ `image-set`/`url`) ⇒ περνά πλέον από το SSoT· μένει μόνο το μελάνι του.
+  Στο dxf μένουν: σχήματα, builders, `device-pixel-ratio.ts`, `cursor-apply-audit.ts`, `useCrosshairCursor.ts`.
+  **Απόδειξη αμεταβλητότητας:** τα tests του `systems/cursor/__tests__` (ακριβείς τιμές `cursor`) πράσινα **αμετάβλητα** +
+  νέο `src/lib/cursor/__tests__/raster-cursor.test.ts` (dpr 0,8/1/1,5/2 · όριο 32 · κάτω όριο · εφεδρεία πάντα) + μετάλλαξη
+  «χωρίς τη διόρθωση dpr < 1».
 - **2026-07-05** — 🐛 **Phase 8 bugfix: crash «useGripContext must be used within a GripProvider» στο read-only 3D preview των Properties (browser-reported Giorgio).**
   **Συμπτώμα:** `/properties?view=floorplan&…&mediaTab=floorplan-floor` → λευκή οθόνη + error boundary. Stack:
   `Bim3DReadOnlyOverlay → BimViewport3D → useCrosshairCursor → useGripContext (throw)`.

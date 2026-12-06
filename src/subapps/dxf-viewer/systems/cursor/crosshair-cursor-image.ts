@@ -29,15 +29,9 @@
  * @module systems/cursor/crosshair-cursor-image
  */
 
-import { getDevicePixelRatio, toDevicePixels } from './utils';
-
-/**
- * Max cursor side in DEVICE pixels. Windows/Chrome silently reject a hardware cursor larger than
- * this → the whole `cursor` declaration drops and the element's class cursor takes over ⇒ the
- * crosshair vanishes. Browser-verified (ADR-549 Phase 8). Keeping the device size ≤ this on every
- * dpr guarantees the cursor is NEVER rejected on HiDPI monitors or with browser page-zoom.
- */
-const MAX_CURSOR_DEVICE_PX = 32;
+// ADR-549 Phase 8 — the ONE rasterizer (device-size cap · `image-set` · dpr<1 hotspot fix) lives in
+// the lib, shared with the table indicators and the resize cursors. Only the INK stays here.
+import { rasterizeCursorValue } from '@/lib/cursor/raster-cursor';
 
 /** Smallest CSS side we ever render (keeps the crosshair usable at extreme dpr). */
 const MIN_CURSOR_CSS_PX = 8;
@@ -89,47 +83,21 @@ function drawCrosshair(ctx: CanvasRenderingContext2D, o: Required<Omit<Crosshair
  * Returns the bare `crosshair` keyword when no canvas is available (SSR / test env).
  */
 export function buildCrosshairCursorValue(opts: CrosshairCursorOptions): string {
-  if (typeof document === 'undefined') return 'crosshair';
-  const dpr = getDevicePixelRatio();
-  // Shrink the CSS size so `cssSize * dpr` (the device size) never exceeds the cap.
-  const maxCssForDevice = MAX_CURSOR_DEVICE_PX / dpr;
-  const cssSize = Math.max(MIN_CURSOR_CSS_PX, Math.min(opts.size ?? 32, maxCssForDevice));
-  const devicePx = Math.min(toDevicePixels(cssSize, dpr), MAX_CURSOR_DEVICE_PX);
-  // ⚠️ HOTSPOT vs VISUAL CENTRE (ADR-549 Phase 8 fix, 2026-07-04): the hotspot must sit on
-  // the crosshair's visual centre in the image's DISPLAYED CSS-px space, else the true
-  // pointer (what the canvas reads on click) drifts from the cross the user sees. The
-  // displayed size differs by emit path (see the return below):
-  //   • dpr > 1 → `image-set(url … ${dpr}x)` shows the raster at devicePx/dpr = cssSize.
-  //   • dpr ≤ 1 → a plain `url()` shows the raster 1:1 = devicePx.
-  // The drawn cross is always centred at devicePx/2 in the raster. Using `cssSize/2` was
-  // correct only when devicePx == cssSize (dpr == 1 or 2); on a sub-1 dpr (e.g. 80% zoom →
-  // dpr 0.8: cssSize 32 but devicePx 26) it put the hotspot ~3px below-right of the visual
-  // centre → the "cursor centre ≠ read point" drift Giorgio hit (rectangle side off ~5cm).
-  const emittedCssSize = dpr > 1 ? cssSize : devicePx;
-  const hot = Math.round(emittedCssSize / 2);
-
-  const canvas = document.createElement('canvas');
-  canvas.width = devicePx;
-  canvas.height = devicePx;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) return 'crosshair';
-  // Draw in CSS-px coordinates onto the physical-px backing store → crisp on HiDPI.
-  const scale = devicePx / cssSize;
-  ctx.scale(scale, scale);
-  drawCrosshair(ctx, {
-    color: opts.color,
-    lineWidth: opts.lineWidth ?? 1,
-    size: cssSize,
-    gap: Math.max(0, opts.gap ?? 6),
-    pickbox: Math.max(0, opts.pickbox ?? 0),
-    opacity: opts.opacity ?? 1,
+  // ⚠️ HOTSPOT vs VISUAL CENTRE (ADR-549 Phase 8 fix, 2026-07-04): the hotspot sits on the drawn
+  // centre in the image's DISPLAYED CSS-px space — on a sub-1 dpr (80% zoom) `cssSize/2` drifted
+  // ~3px from the cross the user sees. The rasterizer owns that fix for every cursor now.
+  const spec = { requestedCssPx: opts.size ?? 32, minCssPx: MIN_CURSOR_CSS_PX, fallback: 'crosshair' };
+  return rasterizeCursorValue(spec, (ctx, cssSize, devicePx) => {
+    // Draw in CSS-px coordinates onto the physical-px backing store → crisp on HiDPI.
+    const scale = devicePx / cssSize;
+    ctx.scale(scale, scale);
+    drawCrosshair(ctx, {
+      color: opts.color,
+      lineWidth: opts.lineWidth ?? 1,
+      size: cssSize,
+      gap: Math.max(0, opts.gap ?? 6),
+      pickbox: Math.max(0, opts.pickbox ?? 0),
+      opacity: opts.opacity ?? 1,
+    });
   });
-
-  const dataUrl = canvas.toDataURL('image/png');
-  // dpr > 1 → declare the physical raster as `Nx` so the browser shows it at `cssSize` CSS px
-  // (crisp). dpr == 1 → a plain `url()` (maximum compatibility). Both keep the `crosshair` keyword
-  // fallback so a native crosshair shows if the url token is ever ignored.
-  return dpr > 1
-    ? `image-set(url("${dataUrl}") ${dpr}x) ${hot} ${hot}, crosshair`
-    : `url("${dataUrl}") ${hot} ${hot}, crosshair`;
 }
