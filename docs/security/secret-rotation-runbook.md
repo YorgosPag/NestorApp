@@ -224,7 +224,7 @@ record — χωρίς αυτό η καταστολή είναι ατεκμηρί
 | Επίπεδο | Κατάσταση | Κενό |
 |---|---|---|
 | **pre-commit CHECK 14** — `gitleaks protect --staged` | ✅ Υπάρχει (`scripts/git-hooks/pre-commit:835`) | **Soft**: αν το binary λείπει, μόνο προειδοποιεί. Σε μηχάνημα χωρίς `gitleaks` περνούν όλα. |
-| **CI full-history** — `gitleaks-scan.yml` | ✅ Υπάρχει, pinned v8.18.4, authoritative | Πιάνει **μετά** το push· το secret έχει ήδη φύγει προς τα έξω |
+| **CI full-history** — `gitleaks-scan.yml` | ✅ Υπάρχει, pinned **v8.30.1 + έλεγχος sha256** (ADR-598 2026-12-06· πριν v8.18.4), authoritative | Πιάνει **μετά** το push· το secret έχει ήδη φύγει προς τα έξω |
 | **GitHub push protection** | ❌ Δεν είναι ενεργό | Είναι το **μόνο** επίπεδο που μπλοκάρει *πριν* φτάσει στον GitHub |
 
 **Πρόταση (δεν υλοποιήθηκε — απόφαση Giorgio):**

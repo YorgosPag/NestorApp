@@ -29,15 +29,16 @@ permissions:
   contents: read
 
 env:
-  # ⚠️ ΜΗΝ ΑΝΑΒΑΘΜΙΣΕΙΣ ΧΩΡΙΣ ΝΑ ΞΑΝΑΜΕΤΡΗΣΕΙΣ ΤΟΝ ΘΟΡΥΒΟ.
-  # Δοκιμάστηκε η 8.30.1 (2026-08-21) και ΑΠΟΡΡΙΦΘΗΚΕ ΜΕ ΜΕΤΡΗΣΗ: οι νέοι της
-  # κανόνες `curl-auth-header` + `linkedin-client-id` προσθέτουν 5 ψευδώς θετικά
-  # (παραδείγματα curl σε localhost μέσα σε τεκμηρίωση· ένας δεκαδικός αριθμός σε
-  # αποθηκευμένη ξένη σελίδα) ⇒ 12 ευρήματα με 8 θόρυβο = **67%**, έναντι **20%**
-  # εδώ. Ο στόχος του runbook (docs/security/secret-rotation-runbook.md §0) είναι
-  # το κόκκινο να είναι «ειλικρινές σήμα, όχι θόρυβος» — η αναβάθμιση υπηρετεί
-  # ΤΟ ΑΝΤΙΘΕΤΟ. Νεότερη έκδοση = περισσότεροι κανόνες, ΟΧΙ αυτομάτως καλύτερη πύλη.
-  GITLEAKS_VERSION: '8.18.4'
+  # ⚠️ ΜΗΝ ΑΛΛΑΞΕΙΣ ΕΚΔΟΣΗ ΧΩΡΙΣ ΝΑ ΞΑΝΑΜΕΤΡΗΣΕΙΣ ΤΟΝ ΘΟΡΥΒΟ ΣΕ ΟΛΟ ΤΟ ΙΣΤΟΡΙΚΟ (ADR-598 2026-12-06).
+  # 8.18.4 → 8.30.1: το `.gitleaks.toml` είχε μπλοκ `[[allowlists]]` που η 8.18.4 αγνοούσε σιωπηλά
+  # και που η 8.30.1 ΑΡΝΙΟΤΑΝ να φορτώσει μαζί με το παλιό `[allowlist]`. Μετρημένο στην 8.30.1:
+  # 18 ευρήματα (4 γνήσια + 14 θόρυβος, μαζί τα 5 των νέων κανόνων `curl-auth-header` /
+  # `linkedin-client-id`) ⇒ μετά τη διαλογή ανά τιμή **4, μόνο τα γνήσια, 0% θόρυβος**.
+  # (Η απόρριψη της 2026-08-21 μετρούσε θόρυβο πριν από τη διαλογή· η διαλογή είναι η θεραπεία,
+  # όχι η παλιά έκδοση.)
+  GITLEAKS_VERSION: '8.30.1'
+  # SHA-256 του επίσημου gitleaks_8.30.1_checksums.txt (linux_x64). Λάθος ⇒ το βήμα αποτυγχάνει.
+  GITLEAKS_SHA256: '551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb'
 
 jobs:
   gitleaks:
@@ -54,6 +55,7 @@ jobs:
         run: |
           set -euo pipefail
           curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz" -o gitleaks.tar.gz
+          echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum -c -
           tar -xzf gitleaks.tar.gz gitleaks
           sudo install -m 0755 gitleaks /usr/local/bin/gitleaks
           gitleaks version
