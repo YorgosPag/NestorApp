@@ -28,7 +28,7 @@ const ts = require('typescript');
 
 const MG = require('../module-graph');
 const SLICE = require('../i18n-shell-slice/config');
-const { readRegistry } = require('../i18n-shell-slice/lazy-registry-read');
+const { readRegistry, REGISTRY_CALLS } = require('../i18n-shell-slice/lazy-registry-read');
 const { parseSource } = require('../i18n-shell-slice/key-extract');
 const { toPosix } = require('./tree');
 
@@ -46,9 +46,11 @@ function declaredRegistries(input) {
 function loadRegistryIndex(projectRoot, ctx) {
   const byRegistry = new Map();
   const ownKeys = new Map();
+  const aliases = new Map();
   const readText = abs => ctx.input.read(toPosix(abs));
   for (const registry of declaredRegistries(ctx.input)) {
-    if (ctx.input.read(registry) === null) continue; // λείπει ⇒ καμία ακρίβεια, ποτέ σιωπηλή απαλλαγή
+    const text = ctx.input.read(registry);
+    if (text === null) continue; // λείπει ⇒ καμία ακρίβεια, ποτέ σιωπηλή απαλλαγή
     const registryAbs = toPosix(path.resolve(projectRoot, registry));
     const targets = new Map();
     const entries = readRegistry(projectRoot, registry, readText);
@@ -60,10 +62,65 @@ function loadRegistryIndex(projectRoot, ctx) {
     }
     byRegistry.set(registryAbs, targets);
     ownKeys.set(registryAbs, new Set(entries.map(e => e.key)));
+    aliases.set(registryAbs, readAliases(registryAbs, text, ownKeys.get(registryAbs)));
   }
   const keyCount = [...ownKeys.values()].reduce((n, keys) => n + keys.size, 0);
   const tokens = [...byRegistry.keys()].map(f => path.basename(f).replace(/\.[jt]sx?$/, ''));
-  return { byRegistry, exposed: exposedKeys(ownKeys, ctx), keyCount, tokens };
+  return { byRegistry, exposed: exposedKeys(ownKeys, ctx), aliases, keyCount, tokens };
+}
+
+/** `R = defineLazy*(…)` — η κλήση που ΔΗΛΩΝΕΙ μητρώο (το ίδιο κλειστό σύνολο με τον αναγνώστη, `REGISTRY_CALLS`). */
+const isRegistryCall = node => ts.isCallExpression(node) && ts.isIdentifier(node.expression)
+  && Object.prototype.hasOwnProperty.call(REGISTRY_CALLS, node.expression.text);
+
+/**
+ * ADR-777 §8.12 — **τα ψευδώνυμα εγγραφών** ενός μητρώου: όνομα εξαγωγής → κλειδί.
+ *
+ * 🔴 Το περιστατικό (2026-12-06): το `video-studio-surfaces.tsx` εξάγει `LazyCompanyReelDialog =
+ * VideoStudioSurfaces.CompanyReelDialog`· η `ContactDetailsHeader` το αποδίδει ως `<LazyCompanyReelDialog/>` ⇒
+ * χρήση σε JSX ⇒ αδιαφανές ⇒ «όλα τα κλειδιά» ⇒ και το `ListingReelDialog` (δημόσιο hook). Ψευδώς θετικό.
+ *
+ * Δεκτό **ΜΟΝΟ**: top-level `export const N (: T)? = R.K` ή `R['K']`, όπου `R` δηλώνεται στο **ΙΔΙΟ** αρχείο από
+ * `defineLazy*(…)` και `K` ∈ κλειδιά **αυτού του R** (όχι του αρχείου: δύο μητρώα στο ίδιο αρχείο ⇒ το `R1.<κλειδί
+ * του R2>` είναι `undefined` στον χρόνο εκτέλεσης, όχι η εγγραφή του R2). Οτιδήποτε άλλο (συνθήκη, συνάρτηση, `let`,
+ * χωριστό `export { N }`, ανύπαρκτο κλειδί, αλυσίδα, destructuring, `as`, μητρώο εισαγόμενο από άλλο αρχείο) ⇒
+ * **όχι** ψευδώνυμο ⇒ το όνομα μένει αδιαφανές (fail-closed, «όλα»).
+ */
+function readAliases(registryAbs, text, keys) {
+  const source = parseSource(registryAbs, text);
+  const registryKeys = new Map();
+  const candidates = [];
+  for (const stmt of source.statements) {
+    if (!ts.isVariableStatement(stmt) || !(stmt.declarationList.flags & ts.NodeFlags.Const)) continue;
+    const exported = (stmt.modifiers || []).some(m => m.kind === ts.SyntaxKind.ExportKeyword);
+    for (const decl of stmt.declarationList.declarations) {
+      if (!ts.isIdentifier(decl.name) || !decl.initializer) continue;
+      if (isRegistryCall(decl.initializer)) registryKeys.set(decl.name.text, declaredKeys(decl.initializer, keys));
+      else if (exported) candidates.push(decl);
+    }
+  }
+  const aliases = new Map();
+  for (const decl of candidates) {
+    const access = decl.initializer;
+    if (!ts.isPropertyAccessExpression(access) && !ts.isElementAccessExpression(access)) continue;
+    if (!ts.isIdentifier(access.expression) || !registryKeys.has(access.expression.text)) continue;
+    const key = keyOfReference(access.expression);
+    if (typeof key === 'string' && registryKeys.get(access.expression.text).has(key)) aliases.set(decl.name.text, key);
+  }
+  return aliases;
+}
+
+/**
+ * Τα κλειδιά που δηλώνει **η ίδια** κλήση `defineLazy*({ … })`: ονόματα των εγγραφών της (όχι τα `...spread`, που
+ * ανήκουν σε άλλο μητρώο), ∩ τα κλειδιά που διάβασε ο αναγνώστης για το αρχείο — ποτέ κλειδί που ο χάρτης δεν ξέρει.
+ */
+function declaredKeys(call, fileKeys) {
+  const [declarations] = call.arguments;
+  if (!declarations || !ts.isObjectLiteralExpression(declarations)) return new Set();
+  return new Set(declarations.properties
+    .filter(p => ts.isPropertyAssignment(p) && (ts.isIdentifier(p.name) || ts.isStringLiteralLike(p.name)))
+    .map(p => p.name.text)
+    .filter(key => fileKeys.has(key)));
 }
 
 /**
@@ -96,20 +153,31 @@ function exposedKeys(ownKeys, ctx) {
   return exposed;
 }
 
-const EMPTY_INDEX = Object.freeze({ byRegistry: new Map(), exposed: new Map(), keyCount: 0, tokens: [] });
+const EMPTY_INDEX = Object.freeze({ byRegistry: new Map(), exposed: new Map(), aliases: new Map(), keyCount: 0, tokens: [] });
 
-/** Τα ονόματα που δένει το αρχείο από τα μητρώα. `null` = `import * as` ⇒ αδιαφανές. */
-function registryBindings(source, specs) {
+/**
+ * Τα ονόματα που δένει το αρχείο από τα μητρώα. `null` = `import * as` ⇒ αδιαφανές.
+ * `aliasLocals`: τοπικό όνομα → κλειδί, για ψευδώνυμο εγγραφής (`import { LazyX as Y }` ⇒ μετρά το `LazyX`).
+ * @param {Map<string, Map<string, string>>} aliasesBySpec specifier → (όνομα εξαγωγής → κλειδί)
+ */
+function registryBindings(source, aliasesBySpec) {
   const locals = new Set();
+  const aliasLocals = new Map();
   for (const stmt of source.statements) {
     if (!ts.isImportDeclaration(stmt) || !ts.isStringLiteral(stmt.moduleSpecifier)) continue;
-    if (!specs.has(stmt.moduleSpecifier.text) || !stmt.importClause) continue;
+    if (!aliasesBySpec.has(stmt.moduleSpecifier.text) || !stmt.importClause) continue;
+    const aliases = aliasesBySpec.get(stmt.moduleSpecifier.text);
     const { name, namedBindings } = stmt.importClause;
     if (name) locals.add(name.text);
     if (namedBindings && ts.isNamespaceImport(namedBindings)) return null;
-    if (namedBindings && ts.isNamedImports(namedBindings)) namedBindings.elements.forEach(e => locals.add(e.name.text));
+    if (!namedBindings || !ts.isNamedImports(namedBindings)) continue;
+    for (const e of namedBindings.elements) {
+      const imported = (e.propertyName || e.name).text;
+      if (aliases.has(imported)) aliasLocals.set(e.name.text, aliases.get(imported));
+      else locals.add(e.name.text);
+    }
   }
-  return locals;
+  return { locals, aliasLocals };
 }
 
 /** Το κλειδί που ζητά μία αναφορά στο όνομα του μητρώου· `undefined` = δεν είναι αναφορά· `null` = αδιαφανής. */
@@ -125,16 +193,23 @@ function keyOfReference(node) {
   return null;
 }
 
-/** Τα κλειδιά μητρώου που ζητά το αρχείο. `null` = αδιαφανής χρήση ⇒ fail-closed («όλα»). */
-function registryKeysUsedBy(absFile, specs, ctx) {
+/**
+ * Τα κλειδιά μητρώου που ζητά το αρχείο. `null` = αδιαφανής χρήση ⇒ fail-closed («όλα»).
+ * Ψευδώνυμο εγγραφής ⇒ το κλειδί του σε **κάθε** θέση (JSX, τιμή, prop): το ψευδώνυμο **είναι** η εγγραφή.
+ * @param {Map<string, Map<string, string>>} aliasesBySpec specifier → (όνομα εξαγωγής → κλειδί)
+ */
+function registryKeysUsedBy(absFile, aliasesBySpec, ctx) {
   const source = parseSource(absFile, ctx.input.read(absFile) ?? '');
-  const locals = registryBindings(source, specs);
-  if (locals === null) return null;
+  const bindings = registryBindings(source, aliasesBySpec);
+  if (bindings === null) return null;
+  const { locals, aliasLocals } = bindings;
   const used = new Set();
   let opaque = false;
   const visit = node => {
     if (opaque) return;
-    if (ts.isIdentifier(node) && locals.has(node.text)) {
+    if (ts.isIdentifier(node) && aliasLocals.has(node.text)) {
+      if (keyOfReference(node) !== undefined) used.add(aliasLocals.get(node.text));
+    } else if (ts.isIdentifier(node) && locals.has(node.text)) {
       const key = keyOfReference(node);
       if (key === null) opaque = true;
       else if (key !== undefined) used.add(key);
@@ -172,7 +247,8 @@ function judgeImporter(absFile, hits, frontier, frontierKeys, index, ctx) {
     && [...frontierKeys].some(k => index.exposed.get(h.file).has(k)));
   if (viaRegistry.length === 0) return { marks: false, keys: [] };
   if (viaRegistry.some(h => h.dynamic || h.reExport)) return { marks: true, keys: [] }; // αδιαφανές
-  const used = registryKeysUsedBy(absFile, new Set(viaRegistry.map(h => h.spec)), ctx);
+  const aliasesBySpec = new Map(viaRegistry.map(h => [h.spec, index.aliases.get(h.file) || new Map()]));
+  const used = registryKeysUsedBy(absFile, aliasesBySpec, ctx);
   return { marks: used === null || [...used].some(k => frontierKeys.has(k)), keys: [] };
 }
 

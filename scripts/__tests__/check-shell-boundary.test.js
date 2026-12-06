@@ -474,6 +474,98 @@ describe('Κ11 — παρατηρητής δημόσιας προβολής: κ�
   });
 });
 
+/**
+ * ADR-777 §8.12 — ψευδώνυμο εγγραφής μητρώου (`export const LazyX: T = Μητρώο.Κλειδί`). Το περιστατικό (2026-12-06):
+ * `<LazyCompanyReelDialog/>` σε JSX ⇒ αδιαφανές ⇒ «όλα τα κλειδιά» ⇒ contacts «δημόσια επιφάνεια». Το ψευδώνυμο
+ * ΕΙΝΑΙ η εγγραφή: στενεύει το «όλα» σε «ένα» μόνο με συντακτική, τοπική απόδειξη· ποτέ απαλλαγή.
+ * Μεταλλάξεις: ψευδώνυμο σε ΑΛΛΟ κλειδί ⇒ Κ12α· χωρίς «κλειδί ∈ μητρώο» ⇒ Κ12δ· χωρίς `propertyName` ⇒ Κ12γ·
+ * χωρίς «R είναι μητρώο» (κλειδιά αρχείου ως εφεδρεία) ⇒ Κ12δ «αντικείμενο που ΔΕΝ είναι μητρώο»·
+ * κλειδιά του ΑΡΧΕΙΟΥ αντί του R ⇒ Κ12δ «κλειδί ΑΛΛΟΥ μητρώου του ίδιου αρχείου».
+ */
+describe('Κ12 — ψευδώνυμο εγγραφής μητρώου: το κλειδί του, fail-closed', () => {
+  const SURFACES = 'src/components/studio/studio-surfaces.tsx';
+  const STUDIO_PAGE = 'src/app/(app)/studio/page.tsx';
+  const OBSERVER = 'src/components/studio/PubDialog.tsx';
+  const withAliases = (aliasLines, pageBody) => (files) => {
+    files['.i18n-shell-slice.json'] = JSON.stringify({ lazyRouteRegistries: [SURFACES] });
+    files['src/utils/lazyRouteFactory.tsx'] = 'export const defineLazySurfaces = (r) => r;\n';
+    files[OBSERVER] =
+      "import { usePublicListings } from '@/services/realtime/hooks/usePublicListings';\n" +
+      'export default function PubDialog() { usePublicListings(); return null; }\n';
+    files['src/components/studio/CleanDialog.tsx'] = 'export default function CleanDialog() { return null; }\n';
+    files[SURFACES] =
+      "import { defineLazySurfaces } from '@/utils/lazyRouteFactory';\n" +
+      'export const Studio = defineLazySurfaces({\n' +
+      "  Pub: { load: () => import('./PubDialog') },\n" +
+      "  Clean: { load: () => import('./CleanDialog') },\n" +
+      '});\n' + aliasLines;
+    files[STUDIO_PAGE] = pageBody;
+  };
+  const ALIASES = 'export const LazyPub: object = Studio.Pub;\nexport const LazyClean: object = Studio.Clean;\n';
+  const page = (importLine, tag) => `${importLine}\nexport default function P() { return <${tag} />; }\n`;
+  const IMPORT = "import { LazyPub, LazyClean } from '@/components/studio/studio-surfaces';";
+  /** Δεύτερο, ΔΗΛΩΜΕΝΟ μητρώο σε άλλο αρχείο: το `Ext.ExtPub` ΔΕΝ είναι ψευδώνυμο του `studio-surfaces`. */
+  const EXT = 'src/components/studio/ext-surfaces.tsx';
+  const withExtRegistry = (files) => {
+    files['.i18n-shell-slice.json'] = JSON.stringify({ lazyRouteRegistries: [SURFACES, EXT] });
+    files[EXT] =
+      "import { defineLazySurfaces } from '@/utils/lazyRouteFactory';\n" +
+      "export const Ext = defineLazySurfaces({\n  ExtPub: { load: () => import('./PubDialog') },\n});\n";
+  };
+
+  test('Κ12α (Τ1) — `<LazyClean/>` (ψευδώνυμο καθαρού κλειδιού) σε JSX ⇒ ΚΑΜΙΑ παραβίαση', () => {
+    const { result } = miniRepo(withAliases(ALIASES, page(IMPORT, 'LazyClean')));
+    expect(blockingStates(result)).toEqual([]);
+  });
+
+  test('Κ12β (Τ2) — `<LazyPub/>` ⇒ πιάνεται: το ψευδώνυμο ΔΕΝ είναι απαλλαγή', () => {
+    const { result } = miniRepo(withAliases(ALIASES, page(IMPORT, 'LazyPub')));
+    expect(GATE.blockingOf(result).map(f => `${f.file} [${f.state}]`))
+      .toEqual([`${STUDIO_PAGE} [${GATE.PAGE_STATES.PUBLIC_WEARING_SHELL}]`]);
+  });
+
+  test('Κ12γ (Τ3) — `import { LazyClean as X }` ⇒ μετρά το όνομα ΕΞΑΓΩΓΗΣ: καθαρό', () => {
+    const imp = "import { LazyClean as X, LazyPub as LazyCleanish } from '@/components/studio/studio-surfaces';";
+    const { result } = miniRepo(withAliases(ALIASES, page(imp, 'X')));
+    expect(blockingStates(result)).toEqual([]);
+  });
+
+  test.each([
+    ['συνθήκη', 'const flag = true;\nexport const LazyClean: object = flag ? Studio.Clean : Studio.Pub;\n'],
+    ['ανύπαρκτο κλειδί', "export const LazyClean: object = Studio['Nope'];\n"],
+    ['`let` αντί για `const`', 'export let LazyClean: object = Studio.Clean;\n'],
+    ['χωριστό `export { … }`', 'const LazyClean: object = Studio.Clean;\nexport { LazyClean };\n'],
+    ['αντικείμενο που ΔΕΝ είναι μητρώο', 'const Other = { Clean: 1 };\nexport const LazyClean: object = Other.Clean;\n'],
+    ['αλυσίδα', 'export const LazyClean: object = Studio.Clean.x;\n'],
+    ['destructuring', 'export const { Clean: LazyClean } = Studio;\n'],
+    ['`as`', 'export const LazyClean: object = (Studio.Clean as object);\n'],
+    ['μητρώο εισαγόμενο από άλλο αρχείο',
+      "import { Ext } from './ext-surfaces';\nexport const LazyClean: object = Ext.ExtPub;\n", withExtRegistry],
+    ['κλειδί ΑΛΛΟΥ μητρώου του ίδιου αρχείου',
+      "export const Extra = defineLazySurfaces({\n  Spare: { load: () => import('./CleanDialog') },\n});\n" +
+      'export const LazyClean: object = Studio.Spare;\n'],
+  ])('Κ12δ (Τ4) — μη-ψευδώνυμο (%s) ⇒ fail-closed: «όλα» ⇒ πιάνεται', (_label, aliasLines, extra = null) => {
+    const imp = "import { LazyClean } from '@/components/studio/studio-surfaces';";
+    const { result } = miniRepo(files => {
+      withAliases(aliasLines, page(imp, 'LazyClean'))(files);
+      if (extra) extra(files);
+    });
+    expect(blockingStates(result)).toEqual([GATE.PAGE_STATES.PUBLIC_WEARING_SHELL]);
+  });
+
+  test('Κ12ε (Τ5) — εγγραφή-παρατηρητής: αδήλωτη ⇒ κόκκινο· δηλωμένη στο `publicReadObservers` ⇒ καθαρό', () => {
+    const build = withAliases(ALIASES, page(IMPORT, 'LazyPub'));
+    expect(blockingStates(miniRepo(build).result)).toEqual([GATE.PAGE_STATES.PUBLIC_WEARING_SHELL]);
+    const { result } = miniRepo(files => {
+      build(files);
+      const cfg = JSON.parse(files['.shell-boundary.json']);
+      cfg.publicReadObservers = [{ module: OBSERVER, why: 'το στούντιο του διαχειριστή διαβάζει τη δημόσια προβολή' }];
+      files['.shell-boundary.json'] = JSON.stringify(cfg, null, 2);
+    });
+    expect(blockingStates(result)).toEqual([]);
+  });
+});
+
 describe('Κ7 — αναφορά σε σχόλιο ΔΕΝ είναι εισαγωγή, εισαγωγή ΠΑΝΤΑ πιάνεται', () => {
   test('Κ7α — σχόλιο που ονομάζει το σύμβολο κελύφους ⇒ ΚΑΜΙΑ παραβίαση', () => {
     const { result } = miniRepo((files) => {
