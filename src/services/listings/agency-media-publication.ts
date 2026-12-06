@@ -85,6 +85,8 @@ export type AgencyMediaCandidate = Pick<
   | 'publicationIdentity'
   // ADR-880 §6 #4 — το αυτόματο σημείο του asset (trigger ανεβάσματος)· διαβάζεται **μόνο** μέσω `assetFocalPointField`.
   | 'imageFocalPoint'
+  // ADR-957 §3.9 Φ3 Β4 — ταξιδεύει μαζί με τον κριτή όπως το `storagePlacement`: χωρίς αυτό ο προέλεγχος codec σωπαίνει.
+  | 'videoFacts'
 >;
 
 /**

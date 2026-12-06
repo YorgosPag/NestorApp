@@ -3,7 +3,16 @@
  * Μ = τι δέχεται και τι αρνείται, με όνομα · Φ = η αναδιάταξη fast start δεν χαλά ούτε ένα δείγμα.
  */
 
-import { inspectMp4, planFastStart, type Mp4Inspection, type Mp4Limits, type Mp4Segment } from '../mp4-boxes';
+import {
+  VIDEO_CODEC_FAMILIES,
+  codecAcceptanceRefusal,
+  inspectMp4,
+  planFastStart,
+  type Mp4Inspection,
+  type Mp4Limits,
+  type Mp4Segment,
+  type VideoCodecFamily,
+} from '../mp4-boxes';
 import { FIXTURE_CHUNKS, box, buildMp4, memorySource, type Mp4FixtureOptions } from './mp4-fixture';
 
 const LIMITS: Mp4Limits = { maxBytes: 100 * 1024 * 1024, maxDurationSec: 120 };
@@ -98,6 +107,32 @@ describe('inspectMp4 — Μ: άρνηση με όνομα', () => {
     const noise = Buffer.from(Array.from({ length: 512 }, (_unused, index) => (index * 97 + 13) % 251));
 
     expect((await inspectMp4(memorySource(noise), LIMITS)).ok).toBe(false);
+  });
+});
+
+/**
+ * ADR-957 §3.9 Φ3 Β4 — **ο προέλεγχος της αγγελίας και ο ψήστης δεν μπορούν να διαφωνήσουν.** Η αγγελία κρίνει από το
+ * `videoFacts.codec` (χωρίς bytes), ο ψήστης από το `stsd`. Για ΚΑΘΕ οικογένεια: ίδια άρνηση, ή αποδοχή και στα δύο.
+ */
+describe('codecAcceptanceRefusal — Κ: ίδια κρίση με τον ψήστη', () => {
+  /** Ένα sample entry ανά οικογένεια — `Record` ώστε νέα οικογένεια χωρίς δείγμα να είναι σφάλμα τύπου. */
+  const SAMPLE_ENTRY_OF: Readonly<Record<VideoCodecFamily, string>> = {
+    h264: 'avc1',
+    hevc: 'hvc1',
+    vp9: 'vp09',
+    av1: 'av01',
+    other: 'mp4v',
+  };
+
+  it.each(VIDEO_CODEC_FAMILIES.map((family) => [family] as const))('Κ1 %s ⇒ ίδια απάντηση με το inspectMp4', async (family) => {
+    const h264 = family === 'h264';
+    const result = await inspect({ videoFormat: SAMPLE_ENTRY_OF[family], h264Profile: h264 ? 100 : null });
+
+    expect(codecAcceptanceRefusal(family)).toBe(result.ok ? null : result.refusal);
+  });
+
+  it('Κ2 μόνο το H.264 περνά — η άρνηση λέει «σίγουρα όχι», ποτέ «σίγουρα ναι»', () => {
+    expect(VIDEO_CODEC_FAMILIES.filter((family) => codecAcceptanceRefusal(family) === null)).toEqual(['h264']);
   });
 });
 

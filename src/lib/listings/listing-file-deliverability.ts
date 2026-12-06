@@ -17,7 +17,7 @@ import { FILE_LIFECYCLE_STATES, FILE_STATUS } from '@/config/domain-constants';
 import { FILE_TYPE_CONFIG } from '@/config/file-upload-config';
 import type { FileRecord } from '@/types/file-record';
 
-import { LISTING_VIDEO_CONTENT_TYPE } from './listing-video-policy';
+import { LISTING_VIDEO_CONTENT_TYPE, LISTING_VIDEO_KNOWN_REFUSAL, knownListingVideoRefusal } from './listing-video-policy';
 
 /** Το `FileRecord` όσο το χρειάζεται η **καταλληλότητα** — `Pick` του αληθινού συμβολαίου, ώστε μετονομασία να **σπάει** εδώ. */
 export type ListingFileCandidate = Pick<
@@ -25,6 +25,8 @@ export type ListingFileCandidate = Pick<
   | 'id' | 'entityType' | 'storagePath' | 'contentType' | 'status' | 'createdAt' | 'lifecycleState' | 'isDeleted'
   // ADR-895 Α1 — σε ποιον κάδο ζουν τα bytes (απόν ⇒ legacy)· ταξιδεύει μαζί με το `storagePath`, ποτέ χωριστά.
   | 'storagePlacement'
+  // ADR-957 §3.9 Φ3 Β4 — ό,τι μέτρησε ο server για το βίντεο· ο προέλεγχος codec του {@link isDeliverableListingVideo}.
+  | 'videoFacts'
 >;
 
 /**
@@ -94,12 +96,15 @@ export function isDeliverableListingModel(
 /**
  * **Φεύγει ως βίντεο;** — ο τρίτος καταφατικός αδελφός (ADR-907 §10).
  *
- * ⚠️ Απαντά μόνο για το **δηλωμένο** MIME. Codec, διάρκεια και μέγεθος τα κρίνει ο ψήστης πάνω στα bytes — ένα
- * `.mov` μετονομασμένο σε `.mp4` περνά από εδώ και **αρνείται εκεί, με όνομα**.
+ * ⚠️ Το δηλωμένο MIME **και** — αν η πολιτική είναι `'exclude'` — η **γνωστή** άρνηση codec από το `videoFacts`
+ * (ADR-957 §3.9 Φ3 Β4): ένα HEVC δεν πιάνει τη μία θέση βίντεο. Ό,τι άλλο (προφίλ, διάρκεια, μέγεθος, ή βίντεο που
+ * δεν μετρήθηκε ακόμη) το κρίνει ο ψήστης πάνω στα bytes — ένα `.mov` μετονομασμένο σε `.mp4` περνά από εδώ και
+ * **αρνείται εκεί, με όνομα**.
  */
 export function isDeliverableListingVideo(
   file: ListingFileCandidate,
   entityType: FileRecord['entityType'],
 ): boolean {
-  return isDeliverableListingFile(file, entityType) && DELIVERABLE_VIDEO_TYPES.includes(file.contentType);
+  if (!isDeliverableListingFile(file, entityType) || !DELIVERABLE_VIDEO_TYPES.includes(file.contentType)) return false;
+  return LISTING_VIDEO_KNOWN_REFUSAL !== 'exclude' || knownListingVideoRefusal(file) === null;
 }

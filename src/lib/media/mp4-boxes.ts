@@ -108,6 +108,30 @@ const FAMILY_BY_SAMPLE_ENTRY: ReadonlyMap<string, Exclude<VideoCodecFamily, 'oth
 export function videoCodecFamilyOf(sampleEntryType: string): VideoCodecFamily {
   return FAMILY_BY_SAMPLE_ENTRY.get(sampleEntryType) ?? 'other';
 }
+
+/** Οι αρνήσεις που αποφασίζονται **μόνο** από την οικογένεια codec — χωρίς bytes (ADR-957 §3.9 Φ3 Β4). */
+export type CodecFamilyRefusal = Extract<Mp4Refusal, 'hevc-codec' | 'unsupported-video-codec'>;
+
+/**
+ * Οικογένεια → άρνηση. `Record` ⇒ νέα οικογένεια στο {@link VIDEO_CODEC_FAMILIES} χωρίς απόφαση εδώ = σφάλμα τύπου.
+ * Το HEVC ονομάζεται χωριστά (ό,τι γράφει το iPhone): το μήνυμα λέει τι να αλλάξει.
+ */
+const REFUSAL_BY_CODEC_FAMILY: Readonly<Record<VideoCodecFamily, CodecFamilyRefusal | null>> = {
+  h264: null,
+  hevc: 'hevc-codec',
+  vp9: 'unsupported-video-codec',
+  av1: 'unsupported-video-codec',
+  other: 'unsupported-video-codec',
+};
+
+/**
+ * **Η ΜΙΑ κρίση «δέχεται η αποδοχή αυτή την οικογένεια codec;»** (ADR-957 §3.9 Φ3 Β4) — την καλεί ο ψήστης
+ * (`requirePlayableH264`) πάνω στο `stsd` και η αγγελία (`knownListingVideoRefusal`) πάνω στο `FileRecord.videoFacts`.
+ * ⚠️ `null` σημαίνει «η οικογένεια δεν αρνείται» — **όχι** «παίζει»: προφίλ H.264, ήχος και όρια κρίνονται μόνο στα bytes.
+ */
+export function codecAcceptanceRefusal(family: VideoCodecFamily): CodecFamilyRefusal | null {
+  return REFUSAL_BY_CODEC_FAMILY[family];
+}
 /**
  * Προφίλ H.264 που παίζει **κάθε** browser: Baseline (66) · Main (77) · Extended (88) · High (100).
  * Τα High 10 (110) · 4:2:2 (122) · 4:4:4 (244) δεν αποκωδικοποιούνται σε κινητά.
@@ -239,8 +263,8 @@ function isQuarterTurned(moov: Uint8Array, trak: InnerBox): boolean {
 }
 
 function requirePlayableH264(moov: Uint8Array, entry: InnerBox): void {
-  if (HEVC_SAMPLE_ENTRIES.includes(entry.type)) throw new Mp4Refused('hevc-codec');
-  if (!H264_SAMPLE_ENTRIES.includes(entry.type)) throw new Mp4Refused('unsupported-video-codec');
+  const codecRefusal = codecAcceptanceRefusal(videoCodecFamilyOf(entry.type));
+  if (codecRefusal !== null) throw new Mp4Refused(codecRefusal);
   // VisualSampleEntry: 78 bytes σταθερών πεδίων, μετά τα παιδιά (`avcC`).
   const avcC = childrenOf(moov, entry.start + 78, entry.end).find((box) => box.type === 'avcC');
   if (avcC === undefined) throw new Mp4Refused('malformed');

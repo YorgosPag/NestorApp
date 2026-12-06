@@ -12,7 +12,8 @@
  * (και ανάπτυξη, CHECK 3.86) αφήνει το ανέβασμα να αποτύχει με `storage/unauthorized`.
  */
 
-import type { Mp4Limits } from '@/lib/media/mp4-boxes';
+import { codecAcceptanceRefusal, type CodecFamilyRefusal, type Mp4Limits } from '@/lib/media/mp4-boxes';
+import type { FileRecord } from '@/types/file-record';
 
 /**
  * Η **μία** μορφή που φεύγει στο κοινό. Το MIME είναι ό,τι **δήλωσε** ο browser· το αν τα bytes **είναι** MP4/H.264
@@ -33,3 +34,26 @@ export const LISTING_VIDEO_LIMITS: Mp4Limits = {
  * φεύγουν συνολικά, αυτό λέει ότι **ένα** από αυτά μπορεί να είναι βίντεο. Το βίντεο μετρά **και** στο συνολικό.
  */
 export const LISTING_VIDEO_MAX_COUNT = 1;
+
+/**
+ * **Τι κάνει η επιλογή με βίντεο που ΞΕΡΟΥΜΕ ότι ο ψήστης θα αρνηθεί** — απόφαση προϊόντος (ADR-957 §3.9 Φ3 Β4).
+ *
+ * `'exclude'` ⇒ δεν πιάνει τη μία θέση βίντεο· την παίρνει το επόμενο έγκυρο. Ο Zillow/Idealista απορρίπτουν στο
+ * ανέβασμα· εμείς δεν μεταγλωττίζουμε, άρα ένα HEVC στη θέση θα δημοσίευε αγγελία **χωρίς** βίντεο ενώ έγκυρο υπήρχε.
+ * Η αιτία δεν χάνεται: ο ίδιος {@link knownListingVideoRefusal} την ονομάζει για την οθόνη.
+ * `'warn'` ⇒ επιλέγεται όπως πριν τον Β4 (ο ψήστης αρνείται αργότερα). ⚠️ Τη διαβάζει **μόνο** ο κριτής
+ * `isDeliverableListingVideo`· η άγκυρα `listing-video-known-refusal.test.ts` εκτελεί και τις δύο τιμές.
+ */
+export const LISTING_VIDEO_KNOWN_REFUSAL: 'exclude' | 'warn' = 'exclude';
+
+/**
+ * **Ξέρουμε ήδη, χωρίς bytes, ότι ο ψήστης θα αρνηθεί αυτό το βίντεο;** — η αιτία με το όνομά της, ή `null`.
+ *
+ * Διαβάζει το `FileRecord.videoFacts` (ο ΕΝΑΣ γραφέας: trigger + συμπλήρωση) και ρωτά την **ίδια** κρίση με τον ψήστη
+ * (`codecAcceptanceRefusal`). Απόν (δεν μετρήθηκε) **ή** `null` (δεν διαβάζεται ως ISO-BMFF) ⇒ `null`: αποφασίζει ο
+ * ψήστης, όπως πριν. ⚠️ Λέει μόνο **«σίγουρα όχι»**, ποτέ «σίγουρα ναι» — προφίλ, ήχος, όρια μένουν στα bytes.
+ */
+export function knownListingVideoRefusal(file: Pick<FileRecord, 'videoFacts'>): CodecFamilyRefusal | null {
+  const facts = file.videoFacts;
+  return facts === undefined || facts === null ? null : codecAcceptanceRefusal(facts.codec);
+}
