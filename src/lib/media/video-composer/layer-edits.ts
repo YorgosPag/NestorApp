@@ -22,6 +22,7 @@ import { isVideoFontId, type VideoFontId } from '@/config/video-fonts';
 import { normalizeAngleDegSigned } from '@/lib/geometry/angle';
 import { clamp } from '@/lib/geometry/scalar';
 import { MAX_WRAPPED_LINES } from '@/lib/text/text-wrap-lines';
+import { isFiniteNumber, isPlainRecord } from '@/lib/type-guards';
 import type { TimelineTextMeasure } from './canvas-text-measure';
 import { layoutTextLines, textLayerMetrics } from './paint-layers';
 import { timelineGeometry } from './timeline-timing';
@@ -141,16 +142,10 @@ export function removeLayerEdit(doc: LayerEditsDocument, key: string): LayerEdit
 
 type Fields = Readonly<Record<string, unknown>>;
 
-function isRecord(value: unknown): value is Fields {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
-
-const finite = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
-
 function readBox(value: unknown): TimelineBox | undefined {
-  if (!isRecord(value)) return undefined;
+  if (!isPlainRecord(value)) return undefined;
   const { x, y, w, h } = value;
-  return finite(x) && finite(y) && finite(w) && finite(h) ? { x, y, w, h } : undefined;
+  return isFiniteNumber(x) && isFiniteNumber(y) && isFiniteNumber(w) && isFiniteNumber(h) ? { x, y, w, h } : undefined;
 }
 
 function oneOf<T>(allowed: readonly T[], value: unknown): T | undefined {
@@ -165,25 +160,25 @@ function readEdit(value: Fields): LayerEdit {
   const verticalAlign = oneOf(VERTICAL_ALIGNS, value.verticalAlign);
   return clampEdit({
     ...(box ? { box } : {}),
-    ...(finite(value.rotation) ? { rotation: value.rotation } : {}),
+    ...(isFiniteNumber(value.rotation) ? { rotation: value.rotation } : {}),
     ...(typeof value.text === 'string' ? { text: value.text } : {}),
     ...(isVideoFontId(value.fontId) ? { fontId: value.fontId } : {}),
-    ...(finite(value.fontSize) ? { fontSize: value.fontSize } : {}),
+    ...(isFiniteNumber(value.fontSize) ? { fontSize: value.fontSize } : {}),
     ...(fontWeight !== undefined ? { fontWeight } : {}),
     ...(typeof value.color === 'string' ? { color: value.color } : {}),
     ...(align !== undefined ? { align } : {}),
     ...(verticalAlign !== undefined ? { verticalAlign } : {}),
-    ...(finite(value.lineHeight) ? { lineHeight: value.lineHeight } : {}),
+    ...(isFiniteNumber(value.lineHeight) ? { lineHeight: value.lineHeight } : {}),
   });
 }
 
 /** A stored document → a valid one. Unknown version or shape ⇒ no edits (the source timeline, untouched). */
 export function readLayerEdits(value: unknown): LayerEditsDocument {
-  if (!isRecord(value) || value.schemaVersion !== LAYER_EDITS_SCHEMA_VERSION || !isRecord(value.edits)) {
+  if (!isPlainRecord(value) || value.schemaVersion !== LAYER_EDITS_SCHEMA_VERSION || !isPlainRecord(value.edits)) {
     return EMPTY_LAYER_EDITS;
   }
   const edits: Record<string, LayerEdit> = {};
-  for (const [key, edit] of Object.entries(value.edits)) if (isRecord(edit)) edits[key] = readEdit(edit);
+  for (const [key, edit] of Object.entries(value.edits)) if (isPlainRecord(edit)) edits[key] = readEdit(edit);
   return { schemaVersion: LAYER_EDITS_SCHEMA_VERSION, edits };
 }
 

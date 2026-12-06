@@ -88,6 +88,7 @@ export {
 export { effectiveTransitionSec, isInSceneTransition } from './scene-transition';
 export {
   isSceneTransitionKind,
+  readSceneTransitionOverrides,
   SCENE_TRANSITION_DURATION,
   SCENE_TRANSITION_KINDS,
   sceneTransitionMaxSec,
@@ -159,3 +160,5 @@ export {
   type VideoEditorStepHandlers,
 } from './editor-history';
 export * from './audio';
+// ADR-957 Κ5 — the recipe: the person's edits stored apart from the generated timeline (bound by source, never by position).
+export * from './recipe';

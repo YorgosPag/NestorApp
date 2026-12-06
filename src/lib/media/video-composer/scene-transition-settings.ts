@@ -8,8 +8,10 @@
  * @module lib/media/video-composer/scene-transition-settings
  */
 
+import { isFiniteNumber, isPlainRecord } from '@/lib/type-guards';
+import { TIMELINE_EASING } from './layer-animation';
 import { effectiveTransitionSec } from './scene-transition';
-import type { SceneTransition, SceneTransitionKind, TimelineScene, VideoTimeline } from './timeline-types';
+import type { SceneTransition, SceneTransitionKind, TimelineEasing, TimelineScene, VideoTimeline } from './timeline-types';
 
 /** Every kind the editor offers, in menu order. */
 export const SCENE_TRANSITION_KINDS: readonly SceneTransitionKind[] = [
@@ -53,6 +55,41 @@ export function withSceneTransitions(timeline: VideoTimeline, overrides: SceneTr
       }),
     })),
   };
+}
+
+// ── Tolerant reader (Κ5: the overrides travel inside the stored recipe) ──────────────────────────────────────────────
+
+const isTimelineEasing = (value: unknown): value is TimelineEasing =>
+  typeof value === 'string' && Object.hasOwn(TIMELINE_EASING, value);
+
+/** A requested duration inside the editor's range; anything else ⇒ the default (never a throw). */
+function readDurationSec(value: unknown): number {
+  const { minSec, maxSec, defaultSec } = SCENE_TRANSITION_DURATION;
+  return isFiniteNumber(value) && value >= minSec && value <= maxSec ? value : defaultSec;
+}
+
+/** One stored transition; an unknown kind ⇒ `null` (the scene keeps its source transition). */
+function readSceneTransition(value: unknown): SceneTransition | null {
+  if (!isPlainRecord(value) || typeof value.kind !== 'string' || !isSceneTransitionKind(value.kind)) return null;
+  return {
+    kind: value.kind,
+    durationSec: readDurationSec(value.durationSec),
+    ...(isTimelineEasing(value.easing) ? { easing: value.easing } : {}),
+  };
+}
+
+/**
+ * Stored overrides → valid ones, in the tolerance of `readLayerEdits`: unknown fields ignored, a bad value ⇒ its
+ * default, an unreadable entry dropped, never a throw. Not an object ⇒ no overrides (the source timeline, untouched).
+ */
+export function readSceneTransitionOverrides(value: unknown): SceneTransitionOverrides {
+  if (!isPlainRecord(value)) return {};
+  const out: Record<string, SceneTransition> = {};
+  for (const [sceneId, stored] of Object.entries(value)) {
+    const transition = readSceneTransition(stored);
+    if (transition) out[sceneId] = transition;
+  }
+  return out;
 }
 
 /** «Apply to all»: the same transition into every scene but the very first of the video (it has nothing to come from). */

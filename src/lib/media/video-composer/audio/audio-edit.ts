@@ -11,8 +11,15 @@
  * @module lib/media/video-composer/audio/audio-edit
  */
 
-import type { TimelineAudio, TimelineDuckingLevel, TimelineMusicClip, VideoTimeline } from '../timeline-types';
-import { volumePercentToDb } from './audio-settings';
+import { isFiniteNumber, isOneOf, isPlainRecord } from '@/lib/type-guards';
+import type {
+  TimelineAudio,
+  TimelineAudioClip,
+  TimelineDuckingLevel,
+  TimelineMusicClip,
+  VideoTimeline,
+} from '../timeline-types';
+import { AUDIO_DUCKING_LEVELS, AUDIO_FADE_RANGE_SEC, volumePercentToDb } from './audio-settings';
 import {
   addMusicClip,
   applyMusicClipEdit,
@@ -103,4 +110,67 @@ export function withTimelineAudio(timeline: VideoTimeline, audio: TimelineAudio)
     return silent;
   }
   return timeline.audio === audio ? timeline : { ...timeline, audio };
+}
+
+// ── Tolerant reader (Κ5: `TimelineAudio` travels inside the stored recipe) ───────────────────────────────────────────
+// In the tolerance of `readLayerEdits`: unknown fields ignored, a bad optional value ⇒ absent (= the engine's default),
+// an unreadable clip dropped, never a throw. The lane's GEOMETRY (no overlap, inside its source) needs the decoded
+// durations, so it stays with the lane's owner (`music-lane-edit`); the reader only keeps the lane in time order.
+
+const isNonNegative = (value: unknown): value is number => isFiniteNumber(value) && value >= 0;
+const isFadeSec = (value: unknown): value is number =>
+  isFiniteNumber(value) && value >= AUDIO_FADE_RANGE_SEC.min && value <= AUDIO_FADE_RANGE_SEC.max;
+
+function readAudioClip(value: unknown): TimelineAudioClip | null {
+  if (!isPlainRecord(value)) return null;
+  const { id, assetId, startSec, offsetSec, durationSec, gainDb } = value;
+  if (typeof id !== 'string' || id === '' || typeof assetId !== 'string' || assetId === '') return null;
+  if (!isNonNegative(startSec)) return null;
+  return {
+    id,
+    assetId,
+    startSec,
+    ...(isNonNegative(offsetSec) ? { offsetSec } : {}),
+    ...(isFiniteNumber(durationSec) && durationSec > 0 ? { durationSec } : {}),
+    ...(isFiniteNumber(gainDb) && gainDb <= 0 ? { gainDb } : {}),
+  };
+}
+
+function readMusicClip(value: unknown): TimelineMusicClip | null {
+  const clip = readAudioClip(value);
+  if (!clip || !isPlainRecord(value)) return null;
+  const { fadeInSec, fadeOutSec, loop } = value;
+  return {
+    ...clip,
+    ...(isFadeSec(fadeInSec) ? { fadeInSec } : {}),
+    ...(isFadeSec(fadeOutSec) ? { fadeOutSec } : {}),
+    ...(typeof loop === 'boolean' ? { loop } : {}),
+  };
+}
+
+/** Readable clips, first id wins, in time order (a stable sort keeps stored order on equal starts). */
+function readClips<T extends TimelineAudioClip>(value: unknown, read: (v: unknown) => T | null): T[] {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  const clips: T[] = [];
+  for (const stored of value) {
+    const clip = read(stored);
+    if (clip && !seen.has(clip.id)) {
+      seen.add(clip.id);
+      clips.push(clip);
+    }
+  }
+  return clips.sort((a, b) => a.startSec - b.startSec);
+}
+
+/** A stored `TimelineAudio` → a valid one. Not an object ⇒ `EMPTY_TIMELINE_AUDIO` (silence, never a default track). */
+export function readTimelineAudio(value: unknown): TimelineAudio {
+  if (!isPlainRecord(value)) return EMPTY_TIMELINE_AUDIO;
+  const musicClips = readClips(value.musicClips, readMusicClip);
+  const voice = readClips(value.voice, readAudioClip);
+  return {
+    ...(musicClips.length > 0 ? { musicClips } : {}),
+    ...(voice.length > 0 ? { voice } : {}),
+    ...(isOneOf(AUDIO_DUCKING_LEVELS, value.ducking) ? { ducking: value.ducking } : {}),
+  };
 }

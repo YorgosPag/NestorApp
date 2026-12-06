@@ -18,6 +18,7 @@ export {
   applyAudioEdit,
   EMPTY_TIMELINE_AUDIO,
   nextMusicClipId,
+  readTimelineAudio,
   withTimelineAudio,
   type TimelineAudioEdit,
 } from './audio-edit';
