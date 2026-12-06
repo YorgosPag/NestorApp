@@ -17,7 +17,8 @@ import type { Point2D } from '../rendering/types/Types';
 import type { Entity, RectangleEntity } from '../types/entities';
 import type { EntityType } from '../types/base-entity';
 // 🏢 ADR-067: Centralized angle conversion
-import { degToRad, normalizeAngleDeg } from '../rendering/entities/shared/geometry-utils';
+import { normalizeAngleDeg } from '../rendering/entities/shared/geometry-utils';
+import { rotatePointAboutDeg } from '../../../lib/geometry/point-rotation';
 // ADR-647 — rotate an imported hatch's preserved pattern def WITH its boundary (SSoT).
 import { transformInlinePattern } from '../data/hatch-pattern-catalog';
 
@@ -34,17 +35,7 @@ import { transformInlinePattern } from '../data/hatch-pattern-catalog';
  * @returns Rotated point
  */
 export function rotatePoint(point: Point2D, pivot: Point2D, angleDeg: number): Point2D {
-  const rad = degToRad(angleDeg);
-  const cos = Math.cos(rad);
-  const sin = Math.sin(rad);
-
-  const dx = point.x - pivot.x;
-  const dy = point.y - pivot.y;
-
-  return {
-    x: dx * cos - dy * sin + pivot.x,
-    y: dx * sin + dy * cos + pivot.y,
-  };
+  return rotatePointAboutDeg(point, pivot, angleDeg);
 }
 
 /**

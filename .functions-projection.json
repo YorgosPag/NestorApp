@@ -26,6 +26,7 @@
     "lib/firestore/trashed-status.ts",
     "lib/geometry/angle.ts",
     "lib/geometry/planar-polygon.ts",
+    "lib/geometry/point-rotation.ts",
     "lib/geometry/polyline-bulge.ts",
     "lib/geometry/scalar.ts",
     "lib/hash/fnv1a.ts",

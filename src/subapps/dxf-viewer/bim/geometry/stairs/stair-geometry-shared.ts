@@ -7,6 +7,7 @@
 
 import type { Point3D } from '../../../rendering/types/Types';
 import { offsetPolyline } from '../../../rendering/entities/shared/geometry-offset-utils';
+import { rotateVectorRad } from '../../../../../lib/geometry/point-rotation';
 import type {
   BoundingBox3D,
   Polygon3D,
@@ -50,9 +51,7 @@ export function offsetAlong(base: Vec2, dir: Vec2, scale: number): Vec2 {
 
 /** Rotate a 2-D vector by `angleRad` (CCW positive). SSoT for the winder fan. */
 export function rotateVec(v: Vec2, angleRad: number): Vec2 {
-  const c = Math.cos(angleRad);
-  const s = Math.sin(angleRad);
-  return { x: v.x * c - v.y * s, y: v.x * s + v.y * c };
+  return rotateVectorRad(v, angleRad);
 }
 
 export function point(x: number, y: number, z: number): Point3D {

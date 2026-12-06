@@ -187,6 +187,31 @@ x' = (x - bx) · cos(θ) - (y - by) · sin(θ) + bx
 y' = (x - bx) · sin(θ) + (y - by) · cos(θ) + by
 ```
 
+### 6.1.1 SSoT περιστροφής σημείου (2026-12-06)
+
+Ο τύπος του §6.1 ζει σε **ένα** σημείο: `src/lib/geometry/point-rotation.ts` (καθαρή αριθμητική, μόνη εισαγωγή χρόνου εκτέλεσης το `lib/geometry/angle.ts`).
+
+| Export | Μονάδα | Τι κάνει |
+|--------|--------|----------|
+| `rotateVectorCS(v, cos, sin)` | — | `x·c − y·s`, `x·s + y·c` με ήδη υπολογισμένα cos/sin |
+| `rotateVectorRad` / `rotateVectorDeg` | ακτίνια / μοίρες | διάνυσμα γύρω από την αρχή |
+| `rotatePointAboutRad` / `rotatePointAboutDeg` | ακτίνια / μοίρες | σημείο γύρω από pivot: `(R·(p − pivot)) + pivot` |
+
+**Αποφάσεις:**
+- **Η μονάδα ζει στο όνομα** (`…Rad`/`…Deg`). Ένας branded τύπος γωνίας αναβάλλεται.
+- **Χωριστά από το `affine-2x3.ts`.** Εδώ ζει η περιστροφή ενός σημείου, εκεί η σύνθεση μετασχηματισμών.
+- **Η σειρά των πράξεων είναι μέρος του συμβολαίου.** Οι 7 προϋπάρχοντες βοηθοί του `dxf-viewer` έγιναν λεπτές αναθέσεις με **ίδια bits**. Το αποδεικνύει το golden `utils/__tests__/point-rotation-golden.test.ts` (+ `point-rotation.golden.json`, καταγεγραμμένο **πριν** την αλλαγή, hex IEEE-754 ανά τιμή, `−0 → +0`). Οι βοηθοί είναι οι εξής:
+  - `utils/rotation-math.ts` `rotatePoint` [μοίρες]
+  - `rendering/entities/shared/geometry-vector-utils.ts` `rotatePoint` [ακτίνια]
+  - `bim/grips/grip-math.ts` `rotateVector` [μοίρες]
+  - `systems/dimensions/builders/shared-geometry-helpers.ts` `rotateVector` [ακτίνια]
+  - `bim/geometry/stairs/stair-geometry-shared.ts` `rotateVec` [ακτίνια]
+  - `bim/walls/perimeter-polygon-math.ts` `rotate` [ακτίνια]
+  - `bim/columns/column-grip-utils.ts` `rotate` [μοίρες, μέσω `grip-math`]
+- Τα ονόματα των βοηθών **μένουν**, ώστε οι καλούντες να μη χρειαστούν καμία αλλαγή. Η μετονομασία των εκδοχών με μοίρες σε `…Deg` και η ανάθεση των ~16 τοπικών βοηθών γίνονται σε επόμενες φάσεις της εκστρατείας (`HANDOFFS/2026-12-06_point-rotation-ssot_plan.md`).
+- Το `inverseRotateVectorCS` (ο ανάστροφος `Rᵀ`) **δεν** υπάρχει ακόμη. Μπαίνει στη Φ4, μαζί με τον πρώτο του καταναλωτή και κάλυψη golden, ώστε να μην υπάρχει export χωρίς χρήστη (CHECK 3.22).
+- **Εκτός πεδίου:** κατοπτρισμοί, μίξεις διανυσμάτων βάσης, και περιστροφή με προϋπολογισμένο πίνακα ή μοναδιαίο διάνυσμα.
+
 ### 6.2 Entity-Specific Transform Logic
 
 **Γεωμετρικά entities (LINE, POLYLINE):**
@@ -384,3 +409,4 @@ EXECUTE
 | 2026-07-17 | **Drift καταγράφηκε (N.0.1 — ο κώδικας κερδίζει).** Αυτό το ADR σιωπούσε για δύο αλλαγές που είχαν ήδη γίνει: (α) το `RotateEntityCommand` **extends `SnapshotTransformCommand`** από το **ADR-507 §8** (in-place spine: snapshot/restore/follower-cascade) — το ίδιο το αρχείο το επικαλείται στο docblock του, το ADR-188 δεν το ανέφερε ποτέ· (β) το `copyMode` ctor flag γεννήθηκε στο **ADR-357 Φ12** και επεκτάθηκε στο **ADR-561 EXT** (Ctrl-endpoint hinge) — ποτέ δεν καταγράφηκε εδώ. |
 | 2026-07-17 | **`copyMode` ΑΦΑΙΡΕΘΗΚΕ (ADR-507 §8).** Το rotate-with-copy δεν είναι πια flag του command: είναι `CloneWithTransformCommand` (Revit `ElementTransformUtils.CopyElements` — clone με το transform ψημένο μέσα), μέσω `createRotateCommand({copy: true})`. Το `RotateEntityCommand` είναι πλέον **καθαρά in-place** (χωρίς `execute/undo/redo` overrides — κληρονομεί τη base) και το `computeUpdates` delegate-άρει στο `buildRotatePatch` SSoT. Διορθώθηκαν 3 bugs που έφερνε το flag: το copy δεν έκανε BIM identity/broadcast (clone εξαφανιζόταν στο Firestore), το redo mint-αρε φρέσκο id (orphan doc), και το `mergeWith` **σιωπηλά έριχνε το `copyMode`** (5 args, 6ο default `false` → merged rotate-copy γινόταν in-place). Βλ. **ADR-507 §8** (2026-07-17) για πλήρη ανάλυση. |
 | 2026-07-21 | **ORTHO (F8) στον ορισμό ΚΑΤΕΥΘΥΝΣΗΣ ΑΝΑΦΟΡΑΣ (η πορτοκαλί/χρυσή διακεκομμένη γραμμή).** Ο Giorgio: «ο ορισμός της πορτοκαλί διακεκομμένης γραμμής δεν σέβεται το ORTHO όταν επιλέγω Περιστροφή». **Root cause:** η φάση `awaiting-reference` ήταν **RAW** και στα δύο chokepoints — το commit (`useRotationTool.handleRotationClick`) έθετε `referencePoint`/`startAngleRef` από τον ωμό cursor, και το preview (`useRotationPreview.draw`) ζωγράφιζε τη rubber-band (`drawRubberBandLine`, `#FFD700` dashed) από τον ωμό `effectiveCursor` — το `if (isReferencePhase) return` έκοβε **πριν** το ORTHO/POLAR tracking που έτρεχε **μόνο** στη φάση γωνίας. Έτσι η κατεύθυνση 0° οριζόταν διαγώνια ακόμη κι με ORTHO ON, μολύνοντας κάθε επόμενη γωνία (`angle = rawAngle − startAngleRef`). **Fix (reuse SSoT, μηδέν διπλότυπο):** και τα δύο σημεία περνούν πλέον τον cursor από το **ήδη υπάρχον** `resolveOrthoPolarStep(point, pivot, {ortho, polar})` (το ΙΔΙΟ SSoT που χρησιμοποιεί η φάση γωνίας + το hot-grip rotation· `hardOrtho` dominant-axis lock, no-op όταν και τα δύο toggles OFF) → η χρυσή γραμμή, η δεσμευμένη κατεύθυνση αναφοράς και το περιστρεφόμενο ghost συμφωνούν (WYSIWYG). Η rubber-band κλειδώνει τώρα και στις ΔΥΟ φάσεις (στη γωνία συμπίπτει με την POLAR tracking γραμμή — τέλεια επικάλυψη). Tests: `useRotationTool.activation.test.ts` **+2** (ORTHO ON → H-lock `{10,0}`· OFF → raw `{10,3}`), 7/7 GREEN. Αρχεία: `hooks/tools/useRotationTool.ts`, `hooks/tools/useRotationPreview.ts`. |
+| 2026-12-06 | **SSoT περιστροφής σημείου (§6.1.1) — Φ1+Φ2 της εκστρατείας «περιστροφή σημείου».** Νέο `src/lib/geometry/point-rotation.ts` (`rotateVectorCS` · `rotateVectorRad/Deg` · `rotatePointAboutRad/Deg`). Οι 7 υπάρχοντες βοηθοί του `dxf-viewer` έγιναν λεπτές αναθέσεις με τα ίδια ονόματα, χωρίς αλλαγή στους καλούντες. Golden ανά bit καταγεγραμμένο πριν την αλλαγή: `utils/__tests__/point-rotation-golden.test.ts`. |

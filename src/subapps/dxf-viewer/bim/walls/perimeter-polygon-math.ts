@@ -17,6 +17,7 @@
 import type { Point2D } from '../../rendering/types/Types';
 import type { DetectedRectangle } from './wall-in-region';
 import { projectPointTo2D, projectVerticesTo2D } from '../geometry/shared/polygon-utils';
+import { rotateVectorRad } from '../../../../lib/geometry/point-rotation';
 
 /** Κατηγορία διατομής περιμέτρου (ευθύ / Γ / Τ / Π / σύνθετο). */
 export type PerimeterShape = 'rectangle' | 'L' | 'T' | 'U' | 'composite';
@@ -193,10 +194,9 @@ export function classifyPerimeter(polygon: readonly Point2D[], tol: number): Per
 
 // ─── Rectilinear decomposition (slab sweep) ──────────────────────────────────
 
+/** Στρέφει το `p` γύρω από την αρχή κατά `ang` ακτίνια — λεπτή ανάθεση στο SSoT (ADR-188). */
 export function rotate(p: Point2D, ang: number): Point2D {
-  const c = Math.cos(ang);
-  const s = Math.sin(ang);
-  return { x: p.x * c - p.y * s, y: p.x * s + p.y * c };
+  return rotateVectorRad(p, ang);
 }
 
 /** Γωνία της μεγαλύτερης ακμής (τοπικό πλαίσιο → άξονας X). */

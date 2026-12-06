@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/subapps/dxf-viewer/rendering/entities/shared/geometry-vector-utils.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:53804564afb05b487c62afc0c9261deb8dda63b47382d6903742363273e61c95
+// sha256:4c12ae09d7ad871e4af782b734b1be27b5419175dc5cd50ce99f47f848c24d85
 
 /**
  * Geometry vector & math utilities
@@ -15,6 +15,7 @@
  */
 
 import type { Point2D } from '../../types/point2d';
+import { rotatePointAboutRad } from '../../../../../lib/geometry/point-rotation';
 
 // ===== DISTANCE =====
 
@@ -366,15 +367,7 @@ export function angleBetweenVectors(v1: Point2D, v2: Point2D): number {
  * Rotate a point around another point.
  */
 export function rotatePoint(point: Point2D, center: Point2D, angle: number): Point2D {
-  const cos = Math.cos(angle);
-  const sin = Math.sin(angle);
-  const dx = point.x - center.x;
-  const dy = point.y - center.y;
-
-  return {
-    x: center.x + (dx * cos - dy * sin),
-    y: center.y + (dx * sin + dy * cos)
-  };
+  return rotatePointAboutRad(point, center, angle);
 }
 
 /**

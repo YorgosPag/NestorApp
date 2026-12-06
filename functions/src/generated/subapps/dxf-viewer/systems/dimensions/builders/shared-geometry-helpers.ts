@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/subapps/dxf-viewer/systems/dimensions/builders/shared-geometry-helpers.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:9c8289e228593ab78f9e7c2a5dbc05bf984cea3d789e5c825539f6321bfb81f7
+// sha256:852030eb19db0e089176809e25aa7b80df81e73d6b7e925f54a9544fc7af46f5
 
 /**
  * ADR-362 Phase B2 — Shared geometry helpers for dimension builders.
@@ -11,6 +11,7 @@
  */
 
 import type { Point2D } from '../../../rendering/types/point2d';
+import { rotateVectorRad } from '../../../../../lib/geometry/point-rotation';
 
 /** Below this magnitude the line-line intersection denominator is treated as zero. */
 export const COLINEAR_EPSILON = 1e-12;
@@ -47,9 +48,7 @@ export function isAngleOnSweptArc(
 
 /** Rotate a 2D vector by `angleRad` (CCW). */
 export function rotateVector(v: Point2D, angleRad: number): Point2D {
-  const c = Math.cos(angleRad);
-  const s = Math.sin(angleRad);
-  return { x: v.x * c - v.y * s, y: v.x * s + v.y * c };
+  return rotateVectorRad(v, angleRad);
 }
 
 /**

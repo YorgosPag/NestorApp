@@ -7,6 +7,7 @@
  */
 
 import type { Point2D } from '../../../rendering/types/point2d';
+import { rotateVectorRad } from '../../../../../lib/geometry/point-rotation';
 
 /** Below this magnitude the line-line intersection denominator is treated as zero. */
 export const COLINEAR_EPSILON = 1e-12;
@@ -43,9 +44,7 @@ export function isAngleOnSweptArc(
 
 /** Rotate a 2D vector by `angleRad` (CCW). */
 export function rotateVector(v: Point2D, angleRad: number): Point2D {
-  const c = Math.cos(angleRad);
-  const s = Math.sin(angleRad);
-  return { x: v.x * c - v.y * s, y: v.x * s + v.y * c };
+  return rotateVectorRad(v, angleRad);
 }
 
 /**

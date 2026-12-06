@@ -21,23 +21,21 @@
 import type { Point2D } from '../../rendering/types/Types';
 import type { BimPoint } from '../types/bim-base';
 import { rotatePoint } from '../../utils/rotation-math';
+import { rotateVectorDeg } from '../../../../lib/geometry/point-rotation';
 import { translatePoint } from '../../rendering/entities/shared/geometry-vector-utils';
 
 /** Below this length a direction vector is treated as degenerate (no axis). */
 export const DEGENERATE_EPS = 0.001;
 
-/** Reused zero-vector for local-frame rotations (rotate about the origin). */
-const ORIGIN: Point2D = { x: 0, y: 0 };
-
 /**
  * ADR-397 §D3 — rotate a vector about the ORIGIN by `angleDeg` (CCW). The
  * local-frame → world primitive for centre-anchored grips (column / mep-fixture
- * footprint offsets, rotation/corner handle positions). Delegates to the
- * canonical `rotatePoint` SSoT (ADR-188) so there is exactly one cos/sin
- * implementation in the codebase — never re-implement the rotation matrix.
+ * footprint offsets, rotation/corner handle positions). Thin delegate to the
+ * point-rotation SSoT (`@/lib/geometry/point-rotation`, ADR-188) so there is
+ * exactly one cos/sin implementation — never re-implement the rotation matrix.
  */
 export function rotateVector(v: Point2D, angleDeg: number): Point2D {
-  return rotatePoint(v, ORIGIN, angleDeg);
+  return rotateVectorDeg(v, angleDeg);
 }
 
 /**
