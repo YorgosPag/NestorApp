@@ -9,7 +9,16 @@ import { safeZoneIssues, type TimelineLayer, type TimelineScene } from '@/lib/me
 import { publicListingFixture } from '@/test-utils/public-listing-fixture';
 import type { ListingImage, PublicListing } from '@/types/public-listing';
 import { DEFAULT_REEL_ASPECT, REEL_ASPECT_CHOICES } from '../../reel-kit/reel-aspect';
-import { LISTING_VIDEO_MIN_PHOTOS, listingVideoReadiness } from '../listing-video-readiness';
+import {
+  canExcludeListingReelPhoto,
+  EMPTY_LISTING_REEL_PHOTO_SELECTION,
+  LISTING_VIDEO_MIN_PHOTOS,
+  listingVideoPhotos,
+  listingVideoReadiness,
+  selectListingVideoPhotos,
+  withListingReelPhoto,
+  type ListingReelPhotoSelection,
+} from '../listing-video-readiness';
 import {
   buildListingVideoTimeline,
   LISTING_VIDEO_QR_ASSET,
@@ -178,5 +187,83 @@ describe('σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24)', () 
   it.each(REEL_ASPECT_CHOICES)('%s: snapshot σκηνών και στρώσεων (γραφείο · ιδιώτης)', (aspect) => {
     expect(build({ profile: aspect })).toMatchSnapshot();
     expect(build({ profile: aspect, custody: 'personal', publicPageUrl: PAGE, closing: PERSONAL })).toMatchSnapshot();
+  });
+});
+
+// ADR-956 Δ59: η επιλογή + σειρά φωτογραφιών του Reel = ΟΨΗ πάνω στις δημόσιες φωτογραφίες (ταυτότητα = url).
+describe('επιλογή + σειρά φωτογραφιών του Reel (ADR-956 Δ59) — Τ1 κριτής', () => {
+  const url = (n: number) => image(n).url;
+  const all = listingVideoPhotos(listing());
+  const urls = (photos: readonly ListingImage[]) => photos.map((photo) => photo.url);
+  const pick = (selection: ListingReelPhotoSelection) => urls(selectListingVideoPhotos(all, selection));
+
+  it('κενή επιλογή ⇒ όλες, με τη σειρά της αγγελίας· κριτής bit-ίδιος με «καμία επιλογή»', () => {
+    expect(pick(EMPTY_LISTING_REEL_PHOTO_SELECTION)).toEqual([url(0), url(1), url(2), url(3)]);
+    const base = { listing: listing(), custody: 'company' as const, publicPageUrl: null };
+    expect(listingVideoReadiness({ ...base, photoSelection: EMPTY_LISTING_REEL_PHOTO_SELECTION })).toEqual(listingVideoReadiness(base));
+  });
+
+  it('αναδιάταξη: δηλωμένες πρώτα, η ουρά με τη σειρά της αγγελίας', () => {
+    expect(pick({ order: [url(3), url(1)], excluded: [] })).toEqual([url(3), url(1), url(0), url(2)]);
+  });
+
+  it('εξαίρεση: βγαίνει από το βίντεο, η σειρά των άλλων μένει', () => {
+    expect(pick({ order: [url(3)], excluded: [url(1)] })).toEqual([url(3), url(0), url(2)]);
+  });
+
+  it('url που έφυγε από την αγγελία αγνοείται — καμία τρύπα, κανένα σφάλμα', () => {
+    expect(pick({ order: ['https://gone.example/x.jpg', url(2)], excluded: ['https://gone.example/y.jpg'] }))
+      .toEqual([url(2), url(0), url(1), url(3)]);
+  });
+
+  it('νέα φωτογραφία στην αγγελία ⇒ μπαίνει στην ουρά, με τη σειρά της αγγελίας', () => {
+    const grown = listingVideoPhotos(listing({ gallery: [image(0), image(1), image(2), image(3), image(4)] }));
+    expect(urls(selectListingVideoPhotos(grown, { order: [url(2)], excluded: [] }))).toEqual([url(2), url(0), url(1), url(3), url(4)]);
+  });
+
+  it(`το ελάχιστο (${LISTING_VIDEO_MIN_PHOTOS}) κρίνει την ΕΠΙΛΟΓΗ, όχι την αγγελία`, () => {
+    const result = listingVideoReadiness({
+      listing: listing(), custody: 'company', publicPageUrl: null, photoSelection: { order: [], excluded: [url(0), url(1)] },
+    });
+    expect(result).toMatchObject({ kind: 'incomplete', gaps: ['photos'], photoCount: 2 });
+  });
+
+  it('φράχτης: στις 4 βγαίνει μία, στις 3 καμία', () => {
+    expect(canExcludeListingReelPhoto(all, EMPTY_LISTING_REEL_PHOTO_SELECTION)).toBe(true);
+    expect(canExcludeListingReelPhoto(all, { order: [], excluded: [url(2)] })).toBe(false);
+  });
+
+  it('μέσα/έξω ιδεμποτικό, και η επαναφορά δεν αγγίζει τη σειρά', () => {
+    const selection = { order: [url(3)], excluded: [] };
+    const out = withListingReelPhoto(withListingReelPhoto(selection, url(1), false), url(1), false);
+    expect(out).toEqual({ order: [url(3)], excluded: [url(1)] });
+    expect(withListingReelPhoto(out, url(1), true)).toEqual(selection);
+  });
+});
+
+describe('επιλογή + σειρά φωτογραφιών του Reel (ADR-956 Δ59) — Τ2 χρονολόγιο', () => {
+  const url = (n: number) => image(n).url;
+  const built = (result: ListingVideoBuild) => {
+    if (result.kind !== 'built') throw new Error(`αναμενόταν built, ήρθε ${result.kind}`);
+    return result;
+  };
+  const shown = (result: ListingVideoBuild): string[] => {
+    const { sources, timeline } = built(result);
+    return timeline.chapters[0].scenes.flatMap((scene) => (scene.background.kind === 'image' ? [sources[scene.background.assetId]] : []));
+  };
+
+  it('κενή επιλογή ⇒ χρονολόγιο ταυτόσημο με «καμία επιλογή» (τα snapshots παραπάνω μένουν φρουρός)', () => {
+    expect(build({ photoSelection: EMPTY_LISTING_REEL_PHOTO_SELECTION })).toEqual(build());
+  });
+
+  it('οι ΠΗΓΕΣ δεν αλλάζουν με την επιλογή: ίδιο asset id ανά φωτογραφία ⇒ καμία νέα φόρτωση', () => {
+    const reordered = built(build({ photoSelection: { order: [url(3), url(2)], excluded: [url(1)] } }));
+    expect(reordered.sources).toEqual(built(build()).sources);
+  });
+
+  it('κάθε σκηνή δείχνει τη φωτογραφία της επιλογής, με τη σειρά της· η πρώτη = εξώφυλλο (intro)', () => {
+    const result = build({ photoSelection: { order: [url(3), url(2)], excluded: [url(1)] } });
+    expect(shown(result)).toEqual([url(3), url(2), url(0)]);
+    expect(scenes(result).map((scene) => scene.id)).toEqual(['intro', 'photo-1', 'photo-2', 'facts-0', 'closing']);
   });
 });

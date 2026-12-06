@@ -57,6 +57,7 @@ reel. Η ADR-956 Δ58(1) ορίζει το σημείο: κουμπί στην �
 | `src/features/video-studio/listing/listing-video-timeline.ts` | χρονολόγιο αγγελίας · κλείσιμο γραφείου/ιδιώτη (Ρ16) |
 | `src/features/video-studio/listing/useListingReel.ts` | κατάσταση στούντιο αγγελίας |
 | `src/components/video-studio/listing/{ListingReelAction,ListingReelDialog,ListingReelGaps,listing-reel-surface-props}.tsx/.ts` | κουμπί · παράθυρο · «τι λείπει» · τύποι μόνο (Ρ13) |
+| `src/components/video-studio/listing/ListingReelPhotoOrder.tsx` | ποιες φωτογραφίες, με ποια σειρά (ADR-956 Δ59) |
 | `src/components/owner-property/OwnerPropertyHeader.tsx` | κουμπί στην κεφαλίδα ιδιώτη (Ρ13) |
 | `src/components/mandate/MandateDetailContent.tsx` · `src/lib/mandate/mandate-catalog-row.ts` · `src/components/mandate/catalog/mandate-catalog-labels.ts` | κουμπί στη σελίδα εντολής γραφείου · πεδία θεματοφυλακής στη γραμμή (Ρ13) |
 
@@ -139,3 +140,4 @@ reel. Η ADR-956 Δ58(1) ορίζει το σημείο: κουμπί στην �
 | 2026-12-04 | Φ2 — ζωντανή δοκιμή (α) ✅ · (β) ⏳ σφάλμα owner-property: το `energy` του πλήρους προσχεδίου δρομολογεί το PATCH ως διόρθωση ΠΕΑ (`_shared/listing-amendments.ts:91`) και πετά το `publishedFileIds` — νέα εργασία, όχι Φ2 · (γ) ⏳ φράχτης μεσιτείας χωρίς `super_admin` στους εξομοιωτές (§4). |
 | 2026-12-04 | §4: το «⏳ δύο κεφαλίδες αγγελίας» διορθώθηκε σε ✅. Η ανάγνωση έδειξε ότι το κουμπί είναι ήδη το κοινό preset `'video'` με μία κρίση `mayPerform` (Ρ1 τηρείται). Το κοινό κέλυφος σελίδας αγγελίας μεταφέρθηκε εκτός ADR-961 (απόφαση σχεδίασης ADR-777/864). Αλλαγή μόνο κειμένου, κανένας κώδικας. |
 | 2026-12-05 | Λωρίδα Δ — §4 (β) ⏳→✅ στον κώδικα: `respondToListingAmendment` αναγνωρίζει πράξη μόνο σε σώμα **ενός** κλειδιού· το πλήρες προσχέδιο με `energy` δεν δρομολογείται πια ως διόρθωση ΠΕΑ (ρίζα `9101d9a8a4`). Άγκυρα jest κόκκινη πριν, πράσινη μετά (2 σουίτες, 55/55)· jscpd:diff καθαρό. Ζωντανή επανάληψη εκκρεμεί. |
+| 2026-12-06 | **Φ2 — επιλογή + σειρά φωτογραφιών του Reel αγγελίας** (ADR-956 Δ59): πρώτη καρτέλα «Επιλογές» + ενότητα «Φωτογραφίες»· το κοινό κέλυφος `ReelEditor` δέχεται `sessionSources` (recipe συνεδρίας, ADR-957 Δ3)· χωρίς αυτό (Reel εταιρείας) ⇒ όπως πριν. |

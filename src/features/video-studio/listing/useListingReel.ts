@@ -10,6 +10,9 @@
  *    (όπως στο `ShowcaseQrPanel`). Σφάλμα απόδοσης ⇒ μένει `pending`· ποτέ βίντεο χωρίς κανάλι επικοινωνίας.
  * 🔑 **Η αλλαγή σχήματος ΔΕΝ ξαναφορτώνει εικόνες** (ADR-957 §3.24): οι πηγές βγαίνουν από τη βασική κατασκευή
  *    (προεπιλεγμένο σχήμα) — το `useTimelineAssets` κλειδώνει στην ταυτότητα του αντικειμένου, όπως στο Reel εταιρείας.
+ * 🔑 **Ούτε η επιλογή/σειρά φωτογραφιών** (ADR-956 Δ59): η βασική κατασκευή είναι ΧΩΡΙΣ επιλογή, και τα asset ids είναι
+ *    θέσεις στην αγγελία ⇒ οι πηγές δεν αλλάζουν. Οι ίδιες πηγές δίνονται στον επεξεργαστή ως βάση των edits της
+ *    συνεδρίας (`sessionSources`), ώστε κάθε edit να ακολουθεί τη φωτογραφία του (ADR-957 Δ3).
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -22,11 +25,16 @@ import { displayPriceLabel } from '@/lib/listings/listing-price-label';
 import { createCanvasTextMeasure, type TimelineAssetSources } from '@/lib/media/video-composer';
 import type { ListingCustody } from '@/lib/owner-property/listing-custody';
 import { resolveDisplayPrice } from '@/lib/properties/price-resolver';
-import type { PublicListing } from '@/types/public-listing';
+import type { ListingImage, PublicListing } from '@/types/public-listing';
 import type { CompanyClosingCard } from '../company/company-video-timeline';
 import { DEFAULT_REEL_ASPECT, type ReelAspect } from '../reel-kit/reel-aspect';
 import { REEL_FONT_FAMILY } from '../reel-kit/reel-frame';
-import { listingPublicPageUrl } from './listing-video-readiness';
+import {
+  EMPTY_LISTING_REEL_PHOTO_SELECTION,
+  listingPublicPageUrl,
+  listingVideoPhotos,
+  type ListingReelPhotoSelection,
+} from './listing-video-readiness';
 import {
   buildListingVideoTimeline,
   type ListingReelClosing,
@@ -35,6 +43,7 @@ import {
 } from './listing-video-timeline';
 
 const NO_SOURCES: TimelineAssetSources = {};
+const NO_PHOTOS: readonly ListingImage[] = [];
 /** Πλευρά του QR σε pixels — αρκετά μεγάλη για καθαρή σάρωση από οθόνη 1080p. */
 const QR_PX = 720;
 
@@ -57,6 +66,12 @@ export interface ListingReelState {
   readonly aspect: ReelAspect;
   readonly setAspect: (aspect: ReelAspect) => void;
   readonly assets: UseTimelineAssets;
+  /** Οι πηγές που φορτώθηκαν — σταθερές σε σχήμα και επιλογή· η βάση των edits της συνεδρίας. */
+  readonly sources: TimelineAssetSources;
+  /** ΟΛΕΣ οι δημόσιες φωτογραφίες, με τη σειρά της αγγελίας (ο επιλογέας τις δείχνει όλες). */
+  readonly photos: readonly ListingImage[];
+  readonly photoSelection: ListingReelPhotoSelection;
+  readonly setPhotoSelection: (selection: ListingReelPhotoSelection) => void;
 }
 
 /** Η εικόνα του QR (data URL) για τη δημόσια σελίδα — `null` όσο δεν έχει αποδοθεί ή δεν χρειάζεται. */
@@ -88,6 +103,8 @@ export function useListingReel({ listingId, listing, custody, agency }: UseListi
   const qrImage = useQrImage(custody === 'personal' ? publicPageUrl : null);
   const language = resolveHumanLanguage(i18n.language);
   const [aspect, setAspect] = useState<ReelAspect>(DEFAULT_REEL_ASPECT);
+  const [photoSelection, setPhotoSelection] = useState<ListingReelPhotoSelection>(EMPTY_LISTING_REEL_PHOTO_SELECTION);
+  const photos = useMemo(() => (listing !== null ? listingVideoPhotos(listing) : NO_PHOTOS), [listing]);
 
   const input = useMemo<ListingVideoTimelineInput>(() => {
     const facts: string[] = [];
@@ -102,9 +119,12 @@ export function useListingReel({ listingId, listing, custody, agency }: UseListi
 
   const base = useMemo(() => buildListingVideoTimeline(input), [input]);
   const build = useMemo(
-    () => (aspect === DEFAULT_REEL_ASPECT ? base : buildListingVideoTimeline({ ...input, profile: aspect })),
-    [base, input, aspect],
+    () => (aspect === DEFAULT_REEL_ASPECT && photoSelection === EMPTY_LISTING_REEL_PHOTO_SELECTION
+      ? base
+      : buildListingVideoTimeline({ ...input, profile: aspect, photoSelection })),
+    [base, input, aspect, photoSelection],
   );
-  const assets = useTimelineAssets(base.kind === 'built' ? base.sources : NO_SOURCES);
-  return { build, aspect, setAspect, assets };
+  const sources = base.kind === 'built' ? base.sources : NO_SOURCES;
+  const assets = useTimelineAssets(sources);
+  return { build, aspect, setAspect, assets, sources, photos, photoSelection, setPhotoSelection };
 }

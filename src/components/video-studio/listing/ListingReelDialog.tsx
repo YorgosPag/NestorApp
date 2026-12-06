@@ -11,7 +11,9 @@
  *    είναι δημοσιευμένο δεν υπάρχει εδώ.
  * 🔑 **Γραφείο** (Δ55): κάρτα κλεισίματος από την επαφή του χώρου (`useContactById`) + λογότυπο του χώρου· χωρίς επαφή
  *    χώρου ⇒ ο λόγος, ποτέ κάρτα χωρίς όνομα. **Ιδιώτης**: καμία ανάγνωση εταιρείας — μόνο QR.
- * 🔑 **Πρώτη καρτέλα = επιλογές**: σχήμα (ADR-957 §3.24) και, όταν υπάρχουν, οι συμβουλές του κριτή.
+ * 🔑 **Πρώτη καρτέλα = επιλογές**: σχήμα (ADR-957 §3.24), οι φωτογραφίες του βίντεο (ADR-956 Δ59: ποιες, με ποια σειρά)
+ *    και, όταν υπάρχουν, οι συμβουλές του κριτή. Ο επεξεργαστής παίρνει τις σταθερές πηγές της συνεδρίας, ώστε τα edits
+ *    να ακολουθούν τη φωτογραφία τους όταν αλλάζει η σειρά (ADR-957 Δ3).
  * 🔒 Δεν γράφει τίποτα· το κουμπί φαίνεται μόνο σε όποιον διαχειρίζεται την αγγελία (`canCreateListingReel`).
  */
 
@@ -22,8 +24,8 @@ import type { VideoEditorTab } from '@/components/video-composer/editor/VideoEdi
 import type { VideoEditorExit } from '@/components/video-composer/editor/VideoEditorTopBar';
 import { useWorkspaceIdentity } from '@/contexts/WorkspaceIdentityContext';
 import { companyClosingCard } from '@/features/video-studio/company/company-video-timeline';
-import { useListingReel, type ListingReelAgency } from '@/features/video-studio/listing/useListingReel';
-import { reelAspectFileSuffix, type ReelAspect } from '@/features/video-studio/reel-kit/reel-aspect';
+import { useListingReel, type ListingReelAgency, type ListingReelState } from '@/features/video-studio/listing/useListingReel';
+import { reelAspectFileSuffix } from '@/features/video-studio/reel-kit/reel-aspect';
 import type { ListingVideoAdvice } from '@/features/video-studio/listing/listing-video-readiness';
 import { useContactById } from '@/hooks/useContactById';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
@@ -35,6 +37,7 @@ import { ReelAspectChoice } from '../ReelAspectChoice';
 import { ReelAssetsGate, ReelEditor, ReelFrame, ReelStudioOverlay } from '../ReelStudioOverlay';
 import type { ListingReelDialogProps } from './listing-reel-surface-props';
 import { ListingReelAdvice, ListingReelGaps, ListingReelNoAgencyCard } from './ListingReelGaps';
+import { ListingReelPhotoOrder } from './ListingReelPhotoOrder';
 
 const K = 'listingReel';
 const OPTIONS_TAB_ID = 'reel-options';
@@ -80,8 +83,8 @@ interface StudioProps extends SurfaceProps {
 
 function ListingReelStudio({ exit, listingId, custody, listing, agency }: StudioProps) {
   const reel = useListingReel({ listingId, listing, custody, agency });
-  const { build, aspect, setAspect } = reel;
-  const leadingTabs = useOptionsTabs(build.kind === 'built' ? build.readiness.advice : NO_ADVICE, aspect, setAspect);
+  const { build, aspect } = reel;
+  const leadingTabs = useOptionsTabs(build.kind === 'built' ? build.readiness.advice : NO_ADVICE, reel);
   const frame = (children: ReactNode) => <ReelFrame prefix={K} exit={exit}>{children}</ReelFrame>;
   if (build.kind === 'incomplete') return frame(<ListingReelGaps gaps={build.gaps} photoCount={build.photoCount} />);
   if (build.kind === 'pending') return frame(<ReelPending />);
@@ -90,7 +93,7 @@ function ListingReelStudio({ exit, listingId, custody, listing, agency }: Studio
       {(assets) => (
         <ReelEditor prefix={K} timeline={build.timeline} assets={assets}
           fileBase={`listing-reel-${listingId}${reelAspectFileSuffix(aspect)}`}
-          exit={exit} leadingTabs={leadingTabs} />
+          exit={exit} leadingTabs={leadingTabs} sessionSources={reel.sources} />
       )}
     </ReelAssetsGate>
   );
@@ -101,13 +104,12 @@ function ReelPending() {
   return <p role="status" className="m-0 text-muted-foreground">{t(`${K}.loading`)}</p>;
 }
 
-/** Η πρώτη καρτέλα του πάνελ: το σχήμα + η συμβουλή του κριτή (κάτοψη · 3D), όταν υπάρχει. */
-function useOptionsTabs(
-  advice: readonly ListingVideoAdvice[],
-  aspect: ReelAspect,
-  onAspect: (aspect: ReelAspect) => void,
-): readonly VideoEditorTab[] {
+type OptionsState = Pick<ListingReelState, 'aspect' | 'setAspect' | 'photos' | 'photoSelection' | 'setPhotoSelection'>;
+
+/** Η πρώτη καρτέλα του πάνελ: το σχήμα + οι φωτογραφίες + η συμβουλή του κριτή (κάτοψη · 3D), όταν υπάρχει. */
+function useOptionsTabs(advice: readonly ListingVideoAdvice[], state: OptionsState): readonly VideoEditorTab[] {
   const { t } = useTranslation('video-studio');
+  const { aspect, setAspect: onAspect, photos, photoSelection, setPhotoSelection } = state;
   return useMemo<readonly VideoEditorTab[]>(() => [{
     id: OPTIONS_TAB_ID,
     label: t(`${K}.options`),
@@ -115,6 +117,7 @@ function useOptionsTabs(
     content: (
       <section className="flex flex-col gap-4 p-4">
         <ReelAspectChoice value={aspect} onChange={onAspect} />
+        <ListingReelPhotoOrder photos={photos} selection={photoSelection} onChange={setPhotoSelection} />
         {advice.length > 0 && (
           <section aria-label={t(`${K}.advice.legend`)} className="flex flex-col gap-2">
             <h3 className="m-0 text-sm font-medium">{t(`${K}.advice.legend`)}</h3>
@@ -123,5 +126,5 @@ function useOptionsTabs(
         )}
       </section>
     ),
-  }], [t, advice, aspect, onAspect]);
+  }], [t, advice, aspect, onAspect, photos, photoSelection, setPhotoSelection]);
 }

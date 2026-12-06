@@ -9,6 +9,9 @@
  *    στον προσαρμογέα και στο πρόθεμα των κλειδιών i18n (`video-studio:<prefix>.*`) — το κέλυφος βγήκε από το
  *    `CompanyReelDialog` χωρίς αλλαγή συμπεριφοράς.
  * 🔑 **Τίποτα δεν τρέχει όσο η επιφάνεια είναι κλειστή**: τα παιδιά αποδίδονται ΜΟΝΟ όταν `open`.
+ * 🔑 **Edits που ακολουθούν τη φωτογραφία τους σε όλη τη συνεδρία** (ADR-956 Δ59 · ADR-957 Δ3): με `sessionSources` ο
+ *    επεξεργαστής παίρνει recipe χωρίς αποθήκευση (`initial: null`) ⇒ κάθε ξαναχτίσιμο του χρονολογίου (σειρά φωτογραφιών ·
+ *    σχήμα · γλώσσα · QR) δένει ξανά τα edits κατά βάση. Ό,τι δεν βρίσκει τη βάση του γίνεται stale, ποτέ θεσιακή μετατόπιση.
  * 🔑 Οι καταστάσεις «όχι έτοιμο» = απλό πλαίσιο (κεφαλίδα + κλείσιμο + σώμα που κυλά)· μόνο ο επεξεργαστής είναι
  *    «καμία κύλιση».
  */
@@ -21,11 +24,12 @@ import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import type { VideoEditorTab } from '@/components/video-composer/editor/VideoEditorInspector';
 import { VideoEditorExitButton, type VideoEditorExit } from '@/components/video-composer/editor/VideoEditorTopBar';
+import type { EditorRecipeOptions } from '@/components/video-composer/editor/use-editor-recipe';
 import { VideoEditorWorkspace } from '@/components/video-composer/editor/VideoEditorWorkspace';
 import { FullscreenOverlay } from '@/core/containers/FullscreenOverlay';
 import type { UseTimelineAssets } from '@/hooks/media/useTimelineAssets';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
-import type { TimelineAssets, VideoTimeline } from '@/lib/media/video-composer';
+import type { TimelineAssets, TimelineAssetSources, VideoTimeline } from '@/lib/media/video-composer';
 
 /** Το πρόθεμα των κλειδιών του κάθε Reel στο namespace `video-studio`. */
 export type ReelPrefix = 'companyReel' | 'listingReel';
@@ -97,14 +101,31 @@ interface ReelEditorProps {
   readonly fileBase: string;
   readonly exit: VideoEditorExit;
   readonly leadingTabs: readonly VideoEditorTab[];
+  /**
+   * Οι πηγές του χρονολογίου (asset id → url), **σταθερές** όσο ζει η συνεδρία. Δοσμένες ⇒ τα edits ακολουθούν τη
+   * φωτογραφία τους όταν ξαναχτίζεται το χρονολόγιο (Δ59)· απούσες ⇒ ο επεξεργαστής όπως πριν.
+   */
+  readonly sessionSources?: TimelineAssetSources;
+}
+
+const keepNothing = (): void => undefined;
+
+/** Recipe συνεδρίας: τίποτα αποθηκευμένο, τίποτα δεν γράφεται — μόνο το δέσιμο των edits κατά βάση (ADR-957 Δ3). */
+export function useSessionRecipe(sources: TimelineAssetSources | undefined): EditorRecipeOptions | undefined {
+  return useMemo(
+    () => (sources !== undefined ? { initial: null, sources, onChange: keepNothing } : undefined),
+    [sources],
+  );
 }
 
 /** Ο ΙΔΙΟΣ επεξεργαστής της μηχανής (ADR-957 §3.20), με αυτόματη αναπαραγωγή. */
-export function ReelEditor({ prefix, timeline, assets, fileBase, exit, leadingTabs }: ReelEditorProps) {
+export function ReelEditor({ prefix, timeline, assets, fileBase, exit, leadingTabs, sessionSources }: ReelEditorProps) {
   const { t } = useTranslation('video-studio');
+  const recipe = useSessionRecipe(sessionSources);
   return (
     <VideoEditorWorkspace timeline={timeline} assets={assets} fileName={`${fileBase}.mp4`}
-      coverFileName={`${fileBase}-cover.webp`} title={t(`${prefix}.title`)} exit={exit} leadingTabs={leadingTabs} autoPlay />
+      coverFileName={`${fileBase}-cover.webp`} title={t(`${prefix}.title`)} exit={exit} leadingTabs={leadingTabs}
+      recipe={recipe} autoPlay />
   );
 }
 

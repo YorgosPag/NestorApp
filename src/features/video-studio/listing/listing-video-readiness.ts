@@ -10,11 +10,15 @@
  *    `isPubliclyReachableHttps`, το κριτήριο του τυπωμένου QR, ADR-923 §5.13 Σ7) ⇒ κενό `no-public-origin`. Ένα βίντεο
  *    κυκλοφορεί για πάντα· QR προς localhost είναι νεκρό. Γραφείο ⇒ καμία εξάρτηση από origin (κάρτα με τηλέφωνο).
  * 🔑 Η κάτοψη και η βόλτα στο 3D είναι **συμβουλή**, ποτέ φράχτης.
+ * 🔑 **Επιλογή + σειρά φωτογραφιών του Reel (ADR-956 Δ59)**: ΟΨΗ πάνω στις ήδη δημόσιες φωτογραφίες, ποτέ δεύτερος γραφέας
+ *    της σειράς της αγγελίας (`publishedMediaOrder`, ADR-841 Α14.7). Ταυτότητα = `ListingImage.url` (η βάση των edits,
+ *    `recipe-basis`). Εφαρμόζεται ΠΡΙΝ από το ελάχιστο, ώστε ο κριτής να κρίνει ό,τι θα δει ο θεατής.
  * ⚠️ Καθαρό — καμία ανάγνωση, κανένα React.
  */
 
 import { isPubliclyReachableHttps, publicUrl } from '@/lib/http/public-origin';
 import { listingDetailHref } from '@/lib/listings/listing-routes';
+import { orderByDeclaration } from '@/lib/ordering/declared-order';
 import type { ListingCustody } from '@/lib/owner-property/listing-custody';
 import { resolveDisplayPrice } from '@/lib/properties/price-resolver';
 import type { ListingImage, PublicListing } from '@/types/public-listing';
@@ -40,8 +44,23 @@ export type ListingVideoReadiness =
       readonly advice: readonly ListingVideoAdvice[];
     };
 
+/**
+ * Η επιλογή του ανθρώπου για το Reel: **αραιή** δήλωση πάνω στα url της αγγελίας (`orderByDeclaration`). Φωτογραφία που
+ * μπήκε αργότερα στην αγγελία πάει στην ουρά με τη σειρά της αγγελίας· όποια έφυγε απλώς δεν εμφανίζεται.
+ */
+export interface ListingReelPhotoSelection {
+  /** Η σειρά που είπε ο άνθρωπος (url)· ό,τι λείπει ακολουθεί με τη σειρά της αγγελίας. */
+  readonly order: readonly string[];
+  /** Τα url που ΔΕΝ μπαίνουν στο βίντεο (μένουν στην αγγελία). */
+  readonly excluded: readonly string[];
+}
+
+export const EMPTY_LISTING_REEL_PHOTO_SELECTION: ListingReelPhotoSelection = { order: [], excluded: [] };
+
 export interface ListingVideoReadinessInput {
   readonly listing: PublicListing | null;
+  /** Η επιλογή του Reel· απούσα ⇒ όλες, με τη σειρά της αγγελίας (bit-ίδιο με πριν). */
+  readonly photoSelection?: ListingReelPhotoSelection;
   readonly custody: ListingCustody['kind'];
   /** Η δημόσια σελίδα της αγγελίας — `null` αν δεν ξέρουμε δημόσια, προσβάσιμη διεύθυνση ({@link listingPublicPageUrl}). */
   readonly publicPageUrl: string | null;
@@ -59,6 +78,40 @@ export function listingVideoPhotos(listing: PublicListing): ListingImage[] {
   return all.filter((image) => (seen.has(image.url) ? false : (seen.add(image.url), true)));
 }
 
+/**
+ * **Οι φωτογραφίες του βίντεο**: η δηλωμένη σειρά πρώτα, η ουρά με τη σειρά της αγγελίας, χωρίς τις εξαιρεμένες. Καθαρή·
+ * άγνωστο url (φωτογραφία που έφυγε) αγνοείται, ποτέ τρύπα.
+ */
+export function selectListingVideoPhotos(
+  photos: readonly ListingImage[],
+  selection: ListingReelPhotoSelection,
+): ListingImage[] {
+  const excluded = new Set(selection.excluded);
+  return orderListingReelPhotos(photos, selection.order).filter((photo) => !excluded.has(photo.url));
+}
+
+/** ΟΛΕΣ οι φωτογραφίες στη σειρά του Reel (και οι εξαιρεμένες, για τον επιλογέα): δηλωμένες πρώτα, η ουρά όπως η αγγελία. */
+export function orderListingReelPhotos(photos: readonly ListingImage[], order: readonly string[]): ListingImage[] {
+  const position = new Map(photos.map((photo, i) => [photo.url, i]));
+  const at = (photo: ListingImage) => position.get(photo.url) ?? 0;
+  return [...orderByDeclaration(photos, (photo) => photo.url, order, (a, b) => at(a) - at(b))];
+}
+
+/** Μέσα/έξω από το βίντεο — ιδεμποτικό· η σειρά δεν αγγίζεται (επαναφορά ⇒ στην ίδια θέση). */
+export function withListingReelPhoto(
+  selection: ListingReelPhotoSelection,
+  url: string,
+  included: boolean,
+): ListingReelPhotoSelection {
+  const rest = selection.excluded.filter((entry) => entry !== url);
+  return { order: selection.order, excluded: included ? rest : [...rest, url] };
+}
+
+/** Μπορεί να βγει ακόμη μία; Ποτέ κάτω από το ελάχιστο ⇒ ποτέ βίντεο που χάνεται από επιλογή (Δ59, φράχτης). */
+export function canExcludeListingReelPhoto(photos: readonly ListingImage[], selection: ListingReelPhotoSelection): boolean {
+  return selectListingVideoPhotos(photos, selection).length > LISTING_VIDEO_MIN_PHOTOS;
+}
+
 function gapsOf(listing: PublicListing, photoCount: number, custody: ListingCustody['kind'], url: string | null): ListingVideoGap[] {
   const gaps: ListingVideoGap[] = [];
   if (photoCount < LISTING_VIDEO_MIN_PHOTOS) gaps.push('photos');
@@ -67,9 +120,10 @@ function gapsOf(listing: PublicListing, photoCount: number, custody: ListingCust
   return gaps;
 }
 
-export function listingVideoReadiness({ listing, custody, publicPageUrl }: ListingVideoReadinessInput): ListingVideoReadiness {
+export function listingVideoReadiness({ listing, custody, publicPageUrl, photoSelection }: ListingVideoReadinessInput): ListingVideoReadiness {
   if (listing === null) return { kind: 'incomplete', gaps: ['not-published'], photoCount: 0 };
-  const photos = listingVideoPhotos(listing);
+  const all = listingVideoPhotos(listing);
+  const photos = photoSelection ? selectListingVideoPhotos(all, photoSelection) : all;
   const gaps = gapsOf(listing, photos.length, custody, publicPageUrl);
   if (gaps.length > 0) return { kind: 'incomplete', gaps, photoCount: photos.length };
   const floorplan = listing.floorplans[0]?.value ?? null;

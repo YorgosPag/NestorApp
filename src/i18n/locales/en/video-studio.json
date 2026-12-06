@@ -70,6 +70,15 @@
       "title": "Reel not possible",
       "noAgencyCard": "The workspace has not declared its company contact, so there is no closing card with a name and phone. Set it in Company settings."
     },
+    "photos": {
+      "legend": "Video photos",
+      "hint": "Drag to change the order. The first one opens the video. The listing does not change.",
+      "count": "{selected} of {total, plural, one {# photo} other {# photos}} in the video",
+      "minimum": "at least {min, plural, one {# photo} other {# photos}}",
+      "item": "Photo {number}",
+      "include": "In the video: {label}",
+      "cover": "Video cover"
+    },
     "advice": {
       "legend": "Tips",
       "floorplan": "Add a floor plan: it gets its own card in the video.",

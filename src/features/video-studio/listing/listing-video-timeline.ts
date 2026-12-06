@@ -12,6 +12,9 @@
  * 🔑 **Κλείσιμο (Δ55)**: γραφείο ⇒ η κάρτα της εταιρείας (λογότυπο χώρου · όνομα · τηλέφωνο · ιστοσελίδα), χωρίς QR·
  *    ιδιώτης ⇒ ουδέτερη, **χωρίς** λογότυπο και **χωρίς** τηλέφωνο, μόνο QR προς τη δημόσια σελίδα + μία φράση.
  * 🔑 Οι σκηνές και η παλέτα είναι οι ΚΟΙΝΕΣ του `reel-kit` — καμία δεύτερη γεωμετρία.
+ * 🔑 **Asset id = θέση στην ΑΓΓΕΛΙΑ, όχι στο βίντεο (ADR-956 Δ59)**: οι πηγές χαρτογραφούν ΟΛΕΣ τις φωτογραφίες της
+ *    αγγελίας και οι σκηνές δείχνουν όποιες διάλεξε ο άνθρωπος. Αλλαγή επιλογής/σειράς ⇒ ίδιες πηγές ⇒ καμία νέα φόρτωση
+ *    εικόνων, ο επεξεργαστής μένει ανοιχτός. Χωρίς επιλογή οι δύο θέσεις συμπίπτουν ⇒ χρονολόγιο bit-ίδιο.
  * 🔑 **Σημείο εστίασης (ADR-957 §3.25 · ADR-880)**: κάθε φωτογραφία φέρνει το `focalPoint` της αγγελίας μέσω του ΕΝΟΣ
  *    αναγνώστη `readPhotoFocalPoint` — ίδιο κάδρο με τις κάρτες web, σε κάθε σχήμα.
  */
@@ -41,7 +44,12 @@ import {
   textCardScene,
   type ReelSceneKit,
 } from '../reel-kit/reel-scenes';
-import { listingVideoReadiness, type ListingVideoReadiness, type ListingVideoReadinessInput } from './listing-video-readiness';
+import {
+  listingVideoPhotos,
+  listingVideoReadiness,
+  type ListingVideoReadiness,
+  type ListingVideoReadinessInput,
+} from './listing-video-readiness';
 
 export const LISTING_VIDEO_LOGO_ASSET = 'logo';
 export const LISTING_VIDEO_QR_ASSET = 'qr';
@@ -84,9 +92,26 @@ export type ListingVideoBuild =
 
 type Ready = Extract<ListingVideoReadiness, { kind: 'ready' }>;
 
-function sourcesOf(ready: Ready, closing: ListingReelClosing): TimelineAssetSources {
+/** Asset id ανά φωτογραφία (url → `photo-N`, N = θέση στην αγγελία) — ΣΤΑΘΕΡΟ σε κάθε επιλογή/σειρά (Δ59). */
+type PhotoAssetOf = (url: string) => string;
+
+function photoAssetIndex(listing: Ready['listing']): { readonly all: readonly string[]; readonly assetOf: PhotoAssetOf } {
+  const all = listingVideoPhotos(listing).map((photo) => photo.url);
+  const index = new Map(all.map((url, i) => [url, listingVideoPhotoAsset(i)]));
+  return {
+    all,
+    assetOf: (url) => {
+      const id = index.get(url);
+      // Αναλλοίωτο: ο κριτής διαλέγει ΜΟΝΟ από τις ίδιες φωτογραφίες — ποτέ asset χωρίς πηγή.
+      if (id === undefined) throw new Error(`listing reel: photo outside the listing (${url})`);
+      return id;
+    },
+  };
+}
+
+function sourcesOf(ready: Ready, allPhotos: readonly string[], closing: ListingReelClosing): TimelineAssetSources {
   const out: Record<string, string> = {};
-  ready.photos.forEach((photo, i) => { out[listingVideoPhotoAsset(i)] = photo.url; });
+  allPhotos.forEach((url, i) => { out[listingVideoPhotoAsset(i)] = url; });
   if (ready.floorplan !== null) out[LISTING_VIDEO_FLOORPLAN_ASSET] = ready.floorplan.url;
   if (closing.kind === 'agency' && closing.logoUrl !== null) out[LISTING_VIDEO_LOGO_ASSET] = closing.logoUrl;
   if (closing.kind === 'personal') out[LISTING_VIDEO_QR_ASSET] = closing.qrImage;
@@ -113,17 +138,19 @@ function factCards(kit: ReelSceneKit, language: HumanLanguage, facts: readonly s
     .map((chunk, i) => textCardScene(kit, `facts-${i}`, chunk));
 }
 
-function scenesOf(kit: ReelSceneKit, ready: Ready, input: ListingVideoTimelineInput, closing: ListingReelClosing): TimelineScene[] {
+function scenesOf(
+  kit: ReelSceneKit, ready: Ready, input: ListingVideoTimelineInput, closing: ListingReelClosing, assetOf: PhotoAssetOf,
+): TimelineScene[] {
   const { listing, photos, floorplan } = ready;
   const logo = closing.kind === 'agency' && closing.logoUrl !== null ? LISTING_VIDEO_LOGO_ASSET : null;
   return [
     introScene(kit, {
-      coverAssetId: listingVideoPhotoAsset(0), coverFocalPoint: readPhotoFocalPoint(photos[0].focalPoint),
+      coverAssetId: assetOf(photos[0].url), coverFocalPoint: readPhotoFocalPoint(photos[0].focalPoint),
       logoAssetId: logo, companyName: listing.title,
       hookChunks: captionChunks(input.texts.price, input.language, hookFrame(kit), kit.measure),
     }),
     ...photos.slice(1).map((photo, i) => photoScene(kit, {
-      id: `photo-${i + 1}`, assetId: listingVideoPhotoAsset(i + 1), focalPoint: readPhotoFocalPoint(photo.focalPoint),
+      id: `photo-${i + 1}`, assetId: assetOf(photo.url), focalPoint: readPhotoFocalPoint(photo.focalPoint),
       bodyChunks: [], captionChunks: [],
     })),
     ...(floorplan !== null ? [figureCardScene(kit, 'floorplan', LISTING_VIDEO_FLOORPLAN_ASSET)] : []),
@@ -138,9 +165,11 @@ export function buildListingVideoTimeline(input: ListingVideoTimelineInput): Lis
   if (readiness.kind !== 'ready') return readiness;
   if (input.closing === null) return { kind: 'pending' };
   const kit = reelSceneKit(input.profile ?? DEFAULT_REEL_ASPECT, input.measure, input.presenter ?? null);
+  const { all, assetOf } = photoAssetIndex(readiness.listing);
+  const scenes = scenesOf(kit, readiness, input, input.closing, assetOf);
   const timeline: VideoTimeline = finishReelPresenter({
     schemaVersion: TIMELINE_SCHEMA_VERSION, profile: kit.profile, fontFamily: REEL_FONT_FAMILY,
-    chapters: [{ id: 'listing', title: readiness.listing.title, scenes: scenesOf(kit, readiness, input, input.closing) }],
+    chapters: [{ id: 'listing', title: readiness.listing.title, scenes }],
   });
-  return { kind: 'built', readiness, sources: sourcesOf(readiness, input.closing), timeline };
+  return { kind: 'built', readiness, sources: sourcesOf(readiness, all, input.closing), timeline };
 }
