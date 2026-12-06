@@ -151,16 +151,37 @@ function interpolatorPhases(): Float64Array[] {
 /** Samples on either side of `n` that the interpolator reads for the points between `n` and `n + 1`. */
 export const TRUE_PEAK_SUPPORT_SAMPLES = INTERPOLATOR_TAPS_PER_PHASE / 2;
 
+/** One interpolated point: the taps that fall outside the channel are skipped (only near its two ends). */
+function interpolatedClipped(channel: Float32Array, base: number, taps: Float64Array): number {
+  let acc = 0;
+  for (let j = 0; j < INTERPOLATOR_TAPS_PER_PHASE; j++) {
+    const index = base + j;
+    if (index >= 0 && index < channel.length) acc += channel[index] * taps[j];
+  }
+  return acc;
+}
+
+/** One interpolated point whose taps all lie inside the channel — the same sum, in the same order, unchecked. */
+function interpolatedInside(channel: Float32Array, base: number, taps: Float64Array): number {
+  let acc = 0;
+  for (let j = 0; j < INTERPOLATOR_TAPS_PER_PHASE; j++) acc += channel[base + j] * taps[j];
+  return acc;
+}
+
+/**
+ * The bounds are checked only where the taps reach past an end (`TRUE_PEAK_SUPPORT_SAMPLES` samples at each side);
+ * inside, the SAME products are summed in the SAME order, so the envelope is bit-identical, only faster.
+ */
 function channelPeakEnvelope(channel: Float32Array, phases: readonly Float64Array[], out: Float32Array): void {
   const half = TRUE_PEAK_SUPPORT_SAMPLES;
+  const firstInside = half - 1;
+  const lastInside = channel.length - 1 - INTERPOLATOR_TAPS_PER_PHASE + half;
   for (let n = 0; n < channel.length; n++) {
+    const base = n - half + 1;
+    const inside = n >= firstInside && n <= lastInside;
     let peak = Math.abs(channel[n]);
     for (let p = 1; p < phases.length; p++) {
-      let acc = 0;
-      for (let j = 0; j < INTERPOLATOR_TAPS_PER_PHASE; j++) {
-        const index = n + j - half + 1;
-        if (index >= 0 && index < channel.length) acc += channel[index] * phases[p][j];
-      }
+      const acc = inside ? interpolatedInside(channel, base, phases[p]) : interpolatedClipped(channel, base, phases[p]);
       peak = Math.max(peak, Math.abs(acc));
     }
     if (peak > out[n]) out[n] = peak;
