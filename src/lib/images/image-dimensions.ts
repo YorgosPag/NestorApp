@@ -116,8 +116,8 @@ export const RASTER_IMAGE_TYPES: ReadonlySet<string> = new Set([
   'image/tiff',
 ]);
 
-/** `image/JPEG; charset=…` ⇒ `image/jpeg`. */
-function mediaTypeOf(contentType: string): string {
+/** `image/JPEG; charset=…` ⇒ `image/jpeg` — η ΜΙΑ κανονικοποίηση MIME των μετρήσεων asset (και βίντεο, `lib/media/video-facts`). */
+export function mediaTypeOf(contentType: string): string {
   return contentType.split(';')[0].trim().toLowerCase();
 }
 

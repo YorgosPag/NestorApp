@@ -12,6 +12,7 @@
  * - Σ6: εγγραφή με διαστάσεις αλλά χωρίς χρώμα (πριν τη 2γ) δεν ξαναμετριέται, ή ξαναγράφει metadata που ο trigger έγραψε.
  * - Σ7 (ADR-957 §3.25 Β4): εγγραφή χωρίς σημείο εστίασης δεν ρωτιέται · «κανένα σήμα» (`null`) ξαναρωτιέται · το dry-run
  *   κατεβάζει ολόκληρες εικόνες · πάνω από το όριο γράφεται `null` αντί για τίποτα.
+ * - Β3 (ADR-957 §3.9 Φ3): βίντεο που δεν μετριέται / ξαναμετριέται μετά από `null` · ολόκληρη λήψη · dry-run γράφει.
  */
 
 const mockStat = jest.fn();
@@ -38,7 +39,9 @@ const FOCAL = { x: 0.3, y: 0.6 };
 
 import type { DocumentReference, Firestore } from 'firebase-admin/firestore';
 
-import { backfillImageDimensions, needsImageMeasurement } from '../image-dimensions-backfill';
+import { buildMp4 } from '@/lib/media/__tests__/mp4-fixture';
+
+import { backfillImageDimensions, backfillVideoFacts, needsImageMeasurement, needsVideoMeasurement } from '../image-dimensions-backfill';
 
 const PATH = 'companies/c1/entities/property/p1/domains/sales/categories/photos/files/file_1.jpg';
 const GENERATION = '1727000000123456789';
@@ -152,5 +155,66 @@ describe('backfillImageDimensions', () => {
     txGet.mockResolvedValueOnce({ exists: true, data: () => ({ ...RECORD, storagePath: 'other.jpg' }) });
     expect(await backfillImageDimensions(db, REF, RECORD, false)).toBe('not-this-object');
     expect(txUpdate).not.toHaveBeenCalled();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// 🎬 ADR-957 §3.9 Φ3 Β2 — τα βίντεο από τον ΙΔΙΟ βρόχο και τον ΙΔΙΟ πυρήνα (πραγματικός αναγνώστης, fixture VP9)
+// ---------------------------------------------------------------------------
+
+describe('backfillVideoFacts / needsVideoMeasurement', () => {
+  const VIDEO_PATH = PATH.replace(/\.jpg$/, '.mp4');
+  const VIDEO = { storagePath: VIDEO_PATH, contentType: 'video/mp4' };
+  const VP9 = { codec: 'vp9', durationSec: 12, width: 1920, height: 1080, fastStart: false };
+  const bytes = buildMp4({ videoFormat: 'vp09', h264Profile: null, durationSec: 12 });
+
+  beforeEach(() => {
+    mockStat.mockResolvedValue({ kind: 'found', generation: GENERATION, contentType: 'video/mp4', size: bytes.byteLength, dimensions: null });
+    mockRead.mockImplementation(async (_path: string, _generation: string, options: { range: { start: number; end: number } }) =>
+      bytes.subarray(options.range.start, options.range.end + 1));
+    txGet.mockResolvedValue({ exists: true, data: () => VIDEO });
+  });
+
+  it('🔴 Β3 μόνο ISO-BMFF · με μονοπάτι · ΑΠΟΝ videoFacts (το `null` = ήδη μετρήθηκε)', () => {
+    expect(needsVideoMeasurement(VIDEO)).toBe(true);
+    expect(needsVideoMeasurement({ ...VIDEO, contentType: 'video/quicktime' })).toBe(true);
+    expect(needsVideoMeasurement({ ...VIDEO, videoFacts: null })).toBe(false);
+    expect(needsVideoMeasurement({ ...VIDEO, videoFacts: VP9 })).toBe(false);
+    expect(needsVideoMeasurement({ ...VIDEO, contentType: 'video/webm' })).toBe(false);
+    expect(needsVideoMeasurement({ ...VIDEO, storagePath: '' })).toBe(false);
+    expect(needsImageMeasurement(VIDEO)).toBe(false);
+  });
+
+  it('🔴 Β3 VP9 ⇒ videoFacts.codec = vp9 — μόνο εύρη της καρφωμένης γενιάς, καμία γραφή στο αντικείμενο', async () => {
+    expect(await backfillVideoFacts(db, REF, VIDEO, false)).toBe('write');
+    expect(txUpdate).toHaveBeenCalledWith(REF, { videoFacts: VP9 });
+    expect(mockWriteMetadata).not.toHaveBeenCalled();
+    for (const call of mockRead.mock.calls) {
+      expect(call[1]).toBe(GENERATION);
+      expect(call[2]).toEqual({ bucket: BUCKET, range: expect.objectContaining({ start: expect.any(Number) }) });
+    }
+  });
+
+  it('🔴 Β3 dry-run ⇒ καμία γραφή · ίδια τιμή ⇒ already-recorded · απόν / άγνωστη θέση ονομασμένα', async () => {
+    expect(await backfillVideoFacts(db, REF, VIDEO, true)).toBe('write');
+    expect(txUpdate).not.toHaveBeenCalled();
+    txGet.mockResolvedValueOnce({ exists: true, data: () => ({ ...VIDEO, videoFacts: VP9 }) });
+    expect(await backfillVideoFacts(db, REF, VIDEO, false)).toBe('already-recorded');
+    mockStat.mockResolvedValueOnce({ kind: 'absent' });
+    expect(await backfillVideoFacts(db, REF, VIDEO, false)).toBe('absent');
+    mockBucketOf.mockImplementationOnce(() => {
+      throw new Error('unknown placement');
+    });
+    expect(await backfillVideoFacts(db, REF, VIDEO, false)).toBe('unknown-placement');
+    expect(txUpdate).not.toHaveBeenCalled();
+  });
+
+  it('🔴 Β3 δεν διαβάζεται ως βίντεο ⇒ null γράφεται μία φορά', async () => {
+    const junk = Buffer.from('not an mp4 at all', 'latin1');
+    mockStat.mockResolvedValue({ kind: 'found', generation: GENERATION, contentType: 'video/mp4', size: junk.byteLength, dimensions: null });
+    mockRead.mockImplementation(async (_p: string, _g: string, options: { range: { start: number; end: number } }) =>
+      junk.subarray(options.range.start, options.range.end + 1));
+    expect(await backfillVideoFacts(db, REF, VIDEO, false)).toBe('write');
+    expect(txUpdate).toHaveBeenCalledWith(REF, { videoFacts: null });
   });
 });

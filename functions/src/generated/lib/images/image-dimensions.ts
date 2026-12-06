@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/lib/images/image-dimensions.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:7f0c468cca1a10c5b3042a4a89a5a51e1cecda5ac4e20b90423f93372c7d8fe9
+// sha256:600b92cdcd97875be18a7ca74a196d4afc6c2a94395a89aa11364f96611e433e
 
 /**
  * @fileoverview 📐 **ΟΙ ΔΙΑΣΤΑΣΕΙΣ ΜΙΑΣ ΕΙΚΟΝΑΣ ΟΠΩΣ ΤΗ ΒΛΕΠΕΙ Ο ΘΕΑΤΗΣ** — το ΕΝΑ σημείο που ξέρει τι σημαίνει
@@ -120,8 +120,8 @@ export const RASTER_IMAGE_TYPES: ReadonlySet<string> = new Set([
   'image/tiff',
 ]);
 
-/** `image/JPEG; charset=…` ⇒ `image/jpeg`. */
-function mediaTypeOf(contentType: string): string {
+/** `image/JPEG; charset=…` ⇒ `image/jpeg` — η ΜΙΑ κανονικοποίηση MIME των μετρήσεων asset (και βίντεο, `lib/media/video-facts`). */
+export function mediaTypeOf(contentType: string): string {
   return contentType.split(';')[0].trim().toLowerCase();
 }
 

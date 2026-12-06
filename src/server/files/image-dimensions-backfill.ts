@@ -14,6 +14,9 @@ import 'server-only';
  *   χωρίς `imageColour` διαβάζει την κεφαλίδα ούτως ή άλλως.
  * 🎯 **Και το σημείο εστίασης** (ADR-957 §3.25 Β4): ό,τι ανέβηκε πριν γράφει ο trigger το `imageFocalPoint`. Ίδιος
  *   κινητήρας, ίδιος πυρήνας· `null` («κανένα σήμα») μετρά ως «ρωτήθηκε» και **δεν** ξαναρωτιέται.
+ * 🎬 **Και τα βίντεο** (ADR-957 §3.9 Φ3 Β2): ό,τι MP4/QuickTime ανέβηκε πριν μετρά ο trigger το `videoFacts`. Ίδιος
+ *   πυρήνας (`probeVideoFacts` — μόνο `ftyp` + `moov`, με εύρη), ίδια ετυμηγορία ιδιοκτησίας· `null` («δεν διαβάζεται»)
+ *   μετρά ως «μετρήθηκε» και **δεν** ξαναδοκιμάζεται.
  * ⛔ **Γράφει στην παραγωγή** ⇒ τρέχει μόνο με ρητή εντολή (POST)· το GET μετρά και αναφέρει χωρίς καμία γραφή.
  */
 
@@ -33,14 +36,19 @@ import {
   imageFactsRecordUpdate,
   probeImageFocalPoint,
   probeImageRaster,
+  probeVideoFacts,
+  videoFactsRecordUpdate,
+  videoFactsRecordVerdict,
   type DimensionsRecordVerdict,
   type ImageRasterFacts,
 } from '@/lib/images/stored-image-dimensions';
+import { isIsoBmffVideoContentType, type VideoFacts } from '@/lib/media/video-facts';
 import { detectFocalPointInBytes } from '@/services/listings/public-shelf-focal-point';
 import {
   readStorageObjectGeneration,
   statStorageObject,
   writeStorageObjectMetadataIfGeneration,
+  type StorageObjectStat,
 } from '@/lib/storage/storage-object-stream';
 import { fileRecordBucket } from '@/server/files/file-record-bucket';
 import { readImageMetadata } from '@/server/images/image-metadata';
@@ -53,6 +61,7 @@ export interface BackfillCandidate {
   readonly imageDimensions?: unknown;
   readonly imageColour?: unknown;
   readonly imageFocalPoint?: unknown;
+  readonly videoFacts?: unknown;
 }
 
 /** Η έκβαση **ανά εγγραφή** — κλειστό σύνολο, για την αναφορά. */
@@ -93,12 +102,13 @@ interface Measured {
 
 type Measurement = Measured | { readonly kind: 'absent' | 'not-measurable' | 'unknown-placement' };
 
-/**
- * Η μέτρηση της **τρέχουσας** γενιάς — οι διαστάσεις από το metadata αν υπάρχουν **και** η εγγραφή έχει ήδη χρώμα·
- * αλλιώς από την κεφαλίδα (μία ανάγνωση δίνει και τα δύο). 🎯 Το σημείο εστίασης **μόνο** όπου δεν ρωτήθηκε, και **όχι**
- * σε `dryRun`: θέλει ολόκληρο το αντικείμενο, και η καταμέτρηση δεν πρέπει να κατεβάζει όλες τις εικόνες του χώρου.
- */
-async function measure(path: string, record: BackfillCandidate, dryRun: boolean): Promise<Measurement> {
+/** Η **τρέχουσα** γενιά στον κάδο της εγγραφής — ή γιατί δεν υπάρχει. Κοινό πρώτο βήμα κάθε μέτρησης (εικόνα · βίντεο). */
+type LocatedObject =
+  | { readonly kind: 'found'; readonly bucket: Bucket; readonly stat: Extract<StorageObjectStat, { kind: 'found' }> }
+  | { readonly kind: 'absent' | 'unknown-placement' };
+
+/** Κάδος από το `fileRecordBucket` (άγνωστη θέση ⇒ ονομασμένη, ποτέ μαντεψιά) + **μία** κλήση μεταδεδομένων. */
+async function locateCurrentGeneration(path: string, record: BackfillCandidate): Promise<LocatedObject> {
   let bucket: Bucket;
   try {
     bucket = fileRecordBucket(record);
@@ -106,7 +116,18 @@ async function measure(path: string, record: BackfillCandidate, dryRun: boolean)
     return { kind: 'unknown-placement' };
   }
   const stat = await statStorageObject(path, { bucket });
-  if (stat.kind === 'absent') return { kind: 'absent' };
+  return stat.kind === 'absent' ? { kind: 'absent' } : { kind: 'found', bucket, stat };
+}
+
+/**
+ * Η μέτρηση της **τρέχουσας** γενιάς — οι διαστάσεις από το metadata αν υπάρχουν **και** η εγγραφή έχει ήδη χρώμα·
+ * αλλιώς από την κεφαλίδα (μία ανάγνωση δίνει και τα δύο). 🎯 Το σημείο εστίασης **μόνο** όπου δεν ρωτήθηκε, και **όχι**
+ * σε `dryRun`: θέλει ολόκληρο το αντικείμενο, και η καταμέτρηση δεν πρέπει να κατεβάζει όλες τις εικόνες του χώρου.
+ */
+async function measure(path: string, record: BackfillCandidate, dryRun: boolean): Promise<Measurement> {
+  const located = await locateCurrentGeneration(path, record);
+  if (located.kind !== 'found') return located;
+  const { bucket, stat } = located;
   const object = {
     size: stat.size,
     readHeader: (byteCount: number) => readStorageObjectGeneration(path, stat.generation, { bucket, range: { start: 0, end: byteCount - 1 } }),
@@ -154,6 +175,60 @@ export async function backfillImageDimensions(
   return recordDimensions(db, ref, path, measured.facts);
 }
 
+/** 🎬 Χρειάζεται μέτρηση βίντεο; ISO-BMFF · με μονοπάτι · **απόν** `videoFacts` (το `null` = ήδη μετρήθηκε). */
+export function needsVideoMeasurement(record: BackfillCandidate): boolean {
+  return (
+    isIsoBmffVideoContentType(record.contentType) &&
+    typeof record.storagePath === 'string' &&
+    record.storagePath.length > 0 &&
+    record.videoFacts === undefined
+  );
+}
+
+type VideoMeasurement =
+  | { readonly kind: 'measured'; readonly facts: VideoFacts | null }
+  | { readonly kind: 'absent' | 'not-measurable' | 'unknown-placement' };
+
+/** Η μέτρηση βίντεο της **τρέχουσας** γενιάς — μόνο εύρη (`ftyp` + `moov`), ποτέ ολόκληρο. */
+async function measureVideo(path: string, record: BackfillCandidate): Promise<VideoMeasurement> {
+  const located = await locateCurrentGeneration(path, record);
+  if (located.kind !== 'found') return located;
+  const { bucket, stat } = located;
+  const facts = await probeVideoFacts({
+    size: stat.size,
+    readRange: (start, length) => readStorageObjectGeneration(path, stat.generation, { bucket, range: { start, end: start + length - 1 } }),
+  });
+  return facts === undefined ? { kind: 'not-measurable' } : { kind: 'measured', facts };
+}
+
+/**
+ * 🎬 **Μία εγγραφή βίντεο.** `dryRun` ⇒ μέτρηση (φθηνή: μόνο η δομή) και ετυμηγορία «θα γραφόταν», **καμία** γραφή.
+ * Καμία γραφή στο αντικείμενο: τα γεγονότα βίντεο ζουν μόνο στην εγγραφή (όπως στον trigger).
+ */
+export async function backfillVideoFacts(
+  db: Firestore,
+  ref: DocumentReference,
+  record: BackfillCandidate,
+  dryRun: boolean,
+): Promise<ImageDimensionsBackfillOutcome> {
+  const path = record.storagePath as string;
+  const measured = await measureVideo(path, record);
+  if (measured.kind !== 'measured') return measured.kind;
+  if (dryRun) return 'write';
+  return db.runTransaction(async (tx) => {
+    const snap = await tx.get(ref);
+    const verdict = videoFactsRecordVerdict(snap.exists ? (snap.data() ?? {}) : null, path, measured.facts);
+    if (verdict === 'write') tx.update(ref, videoFactsRecordUpdate(measured.facts));
+    return verdict;
+  });
+}
+
+/** Η ΜΙΑ απόφαση «ποιος μετρά αυτή την εγγραφή» — εικόνα, βίντεο ή κανείς. */
+function backfillerOf(record: BackfillCandidate): typeof backfillImageDimensions | null {
+  if (needsImageMeasurement(record)) return backfillImageDimensions;
+  return needsVideoMeasurement(record) ? backfillVideoFacts : null;
+}
+
 /** Πόσα σφάλματα κρατά η αναφορά — τα υπόλοιπα μετριούνται μόνο. */
 const MAX_REPORTED_ERRORS = 50;
 
@@ -172,13 +247,14 @@ async function backfillCollection(db: Firestore, collection: string, dryRun: boo
   await processAdminBatch(db.collection(collection).orderBy('__name__'), BATCH_SIZE_READ, async (docs) => {
     tally.scanned += docs.length;
     // Σειριακά: λίγες δεκάδες εικόνες, και κάθε μία = 1 stat + 128 KiB (+ μία φορά ολόκληρη για το σημείο εστίασης, ≤ 50 MB)
-    // — μία εικόνα στη μνήμη κάθε φορά.
+    // — μία εικόνα στη μνήμη κάθε φορά. Βίντεο: 1 stat + τα εύρη της δομής (`moov` ≤ 16 MiB).
     for (const doc of docs) {
       const record = doc.data();
-      if (!needsImageMeasurement(record)) continue;
+      const backfill = backfillerOf(record);
+      if (backfill === null) continue;
       tally.candidates += 1;
       try {
-        const outcome = await backfillImageDimensions(db, doc.ref, record, dryRun);
+        const outcome = await backfill(db, doc.ref, record, dryRun);
         tally.outcomes[outcome] = (tally.outcomes[outcome] ?? 0) + 1;
       } catch (error) {
         tally.failed += 1;

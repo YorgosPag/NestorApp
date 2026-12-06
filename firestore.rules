@@ -6850,8 +6850,10 @@ service cloud.firestore {
     // 🎯 ADR-957 §3.25 Β4 — `imageFocalPoint`: το αυτόματο σημείο εστίασης που βρήκε ο κινητήρας στα bytes (γεγονός του
     //    asset). Ένας πελάτης που το έγραφε θα «αποφάσιζε» την περικοπή κάθε χρήσης χωρίς ίχνος — η ανθρώπινη δήλωση ζει
     //    στη ΧΡΗΣΗ (π.χ. `CompanyPhoto.focalPoint`) ⇒ ΜΟΝΟ ο finalize trigger και η συμπλήρωση (Admin SDK).
+    // 🎬 ADR-957 §3.9 Φ3 Β2 — `videoFacts`: codec · διάρκεια · διαστάσεις · fast start ενός βίντεο ISO-BMFF, από τον ΙΔΙΟ
+    //    γραφέα. Ένας πελάτης που το έγραφε θα «έκανε» ένα HEVC να μοιάζει H.264 ⇒ ψευδής υπόδειξη συμβατότητας.
     function measuredKeys() {
-      return ['imageDimensions', 'publishRaster', 'imageColour', 'catalogRenditions', 'plotOutline', 'thumbnailMethod', 'thumbnailSourceRevision', 'thumbnailViewDigest', 'measurementScale', 'imageFocalPoint'];
+      return ['imageDimensions', 'publishRaster', 'imageColour', 'catalogRenditions', 'plotOutline', 'thumbnailMethod', 'thumbnailSourceRevision', 'thumbnailViewDigest', 'measurementScale', 'imageFocalPoint', 'videoFacts'];
     }
 
     function measuredUnchanged() {

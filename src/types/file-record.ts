@@ -20,6 +20,7 @@ import type { FileStoragePlacement } from '@/lib/files/file-storage-placement';
 import type { ImageColour } from '@/lib/images/image-colour';
 import type { ImageDimensions } from '@/lib/images/image-dimensions';
 import type { ImageFocalPoint } from '@/lib/images/image-focal-point';
+import type { VideoFacts } from '@/lib/media/video-facts';
 import type { PublishRaster } from '@/services/floorplans/publish-raster';
 import type { FileMeasurementScale } from '@/lib/files/measurement-scale';
 import type { CatalogRenditions } from '@/subapps/catalog/renditions/catalog-renditions';
@@ -483,6 +484,16 @@ export interface FileRecord {
    * Διαβάζεται **μόνο** μέσω `readPhotoFocalPoint` (`lib/listings/photo-focal-point`).
    */
   imageFocalPoint?: ImageFocalPoint | null;
+
+  /**
+   * 🎬 **Τι είναι το βίντεο** — codec (οικογένεια) · διάρκεια σε **δευτερόλεπτα** · διαστάσεις όπως προβάλλονται · fast start
+   * (ADR-957 §3.9 Φ3 Β2). Μόνο ISO-BMFF (`video/mp4` · `video/quicktime`)· WebM/MKV μένουν απόντα. Ο **ίδιος** γραφέας
+   * με το `imageDimensions` (finalize trigger · συμπλήρωση), μέσω του `describeMp4` — **περιγραφή, όχι αποδοχή**: ένα VP9
+   * καταγράφεται ως `vp9`. Ο client **δεν** το γράφει (`measuredKeys()`). Το σχήμα είναι **ρητό συμβόλαιο**
+   * (`lib/media/video-facts`), όχι «ό,τι δίνει ο αναγνώστης».
+   * Τρεις καταστάσεις: **απόν** = δεν μετρήθηκε · **`null`** = μετρήθηκε, δεν διαβάζεται ως βίντεο · αντικείμενο = γεγονότα.
+   */
+  videoFacts?: VideoFacts | null;
 
   /**
    * 🗂️ **Οι αποδόσεις ενός μέσου καταλόγου** (ADR-923 §5.10.3) — web (sRGB, 2048) και εκτύπωση (ο χώρος της πηγής,

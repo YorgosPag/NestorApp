@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/lib/images/stored-image-dimensions.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:fcd42a8a03b1fbd0b0587ea797ec492e3db1f40d64b3b019bba8242e052f12fb
+// sha256:cb79c0c8cac5b73a1c7a9f521c8f096866a789b397cd06ef64993d56fc2aae2b
 
 /**
  * @fileoverview 🧭 **Ο ΓΡΑΦΕΑΣ ΔΙΑΣΤΑΣΕΩΝ ΚΑΙ ΧΡΩΜΑΤΟΣ, ΧΩΡΙΣ I/O** — «πόσο μεγάλη είναι η εικόνα σε αυτό το αντικείμενο,
@@ -23,12 +23,17 @@
  *   ολόκληρο το αντικείμενο (αποκωδικοποίηση, όχι κεφαλίδα) — μετρημένο 2026-12-05: 4 παράλληλα JPEG 6000×4000 / 17MB
  *   σε 0,7s με +14MB, PNG 6000×4000 +101MB, JPEG 12000×8000 / 71MB 2,5s +49MB. Το βάρος είναι το **κατέβασμα**, όχι η
  *   αποκωδικοποίηση (το `inside 512` κάνει shrink-on-load).
+ * 🎬 **Και τα βίντεο** (ADR-957 §3.9 Φ3 Β2): `probeVideoFacts` περιγράφει ένα MP4/QuickTime μέσω του `describeMp4`
+ *   (μόνο `ftyp` + `moov`, με εύρη) στο ρητό συμβόλαιο `lib/media/video-facts`· η ίδια κρίση ιδιοκτησίας
+ *   (`ownershipVerdict`), η ίδια ιδεμποτία. Ο ΕΝΑΣ γραφέας — όχι δεύτερος δίπλα του.
  * ⚠️ **Καθαρό, χωρίς Node/React**: προβάλλεται στα Cloud Functions (ADR-874)· το `sharp` **εγχέεται**.
  */
 
 import { imageColourOf, sameImageColour, type ImageColour, type RawColourMetadata } from './image-colour';
 import type { ImageFocalPoint } from './image-focal-point';
 import { orientedDimensions, type ImageDimensions } from './image-dimensions';
+import { describeMp4, type ByteSource } from '../media/mp4-boxes';
+import { sameVideoFacts, videoFactsOf, type VideoFacts } from '../media/video-facts';
 
 /** Πόσα bytes κεφαλίδας αρκούν σε κάθε κοινή φωτογραφία/κάτοψη (μετρημένο 2026-10-02: 6/6 με 128 KiB). */
 export const IMAGE_HEADER_PROBE_BYTES = 128 * 1024;
@@ -134,6 +139,7 @@ export interface DimensionsRecordSnapshot {
   readonly imageDimensions?: unknown;
   readonly imageColour?: unknown;
   readonly imageFocalPoint?: unknown;
+  readonly videoFacts?: unknown;
 }
 
 /** Τα πεδία που γράφει η μέτρηση στην εγγραφή — **ένα** σημείο για trigger και συμπλήρωση. */
@@ -164,13 +170,22 @@ export function dimensionsRecordVerdict(
   objectName: string,
   measured: ImageRasterFacts,
 ): DimensionsRecordVerdict {
-  if (record === null) return 'no-record';
-  if (record.storagePath !== objectName) return 'not-this-object';
+  const ownership = ownershipVerdict(record, objectName);
+  if (ownership !== null) return ownership;
   return sameDimensions(record.imageDimensions, measured.dimensions)
     && colourRecorded(record.imageColour, measured.colour)
     && focalPointRecorded(record.imageFocalPoint, measured.focalPoint)
     ? 'already-recorded'
     : 'write';
+}
+
+/** Ανήκει η μέτρηση στην εγγραφή; — η ΜΙΑ κρίση ιδιοκτησίας, κοινή σε εικόνα και βίντεο. `null` = ναι, κρίνε την τιμή. */
+function ownershipVerdict(
+  record: DimensionsRecordSnapshot | null,
+  objectName: string,
+): Extract<DimensionsRecordVerdict, 'no-record' | 'not-this-object'> | null {
+  if (record === null) return 'no-record';
+  return record.storagePath === objectName ? null : 'not-this-object';
 }
 
 function sameDimensions(stored: unknown, measured: ImageDimensions): boolean {
@@ -190,4 +205,69 @@ function focalPointRecorded(stored: unknown, measured: ImageFocalPoint | null | 
   if (measured === null || stored === null || typeof stored !== 'object') return stored === measured;
   const { x, y } = stored as { readonly x?: unknown; readonly y?: unknown };
   return x === measured.x && y === measured.y;
+}
+
+// ---------------------------------------------------------------------------
+// 🎬 Βίντεο ISO-BMFF — ADR-957 §3.9 Φ3 Β2: ο ΙΔΙΟΣ γραφέας, η ΙΔΙΑ ιδιοκτησία, άλλος αναγνώστης
+// ---------------------------------------------------------------------------
+
+/** Ανάγνωση εύρους της **καρφωμένης γενιάς** — `null` = το αντικείμενο δεν υπάρχει πια. */
+export interface StoredVideoReader {
+  /** Μέγεθος σε bytes· άγνωστο ⇒ το βίντεο **δεν** μετριέται (ο αναγνώστης κουτιών χρειάζεται το τέλος του αρχείου). */
+  readonly size: number | null;
+  readonly readRange: (start: number, length: number) => Promise<Uint8Array | null>;
+}
+
+/** Το αντικείμενο χάθηκε στη μέση της ανάγνωσης — «δεν μετρήθηκε», ποτέ «δεν διαβάζεται». */
+class StoredObjectGone extends Error {}
+
+function byteSourceOf(object: StoredVideoReader, size: number): ByteSource {
+  return {
+    size,
+    async read(start, length) {
+      // Ποτέ αίτημα πέρα από το τέλος: ο κάδος απαντά 416, όχι «λιγότερα bytes».
+      const end = Math.min(start + length, size);
+      if (start >= end) return new Uint8Array(0);
+      const bytes = await object.readRange(start, end - start);
+      if (bytes === null) throw new StoredObjectGone();
+      return bytes;
+    },
+  };
+}
+
+/**
+ * 🎬 **Τι είναι το αποθηκευμένο βίντεο** (`describeMp4` — περιγραφή, **όχι** αποδοχή: ένα VP9 περιγράφεται). Διαβάζει
+ * μόνο τη δομή (`ftyp` + `moov` ≤ 16 MiB), ποτέ τα δείγματα.
+ * `VideoFacts` = μετρήθηκε · `null` = μετρήθηκε, δεν διαβάζεται ως βίντεο (ονομασμένη άρνηση) · `undefined` = **δεν**
+ * μετρήθηκε (άγνωστο μέγεθος, αντικείμενο που χάθηκε). Σφάλμα I/O **ανεβαίνει**: ο καλών ξαναδοκιμάζει, ποτέ ψευδές `null`.
+ */
+export async function probeVideoFacts(object: StoredVideoReader): Promise<VideoFacts | null | undefined> {
+  if (object.size === null) return undefined;
+  try {
+    const result = await describeMp4(byteSourceOf(object, object.size));
+    return result.ok ? videoFactsOf(result.description) : null;
+  } catch (error) {
+    if (error instanceof StoredObjectGone) return undefined;
+    throw error;
+  }
+}
+
+/** Το πεδίο που γράφει η μέτρηση βίντεο — **ένα** σημείο για trigger και συμπλήρωση. */
+export function videoFactsRecordUpdate(measured: VideoFacts | null): { readonly videoFacts: VideoFacts | null } {
+  return { videoFacts: measured };
+}
+
+/** Η ετυμηγορία για βίντεο — ίδια ιδιοκτησία με τις εικόνες· `null` καταγράφεται μία φορά και μετά δεν ξαναγράφεται. */
+export function videoFactsRecordVerdict(
+  record: DimensionsRecordSnapshot | null,
+  objectName: string,
+  measured: VideoFacts | null,
+): DimensionsRecordVerdict {
+  const ownership = ownershipVerdict(record, objectName);
+  if (ownership !== null) return ownership;
+  // Ρητή δήλωση, ΟΧΙ φρουρός που προστατεύει: το `sameVideoFacts(undefined, …)` δίνει ήδη `false`, άρα το «απόν» γράφεται
+  // και χωρίς αυτόν (μετάλλαξη M5 = ισοδύναμη, 2026-12-06). Μένει για να διαβάζεται η τριπλή κατάσταση εδώ, όχι στο συγκριτή.
+  return record !== null && record.videoFacts !== undefined && sameVideoFacts(record.videoFacts, measured)
+    ? 'already-recorded'
+    : 'write';
 }

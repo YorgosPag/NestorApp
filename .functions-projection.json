@@ -35,6 +35,8 @@
     "lib/images/image-dimensions.ts",
     "lib/images/image-focal-point.ts",
     "lib/images/stored-image-dimensions.ts",
+    "lib/media/mp4-boxes.ts",
+    "lib/media/video-facts.ts",
     "lib/search/search-index-version.ts",
     "lib/search/search.ts",
     "lib/sort-keys-deep.ts",

@@ -253,6 +253,8 @@ describe('files_personal.rules — το προσωπικό αρχείο το α�
       ['plotOutline', { version: 1, ring: [{ x: 5e9, y: 0 }, { x: 5e9, y: 1e6 }, { x: 0, y: 1e6 }], showInListing: true }],
       // 🎯 ADR-957 §3.25 Β4 — το αυτόματο σημείο εστίασης το γράφει μόνο ο finalize trigger / η συμπλήρωση (Admin SDK).
       ['imageFocalPoint', { x: 0, y: 0 }],
+      // 🎬 ADR-957 §3.9 Φ3 Β2 — τα γεγονότα βίντεο τα γράφει μόνο ο finalize trigger / η συμπλήρωση (Admin SDK).
+      ['videoFacts', { codec: 'h264', durationSec: 12.5, width: 1080, height: 1920, fastStart: true }],
     ] as const)('🔑 ο κάτοχος δεν γράφει `%s`: γέννηση · οριστικοποίηση · αλλαγή → deny', async (key, value) => {
       const forged = { [key]: value };
       await assertFails(citizen().collection(COLLECTION).doc(`born-${key}`).set({ ...personalFilePayload(CITIZEN_UID, `born-${key}`), ...forged }));

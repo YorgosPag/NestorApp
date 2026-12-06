@@ -8,6 +8,10 @@
  * dual-write, συνημμένα AI) — αλλά **όλοι** ανεβάζουν bytes. Ο μόνος παρατηρητής που τους βλέπει όλους είναι ο κάδος.
  * Πρακτική Firebase «Resize Images» / Cloudinary: μέτρηση **στην εισαγωγή**.
  *
+ * 🎬 **Και βίντεο** (ADR-957 §3.9 Φ3 Β2): `video/mp4` · `video/quicktime` ⇒ `videoFacts` (codec · διάρκεια · διαστάσεις ·
+ *   fast start) από τον ίδιο πυρήνα (`probeVideoFacts`). Το handler id `imageDimensions` **δεν** μετονομάζεται (θα ήταν
+ *   delete + create της function στο deploy).
+ *
  * Ροή: raster τύπος & μονοπάτι εγγραφής αρχείου → κεφαλίδα **καρφωμένης γενιάς** (`probeImageRaster`) →
  *   (α) custom metadata του αντικειμένου με `ifGenerationMatch` — η μέτρηση **ζει με τη γενιά**· ο server τη διαβάζει
  *       δωρεάν από την κλήση μεταδεδομένων που κάνει ήδη (ADR-899 §3.3). Αλλαγή metadata = νέα *metageneration*, όχι
@@ -46,9 +50,13 @@ import {
   imageFactsRecordUpdate,
   probeImageFocalPoint,
   probeImageRaster,
+  probeVideoFacts,
+  videoFactsRecordUpdate,
+  videoFactsRecordVerdict,
+  type DimensionsRecordSnapshot,
   type DimensionsRecordVerdict,
-  type ImageRasterFacts,
 } from '../generated/lib/images/stored-image-dimensions';
+import { isIsoBmffVideoContentType } from '../generated/lib/media/video-facts';
 import { fileStorageBucketNames } from './file-record-bucket';
 import { finalizedObjectOf, type FinalizedObject } from './finalized-object';
 import { FINALIZE_RUNTIME, gen1Memory } from './finalize-runtime';
@@ -103,11 +111,17 @@ async function downloadOrNull(file: StorageFile, range?: { start: number; end: n
   }
 }
 
+/** Η κρίση του πυρήνα για **ένα** είδος μέτρησης + τα πεδία που γράφει — εικόνα ή βίντεο, ίδια transaction. */
+interface RecordWrite {
+  readonly judge: (record: DimensionsRecordSnapshot | null, objectName: string) => DimensionsRecordVerdict;
+  readonly update: Readonly<Record<string, unknown>>;
+}
+
 /** (β) Η εγγραφή — transaction, κρίση από τον πυρήνα + ίδιος κάδος. */
 async function recordOnDocument(
   ref: FileRecordRef,
   object: FinalizedObject & { readonly name: string },
-  measured: ImageRasterFacts,
+  write: RecordWrite,
 ): Promise<DimensionsRecordVerdict> {
   const db = admin.firestore();
   const docRef = db.collection(ref.collection).doc(ref.fileId);
@@ -115,8 +129,8 @@ async function recordOnDocument(
     const snap = await tx.get(docRef);
     const record = snap.exists ? (snap.data() ?? {}) : null;
     if (record !== null && !recordLivesIn(record, object.bucket)) return 'not-this-object';
-    const verdict = dimensionsRecordVerdict(record, object.name, measured);
-    if (verdict === 'write') tx.update(docRef, imageFactsRecordUpdate(measured));
+    const verdict = write.judge(record, object.name);
+    if (verdict === 'write') tx.update(docRef, write.update);
     return verdict;
   });
 }
@@ -142,10 +156,45 @@ const RECORD_OUTCOME: Readonly<Record<DimensionsRecordVerdict, string>> = {
   'not-this-object': 'Image dimensions: measured, record points to another object',
 };
 
-/** Το σώμα — κοινό για gen1 (κανονικός κάδος) και gen2 (ΕΕ). */
+/** Το μήνυμα ανά έκβαση για βίντεο — ίδια αρχή με το {@link RECORD_OUTCOME}. */
+const VIDEO_RECORD_OUTCOME: Readonly<Record<DimensionsRecordVerdict, string>> = {
+  write: 'Video facts recorded',
+  'already-recorded': 'Video facts: measured, record already up to date',
+  'no-record': 'Video facts: measured, no file record yet',
+  'not-this-object': 'Video facts: measured, record points to another object',
+};
+
+/**
+ * 🎬 **Βίντεο ISO-BMFF** (ADR-957 §3.9 Φ3 Β2) — ο ΙΔΙΟΣ γραφέας: ίδια `fileRecordRefOf`, ίδιος κάδος, ίδια transaction.
+ * Μόνο `ftyp` + `moov` (αιτήματα εύρους της καρφωμένης γενιάς), ποτέ τα δείγματα. **Χωρίς** custom metadata στο
+ * αντικείμενο: την ιδεμποτία την κρατά η ετυμηγορία — επανάληψη γεγονότος = μία ανάγνωση `moov`, καμία γραφή.
+ */
+async function recordVideoFactsOnFinalize(object: FinalizedObject & { readonly name: string; readonly generation: string }): Promise<void> {
+  const { name, generation } = object;
+  const ref = fileRecordRefOf(name);
+  if (ref === null) return;
+  const file = admin.storage().bucket(object.bucket).file(name, { generation });
+  const measured = await probeVideoFacts({
+    size: object.size,
+    readRange: (start, length) => downloadOrNull(file, { start, end: start + length - 1 }),
+  });
+  if (measured === undefined) {
+    functions.logger.warn('Video facts: not measurable', { name, generation, contentType: object.contentType });
+    return;
+  }
+  const verdict = await recordOnDocument(ref, object, {
+    judge: (record, objectName) => videoFactsRecordVerdict(record, objectName, measured),
+    update: videoFactsRecordUpdate(measured),
+  });
+  functions.logger.info(VIDEO_RECORD_OUTCOME[verdict], { name, verdict, codec: measured?.codec ?? null });
+}
+
+/** Το σώμα — κοινό για gen1 (κανονικός κάδος) και gen2 (ΕΕ). Εικόνα raster ή βίντεο ISO-BMFF· τίποτε άλλο. */
 export async function recordImageDimensionsOnFinalize(object: FinalizedObject): Promise<void> {
   const { name, generation } = object;
-  if (name === null || generation === null || !isRasterImageContentType(object.contentType)) return;
+  if (name === null || generation === null) return;
+  if (isIsoBmffVideoContentType(object.contentType)) return recordVideoFactsOnFinalize({ ...object, name, generation });
+  if (!isRasterImageContentType(object.contentType)) return;
   if (imageDimensionsFromMetadata(object.metadata) !== null) return;
   const ref = fileRecordRefOf(name);
   if (ref === null) return;
@@ -171,7 +220,10 @@ export async function recordImageDimensionsOnFinalize(object: FinalizedObject): 
     throw error;
   }
 
-  const verdict = await recordOnDocument(ref, { ...object, name }, measured);
+  const verdict = await recordOnDocument(ref, { ...object, name }, {
+    judge: (record, objectName) => dimensionsRecordVerdict(record, objectName, measured),
+    update: imageFactsRecordUpdate(measured),
+  });
   const { width, height } = measured.dimensions;
   functions.logger.info(RECORD_OUTCOME[verdict], {
     name, verdict, width, height, colour: measured.colour?.model ?? null, focalPoint: measured.focalPoint ?? null,

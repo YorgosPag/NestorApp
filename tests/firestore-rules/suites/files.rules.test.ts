@@ -97,6 +97,12 @@ const MEASURED_FIELD_CASES = [
   { key: 'thumbnailViewDigest', stored: '0123456789abcdef', forged: 'fedcba9876543210' },
   // ADR-957 §3.25 Β4 — το αυτόματο σημείο εστίασης: ο πελάτης δεν «μετακινεί» την περικοπή κάθε χρήσης του asset.
   { key: 'imageFocalPoint', stored: { x: 0.3, y: 0.6 }, forged: { x: 0, y: 0 } },
+  // ADR-957 §3.9 Φ3 Β2 — τα γεγονότα βίντεο: ο πελάτης δεν «μετατρέπει» ένα HEVC σε H.264 (ψευδής υπόδειξη συμβατότητας).
+  {
+    key: 'videoFacts',
+    stored: { codec: 'hevc', durationSec: 12.5, width: 1080, height: 1920, fastStart: false },
+    forged: { codec: 'h264', durationSec: 12.5, width: 1080, height: 1920, fastStart: true },
+  },
 ] as const;
 
 const UPDATE_LEGS = [

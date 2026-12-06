@@ -11,6 +11,8 @@
  * - Η7 (ADR-957 §3.25 Β4): σημείο εστίασης χωρίς ολόκληρο αντικείμενο · πάνω από το όριο bytes · «δεν ρωτήθηκε» γραμμένο
  *   ως «κανένα σήμα» (ή σβήνει σημείο που υπάρχει) · «κανένα σήμα» ξαναγράφεται σε κάθε γεγονός · αποτυχία του κινητήρα
  *   ρίχνει τη μέτρηση διαστάσεων.
+ * - Η8 (ADR-957 §3.9 Φ3 Β2): βίντεο που δεν μετριέται (VP9 δεν φτάνει στην εγγραφή) · κατεβαίνει ολόκληρο αντί για
+ *   εύρη · custom metadata / sharp στο βίντεο · WebM μετριέται · χαμένο αντικείμενο γράφεται ως `null`.
  */
 
 import * as functionsV1 from 'firebase-functions/v1';
@@ -63,6 +65,15 @@ jest.mock('../../generated/lib/images/image-focal-point', () => ({
   focalPointDetector: () => ({ detectFocalPointInBytes: (bytes: Uint8Array) => focalSpy(bytes) }),
 }));
 const FOCAL = { x: 0.25, y: 0.4 };
+
+// Ο αναγνώστης κουτιών έχει τις δικές του άγκυρες (`src/lib/media/__tests__/mp4-describe` · `stored-video-facts`)· εδώ
+// κρίνεται η καλωδίωση του ΓΡΑΦΕΑ. Τα fixtures MP4 ζουν στο `src/` — import από εκεί θα μετακινούσε το rootDir του build.
+const describeSpy = jest.fn();
+jest.mock('../../generated/lib/media/mp4-boxes', () => ({
+  ...jest.requireActual('../../generated/lib/media/mp4-boxes'),
+  describeMp4: (source: unknown) => describeSpy(source),
+}));
+const VP9 = { codec: 'vp9', durationSec: 12, width: 1920, height: 1080, fastStart: false };
 
 import { fileRecordRefOf, recordImageDimensionsOnFinalize } from '../image-dimensions-onfinalize';
 import type { FinalizedObject } from '../finalized-object';
@@ -253,5 +264,65 @@ describe('recordImageDimensionsOnFinalize', () => {
       expect(focalSpy).not.toHaveBeenCalled();
       expect(txUpdate).toHaveBeenLastCalledWith(FILE, { imageDimensions: DIMENSIONS });
     });
+  });
+});
+
+describe('Η8 βίντεο ISO-BMFF — ο ΙΔΙΟΣ γραφέας (ADR-957 §3.9 Φ3 Β2)', () => {
+  const VIDEO = NAME.replace(/\.jpg$/, '.mp4');
+  const FILE = { collection: 'files', id: 'file_a' };
+  const video = (overrides: Partial<FinalizedObject> = {}) =>
+    object({ name: VIDEO, contentType: 'video/mp4', size: 80_000_000, ...overrides });
+
+  beforeEach(() => {
+    recordSnapshot({ storagePath: VIDEO });
+    // Ο αναγνώστης ζητά ΕΝΑ εύρος, όπως το `ftyp`· η περιγραφή επιστρέφει VP9.
+    describeSpy.mockImplementation(async (source: { read: (s: number, l: number) => Promise<Uint8Array> }) => {
+      await source.read(0, 16);
+      return { ok: true, description: { ...VP9, bitrate: 999 } };
+    });
+  });
+
+  it('🔴 VP9 που ανεβαίνει ⇒ videoFacts.codec = vp9 στην εγγραφή — με εύρη της καρφωμένης γενιάς, χωρίς sharp/metadata', async () => {
+    await recordImageDimensionsOnFinalize(video());
+    expect(fileSpy).toHaveBeenCalledWith(VIDEO, { generation: '1727000000123456789' });
+    expect(download).toHaveBeenCalledWith({ start: 0, end: 15 });
+    expect(download).not.toHaveBeenCalledWith(undefined);
+    expect(metadataSpy).not.toHaveBeenCalled();
+    expect(setMetadata).not.toHaveBeenCalled();
+    expect(txUpdate).toHaveBeenCalledWith(FILE, { videoFacts: VP9 });
+  });
+
+  it('🔴 QuickTime μετριέται· WebM / MKV όχι (καμία ανάγνωση)', async () => {
+    await recordImageDimensionsOnFinalize(video({ contentType: 'video/quicktime' }));
+    expect(txUpdate).toHaveBeenCalledTimes(1);
+    jest.clearAllMocks();
+    for (const contentType of ['video/webm', 'video/x-matroska']) {
+      await recordImageDimensionsOnFinalize(video({ contentType }));
+    }
+    expect(describeSpy).not.toHaveBeenCalled();
+    expect(download).not.toHaveBeenCalled();
+  });
+
+  it('🔴 ίδια τιμή ⇒ καμία γραφή · δεν διαβάζεται ⇒ null · χάθηκε (404) ⇒ ΤΙΠΟΤΑ', async () => {
+    recordSnapshot({ storagePath: VIDEO, videoFacts: VP9 });
+    await recordImageDimensionsOnFinalize(video());
+    expect(txUpdate).not.toHaveBeenCalled();
+
+    recordSnapshot({ storagePath: VIDEO });
+    describeSpy.mockResolvedValueOnce({ ok: false, refusal: 'malformed' });
+    await recordImageDimensionsOnFinalize(video());
+    expect(txUpdate).toHaveBeenLastCalledWith(FILE, { videoFacts: null });
+
+    txUpdate.mockClear();
+    download.mockRejectedValueOnce(Object.assign(new Error('gone'), { code: 404 }));
+    await recordImageDimensionsOnFinalize(video());
+    expect(txGet).toHaveBeenCalledTimes(2); // η 3η μέτρηση δεν φτάνει στην εγγραφή
+    expect(txUpdate).not.toHaveBeenCalled();
+  });
+
+  it('🔴 εγγραφή άλλου αντικειμένου ⇒ καμία γραφή', async () => {
+    recordSnapshot({ storagePath: `${VIDEO}_thumb.webp` });
+    await recordImageDimensionsOnFinalize(video());
+    expect(txUpdate).not.toHaveBeenCalled();
   });
 });
