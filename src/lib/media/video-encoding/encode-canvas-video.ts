@@ -28,9 +28,9 @@
 
 import { BufferTarget, Mp4OutputFormat, Output, VideoSample, VideoSampleSource } from 'mediabunny';
 import { VIDEO_ENCODING } from '@/config/media-constants';
-import { withTimeout } from '@/lib/async-utils';
 import { createAudioBufferSource, createAudioFeeder, type AudioFeeder } from './audio-track';
 import { createCanvasFrameReader, type CanvasFrameReader } from './canvas-frame-readback';
+import { cancelQuietly, toEncodingFailure } from './encoding-failure';
 import { guardEncoderStep, renderCancelledError } from './encoder-step-guard';
 import { planKeyFrames } from './key-frame-plan';
 import { assertWebCodecsAvailable, bitrateQuality } from './video-codec-detection';
@@ -155,22 +155,6 @@ async function encodeFrames(opts: EncodeCanvasVideoOptions, session: EncodeSessi
   }
   throwIfAborted(opts.signal);
   await session.audio?.feedRest();
-}
-
-async function cancelQuietly(output: Mp4BufferOutput): Promise<void> {
-  try {
-    // A stalled encoder may never acknowledge the cancel — the caller must not hang on it.
-    await withTimeout(output.cancel(), VIDEO_ENCODING.cancelTimeoutMs);
-  } catch {
-    // Releasing resources after a failure must never mask the original error.
-  }
-}
-
-/** Cancellation and typed failures pass through; anything else is an opaque encoder failure. */
-function toEncodingFailure(err: unknown): unknown {
-  if (err instanceof VideoEncodingError) return err;
-  if (err instanceof DOMException && err.name === 'AbortError') return err;
-  return new VideoEncodingError('encoder-failed', { cause: err });
 }
 
 /** Encode `frameCount` frames painted by `renderFrame` onto `canvas` into an MP4 Blob. */

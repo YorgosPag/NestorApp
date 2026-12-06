@@ -23,6 +23,8 @@
 
 import type { StairCodeProfile, StairParams } from '../../bim/types/stair-types';
 import { inferSceneUnitsFromWidth, mmToSceneUnits } from '../../utils/scene-units';
+import { anglesEqualDeg, radToDeg } from '@/lib/geometry/angle';
+import { LENGTH_EQUALITY_TOLERANCE_MM } from '../../config/tolerance-config';
 
 // ─── Scene units heuristic — delegated to utils/scene-units SSoT ─────────────
 //
@@ -121,6 +123,14 @@ export function deriveRiseFromStepCount(
 }
 
 /**
+ * Ίσα δύο μήκη σκηνής μέσα στο `LENGTH_EQUALITY_TOLERANCE_MM` (ADR-962 Δ6). Η διαφορά κρίνεται
+ * σε **mm**, ώστε η ανοχή να μην εξαρτάται από τη μονάδα της σκηνής (mm / cm / m).
+ */
+function lengthsEqualMm(a: number, b: number, mmPerSceneUnit: number): boolean {
+  return Math.abs(a - b) * mmPerSceneUnit <= LENGTH_EQUALITY_TOLERANCE_MM;
+}
+
+/**
  * Strict reconciliation of a stair against its declared floor envelope.
  *
  * No-ops when `multiStoryConfig` is absent or `linkedToFloor !== true` so the
@@ -149,13 +159,14 @@ export function reconcileLinkedStair(params: StairParams): StairParams {
   const derivedStepCount = Math.max(2, Math.round(targetTotalMm / riseMm));
   const totalRiseScene = targetTotalMm / mmPerSceneUnit;
   const totalRunScene = params.tread * Math.max(0, derivedStepCount - 1);
-  const pitch = (Math.atan2(params.rise, params.tread) * 180) / Math.PI;
+  const pitch = radToDeg(Math.atan2(params.rise, params.tread));
 
+  // ADR-962 Δ6: τα παραγόμενα doubles συγκρίνονται με ΔΗΛΩΜΕΝΗ ανοχή, ποτέ με `===`.
   if (
     params.stepCount === derivedStepCount
-    && params.totalRise === totalRiseScene
-    && params.totalRun === totalRunScene
-    && params.pitch === pitch
+    && lengthsEqualMm(params.totalRise, totalRiseScene, mmPerSceneUnit)
+    && lengthsEqualMm(params.totalRun, totalRunScene, mmPerSceneUnit)
+    && anglesEqualDeg(params.pitch, pitch)
   ) {
     return params;
   }

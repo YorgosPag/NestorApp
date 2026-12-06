@@ -938,6 +938,42 @@ super_admin καθολικός · super_admin μέσα στο X), το `invalida
 θυρίδα `:admin` πίσω (3) · αντίγραφο `{ ...PLATFORM_COMPANY_DIRECTORY_READ }` στο companies (1) · χωρίς ακύρωση του
 `bootstrap:all` (1).
 
+### 2.22 Ο κατάλογος του χώρου ≠ ο κατάλογος της πλατφόρμας · ο ΕΝΑΣ γραφέας του `navigation_companies` (2026-12-06)
+
+Συνέχεια της §2.21 (σχέδιο cc #5 Βήμα 3β, κατεύθυνση ii, απαντήσεις Ε1–Ε5 του συντονιστή). Η εγγραφή του company_admin
+στο `navigation_companies` έμπαινε στον **καθολικό** κατάλογο που διαβάζει ο super_admin στο bootstrap: ένας μισθωτής
+έγραφε στον κατάλογο της πλατφόρμας. Πρότυπο Odoo multi-company: κάθε εγγραφή δηλώνει **ρητά** αν είναι κοινόχρηστη
+(πλατφόρμα) ή περιορισμένη (ένας χώρος), και τη συνέπεια την ελέγχει ο server σε κάθε εγγραφή.
+
+- **Μοντέλο**: πεδίο **`scope: 'platform' | 'tenant'`** σε κάθε έγγραφο, και `companyId` = ο χώρος-κάτοχος (`null` όταν
+  `platform`). Καθαρό module `src/lib/navigation/navigation-company-scope.ts` (server + πελάτης).
+- **Ο ΕΝΑΣ γραφέας** `src/server/navigation/navigation-company-writer.ts` (`addNavigationCompany` ·
+  `removeNavigationCompany`). Εμβέλεια από τον `resolveSuperAdminProjectScope`: `super-admin-global` ⇒ `platform`, αλλιώς
+  `tenant` + `filterCompanyId`. Έλεγχος + εγγραφή σε **μία συναλλαγή** (ιδεμποτία). Ίχνος (`logAuditEvent`) και στην
+  προσθήκη και στη διαγραφή (Ε3· το `NAVIGATION` **δεν** μπαίνει στο CHECK 3.17).
+- **Δύο διαρροές μεταξύ μισθωτών έκλεισαν μέσα στον γραφέα**: (δ) η διαγραφή έσβηνε `contactId == X` σε **όλους** τους
+  χώρους · (ε) ο έλεγχος διπλότυπου ήταν καθολικός (ο Β έπαιρνε «υπάρχει» επειδή ο Α είχε καρφιτσώσει την επαφή). Τώρα
+  κρίνονται μέσα στην εμβέλεια. Το ερώτημα μένει `contactId ==`, και η εμβέλεια κρίνεται στη μνήμη: κανένας νέος δείκτης.
+- **Δήλωση** `NAVIGATION_COMPANY_WRITE` (`workspace-route-policies.ts`, Ε2): `ADMINISTRATIVE_ROLES` + `projects:projects:view`,
+  ίδια με την inline δήλωση που αντικαθιστά. Ο `company_admin` **κρατά** το «+», για τον χώρο του.
+- **Καταναλωτές**: `POST`/`DELETE /api/navigation/company` λεπτά · η αυτόματη καταχώριση του `project-create.handler.ts`
+  γράφει πλέον `scope: 'tenant'` + `companyId` (πριν: χωρίς `companyId`, δηλαδή στον κατάλογο της πλατφόρμας).
+- **Αναγνώστης της πλατφόρμας** `fetchCompaniesAdmin`: `where('scope', '==', 'platform')`, **fail-closed** (Ε1β). ⚠️
+  **Ορατή συνέπεια μέχρι το backfill**: κανένα υπάρχον έγγραφο δεν έχει `scope` ⇒ ο super_admin χωρίς επιλεγμένη εταιρεία
+  βλέπει κενό κατάλογο πλατφόρμας και το bootstrap πέφτει στη ροή tenant. Νέες καρφίτσες του super_admin εμφανίζονται.
+- **Πύλη CHECK 3.120** (Ε5, `docs/gates/3.120.md`): μητρώο `.navigation-company-authority.json` στη μηχανή των 3.112/3.113
+  (`symbol-owner-gate`). Φρουρεί τη συλλογή **και** τα δύο ψευδώνυμα (`NAVIGATION_COLLECTION` · `NAVIGATION_COMPANIES_COLLECTION`)
+  και το MCP. Τα τέσσερα εφάπαξ εργαλεία (Ε4) και η μετονομασία ταυτότητας εταιρείας (`migrate-company-id`, 7ος γραφέας
+  που βρέθηκε στο audit) είναι δηλωμένοι κάτοχοι με λόγο, μέχρι τη μετανάστευση.
+- **ΔΕΝ έγινε εδώ**: client (commit 2: `removeNavigationCompanyWithPolicy` ⇒ `DELETE` του API · σβήνονται οι client γραφείς ·
+  client αναγνώστες με τη συμβατότητα Ε1α). ⛔ **Περιμένουν Giorgio (Ε6)**: κανόνες Firestore · κελιά CHECK 3.16 · μέτρηση
+  της βάσης · backfill `scope` · απόσυρση των εργαλείων.
+
+**Άγκυρες**: `navigation-company-route.test.ts` (πραγματικός route + γραφέας + κριτής πάνω στο ενιαίο ψεύτικο Firestore:
+Δ · Ε · Σ · Ι) — κόκκινη πρώτα **9/10**, μετά **10/10** · `bootstrap-platform-catalog.test.ts` (fail-closed) ·
+`navigation-company-authority-gate.test.js` (Μ0–Μ7) — κόκκινο πρώτα το Μ0 (5 ευρήματα στον route και στη δημιουργία
+έργου), μετά **9/9** · η άγκυρα της §2.21 μένει **29/29**. **Μεταλλάξεις** (αντίγραφο + `trap` + `cmp`): **10/10 κόκκινες** — φίλτρο εμβέλειας του γραφέα σβησμένο (4) · σύγκριση χωρίς χώρο (3) · ο super admin χωρίς `platform` (2) · συμβατότητα Ε1α χαλασμένη (1) · `fetchCompaniesAdmin` χωρίς `scope == 'platform'` (1) · αντίγραφο `{ ...NAVIGATION_COMPANY_WRITE }` στον route (1) · χωρίς ίχνος στην προσθήκη (1) · ταβάνι `BYPASS_ROLES` (1) · φίλτρο MCP της πύλης (1) · ψευδώνυμο εκτός μητρώου (2).
+
 ## 3. Η έρευνα — τι κάνουν οι μεγάλοι
 
 
@@ -1156,6 +1192,7 @@ commit**.* Το ίδιο ισχύει και για τον αριθμό ADR.
 
 | Ημ/νία | Τι |
 |---|---|
+| 2026-12-06 | **§2.22 — ο ΕΝΑΣ γραφέας του `navigation_companies` · ο κατάλογος του χώρου ≠ ο κατάλογος της πλατφόρμας.** Ρητό `scope: 'platform' | 'tenant'` (+ `companyId` του χώρου) από τον κριτή εμβέλειας, στον γραφέα `server/navigation/navigation-company-writer.ts` (συναλλαγή · ίχνος και στις δύο πράξεις). Κλείνουν δύο διαρροές μεταξύ μισθωτών (διαγραφή σε όλους τους χώρους · καθολικό διπλότυπο). Δήλωση `NAVIGATION_COMPANY_WRITE`. Η αυτόματη καταχώριση της δημιουργίας έργου γράφει `tenant`. `fetchCompaniesAdmin` = μόνο `platform` (fail-closed). **Νέα πύλη CHECK 3.120**. Άγκυρες: route 9/10 κόκκινη → 10/10 · bootstrap 1/1 · πύλη 9/9 · §2.21 29/29· 10/10 μεταλλάξεις. Client = commit 2· κανόνες/3.16/μέτρηση/backfill = Giorgio (Ε6). |
 | 2026-12-06 | **§2.21 — ο κατάλογος της πλατφόρμας είναι μόνο του ρόλου παράκαμψης.** `PLATFORM_COMPANY_DIRECTORY_READ` = `BYPASS_ROLES` (μία γραμμή, δύο καταναλωτές). Θυρίδα bootstrap = **πάντα** `scope.cacheSlot` (σβήστηκε το κοινό `:admin` του company_admin). Η ακύρωση σβήνει `all` · `super:<X>` · `tenant:<X>` (πριν: `:admin`, ποτέ η καθολική). **Ορατό**: ο company_admin βλέπει μία εταιρεία στον διακόπτη και στο bootstrap. Άγκυρα +Γ +Δ: 29/29, 4/4 μεταλλάξεις. Η εγγραφή `navigation_companies` (Βήμα 3β) μένει ανοιχτή. |
 | 2026-12-06 | **§2.20 — CHECK 3.68 Κ1 → ZERO-TOL.** Το `inline-decider` στο `BLOCKING`· άρνηση σποράς· η baseline κρατά `violations: []` μόνο για την κοινή μηχανή. Άγκυρες ΖΤ1–ΖΤ3 (κόκκινη πρώτα) + Λ4· η `Μ0β` (κόκκινη από το `bb2022e5fd`) μετρά πλέον τα ταξινομημένα σύνολα. Μετάλλαξη 1/1. `docs/gates/3.68.md` + πίνακας CLAUDE.md από τον γεννήτορα. Συγγενές: R5 στο CHECK 3.35 (ADR-747 §14). |
 | 2026-12-06 | **§2.19 — Κ1 1 → 0: το ρητό `admin_access` του claim είναι το `ADMINISTRATIVE_ROLES`.** Σβήστηκε το `ROLES_WITH_EXPLICIT_ADMIN_ACCESS` του `claim-payload.ts`· το `composeClaimPayload` ρωτά το `ADMINISTRATIVE_ROLES` («από κατάλογο ή από bypass» = ο ορισμός του). Καμία αλλαγή συμπεριφοράς. Άγκυρα: +6 tests (23/23), με άγκυρα πηγής (`doMock` του `roles`)· 3/3 μεταλλάξεις. **Η εκστρατεία Κ1 έφτασε στο 0.** |

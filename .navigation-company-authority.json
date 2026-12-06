@@ -1,0 +1,34 @@
+{
+  "$doc": "ADR-801 §2.22 · CHECK 3.120 — Η ΜΙΑ ΠΗΓΗ για το «ποιος αγγίζει το navigation_companies». Η απόφαση «πλατφόρμα ή χώρος» και η εμβέλεια του διπλότυπου/της διαγραφής ζουν στον έναν γραφέα· οι κανόνες κλείνουν τον πελάτη, όχι το Admin SDK. Κάθε γραμμή του `guards` είναι ένα σύμβολο (η συλλογή και τα ψευδώνυμά της) και οι μόνοι νόμιμοι κάτοχοί του, με λόγο. Τη διαβάζουν η πύλη (`scripts/check-navigation-company-authority.js`, AST) και το self-test της — ποτέ δεύτερη λίστα. Τα εφάπαξ εργαλεία (Ε4) αποσύρονται στο commit της μετανάστευσης· μέχρι τότε δηλώνονται εδώ.",
+  "guards": [
+    {
+      "kind": "member",
+      "name": "COLLECTIONS.NAVIGATION",
+      "owners": {
+        "src/server/navigation/navigation-company-writer.ts": "Ο ένας γραφέας: προσθήκη/αφαίρεση καρφίτσας σε συναλλαγή, με εμβέλεια από τον κριτή (`resolveSuperAdminProjectScope`) και ίχνος μετά το commit.",
+        "src/app/api/projects/bootstrap/bootstrap-queries.ts": "Ο καθολικός αναγνώστης του καταλόγου της ΠΛΑΤΦΟΡΜΑΣ (`fetchCompaniesAdmin`): ΜΟΝΟ ανάγνωση, fail-closed σε `scope == 'platform'` (Ε1β).",
+        "src/services/navigation-companies.service.ts": "Ο αναγνώστης του πελάτη (κατάλογος του χώρου, `companyId == effective`). Οι κανόνες λένε `write: if false`· οι δύο client γραφείς του σβήνονται στο commit 2 του Βήματος 3β.",
+        "src/config/dev-environment.ts": "Έλεγχος ύπαρξης δεδομένων στο περιβάλλον ανάπτυξης: απαριθμεί τη συλλογή σε λίστα ονομάτων, καμία ανάγνωση ή εγγραφή εγγράφου.",
+        "src/app/api/admin/migrate-company-id/migration-config.ts": "Η μετονομασία ταυτότητας εταιρείας σε όλες τις συλλογές δηλώνει εδώ το ψευδώνυμο `NAVIGATION_COLLECTION` (ξαναγράφει `contactId`, δεν γεννά καρφίτσα).",
+        "src/app/api/admin/migrate-nav-company-id/route.ts": "Εφάπαξ εργαλείο (Ε4): έγραψε `companyId = contactId` σε όλα τα έγγραφα. Αποσύρεται στο commit της μετανάστευσης του Βήματος 3β.",
+        "src/app/api/navigation/add-companies/route.ts": "Εφάπαξ εργαλείο (Ε4): μαζική καταχώριση εταιρειών από τον super admin. Αποσύρεται στο commit της μετανάστευσης του Βήματος 3β.",
+        "src/app/api/navigation/auto-fix-missing-companies/fix-handler.ts": "Εφάπαξ εργαλείο (Ε4): συμπλήρωση εταιρειών που λείπουν από τον κατάλογο. Αποσύρεται στο commit της μετανάστευσης του Βήματος 3β.",
+        "src/app/api/navigation/fix-contact-id/route.ts": "Εφάπαξ εργαλείο (Ε4): διόρθωση λάθος `contactId` («pagonis»). Αποσύρεται στο commit της μετανάστευσης του Βήματος 3β."
+      }
+    },
+    {
+      "kind": "reference",
+      "name": "NAVIGATION_COLLECTION",
+      "owners": {
+        "src/app/api/admin/migrate-company-id/migration-operations.ts": "Η μετονομασία ταυτότητας εταιρείας ξαναγράφει το `contactId` των καρφιτσών μαζί με κάθε άλλη αναφορά — μετανάστευση, όχι γέννηση καρφίτσας."
+      }
+    },
+    {
+      "kind": "reference",
+      "name": "NAVIGATION_COMPANIES_COLLECTION",
+      "owners": {
+        "src/services/navigation-companies.service.ts": "Το τοπικό ψευδώνυμο του αναγνώστη του πελάτη· ίδιος λόγος με τη γραμμή της συλλογής (οι client γραφείς σβήνονται στο commit 2)."
+      }
+    }
+  ]
+}

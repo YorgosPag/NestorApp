@@ -1,0 +1,28 @@
+ΑΡΧΕΙΑ (3):
+scripts/check-secret-scan.js
+scripts/__tests__/check-secret-scan.test.js
+docs/centralized-systems/reference/adrs/ADR-598-production-readiness-quality-gates.md
+
+ΜΗΝΥΜΑ:
+fix(gates): CHECK 10 — το κλειδί FCM με το ακριβές σχήμα του· το base64 δεδομένων δεν είναι κλειδί (ADR-598 G12)
+
+Ο κλάδος AAAA[a-zA-Z0-9_-]{100,} του API_KEY_RE δεν έπιανε κανένα πραγματικό
+legacy server key FCM. Το σχήμα είναι AAAA + 7 + ':' + 140 (secrets-patterns-db
+«FCM Server Key» · GitHub firebase_cloud_messaging_server_key), και το ':'
+κόβει τη σειρά στους 11 χαρακτήρες. Έπιανε μόνο base64 δεδομένων με μηδενικά
+bytes: τη γραμματοσειρά Roboto Bold (ADR-805, εξαίρεση ολόκληρου αρχείου) και
+το golden straightening-rotation.golden.json (εντροπία 1,35 bit/χαρ. έναντι
+5,65 για τυχαίο κλειδί).
+
+Τώρα AAAA[a-zA-Z0-9_-]{7}:[a-zA-Z0-9_-]{140}(?![a-zA-Z0-9_-]). Το base64 δεν
+περιέχει ποτέ ':', άρα η κλάση ψευδώς θετικών κλείνει δομικά, χωρίς allowlist
+και χωρίς κατώφλι εντροπίας. Η εξαίρεση του roboto-bold-font-data.ts βγήκε από
+το FILE_SKIP_RE: το αρχείο ξαναβλέπεται από όλους τους κανόνες. Στο
+.gitleaks.toml μένει. Νέο εξαγόμενο isSkippedPath (ένα σημείο για main και άγκυρα).
+
+Άγκυρες Σ5–Σ8: κόκκινες πρώτα (3), μετά 8/8. Μεταλλάξεις 4/4 κόκκινες:
+{100,} πίσω · χωρίς ':' · χωρίς lookahead · εξαίρεση πίσω. jscpd:diff καθαρό.
+Ανοιχτό, χωριστή εργασία: gitleaks 8.18.4 στο workflow έναντι >= 8.21 που
+θέλει το [[allowlists]] AND.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

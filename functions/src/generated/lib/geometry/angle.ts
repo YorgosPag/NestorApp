@@ -1,6 +1,6 @@
 // ⚠️ GENERATED — DO NOT EDIT. Verbatim projection of src/lib/geometry/angle.ts (ADR-874 · CHECK 3.93).
 // Edit the source, then run: npm run generate:functions-projection
-// sha256:15183600343b1b41b01b00bac007efe689aec2e8313e5e2f5b10c40c6719b583
+// sha256:80bd7806a1199eb5425807377ab97328ff261eba4e55c3f502f9673b2d0ec2aa
 
 /**
  * =============================================================================
@@ -34,6 +34,15 @@ export const RADIANS_TO_DEGREES = 180 / Math.PI;
 /** Ορθή γωνία σε ακτίνια (π/2) — ADR-103. */
 export const RIGHT_ANGLE = Math.PI / 2;
 
+/**
+ * Ανοχή ισότητας δύο γωνιών, σε ακτίνια (ADR-962 Δ6). Ίδιο μέγεθος με το OCCT `Precision::Angular()`
+ * («the recommended precision value when checking the equality of two angles (given in radians)»).
+ *
+ * 🔑 Υπάρχει για να μη συγκρίνεται **παραγόμενο** double με `===`: δύο παραγωγοί του ίδιου μεγέθους
+ * με διαφορετική σειρά πράξεων διαφέρουν στο τελευταίο bit, και το `===` το βλέπει ως αλλαγή.
+ */
+export const ANGULAR_TOLERANCE_RAD = 1e-12;
+
 /** Μοίρες → ακτίνια — ADR-067. */
 export function degToRad(degrees: number): number {
   return degrees * DEGREES_TO_RADIANS;
@@ -42,6 +51,16 @@ export function degToRad(degrees: number): number {
 /** Ακτίνια → μοίρες — ADR-067. */
 export function radToDeg(radians: number): number {
   return radians * RADIANS_TO_DEGREES;
+}
+
+/**
+ * Είναι δύο γωνίες σε μοίρες **ίσες**, μέσα στο {@link ANGULAR_TOLERANCE_RAD}; (ADR-962 Δ6)
+ * Η διαφορά συγκρίνεται κατά τη **σύντομη** φορά, άρα `anglesEqualDeg(359.9999999999999, 0)` → `true`.
+ * Μη πεπερασμένη είσοδος → `false`.
+ */
+export function anglesEqualDeg(a: number, b: number): boolean {
+  if (!Number.isFinite(a) || !Number.isFinite(b)) return false;
+  return Math.abs(normalizeAngleDiff(degToRad(a - b))) <= ANGULAR_TOLERANCE_RAD;
 }
 
 /**

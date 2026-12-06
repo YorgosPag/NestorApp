@@ -1,0 +1,33 @@
+ΑΡΧΕΙΑ (8):
+.authority-registry-baseline.json   (Κ1 7 → 5: φεύγουν useRoutePrefetch.ts ΚΑΙ spend-analytics.ts — εγκρίσεις ed)
+src/lib/auth/permissions/spend-analytics.ts
+src/lib/auth/permissions/__tests__/spend-analytics-boundary.test.ts
+src/app/api/procurement/spend-analytics/route.ts
+src/app/api/procurement/spend-analytics/export/route.ts
+src/app/api/procurement/__tests__/adr603-batch-c.route.test.ts
+docs/centralized-systems/reference/adrs/ADR-801-capability-authority.md
+docs/centralized-systems/reference/adrs/ADR-331-enterprise-spend-analytics-page.md
+
+ΕΝΑ commit: η baseline 7→6 (πρώην commit 1) απορροφάται εδώ — ίδιο αρχείο, δεν χωρίζεται.
+⚠️ Το ADR-801 περιέχει και την §2.14 (δεσμευμένη στο 6a3b903b0c) — εδώ προστίθενται μόνο η §2.15 και μία γραμμή changelog.
+
+ΜΗΝΥΜΑ:
+refactor(auth): το Spend Analytics δηλώνει την πρόσβασή του στο σύνορο (ADR-801 §2.15 · ADR-331 D10 · CHECK 3.68 Κ1 6→5 · baseline 7→5)
+
+- spend-analytics.ts: SPEND_ANALYTICS_READ = { requiredGlobalRoles: ADMINISTRATIVE_ROLES }
+  αντί για new Set(['super_admin','company_admin']). Ίδιο σύνολο ρόλων.
+- GET /api/procurement/spend-analytics (defineRoute auth) και …/export (withAuth) τη δηλώνουν
+  στο σύνορο· ο έλεγχος μέσα στον handler σβήστηκε.
+- Η σελίδα κρατά το canViewSpendAnalytics, που ρωτά πλέον decideBoundaryCeiling πάνω στην
+  ίδια δήλωση (ρόλος εκτός GLOBAL_ROLES ⇒ false, όπως πριν).
+- ⚠️ ΑΛΛΑΓΗ ΣΤΟ ΣΥΡΜΑ (εγκεκριμένη): το σώμα του 403 γίνεται το κοινό του withAuth
+  { error: 'Insufficient role', code: 'ROLE_REQUIRED', details } αντί για { error: 'Forbidden' }.
+  Το status μένει 403· ο πελάτης useSpendAnalytics ελέγχει μόνο το res.ok.
+
+- Baseline Κ1 7 → 5: κλειδώνει και τη μείωση του 6a3b903b0c (useRoutePrefetch).
+
+Άγκυρα spend-analytics-boundary.test.ts (14: πίνακας αναμενόμενων τιμών + ταυτότητα αναφοράς
+της δήλωσης στις 2 πόρτες) · μεταλλάξεις 4/4 κόκκινες · adr603-batch-c πράσινο (έχασε το
+mock και την περίπτωση 403, που δεν δοκιμάζεται πια εκεί, αφού το withAuth είναι mock) · jscpd:diff ✅.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

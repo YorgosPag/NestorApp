@@ -1,0 +1,40 @@
+=== ΑΡΧΕΙΑ (ρητή λίστα, 9) — ΒΗΜΑ 1 + ΒΗΜΑ 2 σε ΕΝΑ commit (σχέδιο: «Βήμα 2 … με το 1»· κοινό ADR-702) ===
+src/app/api/dxf-levels/dxf-levels.handlers.ts
+src/app/api/dxf-dimension-styles/dxf-dimension-styles.handlers.ts
+src/app/api/storages/route.ts
+src/app/api/common-spaces/route.ts
+src/app/api/projects/[projectId]/customers/route.ts
+src/app/api/projects/structure/[projectId]/route.ts
+src/app/api/projects/_shared/project-scoped-children.ts
+src/lib/auth/__tests__/super-admin-workspace-scope-characterization.test.ts
+docs/centralized-systems/reference/adrs/ADR-702-tenant-query-scope-ssot.md
+
+=== ΜΗΝΥΜΑ ===
+fix(tenant-scope): ο super_admin μέσα σε /o/<εταιρεία> βλέπει ΜΟΝΟ αυτήν σε 6 διαδρομές — εμβέλεια από το SSoT, όχι από if (super_admin) (ADR-702 §10)
+
+Έξι διαδρομές αποφάσιζαν την εμβέλεια με χειρόγραφο κλάδο ρόλου
+(isSuperAdmin / isRoleBypass) και δεν ρωτούσαν κανένα SSoT. Έτσι ο
+super_admin μέσα σε χώρο πελάτη έπαιρνε καθολική όψη (4 λίστες) ή αφιλτράριστα
+παιδιά έργου (2), και η διόρθωση της 2026-09-12 (ο χώρος της διεύθυνσης μετρά)
+δεν τις έφτασε ποτέ.
+
+Βήμα 1 — λίστες χωρίς γονέα (δόγμα ADR-702): dxf-levels · dxf-dimension-styles ·
+storages (χωρίς παράμετρο) · common-spaces (χωρίς buildingId) ⇒
+resolveTenantListScopeFromUrl + tenantScopedCollection. Στο storages οι κλάδοι
+super_admin/tenant έγιναν ένας. Μέσα σε /o/A ⇒ A · ?companyId=B ⇒ B · χωρίς χώρο
+⇒ καθολική όψη, όπως πριν.
+
+Βήμα 2 — παιδιά ΕΝΟΣ έργου (δόγμα ADR-356, §10.6): projects/[id]/customers ·
+projects/structure/[id] ⇒ resolveSuperAdminProjectScope + ΕΝΑΣ βοηθός
+εφαρμογής projectScopedChildren (projects/_shared, κλώνος CHECK 3.28 ⇒ 0),
+μαζί και το φίλτρο επαφών στη μνήμη του customers. Η εμβέλεια μένει πάντα ένα έργο.
+
+Αλλάζει μόνο ο super_admin (μόνος ρόλος isBypass).
+
+Άγκυρα: το test χαρακτηρισμού έγινε άγκυρα ορθότητας. Βήμα 1: κόκκινη πρώτα
+8/23 ⇒ 23/23. Βήμα 2: κόκκινη πρώτα 3/28 ⇒ 28/28. level-building-scope-guard
+11/11 · project-tenant-concealment 11/11. Μεταλλάξεις 6/6 σκοτωμένες. CHECK 3.68
+Κ1′ «ρόλος ρυθμίζει ροή» 30 → 21. Πύλες --all πράσινες: 3.35 (καμία αλλαγή
+baseline), 3.91, 3.68.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

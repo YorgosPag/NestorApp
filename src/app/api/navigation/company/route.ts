@@ -1,30 +1,27 @@
 /**
  * =============================================================================
- * NAVIGATION COMPANY MANAGEMENT - PROTECTED (AUTHZ Phase 2)
+ * NAVIGATION COMPANY MANAGEMENT - PROTECTED (AUTHZ Phase 2 · ADR-801 §2.22)
  * =============================================================================
  *
- * Single-company add/remove for the navigation UI.
- * Uses Admin SDK to bypass Firestore rules (navigation_companies: write = false).
+ * Single-company add/remove for the navigation UI. Λεπτό σύνορο: η απόφαση «σε ποιον κατάλογο» (πλατφόρμα ή ο χώρος),
+ * το διπλότυπο και η διαγραφή μέσα στην εμβέλεια ζουν στον ΕΝΑ γραφέα (`server/navigation/navigation-company-writer.ts`,
+ * CHECK 3.120). Οι κανόνες (`navigation_companies: write = false`) κλείνουν τον πελάτη.
  *
  * @method POST   - Add one company to navigation
  * @method DELETE - Remove one company from navigation
  *
- * @security withAuth — ΔΗΛΩΤΙΚΟ ταβάνι `requiredGlobalRoles: ADMINISTRATIVE_ROLES`
- *           (ADR-801 §2.11). Ο έλεγχος ΔΕΝ ζει μέσα στους handlers.
- * @permission projects:projects:view (same as bootstrap endpoint)
+ * @security withAuth — ΔΗΛΩΤΙΚΟ ταβάνι `NAVIGATION_COMPANY_WRITE` (ADR-801 §2.11 · §2.22).
+ *           Ο έλεγχος ΔΕΝ ζει μέσα στους handlers.
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { getAdminFirestore } from '@/lib/firebaseAdmin';
-import { COLLECTIONS } from '@/config/firestore-collections';
-import { FIELDS } from '@/config/firestore-field-constants';
-import { generateNavigationId } from '@/services/enterprise-id.service';
-import { ADMINISTRATIVE_ROLES, withAuth } from '@/lib/auth';
+import { withAuth } from '@/lib/auth';
 import type { AuthContext, PermissionCache } from '@/lib/auth';
+import { NAVIGATION_COMPANY_WRITE } from '@/lib/auth/workspace-route-policies';
 import { apiSuccess } from '@/lib/api/ApiErrorHandler';
 import { withStandardRateLimit } from '@/lib/middleware/with-rate-limit';
 import { createModuleLogger } from '@/lib/telemetry';
-import { logAuditEvent } from '@/lib/auth/audit';
+import { addNavigationCompany, removeNavigationCompany } from '@/server/navigation/navigation-company-writer';
 
 const logger = createModuleLogger('NavigationCompanyRoute');
 
@@ -39,7 +36,7 @@ export async function POST(request: NextRequest) {
     async (req: NextRequest, ctx: AuthContext, _cache: PermissionCache) => {
       return handleAddCompany(req, ctx);
     },
-    { permissions: 'projects:projects:view', requiredGlobalRoles: ADMINISTRATIVE_ROLES }
+    NAVIGATION_COMPANY_WRITE
   ));
 
   return handler(request);
@@ -53,33 +50,14 @@ async function handleAddCompany(request: NextRequest, ctx: AuthContext): Promise
     return NextResponse.json({ success: false, error: 'contactId is required (string)' }, { status: 400 });
   }
 
-  const adminDb = getAdminFirestore();
-
-  // Check for duplicates
-  const existing = await adminDb
-    .collection(COLLECTIONS.NAVIGATION)
-    .where(FIELDS.CONTACT_ID, '==', contactId)
-    .limit(1)
-    .get();
-
-  if (!existing.empty) {
+  const result = await addNavigationCompany(ctx, contactId);
+  if (result.status === 'exists') {
     logger.info('[NavCompany] Company already in navigation', { contactId });
     return apiSuccess({ alreadyExists: true }, 'Company already in navigation');
   }
 
-  // Add via Admin SDK (bypasses Firestore rules) — ADR-210: enterprise ID
-  // ADR-252 Phase 3: Include companyId for tenant-scoped Firestore rules
-  const navId = generateNavigationId();
-  await adminDb.collection(COLLECTIONS.NAVIGATION).doc(navId).set({
-    contactId,
-    companyId: ctx.companyId ?? null,
-    addedAt: new Date(),
-    addedBy: ctx.uid
-  });
-
-  logger.info('[NavCompany] Company added to navigation', { contactId, docId: navId, by: ctx.email });
-
-  return apiSuccess({ id: navId, contactId }, 'Company added to navigation');
+  logger.info('[NavCompany] Company added to navigation', { contactId, docId: result.id, by: ctx.email });
+  return apiSuccess({ id: result.id, contactId }, 'Company added to navigation');
 }
 
 // ============================================================================
@@ -91,41 +69,24 @@ export async function DELETE(request: NextRequest) {
     async (req: NextRequest, ctx: AuthContext, _cache: PermissionCache) => {
       return handleRemoveCompany(req, ctx);
     },
-    { permissions: 'projects:projects:view', requiredGlobalRoles: ADMINISTRATIVE_ROLES }
+    NAVIGATION_COMPANY_WRITE
   ));
 
   return handler(request);
 }
 
 async function handleRemoveCompany(request: NextRequest, ctx: AuthContext): Promise<NextResponse> {
-  const { searchParams } = request.nextUrl;
-  const contactId = searchParams.get('contactId');
+  const contactId = request.nextUrl.searchParams.get('contactId');
 
   if (!contactId) {
     return NextResponse.json({ success: false, error: 'contactId query param is required' }, { status: 400 });
   }
 
-  const adminDb = getAdminFirestore();
-
-  const snapshot = await adminDb
-    .collection(COLLECTIONS.NAVIGATION)
-    .where(FIELDS.CONTACT_ID, '==', contactId)
-    .get();
-
-  if (snapshot.empty) {
+  const { removed } = await removeNavigationCompany(ctx, contactId);
+  if (removed === 0) {
     return apiSuccess({ removed: false }, 'Company not found in navigation');
   }
 
-  const batch = adminDb.batch();
-  snapshot.docs.forEach(doc => batch.delete(doc.ref));
-  await batch.commit();
-
-  logger.info('[NavCompany] Company removed from navigation', { contactId, docsRemoved: snapshot.size, by: ctx.email });
-
-  await logAuditEvent(ctx, 'data_deleted', contactId, 'api', {
-    newValue: { type: 'status', value: { entity: 'navigation_company', docsRemoved: snapshot.size } },
-    metadata: { reason: 'Company removed from navigation' },
-  });
-
-  return apiSuccess({ removed: true, count: snapshot.size }, 'Company removed from navigation');
+  logger.info('[NavCompany] Company removed from navigation', { contactId, docsRemoved: removed, by: ctx.email });
+  return apiSuccess({ removed: true, count: removed }, 'Company removed from navigation');
 }

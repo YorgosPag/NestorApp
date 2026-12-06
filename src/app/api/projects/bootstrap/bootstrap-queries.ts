@@ -16,6 +16,7 @@ import { decideBoundaryCeiling } from "@/lib/auth/route-policy-ceiling";
 import { PLATFORM_COMPANY_DIRECTORY_READ } from "@/lib/auth/workspace-route-policies";
 import { COLLECTIONS } from "@/config/firestore-collections";
 import { FIELDS } from "@/config/firestore-field-constants";
+import { NAVIGATION_SCOPE_FIELD } from "@/lib/navigation/navigation-company-scope";
 import type { CompanyContact } from "@/types/contacts";
 import { chunkArray } from "@/lib/array-utils";
 import { createModuleLogger } from "@/lib/telemetry";
@@ -95,7 +96,12 @@ async function fetchCompaniesAdmin(
 ): Promise<CompanyFetchResult> {
   logger.info("[Bootstrap] Admin mode - Loading from navigation_companies");
 
-  const navSnapshot = await adminDb.collection(COLLECTIONS.NAVIGATION).get();
+  // ADR-801 §2.22 Ε1(β): ΜΟΝΟ ο κατάλογος της πλατφόρμας, fail-closed. Καρφίτσα χώρου — ή παλιό έγγραφο χωρίς
+  // διακριτή, πριν από το backfill — ΔΕΝ γίνεται ποτέ κατάλογος της πλατφόρμας με συμπερασμό.
+  const navSnapshot = await adminDb
+    .collection(COLLECTIONS.NAVIGATION)
+    .where(NAVIGATION_SCOPE_FIELD, "==", "platform")
+    .get();
 
   if (navSnapshot.empty) {
     logger.warn("[Bootstrap] No navigation companies found");

@@ -1,0 +1,50 @@
+=== ΑΡΧΕΙΑ (ρητή λίστα, 16) — ΒΗΜΑ 4 (πύλες) ===
+scripts/lib/authority-registry/judge.js
+scripts/check-authority-registry.js
+scripts/__tests__/authority-registry-gate.test.js
+.authority-registry-baseline.json
+scripts/_shared/firestore-role-scope.js
+scripts/_shared/firestore-tenant-scope-scan.js
+scripts/_shared/firestore-query-chain.js
+scripts/check-firestore-tenant-scope.js
+scripts/__tests__/check-firestore-tenant-scope.test.js
+scripts/__tests__/fixtures/firestore-tenant-scope/role-scope.ts.fixture
+docs/gates/3.35.md
+docs/gates/3.68.md
+CLAUDE.md
+docs/centralized-systems/reference/adrs/ADR-747-firestore-tenant-scope-gate.md
+docs/centralized-systems/reference/adrs/ADR-801-capability-authority.md
+docs/centralized-systems/reference/adrs/ADR-702-tenant-query-scope-ssot.md
+
+⚠️ CLAUDE.md: η αλλαγή είναι ΜΟΝΟ του γεννήτορα (generate-gate-index.js): οι γραμμές 3.35 + 3.68 και το fingerprint.
+   Αν άλλος πράκτορας έχει δική του αλλαγή στο CLAUDE.md, ξανατρέξε τον γεννήτορα πριν το add.
+
+=== ΜΗΝΥΜΑ ===
+feat(gates): ο ρόλος δεν αποφασίζει την εμβέλεια — CHECK 3.35 R5 ⛔ zero-tol και CHECK 3.68 Κ1 → zero-tol (ADR-747 §14 · ADR-801 §2.20 · ADR-702 §10.5)
+
+Το κενό που άφησε περάσει 6 διαδρομές (ADR-702 §10): το CHECK 3.35 ρωτούσε
+«υπάρχει where(companyId);» ανά σημείο. Ένα where(companyId) μέσα σε
+if (!isSuperAdmin) μετρούσε πράσινο, και το εναλλακτικό collection(X).get()
+στον κλάδο του ρόλου μετρούσε «εκτός εμβέλειας».
+
+CHECK 3.35 R5 (role-scoped): σε συλλογή με μισθωτή companyId, (α) φίλτρο χώρου
+σε κλάδο με συνθήκη αποκλειστικά ρόλου καλούντος ενώ η ρίζα ζει έξω, ή (β)
+ερώτημα χωρίς φίλτρο μέσα σε τέτοιο κλάδο ⇒ ⛔. Ο ορισμός «συνθήκη ρόλου
+καλούντος» είναι ο ΕΝΑΣ του 3.68 Κ1′ (isCallerRoleExpression). Νέο module
+firestore-role-scope.js· ο αναλυτής αλυσίδων δίνει και rootNode. Zero-tol από
+τη γέννηση: σάρωση 18.641 αρχείων / 935 σημείων ⇒ 0. Κρίνεται πριν από τη
+baseline, εκτός per-file ratchet, άρνηση σποράς (assertSeedable).
+
+CHECK 3.68 Κ1: η εκστρατεία έφτασε στο 0 (bb2022e5fd), άρα το inline-decider
+μπαίνει στο BLOCKING. Μόνη πόρτα το κλειστό σύνολο inlineDeciders[] (Κ2). Η
+Μ0β απαιτούσε >5 inline κριτές και ήταν κόκκινη από το bb2022e5fd· μετρά πλέον
+τα ταξινομημένα σύνολα ρόλων.
+
+Άγκυρες: 3.68 ΖΤ1–ΖΤ3 κόκκινη πρώτα ⇒ 33/33. 3.35 §4β ⇒ 74/74. Μεταλλάξεις
+4/4: BLOCKING χωρίς inline-decider (2 κόκκινες) · R5 απενεργοποιημένος (4) ·
+χωρίς τον όρο «ρίζα έξω από τον κλάδο» (2) · πραγματικό δέντρο: επαναφορά του
+if (!isSuperAdmin) στο dxf-levels ⇒ 3.35 --all ⛔. Πύλες --all πράσινες: 3.35
+(baseline αμετάβλητη), 3.68. Πίνακας CLAUDE.md από τον γεννήτορα (3.66 --check
+φρέσκο).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

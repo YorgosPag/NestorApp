@@ -13,3 +13,4 @@ src/components/admin/role-management/__tests__/role-console-capabilities-surface
 src/components/admin/role-management/__tests__/role-console-page-access.test.tsx
 docs/centralized-systems/reference/adrs/ADR-801-capability-authority.md
 docs/centralized-systems/reference/adrs/ADR-244-role-management-admin-console.md
+.authority-registry-baseline.json

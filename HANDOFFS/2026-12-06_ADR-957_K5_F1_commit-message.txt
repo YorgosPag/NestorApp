@@ -1,0 +1,15 @@
+feat(video): Κ5 Φ1 — η συνταγή του βίντεο δεμένη με την ΠΗΓΗ, όχι με τη θέση· η επέμβαση ακολουθεί τη φωτογραφία (ADR-957 §3.31 · ADR-956 Δ53)
+
+Οι builders γράφουν θέσεις (photo-${i+1}, card-${i}): μια αλλαγή σειράς στη γκαλερί θα έριχνε
+σιωπηλά μια αποθηκευμένη επέμβαση σε άλλη φωτογραφία. Νέο video-composer/recipe/:
+- recipe-basis: βάση = URL φωτογραφίας / κείμενο / fill (η ίδια η πηγή, όχι hash)
+- bind-recipe: ίδια θέση ⇒ μένει · ΜΙΑ σκηνή με την ίδια πηγή ⇒ ακολουθεί · αλλιώς μπαγιάτικη
+  (scene-missing · scene-ambiguous · source-changed · conflict · no-basis), κρατιέται, ποτέ κατά θέση
+- video-recipe: VideoRecipe v1 · readVideoRecipe (ok · newer = ποτέ από πάνω · unreadable) ·
+  αλυσίδα μετάβασης · composeVideoRecipe (μεταφέρει τις μπαγιάτικες)
+- apply-video-recipe: bind + withLayerEdits → withSceneTransitions → withTimelineAudio (αμετάβλητοι)
+Ανεκτικοί αναγνώστες readTimelineAudio · readSceneTransitionOverrides. layer-edits.ts: isPlainRecord + isFiniteNumber
+από lib/type-guards (τα ιδιωτικά αντίγραφα διαγράφηκαν, ίδια συμπεριφορά).
+ADR-957: νέα §3.31 + Status + changelog · §3.30 «Κ5–Κ7» → «Π5–Π7» (σύγκρουση ονομάτων).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

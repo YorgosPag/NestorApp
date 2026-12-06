@@ -197,48 +197,76 @@ function FrameOverlays({ timeline, engine, zones, layerEdits }: FrameOverlaysPro
   );
 }
 
-export function VideoEditorWorkspace(props: VideoEditorWorkspaceProps) {
-  const { assets } = props;
-  const { state, engine, transitions, audioPending, musicLane, layerEdits, history, displayTimeline, picture } =
-    useVideoEditorState(props);
-  const { timeline, exportJob, zones } = state;
-  const { t } = useTranslation('files-media');
+type VideoEditorState = ReturnType<typeof useVideoEditorState>;
+
+interface WorkspaceChromeInput {
+  readonly editor: VideoEditorState;
+  readonly leadingTabs: readonly VideoEditorTab[] | undefined;
+}
+
+/**
+ * The workspace's CHROME — where the inspector sits, the two keyboard regions and their keys, the tabs, and «Export»
+ * opening its tab — apart from the video's state (`useVideoEditorState`).
+ */
+function useWorkspaceChrome({ editor, leadingTabs }: WorkspaceChromeInput) {
+  const { state, engine, history } = editor;
   const inspectorHost = useInspectorHost();
   const playerRegion = useRef<HTMLElement>(null);
   const inspectorRegion = useRef<HTMLElement>(null);
   const shortcuts = useVideoEditorShortcuts({
     playerRegion, inspectorRegion, toggleInspector: inspectorHost.toggle, undo: history.undo, redo: history.redo,
   });
-  const tabs = useVideoEditorTabs({ state, engine, leadingTabs: props.leadingTabs });
+  const tabs = useVideoEditorTabs({ state, engine, leadingTabs });
   const onExportRequested = () => {
     tabs.setValue(EXPORT_TAB_ID);
     inspectorHost.reveal();
   };
+  return { inspectorHost, playerRegion, inspectorRegion, shortcuts, tabs, onExportRequested };
+}
+
+interface EditorStageProps {
+  readonly regionRef: RefObject<HTMLElement | null>;
+  readonly editor: VideoEditorState;
+  readonly assets: TimelineAssets;
+}
+
+/** The stage cell: the player region (picture · transport), the frame overlays and the lanes under it. */
+function EditorStage({ regionRef, editor, assets }: EditorStageProps) {
+  const { t } = useTranslation('files-media');
+  const { state: { timeline, exportJob, zones }, engine, transitions, musicLane, layerEdits, displayTimeline, picture } = editor;
+  return (
+    <PlayerRegion regionRef={regionRef} engine={engine} timeline={picture} assets={assets}
+      suspended={exportJob.exporting}
+      lanes={
+        <TimelineLanes label={t('media.transitions.lanes')}
+          playheadSec={frameTimeSec(timeline, engine.playback.frame)} durationSec={musicLane.ctx.durationSec}>
+          <SceneLane timeline={timeline} frame={engine.playback.frame} onSeekFrame={engine.playback.seekFrame}
+            onTransitionChange={transitions.setTransition} onApplyToAll={transitions.applyToAll} />
+          <AudioLane {...musicLane} fps={engine.timing.fps} />
+        </TimelineLanes>
+      }
+      overlay={<FrameOverlays timeline={displayTimeline} engine={engine} zones={zones} layerEdits={layerEdits} />} />
+  );
+}
+
+export function VideoEditorWorkspace(props: VideoEditorWorkspaceProps) {
+  const editor = useVideoEditorState(props);
+  const { t } = useTranslation('files-media');
+  const chrome = useWorkspaceChrome({ editor, leadingTabs: props.leadingTabs });
+  const { inspectorHost, shortcuts, tabs } = chrome;
 
   return (
     <div data-video-editor="" onKeyDown={shortcuts.onKeyDown}
       className="grid h-dvh w-full grid-rows-[auto_minmax(0,1fr)] bg-background text-foreground">
       {shortcuts.stageFocus ? <span aria-hidden="true" /> : (
-        <VideoEditorTopBar title={props.title} exit={props.exit} exportJob={exportJob}
-          onExportRequested={onExportRequested} utilities={props.utilities}
-          exportBlockedReason={audioPending ? t('media.editor.audioPreparing') : undefined} />
+        <VideoEditorTopBar title={props.title} exit={props.exit} exportJob={editor.state.exportJob}
+          onExportRequested={chrome.onExportRequested} utilities={props.utilities}
+          exportBlockedReason={editor.audioPending ? t('media.editor.audioPreparing') : undefined} />
       )}
       <VideoEditorSplit host={inspectorHost} hideInspector={shortcuts.stageFocus}
-        stage={
-          <PlayerRegion regionRef={playerRegion} engine={engine} timeline={picture} assets={assets}
-            suspended={exportJob.exporting}
-            lanes={
-              <TimelineLanes label={t('media.transitions.lanes')}
-                playheadSec={frameTimeSec(timeline, engine.playback.frame)} durationSec={musicLane.ctx.durationSec}>
-                <SceneLane timeline={timeline} frame={engine.playback.frame} onSeekFrame={engine.playback.seekFrame}
-                  onTransitionChange={transitions.setTransition} onApplyToAll={transitions.applyToAll} />
-                <AudioLane {...musicLane} fps={engine.timing.fps} />
-              </TimelineLanes>
-            }
-            overlay={<FrameOverlays timeline={displayTimeline} engine={engine} zones={zones} layerEdits={layerEdits} />} />
-        }
+        stage={<EditorStage regionRef={chrome.playerRegion} editor={editor} assets={props.assets} />}
         inspector={
-          <InspectorRegion regionRef={inspectorRegion}>
+          <InspectorRegion regionRef={chrome.inspectorRegion}>
             <VideoEditorInspector tabs={tabs.tabs} value={tabs.value} onValueChange={tabs.setValue} />
           </InspectorRegion>
         } />

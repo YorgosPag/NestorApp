@@ -1,0 +1,7 @@
+src/lib/auth/route-policy-ceiling.ts
+src/lib/auth/route-policy.ts
+src/components/layout/useRoutePrefetch.ts
+src/components/layout/__tests__/useRoutePrefetch.test.tsx
+.authority-registry.json
+docs/centralized-systems/reference/adrs/ADR-801-capability-authority.md
+.authority-registry-baseline.json   (ΜΟΝΟ αφού εγκρίνει ο ed τη γραφή baseline: diff = αφαίρεση του useRoutePrefetch.ts)

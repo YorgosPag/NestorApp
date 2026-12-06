@@ -8,6 +8,14 @@
 export { canEncodeAudioTrack } from './audio-track';
 export { encodeCanvasVideo } from './encode-canvas-video';
 export { estimateEncodedBytes, type EncodedBytesEstimateInput } from './estimate-output-bytes';
+export { normalizeVideo, type NormalizedVideo, type NormalizeVideoOptions } from './normalize-video';
+export {
+  isVideoNormalizationRefusedError,
+  NORMALIZATION_REFUSALS,
+  VideoNormalizationRefusedError,
+  type NormalizationAudioPlan,
+  type NormalizationRefusal,
+} from './normalize-video-plan';
 export { keyFrameIntervalFrames, planKeyFrames, type KeyFramePlanInput } from './key-frame-plan';
 export { forEachDecodedFrame, readKeyFrameIndices, type DecodedVideoFrame } from './read-encoded-video';
 export {

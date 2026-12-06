@@ -1,0 +1,8 @@
+docs(adr-957): §3.9 Φ3 Β4 — η αγγελία ξέρει την άρνηση codec πριν τη δημοσίευση (21533d2e36)
+
+- Status: §3.9 Φ3 Β4 ✅· Β5 (αιτία στην οθόνη) · Β6 (κανονικοποίηση στον browser) ⏳.
+- §3.9 Φ3: Β4 — ένας κριτής codec (codecAcceptanceRefusal) για ψήστη + αγγελία · knownListingVideoRefusal ·
+  LISTING_VIDEO_KNOWN_REFUSAL = 'exclude' (Giorgio) · videoFacts στους ListingFileCandidate + AgencyMediaCandidate · άγκυρες.
+- Changelog: γραμμή 2026-12-06 (jest 64/64 · μεταλλάξεις 7/7).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

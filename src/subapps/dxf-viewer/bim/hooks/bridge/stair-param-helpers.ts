@@ -36,6 +36,7 @@ import {
 } from '../../stairs/stair-variant-defaults';
 import { DEFAULT_WAIST_SLAB_THICKNESS_MM } from '../../stairs/stair-boq-quantities';
 import { clamp } from '../../../utils/scalar-math';
+import { radToDeg } from '@/lib/geometry/angle';
 
 // ── Module-private constants ─────────────────────────────────────────────────
 
@@ -481,7 +482,7 @@ function patchLandingThickness(prev: StairParams, rawMm: number): StairParams | 
 function withRecomputedTotals(p: StairParams): StairParams {
   const totalRise = p.rise * p.stepCount;
   const totalRun = p.tread * Math.max(0, p.stepCount - 1);
-  const pitch = (Math.atan2(p.rise, p.tread) * 180) / Math.PI;
+  const pitch = radToDeg(Math.atan2(p.rise, p.tread));
   return { ...p, totalRise, totalRun, pitch };
 }
 

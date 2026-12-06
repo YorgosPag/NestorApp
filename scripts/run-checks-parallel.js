@@ -1298,6 +1298,13 @@ if (!process.env.SKIP_PUBLIC_CATALOG_AUTHORITY)
 if (!process.env.SKIP_SUBCONTRACT_AUTHORITY)
   addThread('3.113', 'Subcontract authority', 'scripts/check-subcontract-authority.js', ['--index']);
 
+// CHECK 3.120 (ADR-801 §2.22) — ο ένας γραφέας του `navigation_companies`. «Αγγίζει κάποιος τον κατάλογο πλοήγησης ΕΞΩ
+// από το `server/navigation/navigation-company-writer.ts` — χωρίς τον κριτή εμβέλειας (πλατφόρμα ή χώρος), με διπλότυπο και
+// διαγραφή που ξεφεύγουν σε ξένο χώρο;» + όχι στη λίστα εγγραφής του MCP. Λίστα: `.navigation-company-authority.json`.
+// Ίδια κρίση με 3.112/3.113 (`symbol-owner-gate`). AST, ZERO-TOL, καμία baseline.
+if (!process.env.SKIP_NAVIGATION_COMPANY_AUTHORITY)
+  addThread('3.120', 'Navigation company authority', 'scripts/check-navigation-company-authority.js', ['--index']);
+
 // CHECK 3.114 (ADR-930) — ο ένας γραφέας του σταδίου ευκαιρίας. «Αλλάζει κάποιος στάδιο ΕΞΩ από την πόρτα
 // `POST /api/opportunities/[id]/stage` — χωρίς CAS, στοιχεία κλεισίματος, ίχνος;» Κ1 κάτοχοι συλλογής (`symbol-owner-gate`)
 // · Κ2 οι κανόνες δεν αφήνουν ΚΑΜΙΑ εγγραφή από τον browser (§3.10 Βήμα Β) · Κ3 MCP · Κ4 AI. Λίστα: `.opportunity-stage-authority.json`. AST, ZERO-TOL.

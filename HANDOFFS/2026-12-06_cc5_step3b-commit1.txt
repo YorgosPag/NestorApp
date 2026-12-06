@@ -1,0 +1,38 @@
+ΑΡΧΕΙΑ (ρητή λίστα — ΠΟΤΕ git add -A):
+src/lib/navigation/navigation-company-scope.ts
+src/server/navigation/navigation-company-writer.ts
+src/app/api/navigation/company/route.ts
+src/app/api/navigation/company/__tests__/navigation-company-route.test.ts
+src/app/api/projects/list/project-create.handler.ts
+src/app/api/projects/bootstrap/bootstrap-queries.ts
+src/app/api/projects/bootstrap/__tests__/bootstrap-platform-catalog.test.ts
+src/lib/auth/workspace-route-policies.ts
+scripts/check-navigation-company-authority.js
+scripts/__tests__/navigation-company-authority-gate.test.js
+.navigation-company-authority.json
+scripts/run-checks-parallel.js
+package.json
+docs/gates/3.120.md
+docs/centralized-systems/reference/adrs/ADR-801-capability-authority.md
+CLAUDE.md
+
+ΜΗΝΥΜΑ:
+fix(navigation): ο ΕΝΑΣ γραφέας του navigation_companies — ο κατάλογος του χώρου ≠ ο κατάλογος της πλατφόρμας · πύλη CHECK 3.120 (ADR-801 §2.22 · ADR-356)
+
+Κάθε καρφίτσα δηλώνει ρητά `scope: 'platform' | 'tenant'` (+ `companyId` του χώρου). Ποιο από τα δύο το
+αποφασίζει ο κριτής εμβέλειας (`resolveSuperAdminProjectScope`) μέσα στον έναν γραφέα
+`server/navigation/navigation-company-writer.ts`, όχι ο ρόλος του αναγνώστη (πρότυπο Odoo multi-company).
+
+- Δύο διαρροές μεταξύ μισθωτών κλείνουν: η διαγραφή έσβηνε την επαφή σε ΟΛΟΥΣ τους χώρους (δ)· ο έλεγχος
+  διπλότυπου ήταν καθολικός (ε). Κρίνονται πλέον μέσα στην εμβέλεια, σε μία συναλλαγή. Ίχνος και στην προσθήκη.
+- POST/DELETE /api/navigation/company λεπτά, με τη δήλωση NAVIGATION_COMPANY_WRITE (ίδιο ταβάνι και ικανότητα).
+- Η αυτόματη καταχώριση της δημιουργίας έργου γράφει `tenant` + `companyId` (πριν: χωρίς χώρο).
+- fetchCompaniesAdmin: μόνο `scope == 'platform'`, fail-closed (Ε1β). Μέχρι το backfill ο super_admin χωρίς
+  επιλεγμένη εταιρεία βλέπει κενό κατάλογο πλατφόρμας (ροή tenant).
+- CHECK 3.120: μητρώο κατόχων (`symbol-owner-gate`, όπως 3.112/3.113) για τη συλλογή, τα δύο ψευδώνυμα και το MCP.
+  Τα εφάπαξ εργαλεία (Ε4) + migrate-company-id δηλωμένοι κάτοχοι με λόγο μέχρι τη μετανάστευση.
+
+Άγκυρες: route 9/10 κόκκινη πρώτα → 10/10 · bootstrap fail-closed 1/1 · πύλη Μ0 κόκκινο πρώτα → 9/9 ·
+§2.21 29/29. Μεταλλάξεις 10/10 κόκκινες. Κανόνες Firestore · 3.16 · μέτρηση · backfill: περιμένουν Giorgio (Ε6).
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

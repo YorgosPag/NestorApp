@@ -40,6 +40,18 @@ export const PLATFORM_COMPANY_DIRECTORY_READ = {
 } as const satisfies RoutePolicy;
 
 /**
+ * **Καρφίτσωμα εταιρείας στον κατάλογο πλοήγησης** (`POST`/`DELETE /api/navigation/company`, ADR-801 §2.22).
+ * Το ταβάνι λέει **ποιος** καρφιτσώνει· το **σε ποιον κατάλογο** (πλατφόρμα ή ο χώρος) δεν το λέει ο ρόλος αλλά ο κριτής
+ * εμβέλειας, μέσα στον έναν γραφέα (`server/navigation/navigation-company-writer.ts`). Έτσι ο `company_admin` κρατά το «+»
+ * για τον χώρο του, χωρίς να γράφει ποτέ στον κατάλογο της πλατφόρμας. Η ικανότητα είναι η ίδια με το bootstrap που
+ * διαβάζει τον κατάλογο (ίδια με την inline δήλωση που αντικαθιστά).
+ */
+export const NAVIGATION_COMPANY_WRITE = {
+  permissions: 'projects:projects:view',
+  requiredGlobalRoles: ADMINISTRATIVE_ROLES,
+} as const satisfies RoutePolicy;
+
+/**
  * **Onboarding οργάνωσης του χώρου** (ADR-326 Phase 8 · ADR-801 §2.17): ολοκλήρωση ή παράλειψη, στο
  * `POST /api/onboarding/organization`. Το GET της ίδιας διαδρομής ρωτά την ίδια δήλωση (`affordanceOf`) για να δείξει
  * την κατάσταση, και άρα το banner, μόνο σε όποιον μπορεί να κάνει την πράξη.

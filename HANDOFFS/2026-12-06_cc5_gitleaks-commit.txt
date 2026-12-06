@@ -1,0 +1,27 @@
+ΑΡΧΕΙΑ (4):
+.gitleaks.toml
+.github/workflows/gitleaks-scan.yml
+docs/security/secret-rotation-runbook.md
+docs/centralized-systems/reference/adrs/ADR-598-production-readiness-quality-gates.md
+
+ΜΗΝΥΜΑ:
+fix(gates): gitleaks 8.30.1 με έλεγχο sha256 · θόρυβος 14 → 0 · σβήστηκε εξαίρεση που υποσχόταν «μόνο hashes» και τύφλωνε όλο το αρχείο (ADR-598 G12)
+
+Μετρημένο με gitleaks 8.30.1 (sha256 έναντι του επίσημου checksums.txt), σε
+όλο το ιστορικό:
+- Το .gitleaks.toml δεν φόρτωνε στην 8.30.1 ([allowlist] μαζί με
+  [[allowlists]]). Στην 8.18.4 το [[allowlists]] αγνοούνταν σιωπηλά.
+  Τώρα [[allowlists]].
+- Το [[allowlists]] condition="AND" (64-hex και path του shell-slice manifest)
+  τύφλωνε ΟΛΟ το αρχείο. Σε συνθετικό δέντρο, μη-hex κλειδί μέσα στο manifest
+  σιωπούσε, ακόμη και χωρίς κανένα hex· με άλλο όνομα αρχείου ή χωρίς το μπλοκ
+  πιανόταν. Σβήστηκε. Το manifest μένει ρητή εξαίρεση αρχείου, με τίμιο σχόλιο:
+  κάλυψη από το CHECK 3.34 ανεπιβεβαίωτη.
+- 18 ευρήματα = 4 γνήσια του runbook + 14 ψευδώς θετικά. Εξαιρέσεις ανά
+  τιμή (fixtures capture-api, GHSA, κλειδιά i18n, ονόματα πλήκτρων, placeholder
+  curl) και ανά path μόνο για αποθηκευμένη αναφορά Lighthouse. Μετά: 4, μόνο
+  τα γνήσια. Αυτά μένουν κόκκινα, κατά την απόφαση της 28/07 (runbook §0/§7).
+- Workflow: GITLEAKS_VERSION 8.30.1 + GITLEAKS_SHA256 + sha256sum -c πριν
+  το tar. Runbook §6 ενημερωμένο.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

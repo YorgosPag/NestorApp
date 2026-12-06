@@ -13,11 +13,10 @@ import { getAdminFirestore } from '@/lib/firebaseAdmin';
 import { withAuth, logAuditEvent } from '@/lib/auth';
 import type { AuthContext, PermissionCache } from '@/lib/auth';
 import { ApiError, apiSuccess, type ApiSuccessResponse } from '@/lib/api/ApiErrorHandler';
-import { COLLECTIONS } from '@/config/firestore-collections';
-import { FIELDS } from '@/config/firestore-field-constants';
 import { FieldValue } from 'firebase-admin/firestore';
 import { withHighRateLimit } from '@/lib/middleware/with-rate-limit';
-import { generateProjectId, generateNavigationId } from '@/services/enterprise-id.service';
+import { generateProjectId } from '@/services/enterprise-id.service';
+import { addNavigationCompany } from '@/server/navigation/navigation-company-writer';
 import { projectCodeService, type FirestoreDatabase } from '@/services/project-code.service';
 import { isRoleBypass } from '@/lib/auth/roles';
 import { createModuleLogger } from '@/lib/telemetry';
@@ -245,24 +244,13 @@ export const POST = withHighRateLimit(
 
         await recordInitialTeamAudit(ctx, projectId, initialTeam);
 
-        // 🏢 AUTO-REGISTER: Ensure company exists in navigation_companies
-        // Skip for super admin (companyId is null)
+        // 🏢 AUTO-REGISTER: η εταιρεία του χώρου στον κατάλογο πλοήγησης ΤΟΥ ΧΩΡΟΥ — μέσω του ΕΝΟΣ γραφέα
+        //    (ADR-801 §2.22, CHECK 3.120): `scope: 'tenant'` + `companyId`, ιδεμποτικά. Πριν έγραφε χωρίς `companyId`,
+        //    δηλαδή στον κατάλογο της πλατφόρμας. Ο super admin παραλείπεται όπως πριν.
         if (!isSuperAdmin && ctx.companyId) {
-          const navQuery = await adminDb
-            .collection(COLLECTIONS.NAVIGATION)
-            .where(FIELDS.CONTACT_ID, '==', ctx.companyId)
-            .limit(1)
-            .get();
-
-          if (navQuery.empty) {
-            const navId = generateNavigationId();
-            await adminDb.collection(COLLECTIONS.NAVIGATION).doc(navId).set({
-              contactId: ctx.companyId,
-              addedAt: FieldValue.serverTimestamp(),
-              addedBy: ctx.uid,
-              source: 'auto_project_create',
-            });
-            logger.info('[Projects] Auto-registered company in navigation', { companyId: ctx.companyId, navId });
+          const pin = await addNavigationCompany(ctx, ctx.companyId, 'auto_project_create');
+          if (pin.status === 'added') {
+            logger.info('[Projects] Auto-registered company in navigation', { companyId: ctx.companyId, navId: pin.id });
           }
         }
 

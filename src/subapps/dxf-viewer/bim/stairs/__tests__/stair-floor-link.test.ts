@@ -242,3 +242,42 @@ describe('reconcileLinkedStair — idempotency', () => {
     expect(reconcileLinkedStair(stable)).toBe(stable);
   });
 });
+
+// ADR-962 Δ6 — τα παραγόμενα doubles συγκρίνονται με ΔΗΛΩΜΕΝΗ ανοχή, ποτέ με `===`.
+// Μια σκάλα αποθηκευμένη από ΑΛΛΟΝ παραγωγό (διαφορετική σειρά πράξεων ⇒ άλλο τελευταίο bit)
+// ΔΕΝ ξαναγράφεται: ίδια αναφορά πίσω. Μετάλλαξη σε `===` ⇒ κόκκινο.
+describe('reconcileLinkedStair — derived doubles compared with a declared tolerance (ADR-962 Δ6)', () => {
+  /** Ο αμέσως επόμενος double (1 ulp προς τα πάνω), για θετικό πεπερασμένο `x`. */
+  function nextUp(x: number): number {
+    const view = new DataView(new ArrayBuffer(8));
+    view.setFloat64(0, x);
+    view.setBigUint64(0, view.getBigUint64(0) + BigInt(1));
+    return view.getFloat64(0);
+  }
+
+  test('pitch stored with the LEGACY bit → no rewrite (same reference)', () => {
+    // rise 170 / tread 290: `(atan2·180)/π` ≠ `atan2·(180/π)` στο τελευταίο bit.
+    const a = Math.atan2(170, 290);
+    expect((a * 180) / Math.PI).not.toBe(a * (180 / Math.PI)); // προϋπόθεση
+    const stored: StairParams = {
+      ...buildParams({ rise: 170, tread: 290, stepCount: 18, storyHeightMm: 3000 }),
+      totalRise: 3000,
+      totalRun: 290 * 17,
+    };
+    expect(reconcileLinkedStair(stored)).toBe(stored);
+  });
+
+  test('totalRise / totalRun 1 ulp off (m scene) → no rewrite (same reference)', () => {
+    const base = buildParams({ rise: 0.17, tread: 0.29, width: 1.2, stepCount: 18, storyHeightMm: 3000 });
+    const stored: StairParams = { ...base, totalRise: nextUp(3), totalRun: nextUp(0.29 * 17) };
+    expect(reconcileLinkedStair(stored)).toBe(stored);
+  });
+
+  test('a real length difference is NOT swallowed (1 µm in a m scene → rewrite)', () => {
+    const base = buildParams({ rise: 0.17, tread: 0.29, width: 1.2, stepCount: 18, storyHeightMm: 3000 });
+    const stored: StairParams = { ...base, totalRise: 3 + 1e-6, totalRun: 0.29 * 17 };
+    const r = reconcileLinkedStair(stored);
+    expect(r).not.toBe(stored);
+    expect(r.totalRise).toBe(3);
+  });
+});

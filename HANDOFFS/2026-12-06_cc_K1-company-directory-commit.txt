@@ -1,0 +1,41 @@
+ADR-801 §2.16 + §2.17 + §2.18 + §2.19 — CHECK 3.68 Κ1 5→0 (cc #5). ΕΝΑ commit (απόφαση συντονιστή). Το κάνει ο συντονιστής.
+
+ΑΡΧΕΙΑ (12):
+src/lib/auth/workspace-route-policies.ts
+src/app/api/companies/route.ts
+src/app/api/projects/bootstrap/bootstrap-queries.ts
+src/lib/auth/__tests__/platform-company-directory-boundary.test.ts
+src/app/api/onboarding/organization/route.ts
+src/app/api/onboarding/organization/__tests__/onboarding-affordance.test.ts
+src/services/agent-capability/transport/mcp-identity.ts
+src/services/agent-capability/transport/__tests__/mcp-identity.test.ts
+src/lib/auth/claim-payload.ts
+src/lib/auth/__tests__/claim-payload.test.ts
+docs/centralized-systems/reference/adrs/ADR-801-capability-authority.md
+.authority-registry-baseline.json   (σήμερα στο 1· γίνεται 0 ΜΟΝΟ αφού εγκριθεί το 1→0)
+
+ΜΗΝΥΜΑ:
+refactor(auth): η εκστρατεία CHECK 3.68 Κ1 φτάνει στο 0 — κατάλογος εταιρειών, onboarding, MCP και claim ρωτούν το ADMINISTRATIVE_ROLES (ADR-801 §2.16–§2.19 · Κ1 5→0)
+
+§2.16: το GET /api/companies και το fetchCompanies του bootstrap διάλεγαν ροή
+(όλος ο κατάλογος ή μόνο ο χώρος) με τη σκληρή λίστα super_admin || company_admin.
+Τώρα ρωτούν decideBoundaryCeiling πάνω στη νέα PLATFORM_COMPANY_DIRECTORY_READ.
+
+§2.17: το POST /api/onboarding/organization δηλώνει ORGANIZATION_ONBOARDING_WRITE·
+το GET τη ρωτά με affordanceOf για να δώσει την κατάσταση (banner) μόνο σε όποιον
+θα περνούσε από το POST.
+
+§2.18: το isAdmin του MCP (mcp-identity.ts), και στη διαδρομή OAuth token και στη
+Firebase, ρωτά decideBoundaryCeiling πάνω στη δήλωση AGENT_ADMIN_CAPABILITY, πίσω
+από τον φράχτη isValidGlobalRole. Σβήστηκε το ADMIN_GLOBAL_ROLES.
+
+§2.19: το composeClaimPayload (claim-payload.ts) δίνει το ρητό admin_access στο
+ADMINISTRATIVE_ROLES αντί για τη δική του λίστα ROLES_WITH_EXPLICIT_ADMIN_ACCESS
+(«από κατάλογο ή από bypass» = ο ορισμός του).
+
+Όλες οι δηλώσεις = ADMINISTRATIVE_ROLES. Καμία αλλαγή συμπεριφοράς.
+Άγκυρες: 20 + 12 tests (νέες σουίτες) · +17 (mcp-identity, 46/46) · +6 (claim-payload,
+23/23, με άγκυρα πηγής doMock του roles). Πίνακες αναμενόμενων τιμών ανά ρόλο +
+ταυτότητα αναφοράς. Μεταλλάξεις 3/3 σε καθένα από τα 4 βήματα, όλες κόκκινες.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

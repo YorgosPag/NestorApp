@@ -1,0 +1,13 @@
+feat(listings): η αγγελία ξέρει την άρνηση codec πριν τη δημοσίευση — ένας κριτής codec, «exclude» με ονομαστική αιτία (ADR-957 §3.9 Φ3 Β4)
+
+- mp4-boxes: codecAcceptanceRefusal(family) — η ΜΙΑ κρίση οικογένειας codec (Record ανά VideoCodecFamily).
+  Το requirePlayableH264 τη χρησιμοποιεί μέσω videoCodecFamilyOf, με ίδιες αρνήσεις και ίδια σειρά. Το προφίλ avcC μένει στον ψήστη.
+- listing-video-policy: knownListingVideoRefusal(file) πάνω στο FileRecord.videoFacts (απόν/null ⇒ null, αποφασίζει ο ψήστης)
+  + LISTING_VIDEO_KNOWN_REFUSAL = 'exclude' (απόφαση Giorgio).
+- listing-file-deliverability: ο ListingFileCandidate αποκτά και το videoFacts· το isDeliverableListingVideo αποκλείει τη γνωστή άρνηση
+  ⇒ ένα HEVC δεν πιάνει πια τη μία θέση βίντεο· την παίρνει το επόμενο έγκυρο.
+- agency-media-publication: ο AgencyMediaCandidate αποκτά και το videoFacts (ταξιδεύει όπως το storagePlacement).
+- Tests: mp4-boxes (άγκυρα ισοδυναμίας Κ1/Κ2) · listing-video-known-refusal (νέο· και οι δύο τιμές πολιτικής) ·
+  agency-media-video-slot (νέο, κόκκινο πρώτα: 4/7) — 4 σουίτες 64/64. Μεταλλάξεις 7/7 σκοτώθηκαν.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

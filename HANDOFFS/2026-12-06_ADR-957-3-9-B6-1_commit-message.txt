@@ -1,0 +1,16 @@
+feat(media): κανονικοποίηση βίντεο στον browser — HEVC/VP9/AV1 → H.264 + AAC, με ονομασμένες αρνήσεις πριν από κάθε byte (ADR-957 §3.9 Β6.1)
+
+- normalize-video.ts: Sink → Source για το βίντεο (decode 'no-preference' · encode VIDEO_ENCODING.hardwareAcceleration — το
+  Conversion δεν χωρίζει τα δύο, spike §6) · ήχος με composable Conversion στο ΙΔΙΟ Output, πριν το output.start (A/V 0/−1/0 ms, §8) ·
+  guardEncoderStep σε κάθε next()/add() · sample.close() σε finally · rotation ως μεταδεδομένο · fail-fast όταν ο ήχος αποτυγχάνει,
+  αλλιώς ένα παράθυρο stall μετά το βίντεο · σε αποτυχία ακύρωση output + conversion και dispose· κανένα μερικό αρχείο.
+- normalize-video-plan.ts: οι καθαρές αποφάσεις — NORMALIZATION_REFUSALS (undecodable-source · hdr-source-unsupported ·
+  no-encodable-codec) με VideoNormalizationRefusedError, ΧΩΡΙΣΤΟ λεξιλόγιο από το VIDEO_ENCODING_ERROR_CODES (εκείνο απλώνεται σε
+  πλήρεις χάρτες 3D/composer) · ήχος keep/drop/none (precedent §3.19) · πρόοδος από το ρολόι δειγμάτων.
+- encoding-failure.ts: cancelQuietly + toEncodingFailure, εξαγμένα από το encode-canvas-video (ίδια σημασιολογία, withTimeout του
+  async-utils) — κοινά για τους δύο κωδικοποιητές, όχι αντίγραφο (N.18).
+- index.ts: εξαγωγή normalizeVideo + λεξιλογίου αρνήσεων.
+- Tests: normalize-video-plan (κόκκινο πρώτα) · normalize-video (ψεύτικο mediabunny: Ν1–Ν5 · Ρ1–Ρ2 · Σ1–Σ4) — 33/33.
+  Μεταλλάξεις 10/10 σκοτώθηκαν.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

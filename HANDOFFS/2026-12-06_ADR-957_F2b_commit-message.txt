@@ -17,11 +17,12 @@ feat(video): καρτέλα «Στρώμα» — θέση/μέγεθος σε px
   (ζωντανό, ανά πλήκτρο) αμετάβλητο. Το RTL το βρήκε: «216»+Enter έγραφε 4 βήματα αναίρεσης. Το
   ScaledNumericField δεν περνά το onCommit (θα έπαιρνε τιμή οθόνης). Τα αριθμητικά πεδία του πάνελ γράφουν μόνο
   μέσω onCommit.
-- ⏳ Καρτέλα «Στρώμα»: useVideoEditorTabs (LAYER_TAB_ID · γραμμή ENGINE_TABS · πεδίο layerEdits) +
-  VideoEditorWorkspace (περνά το layerEdits).
+- Καρτέλα «Στρώμα» (πρώτη στη σειρά): useVideoEditorTabs (LAYER_TAB_ID · γραμμή ENGINE_TABS · πεδίο layerEdits) +
+  VideoEditorWorkspace (το layerEdits στο state του useVideoEditorState).
 
-Jest: layer-properties 13/13 (νέο) · use-layer-edits 11/11 (+3) · LayerPropertiesPanel ⏳/6 (νέο RTL) ·
-LayerEditOverlay 9/9 · NumericField ⏳ (+6 onCommit) · μεταλλάξεις ⏳.
-jscpd:diff: ⏳.
+Jest: layer-properties 13/13 (νέο) · use-layer-edits 11/11 (+3) · LayerPropertiesPanel 6/6 (νέο RTL) ·
+LayerEditOverlay 9/9 · NumericField 39/39 (+6 onCommit) · μεταλλάξεις 2/2 · video-editor-tabs-registry 5/5 ·
+useListingReel-late-listing 2/2.
+jscpd:diff: ✅ 0 κλώνοι (18 + 2 αρχεία).
 
 Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

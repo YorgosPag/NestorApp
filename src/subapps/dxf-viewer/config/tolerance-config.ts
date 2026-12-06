@@ -103,6 +103,20 @@ export const GEOMETRY_PRECISION = {
 } as const;
 
 /**
+ * 🎯 Ανοχή ισότητας δύο **παραγόμενων** μηκών, σε **mm** (ADR-962 Δ6).
+ *
+ * Πηγή: OCCT `Precision::Confusion() { return 1.e-7; }` (V7_8_0, `src/Precision/Precision.hxx`),
+ * «the recommended precision value when checking coincidence of two points in real space».
+ * Το OCCT τη δηλώνει σε μονάδες χρήστη, «tuned essentially … on the basis of the millimeter».
+ * Γι' αυτό εδώ ορίζεται **σε mm**: ο καλών μετατρέπει πρώτα τη διαφορά σε mm, οπότε η κρίση
+ * δεν εξαρτάται από τη μονάδα της σκηνής (mm / cm / m).
+ *
+ * ⚠️ Μην τη συγχέεις με το `GEOMETRY_PRECISION.VERTEX_DUPLICATE`. Εκείνο δεν έχει μονάδα
+ * και έχει άλλη σημασία (αποδιπλασιασμός κορυφών).
+ */
+export const LENGTH_EQUALITY_TOLERANCE_MM = 1e-7;
+
+/**
  * 🎯 AXIS/GRID DETECTION CONSTANTS
  * Thresholds for detecting zero/axis positions in rulers and grids
  *

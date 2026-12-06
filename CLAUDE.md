@@ -327,7 +327,7 @@ Suggestion: Do /clear and give me the command again cleanly.
 ### Pre-commit checks (summary):
 
 <!-- BEGIN GENERATED GATE INDEX — ΜΗΝ ΤΟ ΓΡΑΨΕΙΣ ΣΤΟ ΧΕΡΙ. Πηγή: docs/gates/3.NN.md · αναπαραγωγή: npm run gate-index:generate
-     fingerprint: sha256:d8a7de530ec1ab9caf9b80e1adf21c8871b052ce10e8925814772e99c392d1d9 -->
+     fingerprint: sha256:b70b6f81810a2e3971b2e91eaea75e81f0f642dbe2b3dd95ec8b455251d34bc7 -->
 | CHECK | Goal | Mode | Baseline |
 |-------|------|------|----------|
 | **3.8** | **Missing i18n keys** (ADR-777) — `t('key')` **και** `t('ns:key')` χωρίς αντιστοιχία στα locales · 📘 `docs/gates/3.8.md` | RATCHET | `.i18n-missing-keys-baseline.json` |
@@ -431,6 +431,7 @@ Suggestion: Do /clear and give me the command again cleanly.
 | **3.117** | **Πύλη καταστάσεων του πίνακα «έγγραφο ↔ επαφή»** (ADR-950) — «λέει ο πίνακας την αλήθεια σε ό,τι η παραγωγή ΔΕΝ ξαναπαράγει όταν το ζητήσεις; — λάθος ανάγνωση της AI, χάρτης που δεν απάντησε, κενό που δεν υπάρχε…» · `npm run test:contact-evidence-states` · 📘 `docs/gates/3.117.md` | ⛔ ZERO TOL · μόνο CI (dev server + Chromium) | — |
 | **3.118** | **Πύλη του ενός γραφέα της επαφής του χώρου** (ADR-951) — «γράφει κάποιος τον δεσμό `companies/{id}.selfContact` **έξω από τον ΕΝΑ γραφέα** — χωρίς τις κρίσεις «ίδιος χώρος · εταιρεία · ενεργή · όχι ήδη άλλη»…» · `npm run test:self-contact-authority` · `SKIP_SELF_CONTACT_AUTHORITY=1` · 📘 `docs/gates/3.118.md` | ⛔ ZERO TOL (Κ1+Κ2+Κ3+Κ4+Κ5) | — |
 | **3.119** | **Πύλη «καμία κύλιση» του επεξεργαστή βίντεο** (ADR-957) — «χωράει ΟΛΟΣ ο χώρος εργασίας του επεξεργαστή βίντεο στο παράθυρο — και φαίνεται ΚΑΘΕ περιοχή του; — κύλιση εγγράφου ΚΑΙ κουτί κάθε περιοχής, γιατί το…» · `npm run test:video-editor-layout` · 📘 `docs/gates/3.119.md` | ⛔ ZERO TOL · μόνο CI (dev server + Chromium) | — |
+| **3.120** | **Πύλη του ενός γραφέα του καταλόγου πλοήγησης** (ADR-801) — «αγγίζει κάποιος το `navigation_companies` **έξω από τον ΕΝΑ γραφέα** — χωρίς τον κριτή εμβέλειας που αποφασίζει «πλατφόρμα ή χώρος», με διπλότυπο και…» · `npm run test:navigation-company-authority` · `SKIP_NAVIGATION_COMPANY_AUTHORITY=1` · 📘 `docs/gates/3.120.md` | ⛔ ZERO TOL | — |
 
 **📘 Πλήρες ιστορικό ανά πύλη** (περιστατικά, μετρήσεις, «⚠️ ΜΗΝ», απορριφθείσες εναλλακτικές):
 `docs/gates/<αριθμός>.md` — ή `npm run gate:explain 3.63`.
@@ -444,8 +445,8 @@ Suggestion: Do /clear and give me the command again cleanly.
 φορές (N.12 · N.18 · CHECK 3.38). Στη γραμμή μένει ο **δείκτης**, και ο γεννήτορας
 επαληθεύει ότι **λύνεται**. Άνοιξε το JSON.
 
-📊 Πύλες που **τρέχουν**: **107** (εκτελεστής 99 + hook 21) ·
-γραμμές εδώ: **101** · αδήλωτες: **11** (εκστρατεία που τελειώνει στο μηδέν).
+📊 Πύλες που **τρέχουν**: **108** (εκτελεστής 100 + hook 21) ·
+γραμμές εδώ: **102** · αδήλωτες: **11** (εκστρατεία που τελειώνει στο μηδέν).
 *Αυτοί οι αριθμοί είναι **παραγόμενοι** — η προηγούμενη χειρόγραφη εκδοχή τους είχε ήδη*
 *αποκλίνει (έγραφε «48 γραμμές» και «61 πύλες»).*
 

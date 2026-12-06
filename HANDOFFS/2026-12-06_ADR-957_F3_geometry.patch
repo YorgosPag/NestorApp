@@ -1,0 +1,44 @@
+diff --git a/src/lib/geometry/affine-2x3.ts b/src/lib/geometry/affine-2x3.ts
+index d6e8821acf..a94f2ed921 100644
+--- a/src/lib/geometry/affine-2x3.ts
++++ b/src/lib/geometry/affine-2x3.ts
+@@ -43,6 +43,16 @@ export function composeAffine(m2: Affine2x3, m1: Affine2x3): Affine2x3 {
+   };
+ }
+ 
++/**
++ * Περιστροφή κατά `radians` γύρω από την αρχή, με τη φορά του `ctx.rotate(radians)` (σε άξονα y προς τα κάτω — καμβάς,
++ * SVG, CSS — θετική γωνία = **δεξιόστροφα** στην οθόνη). Περιστροφή γύρω από άλλο σημείο: `compose` με μετατοπίσεις.
++ */
++export function rotationAffine(radians: number): Affine2x3 {
++  const cos = Math.cos(radians);
++  const sin = Math.sin(radians);
++  return { a: cos, b: sin, c: -sin, d: cos, e: 0, f: 0 };
++}
++
+ /** Εφαρμογή σε σημείο. */
+ export function applyAffine(m: Affine2x3, p: AffinePoint): { x: number; y: number } {
+   return { x: m.a * p.x + m.c * p.y + m.e, y: m.b * p.x + m.d * p.y + m.f };
+diff --git a/src/lib/geometry/angle.ts b/src/lib/geometry/angle.ts
+index cbfac0fa1f..cb5a4095b0 100644
+--- a/src/lib/geometry/angle.ts
++++ b/src/lib/geometry/angle.ts
+@@ -71,6 +71,18 @@ export function normalizeAngleDeg(degrees: number): number {
+   return normalized;
+ }
+ 
++/**
++ * Γωνία σε μοίρες στο `(-180, 180]` — το εύρος που **δείχνει** ένας επεξεργαστής (Figma `rotation`, ADR-957 §3.30):
++ * το `-180` απεικονίζεται στο `180`, όπως το {@link normalizeAngleDiff} κάνει με το `-π`. Μη πεπερασμένη είσοδος
++ * επιστρέφεται ως έχει (`NaN`) — την κρίνει ο καλών.
++ *
++ * @example normalizeAngleDegSigned(270) // → -90 · normalizeAngleDegSigned(-180) // → 180 · normalizeAngleDegSigned(540) // → 180
++ */
++export function normalizeAngleDegSigned(degrees: number): number {
++  const wrapped = normalizeAngleDeg(degrees);
++  return wrapped > 180 ? wrapped - 360 : wrapped === 0 ? 0 : wrapped;
++}
++
+ /**
+  * Γωνία κειμένου που **δεν διαβάζεται ποτέ ανάποδα** (ADR-112 — AutoCAD/Revit/MicroStation): πάνω από 90° κατά μέτρο
+  * στρίβει κατά π. Είσοδος από `atan2`, δηλαδή στο `(-π, π]`.

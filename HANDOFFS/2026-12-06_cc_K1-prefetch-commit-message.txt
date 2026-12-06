@@ -1,0 +1,17 @@
+refactor(auth): η προφόρτωση διαχείρισης ρωτά την πόρτα ROLE_MANAGEMENT_READ, όχι δική της λίστα ρόλων (ADR-801 §2.14 · CHECK 3.68 Κ1 7→6)
+
+- Νέο lib/auth/route-policy-ceiling.ts χωρίς server-only: RoutePolicy · listOf ·
+  BoundaryCeilingDecision · decideBoundaryCeiling μεταφέρθηκαν αυτούσια από το
+  route-policy.ts, που τα επανεξάγει (κανένας εισαγωγέας δεν αλλάζει).
+- useRoutePrefetch: 'admin' ⇔ decideBoundaryCeiling(…, ROLE_MANAGEMENT_READ).
+  Σβήστηκαν οι νεκροί κλάδοι agent/sales/viewer/guest (ADR-703 Π-17). Το legacy
+  'admin' (users/dev-admin) κρατά μία ισότητα συμβατότητας ως τη Φάση 2β.
+- .authority-registry.json: route-policy-ceiling.ts στο ssot.routePolicy (Κ5)·
+  η δήλωση legacyRoleNames 'admin' σβήστηκε (orphan-legacy, απόφαση συντονιστή).
+- Καμία αλλαγή συμπεριφοράς για τους GLOBAL_ROLES.
+
+Άγκυρα: useRoutePrefetch.test.tsx (21 tests, πίνακας αναμενόμενων τιμών 4 ρόλοι × MFA),
+μεταλλάξεις 4/4 κόκκινες. Πράσινες: route-policy · role-management-route-policies ·
+with-auth-boundary-equivalence · users-capabilities · identity-route. jscpd:diff ✅.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

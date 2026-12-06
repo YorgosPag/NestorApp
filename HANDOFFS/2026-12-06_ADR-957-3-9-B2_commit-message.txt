@@ -1,0 +1,16 @@
+feat(media): FileRecord.videoFacts από τον ΕΝΑ γραφέα — ο trigger imageDimensions μετρά και βίντεο ISO-BMFF· συμπλήρωση στο υπάρχον backfill (ADR-957 §3.9 Φ3 Β2 + Β3 κώδικας)
+
+- Ρητό συμβόλαιο lib/media/video-facts.ts: codec · durationSec · width · height · fastStart
+  (ονομαστική επιλογή VIDEO_FACT_KEYS· απόν = δεν μετρήθηκε · null = δεν διαβάζεται ως βίντεο · αντικείμενο).
+- Πυρήνας stored-image-dimensions: probeVideoFacts (μόνο ftyp + moov, εύρη) · videoFactsRecordVerdict ·
+  videoFactsRecordUpdate πάνω στην ΙΔΙΑ κρίση ιδιοκτησίας (ownershipVerdict). Σφάλμα I/O ⇒ καμία γραφή.
+- Trigger imageDimensions: διακλάδωση ανά contentType (raster ανέγγιχτο · video/mp4 + video/quicktime ⇒ βίντεο),
+  ίδια fileRecordRefOf / κάδος / transaction. Το handler id ΔΕΝ μετονομάστηκε.
+- Συμπλήρωση: needsVideoMeasurement + backfillVideoFacts στο υπάρχον image-dimensions-backfill (όχι νέο route).
+- Κανόνες: 'videoFacts' στο measuredKeys() + σουίτες files / files-personal.
+- Προβολή functions: lib/media/mp4-boxes + lib/media/video-facts (CHECK 3.93).
+- Tests: 4 σουίτες 38/38 · μεταλλάξεις 4/4 σκοτώθηκαν + 1 ισοδύναμη (ο φρουρός videoFacts !== undefined
+  είναι πλεονασμός του sameVideoFacts). Σουίτες κανόνων στον emulator: ΔΕΝ έτρεξαν (ανοιχτός emulator).
+- ⛔ Deploy κανόνων/functions και εκτέλεση της συμπλήρωσης: μόνο με εντολή Giorgio.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

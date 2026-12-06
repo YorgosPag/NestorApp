@@ -1,0 +1,33 @@
+ΑΡΧΕΙΑ (6):
+src/lib/auth/workspace-route-policies.ts
+src/lib/auth/__tests__/platform-company-directory-boundary.test.ts
+src/app/api/projects/bootstrap/route.ts
+src/app/api/projects/_shared/project-cache.ts
+docs/centralized-systems/reference/adrs/ADR-801-capability-authority.md
+docs/centralized-systems/reference/adrs/ADR-356-super-admin-project-scope-ssot.md
+
+ΜΗΝΥΜΑ:
+fix(tenant-scope): ο κατάλογος της πλατφόρμας μόνο για τον ρόλο παράκαμψης · θυρίδα bootstrap από τον κριτή εμβέλειας (ADR-801 §2.21 · ADR-356)
+
+Ο company_admin διοικεί ΕΝΑΝ χώρο, αλλά έβλεπε τον κατάλογο εταιρειών όλης της
+πλατφόρμας (GET /api/companies · fetchCompanies του bootstrap). Η δήλωση
+PLATFORM_COMPANY_DIRECTORY_READ γίνεται BYPASS_ROLES: μία γραμμή, και την
+ακολουθούν οι δύο καταναλωτές.
+
+Θυρίδα cache του bootstrap = πάντα scope.cacheSlot. Σβήστηκε το κοινό ':admin'
+του company_admin, όπου δύο company_admin διαφορετικών χώρων μοιράζονταν την
+ίδια απάντηση για 3 λεπτά (TTL). Το invalidateProjectCaches σβήνει πλέον
+bootstrap:all · bootstrap:super:<X> · bootstrap:tenant:<X>. Πριν έσβηνε το
+':admin' και ποτέ την καθολική όψη του super_admin.
+
+Ορατό για χρήστη: ο company_admin βλέπει μία εταιρεία στον διακόπτη και στο
+bootstrap. Η εγγραφή navigation_companies (Βήμα 3β) μένει ανοιχτή.
+
+Άγκυρα platform-company-directory-boundary.test.ts: Α (company_admin: false) ·
+Β (toBe BYPASS_ROLES) · νέα Γ (θυρίδα ανά ρόλο από τον πραγματικό κριτή, δύο
+χώροι δεν μοιράζονται θυρίδα) · νέα Δ (κάθε μετρημένη θυρίδα σβήνεται από την
+ακύρωση). Κόκκινη πρώτα (9), μετά 29/29. Μεταλλάξεις 4/4: δήλωση πίσω σε
+ADMINISTRATIVE_ROLES · ':admin' πίσω · αντίγραφο {...} της δήλωσης · χωρίς
+ακύρωση του bootstrap:all. jscpd:diff καθαρό.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>

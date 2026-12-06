@@ -1,0 +1,45 @@
+# ΛΙΣΤΑ ΑΡΧΕΙΩΝ (26) — σταδιοποίηση με ρητά ονόματα· το μήνυμα για `git commit -F` είναι ΜΕΤΑ τη γραμμή «----- ΜΗΝΥΜΑ -----»
+# (αντέγραψε μόνο το μήνυμα σε δικό του αρχείο πριν το -F). src/types/i18n.ts: τρέξε και το :index, όπως συμφωνήθηκε.
+docs/centralized-systems/reference/adrs/ADR-957-video-composition-engine.md
+src/lib/media/video-composer/recipe/rebase-recipe.ts
+src/lib/media/video-composer/recipe/recipe-basis.ts
+src/lib/media/video-composer/recipe/index.ts
+src/lib/media/video-composer/index.ts
+src/lib/media/video-composer/editor-history.ts
+src/lib/media/video-composer/preflight/video-preflight.ts
+src/lib/media/video-composer/__tests__/recipe-rebase.test.ts
+src/lib/media/video-composer/__tests__/recipe-fixtures.ts
+src/lib/media/video-composer/__tests__/recipe-bind.test.ts
+src/components/video-composer/editor/use-editor-recipe.ts
+src/components/video-composer/editor/__tests__/use-editor-recipe.test.ts
+src/components/video-composer/editor/VideoEditorWorkspace.tsx
+src/components/video-composer/editor/use-audio-edits.ts
+src/components/video-composer/editor/use-editor-history.ts
+src/components/video-composer/editor/use-layer-edits.ts
+src/components/video-composer/editor/useVideoEditorTabs.tsx
+src/components/video-composer/transitions/use-scene-transitions.ts
+src/components/video-composer/PreflightPanel.tsx
+src/components/video-composer/preflight-issue-text.ts
+src/components/video-composer/__tests__/preflight-issue-text.test.ts
+src/hooks/media/usePosterFrame.ts
+src/hooks/media/useVideoPreflight.ts
+src/i18n/locales/el/files-media.json
+src/i18n/locales/en/files-media.json
+src/types/i18n.ts
+----- ΜΗΝΥΜΑ -----
+feat(video): Κ5 Φ2 — ο editor με συνταγή: seed · ΕΝΑ onChange ανά βήμα · rebind μαζί με την ιστορία · «Απόρριψη» μπαγιάτικων (ADR-957 §3.31)
+
+Ο VideoEditorWorkspace δέχεται προαιρετικό `recipe { initial, sources, onChange }` (uncontrolled με αρχική τιμή,
+όπως το defaultValue· χωρίς αυτό ο editor δουλεύει όπως πριν). Νέο editor/use-editor-recipe.ts:
+- seed: bind της συνταγής στην πηγή στο mount, κάθε κομμάτι στο δικό του hook — κανένας δεύτερος εφαρμοστής
+- ΕΝΑ onChange ανά βήμα: σύνθεση από ό,τι είναι settled (ήχος `settled`, όχι η προεπισκόπηση), `dequal` με την τελευταία
+- Δ3: πηγή που ξαναχτίζεται ⇒ rebind πριν το paint των επεμβάσεων ΚΑΙ όλης της ιστορίας αναίρεσης
+  (recipe/rebase-recipe.ts)· καμία σύνθεση στο ενδιάμεσο render· ό,τι χάνεται γίνεται μπαγιάτικο
+- Δ1: οι μεταβάσεις στη ΜΙΑ ιστορία (transitionsStep) · Δ2: «Απόρριψη» = αναιρέσιμο βήμα recipe-stale
+Προέλεγχος: είδος recipe-stale (ομάδα «recipe», τι και γιατί). Ήχος initialAudio + settled · εξώφυλλο initialFrame +
+pickedFrame · use-layer-edits restore · use-editor-history transform. SSoT: recipe-basis.ts — ετικέτες βάσης σε ΕΝΑΝ
+πίνακα + readBasis (ίδια αποθηκευμένη μορφή)· η rebase-recipe στο barrel του recipe/· recipe-bind.test πάνω στο κοινό
+galleryReel. i18n el/en. ADR-957: §3.31 Φ2 + Status + changelog · Φ1 recipe-bind 9/9 → 10/10 (διόρθωση καταμέτρησης).
+Tests 8/8 · 7/7 · 9/9 · 10/10 · παλινδρόμηση 6/6 · 5/5 · 11/11 · μεταλλάξεις 3/3 κόκκινες · jscpd:diff 0.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
