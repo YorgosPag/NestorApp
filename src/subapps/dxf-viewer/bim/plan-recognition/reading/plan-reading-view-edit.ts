@@ -15,15 +15,29 @@
  * @module subapps/dxf-viewer/bim/plan-recognition/reading/plan-reading-view-edit
  */
 
+import type { CompassHandle } from '@/lib/cursor/resize-cursor';
 import type { PlanePoint } from '@/lib/geometry/homography';
 import type { AlignedRectPx } from '../alignment/plan-alignment-types';
 import { PLAN_READING_MAX_REDACTIONS } from './plan-reading-contract';
 import type { PlanReadingView } from './plan-reading-view';
 
-/** Οι 8 λαβές ενός ορθογωνίου: γωνίες και μέσα πλευρών. */
-export type RectHandle = 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+/** Οι 8 λαβές ενός ορθογωνίου (γωνίες και μέσα πλευρών) — η ΜΙΑ ένωση λαβών πυξίδας, όχι δεύτερο literal. */
+export type RectHandle = CompassHandle;
 
 export const RECT_HANDLES: readonly RectHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+
+/** Πρόσημο ανά άξονα: `-1` = η ελάχιστη πλευρά (w · n), `1` = η μέγιστη (e · s), `0` = η λαβή δεν πιάνει αυτόν τον άξονα. */
+export type RectHandleSign = -1 | 0 | 1;
+
+/**
+ * Ποια πλευρά πιάνει η λαβή, ανά άξονα (x δεξιά, y κάτω — aligned px) — ο ΕΝΑΣ τόπος της ερώτησης· τον ρωτούν το
+ * `resizeRect`, η θέση της λαβής και η κατεύθυνση του κέρσορά της.
+ */
+export function rectHandleSign(handle: RectHandle): { readonly x: RectHandleSign; readonly y: RectHandleSign } {
+  const x = handle.includes('w') ? -1 : handle.includes('e') ? 1 : 0;
+  const y = handle.includes('n') ? -1 : handle.includes('s') ? 1 : 0;
+  return { x, y };
+}
 
 /** Ελάχιστη πλευρά (aligned px): μια περιοχή μικρότερη δεν κρύβει τίποτα και δεν πιάνεται με το ποντίκι. */
 export const READING_VIEW_MIN_SIDE_PX = 4;
@@ -65,11 +79,12 @@ export function moveRect(r: AlignedRectPx, dx: number, dy: number, bounds: Align
 export function resizeRect(r: AlignedRectPx, handle: RectHandle, p: PlanePoint, bounds: AlignedRectPx): AlignedRectPx {
   const x = clamp(p.x, bounds.minX, bounds.maxX);
   const y = clamp(p.y, bounds.minY, bounds.maxY);
+  const sign = rectHandleSign(handle);
   const moved = {
-    x0: handle.includes('w') ? x : r.minX,
-    x1: handle.includes('e') ? x : r.maxX,
-    y0: handle.includes('n') ? y : r.minY,
-    y1: handle.includes('s') ? y : r.maxY,
+    x0: sign.x === -1 ? x : r.minX,
+    x1: sign.x === 1 ? x : r.maxX,
+    y0: sign.y === -1 ? y : r.minY,
+    y1: sign.y === 1 ? y : r.maxY,
   };
   return withMinSide(rectFromCorners({ x: moved.x0, y: moved.y0 }, { x: moved.x1, y: moved.y1 }), bounds);
 }

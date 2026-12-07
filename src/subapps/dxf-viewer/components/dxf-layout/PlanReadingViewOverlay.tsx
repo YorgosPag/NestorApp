@@ -18,7 +18,7 @@
 import React, { useCallback, useId, useRef, useState } from 'react';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { useElementCursor } from '@/hooks/layout/useElementCursor';
-import { resizeCursorFor } from '@/lib/cursor/resize-cursor';
+import { resizeCursorAlong, resizeCursorFor } from '@/lib/cursor/resize-cursor';
 import type { Point2D, ViewTransform, Viewport } from '../../rendering/types/Types';
 import { CoordinateTransforms } from '../../rendering/core/CoordinateTransforms';
 import { useTransformValue } from '../../systems/cursor/ImmediateTransformStore';
@@ -29,7 +29,7 @@ import { useFloorplanBackgroundStore } from '../../floorplan-background/stores/f
 import type { FloorplanBackground } from '../../floorplan-background/providers/types';
 import { usePlanRecognitionState, type PlanReadingReview, type PlanRecognitionRun } from '../../systems/plan-recognition/plan-recognition-store';
 import { planRecognitionSession } from '../../systems/plan-recognition/plan-recognition-session';
-import { alignedPointToScene, alignedRectToSceneQuad, rectHandlePoint } from '../../systems/plan-recognition/plan-reading-view-geometry';
+import { alignedPointToScene, alignedRectToSceneQuad, rectHandlePoint, rectHandleScreenDirection } from '../../systems/plan-recognition/plan-reading-view-geometry';
 import { previewView, type ViewTarget } from '../../systems/plan-recognition/plan-reading-view-gesture';
 import { RECT_HANDLES, removeRedaction, type RectHandle } from '../../bim/plan-recognition/reading/plan-reading-view-edit';
 import type { AlignedRectPx } from '../../bim/plan-recognition/alignment/plan-alignment-types';
@@ -184,20 +184,30 @@ function Handles({ rect, target, toScreen, gesture }: {
     <g>
       {RECT_HANDLES.map((handle) => (
         <ResizeHandle key={handle} handle={handle} at={toScreen(rectHandlePoint(rect, handle))}
-          onPointerDown={(e) => gesture.beginResize(target, handle, e)} />
+          cursor={handleCursor(rect, handle, toScreen)} onPointerDown={(e) => gesture.beginResize(target, handle, e)} />
       ))}
     </g>
   );
 }
 
-/** Μία λαβή: ο κέρσορας από τον ΕΝΑ τόπο «λαβή πυξίδας → κέρσορας» (`resizeCursorFor`), μέσω ref — όχι κλάση. */
-function ResizeHandle({ handle, at, onPointerDown }: {
+/**
+ * Ο κέρσορας μιας λαβής **όπως φαίνεται**: η κατεύθυνσή της στην οθόνη, από την ΙΔΙΑ προβολή που τη ζωγραφίζει (το crop
+ * ακολουθεί την εικόνα: γυρισμένη, κατοπτρισμένη, με προοπτική). Εκφυλισμένη προβολή ⇒ ο κέρσορας της λαβής χωρίς γωνία.
+ */
+function handleCursor(rect: AlignedRectPx, handle: RectHandle, toScreen: (p: { x: number; y: number }) => Point2D): string {
+  const direction = rectHandleScreenDirection(rect, handle, toScreen);
+  return direction ? resizeCursorAlong(direction) : resizeCursorFor(handle);
+}
+
+/** Μία λαβή: ο κέρσορας από τον ΕΝΑ τόπο `@/lib/cursor/resize-cursor` (`handleCursor`), μέσω ref — όχι κλάση. */
+function ResizeHandle({ handle, at, cursor, onPointerDown }: {
   readonly handle: RectHandle;
   readonly at: Point2D;
+  readonly cursor: string;
   readonly onPointerDown: (e: React.PointerEvent) => void;
 }): React.ReactElement {
   const ref = useRef<SVGRectElement>(null);
-  useElementCursor(ref, resizeCursorFor(handle));
+  useElementCursor(ref, cursor);
   return (
     <rect ref={ref} x={at.x - HANDLE_PX / 2} y={at.y - HANDLE_PX / 2} width={HANDLE_PX} height={HANDLE_PX}
       fill={PAPER} stroke={HALO} strokeWidth={1.5} data-handle={handle} className="pointer-events-auto"

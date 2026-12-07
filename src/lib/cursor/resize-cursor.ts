@@ -14,6 +14,7 @@
  */
 
 import { radToDeg } from '@/lib/geometry/angle';
+import type { Vec2 } from '@/lib/geometry/zoom-pan-math';
 import { getDevicePixelRatio } from './device-pixels';
 import { rasterizeCursorValue } from './raster-cursor';
 
@@ -119,4 +120,17 @@ export function resizeCursorFor(handle: CompassHandle, { rotationRad = 0 }: Resi
   const handleDeg = COMPASS_HANDLE_DEG[handle];
   if (rotationRad !== 0) return resizeCursorAt(handleDeg + radToDeg(rotationRad));
   return nativeResizeCursorAt(handleDeg);
+}
+
+/**
+ * Τιμή CSS `cursor` για λαβή που τραβά προς `direction` **στην οθόνη** (x δεξιά, y κάτω· όχι απαραίτητα μοναδιαίο) — για αντικείμενα που φτάνουν στην οθόνη μέσω
+ * προβολής (κατοπτρισμός · στρέβλωση · προοπτική), όπου «λαβή + περιστροφή» δεν αρκεί (ADR-929 Φ5.3β).
+ * ΕΝΑΣ κανόνας, η κβάντιση του ίδιου του `resizeCursorAt` (άξονας σε ακέραιες μοίρες, `axisDeg`): κβαντισμένος άξονας
+ * σε πολλαπλάσιο των 45° ⇒ η εγγενής λέξη, όπως το `resizeCursorFor` σε 0 rad· αλλιώς διπλό βέλος PNG (`resizeCursorAt`).
+ * Καμία δεύτερη ανοχή: μια προβολή (ομογραφία) δεν είναι ποτέ ΑΚΡΙΒΩΣ αξονική, και 0,0003° δεν πρέπει να δίνουν PNG.
+ */
+export function resizeCursorAlong(direction: Vec2): string {
+  const deg = radToDeg(Math.atan2(direction.x, -direction.y));
+  const axis = axisDeg(deg);
+  return axis % 45 === 0 ? nativeResizeCursorAt(axis) : resizeCursorAt(deg);
 }

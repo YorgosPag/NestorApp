@@ -12,6 +12,7 @@ import {
   READING_VIEW_MIN_SIDE_PX,
   readingViewKey,
   RECT_HANDLES,
+  rectHandleSign,
   removeRedaction,
   resizeRect,
   setCrop,
@@ -50,6 +51,15 @@ describe('resizeRect — 8 λαβές', () => {
 
   it('οι 8 λαβές είναι ακριβώς οι 8 θέσεις', () => {
     expect(new Set(RECT_HANDLES).size).toBe(8);
+  });
+});
+
+describe('rectHandleSign — ποια πλευρά πιάνει η λαβή (ο ΕΝΑΣ τόπος)', () => {
+  it('οι 8 λαβές ⇒ τα 8 μη μηδενικά ζεύγη προσήμων (x δεξιά, y κάτω)', () => {
+    expect(RECT_HANDLES.map((h) => [h, rectHandleSign(h)])).toEqual([
+      ['nw', { x: -1, y: -1 }], ['n', { x: 0, y: -1 }], ['ne', { x: 1, y: -1 }], ['e', { x: 1, y: 0 }],
+      ['se', { x: 1, y: 1 }], ['s', { x: 0, y: 1 }], ['sw', { x: -1, y: 1 }], ['w', { x: -1, y: 0 }],
+    ]);
   });
 });
 

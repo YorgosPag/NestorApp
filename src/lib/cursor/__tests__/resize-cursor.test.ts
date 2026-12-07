@@ -4,7 +4,7 @@
  * η cache ανά (άξονας 1°, dpr) · `resizeCursorFor`: λαβή πυξίδας (+ περιστροφή) → κέρσορας (ADR-723).
  */
 
-import { COMPASS_HANDLE_DEG, nativeResizeCursorAt, resizeCursorAt, resizeCursorFor, type CompassHandle } from '../resize-cursor';
+import { COMPASS_HANDLE_DEG, nativeResizeCursorAt, resizeCursorAlong, resizeCursorAt, resizeCursorFor, type CompassHandle } from '../resize-cursor';
 
 const PNG = 'data:image/png;base64,ABC';
 const origCreate = document.createElement.bind(document);
@@ -107,5 +107,32 @@ describe('resizeCursorFor — λαβή πυξίδας → κέρσορας (ο �
     expect(resizeCursorFor('e', { rotationRad: Math.PI / 6 })).toBe(`url("${PNG}") 12 12, nwse-resize`);
     expect(ctx.rotate).toHaveBeenCalledWith((120 * Math.PI) / 180);
     expect(resizeCursorFor('n', {})).toBe('ns-resize');
+  });
+});
+
+describe('resizeCursorAlong — κατεύθυνση στην οθόνη → κέρσορας (ADR-929 Φ5.3β)', () => {
+  it.each([
+    [{ x: 0, y: -1 }, 'ns-resize'], // πάνω (y κάτω ⇒ −1)
+    [{ x: 0, y: 3 }, 'ns-resize'], // κάτω, μη μοναδιαίο
+    [{ x: 2, y: 0 }, 'ew-resize'],
+    [{ x: 1, y: -1 }, 'nesw-resize'], // πάνω-δεξιά
+    [{ x: -1, y: -1 }, 'nwse-resize'], // πάνω-αριστερά
+    [{ x: 1, y: 1 }, 'nwse-resize'], // κάτω-δεξιά
+  ])('%p ⇒ η εγγενής λέξη %p, χωρίς ρασταροποίηση', (direction, expected) => {
+    expect(resizeCursorAlong(direction)).toBe(expected);
+    expect(created).toBe(0);
+  });
+
+  it('ΣΧΕΔΟΝ αξονικό (ομογραφία: ποτέ ακριβώς) ⇒ η εγγενής λέξη, με την κβάντιση 1° του `resizeCursorAt` — χωρίς PNG', () => {
+    expect(resizeCursorAlong({ x: 1e-6, y: -1 })).toBe('ns-resize');
+    expect(resizeCursorAlong({ x: 1, y: -1 + 1e-6 })).toBe('nesw-resize');
+    expect(created).toBe(0);
+  });
+
+  it('εκτός των 4 αξόνων ⇒ PNG στη συνεχή γωνία (0 = πάνω, δεξιόστροφα), με εγγενή εφεδρεία', () => {
+    // 50° δεξιόστροφα από το «πάνω» στην οθόνη: (sin50°, −cos50°). Γωνία που κανένα άλλο test δεν έβαλε στην cache.
+    const rad = (50 * Math.PI) / 180;
+    expect(resizeCursorAlong({ x: Math.sin(rad), y: -Math.cos(rad) })).toBe(`url("${PNG}") 12 12, nesw-resize`);
+    expect(ctx.rotate).toHaveBeenCalledWith(rad);
   });
 });
