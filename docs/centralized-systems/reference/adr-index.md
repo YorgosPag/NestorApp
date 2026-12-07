@@ -7,7 +7,7 @@
 > ⚠️ **AUTO-GENERATED FILE** - Do not edit manually!
 > Run `node docs/centralized-systems/reference/scripts/generate-adr-index.cjs` to regenerate.
 
-**📊 Stats**: 910 ADRs | Last Updated: 2026-12-06
+**📊 Stats**: 910 ADRs | Last Updated: 2026-12-07
 
 ---
 
