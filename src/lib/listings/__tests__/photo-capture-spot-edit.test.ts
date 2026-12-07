@@ -19,6 +19,7 @@ import {
 } from '@/lib/listings/photo-capture-spot';
 import { MAX_FOOTPRINT_EXTENT, type OverheadCaptureSpot } from '@/lib/listings/photo-capture-footprint';
 import {
+  FOOTPRINT_HANDLES,
   aimSpot,
   captureSpotPlacementOf,
   groupCaptureSpots,
@@ -229,5 +230,39 @@ describe('🛰️ ADR-897 §3.14 — το αποτύπωμα', () => {
 
   it('κάθε έξοδος περνά την πόρτα', () => {
     expect(readCaptureDeclaration(resizeFootprintFrom(FOOTPRINT, 'nw', { x: 0.1, y: 0.1 }, WIDE))).not.toBeNull();
+  });
+});
+
+/**
+ * 🧭 **Χρυσό των 8 προσήμων** (CompassHandle SSoT Φ4 · ADR-957 §3.30): ο literal πίνακας γράφεται ΕΔΩ, όχι από τον κώδικα —
+ * ώστε μια λάθος πηγή προσήμων να κοκκινίζει. x δεξιά, y κάτω· `0` = η λαβή δεν πιάνει αυτόν τον άξονα.
+ */
+const GOLDEN_FOOTPRINT_SIGN = {
+  n: { x: 0, y: -1 }, ne: { x: 1, y: -1 }, e: { x: 1, y: 0 }, se: { x: 1, y: 1 },
+  s: { x: 0, y: 1 }, sw: { x: -1, y: 1 }, w: { x: -1, y: 0 }, nw: { x: -1, y: -1 },
+} as const;
+
+describe('🧭 Γ1 — οι 8 λαβές του αποτυπώματος: κάθε μία πιάνει τη ΔΙΚΗ της πλευρά', () => {
+  // Κέντρο (1000, 500) σε 2000×1000· πλάτος 400, ύψος 300 ⇒ πλευρές x 800…1200, y 350…650.
+  const FOOTPRINT: OverheadCaptureSpot = {
+    kind: 'overhead', floorplanFileId: 'plan', x: 0.5, y: 0.5, headingRad: 0, extent: 0.2, aspect: 0.75,
+  };
+  const GROW = 50;
+
+  it('ο πίνακας σειράς έχει ΑΚΡΙΒΩΣ τις 8 λαβές της πυξίδας', () => {
+    expect(FOOTPRINT_HANDLES).toHaveLength(8);
+    expect([...FOOTPRINT_HANDLES].sort()).toEqual(Object.keys(GOLDEN_FOOTPRINT_SIGN).sort());
+  });
+
+  it.each(Object.entries(GOLDEN_FOOTPRINT_SIGN))('%s ⇒ μεγαλώνει ο σωστός άξονας, η απέναντι πλευρά μένει', (handle, sign) => {
+    const pointer = { x: (1000 + sign.x * (200 + GROW)) / 2000, y: (500 + sign.y * (150 + GROW)) / 1000 };
+    const out = resizeFootprintFrom(FOOTPRINT, handle as keyof typeof GOLDEN_FOOTPRINT_SIGN, pointer, WIDE);
+    const width = out.extent * 2000;
+    const height = width * out.aspect;
+    expect(width).toBeCloseTo(400 + Math.abs(sign.x) * GROW, 0);
+    expect(height).toBeCloseTo(300 + Math.abs(sign.y) * GROW, 0);
+    // Η απέναντι πλευρά (−πρόσημο) δεν κουνήθηκε· άξονας με πρόσημο 0 ⇒ κέντρο αμετάβλητο.
+    expect(out.x * 2000 - sign.x * (width / 2)).toBeCloseTo(1000 - sign.x * 200, 0);
+    expect(out.y * 1000 - sign.y * (height / 2)).toBeCloseTo(500 - sign.y * 150, 0);
   });
 });

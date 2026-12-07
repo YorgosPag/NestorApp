@@ -18,10 +18,10 @@ import { useRef, type PointerEvent } from 'react';
 
 import { useElementCursor } from '@/hooks/layout/useElementCursor';
 import { resizeCursorFor } from '@/lib/cursor/resize-cursor';
+import { compassHandleSign, isCompassCorner } from '@/lib/geometry/compass-handle';
 import { pointAlongHeading, reachInsideBox } from '@/lib/geometry/view-cone';
 import { footprintCorners, footprintPoint, footprintSize, type FootprintGeometry } from '@/lib/listings/photo-capture-footprint';
 import {
-  FOOTPRINT_HANDLE_SIGN,
   FOOTPRINT_HANDLES,
   type FootprintHandle,
   type ImageSize,
@@ -82,10 +82,9 @@ function FootprintResizeHandle({ handle, spot, image, metrics, label, onPointerD
   const ref = useRef<SVGRectElement>(null);
   useElementCursor(ref, resizeCursorFor(handle, { rotationRad: spot.headingRad }));
   const { width, height } = footprintSize(spot, image);
-  const sign = FOOTPRINT_HANDLE_SIGN[handle];
-  const corner = sign.x !== 0 && sign.y !== 0;
+  const sign = compassHandleSign(handle);
   const at = footprintPoint(spot, image, { x: (sign.x * width) / 2, y: (sign.y * height) / 2 });
-  const half = metrics.handle * (corner ? 0.7 : 0.55);
+  const half = metrics.handle * (isCompassCorner(handle) ? 0.7 : 0.55);
   return (
     <rect ref={ref} x={at.x - half} y={at.y - half} width={half * 2} height={half * 2} strokeWidth={metrics.stroke}
       className={SPACE_HANDLE_CLASS} data-footprint-handle={handle} onPointerDown={onPointerDown}>
@@ -106,13 +105,10 @@ export function CaptureSpotFootprintHandles({ spot, image, metrics, labels, onHa
     <g aria-hidden>
       <line x1={topMiddle.x} y1={topMiddle.y} x2={rotate.x} y2={rotate.y} strokeWidth={metrics.stroke}
         className="pointer-events-none stroke-chart-1" />
-      {FOOTPRINT_HANDLES.map((handle) => {
-        const sign = FOOTPRINT_HANDLE_SIGN[handle];
-        return (
-          <FootprintResizeHandle key={handle} handle={handle} spot={spot} image={image} metrics={metrics}
-            label={sign.x !== 0 && sign.y !== 0 ? labels.scale : labels.side} onPointerDown={onHandle(`resize-${handle}`)} />
-        );
-      })}
+      {FOOTPRINT_HANDLES.map((handle) => (
+        <FootprintResizeHandle key={handle} handle={handle} spot={spot} image={image} metrics={metrics}
+          label={isCompassCorner(handle) ? labels.scale : labels.side} onPointerDown={onHandle(`resize-${handle}`)} />
+      ))}
       <circle cx={rotate.x} cy={rotate.y} r={metrics.handle} strokeWidth={metrics.stroke}
         className={cn(SPACE_HANDLE_CLASS, 'cursor-grab')} onPointerDown={onHandle('aim')}>
         <title>{labels.rotate}</title>

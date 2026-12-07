@@ -410,6 +410,9 @@ mock του `t` αποδίδει πλέον το `spotLabel` όπως το local
   - Η λαβή **πλευράς** αλλάζει **μία** διάσταση, με την απέναντι πλευρά σταθερή.
   - Η λαβή **γωνίας** αλλάζει πλάτος και ύψος ελεύθερα, με την απέναντι γωνία σταθερή. Με ⇧ Shift κρατά την αναλογία.
   - Ο υπολογισμός γίνεται στον **τοπικό** χώρο, άρα ισχύει σε κάθε περιστροφή. Ο κέρσορας κάθε λαβής ακολουθεί την περιστροφή.
+  - Η λέξη της λαβής και τα πρόσημά της δεν γράφονται εδώ: `FootprintHandle` = `CompassHandle`, και «ποια πλευρά πιάνει;» /
+    «γωνία ή πλευρά;» απαντούν τα `compassHandleSign` / `isCompassCorner` (`lib/geometry/compass-handle`, ADR-957 §3.30).
+    Εδώ μένει μόνο η **σειρά** απόδοσης (`FOOTPRINT_HANDLES`).
   - Στον επιθεωρητή, **Πλάτος** και **Ύψος** είναι ανεξάρτητα (αλλάζεις το ένα, το άλλο μένει), και τα δύο σε % του πλάτους
     της κάτοψης.
   - Το `aspect` γεννιέται με την αναλογία της φωτογραφίας, αλλά πλέον **αλλάζει** ελεύθερα.
@@ -528,6 +531,7 @@ isovist/χάρτης κάλυψης δωματίων (θέλει διανυσμ�
 
 ## 6. Changelog
 
+- **2026-12-07** — **§3.14 · CompassHandle SSoT Φ4**: οι λαβές του αποτυπώματος ρωτούν τη ΜΙΑ πυξίδα. `FootprintHandle` = alias του `CompassHandle`· ο χειρόγραφος πίνακας `FOOTPRINT_HANDLE_SIGN` (8 γραμμές, 4 αναγνώσεις) σβήνει ⇒ `compassHandleSign` στο `resizeFootprintFrom` και στο `CaptureSpotFootprintHandles`· τα δύο χειρόγραφα «γωνία;» ⇒ `isCompassCorner`. Ο `FOOTPRINT_HANDLES` (σειρά) μένει, με `satisfies readonly CompassHandle[]`. Καμία αλλαγή συμπεριφοράς. Χρυσά 8 προσήμων γραμμένα και πράσινα **πριν** από την αλλαγή: Γ1 (`photo-capture-spot-edit.test`, `resizeFootprintFrom` ανά λαβή) · Γ2 (νέο `capture-spot-footprint-handles.test`, θέση + ετικέτα, αγύριστο και 90°). Μετρημένα: 5 σουίτες 97/97· μεταλλάξεις MY 28/97 · MX 31/97 · MC 17/97 · MO 4/97 κόκκινα, επαναφορά + `cmp`.
 - **2026-12-01** — **§3.15**: οι αριθμοί-σήματα δεν κάθονται ποτέ ο ένας πάνω στον άλλο. Νέα: `lib/geometry/circle-label-placement.ts` (γενική καθαρή μηχανή: υποψήφιες θέσεις κατά προτεραιότητα, βεντάλια στη σύμπτωση, όρια εικόνας) + test Ε1–Ε6 · `capture-spots/capture-spot-badge-layout.ts` (`layoutSpotBadges`, `spotRadius`). Αλλαγμένα: `CaptureSpotNumberBadge.tsx` (θέση από τη διάταξη, `BadgeLeader`, `data-displaced`) · `CaptureSpotLayer.tsx` (`useMemo` της διάταξης στο `CaptureSpotMarkers`) · `tour-plan-overlay-palette.ts` (`PLAN_BADGE_LEADER_CLASS`) · `capture-spot-layer.test.tsx` Λ10. Ο δημόσιος θεατής αμετάβλητος.
 - **2026-12-01** — **§3.14 μετά από ζωντανό έλεγχο**: 8 λαβές αποτυπώματος (πλευρά = μία διάσταση · γωνία = δύο, ⇧ αναλογία, κέρσορες που ακολουθούν την περιστροφή, `resizeFootprintFrom`), ανεξάρτητοι ρυθμιστές πλάτους/ύψους. Τα αποτυπώματα σε κατώτερο στρώμα, με το εσωτερικό εκτός στόχου δείκτη (μόνο περίγραμμα + τελεία), και το σώμα μετακίνησης κάτω από τα σημεία: δεν σκεπάζουν ποτέ άλλη θέση. Άγκυρες Λ9 · Χ9.
 - **2026-12-01** — **§3.14**: τρία είδη δήλωσης στον ίδιο χάρτη (`CaptureDeclaration`: από το έδαφος χωρίς `kind` · `overhead` αποτύπωμα · `none` «δεν έχει θέση»), χωρίς νέο πεδίο Firestore και χωρίς μετάπτωση. Νέα: `photo-capture-footprint.ts` · `CaptureSpotFootprintHandles.tsx` · `CaptureSpotFootprintInspector.tsx` · `CaptureSpotSuggestionCard.tsx` · `CaptureSpotWorkspaceSidebar.tsx` (εξαγωγή) · `capture-spot-hints.ts`. Κριτής `exempt`, εκτός «X από Y». Επαναπροβολή του `extent`. XMP DJI (κλίση/κατεύθυνση/σχετικό ύψος, ποτέ συντεταγμένες) ⇒ πρόταση είδους, περιστροφής και μεγέθους, μόνο με «Χρήση». `PhotoSpotGeometry` ένωση, και το δίδυμο `CaptureSpotGeometry` καταργήθηκε. Άγκυρες: δες §3.14.

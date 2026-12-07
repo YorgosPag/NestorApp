@@ -14,6 +14,12 @@
  */
 
 import { normalizeAngleDiff, normalizeAngleRad } from '@/lib/geometry/angle';
+import {
+  compassHandleSign,
+  type CompassHandle,
+  type CompassHandleSign,
+  type CompassSign,
+} from '@/lib/geometry/compass-handle';
 import { headingTowards } from '@/lib/geometry/view-cone';
 
 import type { SourceFrame } from './capture-spot-frame';
@@ -152,28 +158,24 @@ export function widenSpot(spot: GroundCaptureSpot, edge: UnitPoint, image: Image
 
 /**
  * Οι οκτώ λαβές του αποτυπώματος, ως **κατευθύνσεις της φωτογραφίας** (όχι της οθόνης): `n` = η πάνω πλευρά της, όπου κι
- * αν δείχνει μετά την περιστροφή. Πλευρά = **μία** διάσταση · γωνία = και οι δύο.
+ * αν δείχνει μετά την περιστροφή. Πλευρά = **μία** διάσταση · γωνία = και οι δύο. Η λέξη και τα πρόσημα (x δεξιά, y κάτω,
+ * `0` ⇒ αυτή η διάσταση δεν αλλάζει) ζουν ΜΙΑ φορά στο `lib/geometry/compass-handle` (ADR-957 §3.30)· εδώ μένει μόνο η
+ * **σειρά** απόδοσης των λαβών, που είναι απόφαση αυτής της επιφάνειας.
  */
-export const FOOTPRINT_HANDLES = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const;
-export type FootprintHandle = (typeof FOOTPRINT_HANDLES)[number];
-
-/** Πρόσημα κάθε λαβής στον τοπικό χώρο (x δεξιά, y κάτω): `0` ⇒ αυτή η διάσταση δεν αλλάζει. */
-export const FOOTPRINT_HANDLE_SIGN: Readonly<Record<FootprintHandle, { readonly x: -1 | 0 | 1; readonly y: -1 | 0 | 1 }>> = {
-  n: { x: 0, y: -1 }, ne: { x: 1, y: -1 }, e: { x: 1, y: 0 }, se: { x: 1, y: 1 },
-  s: { x: 0, y: 1 }, sw: { x: -1, y: 1 }, w: { x: -1, y: 0 }, nw: { x: -1, y: -1 },
-};
+export type FootprintHandle = CompassHandle;
+export const FOOTPRINT_HANDLES = ['n', 'ne', 'e', 'se', 's', 'sw', 'w', 'nw'] as const satisfies readonly CompassHandle[];
 
 /** Το μικρότερο αποτύπωμα σε pixel, ώστε μια λαβή που περνά την απέναντι πλευρά να μην «αναποδογυρίσει» το σχήμα. */
 const MIN_FOOTPRINT_SIDE_PX = 4;
 
 /** Νέες πλευρές (pixel) από τη θέση του δείκτη στον **τοπικό** χώρο — η απέναντι πλευρά/γωνία μένει εκεί που είναι. */
 function draggedSides(
-  sign: (typeof FOOTPRINT_HANDLE_SIGN)[FootprintHandle],
+  sign: CompassHandleSign,
   local: UnitPoint,
   size: { readonly width: number; readonly height: number },
   keepRatio: boolean,
 ): { readonly width: number; readonly height: number } {
-  const along = (s: -1 | 0 | 1, value: number, current: number) =>
+  const along = (s: CompassSign, value: number, current: number) =>
     s === 0 ? current : Math.max(MIN_FOOTPRINT_SIDE_PX, s * value + current / 2);
   const width = along(sign.x, local.x, size.width);
   const height = along(sign.y, local.y, size.height);
@@ -204,7 +206,7 @@ export function resizeFootprintFrom(
   const local = { x: (at.x - center.x) * cos + (at.y - center.y) * sin, y: -(at.x - center.x) * sin + (at.y - center.y) * cos };
   const width0 = spot.extent * image.width;
   const size = { width: width0, height: width0 * spot.aspect };
-  const sign = FOOTPRINT_HANDLE_SIGN[handle];
+  const sign = compassHandleSign(handle);
   const raw = draggedSides(sign, local, size, keepRatio);
   const extent = roundUnit(clampFootprintExtent(raw.width / image.width));
   const width = extent * image.width;
