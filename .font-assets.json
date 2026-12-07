@@ -141,6 +141,43 @@
       "family": "Roboto",
       "attribution": "public/fonts/Roboto-OFL-1.1-LICENSE.txt",
       "why": "ADR-805 §10 — σύμβολα και βέλη. Κατεβαίνει μόνο όταν χρειαστεί."
+    },
+
+    "public/fonts/noto-serif/noto-serif-v2.015-latin.woff2": {
+      "spdx": "OFL-1.1",
+      "family": "Noto Serif",
+      "attribution": "public/fonts/NotoSerif-OFL-1.1-LICENSE.txt",
+      "why": "ADR-805 §11 · ADR-957 πρότυπα Reel — γραμματοσειρά βίντεο (video-fonts.ts «noto-serif»), πρότυπο `minimal`, ρόλος `name` (όνομα/τίτλοι). Variable wght 100–900, Noto Serif 2.015 (name ID 5), Google Fonts v33, αναλλοίωτο."
+    },
+    "public/fonts/noto-serif/noto-serif-v2.015-latin-ext.woff2": {
+      "spdx": "OFL-1.1",
+      "family": "Noto Serif",
+      "attribution": "public/fonts/NotoSerif-OFL-1.1-LICENSE.txt",
+      "why": "ADR-805 §11 · ADR-957 πρότυπα Reel — γραμματοσειρά βίντεο (video-fonts.ts «noto-serif»), λατινικά με διακριτικά — κατεβαίνει μόνο όταν χρειαστεί (unicode-range). Variable wght 100–900, Noto Serif 2.015 (name ID 5), Google Fonts v33, αναλλοίωτο."
+    },
+    "public/fonts/noto-serif/noto-serif-v2.015-greek.woff2": {
+      "spdx": "OFL-1.1",
+      "family": "Noto Serif",
+      "attribution": "public/fonts/NotoSerif-OFL-1.1-LICENSE.txt",
+      "why": "ADR-805 §11 · ADR-957 πρότυπα Reel — γραμματοσειρά βίντεο (video-fonts.ts «noto-serif»), ελληνικά μονοτονικά (U+0370–03FF, τομή με το cmap) — το κύριο κείμενο των reel. Variable wght 100–900, Noto Serif 2.015 (name ID 5), Google Fonts v33, αναλλοίωτο."
+    },
+    "public/fonts/noto-serif/noto-serif-v2.015-greek-ext.woff2": {
+      "spdx": "OFL-1.1",
+      "family": "Noto Serif",
+      "attribution": "public/fonts/NotoSerif-OFL-1.1-LICENSE.txt",
+      "why": "ADR-805 §11 · ADR-957 πρότυπα Reel — γραμματοσειρά βίντεο (video-fonts.ts «noto-serif»), πολυτονικά (U+1F00–1FFF) — κατεβαίνει μόνο όταν χρειαστεί. Variable wght 100–900, Noto Serif 2.015 (name ID 5), Google Fonts v33, αναλλοίωτο."
+    },
+    "public/fonts/noto-serif/noto-serif-v2.015-cyrillic.woff2": {
+      "spdx": "OFL-1.1",
+      "family": "Noto Serif",
+      "attribution": "public/fonts/NotoSerif-OFL-1.1-LICENSE.txt",
+      "why": "ADR-805 §11 · ADR-957 πρότυπα Reel — γραμματοσειρά βίντεο (video-fonts.ts «noto-serif»), κυριλλικά — κατεβαίνει μόνο όταν χρειαστεί. Variable wght 100–900, Noto Serif 2.015 (name ID 5), Google Fonts v33, αναλλοίωτο."
+    },
+    "public/fonts/noto-serif/noto-serif-v2.015-cyrillic-ext.woff2": {
+      "spdx": "OFL-1.1",
+      "family": "Noto Serif",
+      "attribution": "public/fonts/NotoSerif-OFL-1.1-LICENSE.txt",
+      "why": "ADR-805 §11 · ADR-957 πρότυπα Reel — γραμματοσειρά βίντεο (video-fonts.ts «noto-serif»), εκτεταμένα κυριλλικά — κατεβαίνει μόνο όταν χρειαστεί. Variable wght 100–900, Noto Serif 2.015 (name ID 5), Google Fonts v33, αναλλοίωτο."
     }
   }
 }

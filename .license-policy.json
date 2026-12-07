@@ -318,6 +318,22 @@
       "approvedOn": "2026-10-10",
       "scope": "prod",
       "evidence": ["name table κάθε αρχείου: ID 14 «https://openfontlicense.org» (CHECK 3.69, άγκυρα Α6)"]
+    },
+    {
+      "id": "noto-serif-video-ofl",
+      "paths": ["public/fonts/noto-serif/noto-serif-*.woff2"],
+      "license": "OFL-1.1",
+      "category": "byExceptionOnly",
+      "reason": "ADR-805 §11 · ADR-957 πρότυπα Reel — η serif γραμματοσειρά του επεξεργαστή βίντεο (video-fonts.ts «noto-serif»), για το πρότυπο `minimal`. Noto Serif 2.015 (name ID 5 κάθε αρχείου), τα 6 υποσύνολα latin/latin-ext/greek/greek-ext/cyrillic/cyrillic-ext όπως τα διανέμει το Google Fonts (v33), αναλλοίωτα. Απόφαση Giorgio 2026-12-06 (μέσω συντονιστή): serif = Noto Serif, όχι Literata.",
+      "owner": "giorgio",
+      "conditions": [
+        "το κείμενο της άδειας ταξιδεύει μαζί: public/fonts/NotoSerif-OFL-1.1-LICENSE.txt (το ελέγχει η κατάσταση unattributed του CHECK 3.69)",
+        "αναλλοίωτα αρχεία, όπως τα σερβίρει το fonts.gstatic.com (sha256 ανά αρχείο στο ADR-805 §11)· η OFL του Noto ΔΕΝ δηλώνει Reserved Font Name, αλλά τροποποίηση θέλει νέα καταγραφή προέλευσης",
+        "δεν πωλούνται αυτοτελώς"
+      ],
+      "approvedOn": "2026-12-06",
+      "scope": "prod",
+      "evidence": ["name table κάθε αρχείου: ID 14 «https://openfontlicense.org», ID 0 «Copyright 2022 The Noto Project Authors» (CHECK 3.69)"]
     }
   ]
 }

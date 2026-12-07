@@ -442,7 +442,59 @@ Google με το `cmap` του ίδιου του αρχείου· η άγκυρ�
 
 ---
 
+## 11. 🔤 Noto Serif για τα πρότυπα Reel του βίντεο (2026-12-06)
+
+### 11.1 Τι μπήκε, και γιατί
+
+Η serif γραμματοσειρά του επεξεργαστή βίντεο (ADR-957, πρότυπο `minimal`, ρόλος `name`). Απόφαση Giorgio 2026-12-06
+(μέσω συντονιστή): **Noto Serif**, όχι Literata. Ίδια διαδρομή με τη Roboto του §10, καμία δεύτερη:
+6 WOFF2 **αναλλοίωτα** στο `public/fonts/noto-serif/` · `public/fonts/NotoSerif-OFL-1.1-LICENSE.txt` · 6 εγγραφές στο `.font-assets.json` ·
+`assetExceptions` **«noto-serif-video-ofl»** (`owner: giorgio`, `approvedOn: 2026-12-06`, οι όροι της `roboto-ui-ofl`) ·
+γραμμή `'noto-serif'` στο `VIDEO_FONTS` (`src/config/video-fonts.ts`).
+
+### 11.2 Προέλευση και μέτρηση — από τα ίδια τα bytes (`scripts/lib/font-assets/woff2.js`)
+
+Πηγή: `https://fonts.gstatic.com/s/notoserif/v33/` (CSS `css2?family=Noto+Serif:wght@100..900`, UA Chrome/Windows), 2026-12-06.
+Η Google δίνει 8 υποσύνολα· μπαίνουν τα 6 του σχεδίου (χωρίς `math`/`vietnamese` ⇒ καμία επικάλυψη με το `greek`, πρβλ. §10.4).
+
+| Ερώτημα | Μέτρηση (και στα 6 αρχεία) |
+|---|---|
+| Έκδοση (name ID 5) | «Version 2.015» ⇒ ονόματα `noto-serif-v2.015-<υποσύνολο>.woff2` |
+| Άδεια (ID 13 / 14) | ID 13 κενό · ID 14 = `https://openfontlicense.org` (όπως η Roboto, άγκυρα `Α6`) |
+| Copyright (ID 0) | «Copyright 2022 The Noto Project Authors (https://github.com/notofonts/latin-greek-cyrillic)» |
+| Άξονας (`fvar`) | `wght` 100–900 (default 400) |
+| Κείμενο άδειας | `OFL.txt` του `notofonts/latin-greek-cyrillic` (4.396 bytes, sha256 `cee9892f9f0cc8fe`), **χωρίς** Reserved Font Name |
+
+| αρχείο (`public/fonts/noto-serif/noto-serif-v2.015-…`) | bytes | sha256 (αρχή) | γλύφοι `cmap` | κωδικοί Google → τομή |
+|---|---|---|---|---|
+| `latin.woff2` | 36.756 | `46281456234014ce` | 232 | 387 → **227** |
+| `latin-ext.woff2` | 186.552 | `2654f8d1261a420f` | 1138 | 1166 → **1128** |
+| `greek.woff2` | 27.844 | `1252037b6f1d6e86` | 125 | 135 → **121** |
+| `greek-ext.woff2` | 12.704 | `9b3f4c4ff3adefd2` | 237 | 256 → **233** |
+| `cyrillic.woff2` | 24.572 | `54e3bd0c4a002b0f` | 106 | 102 → **102** |
+| `cyrillic-ext.woff2` | 89.100 | `7c7afb20d33e30ec` | 348 | 350 → **344** |
+
+**Ελληνικά**: το `greek` καλύπτει U+0370–0377 · 037A–037F · 0384–038A · 038C · 038E–03A1 · 03A3–03E1 · 03F0–03FF (όλα τα
+μονοτονικά)· το `greek-ext` τα πολυτονικά ⇒ το `'greek'` στα `scripts` μπήκε **αφού** το επιβεβαίωσε ο `cmap`.
+
+**Τα εύρη = η τομή του εύρους της Google με το `cmap` του αρχείου** (το «δεύτερο σκαλί» του §10.6, απόφαση συντονιστή
+2026-12-06): η Google υπόσχεται π.χ. 387 κωδικούς στο `latin` και το αρχείο έχει 227 από αυτούς.
+
+### 11.3 🔶 Ανοιχτά
+
+1. Η άγκυρα `Ρ9β` επαληθεύει ότι κάθε `url` του `VIDEO_FONTS` είναι δηλωμένο (τα url του Noto γράφτηκαν κυριολεκτικά
+   γι' αυτό), αλλά ελέγχει τον άξονα `wght` **μόνο** για τη Roboto· το 100–900 του Noto είναι μετρημένο εδώ, όχι
+   φυλαγμένο από test. Πρόταση στον Giorgio μέσω συντονιστή.
+2. Το `Ρ5β` (κάθε δηλωμένος κωδικός είναι γλύφος) τρέχει μόνο στο `ui-font.css`· η τομή του Noto είναι μετρημένη, όχι φυλαγμένη.
+
+---
+
 ## Changelog
+
+* **2026-12-06 — NOTO SERIF ΓΙΑ ΤΑ ΠΡΟΤΥΠΑ REEL (§11).** 6 WOFF2 αναλλοίωτα (Google Fonts v33, Noto Serif 2.015 από
+  το name ID 5, variable wght 100–900) + `public/fonts/NotoSerif-OFL-1.1-LICENSE.txt` + 6 εγγραφές `.font-assets.json` + `assetExceptions`
+  «noto-serif-video-ofl» (owner giorgio, 2026-12-06) + `VIDEO_FONTS['noto-serif']` με εύρη = τομή Google ∩ `cmap`. Καμία αλλαγή
+  σε κώδικα πύλης· στη σουίτα το `Ρ3` μετρά πλέον μόνο τις Roboto (`public/fonts/roboto/`) — τα Noto τα φυλάει το `Ρ9β`.
 
 * **2026-12-04 — είδος `music`: η αναφορά δημιουργού = πλήρες TASL του μητρώου, όχι αρχείο (ADR-957 Δ49).**
   Η μηχανή απέκτησε τα προαιρετικά πεδία είδους `attributed?(entry)` + `unattributedDetail?`· χωρίς αυτά ρωτά το αρχείο

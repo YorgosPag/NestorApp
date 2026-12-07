@@ -529,7 +529,9 @@ describe('Ρ — καμία γραμματοσειρά από τρίτον (ADR-
   it('Ρ3: κάθε `url()` είναι αρχείο του ΜΗΤΡΩΟΥ, και κάθε δηλωμένη Roboto woff2 χρησιμοποιείται', () => {
     const registry = JSON.parse(read(A.REGISTRY_FILE)).assets;
     const used = [...new Set(faces().map((f) => `${PUBLIC}${f.url}`))].sort();
-    const declared = Object.keys(registry).filter((rel) => rel.endsWith('.woff2')).sort();
+    // Μόνο οι Roboto του UI: οι γραμματοσειρές βίντεο (π.χ. Noto Serif, ADR-805 §11) δεν είναι στο φύλλο στυλ — τις φυλάει το Ρ9β.
+    const declared = Object.keys(registry)
+      .filter((rel) => rel.startsWith('public/fonts/roboto/') && rel.endsWith('.woff2')).sort();
     expect(used).toHaveLength(9);
     expect(used).toEqual(declared);
     // Κάθε υποσύνολο έχει ΚΑΙ τα δύο βάρη, πάνω στο ΙΔΙΟ αρχείο.

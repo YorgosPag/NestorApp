@@ -83,6 +83,26 @@ export const VIDEO_FONTS = {
     ],
     scripts: ['latin', 'greek', 'cyrillic'],
   },
+  /**
+   * ADR-805 §11 — Noto Serif 2.015 (`name` ID 5 of every file), the six Google Fonts v33 subsets, unaltered. Variable
+   * `wght` 100–900 (`fvar` of all six). Each `unicodeRange` is Google's range INTERSECTED with the file's own `cmap`
+   * (ADR-805 §10.6): Google promises e.g. 387 codepoints for `latin`, the file has 227 of them. Order as Google
+   * declares it (no `math` subset here, so no overlap with `greek`). Each `url` is a literal so that `Ρ9β` checks it
+   * against `.font-assets.json`.
+   */
+  'noto-serif': {
+    displayName: 'Noto Serif',
+    family: 'Video Composer Noto Serif',
+    faces: [
+      { url: '/fonts/noto-serif/noto-serif-v2.015-cyrillic-ext.woff2', weight: [100, 900], style: 'normal', unicodeRange: 'U+0460-048F, U+0492-04AF, U+04B2-052F, U+1C80-1C88, U+20B4, U+2DE0-2DFF, U+A640-A69F, U+FE2E-FE2F' },
+      { url: '/fonts/noto-serif/noto-serif-v2.015-cyrillic.woff2', weight: [100, 900], style: 'normal', unicodeRange: 'U+0301, U+0400-045F, U+0490-0491, U+04B0-04B1, U+2116' },
+      { url: '/fonts/noto-serif/noto-serif-v2.015-greek-ext.woff2', weight: [100, 900], style: 'normal', unicodeRange: 'U+1F00-1F15, U+1F18-1F1D, U+1F20-1F45, U+1F48-1F4D, U+1F50-1F57, U+1F59, U+1F5B, U+1F5D, U+1F5F-1F7D, U+1F80-1FB4, U+1FB6-1FC4, U+1FC6-1FD3, U+1FD6-1FDB, U+1FDD-1FEF, U+1FF2-1FF4, U+1FF6-1FFE' },
+      { url: '/fonts/noto-serif/noto-serif-v2.015-greek.woff2', weight: [100, 900], style: 'normal', unicodeRange: 'U+0370-0377, U+037A-037F, U+0384-038A, U+038C, U+038E-03A1, U+03A3-03E1, U+03F0-03FF' },
+      { url: '/fonts/noto-serif/noto-serif-v2.015-latin-ext.woff2', weight: [100, 900], style: 'normal', unicodeRange: 'U+0100-0130, U+0132-0151, U+0154-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C0, U+2113, U+2C60-2C7F, U+A720-A7CA, U+A7D0-A7D1, U+A7D3, U+A7D5-A7D9, U+A7F2-A7FF' },
+      { url: '/fonts/noto-serif/noto-serif-v2.015-latin.woff2', weight: [100, 900], style: 'normal', unicodeRange: 'U+0000, U+000D, U+0020-007E, U+00A0-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2002, U+2009, U+200B, U+2013-2014, U+2018-201A, U+201C-201E, U+2022, U+2026, U+2032-2033, U+2039-203A, U+2044, U+20AC, U+2122, U+2212, U+FEFF, U+FFFD' },
+    ],
+    scripts: ['latin', 'greek', 'cyrillic'],
+  },
 } as const satisfies Readonly<Record<string, VideoFontDefinition>>;
 
 export type VideoFontId = keyof typeof VIDEO_FONTS;
