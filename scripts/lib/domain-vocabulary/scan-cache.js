@@ -42,6 +42,10 @@ const { writeFileAtomic } = require('../fs/atomic-write');
 const { toLf } = require('../text-eol');
 const { readRunningCode } = require('../gate-trap');
 const { timingDir } = require('../gate-timing');
+const { readEnvironmentText, statEnvironment, ENVIRONMENT_KINDS } = require('../environment-read');
+
+/** Κατάσταση και κατάστιχο σκιάς: μέτρηση, εκτός commit, δεν αλλάζει ποτέ το αποτέλεσμα (CHECK 3.107 · ADR-924 §8.13). */
+const SHADOW_READ = ENVIRONMENT_KINDS.SPEED_ONLY;
 const TD = require('../toolchain-digest');
 const { TS_VERSION } = require('./scan');
 
@@ -152,8 +156,10 @@ function compareResults(cold, warm) {
 }
 
 function readState(file) {
+  const text = readEnvironmentText(file, SHADOW_READ);
+  if (text === null) return {};
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8')) || {};
+    return JSON.parse(text) || {};
   } catch {
     return {};
   }
@@ -161,14 +167,17 @@ function readState(file) {
 
 /**
  * Μία γραμμή ανά ΣΥΓΚΡΙΣΗ (ίδια ή απόκλιση): χωρίς τις επιτυχίες, το «0 αποκλίσεις» δεν ξεχωρίζει από το «καμία
- * εκτέλεση». Πάνω από `maxBytes` ⇒ εναλλαγή σε `.1`. Ποτέ δεν ρίχνει (μέτρηση, όχι πύλη).
+ * εκτέλεση». Πάνω από `maxBytes` ⇒ εναλλαγή σε `.1`. Δεν ρίχνει για αστοχία δίσκου (μέτρηση, όχι πύλη)· ρίχνει ΜΟΝΟ σε κατάχρηση
+ * της αυθεντίας περιβάλλοντος (φάκελος μέσα στην όψη του commit).
  */
 function appendRun(dir, record, maxBytes = LOG_MAX_BYTES) {
+  if (!dir) return;
+  const file = path.join(dir, DIVERGENCE_FILE);
+  // ΕΞΩ από το `try`: η κατάχρηση της αυθεντίας ΔΕΝ καταπίνεται· οι αστοχίες του δίσκου γυρίζουν `null`.
+  const stat = statEnvironment(file, SHADOW_READ);
   try {
-    if (!dir) return;
     fs.mkdirSync(dir, { recursive: true });
-    const file = path.join(dir, DIVERGENCE_FILE);
-    const size = fs.existsSync(file) ? fs.statSync(file).size : 0;
+    const size = stat ? stat.size : 0;
     if (size >= maxBytes) fs.renameSync(file, `${file}.1`);
     fs.appendFileSync(file, `${JSON.stringify(record)}\n`);
   } catch { /* μέτρηση, όχι πύλη */ }
@@ -188,8 +197,8 @@ function readRunLog(file) {
   const records = [];
   let skipped = 0;
   for (const part of [`${file}.1`, file]) {
-    let text = '';
-    try { text = fs.readFileSync(part, 'utf8'); } catch { continue; }
+    const text = readEnvironmentText(part, SHADOW_READ);
+    if (text === null) continue;
     for (const line of text.split('\n')) {
       if (!line.trim()) continue;
       try {

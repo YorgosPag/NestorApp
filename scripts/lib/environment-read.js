@@ -1,0 +1,217 @@
+/**
+ * **Η ΑΥΘΕΝΤΙΑ ΤΗΣ ΑΝΑΓΝΩΣΗΣ ΠΕΡΙΒΑΛΛΟΝΤΟΣ** (CHECK 3.107 · ADR-924 §8.13): ο ΕΝΑΣ δρόμος με τον οποίο μια βιβλιοθήκη
+ * πύλης διαβάζει από τον δίσκο κάτι που **ΔΕΝ** ανήκει στο commit, όπως μνήμη (`node_modules/.cache`), έκδοση
+ * εγκατεστημένου πακέτου (`node_modules/<πακέτο>/package.json`) ή κατάστιχο μέσα στο `.git`.
+ *
+ * 🔑 Η ΕΓΓΥΗΣΗ: πριν διαβάσει, ελέγχει ότι η διαδρομή είναι **ΠΡΑΓΜΑΤΙ** εκτός όψης commit, με μία από τρεις συνθήκες:
+ *    (1) έξω από τη ρίζα του repo · (2) μέσα στο git dir (`--absolute-git-dir` / `--git-common-dir`) ·
+ *    (3) αγνοημένη ΚΑΙ μη παρακολουθούμενη (`git check-ignore`, που εξ ορισμού ΔΕΝ αναφέρει tracked αρχεία· μετρημένο
+ *    2026-12-06: το tracked `.env.example` ταιριάζει στο `.env.*` και δίνει exit 1).
+ *    Αλλιώς ΡΙΧΝΕΙ `EnvironmentPathError` με το όνομα. Μια δήλωση δεν μπορεί να «νομιμοποιήσει» είσοδο του commit.
+ *    Η ΙΔΙΑ η ρίζα ανήκει στο commit (όχι «έξω»). Ρίζα που δεν είναι git repo (στιγμιότυπο) ⇒ όλα «έξω από το repo»·
+ *    κάθε ΑΛΛΗ αποτυχία του git ρίχνει (fail-closed).
+ *
+ * 🏷️ ΚΑΤΗΓΟΡΙΑ ΥΠΟΧΡΕΩΤΙΚΗ (πρότυπο Pants: `ProcessCacheScope` ↔ `workspace_invalidation_sources`):
+ *    `speed-only` = μνήμη, που δεν αλλάζει ποτέ το αποτέλεσμα (αποδείξιμο από σκιά/κρύο πέρασμα)·
+ *    `keyed` = η τιμή ΜΠΑΙΝΕΙ στο κλειδί/αλάτι (Bazel `getenv`/`watch`, Nx `runtime`/`externalDependencies`).
+ *
+ * 📚 Γιατί αυθεντία και όχι απαγόρευση: κανένα από Bazel/Buck2/Nx/Turborepo δεν μπλοκάρει τοπικά μια ανάγνωση με απόλυτη
+ *    διαδρομή («Sandboxing doesn't hide the host environment in any way», https://bazel.build/docs/sandboxing). Εδώ
+ *    είμαστε αυστηρότεροι: η κλήση ρίχνει αν η διαδρομή ανήκει στο commit.
+ *
+ * ⚠️ Το σφάλμα κατάχρησης ρίχνεται ΠΡΙΝ από κάθε ανάγνωση. Ο καλών ΔΕΝ το τυλίγει σε `try {} catch {}` που καταπίνει,
+ *    γιατί τότε η εγγύηση γίνεται σιωπηλή. Οι αστοχίες του δίσκου (λείπει, δεν διαβάζεται) γυρίζουν `null`/`[]` αντί να
+ *    ρίξουν, ακριβώς για να μη χρειάζεται `try` γύρω από την κλήση.
+ *
+ * @module scripts/lib/environment-read
+ */
+
+'use strict';
+
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+
+const PROJECT_ROOT = path.resolve(__dirname, '..', '..');
+
+/** Οι δύο κατηγορίες (κλειστό σύνολο). */
+const ENVIRONMENT_KINDS = Object.freeze({ SPEED_ONLY: 'speed-only', KEYED: 'keyed' });
+const KNOWN_KINDS = new Set(Object.values(ENVIRONMENT_KINDS));
+
+/** Γιατί μια διαδρομή είναι εκτός όψης commit (ή ότι δεν είναι). */
+const PLACEMENT = Object.freeze({
+  OUTSIDE_REPO: 'outside-repo', GIT_DIR: 'git-dir', IGNORED_UNTRACKED: 'ignored-untracked', COMMIT_VIEW: 'commit-view',
+});
+
+class EnvironmentPathError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = 'EnvironmentPathError';
+  }
+}
+
+/**
+ * Η ρίζα ΔΕΝ είναι git repo (π.χ. υλοποιημένο στιγμιότυπο ευρετηρίου, όπου τρέχει ο γεννήτορας
+ * `generate:i18n-shell-slice:index`): εκεί δεν υπάρχει commit, άρα τίποτα δεν ανήκει σε όψη commit. Ρίχνεται ΜΟΝΟ για
+ * exit 128 με «not a git repository»· κάθε άλλη αποτυχία του git μένει σφάλμα (fail-closed).
+ */
+class NotARepositoryError extends Error {
+  constructor(root) {
+    super(`η ${root} δεν είναι git repo`);
+    this.name = 'NotARepositoryError';
+  }
+}
+
+const toPosix = (p) => p.split(path.sep).join('/');
+
+/**
+ * Βγαίνει μια σχετική διαδρομή (του `path.relative`) έξω από τη βάση της; Μόνο όταν το `..` είναι ΟΛΟΚΛΗΡΟ το πρώτο
+ * τμήμα, ή όταν η διαδρομή είναι απόλυτη (άλλος δίσκος στα Windows). Το `..cache/x` είναι όνομα φακέλου ΜΕΣΑ στη βάση.
+ */
+const escapesBase = (rel) => path.isAbsolute(rel) || rel === '..'
+  || rel.startsWith('../') || rel.startsWith(`..${path.sep}`);
+
+/**
+ * Σχετική posix διαδρομή μέσα στη ρίζα (`''` = η ίδια η ρίζα), ή `null` αν είναι έξω. Το `path.relative` κανονικοποιεί
+ * την τελική κάθετο και (Windows) τα κεφαλαία του γράμματος δίσκου.
+ */
+function insideRoot(root, abs) {
+  const rel = toPosix(path.relative(root, path.resolve(root, abs)));
+  return escapesBase(rel) ? null : rel;
+}
+
+/** Μηνύματα του git αμετάφραστα: η αναγνώριση του «not a git repository» δεν εξαρτάται από τη γλώσσα του χρήστη. */
+const GIT_ENV = Object.freeze({ ...process.env, LC_ALL: 'C', LANGUAGE: 'C' });
+const NOT_A_REPOSITORY = /not a git repository/i;
+
+/** Ο προεπιλεγμένος εκτελεστής git: `{status, stdout}`· το exit 1 του `check-ignore` («τίποτα») ΔΕΝ είναι σφάλμα. */
+function spawnGit(root, args, input) {
+  const r = spawnSync('git', args, { cwd: root, input, encoding: 'utf8', env: GIT_ENV, stdio: ['pipe', 'pipe', 'pipe'] });
+  if (r.error) throw r.error;
+  if (r.status === 128 && NOT_A_REPOSITORY.test(r.stderr || '')) throw new NotARepositoryError(root);
+  if (r.status !== 0 && r.status !== 1) {
+    throw new Error(`git ${args.join(' ')} απέτυχε (${r.status}): ${(r.stderr || '').trim()}`);
+  }
+  return { status: r.status, stdout: r.stdout || '' };
+}
+
+/** Οι πρόγονοι-φάκελοι μιας σχετικής διαδρομής, από τον ρηχότερο: `a/b/c.json` ⇒ `['a', 'a/b']`. */
+function ancestorsOf(rel) {
+  const parts = rel.split('/');
+  return parts.slice(0, -1).map((_, i) => parts.slice(0, i + 1).join('/'));
+}
+
+/**
+ * Ο ταξινομητής μιας ρίζας, με μνήμη ανά διεργασία. Ένας αγνοημένος φάκελος (π.χ. `node_modules`) ρωτιέται ΜΙΑ φορά,
+ * και ρωτιέται επίσης ΜΙΑ φορά ποια αρχεία του παρακολουθούνται (ένα tracked αρχείο μέσα σε αγνοημένο φάκελο ανήκει στο
+ * commit). Όλες οι επόμενες διαδρομές κάτω από αυτόν δεν χρειάζονται άλλη κλήση git.
+ * @param {{root: string, git?: (root: string, args: string[], input?: string) => {status: number, stdout: string}}} options
+ */
+function createPlacementClassifier({ root, git = spawnGit }) {
+  const ignored = new Map();
+  const trackedUnder = new Map();
+  let gitDirs;
+
+  /** Οι φάκελοι git της ρίζας, ή `null` αν η ρίζα δεν είναι repo. ΜΟΝΟ το `NotARepositoryError` πιάνεται. */
+  const gitDirsOf = () => {
+    if (gitDirs !== undefined) return gitDirs;
+    try {
+      const out = git(root, ['rev-parse', '--absolute-git-dir', '--git-common-dir']).stdout.split(/\r?\n/).filter(Boolean);
+      gitDirs = out.map(dir => path.resolve(root, dir));
+    } catch (error) {
+      if (!(error instanceof NotARepositoryError)) throw error;
+      gitDirs = null;
+    }
+    return gitDirs;
+  };
+  const inGitDir = (abs) => gitDirsOf().some(dir => !escapesBase(path.relative(dir, abs)));
+  const askIgnored = (paths) => {
+    const unknown = paths.filter(p => !ignored.has(p));
+    if (unknown.length === 0) return;
+    const out = git(root, ['check-ignore', '--stdin', '-z'], `${unknown.join('\0')}\0`).stdout;
+    const hits = new Set(out.split('\0').filter(Boolean));
+    for (const p of unknown) ignored.set(p, hits.has(p));
+  };
+  const trackedIn = (dir) => {
+    if (!trackedUnder.has(dir)) {
+      const out = git(root, ['ls-files', '-z', '--', dir]).stdout;
+      trackedUnder.set(dir, new Set(out.split('\0').filter(Boolean)));
+    }
+    return trackedUnder.get(dir);
+  };
+
+  /** @returns {string} μία από τις τιμές του `PLACEMENT` */
+  return function classify(abs) {
+    const resolved = path.resolve(root, abs);
+    const rel = insideRoot(root, resolved);
+    if (rel === null || gitDirsOf() === null) return PLACEMENT.OUTSIDE_REPO;
+    if (rel === '') return PLACEMENT.COMMIT_VIEW;
+    if (inGitDir(resolved)) return PLACEMENT.GIT_DIR;
+    const chain = [...ancestorsOf(rel), rel];
+    askIgnored(chain);
+    const ignoredAncestor = ancestorsOf(rel).find(dir => ignored.get(dir));
+    if (ignoredAncestor !== undefined) {
+      return trackedIn(ignoredAncestor).has(rel) ? PLACEMENT.COMMIT_VIEW : PLACEMENT.IGNORED_UNTRACKED;
+    }
+    return ignored.get(rel) ? PLACEMENT.IGNORED_UNTRACKED : PLACEMENT.COMMIT_VIEW;
+  };
+}
+
+/**
+ * Ο αναγνώστης περιβάλλοντος μιας ρίζας. Κάθε μέθοδος δέχεται `(abs, kind)` και ρίχνει πριν διαβάσει αν η διαδρομή
+ * ανήκει στο commit ή αν η κατηγορία λείπει.
+ * @param {{root?: string, git?: Function, fs?: object}} [options]
+ */
+function createEnvironmentReader({ root = PROJECT_ROOT, git = spawnGit, fs: fsImpl = fs } = {}) {
+  const classify = createPlacementClassifier({ root, git });
+  /**
+   * Ρίχνει αν η κατηγορία λείπει ή αν η διαδρομή ανήκει στο commit· αλλιώς γυρίζει την απόλυτη διαδρομή ως προς τη
+   * ΡΙΖΑ. Η ανάγνωση γίνεται σε ΑΥΤΗ, ώστε να διαβάζεται ό,τι ταξινομήθηκε (μια σχετική διαδρομή θα την έλυνε αλλιώς το
+   * `fs`, ως προς το `cwd`).
+   */
+  const guard = (abs, kind, operation) => {
+    if (!KNOWN_KINDS.has(kind)) {
+      throw new EnvironmentPathError(`${operation}: άγνωστη κατηγορία «${kind}» για ${abs} — `
+        + `δήλωσε ${[...KNOWN_KINDS].join(' ή ')} (CHECK 3.107 · ADR-924 §8.13)`);
+    }
+    const placement = classify(abs);
+    if (placement === PLACEMENT.COMMIT_VIEW) {
+      throw new EnvironmentPathError(`${operation}: η ${toPosix(path.relative(root, path.resolve(root, abs)))} ανήκει `
+        + 'στην ΟΨΗ ΤΟΥ COMMIT (tracked, ή untracked χωρίς κανόνα αγνόησης) — διάβασέ την από την είσοδο '
+        + '(`gate-input`), όχι ως περιβάλλον (CHECK 3.107 · ADR-924 §8.13)');
+    }
+    return path.resolve(root, abs);
+  };
+  return {
+    classify,
+    /** Κείμενο utf8, ή `null` αν δεν διαβάζεται (λείπει, φάκελος, δικαιώματα). */
+    readEnvironmentText(abs, kind) {
+      const file = guard(abs, kind, 'readEnvironmentText');
+      try { return fsImpl.readFileSync(file, 'utf8'); } catch { return null; }
+    },
+    /** `fs.Stats`, ή `null` αν δεν υπάρχει. */
+    statEnvironment(abs, kind) {
+      const file = guard(abs, kind, 'statEnvironment');
+      try { return fsImpl.statSync(file, { throwIfNoEntry: false }) || null; } catch { return null; }
+    },
+    /** Τα ονόματα ενός φακέλου, ή `[]` αν δεν υπάρχει. */
+    listEnvironmentDir(abs, kind) {
+      const file = guard(abs, kind, 'listEnvironmentDir');
+      try { return fsImpl.readdirSync(file); } catch { return []; }
+    },
+  };
+}
+
+/** Ο αναγνώστης της διεργασίας (ρίζα = το repo αυτών των scripts), με τεμπέλικη κατασκευή. */
+let processReader = null;
+const reader = () => {
+  if (!processReader) processReader = createEnvironmentReader();
+  return processReader;
+};
+
+module.exports = {
+  ENVIRONMENT_KINDS, PLACEMENT, EnvironmentPathError, NotARepositoryError, createEnvironmentReader, createPlacementClassifier,
+  readEnvironmentText: (abs, kind) => reader().readEnvironmentText(abs, kind),
+  statEnvironment: (abs, kind) => reader().statEnvironment(abs, kind),
+  listEnvironmentDir: (abs, kind) => reader().listEnvironmentDir(abs, kind),
+};

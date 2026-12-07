@@ -20,6 +20,10 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 const { writeFileAtomic } = require('../fs/atomic-write');
+const { readEnvironmentText, listEnvironmentDir, ENVIRONMENT_KINDS } = require('../environment-read');
+
+/** Η μνήμη ζει έξω από το commit και δεν αλλάζει ποτέ το αποτέλεσμα (CHECK 3.107 · ADR-924 §8.13). */
+const CACHE_READ = ENVIRONMENT_KINDS.SPEED_ONLY;
 
 /** Το git blob sha ενός κειμένου: ίδιο με το `git hash-object` για τα ίδια bytes. */
 function gitBlobSha(text) {
@@ -28,8 +32,10 @@ function gitBlobSha(text) {
 }
 
 function loadRecords(file, schema) {
+  const text = readEnvironmentText(file, CACHE_READ);
+  if (text === null) return {};
   try {
-    const stored = JSON.parse(fs.readFileSync(file, 'utf8'));
+    const stored = JSON.parse(text);
     if (stored && stored.schema === schema && stored.records) return stored.records;
   } catch { /* αστοχία μνήμης: ξαναχτίζουμε */ }
   return {};
@@ -67,10 +73,12 @@ function openPack(dir, namespace, schema) {
     },
     persist() {
       if (!file || (!dirty && touched.size === counts.records)) return;
+      // ΕΞΩ από το `try`: η κατάχρηση της αυθεντίας ΔΕΝ καταπίνεται (το όνομα του ίδιου του πακέτου παρακάμπτεται παρακάτω).
+      const siblings = listEnvironmentDir(dir, CACHE_READ);
       try {
         const kept = Object.fromEntries([...touched].sort().map(key => [key, records[key]]));
         writeFileAtomic(file, JSON.stringify({ schema, records: kept }));
-        for (const other of fs.readdirSync(dir)) {
+        for (const other of siblings) {
           if (other !== path.basename(file) && other.endsWith('.json')) fs.rmSync(path.join(dir, other), { force: true });
         }
       } catch { /* μόνο ταχύτητα, ποτέ ορθότητα */ }

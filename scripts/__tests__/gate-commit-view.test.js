@@ -236,16 +236,27 @@ describe('Φ4 — το μητρώο περιβάλλοντος · η κλεισ�
     expect([reader('scripts/a.sh'), reader('scripts/b.sh')]).toEqual([true, false]);
   });
 
+  // Τα fixtures ΔΗΛΩΝΟΥΝ το `fs`, όπως ο πραγματικός κώδικας: ο μετρητής είναι AST με ροή δεσμεύσεων (ADR-924 §8.13).
+  const FS = "const fs = require('fs');\n";
+
   test('Ρ1 — μέτρηση: `fs.x(` και αποδομημένο `x(`, ποτέ σε σχόλιο', () => {
-    expect(countRawReads("fs.readFileSync(a);\nconst t = existsSync(b) && statSync(b);\n// fs.readFileSync(c)\n * readdirSync(d)\n"))
+    expect(countRawReads(`${FS}const { existsSync, statSync } = require('node:fs');\n`
+      + "fs.readFileSync(a);\nconst t = existsSync(b) && statSync(b);\n// fs.readFileSync(c)\n * readdirSync(d)\n"))
       .toBe(3);
+  });
+
+  test('Ρ1β — αδήλωτο `fs` ⇒ 0: μετρά η ΔΕΣΜΕΥΣΗ στο module, όχι το όνομα', () => {
+    // Ένα `fs` χωρίς `require`/`import` δεν είναι το module του Node (σε CommonJS δεν υπάρχει καθολικό `fs`): ή ρίχνει
+    // ReferenceError, ή είναι κάτι άλλο (π.χ. μεταβλητή «fs» = feet per second). Το regex το μετρούσε· το AST, σωστά, όχι.
+    expect(countRawReads('fs.readFileSync(a);\nexistsSync(b);\n')).toBe(0);
+    expect(countRawReads(`${FS}fs.readFileSync(a);\n`)).toBe(1);
   });
 
   test('Ρ2 — η κλειστότητα: μόνο scripts/, χωρίς τις αυθεντίες της εισόδου', () => {
     const files = {
-      'scripts/g.js': "require('./lib/x'); require('./lib/gate-input');\nfs.readFileSync(1);\n",
-      'scripts/lib/x.js': 'fs.existsSync(1); fs.statSync(2);\n',
-      'scripts/lib/gate-input.js': 'fs.readFileSync(9); fs.readFileSync(9);\n',
+      'scripts/g.js': `${FS}require('./lib/x'); require('./lib/gate-input');\nfs.readFileSync(1);\n`,
+      'scripts/lib/x.js': `${FS}fs.existsSync(1); fs.statSync(2);\n`,
+      'scripts/lib/gate-input.js': `${FS}fs.readFileSync(9); fs.readFileSync(9);\n`,
     };
     const source = { has: rel => rel in files, readText: rel => (rel in files ? files[rel] : null) };
     expect(measureRawReads(['scripts/g.js'], source)).toEqual({ 'scripts/g.js': 1, 'scripts/lib/x.js': 2 });

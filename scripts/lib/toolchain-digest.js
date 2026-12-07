@@ -17,12 +17,12 @@
 
 'use strict';
 
-const fs = require('node:fs');
 const path = require('node:path');
 const { builtinModules } = require('node:module');
 
 const { toLf } = require('./text-eol');
 const { readRunningCode, isRunningCodeFile } = require('./gate-trap');
+const { readEnvironmentText, ENVIRONMENT_KINDS } = require('./environment-read');
 
 const TOOLCHAIN_EXTENSIONS = Object.freeze(['', '.js', '/index.js']);
 
@@ -114,8 +114,17 @@ function installedVersion(name) {
   let dir = path.dirname(require.resolve(name));
   for (;;) {
     const manifest = path.join(dir, 'package.json');
-    if (fs.existsSync(manifest)) {
-      const pkg = JSON.parse(fs.readFileSync(manifest, 'utf8'));
+    // `keyed`: η έκδοση ΜΠΑΙΝΕΙ στο αποτύπωμα (CHECK 3.107 · ADR-924 §8.13). Το εγκατεστημένο πακέτο είναι αγνοημένο
+    // και μη παρακολουθούμενο. Ένα tracked package.json (π.χ. πακέτο του workspace) ρίχνει αντί να διαβαστεί από τον δίσκο.
+    // ⚠️ ΚΑΙ ένα ΑΝΥΠΑΡΚΤΟ manifest σε φάκελο της όψης commit ρίχνει, ΡΗΤΑ και επίτηδες (απόφαση 2026-12-07, ADR-924 §8.13).
+    // Ο περίπατος φτάνει εκεί μόνο για πακέτο που ΔΕΝ λύνεται μέσα σε αγνοημένο `node_modules`, όπως ένα workspace
+    // `packages/*` (το symlink λύνεται σε realpath). Η έκδοσή του είναι περιεχόμενο του commit, όχι περιβάλλον. Το παλιό
+    // `existsSync` προσπερνούσε το ανύπαρκτο και διάβαζε μετά το tracked package.json από τον ΔΙΣΚΟ, δηλαδή ακριβώς τη
+    // διαρροή που απαγορεύει η 3.107. Σήμερα (μετρημένο) το toolchain φορτώνει μόνο το `typescript` από το
+    // `node_modules/.pnpm`, άρα καμία εκτέλεση δεν αλλάζει.
+    const text = readEnvironmentText(manifest, ENVIRONMENT_KINDS.KEYED);
+    if (text !== null) {
+      const pkg = JSON.parse(text);
       if (pkg.name === name) return pkg.version;
     }
     const parent = path.dirname(dir);

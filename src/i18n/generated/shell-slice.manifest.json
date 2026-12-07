@@ -161,7 +161,8 @@
     },
     "toolchain": {
       "npm:typescript": "8c88727f359f0423e1665ce0dec0cb6fa9e927b8e0baae7748605e14a394e5af",
-      "scripts/lib/cache/content-pack.js": "482cc19e051756f688724150d72d5f8f18c6d3a9be61ede3aeed6a959cdbebd9",
+      "scripts/lib/cache/content-pack.js": "1da43300835b36685aa53a93f2261f68eaa9daa0daa7a123d2d3a741e5957bdd",
+      "scripts/lib/environment-read.js": "8c22df381bf535cccf754b158b932438c8a414439fb51bea7fa712c405a87c05",
       "scripts/lib/fs/atomic-write.js": "7edc3887456ff20ce114fdeaef5f2b13f18678ae784f36c00031ae8e9dbbffe8",
       "scripts/lib/gate-input.js": "e5362bc1b591accab3cece5e2295a6bb92dfbc3b832c0cd6c55928ae57f624ff",
       "scripts/lib/gate-trap.js": "fb3dee19dd96ed85be2b1c2233e0d6e39ee8d39eeafa26be299a17c5ca709b77",
@@ -197,7 +198,7 @@
       "scripts/lib/posix-path.js": "2563739ca7dee891f10a803ca20f936cc814de62da8ebe92b9419129b17a19e3",
       "scripts/lib/ratchet-baseline.js": "8aab1a77b7007686862ff674ca20d44989067736995c75c06b91c1bd8c7847f3",
       "scripts/lib/text-eol.js": "f6acd9a3af7ee8916b0e1ab1363e2c0830cbf9353c0ec665fea872ccfe09ba5e",
-      "scripts/lib/toolchain-digest.js": "9f74965bced7cb5604d8b1e27310c3abb66f0a17f176c0fea8e2be35480147cc"
+      "scripts/lib/toolchain-digest.js": "f9af4550b5df5ea788c4720fa9aad27a525a485a9420427295be756153a5751d"
     },
     "tsPathAliases": {
       "paths": "70d236efce4530ab21e97a262a188fd08b1c0c976fde5745349721e897529909"
@@ -215,7 +216,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "4c099fa0920abe10a07557e598108e41c728500e4f58669db7d1bd54076d062c",
+  "inputsSha256": "ec5d0f1cd8809d12185c17271af7ad84c8ae0f5acdc86e678df43d3639105c40",
   "languages": [
     "el"
   ],

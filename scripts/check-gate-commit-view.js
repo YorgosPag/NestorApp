@@ -111,7 +111,9 @@ function main(argv = process.argv.slice(2)) {
   }
   if (rawBlocking > 0) {
     console.log(`\n❌ CHECK 3.107 — ${rawBlocking} αρχείο(α) απέκτησαν νέο ωμό σημείο ανάγνωσης στην κλειστότητα πύλης που κρίνει`);
-    console.log('   το commit. Θεραπεία: διάβασε μέσα από την είσοδο (`gate-input`) — ή δήλωσε ανάγνωση περιβάλλοντος.');
+    console.log('   το commit. Θεραπεία: διάβασε μέσα από την είσοδο (`gate-input`) — ή, για ό,τι ΔΕΝ ανήκει στο commit (μνήμη,');
+    console.log('   εγκατεστημένο πακέτο, `.git`), μέσα από την αυθεντία `readEnvironmentText(abs, kind)` · `statEnvironment` ·');
+    console.log('   `listEnvironmentDir` του `scripts/lib/environment-read.js` (kind: speed-only | keyed — ADR-924 §8.13).');
   }
   if (gateBlocking + rawBlocking > 0) return 1;
   console.log('✅ CHECK 3.107 — καμία νέα πύλη δεν κρίνει τον δίσκο σιωπηλά');

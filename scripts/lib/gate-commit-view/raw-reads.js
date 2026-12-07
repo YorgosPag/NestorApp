@@ -14,9 +14,12 @@
 'use strict';
 
 const { importClosure } = require('../ts-import-closure');
+const { countFsReadSites } = require('./fs-read-sites');
 
 /** Οι ΑΥΘΕΝΤΙΕΣ — εδώ ζει, επίτηδες, η μία ανάγνωση του δίσκου πίσω από την είσοδο. */
 const READ_AUTHORITIES = Object.freeze(new Set([
+  'scripts/lib/environment-read.js', // περιβάλλον: ρίχνει αν η διαδρομή ανήκει στο commit (ADR-924 §8.13)
+  'scripts/lib/gate-trap.js', // «κώδικας που τρέχει» (`readRunningCode` · `isRunningCodeFile`): εξαίρεση (β) του 3.107.md
   'scripts/lib/gate-input.js',
   'scripts/lib/git-index-snapshot.js',
   'scripts/lib/module-graph/scan-config.js',
@@ -24,15 +27,12 @@ const READ_AUTHORITIES = Object.freeze(new Set([
   'scripts/lib/ts-import-closure.js',
 ]));
 
-/** Ωμό σημείο ανάγνωσης: `fs.x(` ή αποδομημένο `x(` — ποτέ σε γραμμή σχολίου. */
-const RAW_READ = /\b(?:fs\.)?(?:readFileSync|existsSync|statSync|lstatSync|readdirSync)\s*\(/g;
-const COMMENT_LINE = /^\s*(?:\/\/|\*|\/\*)/;
-
-/** Πόσα ωμά σημεία ανάγνωσης έχει ένα κείμενο κώδικα. */
-function countRawReads(text) {
-  return text.split('\n').filter(line => !COMMENT_LINE.test(line))
-    .reduce((sum, line) => sum + (line.match(RAW_READ) || []).length, 0);
-}
+/**
+ * Πόσα ωμά σημεία ανάγνωσης έχει ένα κείμενο κώδικα: μετρητής AST με ροή δεσμεύσεων του `fs` (`./fs-read-sites`).
+ * ❌ ΑΠΟΡΡΙΦΘΗΚΕ (2026-12-06): το regex `readFileSync\s*\(`, που μετρούσε μόνο κλήση με το όνομα και άφηνε με 0 ψευδώνυμα,
+ *    DI με προεπιλογή και `(… || require('node:fs').x)(…)`.
+ */
+const countRawReads = (text, fileName) => countFsReadSites(text, fileName);
 
 /**
  * `{ αρχείο: πλήθος }` πάνω στην ΕΝΩΣΗ των κλειστοτήτων (μόνο `scripts/`, χωρίς τις αυθεντίες) — μόνο αρχεία με > 0.
@@ -48,7 +48,7 @@ function measureRawReads(scripts, source) {
   }
   const counts = {};
   for (const file of [...files].sort()) {
-    const count = countRawReads(source.readText(file) || '');
+    const count = countRawReads(source.readText(file) || '', file);
     if (count > 0) counts[file] = count;
   }
   return counts;
