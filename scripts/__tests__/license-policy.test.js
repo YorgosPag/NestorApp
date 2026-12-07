@@ -353,6 +353,7 @@ describe('Λ — «μέτρησα τον κόσμο που θα γίνει commi
   it('Λ3: staged — κρίνεται το blob του ΕΥΡΕΤΗΡΙΟΥ, όχι ο δίσκος', () => {
     const dir = fixtureRepo();
     expect(git(dir, 'init', '-q').status).toBe(0);
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'node_modules\n'); // όπως το repo: το εγκατεστημένο lockfile είναι περιβάλλον (ADR-924 §8.13)
     fs.writeFileSync(path.join(dir, 'pnpm-lock.yaml'), `${LOCK_TEXT}# staged-άλλο\n`);
     expect(git(dir, 'add', 'pnpm-lock.yaml').status).toBe(0);
     fs.writeFileSync(path.join(dir, 'pnpm-lock.yaml'), LOCK_TEXT); // ο δίσκος συμφωνεί με το εγκατεστημένο

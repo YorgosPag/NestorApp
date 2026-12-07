@@ -17,16 +17,23 @@
  * Η απογραφή περιγράφει το **εγκατεστημένο** δέντρο. Αν το lockfile **του commit** διαφέρει από
  * εκείνο με το οποίο εγκαταστάθηκε (`node_modules/.pnpm/lock.yaml`), η κρίση θα αφορούσε άλλο
  * δέντρο ⇒ UNKNOWN «τρέξε pnpm install», **ποτέ** ψευδές πράσινο.
+ *
+ * ## Από πού διαβάζει (CHECK 3.107 · ADR-924 §8.13) — καμία ωμή ανάγνωση δίσκου
+ * Ό,τι ανήκει στο commit (`pnpm-lock.yaml` του `worktree`, `package.json`) περνά από την **είσοδο της πύλης**
+ * (`gate-input`: δίσκος ή όψη commit, όπως τη ζητά ο καλών)· το εγκατεστημένο lockfile (`node_modules/.pnpm/lock.yaml`)
+ * είναι **περιβάλλον** και περνά από την αυθεντία `environment-read` (κατηγορία `keyed`: η τιμή κρίνει το αποτέλεσμα).
+ * Χωρίς `input` ⇒ ο δίσκος της `repoRoot`, όπως πάντα (CHECK 12 αμετάβλητο).
  */
 
 'use strict';
 
-const fs = require('node:fs');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const { SPAWN_OUTCOME, classifySpawnResult } = require('../spawn-outcome');
 const { toLf } = require('../text-eol');
+const { openGateInput } = require('../gate-input');
+const { environmentReaderFor, ENVIRONMENT_KINDS } = require('../environment-read');
 
 const PROJECT_ROOT = path.resolve(__dirname, '..', '..', '..');
 const MAX_BUFFER = 64 * 1024 * 1024;
@@ -104,16 +111,16 @@ const normalizeNewlines = toLf;
 
 /**
  * Το lockfile **του commit**: `staged` = το blob του ευρετηρίου (`git show :pnpm-lock.yaml`,
- * ό,τι θα περιέχει το commit) · `worktree` = το αρχείο (CI, μετά το checkout).
+ * ό,τι θα περιέχει το commit) · `worktree` = το αρχείο της εισόδου `input` (CI, μετά το checkout· προεπιλογή ο δίσκος).
  * @returns {{ok: true, text: string} | {ok: false, outcome: string, detail: string, command: string, stderr: string}}
  */
-function readCommitLockfile({ repoRoot = PROJECT_ROOT, source = 'worktree' } = {}) {
+function readCommitLockfile({ repoRoot = PROJECT_ROOT, source = 'worktree', input } = {}) {
   if (source === 'worktree') {
-    const file = path.join(repoRoot, LOCKFILE);
-    if (!fs.existsSync(file)) {
-      return { ok: false, outcome: 'missing', detail: `λείπει το ${LOCKFILE}`, command: `read ${file}`, stderr: '' };
+    const text = (input || openGateInput({ root: repoRoot })).read(LOCKFILE);
+    if (text === null) {
+      return { ok: false, outcome: 'missing', detail: `λείπει το ${LOCKFILE}`, command: `read ${path.join(repoRoot, LOCKFILE)}`, stderr: '' };
     }
-    return { ok: true, text: fs.readFileSync(file, 'utf8') };
+    return { ok: true, text };
   }
   if (source !== 'staged') throw new Error(`άγνωστη πηγή lockfile «${source}» (staged | worktree)`);
   const result = spawnSync('git', ['show', `:${LOCKFILE}`], { cwd: repoRoot, encoding: 'utf8', maxBuffer: MAX_BUFFER });
@@ -125,18 +132,21 @@ function readCommitLockfile({ repoRoot = PROJECT_ROOT, source = 'worktree' } = {
 }
 
 /**
+ * Το εγκατεστημένο lockfile διαβάζεται ως **περιβάλλον** (`keyed`)· αν η διαδρομή ανήκει στο commit (π.χ. δεν αγνοείται)
+ * ρίχνει `EnvironmentPathError` — ποτέ σιωπηλή κρίση. `input` = η είσοδος για το lockfile του commit (`worktree`).
  * @returns {{state: 'in-sync'|'drift'|'unmeasurable', detail: string, lockfileText?: string, evidence?: object}}
  */
-function checkLockfileDrift({ repoRoot = PROJECT_ROOT, source = 'worktree' } = {}) {
-  const commit = readCommitLockfile({ repoRoot, source });
+function checkLockfileDrift({ repoRoot = PROJECT_ROOT, source = 'worktree', input } = {}) {
+  const commit = readCommitLockfile({ repoRoot, source, input });
   if (!commit.ok) {
     return { state: 'unmeasurable', detail: `το lockfile του commit δεν διαβάστηκε (${commit.outcome}): ${commit.detail}`, evidence: commit };
   }
-  const installedFile = path.join(repoRoot, INSTALLED_LOCKFILE);
-  if (!fs.existsSync(installedFile)) {
+  const installed = environmentReaderFor(repoRoot)
+    .readEnvironmentText(path.join(repoRoot, INSTALLED_LOCKFILE), ENVIRONMENT_KINDS.KEYED);
+  if (installed === null) {
     return { state: 'unmeasurable', detail: `λείπει το ${INSTALLED_LOCKFILE} — δεν έχει γίνει εγκατάσταση (pnpm install)` };
   }
-  const same = normalizeNewlines(commit.text) === normalizeNewlines(fs.readFileSync(installedFile, 'utf8'));
+  const same = normalizeNewlines(commit.text) === normalizeNewlines(installed);
   return same
     ? { state: 'in-sync', detail: `${LOCKFILE} (${source}) = ${INSTALLED_LOCKFILE}`, lockfileText: commit.text }
     : { state: 'drift', detail: `το ${LOCKFILE} (${source}) ΔΙΑΦΕΡΕΙ από εκείνο με το οποίο εγκαταστάθηκε το node_modules — τρέξε pnpm install`, lockfileText: commit.text };
@@ -159,9 +169,9 @@ function lockfilePackageKeys(lockfileText) {
   return keys;
 }
 
-/** `pnpm.patchedDependencies` — τα πακέτα που τροποποιούμε τοπικά. */
-function patchedDependencies(repoRoot = PROJECT_ROOT) {
-  const manifest = JSON.parse(fs.readFileSync(path.join(repoRoot, 'package.json'), 'utf8'));
+/** `pnpm.patchedDependencies` — τα πακέτα που τροποποιούμε τοπικά (το `package.json` της εισόδου· λείπει ⇒ σφάλμα με όνομα). */
+function patchedDependencies(repoRoot = PROJECT_ROOT, input = openGateInput({ root: repoRoot })) {
+  const manifest = input.readJson('package.json');
   return Object.keys((manifest.pnpm && manifest.pnpm.patchedDependencies) || {});
 }
 
