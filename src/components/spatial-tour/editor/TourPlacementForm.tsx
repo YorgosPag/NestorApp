@@ -25,7 +25,7 @@ import type { TourPlacementTarget } from '@/lib/spatial-tour/tour-graph-edit';
 import type { TourViewerGraph, TourViewerLevel } from '@/lib/spatial-tour/viewer/tour-viewer-graph';
 import type { TourCapturePlacementHint as PlacementHint, TourLevelKey } from '@/types/spatial-tour';
 
-import { LabeledSelect, type SelectOption } from '../LabeledSelect';
+import { LabeledSelect, type SelectOption } from '@/components/shared/forms/LabeledSelect';
 import { SPATIAL_TOUR_NS } from '../spatial-tour-namespace';
 import { TourCapturePlacementHint } from '../TourCapturePlacementHint';
 import { TOUR_VIEWER_KEYS } from '../viewer/tour-viewer-labels';

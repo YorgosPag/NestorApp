@@ -25,7 +25,7 @@ import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { normalizeTourRoom } from '@/lib/spatial-tour/tour-room';
 import type { TourRoom } from '@/types/spatial-tour';
 
-import { LabeledSelect, type SelectOption } from '../LabeledSelect';
+import { LabeledSelect, type SelectOption } from '@/components/shared/forms/LabeledSelect';
 import { SPATIAL_TOUR_NS } from '../spatial-tour-namespace';
 import { TOUR_ROOM_TYPE_KEY } from '../viewer/tour-viewer-labels';
 import { TOUR_EDITOR_KEYS } from './tour-editor-labels';

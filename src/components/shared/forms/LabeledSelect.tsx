@@ -2,9 +2,13 @@
 
 /**
  * @fileoverview **ΕΠΙΛΟΓΗ ΜΕ ΕΤΙΚΕΤΑ** — Radix Select (ADR-001) με `<Label>`, τυπωμένο στις δοσμένες τιμές.
- * @related `TourCaptureUploadForm.tsx` · `editor/TourPlacementForm.tsx` (ADR-884 Φ2δ — εξήχθη από τη φόρμα ανεβάσματος
- *   αντί για δεύτερο αντίγραφο, §4.10)
- * @module components/spatial-tour/LabeledSelect
+ * @related ADR-884 §4.10 (εξήχθη από τη φόρμα ανεβάσματος του spatial-tour αντί για δεύτερο αντίγραφο)
+ * @module components/shared/forms/LabeledSelect
+ *
+ * 🔑 **Το ΕΝΑ «ετικέτα + Radix Select πάνω σε λίστα επιλογών»** της εφαρμογής, για ελεγχόμενη κατάσταση: μετακόμισε από
+ *    το `spatial-tour` στο `shared/forms` (2026-12-07, ADR-884) γιατί είναι γενικό.
+ *    - Για επιλογή ως radio/checkbox σε φόρμα RHF: `FormOptionsField` (`form-field-primitives.tsx`) — **δεν** είναι Select.
+ *    - Για «μία επιλογή από λίγες, όλες ορατές»: το Radio `ChoiceField` (`document-registry/IssuanceChoiceField`).
  *
  * 🔑 **Γενικό στο `T`**: η τιμή που επιστρέφει είναι **μία από τις δοσμένες** — ποτέ ανεπαλήθευτο string (κανένα `as`).
  * ⚠️ Καμία επιλογή `value=""` (το Radix το δεσμεύει — CHECK 3.48).

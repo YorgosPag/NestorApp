@@ -40,7 +40,7 @@ import {
   UPLOAD_KEYS,
   UPLOAD_SOURCE_KEY,
 } from './spatial-tour-labels';
-import { LabeledSelect } from './LabeledSelect';
+import { LabeledSelect } from '@/components/shared/forms/LabeledSelect';
 import { SPATIAL_TOUR_NS } from './spatial-tour-namespace';
 import { useTourCaptureUpload, type TourUploadPhase } from './useTourCaptureUpload';
 

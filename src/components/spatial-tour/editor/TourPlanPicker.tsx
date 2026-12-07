@@ -23,7 +23,7 @@ import type { TourFloorPlanPick, TourPlanCandidate } from '@/lib/spatial-tour/to
 import { listTourPlanFilesFromScreen } from '@/services/spatial-tour/spatial-tour-graph.client';
 import type { TourLevelKey, TourSubject } from '@/types/spatial-tour';
 
-import { LabeledSelect } from '../LabeledSelect';
+import { LabeledSelect } from '@/components/shared/forms/LabeledSelect';
 import { SPATIAL_TOUR_NS } from '../spatial-tour-namespace';
 import { TOUR_EDITOR_KEYS } from './tour-editor-labels';
 

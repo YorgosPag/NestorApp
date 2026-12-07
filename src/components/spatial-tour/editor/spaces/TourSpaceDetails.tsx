@@ -25,7 +25,7 @@ import type { SpaceDraftDetails } from '@/lib/spatial-tour/space-edit/tour-space
 import { declaredAreaDeviates } from '@/lib/spatial-tour/viewer/tour-space-view';
 import type { TourRoom } from '@/types/spatial-tour';
 
-import { LabeledSelect } from '../../LabeledSelect';
+import { LabeledSelect } from '@/components/shared/forms/LabeledSelect';
 import { SPATIAL_TOUR_NS } from '../../spatial-tour-namespace';
 import { TOUR_DECLARED_SOURCE_KEY } from '../../viewer/tour-viewer-labels';
 import { TourRoomFields, useRoomDraft, type RoomDraftState } from '../TourRoomFields';

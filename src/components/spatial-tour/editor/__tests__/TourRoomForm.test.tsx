@@ -28,7 +28,7 @@ interface FakeSelectProps {
   readonly id: string; readonly label: string; readonly value: string | null; readonly placeholder?: string;
   readonly options: readonly { readonly value: string; readonly label: string }[]; readonly onChange: (value: string) => void;
 }
-jest.mock('../../LabeledSelect', () => ({
+jest.mock('@/components/shared/forms/LabeledSelect', () => ({
   LabeledSelect: ({ id, label, value, placeholder, options, onChange }: FakeSelectProps) => (
     <label htmlFor={id}>{label}
       <select id={id} value={value ?? ''} onChange={(e) => onChange(e.target.value)}>
