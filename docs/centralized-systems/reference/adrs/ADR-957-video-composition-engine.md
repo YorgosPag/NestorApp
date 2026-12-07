@@ -1610,9 +1610,9 @@ t − 10⁻⁶ **δεν** αρκεί (ελάχιστη μετακίνηση). Ε
 
 **Κέρσορες λαβών που γυρίζουν με το στρώμα + γωνία στο live region (4g).** Οι εγγενείς κέρσορες αλλαγής μεγέθους είναι
 τέσσερις άξονες· σε στρώμα γυρισμένο 30° η «πάνω» λαβή σέρνεται υπό 30° και κανένας δεν το λέει. Το ΕΝΑ SSoT
-`resizeCursorFor(edge, { rotationRad = 0 } = {})` (`hooks/useResizable.ts`): σε 0 rad η **ίδια** λέξη-κλειδί με πριν (Δ2), από τον **ΕΝΑ** ορισμό «γωνία → εγγενής»
-(`nativeResizeCursorAt(COMPASS_HANDLE_DEG[edge])`, όχι δεύτερος πίνακας από τα γράμματα)·
-αλλιώς `resizeCursorAt` (`lib/cursor/resize-cursor.ts`) = διπλό βέλος σε **ΣΥΝΕΧΗ** γωνία (όπως το tldraw), **PNG** μέσω του
+`resizeCursorFor(handle, { rotationRad = 0 } = {})` (`lib/cursor/resize-cursor.ts` <!-- 4i-K1 --> — από την 4i Κ1· ως τότε ζούσε στο `hooks/useResizable.ts`, όπου κανείς από τον κόσμο του hook δεν το καλούσε): σε 0 rad η **ίδια** λέξη-κλειδί με πριν (Δ2), από τον **ΕΝΑ** ορισμό «γωνία → εγγενής»
+(`nativeResizeCursorAt(COMPASS_HANDLE_DEG[handle])`, όχι δεύτερος πίνακας από τα γράμματα)·
+αλλιώς `resizeCursorAt` (ίδιο αρχείο) = διπλό βέλος σε **ΣΥΝΕΧΗ** γωνία (όπως το tldraw), **PNG** μέσω του
 ενός ρασταροποιητή `raster-cursor` (ADR-549 Φ8: ο Chrome απορρίπτει SVG data-URL), με τον πλησιέστερο εγγενή ΠΑΝΤΑ στο τέλος
 της τιμής ως εφεδρεία, **κανονικοποιημένο** και σε αρνητική γωνία (το Excalidraw, `resizeTest.ts`, κάνει
 `(i + round(a/(π/4))) % 4` ⇒ δείκτης −1). Το δεύτερο όρισμα είναι αντικείμενο: ένα `.map(resizeCursorFor)` θα περνούσε τον
@@ -2027,6 +2027,7 @@ stale (σωστό· σήμερα η εισαγωγή δεν έχει τέτοι�
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-06 | **§3.30 — ο κέρσορας λαβής μετακόμισε στο `lib/cursor` (4i Κ1).** `resizeCursorFor` + `ResizeCursorOptions`: `hooks/useResizable.ts` → `lib/cursor/resize-cursor.ts`, ίδιο σώμα, χωρίς re-export. `SelectionFrame` · `CaptureSpotFootprintHandles` αλλάζουν μόνο import. Τα 3 tests του κέρσορα από το `useResizable-geometry.test.ts` στο `resize-cursor.test.ts` (ο γυρισμένος έλεγχος πλέον ισχυρίζεται και τη γωνία του μελανιού = λαβή + περιστροφή). 64/64 πριν = μετά · μεταλλάξεις 3/3. |
 | 2026-12-07 | **§3.32 — οι βοηθοί γεωμετρίας της μασκότ σε ΕΝΑ σημείο (Κ1, πριν τον εργάτη του Δ42β 2α).** `mascotPath` · `mascotCircle` στο `mascot/mascot-rig.ts` (καθαρές συναρτήσεις)· το `characters/nestor-owl.ts` τους εισάγει αντί για τοπικά `path`/`circle`, ώστε ο δεύτερος χαρακτήρας να μην τους αντιγράψει (CHECK 3.28). Καμία αλλαγή συμπεριφοράς: φρουρός κουκουβάγιας 1656 / 1688099842 αμετάβλητος · `index.ts` αμετάβλητο · jscpd:diff 0. |
 | 2026-12-07 | **§3.34 Κ5 — η εισαγωγή είναι ΘΕΣΗ (ADR-956 Δ59, Giorgio Β, c0g).** `TimelineScene.identity?: 'content' | 'slot'` · `sceneBasis` ⇒ `id:<sceneId>` για `slot` (κανένα νέο tag) · `introScene` = `slot` (αγγελία + εταιρεία). Νέο εξώφυλλο ⇒ τα edits τίτλου/τιμής μένουν· η φωτογραφία που γίνεται εξώφυλλο δεν φέρνει τα edits της στην εισαγωγή. Barrel αμετάβλητο. Tests: 7 σουίτες 215/215 (recipe-bind +4 · listing-reel-photo-rebase αντιστροφή +1) · 11 snapshots: μόνο +`identity` στην εισαγωγή (16 γραμμές) · μεταλλάξεις Μ1/Μ2 κόκκινες (5 · 10) · jscpd:diff 0. |
 | 2026-12-06 | **§3.26 — νέα γραμματοσειρά βίντεο `'noto-serif'` (πρότυπα Reel Φ1-Α, ADR-805 §11).** Noto Serif 2.015, 6 υποσύνολα WOFF2 αναλλοίωτα, wght 100–900, scripts latin/greek/cyrillic (ελληνικά επιβεβαιωμένα από τον `cmap`)· εύρη = τομή του εύρους της Google με τον `cmap`. Εμφανίζεται αμέσως στον επιλογέα γραμματοσειράς (`TextStyleFields`). Μουσική (Satie/Debussy) σε ΣΤΟΠ: ο Media Foundation δεν αποκωδικοποιεί Ogg. |

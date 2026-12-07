@@ -17,7 +17,7 @@
 import { useRef, type PointerEvent } from 'react';
 
 import { useElementCursor } from '@/hooks/layout/useElementCursor';
-import { resizeCursorFor } from '@/hooks/useResizable';
+import { resizeCursorFor } from '@/lib/cursor/resize-cursor';
 import { pointAlongHeading, reachInsideBox } from '@/lib/geometry/view-cone';
 import { footprintCorners, footprintPoint, footprintSize, type FootprintGeometry } from '@/lib/listings/photo-capture-footprint';
 import {

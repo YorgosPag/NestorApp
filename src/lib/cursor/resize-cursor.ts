@@ -13,6 +13,7 @@
  * @module lib/cursor/resize-cursor
  */
 
+import { radToDeg } from '@/lib/geometry/angle';
 import { getDevicePixelRatio } from './device-pixels';
 import { rasterizeCursorValue } from './raster-cursor';
 
@@ -97,4 +98,25 @@ export function resizeCursorAt(deg: number): string {
   // Χωρίς canvas (SSR / test) η τιμή είναι σκέτη η εφεδρεία: δεν αποθηκεύεται, ώστε να ζωγραφιστεί όταν γίνει δυνατό.
   if (value !== fallback) cache.set(key, value);
   return value;
+}
+
+/** Πώς είναι γυρισμένο το αντικείμενο που φέρει τη λαβή. */
+export interface ResizeCursorOptions {
+  /** Περιστροφή σε rad, δεξιόστροφα στην οθόνη· απούσα = 0. */
+  readonly rotationRad?: number;
+}
+
+/**
+ * Τιμή CSS `cursor` για μια λαβή πυξίδας — ο ΕΝΑΣ τόπος της ερώτησης «λαβή → κέρσορας» (ADR-957 §3.30 · ADR-723).
+ *
+ * Σε 0 rad: η εγγενής λέξη-κλειδί, από τον ΕΝΑ ορισμό «γωνία → εγγενής» (`nativeResizeCursorAt`) — όχι δεύτερος πίνακας
+ * από τα γράμματα. Σε γυρισμένο αντικείμενο: διπλό βέλος PNG στη ΣΥΝΕΧΗ γωνία της λαβής, με τον πλησιέστερο εγγενή ως
+ * εφεδρεία (`resizeCursorAt`).
+ * ⚠️ Το δεύτερο όρισμα είναι αντικείμενο, ΟΧΙ αριθμός: ένα `handles.map(resizeCursorFor)` θα περνούσε τον δείκτη ως
+ * γωνία — έτσι είναι σφάλμα τύπου, και στον χρόνο εκτέλεσης ένας αριθμός δίνει 0.
+ */
+export function resizeCursorFor(handle: CompassHandle, { rotationRad = 0 }: ResizeCursorOptions = {}): string {
+  const handleDeg = COMPASS_HANDLE_DEG[handle];
+  if (rotationRad !== 0) return resizeCursorAt(handleDeg + radToDeg(rotationRad));
+  return nativeResizeCursorAt(handleDeg);
 }

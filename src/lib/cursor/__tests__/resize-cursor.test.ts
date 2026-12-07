@@ -1,10 +1,10 @@
 /**
  * ADR-957 §3.30 · ADR-549 Φ8 — ο κέρσορας αλλαγής μεγέθους που γυρίζει με το αντικείμενο (`@/lib/cursor/resize-cursor`).
  * (β)–(ζ) ο εγγενής άξονας ανά γωνία, με κανονικοποίηση σε αρνητικές γωνίες · (η) η εφεδρεία ΠΑΝΤΑ στο τέλος ·
- * η cache ανά (άξονας 1°, dpr).
+ * η cache ανά (άξονας 1°, dpr) · `resizeCursorFor`: λαβή πυξίδας (+ περιστροφή) → κέρσορας (ADR-723).
  */
 
-import { COMPASS_HANDLE_DEG, nativeResizeCursorAt, resizeCursorAt } from '../resize-cursor';
+import { COMPASS_HANDLE_DEG, nativeResizeCursorAt, resizeCursorAt, resizeCursorFor, type CompassHandle } from '../resize-cursor';
 
 const PNG = 'data:image/png;base64,ABC';
 const origCreate = document.createElement.bind(document);
@@ -51,12 +51,6 @@ describe('nativeResizeCursorAt — ο πλησιέστερος εγγενής, �
     expect(nativeResizeCursorAt(deg)).toBe(expected);
   });
 
-  it('οι 8 λαβές σε 0° δίνουν τον γνωστό πίνακα (n/s · e/w · ne/sw · nw/se)', () => {
-    const at = (h: keyof typeof COMPASS_HANDLE_DEG) => nativeResizeCursorAt(COMPASS_HANDLE_DEG[h]);
-    expect([at('n'), at('s'), at('e'), at('w'), at('ne'), at('sw'), at('nw'), at('se')]).toEqual([
-      'ns-resize', 'ns-resize', 'ew-resize', 'ew-resize', 'nesw-resize', 'nesw-resize', 'nwse-resize', 'nwse-resize',
-    ]);
-  });
 });
 
 describe('resizeCursorAt — PNG συνεχούς γωνίας + εφεδρεία', () => {
@@ -89,5 +83,29 @@ describe('resizeCursorAt — PNG συνεχούς γωνίας + εφεδρεί�
     expect(resizeCursorAt(113)).toBe('nwse-resize');
     expect(resizeCursorAt(113)).toBe('nwse-resize');
     expect(created).toBe(2);
+  });
+});
+
+describe('resizeCursorFor — λαβή πυξίδας → κέρσορας (ο ΕΝΑΣ τόπος, ADR-723 · ADR-957 §3.30)', () => {
+  const HANDLES = Object.keys(COMPASS_HANDLE_DEG) as CompassHandle[];
+
+  it('οι 8 λαβές σε 0° δίνουν τον γνωστό πίνακα (n/s · e/w · ne/sw · nw/se)', () => {
+    const at = (h: CompassHandle) => resizeCursorFor(h);
+    expect([at('n'), at('s'), at('e'), at('w'), at('ne'), at('sw'), at('nw'), at('se')]).toEqual([
+      'ns-resize', 'ns-resize', 'ew-resize', 'ew-resize', 'nesw-resize', 'nesw-resize', 'nwse-resize', 'nwse-resize',
+    ]);
+  });
+
+  it('και οι 8 λαβές ⇒ οι 4 εγγενείς άξονες, χωρίς ρασταροποίηση (καμία δεν πέφτει σε σιωπηλή προεπιλογή)', () => {
+    expect(HANDLES).toHaveLength(8);
+    expect(new Set(HANDLES.map((handle) => resizeCursorFor(handle))).size).toBe(4);
+    expect(created).toBe(0);
+  });
+
+  it('γυρισμένο αντικείμενο ⇒ PNG στη γωνία ΛΑΒΗΣ + ΠΕΡΙΣΤΡΟΦΗΣ, με εγγενή εφεδρεία· `{}` ⇒ η λέξη-κλειδί', () => {
+    // «ανατολική» λαβή (90°) σε στρώμα γυρισμένο 30° ⇒ σέρνεται υπό 120° ⇒ εφεδρεία nwse.
+    expect(resizeCursorFor('e', { rotationRad: Math.PI / 6 })).toBe(`url("${PNG}") 12 12, nwse-resize`);
+    expect(ctx.rotate).toHaveBeenCalledWith((120 * Math.PI) / 180);
+    expect(resizeCursorFor('n', {})).toBe('ns-resize');
   });
 });

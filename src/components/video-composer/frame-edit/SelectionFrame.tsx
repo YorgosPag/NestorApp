@@ -21,7 +21,7 @@ import { useRef, type PointerEvent, type ReactNode } from 'react';
 import { useElementCursor } from '@/hooks/layout/useElementCursor';
 import { useFractionalPlacement } from '@/hooks/layout/useFractionalPlacement';
 import type { PointerDragElementHandlers } from '@/hooks/gestures/usePointerDrag';
-import { resizeCursorFor } from '@/hooks/useResizable';
+import { resizeCursorFor } from '@/lib/cursor/resize-cursor';
 import { radToDeg } from '@/lib/geometry/angle';
 import { BOX_HANDLES, handlePoint, type BoxHandle, type SnapGuide, type TimelineBox } from '@/lib/media/video-composer';
 import { cn } from '@/lib/utils';

@@ -193,7 +193,8 @@ ADR-723 και οι 17 παλέτες ήταν ανώνυμες — πραγμα
 | `src/components/ui/floating/floating-panel-persistence.ts` | μία πόρτα read/write· κλειδί **με έκδοση σχήματος** (`…:v1:<id>`) |
 | `src/components/ui/floating/useFloatingPanelGeometry.ts` | σύνθεση draggable + resizable + persist· η **μία** αποθήκη γεωμετρίας |
 | `src/components/ui/floating/FloatingPanelResizeHandles.tsx` | οι 8 λαβές (`aria-hidden`) |
-| `src/hooks/useResizable.ts` | ο μηχανισμός· ελεγχόμενο (controlled) hook |
+| `src/hooks/useResizable.ts` | ο μηχανισμός· ελεγχόμενο (controlled) hook. Εξάγει τον τύπο `ResizeEdge` (= `CompassHandle`) · **όχι** κέρσορα |
+| `src/lib/cursor/resize-cursor.ts` | ο κέρσορας κάθε λαβής πυξίδας: `resizeCursorFor(handle, { rotationRad })` (ADR-957 §3.30). Ο κόσμος του hook **δεν** τον καλεί: η παλέτα παίρνει τον κέρσορα των λαβών της από το token `getOverlayResizeHandleClasses()` (`styles/design-tokens/modules/performance-components.ts`) <!-- 4i-K1 --> |
 | `src/subapps/dxf-viewer/ui/components/AdminLayerManagerPalette.tsx` | η παλέτα |
 
 **Μετονομασμένα (3 → οι λέξεις λένε την αλήθεια):**
@@ -231,7 +232,7 @@ ADR-723 και οι 17 παλέτες ήταν ανώνυμες — πραγμα
 | Suite | Τι φυλάει |
 |---|---|
 | `floating-panel-geometry.test.ts` (34) | **αναλλοίωτο**: μετά από κάθε clamp η παλέτα είναι πιάσιμη (≥40×40 ορατά) — γραμμένο ως κατηγόρημα πάνω σε 6 ακραίες εισόδους, όχι ως «η θέση έγινε X»· ιδεμποτικό clamp (αλλιώς ο φύλακας resize θα βρόχιζε)· σειρά μέγεθος-πριν-θέση· 11 μορφές σκουπιδιών απορρίπτονται **ολόκληρες** |
-| `useResizable-geometry.test.ts` (14) | **η απέναντι άκρη δεν κουνιέται** σε κάθε άκρη/γωνία· **μηδέν ολίσθηση στο ελάχιστο**· δεν μεγαλώνει πέρα από κορυφή/αριστερά |
+| `useResizable-geometry.test.ts` (14 στη v1.0 · 13 από 2026-12-06: τα tests του κέρσορα μετακόμισαν στο `lib/cursor/__tests__/resize-cursor.test.ts`) | **η απέναντι άκρη δεν κουνιέται** σε κάθε άκρη/γωνία· **μηδέν ολίσθηση στο ελάχιστο**· δεν μεγαλώνει πέρα από κορυφή/αριστερά |
 | `floating-panel-persistence.test.tsx` (13) | round trip· corrupt → `null`· **διάσωση στο ζωντανό component**· **συμβατότητα**: χωρίς `persistenceKey` δεν γράφεται τίποτα και το ύψος δεν επιβάλλεται |
 | `AdminLayerManagerPalette.test.tsx` (13) | **modal scope depth === 0** (αν σπάσει, η παλέτα ξαναέγινε modal χωρίς να το δει κανείς)· ESC έξω = δεν καταναλώνεται· ESC μέσα = κλείνει· χωρίς backdrop· προσβάσιμο όνομα |
 
@@ -277,3 +278,4 @@ eslint 0 errors. `jscpd:diff` → 0 νέα clones (N.18).
 |---|---|
 | 2026-07-28 | **v1.0 — αρχική.** Ο Διαχειριστής Στρώσεων από modal dialog σε modeless palette. Επέκταση του κοινού `FloatingPanel` με opt-in `resizable` / `persistenceKey` / `id` + προσβάσιμο όνομα για **όλες** τις 17 παλέτες. Νέο `useResizable`. Ο κανόνας ορίων εξήχθη σε καθαρές συναρτήσεις με τρεις καταναλωτές. Νέο `ESC_PRIORITY.FOCUSED_PALETTE = 990`. Μετονομασίες προς αληθή ονόματα + μετανάστευση του store στον `createToggleStore`. 74 νέα tests. |
 | 2026-07-29 | **`clearAllPanelGeometry()`** — μαζική επαναφορά γεωμετρίας **όλων** των παλετών, ο πρώτος πραγματικός καταναλωτής του «Reset palette locations». Το `clearPanelGeometry(panelId)` υπήρχε από την v1.0 με **μηδέν καλούντες σε παραγωγή**: απαιτεί `panelId`, και ο καλών της επαναφοράς (μενού του ADR-724 Φ2) **δεν μπορεί να ξέρει** τη λίστα — τα ids δηλώνονται από 17 ανεξάρτητους καταναλωτές, ένας εκτός του DXF subapp. Χειρόγραφο μητρώο ids στο call site θα ξεχνούσε **σιωπηλά** κάθε νέα παλέτα, δηλαδή θα έκανε την «Επαναφορά» ψέμα. Το `GEOMETRY_KEY_PREFIX` **είναι** ήδη το μητρώο, οπότε η ερώτηση απαντιέται εκεί που ζει το πρόθεμα. Η απαρίθμηση κλειδιών προστέθηκε ως `safeRemoveItemsByPrefix()` στο κοινό `@/lib/storage` — το **ένα** module που επιτρέπεται να αγγίζει `localStorage` απευθείας· ωμή απαρίθμηση στο call site θα ήταν δεύτερο μονοπάτι πρόσβασης. ⚠️ Η υλοποίηση διασχίζει **στιγμιότυπο** της λίστας κλειδιών: διαγραφή κατά τη διάσχιση του `localStorage.key(i)` μετατοπίζει τους δείκτες και αφήνει πίσω τις μισές (καλύπτεται από test με 10 κλειδιά). 5 νέα tests. |
+| 2026-12-06 | **Ο κέρσορας λαβής στο `lib/cursor` (4i Κ1).** Το `resizeCursorFor` + `ResizeCursorOptions` μετακόμισαν από το `hooks/useResizable.ts` στο `lib/cursor/resize-cursor.ts` (δέχεται `CompassHandle`), δίπλα στον πίνακα γωνιών και στον ρασταροποιητή. **Χωρίς** re-export από το hook ⇒ ένας δρόμος εισαγωγής. Καλούντες: `SelectionFrame` · `CaptureSpotFootprintHandles` (μόνο το import). Το `ResizeEdge` μένει στο hook (3 εισαγωγές της `components/ui/floating/` ανέγγιχτες). Διόρθωση απόκλισης: ο πίνακας αρχείων δεν ανέφερε πουθενά τον κέρσορα, και η παλέτα τον παίρνει από το token, όχι από το `resizeCursorFor`. Tests: 4 σουίτες 64/64 πριν = 64/64 μετά · μεταλλάξεις 3/3. |
