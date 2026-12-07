@@ -7,7 +7,8 @@
 
 import React, { useEffect } from 'react';
 
-import { LabeledSelect, type SelectOption } from '@/components/shared/forms/LabeledSelect';
+import { LabeledSelect } from '@/components/shared/forms/LabeledSelect';
+import type { SelectOption } from '@/lib/forms/select-options';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';

@@ -27,6 +27,7 @@ import {
   resolveSpaceStatuses,
   type SpaceStatusSource,
 } from '@/lib/spaces/space-status-split';
+import type { LabelKeyOption } from '@/lib/forms/select-options';
 
 /** Το πρόχειρο: μία κατάσταση, ή `''` όταν δεν έχει δηλωθεί. */
 export type OperationalStatusDraft = OperationalStatus | '';
@@ -38,10 +39,7 @@ export const UNDECLARED_OPERATIONAL_STATUS = '';
  * Οι επιλογές του επιλογέα, με κλειδιά **ίδια** με τη φόρμα ακινήτου (`properties-enums`).
  * Το κλειδί φέρει το namespace του, ώστε κάθε μεταφραστής (parking · storage) να το λύνει.
  */
-export const OPERATIONAL_STATUS_SELECT_OPTIONS: ReadonlyArray<{
-  readonly value: OperationalStatus;
-  readonly labelKey: string;
-}> = OPERATIONAL_STATUSES.map((value) => ({
+export const OPERATIONAL_STATUS_SELECT_OPTIONS: ReadonlyArray<LabelKeyOption<OperationalStatus>> = OPERATIONAL_STATUSES.map((value) => ({
   value,
   labelKey: `properties-enums:operationalStatus.${value}`,
 }));

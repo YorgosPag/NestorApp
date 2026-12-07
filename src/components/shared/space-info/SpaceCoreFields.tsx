@@ -16,11 +16,12 @@
 
 'use client';
 
-import {
-  OptionSelectField,
-  type SelectOption,
-} from '@/components/shared/space-info/OptionSelectField';
+import { useMemo } from 'react';
+import { LabeledSelect } from '@/components/shared/forms/LabeledSelect';
+import type { LabelKeyOption } from '@/lib/forms/select-options';
+import { translateOptions } from '@/lib/forms/translate-options';
 import { LabeledInputField } from '@/components/shared/space-info/LabeledInputField';
+import type { OperationalStatus } from '@/constants/operational-statuses';
 import {
   OPERATIONAL_STATUS_SELECT_OPTIONS,
   type OperationalStatusDraft,
@@ -33,7 +34,7 @@ import {
 /** A select bound to a typed option list. */
 interface SpaceSelectBinding<T extends string> {
   value: T;
-  options: ReadonlyArray<SelectOption<T>>;
+  options: ReadonlyArray<LabelKeyOption<T>>;
   onChange: (value: T) => void;
 }
 
@@ -65,22 +66,25 @@ export function SpaceCoreFields<TType extends string>({
   operationalStatus,
   area,
 }: SpaceCoreFieldsProps<TType>) {
+  const typeOptions = useMemo(() => translateOptions(type.options, t), [type.options, t]);
+  const statusOptions = useMemo(() => translateOptions(OPERATIONAL_STATUS_SELECT_OPTIONS, t), [t]);
   return (
     <>
-      <OptionSelectField
+      <LabeledSelect<TType>
+        size="sm"
         label={t('general.fields.type')}
-        value={type.value}
-        options={type.options}
-        onValueChange={type.onChange}
-        t={t}
+        value={type.value || null}
+        options={typeOptions}
+        onChange={type.onChange}
         disabled={disabled}
       />
-      <OptionSelectField<OperationalStatusDraft>
+      {/* Το `''` (αδήλωτη) μπαίνει ως `null` ⇒ placeholder· η επιλογή βγαίνει πάντα `OperationalStatus`. */}
+      <LabeledSelect<OperationalStatus>
+        size="sm"
         label={t('properties-enums:unitStatus.operational')}
-        value={operationalStatus.value}
-        options={OPERATIONAL_STATUS_SELECT_OPTIONS}
-        onValueChange={operationalStatus.onChange}
-        t={t}
+        value={operationalStatus.value || null}
+        options={statusOptions}
+        onChange={operationalStatus.onChange}
         disabled={disabled}
         placeholder={t('properties-enums:unitStatus.undeclared')}
       />

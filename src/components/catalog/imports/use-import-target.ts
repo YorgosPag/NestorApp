@@ -8,7 +8,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
-import type { SelectOption } from '@/components/shared/forms/LabeledSelect';
+import type { SelectOption } from '@/lib/forms/select-options';
 import { useCatalogCollection } from '@/hooks/catalog/useCatalogCollection';
 import { fetchPriceListsView } from '@/services/catalog/catalog-pricing-api.client';
 import type { ImportBatchTarget } from '@/subapps/catalog/types/catalog-import';

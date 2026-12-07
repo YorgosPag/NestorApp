@@ -4,8 +4,8 @@
  *
  * SSoT for the "labelled text/number input" pattern that was copy-pasted as the
  * name / area / price fields across the Parking and Storage general tabs. The
- * labelled-select sibling is {@link OptionSelectField}; both keep the same
- * fieldset + muted-label + `h-8 text-sm` shape so the two field kinds line up.
+ * labelled-select sibling is `LabeledSelect` (`@/components/shared/forms/LabeledSelect`)
+ * with `size="sm"`: same muted `text-xs` label and `h-8` field, so the two kinds line up.
  *
  * Presentational only — the owner keeps the form state and the change handler.
  *

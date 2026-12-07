@@ -14,7 +14,7 @@ import {
   operationalDraftOf,
   type OperationalStatusDraft,
 } from '@/lib/spaces/space-operational-draft';
-import type { SelectOption } from '@/components/shared/space-info/OptionSelectField';
+import type { LabelKeyOption } from '@/lib/forms/select-options';
 import type { SpaceGeneralTabProps } from '@/components/shared/space-info/space-general-tab-contracts';
 
 // ============================================================================
@@ -45,7 +45,7 @@ export interface StorageFormState {
 
 export const DEFAULT_STORAGE_TYPE: StorageType = 'storage';
 
-export const STORAGE_TYPES: SelectOption<StorageType>[] = [
+export const STORAGE_TYPES: LabelKeyOption<StorageType>[] = [
   { value: 'large', labelKey: 'general.types.large' },
   { value: 'small', labelKey: 'general.types.small' },
   { value: 'basement', labelKey: 'general.types.basement' },

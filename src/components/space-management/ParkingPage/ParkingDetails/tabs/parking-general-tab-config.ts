@@ -14,7 +14,7 @@ import {
   operationalDraftOf,
   type OperationalStatusDraft,
 } from '@/lib/spaces/space-operational-draft';
-import type { SelectOption } from '@/components/shared/space-info/OptionSelectField';
+import type { LabelKeyOption } from '@/lib/forms/select-options';
 import type { SpaceGeneralTabProps } from '@/components/shared/space-info/space-general-tab-contracts';
 
 // ============================================================================
@@ -51,7 +51,7 @@ export interface ParkingFormState {
 
 export const DEFAULT_PARKING_TYPE: ParkingSpotType = 'standard';
 
-export const PARKING_TYPES: SelectOption<ParkingSpotType>[] = [
+export const PARKING_TYPES: LabelKeyOption<ParkingSpotType>[] = [
   { value: 'standard', labelKey: 'general.types.standard' },
   { value: 'handicapped', labelKey: 'general.types.handicapped' },
   { value: 'motorcycle', labelKey: 'general.types.motorcycle' },

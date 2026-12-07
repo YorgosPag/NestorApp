@@ -10,6 +10,8 @@
  * - Λ4: τιμή που **δεν** είναι στις επιλογές (π.χ. το `''` της επαναφοράς) **δεν** φτάνει ποτέ στο `onChange`.
  * - Λ5: `disabled` ⇒ το trigger είναι εγγενώς ανενεργό.
  * - Λ6: axe καθαρό, με τιμή και χωρίς.
+ * - Λ7 (ADR-588 Φ3): `size="sm"` ⇒ το trigger φέρει τις κλάσεις του **token** (όχι δικές του), η ετικέτα `text-xs` και η απόσταση `space-y-1.5` (= `LabeledInputField`).
+ * - Λ8 (ADR-588 Φ3): χωρίς `id` ⇒ η ετικέτα **συνεχίζει** να ονομάζει το trigger (`useId`).
  */
 
 import * as React from 'react';
@@ -32,10 +34,13 @@ jest.mock('@/components/ui/select', () => {
   };
 });
 
+import { componentSizes } from '@/styles/design-tokens';
 import { expectNoA11yViolations } from '@/test-utils/a11y';
 import { installPointerEvents } from '@/test-utils/pointer-event';
 
-import { LabeledSelect, type SelectOption } from '../LabeledSelect';
+import type { SelectOption } from '@/lib/forms/select-options';
+
+import { LabeledSelect } from '../LabeledSelect';
 
 beforeAll(installPointerEvents);
 
@@ -97,5 +102,20 @@ describe('LabeledSelect', () => {
   ] as const)('Λ6: axe καθαρό (%s)', async (_case, value) => {
     const { container } = renderSelect({ value, placeholder: 'Επιλέξτε όροφο' });
     await expectNoA11yViolations(container);
+  });
+
+  it('Λ7: size="sm" ⇒ κλάσεις του token στο trigger, ετικέτα text-xs', () => {
+    renderSelect({ size: 'sm' });
+    const trigger = screen.getByRole('combobox', { name: 'Όροφος' });
+    for (const token of componentSizes.dropdown.trigger.sm.split(' ')) expect(trigger).toHaveClass(token);
+    expect(screen.getByText('Όροφος')).toHaveClass('text-xs');
+    expect(trigger.closest('section')).toHaveClass('space-y-1.5');
+  });
+
+  it('Λ8: χωρίς id ⇒ η ετικέτα ονομάζει ακόμη το trigger', () => {
+    const onChange = jest.fn<void, [Floor]>();
+    render(<LabeledSelect<Floor> label="Όροφος" value="ground" options={FLOORS} onChange={onChange} />);
+    const trigger = screen.getByRole('combobox', { name: 'Όροφος' });
+    expect(trigger.id).not.toBe('');
   });
 });

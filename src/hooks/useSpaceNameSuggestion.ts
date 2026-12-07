@@ -20,7 +20,7 @@
 
 import { useCallback, useEffect, useRef } from 'react';
 import { useEntityNameSuggestion } from '@/hooks/useEntityNameSuggestion';
-import type { SelectOption } from '@/components/shared/space-info/OptionSelectField';
+import type { LabelKeyOption } from '@/lib/forms/select-options';
 
 // ============================================================================
 // TYPES
@@ -46,7 +46,7 @@ interface UseSpaceNameSuggestionConfig<TType extends string> {
   /** Suggestions only apply while creating — an existing entity keeps its name. */
   createMode: boolean;
   /** The entity's type options; supplies each type's i18n label key. */
-  typeOptions: ReadonlyArray<SelectOption<TType>>;
+  typeOptions: ReadonlyArray<LabelKeyOption<TType>>;
   /** Type used to seed the name on mount. */
   defaultType: TType;
   /** Namespaced translator (ADR-280) — resolves an option's `labelKey`. */

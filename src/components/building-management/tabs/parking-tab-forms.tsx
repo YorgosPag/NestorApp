@@ -1,5 +1,6 @@
 'use client';
 
+import { useMemo } from 'react';
 import '@/lib/design-system';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -18,20 +19,20 @@ import { cn } from '@/lib/utils';
 import { useSemanticColors } from '@/ui-adapters/react/useSemanticColors';
 import type { ParkingSpotType, ParkingLocationZone } from '@/types/parking';
 import { PARKING_TYPES, PARKING_LOCATION_ZONES } from '@/types/parking';
-import {
-  OPERATIONAL_STATUS_SELECT_OPTIONS,
-  type OperationalStatusDraft,
-} from '@/lib/spaces/space-operational-draft';
+import { OPERATIONAL_STATUS_SELECT_OPTIONS } from '@/lib/spaces/space-operational-draft';
 import { OperationalStatusSelect } from '@/components/shared/unit-status/OperationalStatusSelect';
 import { FloorSelect } from '@/components/shared/FloorSelectField';
 import { useParkingTabState } from './useParkingTabState';
 import { BuildingSpaceEditActions } from '../shared/BuildingSpaceActions';
 import { CommercialDraftCell } from '@/components/shared/commercial/CommercialDraftCell';
-import { OptionSelectField, type SelectOption } from '@/components/shared/space-info/OptionSelectField';
+import { LabeledSelect } from '@/components/shared/forms/LabeledSelect';
+import type { LabelKeyOption } from '@/lib/forms/select-options';
+import { translateOptions } from '@/lib/forms/translate-options';
+import type { OperationalStatus } from '@/constants/operational-statuses';
 
-const PARKING_TYPE_OPTIONS: ReadonlyArray<SelectOption<ParkingSpotType>> =
+const PARKING_TYPE_OPTIONS: ReadonlyArray<LabelKeyOption<ParkingSpotType>> =
   PARKING_TYPES.map((value) => ({ value, labelKey: `types.${value}` }));
-const PARKING_ZONE_OPTIONS: ReadonlyArray<SelectOption<ParkingLocationZone>> =
+const PARKING_ZONE_OPTIONS: ReadonlyArray<LabelKeyOption<ParkingLocationZone>> =
   PARKING_LOCATION_ZONES.map((value) => ({ value, labelKey: `locationZone.${value}` }));
 
 interface ParkingCreateFormProps {
@@ -41,6 +42,9 @@ interface ParkingCreateFormProps {
 }
 
 export function ParkingCreateForm({ state, t, colors }: ParkingCreateFormProps) {
+  const typeOptions = useMemo(() => translateOptions(PARKING_TYPE_OPTIONS, t), [t]);
+  const statusOptions = useMemo(() => translateOptions(OPERATIONAL_STATUS_SELECT_OPTIONS, t), [t]);
+  const zoneOptions = useMemo(() => translateOptions(PARKING_ZONE_OPTIONS, t), [t]);
   return (
     <form
       className="flex flex-col gap-2 rounded-lg border border-border bg-muted/30 p-2"
@@ -60,34 +64,34 @@ export function ParkingCreateForm({ state, t, colors }: ParkingCreateFormProps) 
             autoFocus
           />
         </label>
-        {/* N.0.2 — το ΕΝΑ «ετικέτα + Select» (`OptionSelectField`), όχι τρία χειρόγραφα δίδυμα. */}
-        <OptionSelectField
+        {/* N.0.2 — το ΕΝΑ «ετικέτα + Select» (`LabeledSelect`), όχι τρία χειρόγραφα δίδυμα· `''` ⇒ `null` (placeholder). */}
+        <LabeledSelect<ParkingSpotType>
+          size="sm"
           label={t('general.fields.type')}
-          value={state.createType}
-          options={PARKING_TYPE_OPTIONS}
-          onValueChange={state.handleCreateTypeChange}
-          t={t}
+          value={state.createType || null}
+          options={typeOptions}
+          onChange={state.handleCreateTypeChange}
           disabled={state.creating}
         />
         {/* ADR-777 §8.60.20 — λειτουργική κατάσταση (ίδιο λεξιλόγιο με τα ακίνητα)· η διάθεση ΔΕΝ δηλώνεται εδώ. */}
-        <OptionSelectField<OperationalStatusDraft>
+        <LabeledSelect<OperationalStatus>
+          size="sm"
           label={t('properties-enums:unitStatus.operational')}
-          value={state.createStatus}
-          options={OPERATIONAL_STATUS_SELECT_OPTIONS}
-          onValueChange={state.setCreateStatus}
-          t={t}
+          value={state.createStatus || null}
+          options={statusOptions}
+          onChange={state.setCreateStatus}
           disabled={state.creating}
         />
       </fieldset>
 
       {/* ADR-777 §8.60.18 — καμία τιμή στη γέννηση: νέα θέση = εκτός αγοράς μέχρι να δηλωθεί διάθεση. */}
       <fieldset className="grid grid-cols-3 gap-2">
-        <OptionSelectField<ParkingLocationZone | ''>
+        <LabeledSelect<ParkingLocationZone>
+          size="sm"
           label={t('locationZone.label')}
-          value={state.createLocationZone}
-          options={PARKING_ZONE_OPTIONS}
-          onValueChange={state.setCreateLocationZone}
-          t={t}
+          value={state.createLocationZone || null}
+          options={zoneOptions}
+          onChange={state.setCreateLocationZone}
           disabled={state.creating}
           placeholder={t('locationZone.placeholder')}
         />
