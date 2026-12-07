@@ -15,12 +15,12 @@
  * Τα pixels δεν εξετάζονται (το jsdom δεν έχει 2D context) — μόνο το συμβόλαιο.
  */
 
+import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 import { CoordinateTransforms } from '../../../rendering/core/CoordinateTransforms';
 import type { ViewTransform, Viewport } from '../../../rendering/types/Types';
 import type { DxfScene } from '../dxf-types';
 import { DxfBitmapCache, type BitmapCacheRenderInputs } from '../dxf-bitmap-cache';
 import { IDLE_RERASTER_MS, overscannedRenderTransform, overscannedViewport } from '../dxf-bitmap-cache-anchor';
-import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 
 interface RenderCall {
   transform: ViewTransform;

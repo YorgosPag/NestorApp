@@ -14,10 +14,10 @@
  * Pixels are not exercised (jsdom has no 2D context); only key invalidation.
  */
 
+import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 import { DxfBitmapCache, type BitmapCacheRenderInputs } from '../dxf-bitmap-cache';
 import type { DxfScene } from '../dxf-types';
 import type { ViewTransform, Viewport } from '../../../rendering/types/Types';
-import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 
 // Entity renderer is irrelevant to key invalidation — make render() a no-op.
 jest.mock('../DxfRenderer', () => ({

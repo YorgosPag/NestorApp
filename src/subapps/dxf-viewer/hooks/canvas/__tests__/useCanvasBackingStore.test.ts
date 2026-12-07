@@ -14,9 +14,9 @@
  */
 
 import { renderHook } from '@testing-library/react';
+import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 import { useCanvasBackingStore } from '../useCanvasBackingStore';
 import type { Viewport } from '../../../rendering/types/Types';
-import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 
 jest.mock('../../../systems/cursor/utils', () => ({
   getDevicePixelRatio: () => 1, // dpr=1 → backing == CSS ώστε τα νούμερα να διαβάζονται άμεσα

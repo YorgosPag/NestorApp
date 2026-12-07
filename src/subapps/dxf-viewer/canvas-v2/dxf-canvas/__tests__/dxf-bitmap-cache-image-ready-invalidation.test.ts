@@ -12,6 +12,7 @@
  *   2. το σήμα ΑΚΥΡΩΝΕΙ τον bitmap cache — «dirty» ΜΟΝΟ του δεν αρκεί, γιατί το key δεν άλλαξε.
  */
 
+import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 import { DxfBitmapCache } from '../dxf-bitmap-cache';
 import type { DxfScene } from '../dxf-types';
 import type { ViewTransform, Viewport } from '../../../rendering/types/Types';
@@ -19,7 +20,6 @@ import {
   HatchImageCache,
   subscribeImageAssetReady,
 } from '../../../rendering/entities/shared/hatch-image-cache';
-import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 
 // Entity renderer: άσχετος με το cache-key invalidation — rebuild() = no-op render.
 jest.mock('../DxfRenderer', () => ({

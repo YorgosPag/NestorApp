@@ -432,11 +432,14 @@ cast · `afterAll(mockRestore)`). Μετρημένο 2026-12-06: **19** αρχε
   `beforeAll` + `afterAll(restore)` (πρότυπο: το `cleanup` του Testing Library), άρα η επαναφορά δεν
   ξεχνιέται.
 - Το context έχει **ΜΟΝΟ** τις μεθόδους που δηλώνει η σουίτα (ένα `jest.fn` η καθεμία). Ο τύπος δέχεται
-  μόνο **ονόματα μεθόδων** του `CanvasRenderingContext2D`, όχι πεδία. Κάθε καμβάς παίρνει το **ΙΔΙΟ**
-  αντικείμενο, όπως έκανε το `mockReturnValue` των σουιτών. Ο getter που επιστρέφει **πετά** έξω από τη
+  μόνο **ονόματα μεθόδων** του `CanvasRenderingContext2D`, όχι πεδία, και κάθε `jest.fn` είναι
+  `jest.Mock<unknown, unknown[]>` (όχι σκέτο `jest.Mock`, που διαρρέει `any`). Κάθε καμβάς παίρνει το **ΙΔΙΟ**
+  αντικείμενο, όπως έκανε το `mockReturnValue` των σουιτών — **μόνο για το `'2d'`**: `webgl` · `bitmaprenderer` κ.λπ.
+  μένουν `null`, όπως στο jsdom (αλλιώς ένας έλεγχος «υπάρχει WebGL;» θα έπαιρνε το 2D stub ως «ναι») <!-- 4j-Y1 -->. Ο getter που επιστρέφει **πετά** έξω από τη
   σουίτα: δεν δίνει μπαγιάτικο context.
-- Το **ένα** cast (`as unknown as ReturnType<HTMLCanvasElement['getContext']>`, λόγω της υπερφόρτωσης
-  `GPUCanvasContext` του `@webgpu/types`) ζει σε **ένα** σημείο αντί για εννιά.
+- Το cast της επιστροφής (`as unknown as ReturnType<HTMLCanvasElement['getContext']>`, λόγω της υπερφόρτωσης
+  `GPUCanvasContext` του `@webgpu/types`) ζει σε **ένα** σημείο αντί για εννιά. Ένα δεύτερο, **δηλωμένο** με σχόλιο:
+  το `Object.fromEntries` που χτίζει το stub δεν κρατά τον τύπο των κλειδιών (τα κλειδιά είναι ακριβώς τα δηλωμένα).
 - Ό,τι **άλλο** λείπει από το jsdom (`ResizeObserver`, `HTMLImageElement.decode`) **μένει τοπικό** στη
   σουίτα που το χρειάζεται: ο βοηθός απαντά σε **μία** ερώτηση.
 - **Συγγενής, όχι διπλότυπος**: `createRecordingCanvas` (`src/subapps/dxf-viewer/testing/paint-recorder.ts`,
@@ -445,18 +448,26 @@ cast · `afterAll(mockRestore)`). Μετρημένο 2026-12-06: **19** αρχε
 - Σπίτι: `src/test-utils/`, όχι `src/subapps/dxf-viewer/testing/`, γιατί οι επόμενοι καταναλωτές είναι
   και video · listings · view-cube.
 
-**Βήματα:** (1) ✅ ο βοηθός + οι 9 σουίτες του dxf (bitmap cache · backing store). (2) Οι υπόλοιπες 10
+**Βήματα:** (1) ✅ ο βοηθός + οι 9 σουίτες του dxf (bitmap cache · backing store). (1β) ✅ διορθώσεις του
+review: τύποι `jest.Mock<unknown, unknown[]>` · δηλωμένο cast · μόνο το `'2d'` · σειρά imports (πακέτα → `@/` →
+σχετικά) στις 9 σουίτες. (2) Οι υπόλοιπες 10
 (video · listings · view-cube · dxf print · text-advance), η καθεμία με το δικό της commit, που φέρνει
 και τη δική της συνάρτηση μόνο όταν αποκτά καταναλωτή.
 
 **Άγκυρες:** `src/test-utils/__tests__/canvas-2d.test.ts`: (α) μόνο τα δηλωμένα κλειδιά · (β) ίδιο
 αντικείμενο σε δύο καμβάδες = ο getter · (γ) μετά τη σουίτα το εγγενές του jsdom (`null`) · (δ) ο
-getter πετά έξω από τη σουίτα. Μεταλλάξεις **4/4 κόκκινες**: χωρίς restore · νέο αντικείμενο ανά κλήση ·
-αγνοεί τη λίστα · δεν μηδενίζει το context.
+getter πετά έξω από τη σουίτα · (ε) `webgl` / `bitmaprenderer` ⇒ `null`. Μεταλλάξεις **5/5 κόκκινες**: χωρίς
+restore · νέο αντικείμενο ανά κλήση · αγνοεί τη λίστα · δεν μηδενίζει το context · το stub και για `webgl`.
 
 ---
 
 ## Changelog
+
+* **2026-12-07 — §8 (1β): διορθώσεις του review στο `stub2dContextForSuite`.** `jest.Mock<unknown, unknown[]>` αντί
+  για σκέτο `jest.Mock` · το stub χτίζεται με `Object.fromEntries` και **ένα δηλωμένο** cast · `mockImplementation`
+  ώστε **μόνο** το `'2d'` να παίρνει το stub (`webgl` κ.λπ. ⇒ `null`, + άγκυρα (ε)) · στις 9 σουίτες το import του
+  βοηθού μετακόμισε πριν από τα σχετικά imports. Μετρημένο: 9 σουίτες + άγκυρα **87/87 πριν (εκδοχές του HEAD) ⇒ 88/88 μετά** (+1 το νέο test της άγκυρας· καμία σουίτα δεν άλλαξε αποτέλεσμα από το `webgl ⇒ null`), μετάλλαξη (5) κόκκινη. Πύλες 6B/6D δεν ταιριάζουν
+  (μετρημένο με τα regex του hook). `jscpd:diff` 0.
 
 * **2026-12-06 — §8: ρητός 2D context για τα tests (`stub2dContextForSuite`).** Νέο `src/test-utils/canvas-2d.ts`
   + άγκυρα 4 tests. Οι 9 σουίτες του dxf (7 `dxf-bitmap-cache-*` · `dxf-canvas-backing-store-sync` ·

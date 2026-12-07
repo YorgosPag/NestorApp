@@ -21,6 +21,7 @@
  */
 
 import { act } from '@testing-library/react';
+import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 import { DxfBitmapCache } from '../dxf-bitmap-cache';
 import type { DxfScene } from '../dxf-types';
 import type { ViewTransform, Viewport } from '../../../rendering/types/Types';
@@ -31,7 +32,6 @@ import {
   DEFAULT_DXF_IMPORT_STYLE,
 } from '../../../config/bim-render-settings-types';
 import { DEFAULT_VIEW_RANGE } from '../../../config/bim-view-range';
-import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 
 // Entity renderer: irrelevant to cache-key invalidation — make rebuild() a no-op render.
 jest.mock('../DxfRenderer', () => ({

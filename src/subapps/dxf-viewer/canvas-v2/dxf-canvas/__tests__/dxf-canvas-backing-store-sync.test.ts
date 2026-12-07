@@ -16,10 +16,10 @@
  */
 
 import { renderHook } from '@testing-library/react';
+import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 import { useDxfCanvasRenderer } from '../dxf-canvas-renderer';
 import type { Viewport } from '../../../rendering/types/Types';
 import type { DxfRenderOptions } from '../dxf-types';
-import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 
 // ── Frame scheduler: κρατάμε το tick για να το καλέσουμε χειροκίνητα ──────────
 let capturedTick: (() => void) | null = null;

@@ -9,9 +9,9 @@
  *   Δ1  το `rebuild` περνά `linesOwnedByGpuLayer: true` στον αποδότη, μαζί με `skipInteractive: true`
  */
 
+import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 import type { DxfRenderOptions, DxfScene } from '../dxf-types';
 import { DxfBitmapCache } from '../dxf-bitmap-cache';
-import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 
 const mockOptions: DxfRenderOptions[] = [];
 

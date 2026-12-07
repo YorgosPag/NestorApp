@@ -25,12 +25,12 @@
  * αόρατο σε production όσο δεν το ζητά κανείς.
  */
 
+import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 import type { ViewTransform, Viewport } from '../../../rendering/types/Types';
 import type { DxfScene } from '../dxf-types';
 import { DxfBitmapCache, type BitmapCacheRenderInputs } from '../dxf-bitmap-cache';
 import { resetPerf, snapshotPerfRows } from '../../../systems/cursor/mouse-handler-perf';
 import { rasterRebuildReasonCounter, type RasterRebuildReason } from '../dxf-canvas-perf-stages';
-import { stub2dContextForSuite } from '@/test-utils/canvas-2d';
 
 jest.mock('../DxfRenderer', () => ({
   DxfRenderer: jest.fn().mockImplementation(() => ({ render: jest.fn() })),

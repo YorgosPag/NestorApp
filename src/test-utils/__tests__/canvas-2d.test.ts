@@ -1,6 +1,6 @@
 /**
  * @fileoverview Συμβόλαιο του `stub2dContextForSuite` (ADR-799): (1) μόνο οι δηλωμένες μέθοδοι · (2) το ΙΔΙΟ context σε κάθε
- * καμβά · (3) μετά τη σουίτα επιστρέφει το εγγενές του jsdom (`null`) και ο getter
+ * καμβά · (2β) μόνο για το `'2d'` — `webgl` κ.λπ. ⇒ `null` · (3) μετά τη σουίτα επιστρέφει το εγγενές του jsdom (`null`) και ο getter
  * δεν δίνει μπαγιάτικο context.
  */
 
@@ -28,6 +28,14 @@ describe('stub2dContextForSuite — μέσα στη σουίτα', () => {
 
     expect(a).toBe(b);
     expect(a).toBe(context());
+  });
+
+  it('ΜΟΝΟ το 2d: κάθε άλλο είδος context μένει «δεν υπάρχει» (null), όπως στο jsdom', () => {
+    const canvas = document.createElement('canvas');
+
+    expect(canvas.getContext('webgl')).toBeNull();
+    expect(canvas.getContext('bitmaprenderer')).toBeNull();
+    expect(canvas.getContext('2d')).toBe(context());
   });
 });
 
