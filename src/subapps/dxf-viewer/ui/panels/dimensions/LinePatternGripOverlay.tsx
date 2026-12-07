@@ -14,6 +14,8 @@
  */
 
 import React from 'react';
+import { useElementCursor } from '@/hooks/layout/useElementCursor';
+import { resizeCursorFor } from '@/lib/cursor/resize-cursor';
 import {
   type LinePatternLayer,
   bandHalfExtentMm,
@@ -27,6 +29,7 @@ import {
   type HandleId,
   type HandleLayout,
   handleAxis,
+  handleCompass,
   layoutHandles,
   outwardDeltaPx,
   computeDragFactor,
@@ -108,11 +111,6 @@ function applyKeyboardNudge(
   }
   return next;
 }
-
-const CURSOR_BY_ID: Readonly<Record<HandleId, string>> = {
-  tl: 'nwse-resize', br: 'nwse-resize', tr: 'nesw-resize', bl: 'nesw-resize',
-  tm: 'ns-resize', bm: 'ns-resize', ml: 'ew-resize', mr: 'ew-resize',
-};
 
 function ariaForAxis(axis: HandleAxis, labels: LinePatternGripLabels): string {
   return axis === 'vertical' ? labels.spread : axis === 'horizontal' ? labels.length : labels.corner;
@@ -211,6 +209,23 @@ export function LinePatternGripOverlay({ layers, onLayersChange, labels }: LineP
 
 // ── Subcomponents ──
 
+/** Arrow → snap steps (x = length, y = spread). ↑ widens the band: y here is MODEL-up, not screen-down. */
+const NUDGE_BY_KEY: Readonly<Record<string, readonly [number, number]>> = {
+  ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1],
+};
+
+/** Keyboard a11y for a grip: one snap step per Arrow press; any other key passes through. */
+function nudgeKeyHandler(
+  onNudge: (stepsX: number, stepsY: number) => void,
+): (e: React.KeyboardEvent<SVGRectElement>) => void {
+  return (e: React.KeyboardEvent<SVGRectElement>): void => {
+    const step = NUDGE_BY_KEY[e.key];
+    if (!step) return;
+    e.preventDefault();
+    onNudge(step[0], step[1]);
+  };
+}
+
 function GripHandle({
   handle, label, active, onPointerDown, onNudge,
 }: {
@@ -221,20 +236,16 @@ function GripHandle({
   onNudge: (stepsX: number, stepsY: number) => void;
 }) {
   const [hover, setHover] = React.useState(false);
-  const onKeyDown = (e: React.KeyboardEvent<SVGRectElement>) => {
-    const map: Record<string, [number, number]> = {
-      ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1],
-    };
-    const step = map[e.key];
-    if (!step) return;
-    e.preventDefault();
-    onNudge(step[0], step[1]);
-  };
+  // Κέρσορας από τον ΕΝΑ τόπο «λαβή πυξίδας → κέρσορας», μέσω ref — όχι inline `style` (N.3).
+  const rectRef = React.useRef<SVGRectElement>(null);
+  useElementCursor(rectRef, resizeCursorFor(handleCompass(handle.id)));
+  const onKeyDown = nudgeKeyHandler(onNudge);
   // Grip-identity SSoT (config/color-config): cold (azure) → warm (magenta hover) → hot (red drag),
   // black contour so the square reads on any swatch background / theme.
   const fill = active ? GRIP_HOT_COLOR : hover ? GRIP_WARM_COLOR : GRIP_COLD_COLOR;
   return (
     <rect
+      ref={rectRef}
       x={handle.x - HANDLE_SIZE_PX / 2}
       y={handle.y - HANDLE_SIZE_PX / 2}
       width={HANDLE_SIZE_PX}
@@ -246,7 +257,6 @@ function GripHandle({
       tabIndex={0}
       role="slider"
       aria-label={label}
-      style={{ cursor: CURSOR_BY_ID[handle.id] }}
       onPointerDown={onPointerDown}
       onPointerEnter={() => setHover(true)}
       onPointerLeave={() => setHover(false)}

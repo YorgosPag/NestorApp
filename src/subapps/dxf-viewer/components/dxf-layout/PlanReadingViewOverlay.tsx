@@ -17,6 +17,8 @@
 
 import React, { useCallback, useId, useRef, useState } from 'react';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
+import { useElementCursor } from '@/hooks/layout/useElementCursor';
+import { resizeCursorFor } from '@/lib/cursor/resize-cursor';
 import type { Point2D, ViewTransform, Viewport } from '../../rendering/types/Types';
 import { CoordinateTransforms } from '../../rendering/core/CoordinateTransforms';
 import { useTransformValue } from '../../systems/cursor/ImmediateTransformStore';
@@ -46,11 +48,6 @@ const DELETE_OFFSET_PX = 14;
 const OUTSIDE_SHADE_OPACITY = 0.45;
 /** Πλάτος της αόρατης «λωρίδας» πάνω στο περίγραμμα του crop που πιάνει το σύρσιμο. */
 const CROP_GRAB_STROKE_PX = 10;
-
-const HANDLE_CURSOR: Readonly<Record<RectHandle, string>> = {
-  nw: 'cursor-nwse-resize', se: 'cursor-nwse-resize', ne: 'cursor-nesw-resize', sw: 'cursor-nesw-resize',
-  n: 'cursor-ns-resize', s: 'cursor-ns-resize', e: 'cursor-ew-resize', w: 'cursor-ew-resize',
-};
 
 type Project = (r: AlignedRectPx) => readonly Point2D[];
 
@@ -185,16 +182,26 @@ function Handles({ rect, target, toScreen, gesture }: {
 }): React.ReactElement {
   return (
     <g>
-      {RECT_HANDLES.map((handle) => {
-        const p = toScreen(rectHandlePoint(rect, handle));
-        return (
-          <rect key={handle} x={p.x - HANDLE_PX / 2} y={p.y - HANDLE_PX / 2} width={HANDLE_PX} height={HANDLE_PX}
-            fill={PAPER} stroke={HALO} strokeWidth={1.5} data-handle={handle}
-            className={`pointer-events-auto ${HANDLE_CURSOR[handle]}`}
-            onPointerDown={(e) => gesture.beginResize(target, handle, e)} />
-        );
-      })}
+      {RECT_HANDLES.map((handle) => (
+        <ResizeHandle key={handle} handle={handle} at={toScreen(rectHandlePoint(rect, handle))}
+          onPointerDown={(e) => gesture.beginResize(target, handle, e)} />
+      ))}
     </g>
+  );
+}
+
+/** Μία λαβή: ο κέρσορας από τον ΕΝΑ τόπο «λαβή πυξίδας → κέρσορας» (`resizeCursorFor`), μέσω ref — όχι κλάση. */
+function ResizeHandle({ handle, at, onPointerDown }: {
+  readonly handle: RectHandle;
+  readonly at: Point2D;
+  readonly onPointerDown: (e: React.PointerEvent) => void;
+}): React.ReactElement {
+  const ref = useRef<SVGRectElement>(null);
+  useElementCursor(ref, resizeCursorFor(handle));
+  return (
+    <rect ref={ref} x={at.x - HANDLE_PX / 2} y={at.y - HANDLE_PX / 2} width={HANDLE_PX} height={HANDLE_PX}
+      fill={PAPER} stroke={HALO} strokeWidth={1.5} data-handle={handle} className="pointer-events-auto"
+      onPointerDown={onPointerDown} />
   );
 }
 

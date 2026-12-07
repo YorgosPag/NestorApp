@@ -497,6 +497,8 @@ offset dots (μετακίνηση μεμονωμένης ράγας)· *(optiona
 
 ## 10. Changelog
 
+- **2026-12-07 (Φ6-A — ο κέρσορας των λαβών από το SSoT, 4j Κ2)** — Ο τοπικός πίνακας `CURSOR_BY_ID` του `LinePatternGripOverlay` και το inline `style={{ cursor }}` (N.3) σβήστηκαν. Το `line-pattern-grip-geometry.ts` απέκτησε `handleCompass(id)` (`tl→nw` · `tm→n` · `tr→ne` · `ml→w` · `mr→e` · `bl→sw` · `bm→s` · `br→se`, y προς τα κάτω ⇒ πάνω = βορράς) και η λαβή παίρνει τον κέρσορα από τον ΕΝΑ τόπο «λαβή πυξίδας → κέρσορας» (`resizeCursorFor`, ADR-957 §3.30) μέσω `useElementCursor` (ref + `setProperty`). Σε 0° οι τιμές είναι ίδιες ⇒ καμία οπτική αλλαγή. **Tests:** χρυσό 8/8 από τον παλιό πίνακα στο `line-pattern-grip-geometry.test.ts` + νέο `LinePatternGripOverlay.test.tsx` (render: 8 λαβές, σωστός κέρσορας, κανένα άλλο inline στυλ — πράσινο ΚΑΙ πριν από την αλλαγή · πλήκτρα). N.7.1: ο χάρτης πλήκτρων της `GripHandle` βγήκε σε `NUDGE_BY_KEY` + `nudgeKeyHandler` ⇒ <40 γραμμές, ίδια συμπεριφορά. Μεταλλάξεις 3/3 (`tl→ne` · γωνία του `COMPASS_HANDLE_DEG` · χωρίς `preventDefault`). `jscpd:diff` 0. **N.17:** όχι tsc.
+
 - **2026-07-13 (Φ6-OSNAP επέκταση — bounding-box / selection-frame snaps)** — Ο Giorgio (screenshot): «θεωρώντας
   τη railway ως πλαίσιο, θέλω έλξεις στις 4 γωνίες + στα μέσα δυτικής & ανατολικής πλευράς». Προστέθηκαν στον
   sampler (§6.8 σημείο 1): νέο `patternHalfExtentMm(def)` = max(rail `|offsetMm|`, symbol half = `scale×2.5/2`) →
@@ -579,9 +581,9 @@ offset dots (μετακίνηση μεμονωμένης ράγας)· *(optiona
   - `config/line-pattern-segments.ts` — νέοι pure helpers: `LINE_PATTERN_MIN_MM`, `bandCenterOffset`,
     `bandHalfExtentMm`, `patternTotalLengthMm`, `scaleLayerSpread`, `scalePatternLength`.
   - `ui/panels/dimensions/line-pattern-grip-geometry.ts` — **NEW** pure overlay math (`HANDLE_IDS`,
-    `layoutHandles`, `hitTestHandle`, `outwardDeltaPx`, `computeDragFactor`).
+    `layoutHandles`, `hitTestHandle`, `outwardDeltaPx`, `computeDragFactor`, `handleCompass` — 2026-12-07).
   - `ui/panels/dimensions/LinePatternGripOverlay.tsx` — **NEW** SVG 8-handle overlay (pointer-capture +
-    keyboard a11y· Alt=free, Shift=aspect-lock). Χρώμα λαβών = **grip-identity SSoT** (`config/color-config`):
+    keyboard a11y· Alt=free, Shift=aspect-lock). Κέρσορας λαβών (2026-12-07): `resizeCursorFor(handleCompass(id))` από το `lib/cursor/resize-cursor.ts`, μέσω `useElementCursor` — όχι τοπικός πίνακας, όχι inline `style` <!-- 4j-K2 -->. Χρώμα λαβών = **grip-identity SSoT** (`config/color-config`):
     cold azure `#007FFF` → warm magenta (hover) → hot red (drag) + μαύρο contour → ξεχωρίζουν σε κάθε θέμα
     (Giorgio 2026-07-13: οι default theme-token λαβές ήταν σκούρες/δυσδιάκριτες).
   - `ui/panels/dimensions/LinePatternPreviews.tsx` — `StrokePreviewCanvas` overlay slot· `CompoundPatternPreview`

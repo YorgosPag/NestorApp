@@ -10,7 +10,9 @@ import {
   hitTestHandle,
   outwardDeltaPx,
   computeDragFactor,
+  handleCompass,
 } from '../line-pattern-grip-geometry';
+import { resizeCursorFor } from '@/lib/cursor/resize-cursor';
 
 const box = { width: 200, height: 40, inset: 6 };
 
@@ -88,5 +90,21 @@ describe('computeDragFactor', () => {
 
   it('is a no-op (factor 1) when axisHalfPx ≤ 0', () => {
     expect(computeDragFactor({ ...common, axisHalfPx: 0, outwardPx: 40, baseMm: 3 })).toBe(1);
+  });
+});
+
+describe('handleCompass', () => {
+  // Χρυσό: ο πίνακας `CURSOR_BY_ID` του overlay πριν σβηστεί (ADR-642 Φ6-A) — η μετακόμιση στο SSoT δεν αλλάζει κέρσορα.
+  const LEGACY_CURSOR_BY_ID = {
+    tl: 'nwse-resize', br: 'nwse-resize', tr: 'nesw-resize', bl: 'nesw-resize',
+    tm: 'ns-resize', bm: 'ns-resize', ml: 'ew-resize', mr: 'ew-resize',
+  } as const;
+
+  it.each(HANDLE_IDS)('%s → ο ίδιος κέρσορας με πριν, από το SSoT resizeCursorFor', (id) => {
+    expect(resizeCursorFor(handleCompass(id))).toBe(LEGACY_CURSOR_BY_ID[id]);
+  });
+
+  it('οκτώ διακριτές λαβές πυξίδας — καμία δεν χάνεται στη μετονομασία', () => {
+    expect(new Set(HANDLE_IDS.map(handleCompass)).size).toBe(8);
   });
 });

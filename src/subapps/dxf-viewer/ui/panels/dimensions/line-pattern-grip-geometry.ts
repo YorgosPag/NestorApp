@@ -11,6 +11,8 @@
  * (the caller supplies the base mm from `bandHalfExtentMm` / `patternTotalLengthMm`).
  */
 
+import type { CompassHandle } from '@/lib/cursor/resize-cursor';
+
 /** Which authored dimension a handle drives (a corner drives both). */
 export type HandleAxis = 'vertical' | 'horizontal' | 'both';
 
@@ -66,6 +68,18 @@ const AXIS_BY_ID: Readonly<Record<HandleId, HandleAxis>> = {
 /** The axis a handle drives (corner = both). */
 export function handleAxis(id: HandleId): HandleAxis {
   return AXIS_BY_ID[id];
+}
+
+/** Screen y grows downwards: top = north. Only the name changes — the cursor itself comes from the SSoT. */
+const COMPASS_BY_ID: Readonly<Record<HandleId, CompassHandle>> = {
+  tl: 'nw', tm: 'n', tr: 'ne',
+  ml: 'w', mr: 'e',
+  bl: 'sw', bm: 's', br: 'se',
+};
+
+/** The compass name of a handle — the key of the ONE «handle → cursor» SSoT (`resizeCursorFor`, ADR-957 §3.30). */
+export function handleCompass(id: HandleId): CompassHandle {
+  return COMPASS_BY_ID[id];
 }
 
 /** Lay out the 8 handles at the corners + edge mid-points of `box`, inset from the edge. */
