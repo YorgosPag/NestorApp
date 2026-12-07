@@ -101,5 +101,12 @@
         "hint": "For Instagram and Facebook feed posts."
       }
     }
+  },
+  "reelMascot": {
+    "legend": "Presenter",
+    "choices": {
+      "none": "None"
+    },
+    "hint": "A character in a fixed corner, throughout the video."
   }
 }

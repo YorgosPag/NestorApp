@@ -11,7 +11,7 @@
  *    είναι δημοσιευμένο δεν υπάρχει εδώ.
  * 🔑 **Γραφείο** (Δ55): κάρτα κλεισίματος από την επαφή του χώρου (`useContactById`) + λογότυπο του χώρου· χωρίς επαφή
  *    χώρου ⇒ ο λόγος, ποτέ κάρτα χωρίς όνομα. **Ιδιώτης**: καμία ανάγνωση εταιρείας — μόνο QR.
- * 🔑 **Πρώτη καρτέλα = επιλογές**: σχήμα (ADR-957 §3.24), οι φωτογραφίες του βίντεο (ADR-956 Δ59: ποιες, με ποια σειρά)
+ * 🔑 **Πρώτη καρτέλα = επιλογές**: σχήμα (ADR-957 §3.24), ο παρουσιαστής (ADR-956 Δ42β Β5, μόνο όταν προσφέρεται), οι φωτογραφίες του βίντεο (ADR-956 Δ59: ποιες, με ποια σειρά)
  *    και, όταν υπάρχουν, οι συμβουλές του κριτή. Ο επεξεργαστής παίρνει τις σταθερές πηγές της συνεδρίας, ώστε τα edits
  *    να ακολουθούν τη φωτογραφία τους όταν αλλάζει η σειρά (ADR-957 Δ3).
  * 🔒 Δεν γράφει τίποτα· το κουμπί φαίνεται μόνο σε όποιον διαχειρίζεται την αγγελία (`canCreateListingReel`).
@@ -34,6 +34,7 @@ import { usePublicListing } from '@/services/realtime/hooks/usePublicListings';
 import { isCompanyContact } from '@/types/contacts/contracts';
 import type { PublicListing } from '@/types/public-listing';
 import { ReelAspectChoice } from '../ReelAspectChoice';
+import { ReelMascotChoice } from '../ReelMascotChoice';
 import { ReelAssetsGate, ReelEditor, ReelFrame, ReelStudioOverlay } from '../ReelStudioOverlay';
 import type { ListingReelDialogProps } from './listing-reel-surface-props';
 import { ListingReelAdvice, ListingReelGaps, ListingReelNoAgencyCard } from './ListingReelGaps';
@@ -104,12 +105,15 @@ function ReelPending() {
   return <p role="status" className="m-0 text-muted-foreground">{t(`${K}.loading`)}</p>;
 }
 
-type OptionsState = Pick<ListingReelState, 'aspect' | 'setAspect' | 'photos' | 'photoSelection' | 'setPhotoSelection'>;
+type OptionsState = Pick<
+  ListingReelState,
+  'aspect' | 'setAspect' | 'photos' | 'photoSelection' | 'setPhotoSelection' | 'mascot' | 'setMascot' | 'mascotOffered'
+>;
 
-/** Η πρώτη καρτέλα του πάνελ: το σχήμα + οι φωτογραφίες + η συμβουλή του κριτή (κάτοψη · 3D), όταν υπάρχει. */
+/** Η πρώτη καρτέλα του πάνελ: το σχήμα + ο παρουσιαστής (όταν προσφέρεται) + οι φωτογραφίες + η συμβουλή του κριτή. */
 function useOptionsTabs(advice: readonly ListingVideoAdvice[], state: OptionsState): readonly VideoEditorTab[] {
   const { t } = useTranslation('video-studio');
-  const { aspect, setAspect: onAspect, photos, photoSelection, setPhotoSelection } = state;
+  const { aspect, setAspect: onAspect, photos, photoSelection, setPhotoSelection, mascot, setMascot, mascotOffered } = state;
   return useMemo<readonly VideoEditorTab[]>(() => [{
     id: OPTIONS_TAB_ID,
     label: t(`${K}.options`),
@@ -117,6 +121,7 @@ function useOptionsTabs(advice: readonly ListingVideoAdvice[], state: OptionsSta
     content: (
       <section className="flex flex-col gap-4 p-4">
         <ReelAspectChoice value={aspect} onChange={onAspect} />
+        {mascotOffered && <ReelMascotChoice value={mascot} onChange={setMascot} />}
         <ListingReelPhotoOrder photos={photos} selection={photoSelection} onChange={setPhotoSelection} />
         {advice.length > 0 && (
           <section aria-label={t(`${K}.advice.legend`)} className="flex flex-col gap-2">
@@ -126,5 +131,5 @@ function useOptionsTabs(advice: readonly ListingVideoAdvice[], state: OptionsSta
         )}
       </section>
     ),
-  }], [t, advice, aspect, onAspect, photos, photoSelection, setPhotoSelection]);
+  }], [t, advice, aspect, onAspect, photos, photoSelection, setPhotoSelection, mascot, setMascot, mascotOffered]);
 }

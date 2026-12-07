@@ -48,6 +48,14 @@ export interface AppFeatureFlags {
    *    Giorgio στη Φ7. Κλειστός ⇒ οι διαδρομές των στιγμιοτύπων απαντούν 404, καμία ενότητα, κανένα κουμπί.
    */
   readonly OBJECTIVE_VALUE_PROFESSIONAL_TIERS: boolean;
+  /**
+   * **Παρουσιαστής (μασκότ) στο Reel αγγελίας** (ADR-956 Δ42β Β5 · ADR-957 §3.33): ο επιλογέας «Καμία / χαρακτήρας
+   * πελάτη» στην καρτέλα επιλογών του στούντιο και το στρώμα `mascot` στο βίντεο.
+   *
+   * ⛔ **Κλειστός** (dark launch, πρότυπο ADR-947). Ανοίγει με απόφαση Giorgio, **μετά** το 2α (πρώτος χαρακτήρας
+   *    πελάτη). Κλειστός ⇒ κανένας επιλογέας, και το βίντεο είναι ΤΟ ΙΔΙΟ αντικείμενο με πριν.
+   */
+  readonly LISTING_REEL_MASCOT: boolean;
 }
 
 export type AppFeatureFlag = keyof AppFeatureFlags;
@@ -57,6 +65,7 @@ export const APP_FEATURE_FLAGS: Readonly<AppFeatureFlags> = Object.freeze({
   ENERGY_INSPECTOR_REGISTRY_LOOKUP: false,
   OWNER_ISSUANCE_REQUESTS: false,
   OBJECTIVE_VALUE_PROFESSIONAL_TIERS: false,
+  LISTING_REEL_MASCOT: false,
 });
 
 /** Η ΜΙΑ ερώτηση «είναι ανοιχτό;». */

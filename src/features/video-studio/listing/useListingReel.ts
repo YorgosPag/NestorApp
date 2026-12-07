@@ -13,10 +13,13 @@
  * 🔑 **Ούτε η επιλογή/σειρά φωτογραφιών** (ADR-956 Δ59): η βασική κατασκευή είναι ΧΩΡΙΣ επιλογή, και τα asset ids είναι
  *    θέσεις στην αγγελία ⇒ οι πηγές δεν αλλάζουν. Οι ίδιες πηγές δίνονται στον επεξεργαστή ως βάση των edits της
  *    συνεδρίας (`sessionSources`), ώστε κάθε edit να ακολουθεί τη φωτογραφία του (ADR-957 Δ3).
+ * 🔑 **Παρουσιαστής** (ADR-956 Δ42β Β5): πίσω από τον διακόπτη `LISTING_REEL_MASCOT`, που διαβάζεται σε ΚΑΘΕ render·
+ *    κλειστός ⇒ `presenter === null` ⇒ η βραχυκύκλωση δίνει την ΙΔΙΑ βάση, ό,τι κι αν επιλέχθηκε.
  */
 
 import { useEffect, useMemo, useState } from 'react';
 
+import { isAppFeatureEnabled } from '@/config/feature-flags';
 import { useTimelineAssets, type UseTimelineAssets } from '@/hooks/media/useTimelineAssets';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { resolveHumanLanguage } from '@/i18n/languages';
@@ -29,6 +32,7 @@ import type { ListingImage, PublicListing } from '@/types/public-listing';
 import type { CompanyClosingCard } from '../company/company-video-timeline';
 import { DEFAULT_REEL_ASPECT, type ReelAspect } from '../reel-kit/reel-aspect';
 import { REEL_FONT_FAMILY } from '../reel-kit/reel-frame';
+import { DEFAULT_LISTING_REEL_MASCOT, isReelMascotOffered, reelPresenterFor, type ReelMascot } from '../reel-kit/reel-mascot';
 import {
   EMPTY_LISTING_REEL_PHOTO_SELECTION,
   listingPublicPageUrl,
@@ -72,6 +76,11 @@ export interface ListingReelState {
   readonly photos: readonly ListingImage[];
   readonly photoSelection: ListingReelPhotoSelection;
   readonly setPhotoSelection: (selection: ListingReelPhotoSelection) => void;
+  /** Ο παρουσιαστής (ADR-956 Δ42β Β5) — προεπιλογή «Καμία»· χωρίς επίδραση όσο ο διακόπτης είναι κλειστός. */
+  readonly mascot: ReelMascot;
+  readonly setMascot: (mascot: ReelMascot) => void;
+  /** `true` ⇒ η οθόνη δείχνει τον επιλογέα (διακόπτης ανοιχτός ΚΑΙ υπάρχει χαρακτήρας πελάτη). */
+  readonly mascotOffered: boolean;
 }
 
 /** Η εικόνα του QR (data URL) για τη δημόσια σελίδα — `null` όσο δεν έχει αποδοθεί ή δεν χρειάζεται. */
@@ -104,6 +113,9 @@ export function useListingReel({ listingId, listing, custody, agency }: UseListi
   const language = resolveHumanLanguage(i18n.language);
   const [aspect, setAspect] = useState<ReelAspect>(DEFAULT_REEL_ASPECT);
   const [photoSelection, setPhotoSelection] = useState<ListingReelPhotoSelection>(EMPTY_LISTING_REEL_PHOTO_SELECTION);
+  const [mascot, setMascot] = useState<ReelMascot>(DEFAULT_LISTING_REEL_MASCOT);
+  const enabled = isAppFeatureEnabled('LISTING_REEL_MASCOT');
+  const presenter = useMemo(() => reelPresenterFor(mascot, enabled), [mascot, enabled]);
   const photos = useMemo(() => (listing !== null ? listingVideoPhotos(listing) : NO_PHOTOS), [listing]);
 
   const input = useMemo<ListingVideoTimelineInput>(() => {
@@ -119,12 +131,15 @@ export function useListingReel({ listingId, listing, custody, agency }: UseListi
 
   const base = useMemo(() => buildListingVideoTimeline(input), [input]);
   const build = useMemo(
-    () => (aspect === DEFAULT_REEL_ASPECT && photoSelection === EMPTY_LISTING_REEL_PHOTO_SELECTION
+    () => (aspect === DEFAULT_REEL_ASPECT && photoSelection === EMPTY_LISTING_REEL_PHOTO_SELECTION && presenter === null
       ? base
-      : buildListingVideoTimeline({ ...input, profile: aspect, photoSelection })),
-    [base, input, aspect, photoSelection],
+      : buildListingVideoTimeline({ ...input, profile: aspect, photoSelection, presenter: presenter ?? undefined })),
+    [base, input, aspect, photoSelection, presenter],
   );
   const sources = base.kind === 'built' ? base.sources : NO_SOURCES;
   const assets = useTimelineAssets(sources);
-  return { build, aspect, setAspect, assets, sources, photos, photoSelection, setPhotoSelection };
+  return {
+    build, aspect, setAspect, assets, sources, photos, photoSelection, setPhotoSelection,
+    mascot, setMascot, mascotOffered: isReelMascotOffered(enabled),
+  };
 }

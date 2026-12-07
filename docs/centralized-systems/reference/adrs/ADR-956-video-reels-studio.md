@@ -292,8 +292,20 @@ github.com/studio-dots-ai/dots.tts · huggingface.co/dots-studio/dots.tts-soar �
   άκρο) πιάστηκε. Το barrel αλλάζει μόνο διαδρομή του `NESTOR_MASCOT_PALETTE`· τα νέα σύμβολα **δεν** εξάγονται ακόμη
   (κανένας καταναλωτής εκτός μηχανής ⇒ θα έβγαιναν νεκρές εξαγωγές barrel, CHECK 3.30)· θα εξαχθούν από το barrel μαζί με
   τον πρώτο καταναλωτή (Β5, επιλογή χαρακτήρα). Το `reel-presenter` ακολουθεί μόνο του (`TimelineMascotLayer['character']`).
+- **Β5 — επιλογή παρουσιαστή στο Reel αγγελίας, σκοτεινή ενεργοποίηση (2026-12-07, 2α′)** <!-- 4k-2a -->: διακόπτης
+  `LISTING_REEL_MASCOT` (**κλειστός**, `src/config/feature-flags.ts`, πρότυπο ADR-947)· τον ανοίγει ο Giorgio μετά το 2α
+  (εργάτης). **Διπλή πύλη**: ο επιλογέας (`ReelMascotChoice`, το ΕΝΑ `ChoiceField`) φαίνεται μόνο με ανοιχτό
+  διακόπτη **και** μη κενό `CLIENT_MASCOT_CHARACTERS` (`isReelMascotOffered`)· ο `useListingReel` παράγει
+  `presenter = reelPresenterFor(επιλογή, διακόπτης)` ⇒ κλειστός διακόπτης = κανένας παρουσιαστής ό,τι κι αν επιλέχθηκε, και η
+  βραχυκύκλωση «σχήμα προεπιλογής · καμία επιλογή φωτογραφιών · κανένας παρουσιαστής ⇒ βάση» κρατά το βίντεο **ίδιο
+  αντικείμενο**. Επιλογές **παράγωγες** του λεξιλογίου (`REEL_MASCOT_CHOICES` = «Καμία» + χαρακτήρες πελατών)· χαρακτήρας
+  πλατφόρμας δομικά εκτός (Δ42α). «Καμία» = ισότιμη επιλογή, ΜΙΑ για όλο το reel (Synthesia/HeyGen: Delete ανά σκηνή).
+  Προεπιλογή = ΜΙΑ σταθερά `DEFAULT_LISTING_REEL_MASCOT = 'none'` (σύσταση· ⏳ απόφαση Giorgio). Παλέτα
+  `NEUTRAL_REEL_MASCOT_PALETTE` (Ε-3 αποφασίστηκε 2026-12-07 (#475569/#f2c230), συντονιστής με ανάθεση Giorgio). Το barrel εξάγει πλέον `CLIENT_MASCOT_CHARACTERS` +
+  `ClientMascotCharacterId` (πρώτος καταναλωτής). Χωρίς αποθήκευση· μια αποθηκευμένη τιμή θα περνά από φύλακα στο σημείο
+  ανάγνωσης. Σήμερα η λίστα πελατών είναι κενή ⇒ ο επιλογέας δεν φαίνεται ούτε με ανοιχτό διακόπτη. Tests: jest 6 σουίτες 21/21 (ΠΡΙΝ: `useListingReel-mascot` κόκκινο 2/2 — έλειπε το API) · Μ1 βραχυκύκλωση χωρίς παρουσιαστή · Μ2 `reelPresenterFor` αγνοεί τον διακόπτη · Μ3 επιλογές από `MASCOT_CHARACTER_IDS` ⇒ 3/3 σκοτώθηκαν · jscpd 0.
 - ⏳ **Επόμενα**: Β3 εργάτης με κράνος (`audience: 'client'`) · Β4 πεδίο χρώματος (σύνορο ADR-951) → `ShowcaseCompanyBranding`
-  · Β5 επιλογή χαρακτήρα στο reel (μετά το commit της c0f) · υποψήφιο: δήλωση του λεξιλογίου στο CHECK 3.73 (ADR-812).
+  · υποψήφιο: δήλωση του λεξιλογίου στο CHECK 3.73 (ADR-812).
 
 **Ρεαλισμός, τίμια**: σαν καλός χαρακτήρας κινουμένων σχεδίων/βιντεοπαιχνιδιού — **όχι** σαν καταγραφή αληθινού ανθρώπου
 (εκτός αν οι κινήσεις προέρχονται από motion capture).
@@ -382,6 +394,7 @@ github.com/studio-dots-ai/dots.tts · huggingface.co/dots-studio/dots.tts-soar �
 
 | Ημερομηνία | Αλλαγή |
 |---|---|
+| 2026-12-07 | **Δ42(β) Β5 — επιλογή παρουσιαστή στο Reel αγγελίας πίσω από τον διακόπτη `LISTING_REEL_MASCOT` (2α′, κλειστός).** Νέα: `reel-kit/reel-mascot.ts` (επιλογές παράγωγες του λεξιλογίου · ΜΙΑ προεπιλογή `'none'` · `isReelMascotOffered` · `reelPresenterFor`) · `reel-kit/mascot-palettes.ts` (ουδέτερη· Ε-3 αποφασίστηκε 2026-12-07 (#475569/#f2c230)) · `ReelMascotChoice`. Αλλαγές: `feature-flags.ts` · `useListingReel` (`mascot` · `setMascot` · `mascotOffered`, βραχυκύκλωση και στον παρουσιαστή) · `ListingReelDialog` · κλειδιά `reelMascot.*` (el/en) · barrel `video-composer`. Tests: jest 6 σουίτες 21/21 (ΠΡΙΝ: `useListingReel-mascot` κόκκινο 2/2 — έλειπε το API) · Μ1 βραχυκύκλωση χωρίς παρουσιαστή · Μ2 `reelPresenterFor` αγνοεί τον διακόπτη · Μ3 επιλογές από `MASCOT_CHARACTER_IDS` ⇒ 3/3 σκοτώθηκαν · jscpd 0. |
 | 2026-12-07 | **Δ59 (Β) — τα edits της εισαγωγής ανήκουν στη ΘΕΣΗ (c0g).** `introScene` ⇒ `identity: 'slot'` (ADR-957 §3.34): νέο εξώφυλλο ⇒ τα edits τίτλου/τιμής μένουν (αγγελία + εταιρεία). Το test «αλλαγή εξωφύλλου ⇒ stale» αντιστράφηκε. Tests 215/215 · Μ1/Μ2 κόκκινες · jscpd 0. |
 | 2026-12-06 | **Δ59 — επιλογή + σειρά φωτογραφιών Reel αγγελίας (c0f).** Κριτής: `selectListingVideoPhotos` · `orderListingReelPhotos` · `withListingReelPhoto` · `canExcludeListingReelPhoto` (`listing-video-readiness.ts`, πάνω στο `orderByDeclaration`). Χρονολόγιο: asset id ανά θέση στην αγγελία (`listing-video-timeline.ts`, bit-ίδιο χωρίς επιλογή: 6 snapshots αμετάβλητα). `useListingReel`: επιλογή + σταθερές πηγές. `ReelEditor` + `sessionSources` ⇒ `useSessionRecipe` (Δ3 ενεργό). Νέο `ListingReelPhotoOrder` (το ΕΝΑ `SortableList`, ADR-923: ποντίκι · αφή · πληκτρολόγιο · διακόπτης · φράχτης 3). Jest Τ1–Τ5 + υπάρχοντα: 6 σουίτες 52/52 · μεταλλάξεις Μ1–Μ5 όλες κόκκινες. |
 | 2026-12-06 | **Δ42(β) ΒΗΜΑ 1 — κοινός σκελετός + κλειστό λεξιλόγιο χαρακτήρων** (§6.2). Αποφάσεις Giorgio Ε-α (3 χαρακτήρες, πρώτος ο εργάτης με κράνος) · Ε-β (ένα πεδίο χρώματος δίπλα στο `brandLogo`, γραφέας ADR-951, έκθεση μέσω Δ16) · Ε-γ (σκελετός πρώτα). `OwlRig`→`MascotRig` (+`view`, `limb*`, `*Mouth`) · `OwlPose`→`MascotPose` · `MASCOT_CHARACTERS` με `audience` · `CLIENT_MASCOT_CHARACTERS` παράγεται (κενό) · ζωγράφος από τη ρίζα, άγνωστος χαρακτήρας ⇒ τίποτα. Συμπεριφορά bit-ίδια (φρουρός 1.656 κλήσεις / fnv1a). |
