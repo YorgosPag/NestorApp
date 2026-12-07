@@ -27,10 +27,12 @@
  * λαβές είναι ούτως ή άλλως `aria-hidden` — ένα tooltip θα ήταν αντιφατικό.
  */
 
-import React, { useCallback } from 'react';
+import React, { useCallback, useRef } from 'react';
 import { cn } from '@/lib/utils';
 import { performanceMonitorUtilities } from '@/styles/design-tokens';
 import { RESIZE_EDGES, type ResizeEdge } from '@/hooks/useResizable';
+import { useElementCursor } from '@/hooks/layout/useElementCursor';
+import { resizeCursorFor } from '@/lib/cursor/resize-cursor';
 
 export interface FloatingPanelResizeHandlesProps {
   /** Σύνδεση στο `startResize` του {@link useFloatingPanelGeometry}. */
@@ -38,9 +40,10 @@ export interface FloatingPanelResizeHandlesProps {
 }
 
 /**
- * Θέση + δρομέας ανά άκρη, από τα **κεντρικά design tokens** — την ίδια πηγή με το κέλυφος και
+ * Θέση και μέγεθος ανά άκρη, από τα **κεντρικά design tokens** — την ίδια πηγή με το κέλυφος και
  * την επικεφαλίδα του panel (`getOverlayContainerClasses` / `getOverlayHeaderClasses`). Καμία
- * κλάση δεν γεννιέται εδώ (κανόνες N.3 + design-system lint).
+ * κλάση δεν γεννιέται εδώ (κανόνες N.3 + design-system lint). Ο κέρσορας **δεν** είναι κλάση: τον δίνει
+ * το ΕΝΑ `resizeCursorFor` (ADR-957 §3.30) μέσω ref — η παλέτα δεν γυρίζει ⇒ πάντα η εγγενής λέξη.
  */
 const EDGE_CLASSES = performanceMonitorUtilities.getOverlayResizeHandleClasses();
 
@@ -48,6 +51,8 @@ const SingleHandle: React.FC<{
   readonly edge: ResizeEdge;
   readonly onStartResize: FloatingPanelResizeHandlesProps['onStartResize'];
 }> = ({ edge, onStartResize }) => {
+  const ref = useRef<HTMLSpanElement>(null);
+  useElementCursor(ref, resizeCursorFor(edge));
   const handlePointerDown = useCallback(
     (event: React.PointerEvent): void => onStartResize(edge, event),
     [edge, onStartResize],
@@ -55,6 +60,7 @@ const SingleHandle: React.FC<{
 
   return (
     <span
+      ref={ref}
       aria-hidden="true"
       data-resize-edge={edge}
       className={cn('absolute select-none touch-none', EDGE_CLASSES[edge])}

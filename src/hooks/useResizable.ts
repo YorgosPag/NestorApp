@@ -36,7 +36,7 @@ import {
   type PanelPosition,
   type PanelSize,
 } from '@/components/ui/floating/floating-panel-geometry';
-import type { CompassEdge, CompassHandle } from '@/lib/geometry/compass-handle';
+import { compassHandleSign, type CompassHandle } from '@/lib/geometry/compass-handle';
 
 // ============================================================================
 // ΤΥΠΟΙ
@@ -96,11 +96,6 @@ export interface ResizeOrigin {
 // ΚΑΘΑΡΟΣ ΠΥΡΗΝΑΣ — εξάγεται για jest χωρίς DOM
 // ============================================================================
 
-/** Το γράμμα υπάρχει στο id της άκρης; (`'ne'` περιέχει `'n'` και `'e'`) */
-function has(edge: ResizeEdge, letter: CompassEdge): boolean {
-  return edge.includes(letter);
-}
-
 function clampTo(value: number, min: number, max: number): number {
   return Math.max(min, Math.min(value, max));
 }
@@ -131,24 +126,25 @@ export function computeResizedGeometry(
 ): PanelGeometry {
   const dx = pointerX - origin.pointerX;
   const dy = pointerY - origin.pointerY;
+  const sign = compassHandleSign(origin.edge);
 
   let width = origin.width;
   let height = origin.height;
   let x = origin.x;
   let y = origin.y;
 
-  if (has(origin.edge, 'e')) {
+  if (sign.x === 1) {
     width = clampTo(origin.width + dx, minSize.width, maxSize.width);
-  } else if (has(origin.edge, 'w')) {
+  } else if (sign.x === -1) {
     // Δεν μεγαλώνει πέρα από την αριστερή άκρη του viewport (x ≥ 0).
     const maxWidth = Math.min(maxSize.width, origin.x + origin.width);
     width = clampTo(origin.width - dx, minSize.width, maxWidth);
     x = origin.x + (origin.width - width);
   }
 
-  if (has(origin.edge, 's')) {
+  if (sign.y === 1) {
     height = clampTo(origin.height + dy, minSize.height, maxSize.height);
-  } else if (has(origin.edge, 'n')) {
+  } else if (sign.y === -1) {
     // Δεν μεγαλώνει πέρα από την κορυφή του viewport (y ≥ 0) — εκεί χάνεται η επικεφαλίδα.
     const maxHeight = Math.min(maxSize.height, origin.y + origin.height);
     height = clampTo(origin.height - dy, minSize.height, maxHeight);

@@ -11,6 +11,7 @@ import { colors, semanticColors, spacing, typography, animation } from './founda
 import { borderRadius } from './borders';
 import { zIndex } from './layout';
 import { layoutUtilities } from './layout-utilities-constants';
+import type { CompassHandle } from '@/lib/geometry/compass-handle';
 
 export interface PerformanceComponentsType {
   readonly performanceMonitor: {
@@ -347,7 +348,7 @@ export const performanceMonitorUtilities = {
   // ✅ ENTERPRISE FIX: Removed inline backgroundColor - using Tailwind classes for consistency
   getOverlayHeaderStyles: () => ({}),
   /**
-   * ADR-723 — Θέση + δρομέας για καθεμία από τις 8 λαβές αλλαγής μεγέθους μιας αιωρούμενης
+   * ADR-723 — Θέση και μέγεθος για καθεμία από τις 8 λαβές αλλαγής μεγέθους μιας αιωρούμενης
    * παλέτας. Ζει δίπλα στα `getOverlayContainerClasses` / `getOverlayHeaderClasses` επειδή
    * ανήκει στην **ίδια** οικογένεια tokens: είναι η γεωμετρία του ίδιου panel.
    *
@@ -355,16 +356,19 @@ export const performanceMonitorUtilities = {
    * αισθητή (νόμος του Fitts· τα native περιγράμματα των Windows είναι ~4-8px). Οι γωνίες
    * είναι 12×12 και **δηλώνονται μετά** τις πλευρές, ώστε να κερδίζουν στην επικάλυψη χωρίς
    * z-index (σειρά στο DOM = σειρά στοίβαξης για αδέλφια με ίδιο z).
+   *
+   * Ο κέρσορας **δεν** ζει εδώ: τον δίνει το ΕΝΑ `resizeCursorFor` (`@/lib/cursor/resize-cursor`, ADR-957 §3.30),
+   * μέσω ref (`useElementCursor`) στο `FloatingPanelResizeHandles`. Κλειδί `CompassHandle` ⇒ λάθος λαβή = σφάλμα τύπου.
    */
-  getOverlayResizeHandleClasses: (): Readonly<Record<string, string>> => ({
-    n: 'inset-x-0 top-0 h-1.5 cursor-ns-resize',
-    s: 'inset-x-0 bottom-0 h-1.5 cursor-ns-resize',
-    e: 'inset-y-0 right-0 w-1.5 cursor-ew-resize',
-    w: 'inset-y-0 left-0 w-1.5 cursor-ew-resize',
-    ne: 'top-0 right-0 size-3 cursor-nesw-resize',
-    nw: 'top-0 left-0 size-3 cursor-nwse-resize',
-    se: 'bottom-0 right-0 size-3 cursor-nwse-resize',
-    sw: 'bottom-0 left-0 size-3 cursor-nesw-resize',
+  getOverlayResizeHandleClasses: (): Readonly<Record<CompassHandle, string>> => ({
+    n: 'inset-x-0 top-0 h-1.5',
+    s: 'inset-x-0 bottom-0 h-1.5',
+    e: 'inset-y-0 right-0 w-1.5',
+    w: 'inset-y-0 left-0 w-1.5',
+    ne: 'top-0 right-0 size-3',
+    nw: 'top-0 left-0 size-3',
+    se: 'bottom-0 right-0 size-3',
+    sw: 'bottom-0 left-0 size-3',
   }),
   // ✅ ENTERPRISE FIX: Return empty objects - use Tailwind classes in components for theme-aware colors
   getOverlayIconStyles: (type: string) => ({}),
