@@ -95,6 +95,30 @@ function spawnGit(root, args, input) {
   return { status: r.status, stdout: r.stdout || '' };
 }
 
+/** Το «δεν υπάρχει» του `realpath` (το μόνο που πέφτει στη λεξική διαδρομή)· κάθε άλλο σφάλμα ρίχνει (fail-closed). */
+const MISSING_CODES = new Set(['ENOENT', 'ENOTDIR']);
+
+/**
+ * Ο ΠΡΑΓΜΑΤΙΚΟΣ στόχος μιας απόλυτης διαδρομής: junction/symlink και σύντομα ονόματα 8.3 λυμένα. Για διαδρομή που δεν
+ * υπάρχει (ακόμη), λύνεται ο βαθύτερος πρόγονος που υπάρχει και προστίθεται το υπόλοιπο, ώστε και ένα «δεν υπάρχει»
+ * κάτω από junction να ταξινομείται στον ΙΔΙΟ χώρο ονομάτων με τη ρίζα (αλλιώς μια λυμένη ρίζα δίπλα σε λεξικό στόχο
+ * θα έβγαζε «έξω από το repo», δηλαδή fail-open).
+ * @param {string} abs απόλυτη διαδρομή
+ * @param {(p: string) => string} realpath
+ */
+function realOrLexical(abs, realpath) {
+  const rest = [];
+  for (let dir = abs; ; dir = path.dirname(dir)) {
+    try {
+      return path.join(realpath(dir), ...rest.reverse());
+    } catch (error) {
+      if (!MISSING_CODES.has(error.code)) throw error;
+      if (path.dirname(dir) === dir) return abs;   // ούτε η ρίζα του δίσκου δεν υπάρχει
+      rest.push(path.basename(dir));
+    }
+  }
+}
+
 /** Οι πρόγονοι-φάκελοι μιας σχετικής διαδρομής, από τον ρηχότερο: `a/b/c.json` ⇒ `['a', 'a/b']`. */
 function ancestorsOf(rel) {
   const parts = rel.split('/');
@@ -105,11 +129,19 @@ function ancestorsOf(rel) {
  * Ο ταξινομητής μιας ρίζας, με μνήμη ανά διεργασία. Ένας αγνοημένος φάκελος (π.χ. `node_modules`) ρωτιέται ΜΙΑ φορά,
  * και ρωτιέται επίσης ΜΙΑ φορά ποια αρχεία του παρακολουθούνται (ένα tracked αρχείο μέσα σε αγνοημένο φάκελο ανήκει στο
  * commit). Όλες οι επόμενες διαδρομές κάτω από αυτόν δεν χρειάζονται άλλη κλήση git.
- * @param {{root: string, git?: (root: string, args: string[], input?: string) => {status: number, stdout: string}}} options
+ *
+ * 🔗 Ταξινομείται ο ΣΤΟΧΟΣ, όχι το όνομα (ADR-924 §8.13): το `node_modules/@geo-alert/core` είναι junction προς το tracked
+ * `packages/core`· με λεξική διαδρομή θα ήταν «αγνοημένο» και η αυθεντία θα διάβαζε περιεχόμενο του commit ως περιβάλλον.
+ * Ρίζα · φάκελοι git · στόχος περνούν ΟΛΑ από το ίδιο `realOrLexical`, ώστε να συγκρίνονται στον ίδιο χώρο ονομάτων.
+ * @param {{root: string, git?: (root: string, args: string[], input?: string) => {status: number, stdout: string},
+ *          realpath?: (p: string) => string}} options
  */
-function createPlacementClassifier({ root, git = spawnGit }) {
+function createPlacementClassifier({ root, git = spawnGit, realpath = fs.realpathSync.native }) {
   const ignored = new Map();
   const trackedUnder = new Map();
+  const real = (abs) => realOrLexical(abs, realpath);
+  let realRoot;
+  const rootOf = () => (realRoot === undefined ? (realRoot = real(path.resolve(root))) : realRoot);
   let gitDirs;
 
   /** Οι φάκελοι git της ρίζας, ή `null` αν η ρίζα δεν είναι repo. ΜΟΝΟ το `NotARepositoryError` πιάνεται. */
@@ -117,7 +149,7 @@ function createPlacementClassifier({ root, git = spawnGit }) {
     if (gitDirs !== undefined) return gitDirs;
     try {
       const out = git(root, ['rev-parse', '--absolute-git-dir', '--git-common-dir']).stdout.split(/\r?\n/).filter(Boolean);
-      gitDirs = out.map(dir => path.resolve(root, dir));
+      gitDirs = out.map(dir => real(path.resolve(root, dir)));
     } catch (error) {
       if (!(error instanceof NotARepositoryError)) throw error;
       gitDirs = null;
@@ -142,8 +174,8 @@ function createPlacementClassifier({ root, git = spawnGit }) {
 
   /** @returns {string} μία από τις τιμές του `PLACEMENT` */
   return function classify(abs) {
-    const resolved = path.resolve(root, abs);
-    const rel = insideRoot(root, resolved);
+    const resolved = real(path.resolve(root, abs));
+    const rel = insideRoot(rootOf(), resolved);
     if (rel === null || gitDirsOf() === null) return PLACEMENT.OUTSIDE_REPO;
     if (rel === '') return PLACEMENT.COMMIT_VIEW;
     if (inGitDir(resolved)) return PLACEMENT.GIT_DIR;
@@ -163,7 +195,7 @@ function createPlacementClassifier({ root, git = spawnGit }) {
  * @param {{root?: string, git?: Function, fs?: object}} [options]
  */
 function createEnvironmentReader({ root = PROJECT_ROOT, git = spawnGit, fs: fsImpl = fs } = {}) {
-  const classify = createPlacementClassifier({ root, git });
+  const classify = createPlacementClassifier({ root, git, realpath: fsImpl.realpathSync.native });
   /**
    * Ρίχνει αν η κατηγορία λείπει ή αν η διαδρομή ανήκει στο commit· αλλιώς γυρίζει την απόλυτη διαδρομή ως προς τη
    * ΡΙΖΑ. Η ανάγνωση γίνεται σε ΑΥΤΗ, ώστε να διαβάζεται ό,τι ταξινομήθηκε (μια σχετική διαδρομή θα την έλυνε αλλιώς το
@@ -202,15 +234,22 @@ function createEnvironmentReader({ root = PROJECT_ROOT, git = spawnGit, fs: fsIm
   };
 }
 
-/** Ο αναγνώστης της διεργασίας (ρίζα = το repo αυτών των scripts), με τεμπέλικη κατασκευή. */
-let processReader = null;
-const reader = () => {
-  if (!processReader) processReader = createEnvironmentReader();
-  return processReader;
-};
+/**
+ * Ο ΕΝΑΣ αναγνώστης ανά ρίζα, ανά διεργασία, με τεμπέλικη κατασκευή: η μνήμη του ταξινομητή (κλήσεις git) μοιράζεται
+ * από κάθε καλούντα της ίδιας ρίζας. Μια βιβλιοθήκη που δέχεται `root` (π.χ. fixture) ζητά από ΕΔΩ, ποτέ δική της μνήμη.
+ * Χωρίς `root` ⇒ το repo αυτών των scripts.
+ */
+const readersByRoot = new Map();
+function environmentReaderFor(root = PROJECT_ROOT) {
+  const key = realOrLexical(path.resolve(root), fs.realpathSync.native);   // ίδια ρίζα μέσω junction ⇒ ΙΔΙΟΣ αναγνώστης
+  if (!readersByRoot.has(key)) readersByRoot.set(key, createEnvironmentReader({ root: key }));
+  return readersByRoot.get(key);
+}
+const reader = () => environmentReaderFor(PROJECT_ROOT);
 
 module.exports = {
   ENVIRONMENT_KINDS, PLACEMENT, EnvironmentPathError, NotARepositoryError, createEnvironmentReader, createPlacementClassifier,
+  environmentReaderFor,
   readEnvironmentText: (abs, kind) => reader().readEnvironmentText(abs, kind),
   statEnvironment: (abs, kind) => reader().statEnvironment(abs, kind),
   listEnvironmentDir: (abs, kind) => reader().listEnvironmentDir(abs, kind),

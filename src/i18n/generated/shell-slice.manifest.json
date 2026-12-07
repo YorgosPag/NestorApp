@@ -162,7 +162,7 @@
     "toolchain": {
       "npm:typescript": "8c88727f359f0423e1665ce0dec0cb6fa9e927b8e0baae7748605e14a394e5af",
       "scripts/lib/cache/content-pack.js": "1da43300835b36685aa53a93f2261f68eaa9daa0daa7a123d2d3a741e5957bdd",
-      "scripts/lib/environment-read.js": "8c22df381bf535cccf754b158b932438c8a414439fb51bea7fa712c405a87c05",
+      "scripts/lib/environment-read.js": "d9c7bf3922917b487abd435dadbb462a2e97396f3414d08b6e30e3839083b418",
       "scripts/lib/fs/atomic-write.js": "7edc3887456ff20ce114fdeaef5f2b13f18678ae784f36c00031ae8e9dbbffe8",
       "scripts/lib/gate-input.js": "e5362bc1b591accab3cece5e2295a6bb92dfbc3b832c0cd6c55928ae57f624ff",
       "scripts/lib/gate-trap.js": "fb3dee19dd96ed85be2b1c2233e0d6e39ee8d39eeafa26be299a17c5ca709b77",
@@ -216,7 +216,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "ec5d0f1cd8809d12185c17271af7ad84c8ae0f5acdc86e678df43d3639105c40",
+  "inputsSha256": "88facb0a8636c12e0a91c863961c38783b634505c52c39814d80734f99996712",
   "languages": [
     "el"
   ],

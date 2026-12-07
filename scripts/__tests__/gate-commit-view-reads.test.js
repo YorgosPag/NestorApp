@@ -9,6 +9,8 @@
  *          Ψεύτικο `git` (καταγράφει κλήσεις) ⇒ κάθε κλάδος του ταξινομητή απομονωμένα.
  *   ΑΓ1–ΑΓ3 ίδια αυθεντία πάνω σε ΠΡΑΓΜΑΤΙΚΟ git: η σημασιολογία του `check-ignore` (tracked ⇒ ΔΕΝ αναφέρεται) δεν
  *          υποτίθεται, μετριέται· και κατάλογος εκτός git ⇒ έξω από το repo, κάθε άλλη αποτυχία του git ⇒ ρίχνει.
+ *   ΑΓ4–ΑΓ7 ταξινομείται ο ΣΤΟΧΟΣ (ADR-924 §8.13): junction προς tracked ⇒ ρίχνει · ρίζα μέσω junction ⇒ ίδια κρίση ·
+ *          αποτυχία `realpath` εκτός «δεν υπάρχει» ⇒ ρίχνει · ανύπαρκτη διαδρομή κάτω από junction ⇒ λύνεται ο πρόγονος.
  *   Μ1–Μ4  `scripts/lib/gate-commit-view/fs-read-sites.js`: πίνακας μορφών (ψευδώνυμο · DI · ενσωματωμένο `require` σε
  *          παρένθεση · `fs.promises` · `fs/promises` · μετονομασία · σκίαση ⇒ 0 · σχόλιο ⇒ 0).
  *   Ζ1–Ζ2  το ζωντανό δέντρο: τα σημεία που το regex έχανε, και οι αυθεντίες δηλωμένες ονομαστικά.
@@ -239,6 +241,56 @@ describe('ΑΓ — η ίδια αυθεντία πάνω σε ΠΡΑΓΜΑΤΙΚ
     const reader = createEnvironmentReader({ root: tmp });
     expect(reader.classify(path.join(tmp, 'node_modules/.cache/x.json'))).toBe(PLACEMENT.OUTSIDE_REPO);
     expect(reader.readEnvironmentText(path.join(tmp, 'node_modules/.cache/x.json'), SPEED_ONLY)).toBe('X');
+  });
+
+  /** repo με tracked `packages/core/LICENSE`, αγνοημένο `node_modules`, και junction `node_modules/@x/core → packages/core`. */
+  function seedJunctionRepo() {
+    git('init', '-q');
+    write(tmp, '.gitignore', 'node_modules/\n');
+    write(tmp, 'packages/core/LICENSE', 'TRACKED');
+    write(tmp, 'node_modules/a/LICENSE', 'REAL');
+    git('add', '.gitignore', 'packages/core/LICENSE');
+    fs.mkdirSync(path.join(tmp, 'node_modules', '@x'), { recursive: true });
+    fs.symlinkSync(path.join(tmp, 'packages', 'core'), path.join(tmp, 'node_modules', '@x', 'core'), 'junction');
+  }
+
+  test('ΑΓ4 — junction μέσα στο αγνοημένο `node_modules` προς tracked φάκελο ⇒ ρίχνει (ταξινομείται ο ΣΤΟΧΟΣ)', () => {
+    seedJunctionRepo();
+    const reader = createEnvironmentReader({ root: tmp });
+    expect(() => reader.readEnvironmentText(path.join(tmp, 'node_modules/@x/core/LICENSE'), KEYED))
+      .toThrow(EnvironmentPathError);
+    // αντιπαράδειγμα: πραγματικός φάκελος στο ίδιο `node_modules` ⇒ περιβάλλον, διαβάζεται
+    expect(reader.readEnvironmentText(path.join(tmp, 'node_modules/a/LICENSE'), KEYED)).toBe('REAL');
+  });
+
+  test('ΑΓ5 — η ΡΙΖΑ δίνεται μέσω junction: το tracked αρχείο ανήκει στο commit, όχι «έξω από το repo»', () => {
+    seedJunctionRepo();
+    const link = `${tmp}-link`;
+    fs.symlinkSync(tmp, link, 'junction');
+    try {
+      const reader = createEnvironmentReader({ root: link });
+      expect(reader.classify(path.join(link, 'packages/core/LICENSE'))).toBe(PLACEMENT.COMMIT_VIEW);
+      expect(() => reader.readEnvironmentText(path.join(link, 'packages/core/LICENSE'), KEYED)).toThrow(EnvironmentPathError);
+      expect(reader.readEnvironmentText(path.join(link, 'node_modules/a/LICENSE'), KEYED)).toBe('REAL');
+    } finally {
+      fs.rmdirSync(link);   // junction: σβήνεται ο ΣΥΝΔΕΣΜΟΣ, ποτέ ο στόχος (rmSync δεν είναι εγγυημένο σε junction)
+    }
+  });
+
+  test('ΑΓ6 — `realpath` αποτυγχάνει για ΑΛΛΟ λόγο (EACCES) ⇒ ρίχνει, ποτέ σιωπηλή λεξική ταξινόμηση', () => {
+    const denied = Object.assign(() => { throw new Error('δεν καλείται'); }, {
+      native: () => { const e = new Error('EACCES: permission denied'); e.code = 'EACCES'; throw e; },
+    });
+    const reader = createEnvironmentReader({ root: tmp, git: fakeGit({ ignored: ['node_modules'] }).git,
+      fs: { ...fs, realpathSync: denied } });
+    expect(() => reader.classify(path.join(tmp, 'node_modules/a/LICENSE'))).toThrow(/EACCES/);
+  });
+
+  test('ΑΓ7 — διαδρομή που ΔΕΝ υπάρχει κάτω από junction ⇒ λύνεται ο πρόγονος· ανήκει στο commit, δεν «αγνοείται»', () => {
+    seedJunctionRepo();
+    const reader = createEnvironmentReader({ root: tmp });
+    expect(reader.classify(path.join(tmp, 'node_modules/@x/core/NOT_YET'))).toBe(PLACEMENT.COMMIT_VIEW);
+    expect(reader.classify(path.join(tmp, 'node_modules/a/NOT_YET'))).toBe(PLACEMENT.IGNORED_UNTRACKED);
   });
 });
 
