@@ -178,6 +178,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) long: 
             },
             "durationSec": 3,
             "id": "intro",
+            "identity": "slot",
             "layers": [
               {
                 "box": {
@@ -621,6 +622,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) long: 
             },
             "durationSec": 3,
             "id": "intro",
+            "identity": "slot",
             "layers": [
               {
                 "box": {
@@ -1022,6 +1024,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) reel: 
             },
             "durationSec": 3,
             "id": "intro",
+            "identity": "slot",
             "layers": [
               {
                 "box": {
@@ -1465,6 +1468,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) reel: 
             },
             "durationSec": 3,
             "id": "intro",
+            "identity": "slot",
             "layers": [
               {
                 "box": {
@@ -1866,6 +1870,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) square
             },
             "durationSec": 3,
             "id": "intro",
+            "identity": "slot",
             "layers": [
               {
                 "box": {
@@ -2309,6 +2314,7 @@ exports[`σχήμα βίντεο — REEL_ASPECT_CHOICES (ADR-957 §3.24) square
             },
             "durationSec": 3,
             "id": "intro",
+            "identity": "slot",
             "layers": [
               {
                 "box": {

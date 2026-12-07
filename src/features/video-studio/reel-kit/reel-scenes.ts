@@ -167,6 +167,8 @@ export function introScene(kit: ReelSceneKit, input: IntroSceneInput): TimelineS
     id: 'intro',
     durationSec: Math.max(REEL_TIMING.introSec, hook.endSec),
     background: photoBackground(input.coverAssetId, input.coverFocalPoint),
+    // ADR-956 Δ59 (Β) · ADR-957 §3.34 — the intro is a ROLE: a new cover keeps the title/price edits made in it.
+    identity: 'slot',
     layers: [
       SCRIM,
       ...(input.logoAssetId !== null ? [markLayer(kit, 'introLogo', 'logo', input.logoAssetId)] : []),

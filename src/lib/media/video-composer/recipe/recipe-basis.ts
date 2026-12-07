@@ -18,7 +18,7 @@ import { isPlainRecord } from '@/lib/type-guards';
 import type { TimelineAssetSources } from '../load-timeline-assets';
 import type { TimelineLayer, TimelineScene } from '../timeline-types';
 
-/** What a scene shows: its background photo, or — with none — its own id (a fixed card · intro · closing). */
+/** What a scene is: its background photo, or its own id (a fixed card · closing · a template role, the intro). */
 export type SceneBasis = string;
 /** What a layer shows: an image's source, a text's words, a rect's fill. */
 export type LayerBasis = string;
@@ -63,8 +63,12 @@ export function readBasis(basis: string): BasisParts | null {
 
 const sourceOf = (assetId: string, sources: TimelineAssetSources): string => sources[assetId] ?? `asset:${assetId}`;
 
+/**
+ * The ONE answer to «what is this scene?» (Κ5): its photo — or its own id when it has none, or when it is a template
+ * ROLE (`identity: 'slot'`, ADR-957 §3.34), whose photo is replaceable and must not carry the role's edits away.
+ */
 export function sceneBasis(scene: TimelineScene, sources: TimelineAssetSources): SceneBasis {
-  return scene.background.kind === 'image'
+  return scene.background.kind === 'image' && scene.identity !== 'slot'
     ? `${BASIS_TAG.image}${sourceOf(scene.background.assetId, sources)}`
     : `${BASIS_TAG.scene}${scene.id}`;
 }

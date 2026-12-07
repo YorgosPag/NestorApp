@@ -175,10 +175,20 @@ export type TimelineBackground =
     readonly focalPoint?: PhotoFocalPoint;
   };
 
+/**
+ * ADR-957 §3.34 — WHAT a scene is, for the edits bound to it (Κ5):
+ * - `content` — the scene IS its picture: a gallery photo. Reorder the photos ⇒ its edits follow the photo.
+ * - `slot` — the scene is a ROLE of the template (the intro): its picture is replaceable content in it, as a Canva frame
+ *   or a CapCut replaceable clip. A new cover ⇒ the edits stay with the role, never with the old picture.
+ */
+export type SceneIdentity = 'content' | 'slot';
+
 export interface TimelineScene {
   readonly id: string;
   readonly durationSec: number;
   readonly background: TimelineBackground;
+  /** ADR-957 §3.34 — absent ⇒ `content` (the scene is its picture). */
+  readonly identity?: SceneIdentity;
   /** Painted in array order: later = on top. */
   readonly layers: readonly TimelineLayer[];
   /**

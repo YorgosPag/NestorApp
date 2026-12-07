@@ -92,14 +92,22 @@ describe('Reel αγγελίας — τα edits ακολουθούν τη φωτ�
     expect(edits.layerEdits.edits).toEqual({ [key]: { color: '#ff0000' } });
   });
 
-  // ⚠️ Δηλωμένη συμπεριφορά της μηχανής (ADR-957 Κ5): η εισαγωγή ταυτίζεται με τη φωτογραφία-εξώφυλλο. Νέο εξώφυλλο ⇒ τα
-  //    edits των κειμένων της εισαγωγής γίνονται stale (κρατιούνται· ξαναμπαίνουν αν επιστρέψει το εξώφυλλο).
-  it('αλλαγή ΕΞΩΦΥΛΛΟΥ ⇒ το edit του τίτλου της εισαγωγής γίνεται stale, ποτέ σε άλλη σκηνή', () => {
+  // ADR-956 Δ59 (Β) · ADR-957 §3.34: η εισαγωγή είναι ΘΕΣΗ του προτύπου (Canva frame / CapCut replaceable clip), όχι η
+  //    φωτογραφία της ⇒ νέο εξώφυλλο ⇒ τα edits τίτλου/τιμής μένουν.
+  it('αλλαγή ΕΞΩΦΥΛΛΟΥ ⇒ το edit του τίτλου της εισαγωγής ΜΕΝΕΙ στην εισαγωγή', () => {
     const key = layerEditKey('intro', 'name');
     const after = withSelection({ order: [url(2)], excluded: [] });
+    expect(sceneShowing(after, 2)).toBe('intro');
     const { edits } = rebaseRecipe(before, after, layerEdit(key, '#ff0000'), null);
-    expect(edits.layerEdits.edits).toEqual({});
-    expect(edits.stale).toEqual([expect.objectContaining({ kind: 'layer', key })]);
+    expect(edits.layerEdits.edits).toEqual({ [key]: { color: '#ff0000' } });
+    expect(edits.stale).toEqual([]);
+  });
+
+  it('φωτογραφία που γίνεται ΕΞΩΦΥΛΛΟ ⇒ η μετάβασή της γίνεται stale, ΔΕΝ μπαίνει στην εισαγωγή', () => {
+    const after = withSelection({ order: [url(2)], excluded: [] });
+    const { edits } = rebaseRecipe(before, after, transitionOn('photo-2'), null);
+    expect(edits.transitions).toEqual({});
+    expect(edits.stale).toEqual([expect.objectContaining({ kind: 'transition', sceneId: 'photo-2' })]);
   });
 
   it('αλλαγή κειμένου (π.χ. γλώσσα) ⇒ το edit του κειμένου γίνεται stale, ΔΕΝ πέφτει στο νέο κείμενο', () => {
