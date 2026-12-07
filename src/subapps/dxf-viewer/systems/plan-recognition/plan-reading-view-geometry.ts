@@ -10,10 +10,11 @@
  * ΚΑΘΑΡΟ — zero React/DOM/store.
  */
 
+import { compassHandleSign, type CompassSign } from '@/lib/geometry/compass-handle';
 import { applyHomography, type Homography, type PlanePoint } from '@/lib/geometry/homography';
 import type { Point2D } from '../../rendering/types/Types';
 import type { AlignedRectPx, PlanAlignment } from '../../bim/plan-recognition/alignment/plan-alignment-types';
-import { rectHandleSign, type RectHandle, type RectHandleSign } from '../../bim/plan-recognition/reading/plan-reading-view-edit';
+import type { RectHandle } from '../../bim/plan-recognition/reading/plan-reading-view-edit';
 import {
   rasterPixelToScene,
   sceneToRasterPixel,
@@ -46,11 +47,11 @@ export function alignedRectToSceneQuad(r: AlignedRectPx, alignment: ViewGeometry
 }
 
 /** Σημείο του διαστήματος [lo, hi] που πιάνει μια λαβή με πρόσημο `sign` (`0` ⇒ το μέσο). */
-const atSign = (sign: RectHandleSign, lo: number, hi: number): number => (sign === -1 ? lo : sign === 1 ? hi : (lo + hi) / 2);
+const atSign = (sign: CompassSign, lo: number, hi: number): number => (sign === -1 ? lo : sign === 1 ? hi : (lo + hi) / 2);
 
 /** Η θέση μιας λαβής πάνω στο ορθογώνιο, σε aligned px. */
 export function rectHandlePoint(r: AlignedRectPx, handle: RectHandle): PlanePoint {
-  const sign = rectHandleSign(handle);
+  const sign = compassHandleSign(handle);
   return { x: atSign(sign.x, r.minX, r.maxX), y: atSign(sign.y, r.minY, r.maxY) };
 }
 
@@ -63,13 +64,13 @@ function unit(a: Point2D, b: Point2D): Point2D | null {
 }
 
 /**
- * Προς τα πού «τραβά» μια λαβή **στην οθόνη**: η κατεύθυνση της πυξίδας της (`rectHandleSign`) γραμμένη στην τοπική βάση
+ * Προς τα πού «τραβά» μια λαβή **στην οθόνη**: η κατεύθυνση της πυξίδας της (`compassHandleSign`) γραμμένη στην τοπική βάση
  * της ΙΔΙΑΣ προβολής που ζωγραφίζει τη λαβή (`project`: aligned px → οθόνη). Η βάση μετριέται πάνω στο ίδιο το ορθογώνιο,
  * στη γραμμή και στη στήλη της λαβής ⇒ περιστροφή, κατοπτρισμός, στρέβλωση και προοπτική με έναν κανόνα, χωρίς να
  * μαντεύεται «γωνία». Όχι μοναδιαίο. `null` όταν εκφυλίζεται (μηδενική πλευρά, εκφυλισμένη τοποθέτηση).
  */
 export function rectHandleScreenDirection(r: AlignedRectPx, handle: RectHandle, project: (p: PlanePoint) => Point2D): Point2D | null {
-  const sign = rectHandleSign(handle);
+  const sign = compassHandleSign(handle);
   const at = rectHandlePoint(r, handle);
   const ex = unit(project({ x: r.minX, y: at.y }), project({ x: r.maxX, y: at.y }));
   const ey = unit(project({ x: at.x, y: r.minY }), project({ x: at.x, y: r.maxY }));

@@ -1,7 +1,7 @@
 /**
  * ⚓ ADR-929 Φ5.3β — η κατεύθυνση μιας λαβής της όψης **στην οθόνη** (`rectHandleScreenDirection`), από την ΙΔΙΑ προβολή
  * που ζωγραφίζει τη λαβή: ταυτοτική · γυρισμένη · κατοπτρισμένη · με προοπτική · εκφυλισμένη. Και η θέση της λαβής
- * (`rectHandlePoint`) από τον ΕΝΑ τόπο προσήμων (`rectHandleSign`).
+ * (`rectHandlePoint`) από τον ΕΝΑ τόπο προσήμων (`compassHandleSign`).
  */
 
 import type { PlanePoint } from '@/lib/geometry/homography';
