@@ -34,12 +34,24 @@ const OWL_LAYER: TimelineMascotLayer = {
   id: 'owl',
   kind: 'mascot',
   character: 'nestor-owl',
-  box: { x: 0.15, y: 0.22, w: 0.7, h: 0.66 },
+  box: { x: 0.02, y: 0.22, w: 0.47, h: 0.66 },
   palette: NESTOR_MASCOT_PALETTE,
   speech: [{ startSec: 1.2, endSec: 5, text: MASCOT_HARNESS_LINE }],
 };
 
-/** The harness reel for one aspect: paper background + the owl, one chapter, one scene. */
+/**
+ * ADR-956 Δ42β · 2α — the site worker BESIDE the owl, in the same palette and saying the same line: both are drawn in
+ * the same rig units, so side by side shows the shared pose on both (pivots of neck · soles · shoulders, the wave
+ * inside the `view`).
+ */
+const WORKER_LAYER: TimelineMascotLayer = {
+  ...OWL_LAYER,
+  id: 'site-worker',
+  character: 'site-worker',
+  box: { x: 0.51, y: 0.22, w: 0.47, h: 0.66 },
+};
+
+/** The harness reel for one aspect: paper background + the owl and the worker, one chapter, one scene. */
 export function mascotHarnessTimeline(aspect: MascotHarnessAspect): VideoTimeline {
   return {
     schemaVersion: TIMELINE_SCHEMA_VERSION,
@@ -52,7 +64,7 @@ export function mascotHarnessTimeline(aspect: MascotHarnessAspect): VideoTimelin
         id: 'owl-on-paper',
         durationSec: MASCOT_HARNESS_SCENE_SEC,
         background: { kind: 'drafting-paper', tint: NESTOR_MASCOT_PALETTE.primary },
-        layers: [OWL_LAYER],
+        layers: [OWL_LAYER, WORKER_LAYER],
       }],
     }],
   };

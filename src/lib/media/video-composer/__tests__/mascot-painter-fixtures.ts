@@ -4,6 +4,7 @@
  * ONE helper for every painter test (eye scaling, draw order, line join) — no per-test copy (CHECK 3.28).
  */
 import type { MascotRig } from '../mascot/mascot-rig';
+import type { TimelineCanvasContext } from '../timeline-types';
 
 type PainterModule = typeof import('../mascot/paint-mascot-layer');
 type CharactersModule = typeof import('../mascot/mascot-characters');
@@ -22,4 +23,12 @@ export function painterWithRig(rig: MascotRig): PainterModule {
   });
   if (holder.module === undefined) throw new Error('paint-mascot-layer not loaded');
   return holder.module;
+}
+
+export function recordingContext(log: string[]): TimelineCanvasContext {
+  const target: Record<string, unknown> = { fillStyle: '', strokeStyle: '', globalAlpha: 1, lineWidth: 1, lineCap: 'butt' };
+  return new Proxy(target, {
+    get: (obj, key: string) => (key in obj ? obj[key] : (...args: unknown[]) => { log.push(`${key}(${args.map(String).join(',')})`); }),
+    set: (obj, key: string, value: unknown) => { obj[key] = value; if (key === 'fillStyle') log.push(`fillStyle=${String(value)}`); return true; },
+  }) as unknown as TimelineCanvasContext;
 }

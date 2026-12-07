@@ -3,13 +3,13 @@
  * (dark launch, πρότυπο ADR-947): κλειστός διακόπτης ⇒ το βίντεο είναι ΤΟ ΙΔΙΟ αντικείμενο με τη βάση, ό,τι κι αν
  * επιλέχθηκε — και όταν ο διακόπτης ανοίξει και ξανακλείσει στη μέση της συνεδρίας.
  *
- * Η λίστα χαρακτήρων πελατών είναι σήμερα ΚΕΝΗ (ο εργάτης έρχεται με το 2α) ⇒ test-only χαρακτήρας πελάτη μέσω mock
- * του λεξιλογίου· ο παραγωγικός τύπος δεν αλλάζει.
+ * Ο εργάτης (`'site-worker'`) είναι ο πρώτος χαρακτήρας πελάτη (ADR-956 Δ42β 2α) ⇒ το ΑΛΗΘΙΝΟ λεξιλόγιο, χωρίς cast
+ * και χωρίς mock της λίστας.
  */
 
 import { act, render } from '@testing-library/react';
 
-import type { ClientMascotCharacterId, TimelineAssetSources, VideoTimeline } from '@/lib/media/video-composer';
+import type { TimelineAssetSources, VideoTimeline } from '@/lib/media/video-composer';
 import { publicListingFixture } from '@/test-utils/public-listing-fixture';
 import type { ListingImage, PublicListing } from '@/types/public-listing';
 
@@ -20,13 +20,6 @@ let mockFlagOn = false;
 const pending: Array<() => void> = [];
 
 jest.mock('@/config/feature-flags', () => ({ isAppFeatureEnabled: () => mockFlagOn }));
-
-jest.mock('@/lib/media/video-composer/mascot/mascot-characters', () => ({
-  ...jest.requireActual<typeof import('@/lib/media/video-composer/mascot/mascot-characters')>(
-    '@/lib/media/video-composer/mascot/mascot-characters',
-  ),
-  CLIENT_MASCOT_CHARACTERS: ['test-client'],
-}));
 
 jest.mock('@/i18n/hooks/useTranslation', () => {
   const stable = jest.requireActual<typeof import('@/test-utils/i18n-mock')>('@/test-utils/i18n-mock').keyEchoTranslation();
@@ -47,11 +40,8 @@ jest.mock('@/lib/media/video-composer', () => {
   };
 });
 
-/**
- * Test-only χαρακτήρας πελάτη. Στενό cast, ΜΟΝΟ στον `ClientMascotCharacterId`: σήμερα ο τύπος είναι `never` (καμία
- * εγγραφή `audience: 'client'` στο λεξιλόγιο), άρα καμία τιμή δεν τον ικανοποιεί χωρίς cast.
- */
-const TEST_CLIENT = 'test-client' as ClientMascotCharacterId;
+/** Ο πρώτος χαρακτήρας πελάτη του λεξιλογίου. */
+const WORKER = 'site-worker';
 
 const image = (n: number): ListingImage =>
   ({ url: `https://cdn.example/photo_${n}.jpg`, width: 1600, height: 1200 }) as unknown as ListingImage;
@@ -105,7 +95,7 @@ describe('Reel αγγελίας — παρουσιαστής πίσω από τ�
     expect(current().mascot).toBe(DEFAULT_LISTING_REEL_MASCOT);
     expect(current().mascotOffered).toBe(false);
 
-    act(() => current().setMascot(TEST_CLIENT));
+    act(() => current().setMascot(WORKER));
     expect(current().build).toBe(base);
     expect(mascotCharacters(builtTimeline(current()))).toEqual([]);
   });
@@ -114,13 +104,13 @@ describe('Reel αγγελίας — παρουσιαστής πίσω από τ�
     const { rerender } = render(<Studio />);
     await settle();
     const base = current().build;
-    act(() => current().setMascot(TEST_CLIENT));
+    act(() => current().setMascot(WORKER));
 
     mockFlagOn = true;
     rerender(<Studio />);
     expect(current().mascotOffered).toBe(true);
     expect(current().build).not.toBe(base);
-    expect(mascotCharacters(builtTimeline(current()))).toContain(TEST_CLIENT);
+    expect(mascotCharacters(builtTimeline(current()))).toContain(WORKER);
 
     mockFlagOn = false;
     rerender(<Studio />);

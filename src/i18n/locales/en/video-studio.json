@@ -105,7 +105,8 @@
   "reelMascot": {
     "legend": "Presenter",
     "choices": {
-      "none": "None"
+      "none": "None",
+      "site-worker": "Site worker"
     },
     "hint": "A character in a fixed corner, throughout the video."
   }

@@ -9,17 +9,9 @@ import { NESTOR_MASCOT_PALETTE, NESTOR_OWL_RIG } from '../mascot/characters/nest
 import { mascotFitInBox, paintMascotLayer, resolveMascotInk } from '../mascot/paint-mascot-layer';
 import { paintDraftingPaper, DRAFTING_PAPER } from '../paint-drafting-paper';
 import { renderTimelineFrame } from '../render-timeline-frame';
-import type { TimelineCanvasContext, TimelineMascotLayer } from '../timeline-types';
-import { painterWithRig } from './mascot-painter-fixtures';
+import type { TimelineMascotLayer } from '../timeline-types';
+import { painterWithRig, recordingContext } from './mascot-painter-fixtures';
 import { chapter, scene, timeline } from './timeline-fixtures';
-
-function recordingContext(log: string[]): TimelineCanvasContext {
-  const target: Record<string, unknown> = { fillStyle: '', strokeStyle: '', globalAlpha: 1, lineWidth: 1, lineCap: 'butt' };
-  return new Proxy(target, {
-    get: (obj, key: string) => (key in obj ? obj[key] : (...args: unknown[]) => { log.push(`${key}(${args.map(String).join(',')})`); }),
-    set: (obj, key: string, value: unknown) => { obj[key] = value; if (key === 'fillStyle') log.push(`fillStyle=${String(value)}`); return true; },
-  }) as unknown as TimelineCanvasContext;
-}
 
 const OWL: TimelineMascotLayer = {
   id: 'owl', kind: 'mascot', character: 'nestor-owl', box: { x: 0.2, y: 0.3, w: 0.6, h: 0.6 },

@@ -57,6 +57,7 @@ export {
 export { collectTimelineAssetIds, renderTimelineFrame } from './render-timeline-frame';
 export { NESTOR_MASCOT_PALETTE } from './mascot/characters/nestor-owl';
 export { CLIENT_MASCOT_CHARACTERS, type ClientMascotCharacterId } from './mascot/mascot-characters';
+export type { MascotRig, MascotShape } from './mascot/mascot-rig';
 export { renderCoverFrame, sampleTimelineFrame, scoreCoverFrame, type TimelineFrameSample } from './render-poster-frame';
 export {
   boxesOverlap,

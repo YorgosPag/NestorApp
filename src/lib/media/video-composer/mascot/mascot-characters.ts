@@ -12,6 +12,7 @@
  */
 
 import { NESTOR_OWL_RIG } from './characters/nestor-owl';
+import { SITE_WORKER_RIG } from './characters/site-worker';
 import type { MascotRig } from './mascot-rig';
 
 /** Whose videos a character may appear in. */
@@ -24,6 +25,7 @@ export interface MascotCharacter {
 
 export const MASCOT_CHARACTERS = {
   'nestor-owl': { audience: 'platform', rig: NESTOR_OWL_RIG },
+  'site-worker': { audience: 'client', rig: SITE_WORKER_RIG },
 } as const satisfies Readonly<Record<string, MascotCharacter>>;
 
 export type MascotCharacterId = keyof typeof MASCOT_CHARACTERS;
