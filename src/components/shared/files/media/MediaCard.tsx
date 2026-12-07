@@ -21,7 +21,7 @@
 'use client';
 
 import React, { useState, useCallback, useMemo, useRef } from 'react';
-import { Play, Check, Image as ImageIcon, AlertCircle, Film } from 'lucide-react';
+import { Play, Check, Image as ImageIcon, AlertCircle, Film, Copy } from 'lucide-react';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
 import { useIconSizes } from '@/hooks/useIconSizes';
@@ -57,6 +57,11 @@ export interface MediaCardProps {
   showCheckbox?: boolean;
   /** Custom className */
   className?: string;
+  /**
+   * 🧬 **«Ίδια με»** — το όνομα του αρχείου με **ίδια bytes** (μετρημένο `contentSha256`, ADR-899 §3.7.4 · ADR-841
+   * Α14.7.6). Το αποφασίζει η γκαλερί με τον ΕΝΑ κριτή (`duplicateContentGroups`)· η κάρτα μόνο το δείχνει.
+   */
+  sameAs?: string;
 }
 
 // ============================================================================
@@ -135,6 +140,7 @@ export function MediaCard({
   size = 'md',
   showCheckbox = true,
   className,
+  sameAs,
 }: MediaCardProps) {
   const iconSizes = useIconSizes();
   const colors = useSemanticColors();
@@ -349,7 +355,25 @@ export function MediaCard({
             </span>
           )}
         </div>
+        {sameAs !== undefined && <SameContentBadge name={sameAs} textClass={sizeConfig.text} />}
       </footer>
     </article>
+  );
+}
+
+/** 🧬 Το σήμα «Ίδια με» — δηλωτικό, όχι σφάλμα: ο άνθρωπος αποφασίζει αν κρατά και τα δύο. */
+function SameContentBadge({ name, textClass }: { readonly name: string; readonly textClass: string }) {
+  const { t } = useTranslation('files');
+  const colors = useSemanticColors();
+  return (
+    <Tooltip>
+      <TooltipTrigger asChild>
+        <p className={cn('mt-1 flex items-center gap-1 min-w-0', textClass, colors.text.warning)}>
+          <Copy className="w-3 h-3 shrink-0" aria-hidden="true" />
+          <span className="truncate">{t('media.sameAs', { name })}</span>
+        </p>
+      </TooltipTrigger>
+      <TooltipContent>{t('media.sameAsHint', { name })}</TooltipContent>
+    </Tooltip>
   );
 }

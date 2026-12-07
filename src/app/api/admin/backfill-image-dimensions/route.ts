@@ -9,6 +9,8 @@
  * - GET  = dry-run (μέτρηση + αναφορά, **καμία** γραφή — ούτε στο αντικείμενο)
  * - POST = εκτέλεση (custom metadata αντικειμένου με `ifGenerationMatch` + εγγραφή σε transaction)
  *
+ * 🧬 Και το αποτύπωμα περιεχομένου (`contentSha256`, ADR-899 §3.7.4) — όλα τα bytes σε ροή, με προϋπολογισμό χρόνου ανά
+ *   εκτέλεση· ό,τι δεν πρόλαβε αναφέρεται ως `deferred` και συνεχίζει στο επόμενο POST.
  * Ιδεμπότητο: ξανατρέξιμο οποτεδήποτε — όπου υπάρχουν έγκυρες διαστάσεις, η εγγραφή δεν διαβάζεται καν.
  *
  * @module api/admin/backfill-image-dimensions
@@ -40,6 +42,6 @@ async function runBackfill(db: Firestore, { dryRun }: { dryRun: boolean }): Prom
   logger.info(`Image dimensions backfill ${dryRun ? 'DRY-RUN' : 'EXECUTE'} complete`, { durationMs: report.durationMs });
   return {
     body: { report },
-    audit: { collections: collections.map(({ collection, scanned, candidates, outcomes, failed }) => ({ collection, scanned, candidates, outcomes, failed })) },
+    audit: { collections: collections.map(({ collection, scanned, candidates, outcomes, contentHash, failed }) => ({ collection, scanned, candidates, outcomes, contentHash, failed })) },
   };
 }

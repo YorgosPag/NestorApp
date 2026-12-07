@@ -14,6 +14,7 @@ import {
   EMPTY_LISTING_REEL_PHOTO_SELECTION,
   LISTING_VIDEO_MIN_PHOTOS,
   listingVideoPhotos,
+  listingVideoPhotoSet,
   listingVideoReadiness,
   selectListingVideoPhotos,
   withListingReelPhoto,
@@ -66,7 +67,7 @@ describe('listingVideoReadiness — ο κριτής', () => {
   it('αδημοσίευτη (καμία PublicListing) ⇒ not-published, και για γραφείο και για ιδιώτη', () => {
     for (const custody of ['company', 'personal'] as const) {
       expect(listingVideoReadiness({ listing: null, custody, publicPageUrl: PAGE }))
-        .toEqual({ kind: 'incomplete', gaps: ['not-published'], photoCount: 0 });
+        .toEqual({ kind: 'incomplete', gaps: ['not-published'], photoCount: 0, duplicateCount: 0 });
     }
   });
 
@@ -84,7 +85,30 @@ describe('listingVideoReadiness — ο κριτής', () => {
     const result = listingVideoReadiness({
       listing: listing({ gallery: [image(0), image(1)] }), custody: 'company', publicPageUrl: null,
     });
-    expect(result).toMatchObject({ kind: 'incomplete', gaps: ['photos'], photoCount: 2 });
+    // Εξώφυλλο που ξαναεμφανίζεται στη συλλογή = ΔΟΜΙΚΟ (listing-images, Φ4), όχι διπλότυπο του ανθρώπου.
+    expect(result).toMatchObject({ kind: 'incomplete', gaps: ['photos'], photoCount: 2, duplicateCount: 0 });
+  });
+
+  it('ίδια φωτογραφία ΜΕΣΑ στη συλλογή ⇒ μετρά μία φορά ΚΑΙ το λέει (το LV: «3 δημοσιευμένα», «2 από 3»)', () => {
+    const result = listingVideoReadiness({
+      listing: listing({ coverImage: null, gallery: [image(0), image(1), image(0)] }), custody: 'company', publicPageUrl: null,
+    });
+    expect(result).toMatchObject({ kind: 'incomplete', gaps: ['photos'], photoCount: 2, duplicateCount: 1 });
+  });
+
+  it('χωρίς διπλότυπα ⇒ duplicateCount 0· η εξαίρεση του Reel ΔΕΝ είναι διπλότυπο', () => {
+    const result = listingVideoReadiness({
+      listing: listing(), custody: 'company', publicPageUrl: null,
+      photoSelection: { order: [], excluded: [image(0).url, image(1).url] },
+    });
+    expect(result).toMatchObject({ kind: 'incomplete', gaps: ['photos'], duplicateCount: 0 });
+  });
+
+  it('listingVideoPhotoSet: ίδιο url ⇒ μία φωτογραφία + μετρημένο διπλότυπο, σειρά της αγγελίας', () => {
+    const set = listingVideoPhotoSet(listing({ gallery: [image(1), image(0), image(1), image(2)] }));
+    expect(set.photos.map((photo) => photo.url)).toEqual([image(0).url, image(1).url, image(2).url]);
+    // Μόνο το image(1) ×2 μέσα στη συλλογή· το image(0) = εξώφυλλο + συλλογή ⇒ δομικό, δεν μετρά.
+    expect(set.duplicateCount).toBe(1);
   });
 
   it('χωρίς τιμή ⇒ price', () => {

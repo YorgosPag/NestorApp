@@ -45,6 +45,7 @@ import { FINALIZE_RUNTIME, gen2Memory, type FinalizeHandlerId } from './finalize
 import { markOrphanCandidateOnFinalize } from './orphan-cleanup';
 import { generateDxfThumbnailOnFinalize } from './dxf-thumbnail-onfinalize';
 import { recordImageDimensionsOnFinalize } from './image-dimensions-onfinalize';
+import { recordContentHashOnFinalize } from './content-hash-onfinalize';
 
 /** Ένας περιφερειακός κάδος πρωτοτύπων που ακούμε με gen2. */
 export interface RegionalTriggerBucket {
@@ -70,6 +71,7 @@ const FINALIZE_BODIES: Readonly<Record<FinalizeHandlerId, (object: FinalizedObje
   orphanMarker: markOrphanCandidateOnFinalize,
   dxfThumbnail: generateDxfThumbnailOnFinalize,
   imageDimensions: recordImageDimensionsOnFinalize,
+  contentHash: recordContentHashOnFinalize,
 };
 
 /** Ένα λεπτό gen2 binding: επιλογές από το `FINALIZE_RUNTIME`, κάδος/περιοχή από τον κατάλογο. */
@@ -99,9 +101,11 @@ export const REGIONAL_FINALIZE_TRIGGERS: Readonly<
     orphanMarker: gen2FinalizeBinding('orphanMarker', REGIONAL_TRIGGER_BUCKETS['files-eu']),
     dxfThumbnail: gen2FinalizeBinding('dxfThumbnail', REGIONAL_TRIGGER_BUCKETS['files-eu']),
     imageDimensions: gen2FinalizeBinding('imageDimensions', REGIONAL_TRIGGER_BUCKETS['files-eu']),
+    contentHash: gen2FinalizeBinding('contentHash', REGIONAL_TRIGGER_BUCKETS['files-eu']),
   },
 };
 
 export const onStorageFinalizeFilesEu = REGIONAL_FINALIZE_TRIGGERS['files-eu'].orphanMarker;
 export const onDxfProcessedFinalizeFilesEu = REGIONAL_FINALIZE_TRIGGERS['files-eu'].dxfThumbnail;
 export const onImageDimensionsFinalizeFilesEu = REGIONAL_FINALIZE_TRIGGERS['files-eu'].imageDimensions;
+export const onContentHashFinalizeFilesEu = REGIONAL_FINALIZE_TRIGGERS['files-eu'].contentHash;

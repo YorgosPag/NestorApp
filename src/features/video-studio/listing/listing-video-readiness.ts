@@ -32,7 +32,14 @@ export type ListingVideoGap = 'not-published' | 'photos' | 'price' | 'no-public-
 export type ListingVideoAdvice = 'floorplan' | 'tour3d';
 
 export type ListingVideoReadiness =
-  | { readonly kind: 'incomplete'; readonly gaps: readonly ListingVideoGap[]; readonly photoCount: number }
+  | {
+      readonly kind: 'incomplete';
+      readonly gaps: readonly ListingVideoGap[];
+      /** Οι **διαφορετικές** φωτογραφίες που θα έμπαιναν στο βίντεο (μετά την επιλογή του Reel). */
+      readonly photoCount: number;
+      /** Πόσες φωτογραφίες της αγγελίας είναι **ίδιες** με άλλη και μετρούν μία φορά — η εξήγηση του «3 δημοσιευμένα / 2». */
+      readonly duplicateCount: number;
+    }
   | {
       readonly kind: 'ready';
       readonly listing: PublicListing;
@@ -72,10 +79,29 @@ export function listingPublicPageUrl(listingId: string): string | null {
   return url !== null && isPubliclyReachableHttps(url) ? url : null;
 }
 
-export function listingVideoPhotos(listing: PublicListing): ListingImage[] {
+/** Οι φωτογραφίες της αγγελίας χωρίς διπλότυπα, **και** πόσα διπλότυπα αφαιρέθηκαν. */
+export interface ListingVideoPhotoSet {
+  readonly photos: ListingImage[];
+  readonly duplicateCount: number;
+}
+
+/**
+ * **Το ΕΝΑ dedupe** των φωτογραφιών του βίντεο. Ταυτότητα = `url`· το δημόσιο url είναι **διεύθυνση περιεχομένου**
+ * (sha256 των bytes του ραφιού, ADR-841 §7 Α12) ⇒ ίδιο url = ίδια εικόνα. Το πλήθος των διπλότυπων **δεν** πετιέται
+ * σιωπηλά: ο άνθρωπος βλέπει «3 δημοσιευμένα» και πρέπει να μάθει γιατί το βίντεο μετρά λιγότερες (ADR-956 Δ17).
+ * ⚠️ **Διπλότυπο = ίδια εικόνα ΜΕΣΑ στη συλλογή** (ό,τι δημοσίευσε ο άνθρωπος). Το εξώφυλλο που ξαναεμφανίζεται στη
+ *    συλλογή είναι **δομικό**, όχι λάθος του ανθρώπου (`lib/listings/listing-images`: ταυτότητα = url, Φ4) ⇒ δεν μετρά.
+ */
+export function listingVideoPhotoSet(listing: PublicListing): ListingVideoPhotoSet {
   const all = listing.coverImage !== null ? [listing.coverImage, ...listing.gallery] : [...listing.gallery];
   const seen = new Set<string>();
-  return all.filter((image) => (seen.has(image.url) ? false : (seen.add(image.url), true)));
+  const photos = all.filter((image) => (seen.has(image.url) ? false : (seen.add(image.url), true)));
+  const distinctInGallery = new Set(listing.gallery.map((image) => image.url)).size;
+  return { photos, duplicateCount: listing.gallery.length - distinctInGallery };
+}
+
+export function listingVideoPhotos(listing: PublicListing): ListingImage[] {
+  return listingVideoPhotoSet(listing).photos;
 }
 
 /**
@@ -121,11 +147,11 @@ function gapsOf(listing: PublicListing, photoCount: number, custody: ListingCust
 }
 
 export function listingVideoReadiness({ listing, custody, publicPageUrl, photoSelection }: ListingVideoReadinessInput): ListingVideoReadiness {
-  if (listing === null) return { kind: 'incomplete', gaps: ['not-published'], photoCount: 0 };
-  const all = listingVideoPhotos(listing);
+  if (listing === null) return { kind: 'incomplete', gaps: ['not-published'], photoCount: 0, duplicateCount: 0 };
+  const { photos: all, duplicateCount } = listingVideoPhotoSet(listing);
   const photos = photoSelection ? selectListingVideoPhotos(all, photoSelection) : all;
   const gaps = gapsOf(listing, photos.length, custody, publicPageUrl);
-  if (gaps.length > 0) return { kind: 'incomplete', gaps, photoCount: photos.length };
+  if (gaps.length > 0) return { kind: 'incomplete', gaps, photoCount: photos.length, duplicateCount };
   const floorplan = listing.floorplans[0]?.value ?? null;
   const advice: ListingVideoAdvice[] = [];
   if (floorplan === null) advice.push('floorplan');

@@ -55,6 +55,7 @@ import { PhotoPreviewModal } from '@/core/modals/PhotoPreviewModal';
 import { usePhotoPreviewModal } from '@/core/modals/usePhotoPreviewModal';
 import type { FileRecord } from '@/types/file-record';
 import { fileDisplayUrl, fileDisplayUrlOf } from '@/lib/files/file-display-url';
+import { duplicateContentGroups, sameContentAs } from '@/lib/files/duplicate-content-groups';
 
 import { MediaCard } from './MediaCard';
 import { VideoPlayer } from './VideoPlayer';
@@ -159,6 +160,8 @@ export function MediaGallery({
 
   // Media gallery state management
   const gallery = useMediaGallery(files, initialViewMode);
+  // 🧬 ADR-841 Α14.7.6 — «Ίδια με»: ίδια bytes (μετρημένο `contentSha256`) σε ΟΛΗ τη συλλογή, όχι μόνο στο φιλτραρισμένο.
+  const sameContent = useMemo(() => duplicateContentGroups(files), [files]);
 
   // Notify parent of selection changes
   React.useEffect(() => {
@@ -411,6 +414,7 @@ export function MediaGallery({
             size={gallery.state.viewMode === 'list' ? 'sm' : cardSize}
             showCheckbox={enableSelection}
             className={gallery.state.viewMode === 'list' ? 'w-full flex-row h-16' : undefined}
+            sameAs={sameContentAs(sameContent, file.id)?.displayName}
           />
         ))}
       </main>

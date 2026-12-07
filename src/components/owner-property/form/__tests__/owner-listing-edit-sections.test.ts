@@ -33,7 +33,7 @@ describe('ADR-946 §3.4 — μητρώο ενοτήτων αγγελίας', () 
 
   it('Ε2 — κάθε στόχος βαθέος συνδέσμου ανοίγει ενότητα της αγγελίας, και η σωστή', () => {
     const of = Object.fromEntries(OFFER_FORM_TARGETS.map((target) => [target, sections.sectionOfTarget(target)]));
-    expect(of).toEqual({ title: 'basics', type: 'basics', areaSqm: 'basics', bedrooms: 'basics', media: 'photos', place: 'place', energy: 'energy' });
+    expect(of).toEqual({ title: 'basics', type: 'basics', areaSqm: 'basics', bedrooms: 'basics', media: 'photos', place: 'place', energy: 'energy', offers: 'offers' });
   });
 
   it('Ε3 — έτοιμο προσχέδιο ⇒ καμία ενότητα δεν ζητά τίποτα', () => {

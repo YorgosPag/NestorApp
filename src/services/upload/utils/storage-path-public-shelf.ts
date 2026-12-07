@@ -62,6 +62,7 @@ import type { PhotoFocalPoint } from '@/lib/listings/photo-focal-point';
 import type { PhotoCaptureSpot } from '@/lib/listings/photo-capture-spot';
 import type { PhotoCaption } from '@/lib/listings/photo-caption';
 import type { FileStoragePlacement } from '@/lib/files/file-storage-placement';
+import { storageEmulatorOrigin } from '@/lib/storage/storage-emulator';
 import type { AnyPublicShelfKind } from './public-shelf-kinds';
 import type {
   ModelShelfEncoding,
@@ -496,16 +497,15 @@ export function isPublicShelfKey(kind: AnyPublicShelfKind, key: string): boolean
 
 /**
  * **Η μία διατύπωση του δημόσιου URL.**
- *
  * ⚠️ **Χωριστή από το κλειδί επίτηδες.** Το κλειδί είναι **αμετάβλητο**· ο κεντρικός
  * υπολογιστής **όχι**: όταν κάποτε μπει δικό μας όνομα (`media.nestorconstruct.gr`,
  * το πρότυπο `photos.zillowstatic.com` της Zillow), αλλάζει **αυτή η συνάρτηση και
  * τίποτε άλλο** — κανένα αποθηκευμένο URL δεν παλιώνει, γιατί **δεν αποθηκεύουμε URL**.
- *
  * ⛔ **ΟΧΙ `firebasestorage.googleapis.com`**: εκείνη η διαδρομή κρίνεται από το
  * `storage.rules` και **δεν** ενεργοποιεί το built-in edge cache (Α12.1). Εδώ μιλάμε
  * στο ίδιο το Cloud Storage, όπου η δημοσιότητα είναι IAM και το cache δουλεύει.
- */
+ * 🧪 **Εξομοιωτής** (σημαία ανοιχτή): ο Admin SDK γράφει ΕΚΕΙ ⇒ ίδια διαδρομή GCS `/{κάδος}/{κλειδί}` στην προέλευσή του
+ * (μετρημένο 2026-12-07: 200 + CORS, χωρίς κανόνες· το `/v0/b/…` = 403 «no loaded ruleset»). Παραγωγή ⇒ `null` ⇒ bit-ίδιο. */
 export function publicShelfUrl(bucketName: string, key: string): string {
-  return `https://storage.googleapis.com/${bucketName}/${key}`;
+  return `${storageEmulatorOrigin() ?? 'https://storage.googleapis.com'}/${bucketName}/${key}`;
 }

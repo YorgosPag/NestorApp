@@ -6852,8 +6852,11 @@ service cloud.firestore {
     //    στη ΧΡΗΣΗ (π.χ. `CompanyPhoto.focalPoint`) ⇒ ΜΟΝΟ ο finalize trigger και η συμπλήρωση (Admin SDK).
     // 🎬 ADR-957 §3.9 Φ3 Β2 — `videoFacts`: codec · διάρκεια · διαστάσεις · fast start ενός βίντεο ISO-BMFF, από τον ΙΔΙΟ
     //    γραφέα. Ένας πελάτης που το έγραφε θα «έκανε» ένα HEVC να μοιάζει H.264 ⇒ ψευδής υπόδειξη συμβατότητας.
+    // 🧬 ADR-899 §3.7.4 — `contentSha256`: το αποτύπωμα SHA-256 των bytes του αρχείου, από τον ΙΔΙΟ τύπο γραφέα (finalize
+    //    trigger `onContentHashFinalize` + συμπλήρωση, Admin SDK). Ένας πελάτης που το έγραφε θα «έκανε» δύο διαφορετικές
+    //    φωτογραφίες ίδιες (ή δύο ίδιες διαφορετικές) ⇒ ψευδές σήμα «Ίδια με» / προειδοποίηση δημοσίευσης.
     function measuredKeys() {
-      return ['imageDimensions', 'publishRaster', 'imageColour', 'catalogRenditions', 'plotOutline', 'thumbnailMethod', 'thumbnailSourceRevision', 'thumbnailViewDigest', 'measurementScale', 'imageFocalPoint', 'videoFacts'];
+      return ['imageDimensions', 'publishRaster', 'imageColour', 'catalogRenditions', 'plotOutline', 'thumbnailMethod', 'thumbnailSourceRevision', 'thumbnailViewDigest', 'measurementScale', 'imageFocalPoint', 'videoFacts', 'contentSha256'];
     }
 
     function measuredUnchanged() {

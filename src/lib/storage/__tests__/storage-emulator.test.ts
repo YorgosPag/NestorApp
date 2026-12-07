@@ -11,6 +11,7 @@ import * as path from 'path';
 import { STORAGE_EMULATOR, isFirebaseEmulatorEnabled, storageEmulatorOrigin } from '../storage-emulator';
 import { storageObjectFromUrl } from '../storage-object-url';
 import { isPersistentPhotoUrl } from '@/lib/contacts/company-photos';
+import { publicShelfUrl } from '@/services/upload/utils/storage-path-public-shelf';
 
 const FLAG = 'NEXT_PUBLIC_USE_FIREBASE_EMULATOR';
 const OBJECT_PATH = 'companies/comp_x/entities/contact/cont_x/domains/admin/categories/photos/files/file_x.jpg';
@@ -102,5 +103,42 @@ describe('σημαία ΑΝΟΙΧΤΗ (εξομοιωτές)', () => {
 
   it.each(['blob:http://localhost:3001/abc', 'data:image/jpeg;base64,AAAA'])('%s ⇒ ποτέ μόνιμη', (url) => {
     expect(isPersistentPhotoUrl(url)).toBe(false);
+  });
+});
+
+/**
+ * Το δημόσιο ράφι στον εξομοιωτή (ADR-841 §7 Α12 · 2026-12-07): ο Admin SDK γράφει ΕΚΕΙ, άρα και το URL δείχνει ΕΚΕΙ —
+ * στη μορφή GCS `/{κάδος}/{κλειδί}` (μετρημένο: 200 + CORS· το `/v0/b/…` ⇒ 403 «no loaded ruleset»).
+ */
+describe('δημόσιο ράφι — γραφέας και αναγνώστης συμφωνούν και στις δύο καταστάσεις της σημαίας', () => {
+  const BUCKET = 'pagonis-87766-public-media';
+  const KEY = `listings/ownp_x/${'a'.repeat(64)}.webp`;
+
+  it('σημαία ΚΛΕΙΣΤΗ ⇒ storage.googleapis.com, bit-ίδιο με πριν', () => {
+    setFlag(undefined);
+    expect(publicShelfUrl(BUCKET, KEY)).toBe(`https://storage.googleapis.com/${BUCKET}/${KEY}`);
+  });
+
+  it('σημαία ΑΝΟΙΧΤΗ ⇒ προέλευση του εξομοιωτή, ίδια διαδρομή GCS', () => {
+    setFlag('true');
+    expect(publicShelfUrl(BUCKET, KEY)).toBe(`${storageEmulatorOrigin()}/${BUCKET}/${KEY}`);
+  });
+
+  it('σημαία ΑΝΟΙΧΤΗ ⇒ ο αναγνώστης διαβάζει πίσω το ΙΔΙΟ αντικείμενο και κάδο (round-trip)', () => {
+    setFlag('true');
+    expect(storageObjectFromUrl(publicShelfUrl(BUCKET, KEY))).toEqual({
+      outcome: 'object',
+      storagePath: KEY,
+      scheme: 'firebase-emulator',
+      bucket: BUCKET,
+    });
+  });
+
+  it('σημαία ΚΛΕΙΣΤΗ ⇒ μορφή GCS στη θύρα του εξομοιωτή = άγνωστος πάροχος', () => {
+    setFlag(undefined);
+    expect(storageObjectFromUrl(`http://localhost:9199/${BUCKET}/${KEY}`)).toEqual({
+      outcome: 'unreadable',
+      why: 'unknown-provider',
+    });
   });
 });

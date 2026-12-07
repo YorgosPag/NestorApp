@@ -255,6 +255,8 @@ describe('files_personal.rules — το προσωπικό αρχείο το α�
       ['imageFocalPoint', { x: 0, y: 0 }],
       // 🎬 ADR-957 §3.9 Φ3 Β2 — τα γεγονότα βίντεο τα γράφει μόνο ο finalize trigger / η συμπλήρωση (Admin SDK).
       ['videoFacts', { codec: 'h264', durationSec: 12.5, width: 1080, height: 1920, fastStart: true }],
+      // 🧬 ADR-899 §3.7.4 — το αποτύπωμα περιεχομένου το γράφει μόνο ο finalize trigger / η συμπλήρωση (Admin SDK).
+      ['contentSha256', 'b'.repeat(64)],
     ] as const)('🔑 ο κάτοχος δεν γράφει `%s`: γέννηση · οριστικοποίηση · αλλαγή → deny', async (key, value) => {
       const forged = { [key]: value };
       await assertFails(citizen().collection(COLLECTION).doc(`born-${key}`).set({ ...personalFilePayload(CITIZEN_UID, `born-${key}`), ...forged }));

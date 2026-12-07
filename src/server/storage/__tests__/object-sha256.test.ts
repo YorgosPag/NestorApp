@@ -45,7 +45,7 @@ describe('Γ14 — sha256 αντικειμένου σε ροή', () => {
 
   it('κομμένη ροή (λιγότερα bytes από το μέγεθος της γενιάς) ⇒ σφάλμα, κανένα αποτύπωμα', async () => {
     store.set('a.pdf', { crc32c: 'c', size: 2000, generation: 7, bytes: BYTES });
-    await expect(sha256OfStoredObject(measured('a.pdf'))).rejects.toThrow(/read 1000 bytes, expected 2000/);
+    await expect(sha256OfStoredObject(measured('a.pdf'))).rejects.toThrow(/after 1000 bytes, expected 2000/);
   });
 
   it('χωρίς μετρημένη γενιά ⇒ σφάλμα (δεν διαβάζεται «η τρέχουσα, όποια κι αν είναι»)', async () => {

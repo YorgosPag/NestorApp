@@ -48,6 +48,9 @@ import { CaptureSpotWorkspaceProvider } from './capture-spots/CaptureSpotWorkspa
 import { captureSpotMaterialOf } from './capture-spots/capture-spot-material';
 import { agencyMediaMaterial } from '@/services/listings/agency-media-publication';
 import { companyReadCustodyOf } from '@/lib/files/file-custody';
+import { distinctContentCount } from '@/lib/files/duplicate-content-groups';
+import { cn } from '@/lib/utils';
+import { useSemanticColors } from '@/ui-adapters/react/useSemanticColors';
 import { useRetiredKind } from '@/lib/firestore/retired-record-context';
 import { ListingMaterialPanel, ListingMaterialRow } from './ListingMaterialPanel';
 import type { FileRecord } from '@/types/file-record';
@@ -205,6 +208,9 @@ export function ListingMediaOrderPanel({
       return material === null ? [] : [{ file, kind: material.kind }];
     }), 'company');
   }, [items, floorplans]);
+  // 🧬 ADR-841 Α14.7.6 — πόσα **διαφορετικά** περιεχόμενα φεύγουν (ίδια bytes = μία φωτογραφία δύο φορές στον κόσμο).
+  const distinct = React.useMemo(() => distinctContentCount(items), [items]);
+  const colors = useSemanticColors();
 
   return (
     <ListingMaterialPanel
@@ -225,6 +231,11 @@ export function ListingMediaOrderPanel({
         disabled={captureSpots.saving || locked}
       >
         <CaptureSpotControl />
+        {distinct < items.length && (
+          <p role="status" className={cn('text-xs', colors.text.warning)}>
+            {t(`${K}.distinct`, { published: items.length, distinct })}
+          </p>
+        )}
         <ol className="flex flex-col gap-2">
           {items.map((file, index) => (
             <ListingMediaOrderRow

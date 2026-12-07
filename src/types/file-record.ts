@@ -496,6 +496,16 @@ export interface FileRecord {
   videoFacts?: VideoFacts | null;
 
   /**
+   * 🧬 **Το αποτύπωμα περιεχομένου** — SHA-256 **όλων** των bytes του αρχείου, 64 lowercase hex (ADR-899 §3.7.4).
+   * **Μετρημένο στον server** (finalize trigger `onContentHashFinalize` · συμπλήρωση), για **κάθε** αρχείο, κάθε μεγέθους —
+   * πρακτική Dropbox `content_hash` / Drive `md5Checksum`. Ο client **δεν** το γράφει (`measuredKeys()`). Το ίδιο σχήμα με
+   * το `object-sha256.server` (ADR-916): ο τρίτος το επαληθεύει με `sha256sum`. Ανάγνωση **μόνο** μέσω
+   * `contentSha256Of` (`lib/files/stored-content-sha256`): άκυρο σχήμα ⇒ `null`, ποτέ «ίδιο» με τίποτα.
+   * ⚠️ **ΔΕΝ** είναι το αδρανές `hash` παρακάτω (γραφόμενο από τον browser, κανείς δεν το διαβάζει).
+   */
+  contentSha256?: string;
+
+  /**
    * 🗂️ **Οι αποδόσεις ενός μέσου καταλόγου** (ADR-923 §5.10.3) — web (sRGB, 2048) και εκτύπωση (ο χώρος της πηγής,
    * πλήρης ανάλυση), με την έκδοση της συνταγής και ό,τι **μετρήθηκε** στην έξοδο. Μόνο αρχεία με κάτοχο `catalog_asset`.
    * Ο ΕΝΑΣ γραφέας: `server/catalog/catalog-asset-renditions.server` (Admin SDK)· ο client **δεν** το γράφει

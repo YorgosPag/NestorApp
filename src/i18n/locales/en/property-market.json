@@ -2559,7 +2559,8 @@
       "makeFirst": "Make it first",
       "firstBadge": "1st in the listing",
       "empty": "No photo is published to the listing right now. Mark a photo as \"Public\" in the list above.",
-      "saveFailed": "The order was not saved. Please try again."
+      "saveFailed": "The order was not saved. Please try again.",
+      "distinct": "{published, plural, one {# published} other {# published}} · {distinct, plural, one {# distinct} other {# distinct}}: some are the same photo"
     },
     "floorplans": {
       "title": "Floor plans in the public listing",

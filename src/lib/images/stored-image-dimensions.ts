@@ -21,10 +21,11 @@
  *   αποκωδικοποίηση (το `inside 512` κάνει shrink-on-load).
  * 🎬 **Και τα βίντεο** (ADR-957 §3.9 Φ3 Β2): `probeVideoFacts` περιγράφει ένα MP4/QuickTime μέσω του `describeMp4`
  *   (μόνο `ftyp` + `moov`, με εύρη) στο ρητό συμβόλαιο `lib/media/video-facts`· η ίδια κρίση ιδιοκτησίας
- *   (`ownershipVerdict`), η ίδια ιδεμποτία. Ο ΕΝΑΣ γραφέας — όχι δεύτερος δίπλα του.
+ *   (`storedObjectOwnershipVerdict`, `lib/files/stored-object-ownership`), η ίδια ιδεμποτία. Ο ΕΝΑΣ γραφέας — όχι δεύτερος δίπλα του.
  * ⚠️ **Καθαρό, χωρίς Node/React**: προβάλλεται στα Cloud Functions (ADR-874)· το `sharp` **εγχέεται**.
  */
 
+import { storedObjectOwnershipVerdict, type StoredFactRecordVerdict } from '../files/stored-object-ownership';
 import { imageColourOf, sameImageColour, type ImageColour, type RawColourMetadata } from './image-colour';
 import type { ImageFocalPoint } from './image-focal-point';
 import { orientedDimensions, type ImageDimensions } from './image-dimensions';
@@ -153,35 +154,24 @@ export function imageFactsRecordUpdate(measured: ImageRasterFacts): {
 }
 
 /**
- * Η ετυμηγορία για την εγγραφή — **ονομασμένη**, για log και άγκυρα:
- * - `write` · `already-recorded` (ιδεμποτία: ίδια τιμή ⇒ καμία γραφή, κανένα νέο trigger)
- * - `no-record` (Admin γραφείς γράφουν την εγγραφή **μετά** το ανέβασμα — τη γεμίζει η συμπλήρωση· ο server βρίσκει
- *   τις διαστάσεις στο metadata του αντικειμένου)
- * - `not-this-object` (η εγγραφή δείχνει **άλλο** αντικείμενο — συνοδευτικό, παλιά θέση, αντικατάσταση)
+ * Η ετυμηγορία για την εγγραφή (ο server βρίσκει τις διαστάσεις και στο metadata του αντικειμένου όταν `no-record`).
+ * Το λεξιλόγιο και η κρίση ιδιοκτησίας ζουν στο ΕΝΑ `lib/files/stored-object-ownership` — κοινά με κάθε μετρημένο
+ * γεγονός (και το `contentSha256`, ADR-899 §3.7.4). Το όνομα μένει για τους υπάρχοντες καλούντες.
  */
-export type DimensionsRecordVerdict = 'write' | 'already-recorded' | 'no-record' | 'not-this-object';
+export type DimensionsRecordVerdict = StoredFactRecordVerdict;
 
 export function dimensionsRecordVerdict(
   record: DimensionsRecordSnapshot | null,
   objectName: string,
   measured: ImageRasterFacts,
 ): DimensionsRecordVerdict {
-  const ownership = ownershipVerdict(record, objectName);
-  if (ownership !== null) return ownership;
+  const ownership = storedObjectOwnershipVerdict(record, objectName);
+  if (record === null || ownership !== null) return ownership ?? 'no-record';
   return sameDimensions(record.imageDimensions, measured.dimensions)
     && colourRecorded(record.imageColour, measured.colour)
     && focalPointRecorded(record.imageFocalPoint, measured.focalPoint)
     ? 'already-recorded'
     : 'write';
-}
-
-/** Ανήκει η μέτρηση στην εγγραφή; — η ΜΙΑ κρίση ιδιοκτησίας, κοινή σε εικόνα και βίντεο. `null` = ναι, κρίνε την τιμή. */
-function ownershipVerdict(
-  record: DimensionsRecordSnapshot | null,
-  objectName: string,
-): Extract<DimensionsRecordVerdict, 'no-record' | 'not-this-object'> | null {
-  if (record === null) return 'no-record';
-  return record.storagePath === objectName ? null : 'not-this-object';
 }
 
 function sameDimensions(stored: unknown, measured: ImageDimensions): boolean {
@@ -259,7 +249,7 @@ export function videoFactsRecordVerdict(
   objectName: string,
   measured: VideoFacts | null,
 ): DimensionsRecordVerdict {
-  const ownership = ownershipVerdict(record, objectName);
+  const ownership = storedObjectOwnershipVerdict(record, objectName);
   if (ownership !== null) return ownership;
   // Ρητή δήλωση, ΟΧΙ φρουρός που προστατεύει: το `sameVideoFacts(undefined, …)` δίνει ήδη `false`, άρα το «απόν» γράφεται
   // και χωρίς αυτόν (μετάλλαξη M5 = ισοδύναμη, 2026-12-06). Μένει για να διαβάζεται η τριπλή κατάσταση εδώ, όχι στο συγκριτή.

@@ -64,6 +64,8 @@ export { onDxfLevelViewChange, onPenTableChange } from './storage/dxf-thumbnail-
 export { orphanSpikeAlert } from './storage/orphan-spike-alert';
 //  - onImageDimensionsFinalize → ADR-899 §3.7: διαστάσεις εικόνας (μετά EXIF) στην εγγραφή + metadata αντικειμένου
 export { onImageDimensionsFinalize } from './storage/image-dimensions-onfinalize';
+//  - onContentHashFinalize → ADR-899 §3.7.4: αποτύπωμα περιεχομένου (SHA-256 όλων των bytes, σε ροή) στην εγγραφή
+export { onContentHashFinalize } from './storage/content-hash-onfinalize';
 
 // ADR-895 Φ2 — οι ΙΔΙΟΙ δύο handlers για τον κάδο πρωτοτύπων ΕΕ: gen2 στο `europe-west3`
 // (Eventarc: ίδια περιοχή με τον κάδο· bytes ΕΕ επεξεργάζονται μόνο στην ΕΕ). Λεπτά bindings,
@@ -72,4 +74,5 @@ export {
   onStorageFinalizeFilesEu,
   onDxfProcessedFinalizeFilesEu,
   onImageDimensionsFinalizeFilesEu,
+  onContentHashFinalizeFilesEu,
 } from './storage/regional-storage-triggers';

@@ -62,6 +62,7 @@ const SECTION_OF_TARGET: Readonly<Record<OfferFormTarget, OwnerListingEditSectio
   media: 'photos',
   place: 'place',
   energy: 'energy',
+  offers: 'offers',
 };
 
 /** Η ενότητα όπου ζει ο στόχος ενός βαθέος συνδέσμου (`?edit=…`) ή μιας πρότασης του δείκτη πληρότητας. */
@@ -245,7 +246,11 @@ export function OwnerListingSectionFields({
         </>
       );
     case 'offers':
-      return <OwnerOffersField />;
+      return (
+        <div {...offerFormTargetProps('offers')}>
+          <OwnerOffersField />
+        </div>
+      );
     case 'energy':
       // ADR-777 §8.94.11 — η «Συμπλήρωση από ΠΕΑ» ζει στον ΦΑΚΕΛΟ (γεννιέται με το πρώτο ανέβασμα) ⇒ και στη δημιουργία.
       return (

@@ -60,11 +60,26 @@
     },
     "gaps": {
       "title": "Missing details for the video",
-      "intro": "Complete the following in the listing and open the studio again.",
+      "intro": "The video cannot be made yet. See below what is needed and where to fix it.",
+      "listingHeading": "In your listing",
+      "platformHeading": "App setting — not up to you",
+      "reopen": "Once fixed, press “Create reel” again.",
+      "how": {
+        "not-published": "The video uses only what the public sees. The listing must be “On the market” (if it says “Withdrawn”, press “Restore”) and its availability must not be closed.",
+        "photos": "You need at least {need, plural, one {# distinct photo} other {# distinct photos}} in “Listing media”, published with the “Public” mark. Photos that are not public do not go into the video.",
+        "price": "The video shows the listing price. Fill in the sale price or the rent in the “Offer & price” section and save.",
+        "no-public-origin": "The video ends with a QR code that opens your listing — it is the only way viewers can reach you. The app does not yet have a public (https) address reachable from the internet, so the QR would not open on any phone. You do not need to change anything in the listing: let the app administrator know, and once they set it up, open the studio again."
+      },
+      "action": {
+        "not-published": "Open listing overview",
+        "photos": "Open “Listing media”",
+        "price": "Open “Offer & price”"
+      },
       "not-published": "The listing is not published — publish it first",
       "photos": "Published photos: {have} of {need, plural, one {# required} other {# required}}",
+      "photosDuplicates": "{count, plural, one {One photo is identical to another, so it counts once.} other {# photos are identical to others, so each counts once.}} Upload a different photo.",
       "price": "The listing price",
-      "no-public-origin": "There is no public address for the listing QR (installation setting)"
+      "no-public-origin": "The listing QR code cannot be created"
     },
     "unusable": {
       "title": "Reel not possible",

@@ -203,6 +203,54 @@ ETag παραγώγων άθικτο, κανένα νέο finalize.
 **κάθε** ανέβασμα raster, όχι μόνο την κεφαλίδα ⇒ `FINALIZE_RUNTIME.imageDimensions.concurrency` 4 → **2** (μετρήσεις στο
 ADR-880 §4.2.1). Η συμπλήρωση δεν κατεβάζει ολόκληρα σε `dryRun`.
 
+### 3.7.4 🧬 Το αποτύπωμα περιεχομένου — `contentSha256` (2026-12-07, ADR-956 Δ59 · ADR-841 Α14.7.6)
+
+**Πρόβλημα.** Στο Reel της «LV-test Ιδιοκτησίας» η ίδια φωτογραφία ανέβηκε δύο φορές: δύο εγγραφές, δύο `fileId`, δύο κλειδιά
+ραφιού — **ίδια bytes**. Τα διπλά **url** τα πιάνει ήδη ο Reel (ADR-956 Δ59). Τα διπλά **περιεχόμενα** δεν τα βλέπει κανείς,
+γιατί κανένα γεγονός της εγγραφής δεν λέει «τι bytes είναι αυτά». Το αδρανές `FileRecord.hash` δεν το γράφει κανείς, και
+είναι γραφόμενο από τον browser (δεν ανήκει στα `measuredKeys`) ⇒ **δεν** χρησιμοποιείται.
+
+**Έρευνα — τι κάνουν οι μεγάλοι.** Dropbox `content_hash`: ο server, **κάθε** αρχείο, SHA-256 δέντρο ανά μπλοκ 4 MiB.
+Google Drive `md5Checksum`: output-only, **κάθε** δυαδικό αρχείο. Και οι δύο: ο **server** μετρά, ο πελάτης διαβάζει.
+
+**Απόφαση (Giorgio 2026-12-07: «ο browser δεν γράφει hash» · «όπως οι μεγάλοι, χωρίς εκπτώσεις»).**
+- **Κάθε αρχείο, κάθε μέγεθος** (ως τα 2 GB των βίντεο έργου), **απλό SHA-256 όλου του αρχείου, σε ροή**.
+- ⛔ **Όχι το δέντρο 4 MiB του Dropbox**: το έργο έχει ήδη **ένα** σχήμα αποτυπώματος (`server/storage/object-sha256.server`,
+  ADR-916), επιλεγμένο ώστε ο τρίτος να το επαληθεύει με `sha256sum`. Δεύτερο σχήμα = δεύτερη αλήθεια.
+- ⛔ **Όχι το MD5 του GCS**, αν και δωρεάν: λείπει στα σύνθετα αντικείμενα, και είναι σπασμένο — δύο διαφορετικά αρχεία
+  μπορούν να κατασκευαστούν «ίδια» και να κρύψουν το ένα πίσω από το άλλο σε μια προειδοποίηση.
+- **Πέρα από τους μεγάλους**: η μέτρηση είναι **καρφωμένη στη γενιά** (ποτέ αποτύπωμα νέων bytes κάτω από παλιό γεγονός) και
+  στην **ιδιοκτησία** της εγγραφής (η ΙΔΙΑ κρίση με κάθε μετρημένο γεγονός), και **κλειδωμένη στους κανόνες**.
+
+**Υλοποίηση — SSoT, κανένα αντίγραφο.**
+- Ροή: `lib/storage/sha256-pass-through.ts` → νέο `sha256OfStream(source, expectedSize)` (το «διάβασε–μέτρα–πέτα» + έλεγχος
+  κομμένης ροής που ζούσε μέσα στο `object-sha256.server`, το οποίο τώρα το καλεί). Βγήκε το `import 'server-only'`: το
+  αρχείο **προβάλλεται** στα Functions (ADR-874)· μένει server-only εκ κατασκευής (`crypto`/`stream`).
+- Πυρήνας (προβαλλόμενος): `lib/files/stored-content-sha256.ts` — `contentSha256Of` (ο ΕΝΑΣ αναγνώστης, `isSha256Hex`) ·
+  `needsContentSha256` · `contentSha256RecordUpdate` · `contentSha256RecordVerdict`.
+- Κρίση ιδιοκτησίας: εξήχθη από το `stored-image-dimensions` στο `lib/files/stored-object-ownership.ts`
+  (`storedObjectOwnershipVerdict` · `StoredFactRecordVerdict`)· το `DimensionsRecordVerdict` είναι πλέον ψευδώνυμο.
+- Functions: **ξεχωριστός handler** `contentHash` (`functions/storage/content-hash-onfinalize.ts`), gen1 + gen2 ΕΕ — άλλο
+  γεγονός, άλλο προφίλ κόστους (όλα τα bytes, ως 2 GB) από τις διαστάσεις (κεφαλίδα · 60s). Το κοινό I/O (`fileRecordRefOf` ·
+  transaction ίδιου κάδου · `downloadOrNull`) εξήχθη στο `functions/storage/file-record-fact-write.ts`, που το μοιράζονται
+  και οι δύο handlers. Runtime `contentHash: { 540s, 512MiB, concurrency 1 }`.
+- Transaction συμπλήρωσης: η «διάβασε · κρίνε · γράψε μόνο αν `write`» ήταν γραμμένη **δύο** φορές στη συμπλήρωση
+  (διαστάσεις · βίντεο) και θα γινόταν τρίτη ⇒ εξήχθη στο `server/files/measured-fact-transaction.ts` (`writeMeasuredFact`),
+  που την καλούν και οι τρεις (ίδια συμπεριφορά). Ο δίδυμός της στα Functions είναι το `recordOnDocument` (άλλο build).
+- Συμπλήρωση: `server/files/content-sha256-backfill.ts` (`statObjects` → `sha256OfStoredObject` → `writeMeasuredFact`), μέσα στον
+  **ίδιο** βρόχο/route (`/api/admin/backfill-image-dimensions`). Η αναφορά έχει χωριστό `contentHash: { candidates ·
+  outcomes · deferred }`. **Προϋπολογισμός** `CONTENT_HASH_BUDGET_MS = 240s` ανά εκτέλεση (route 300s): ό,τι δεν πρόλαβε
+  = `deferred`, συνεχίζει στο επόμενο POST. Το GET **δεν** διαβάζει bytes.
+- Κανόνες: `measuredKeys()` + `'contentSha256'`· σουίτες `files.rules` (`MEASURED_FIELD_CASES`) + `files-personal.rules`.
+
+**⏳ Ανοιχτό πριν το deploy.** Το 540s/512MiB είναι **σχέδιο, όχι μέτρηση**: θέλει μέτρηση χρόνου ροής GCS → SHA-256 για
+αντικείμενο 500 MB–2 GB σε συνθήκες Function. Αν δεν χωρά, γυρνά στον Giorgio (π.χ. ουρά Cloud Tasks / Cloud Run job).
+Deploy Functions + κανόνων και εκτέλεση της συμπλήρωσης **μόνο** με εντολή Giorgio.
+
+**Γνωστό όριο.** Το αποτύπωμα είναι του **πρωτοτύπου**. Δύο πρωτότυπα που διαφέρουν **μόνο** σε μεταδεδομένα (π.χ. EXIF) έχουν
+διαφορετικό αποτύπωμα, ενώ το ράφι τα κάνει ίδιο webp (αφαιρεί EXIF/GPS). Στο Reel τα πιάνει ήδη το dedupe url· τα «παρόμοια»
+είναι η Φάση 5 (perceptual hash) — απόφαση Giorgio.
+
 ## 4. Η γκαλερί της κεφαλίδας (Φ.Γ)
 
 - **Κέλυφος** `components/shared/gallery/SnapGallery.tsx` (+ `use-gallery-scroller.ts`, μετακόμισε): ul/li scroll-snap, βελάκια, βαθμίδωση,
@@ -1081,6 +1129,11 @@ File is in the owner's trash»* — **μήνυμα, όχι προβολή**· τ
 
 ## Changelog
 
+- **2026-12-07** — §3.7.4: τέταρτο μετρημένο γεγονός, `contentSha256` (αποτύπωμα περιεχομένου, κάθε αρχείο, server-only).
+  Νέος handler `contentHash` (gen1 + gen2 ΕΕ) · εξαγωγή `file-record-fact-write` (Functions) και `stored-object-ownership`
+  (lib) · `sha256OfStream` στο `sha256-pass-through` (προβαλλόμενο, χωρίς `server-only`) · συμπλήρωση στον ίδιο βρόχο με
+  προϋπολογισμό 240s · `measuredKeys()` +`contentSha256`. ⛔ Deploy Functions/κανόνων **μόνο** με εντολή Giorgio· το
+  runtime (540s/512MiB) θέλει μέτρηση πριν το deploy.
 - **2026-12-05** — §3.7: τρίτο γεγονός του asset, `imageFocalPoint` (ADR-957 §3.25 Β4 · ADR-880 §4.2.1): ίδιος γραφέας
   (`image-dimensions-onfinalize` + συμπλήρωση), ίδια transaction/ιδεμποτία· ολόκληρο αντικείμενο ⇒ concurrency 4 → 2.
   `measuredKeys()` +`imageFocalPoint`. ⛔ Deploy Functions/κανόνων και εκτέλεση συμπλήρωσης **μόνο** με εντολή Giorgio.

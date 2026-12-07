@@ -35,10 +35,6 @@ import * as functions from 'firebase-functions/v1';
 import * as admin from 'firebase-admin';
 import sharp from 'sharp';
 
-import { COLLECTIONS } from '../config/firestore-collections';
-import { STORAGE_PATH_SEGMENTS } from '../generated/config/domain-constants';
-import { isFileCompanionObjectName } from '../generated/lib/files/file-companion-objects';
-import { fileStorageBucketNameOf } from '../generated/lib/files/file-storage-placement';
 import {
   imageDimensionsFromMetadata,
   imageDimensionsToMetadata,
@@ -53,96 +49,18 @@ import {
   probeVideoFacts,
   videoFactsRecordUpdate,
   videoFactsRecordVerdict,
-  type DimensionsRecordSnapshot,
   type DimensionsRecordVerdict,
 } from '../generated/lib/images/stored-image-dimensions';
 import { isIsoBmffVideoContentType } from '../generated/lib/media/video-facts';
 import { fileStorageBucketNames } from './file-record-bucket';
+import { downloadOrNull, fileRecordRefOf, isNotFound, recordOnDocument } from './file-record-fact-write';
 import { finalizedObjectOf, type FinalizedObject } from './finalized-object';
 import { FINALIZE_RUNTIME, gen1Memory } from './finalize-runtime';
-
-/** Η εγγραφή που **ίσως** κατέχει το αντικείμενο — η ιδιοκτησία κρίνεται μετά, από το `storagePath` της. */
-export interface FileRecordRef {
-  readonly collection: string;
-  readonly fileId: string;
-}
-
-/**
- * Ρίζα κατόχου ⇒ συλλογή εγγραφών (ADR-866 §5.2 — κάτοπτρο του `FILE_COLLECTION` της εφαρμογής: `company` ⇒ `FILES`,
- * `personal` ⇒ `FILES_PERSONAL`). Ρητά `COLLECTIONS.X`: η προβολή (ADR-874) υπολογίζει τα κλειδιά από **αυτή** τη μορφή.
- */
-const RECORD_COLLECTION_OF_ROOT: Readonly<Record<string, string>> = {
-  [STORAGE_PATH_SEGMENTS.COMPANIES]: COLLECTIONS.FILES,
-  [STORAGE_PATH_SEGMENTS.PEOPLE]: COLLECTIONS.FILES_PERSONAL,
-};
-
-/**
- * `{companies|people}/{owner}/…/files/{fileId}.{ext}` ⇒ εγγραφή υποψήφια. Τα μονοπάτια αρχείων είναι **μόνο IDs**
- * (ADR-031), άρα το όνομα ως την πρώτη τελεία είναι η ταυτότητα. Κάθε άλλο σχήμα (avatar, υφές, συνοδευτικά) ⇒ `null` —
- * κανένα κατέβασμα για αντικείμενο που δεν έχει εγγραφή να ενημερώσει.
- * 🔴 Τα συνοδευτικά ζουν **στον ίδιο φάκελο** (`file_x_thumb.webp`): χωρίς το μητρώο, το «ως την πρώτη τελεία» έβγαζε
- * εγγραφή-φάντασμα `file_x_thumb` ⇒ λήψη + `sharp` + metadata + transaction για **κάθε** μικρογραφία (ADR-899 §9 θέμα 6).
- */
-export function fileRecordRefOf(objectName: string): FileRecordRef | null {
-  if (isFileCompanionObjectName(objectName)) return null;
-  const segments = objectName.split('/');
-  const collection = RECORD_COLLECTION_OF_ROOT[segments[0]];
-  if (collection === undefined || segments.length < 4) return null;
-  if (segments[segments.length - 2] !== STORAGE_PATH_SEGMENTS.FILES) return null;
-  const fileId = segments[segments.length - 1].split('.')[0];
-  return fileId ? { collection, fileId } : null;
-}
 
 /** Ο κινητήρας δεμένος στο `sharp` των Functions — σιωπηλή αποτυχία: το σημείο είναι βελτίωση, όχι μέτρηση. */
 const focalPoints = focalPointDetector(sharp);
 
-type StorageFile = ReturnType<ReturnType<ReturnType<typeof admin.storage>['bucket']>['file']>;
-
-const isNotFound = (error: unknown): boolean => (error as { code?: number }).code === 404;
 const isPreconditionFailed = (error: unknown): boolean => (error as { code?: number }).code === 412;
-
-async function downloadOrNull(file: StorageFile, range?: { start: number; end: number }): Promise<Uint8Array | null> {
-  try {
-    const [bytes] = await file.download(range);
-    return bytes;
-  } catch (error) {
-    if (isNotFound(error)) return null;
-    throw error;
-  }
-}
-
-/** Η κρίση του πυρήνα για **ένα** είδος μέτρησης + τα πεδία που γράφει — εικόνα ή βίντεο, ίδια transaction. */
-interface RecordWrite {
-  readonly judge: (record: DimensionsRecordSnapshot | null, objectName: string) => DimensionsRecordVerdict;
-  readonly update: Readonly<Record<string, unknown>>;
-}
-
-/** (β) Η εγγραφή — transaction, κρίση από τον πυρήνα + ίδιος κάδος. */
-async function recordOnDocument(
-  ref: FileRecordRef,
-  object: FinalizedObject & { readonly name: string },
-  write: RecordWrite,
-): Promise<DimensionsRecordVerdict> {
-  const db = admin.firestore();
-  const docRef = db.collection(ref.collection).doc(ref.fileId);
-  return db.runTransaction(async (tx) => {
-    const snap = await tx.get(docRef);
-    const record = snap.exists ? (snap.data() ?? {}) : null;
-    if (record !== null && !recordLivesIn(record, object.bucket)) return 'not-this-object';
-    const verdict = write.judge(record, object.name);
-    if (verdict === 'write') tx.update(docRef, write.update);
-    return verdict;
-  });
-}
-
-/** Η εγγραφή ζει στον κάδο του γεγονότος; Άγνωστη θέση ⇒ όχι (fail-closed, ποτέ μαντεψιά). */
-function recordLivesIn(record: Record<string, unknown>, bucketName: string): boolean {
-  try {
-    return fileStorageBucketNameOf(record, fileStorageBucketNames()) === bucketName;
-  } catch {
-    return false;
-  }
-}
 
 /**
  * **Το μήνυμα λέει την έκβαση** (ADR-899 §9 θέμα 6): ως εδώ φτάνει μόνο ό,τι **μετρήθηκε** και γράφτηκε στο metadata του

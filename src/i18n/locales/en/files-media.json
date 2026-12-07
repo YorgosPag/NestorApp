@@ -277,6 +277,8 @@
     "photo": "Photo",
     "selectFile": "Select file",
     "loadError": "Failed to load",
+    "sameAs": "Same as: {name}",
+    "sameAsHint": "Identical content (same bytes) as “{name}”",
     "videoPlayer": "Video player",
     "play": "Play",
     "pause": "Pause",

@@ -20,7 +20,7 @@
  */
 
 /** Οι handlers «νέο αντικείμενο» — κλειστό σύνολο· καθένας έχει binding σε **κάθε** κάδο που ακούμε. */
-export const FINALIZE_HANDLER_IDS = ['orphanMarker', 'dxfThumbnail', 'imageDimensions'] as const;
+export const FINALIZE_HANDLER_IDS = ['orphanMarker', 'dxfThumbnail', 'imageDimensions', 'contentHash'] as const;
 export type FinalizeHandlerId = (typeof FINALIZE_HANDLER_IDS)[number];
 
 export interface FinalizeRuntime {
@@ -38,6 +38,12 @@ export const FINALIZE_RUNTIME: Readonly<Record<FinalizeHandlerId, FinalizeRuntim
   // JPEG 71MB +49MB / 2,5s · PNG 6000×4000 +101MB). Με 4 ταυτόχρονα: 4×50MB bytes + ~100MB αποκωδικοποίησης + βάση
   // ⇒ στο όριο των 512MiB. Με 2 ⇒ ~200MB περιθώριο. Η καθυστέρηση δεν μετρά (γεγονός ασύγχρονο).
   imageDimensions: { timeoutSeconds: 60, memoryMiB: 512, concurrency: 2 },
+  // ADR-899 §3.7.4 — αποτύπωμα **όλων** των bytes κάθε αρχείου (ως 2 GB), **σε ροή**: η μνήμη είναι σταθερή (κομμάτια
+  // ροής), το βάρος είναι χρόνος (ανάγνωση στην ίδια περιοχή + SHA-256 σε CPU). 540s = το ανώτατο event function.
+  // 512MiB για την CPU που δίνει η πλατφόρμα μαζί της (το SHA-256 είναι CPU-bound), όχι για μνήμη. `concurrency: 1`:
+  // δύο ροές 2 GB θα μοιράζονταν την ίδια CPU και θα διπλασίαζαν τον χρόνο της καθεμιάς.
+  // ⏳ Οι τιμές ΕΠΙΚΥΡΩΝΟΝΤΑΙ με μέτρηση μεγάλου αντικειμένου πριν από το πρώτο deploy (ADR-899 §3.7.4).
+  contentHash: { timeoutSeconds: 540, memoryMiB: 512, concurrency: 1 },
 };
 
 /** Η ίδια μνήμη στο λεξιλόγιο του gen1 (`runWith`). */

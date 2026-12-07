@@ -27,7 +27,10 @@ import { useFilesNotifications } from '@/hooks/notifications/useFilesNotificatio
 import { useFileClassification, isAIClassifiable } from './useFileClassification';
 import { createModuleLogger } from '@/lib/telemetry';
 import type { FileRecord } from '@/types/file-record';
-import type { FileClassification } from '@/config/domain-constants';
+import { FILE_CLASSIFICATIONS, type FileClassification } from '@/config/domain-constants';
+import { publishDuplicateConflicts } from '@/lib/files/duplicate-content-groups';
+import { isPubliclyClassified } from '@/services/listings/agency-media-publication';
+import type { useConfirmDialog } from '@/hooks/useConfirmDialog';
 import { fileCustodyKindOf, sharedFileCustodyKindOf } from '@/lib/files/file-custody';
 import type { CustodyKind } from '@/lib/workspace/custody-scope';
 import { nowISO } from '@/lib/date-local';
@@ -164,6 +167,33 @@ export async function classifyFilesInBatch(
   }
 }
 
+type ConfirmFn = ReturnType<typeof useConfirmDialog>['confirm'];
+type TranslateFn = ReturnType<typeof useTranslation>['t'];
+
+/**
+ * 🧬 **Προειδοποίηση πριν δημοσιευτούν ίδια bytes δύο φορές** (ADR-841 Α14.7.6 · πρότυπο Google Photos «already backed
+ * up»). Ο ΕΝΑΣ κριτής (`publishDuplicateConflicts`) πάνω σε **όλη** τη συλλογή — το ήδη δημόσιο αρχείο μπορεί να είναι
+ * εκτός φίλτρου. Προειδοποίηση, **όχι** φραγμός: «Ακύρωση» ή «Δημοσίευση ούτως ή άλλως». `true` = προχώρα.
+ */
+async function confirmPublishDuplicates(
+  peers: readonly FileRecord[],
+  selectedIds: ReadonlySet<string>,
+  confirm: ConfirmFn,
+  t: TranslateFn,
+): Promise<boolean> {
+  const conflicts = publishDuplicateConflicts(peers, selectedIds, isPubliclyClassified);
+  if (conflicts.length === 0) return true;
+  const pairs = conflicts
+    .map(({ file, sameAs }) => t('batch.publishDuplicatesPair', { file: file.displayName, sameAs: sameAs.displayName }))
+    .join(' · ');
+  return confirm({
+    title: t('batch.publishDuplicatesTitle', { count: conflicts.length }),
+    description: t('batch.publishDuplicatesDescription', { pairs }),
+    variant: 'warning',
+    confirmText: t('batch.publishDuplicatesConfirm'),
+  });
+}
+
 // ============================================================================
 // TYPES
 // ============================================================================
@@ -171,6 +201,13 @@ export async function classifyFilesInBatch(
 interface UseBatchFileOperationsParams {
   /** Current file list (filtered) */
   files: FileRecord[];
+  /**
+   * 🧬 **Όλη** η συλλογή της οντότητας (όχι μόνο η φιλτραρισμένη) — η προειδοποίηση δημοσίευσης συγκρίνει με ό,τι είναι
+   * **ήδη** δημόσιο, ακόμη κι αν το φίλτρο το κρύβει. Απόν ⇒ τα `files`.
+   */
+  contentPeers?: readonly FileRecord[];
+  /** Ο διάλογος επιβεβαίωσης της οθόνης (`useConfirmDialog`)· απών ⇒ καμία προειδοποίηση δημοσίευσης. */
+  confirm?: ConfirmFn;
   /** Current authenticated user ID */
   currentUserId: string;
   /** Refetch files callback */
@@ -208,6 +245,8 @@ interface UseBatchFileOperationsReturn {
 
 export function useBatchFileOperations({
   files,
+  contentPeers,
+  confirm,
   currentUserId,
   refetch,
 }: UseBatchFileOperationsParams): UseBatchFileOperationsReturn {
@@ -257,10 +296,15 @@ export function useBatchFileOperations({
   // ---- Batch Classify ----
 
   const handleBatchClassify = useCallback(async (classification: FileClassification) => {
+    if (
+      classification === FILE_CLASSIFICATIONS.PUBLIC &&
+      confirm !== undefined &&
+      !(await confirmPublishDuplicates(contentPeers ?? files, selectedIds, confirm, t))
+    ) return;
     await classifyFilesInBatch(Array.from(selectedIds), classification);
     setSelectedIds(new Set());
     refetch();
-  }, [selectedIds, refetch]);
+  }, [selectedIds, refetch, confirm, contentPeers, files, t]);
 
   // ---- Batch Archive ----
 

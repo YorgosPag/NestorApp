@@ -318,7 +318,7 @@ export function EntityFilesManagerSurface({
     handleBatchArchive: batchArchiveRaw,
     handleAIClassify, aiClassifying,
   } = useBatchFileOperations({
-    files: filteredFiles, currentUserId, refetch,
+    files: filteredFiles, contentPeers: files, confirm, currentUserId, refetch,
   });
 
   const handleBatchDelete = useCallback(async () => {

@@ -103,6 +103,8 @@ const MEASURED_FIELD_CASES = [
     stored: { codec: 'hevc', durationSec: 12.5, width: 1080, height: 1920, fastStart: false },
     forged: { codec: 'h264', durationSec: 12.5, width: 1080, height: 1920, fastStart: true },
   },
+  // ADR-899 §3.7.4 — το αποτύπωμα περιεχομένου: ο πελάτης δεν «κάνει» δύο διαφορετικά αρχεία ίδια (ψευδές «Ίδια με»).
+  { key: 'contentSha256', stored: 'a'.repeat(64), forged: 'b'.repeat(64) },
 ] as const;
 
 const UPDATE_LEGS = [

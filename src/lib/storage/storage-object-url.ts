@@ -192,7 +192,7 @@ export type StorageUrlScheme =
   | 'internal-proxy'
   /**
    * `http://localhost:9199/v0/b/{bucket}/o/{encoded}?alt=media&token=…` — ο εξομοιωτής Storage, ίδια μορφή διαδρομής με
-   * το `firebase-download-token`. Αναγνωρίζεται **ΜΟΝΟ** όταν είναι ανοιχτή η σημαία του εξομοιωτή (`lib/storage/storage-emulator`).
+   * το `firebase-download-token` — **ή** `http://localhost:9199/{bucket}/{path}` (μορφή GCS, δημόσιο ράφι). Αναγνωρίζεται **ΜΟΝΟ** όταν είναι ανοιχτή η σημαία του εξομοιωτή (`lib/storage/storage-emulator`).
    */
   | 'firebase-emulator';
 
@@ -279,6 +279,16 @@ function readGcsPath(pathname: string, scheme: StorageUrlScheme): StorageObjectR
 }
 
 /**
+ * Ο εξομοιωτής σερβίρει **δύο** μορφές διαδρομής στην ίδια προέλευση: `/v0/b/{b}/o/{enc}` (Firebase, κρίνεται από κανόνες)
+ * και `/{b}/{path}` (GCS — ό,τι γράφει το `publicShelfUrl` για το δημόσιο ράφι, ADR-841 §7 Α12). Συμμετρία γραφέα/αναγνώστη.
+ */
+function readEmulatorPath(pathname: string): StorageObjectRef {
+  return pathname.startsWith('/v0/b/')
+    ? readFirebasePath(pathname, 'firebase-emulator')
+    : readGcsPath(pathname, 'firebase-emulator');
+}
+
+/**
  * `/api/storage/file/{seg}/{seg}/…` → το object name.
  *
  * ⚠️ Εδώ οι κάθετες είναι **πραγματικές** και κάθε τμήμα είναι χωριστά
@@ -333,7 +343,7 @@ export function storageObjectFromUrl(rawUrl: string): StorageObjectRef {
     return unreadable('not-a-url');
   }
 
-  if (isStorageEmulatorOrigin(parsed)) return readFirebasePath(parsed.pathname, 'firebase-emulator');
+  if (isStorageEmulatorOrigin(parsed)) return readEmulatorPath(parsed.pathname);
 
   const scheme = HOST_SCHEME[parsed.hostname.toLowerCase()];
   if (scheme === undefined) return unreadable('unknown-provider');

@@ -18,9 +18,8 @@ import 'server-only';
  */
 
 import type { File } from '@google-cloud/storage';
-import { pipeline } from 'stream/promises';
 
-import { sha256PassThrough } from '@/lib/storage/sha256-pass-through';
+import { sha256OfStream } from '@/lib/storage/sha256-pass-through';
 
 import { pinnedToGeneration } from './placement-copy';
 
@@ -38,25 +37,19 @@ export type StoredObjectSha256 =
 
 const isNotFound = (error: unknown): boolean => (error as { code?: number }).code === 404;
 
-/** Καταναλωτής που απλώς αδειάζει τη ροή — τα bytes περνούν από τον μετρητή και πετιούνται. */
-async function discard(source: AsyncIterable<unknown>): Promise<void> {
-  for await (const chunk of source) void chunk;
-}
-
 /**
  * **Το sha256 του αντικειμένου, στη γενιά του `file.metadata`.** Πετά σε βλάβη και όταν διαβάστηκαν άλλα bytes από όσα
- * δηλώνει το μέγεθος (κομμένη ροή) — ποτέ αποτύπωμα μισού αρχείου.
+ * δηλώνει το μέγεθος (κομμένη ροή) — ποτέ αποτύπωμα μισού αρχείου. Η ροή και ο έλεγχος μεγέθους ζουν στο ΕΝΑ
+ * `sha256OfStream`· εδώ μένει μόνο η καρφωμένη γενιά και η ερμηνεία του 404.
  */
 export async function sha256OfStoredObject(file: File): Promise<StoredObjectSha256> {
   const { generation, size } = file.metadata;
   if (generation === undefined) throw new Error(`Object ${file.name} has no measured generation`);
-  const hash = sha256PassThrough();
   try {
-    await pipeline(pinnedToGeneration(file).createReadStream(), hash.stream, discard);
+    const measured = await sha256OfStream(pinnedToGeneration(file).createReadStream(), Number(size));
+    return { kind: 'hashed', sha256: measured.sha256, size: measured.size, generation: String(generation) };
   } catch (error) {
     if (isNotFound(error)) return { kind: 'absent' };
     throw error;
   }
-  if (hash.bytes() !== Number(size)) throw new Error(`Object ${file.name}: read ${hash.bytes()} bytes, expected ${String(size)}`);
-  return { kind: 'hashed', sha256: hash.digestHex(), size: hash.bytes(), generation: String(generation) };
 }

@@ -87,7 +87,12 @@ function ListingReelStudio({ exit, listingId, custody, listing, agency }: Studio
   const { build, aspect } = reel;
   const leadingTabs = useOptionsTabs(build.kind === 'built' ? build.readiness.advice : NO_ADVICE, reel);
   const frame = (children: ReactNode) => <ReelFrame prefix={K} exit={exit}>{children}</ReelFrame>;
-  if (build.kind === 'incomplete') return frame(<ListingReelGaps gaps={build.gaps} photoCount={build.photoCount} />);
+  if (build.kind === 'incomplete') {
+    return frame(
+      <ListingReelGaps gaps={build.gaps} photoCount={build.photoCount} duplicateCount={build.duplicateCount}
+        listingId={listingId} custody={custody} onLeave={exit.kind === 'close' ? exit.onClose : undefined} />,
+    );
+  }
   if (build.kind === 'pending') return frame(<ReelPending />);
   return (
     <ReelAssetsGate prefix={K} exit={exit} assets={reel.assets}>

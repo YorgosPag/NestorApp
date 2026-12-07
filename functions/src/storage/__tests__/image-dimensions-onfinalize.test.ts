@@ -75,7 +75,8 @@ jest.mock('../../generated/lib/media/mp4-boxes', () => ({
 }));
 const VP9 = { codec: 'vp9', durationSec: 12, width: 1920, height: 1080, fastStart: false };
 
-import { fileRecordRefOf, recordImageDimensionsOnFinalize } from '../image-dimensions-onfinalize';
+import { fileRecordRefOf } from '../file-record-fact-write';
+import { recordImageDimensionsOnFinalize } from '../image-dimensions-onfinalize';
 import type { FinalizedObject } from '../finalized-object';
 
 const NAME = 'companies/comp_1/entities/property/prop_1/domains/sales/categories/photos/files/file_a.jpg';
