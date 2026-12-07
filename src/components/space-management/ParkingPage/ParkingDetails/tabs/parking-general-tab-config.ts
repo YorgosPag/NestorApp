@@ -10,6 +10,7 @@
  */
 
 import type { ParkingSpot, ParkingSpotType } from '@/hooks/useFirestoreParkingSpots';
+import { PARKING_LOCATION_ZONES, type ParkingLocationZone } from '@/types/parking';
 import {
   operationalDraftOf,
   type OperationalStatusDraft,
@@ -39,6 +40,8 @@ export interface ParkingFormState {
   operationalStatus: OperationalStatusDraft;
   /** ADR-903 §6 — ο όροφος-φιλοξενών (`''` = κανένας). */
   floorId: string;
+  /** ADR-588 Φ4α — ζώνη θέσης, προαιρετική (`''` = καμία· στέλνεται ως `null` στον καθαρισμό). */
+  locationZone: ParkingLocationZone | '';
   location: string;
   area: string;
   description: string;
@@ -59,6 +62,36 @@ export const PARKING_TYPES: LabelKeyOption<ParkingSpotType>[] = [
   { value: 'visitor', labelKey: 'general.types.visitor' },
 ];
 
+/**
+ * ADR-588 Φ4α — οι ζώνες θέσης, **παραγόμενες** από τη ρίζα `PARKING_LOCATION_ZONES` (καμία δεύτερη απαρίθμηση,
+ * CHECK 3.73). Κλειδί i18n στο ns `parking`.
+ */
+export const PARKING_ZONE_OPTIONS: ReadonlyArray<LabelKeyOption<ParkingLocationZone>> =
+  PARKING_LOCATION_ZONES.map((value) => ({ value, labelKey: `locationZone.${value}` }));
+
+/**
+ * «Καμία ζώνη» = **δηλωμένη** τιμή του επιλογέα, ποτέ `''`: το Radix Select δεσμεύει το κενό (CHECK 3.48) και χωρίς
+ * ρητή επιλογή μια δηλωμένη ζώνη **δεν αδειάζει** από το UI. Μοτίβο `ImportPriceTarget` (`NO_TARGET`).
+ * Ζει **μόνο** στο σύνορο του επιλογέα: η φόρμα κρατά `''`, ο server παίρνει `null`.
+ */
+export const NO_PARKING_ZONE = 'none';
+export type ParkingZoneChoice = ParkingLocationZone | typeof NO_PARKING_ZONE;
+
+export const PARKING_ZONE_CHOICES: ReadonlyArray<LabelKeyOption<ParkingZoneChoice>> = [
+  { value: NO_PARKING_ZONE, labelKey: 'locationZone.none' },
+  ...PARKING_ZONE_OPTIONS,
+];
+
+/** Φόρμα → επιλογέας: η αδήλωτη ζώνη φαίνεται ως «Καμία». */
+export function zoneChoiceOf(zone: ParkingLocationZone | ''): ParkingZoneChoice {
+  return zone === '' ? NO_PARKING_ZONE : zone;
+}
+
+/** Επιλογέας → φόρμα: «Καμία» ⇒ `''` (που το PATCH στέλνει ως `null`). */
+export function zoneOfChoice(choice: ParkingZoneChoice): ParkingLocationZone | '' {
+  return choice === NO_PARKING_ZONE ? '' : choice;
+}
+
 // ============================================================================
 // HELPERS
 // ============================================================================
@@ -70,6 +103,8 @@ export function buildFormState(parking: ParkingSpot): ParkingFormState {
     type: parking.type || DEFAULT_PARKING_TYPE,
     operationalStatus: operationalDraftOf(parking),
     floorId: parking.floorId || '',
+    // Ο αναγνώστης (mapper) επιστρέφει ήδη μόνο έγκυρη ζώνη ή `null` — καμία δεύτερη επικύρωση εδώ.
+    locationZone: parking.locationZone ?? '',
     location: parking.location || '',
     area: parking.area !== undefined ? String(parking.area) : '',
     description: parking.description || '',

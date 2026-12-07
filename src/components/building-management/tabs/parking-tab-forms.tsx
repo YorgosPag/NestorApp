@@ -18,7 +18,8 @@ import { Spinner } from '@/components/ui/spinner';
 import { cn } from '@/lib/utils';
 import { useSemanticColors } from '@/ui-adapters/react/useSemanticColors';
 import type { ParkingSpotType, ParkingLocationZone } from '@/types/parking';
-import { PARKING_TYPES, PARKING_LOCATION_ZONES } from '@/types/parking';
+import { PARKING_TYPES } from '@/types/parking';
+import { PARKING_ZONE_OPTIONS } from '@/components/space-management/ParkingPage/ParkingDetails/tabs/parking-general-tab-config';
 import { OPERATIONAL_STATUS_SELECT_OPTIONS } from '@/lib/spaces/space-operational-draft';
 import { OperationalStatusSelect } from '@/components/shared/unit-status/OperationalStatusSelect';
 import { FloorSelect } from '@/components/shared/FloorSelectField';
@@ -32,8 +33,6 @@ import type { OperationalStatus } from '@/constants/operational-statuses';
 
 const PARKING_TYPE_OPTIONS: ReadonlyArray<LabelKeyOption<ParkingSpotType>> =
   PARKING_TYPES.map((value) => ({ value, labelKey: `types.${value}` }));
-const PARKING_ZONE_OPTIONS: ReadonlyArray<LabelKeyOption<ParkingLocationZone>> =
-  PARKING_LOCATION_ZONES.map((value) => ({ value, labelKey: `locationZone.${value}` }));
 
 interface ParkingCreateFormProps {
   state: ReturnType<typeof useParkingTabState>;

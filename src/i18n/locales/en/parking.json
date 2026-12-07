@@ -34,6 +34,7 @@
     "rooftop": "Rooftop",
     "covered_outdoor": "Covered Outdoor",
     "placeholder": "Select zone",
+    "none": "None",
     "all": "All zones"
   },
   "general": {

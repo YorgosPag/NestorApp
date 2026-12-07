@@ -16,8 +16,8 @@
  * @see SPEC-256A — optimistic versioning (`useVersionedSave`)
  */
 
-import { useCallback } from 'react';
-import type { ParkingSpot, ParkingSpotType } from '@/hooks/useFirestoreParkingSpots';
+import { useCallback, useMemo } from 'react';
+import type { ParkingSpotType } from '@/hooks/useFirestoreParkingSpots';
 import { Car } from 'lucide-react';
 import { useIconSizes } from '@/hooks/useIconSizes';
 import { useTypography } from '@/hooks/useTypography';
@@ -30,12 +30,9 @@ import {
 } from '@/services/parking-mutation-gateway';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { LabeledInputField } from '@/components/shared/space-info/LabeledInputField';
-import {
-  createSpaceDraft,
-  createSpacePatch,
-  buildSpaceRealtimeUpdates,
-  type SpacePayloadBuilder,
-} from '@/components/shared/space-info/space-payload-builder';
+import { LabeledSelect } from '@/components/shared/forms/LabeledSelect';
+import { translateOptions } from '@/lib/forms/translate-options';
+import { buildSpaceRealtimeUpdates } from '@/components/shared/space-info/space-payload-builder';
 import { SpaceCoreFields } from '@/components/shared/space-info/SpaceCoreFields';
 import { useSpaceFormState } from '@/components/shared/space-info/useSpaceFormState';
 import { cn } from '@/lib/utils';
@@ -55,40 +52,17 @@ import { DescriptionNotesCard } from '@/components/shared/space-info/Description
 import {
   type ParkingGeneralTabProps,
   type ParkingFormState,
+  type ParkingZoneChoice,
   PARKING_TYPES,
+  PARKING_ZONE_CHOICES,
   DEFAULT_PARKING_TYPE,
   buildFormState,
+  zoneChoiceOf,
+  zoneOfChoice,
 } from './parking-general-tab-config';
+import { buildParkingDraft, buildParkingPatch } from './parking-general-payload';
 
 const logger = createModuleLogger('ParkingGeneralTab');
-
-// ============================================================================
-// PAYLOAD BUILDERS (module scope — referentially stable)
-// ============================================================================
-
-/** POST body: the shared space fields plus parking's own identity and location. */
-function buildParkingDraft(form: ParkingFormState, buildingId: string | null): SpacePayloadBuilder {
-  const draft = createSpaceDraft(
-    { number: form.name.trim(), type: form.type },
-    form,
-    buildingId,
-  );
-  draft.optionalText('location', form.location);
-  return draft;
-}
-
-/** PATCH body: only the fields that actually changed. */
-function buildParkingPatch(
-  form: ParkingFormState,
-  parking: ParkingSpot,
-  linkPayload: Record<string, unknown>,
-): SpacePayloadBuilder {
-  const patch = createSpacePatch(form, parking, linkPayload);
-  patch.textChanged('number', form.name, parking.number);
-  patch.valueChanged('type', form.type, parking.type || DEFAULT_PARKING_TYPE);
-  patch.textChanged('location', form.location, parking.location);
-  return patch;
-}
 
 // ============================================================================
 // COMPONENT
@@ -116,6 +90,9 @@ export function ParkingGeneralTab({
   const updateField = <K extends keyof ParkingFormState>(key: K, value: ParkingFormState[K]) => {
     setForm(prev => ({ ...prev, [key]: value }));
   };
+
+  // ADR-588 Φ4α — ζώνη θέσης: «Καμία» + οι ζώνες της ρίζας, μεταφρασμένες μία φορά.
+  const zoneChoices = useMemo(() => translateOptions(PARKING_ZONE_CHOICES, t), [t]);
 
   // ADR-233: createMode name auto-suggestion (SSoT hook)
   const applyNamePatch = useCallback<SpaceFormPatchApplier<ParkingSpotType>>(
@@ -243,7 +220,7 @@ export function ParkingGeneralTab({
               entityType="parking"
               buildingId={buildingLink.linkedId || ''}
               floorLevel={location.hostFloor?.number ?? ''}
-              locationZone={parking.locationZone || undefined}
+              locationZone={form.locationZone || undefined}
               label={t('general.fields.code')}
               placeholderFallback="A-PK-Y1.01"
               infoExample="π.χ. A-PK-Y1.01 (Κτίριο A, Parking, Υπόγ.1, #01)"
@@ -266,6 +243,15 @@ export function ParkingGeneralTab({
                 onChange: (v) => updateField('operationalStatus', v),
               }}
               area={{ value: form.area, onChange: handleAreaChange }}
+            />
+            {/* ADR-588 Φ4α — ζώνη θέσης σε create ΚΑΙ edit· «Καμία» ⇒ `null` στον server (καθαρίσιμη). */}
+            <LabeledSelect<ParkingZoneChoice>
+              size="sm"
+              label={t('locationZone.label')}
+              options={zoneChoices}
+              value={zoneChoiceOf(form.locationZone)}
+              onChange={(choice) => updateField('locationZone', zoneOfChoice(choice))}
+              disabled={!isEditing}
             />
           </div>
         </CardContent>
