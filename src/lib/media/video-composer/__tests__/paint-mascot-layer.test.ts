@@ -10,6 +10,7 @@ import { mascotFitInBox, paintMascotLayer, resolveMascotInk } from '../mascot/pa
 import { paintDraftingPaper, DRAFTING_PAPER } from '../paint-drafting-paper';
 import { renderTimelineFrame } from '../render-timeline-frame';
 import type { TimelineCanvasContext, TimelineMascotLayer } from '../timeline-types';
+import { painterWithRig } from './mascot-painter-fixtures';
 import { chapter, scene, timeline } from './timeline-fixtures';
 
 function recordingContext(log: string[]): TimelineCanvasContext {
@@ -88,25 +89,12 @@ describe('the owl drawing is frozen (ADR-956 Δ42β step 1: skeleton split ⇒ b
 });
 
 describe('the eye scales its offsets and gaze with its radius (ADR-956 Δ42β · Live2D/Rive normalised eye)', () => {
-  type PainterModule = typeof import('../mascot/paint-mascot-layer');
-  type CharactersModule = typeof import('../mascot/mascot-characters');
-  const CHARACTERS = '../mascot/mascot-characters';
   const LEFT_EYE = NESTOR_OWL_RIG.head.eyes[0].centre;
   const RIGHT_EYE = NESTOR_OWL_RIG.head.eyes[1].centre;
 
   /** The owl with both eyes at `radius`: the painter loaded on a vocabulary that returns that rig. */
-  function painterWithEyes(radius: number): PainterModule {
-    const rig = { ...NESTOR_OWL_RIG, head: { ...NESTOR_OWL_RIG.head, eyes: [{ centre: LEFT_EYE, radius }, { centre: RIGHT_EYE, radius }] as const } };
-    const holder: { module?: PainterModule } = {};
-    jest.isolateModules(() => {
-      jest.doMock(CHARACTERS, () => ({
-        ...jest.requireActual<CharactersModule>(CHARACTERS),
-        mascotCharacterOf: () => ({ audience: 'platform', rig }),
-      }));
-      holder.module = jest.requireActual<PainterModule>('../mascot/paint-mascot-layer');
-    });
-    if (holder.module === undefined) throw new Error('paint-mascot-layer not loaded');
-    return holder.module;
+  function painterWithEyes(radius: number): ReturnType<typeof painterWithRig> {
+    return painterWithRig({ ...NESTOR_OWL_RIG, head: { ...NESTOR_OWL_RIG.head, eyes: [{ centre: LEFT_EYE, radius }, { centre: RIGHT_EYE, radius }] } });
   }
 
   /** Offsets from the left eye's centre of its pupil and highlight discs, read from the canvas calls. */

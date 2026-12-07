@@ -29,6 +29,8 @@ export interface MascotStroke {
   readonly ink: MascotInk;
   readonly width: number;
   readonly round?: boolean;
+  /** Canvas `lineJoin` of this stroke; absent ⇒ `'miter'` (today's behaviour, the canvas default). */
+  readonly join?: 'miter' | 'round' | 'bevel';
 }
 
 export interface MascotShape {
@@ -72,6 +74,9 @@ export interface MascotView {
   readonly h: number;
 }
 
+/** The two limb bones of the skeleton — the ONE declaration of their names (rig field · paint order). */
+export type MascotLimb = 'limbLeft' | 'limbRight';
+
 export interface MascotRig {
   readonly view: MascotView;
   /** Ground under the character — never moves. */
@@ -82,6 +87,11 @@ export interface MascotRig {
   readonly limbLeft: MascotBone;
   /** The limb on the viewer's right — the one that waves hello. */
   readonly limbRight: MascotBone;
+  /**
+   * Limbs painted BEHIND the body (draw order is data of the skeleton — Spine/Rive), left before right.
+   * Absent ⇒ today's order: body, then both limbs in front.
+   */
+  readonly limbsBehindBody?: readonly MascotLimb[];
   readonly head: {
     readonly pivot: MascotPoint;
     /** Everything under the eyes (head shape, eye sockets). */

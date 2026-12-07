@@ -20,6 +20,7 @@ import {
   type MascotBone,
   type MascotEye,
   type MascotInk,
+  type MascotLimb,
   type MascotPoint,
   type MascotRig,
   type MascotShape,
@@ -84,6 +85,7 @@ function paintShape(ctx: TimelineCanvasContext, shape: MascotShape, palette: Mas
     ctx.strokeStyle = resolveMascotInk(shape.stroke.ink, palette);
     ctx.lineWidth = shape.stroke.width;
     ctx.lineCap = shape.stroke.round ? 'round' : 'butt';
+    ctx.lineJoin = shape.stroke.join ?? 'miter';
     if (outline) ctx.stroke(outline);
     else ctx.stroke();
   }
@@ -145,6 +147,14 @@ function paintHead(ctx: TimelineCanvasContext, head: MascotRig['head'], pose: Ma
   ctx.restore();
 }
 
+/** The limbs in paint order (left before right), each with the pose angle that turns it. */
+const LIMBS: readonly MascotLimb[] = ['limbLeft', 'limbRight'];
+const LIMB_ANGLE = { limbLeft: 'limbLeftDeg', limbRight: 'limbRightDeg' } as const satisfies Readonly<Record<MascotLimb, keyof MascotPose>>;
+
+function paintLimb(ctx: TimelineCanvasContext, rig: MascotRig, limb: MascotLimb, pose: MascotPose, palette: MascotPalette): void {
+  paintBone(ctx, rig[limb], palette, pose[LIMB_ANGLE[limb]]);
+}
+
 /** Fits a character's frame (`view`) into `box`, whole and centred, keeping its proportions. */
 export function mascotFitInBox(view: MascotView, box: PixelBox): { readonly scale: number; readonly x: number; readonly y: number } {
   const scale = Math.min(box.w / view.w, box.h / view.h);
@@ -170,9 +180,10 @@ export function paintMascotLayer(ctx: TimelineCanvasContext, layer: TimelineMasc
   ctx.translate(fit.x, fit.y);
   ctx.scale(fit.scale, fit.scale);
   paintShapes(ctx, rig.base, layer.palette);
+  const behind = rig.limbsBehindBody ?? [];
+  for (const limb of LIMBS) if (behind.includes(limb)) paintLimb(ctx, rig, limb, pose, layer.palette);
   paintBone(ctx, rig.body, layer.palette, 0, pose.breath);
-  paintBone(ctx, rig.limbLeft, layer.palette, pose.limbLeftDeg);
-  paintBone(ctx, rig.limbRight, layer.palette, pose.limbRightDeg);
+  for (const limb of LIMBS) if (!behind.includes(limb)) paintLimb(ctx, rig, limb, pose, layer.palette);
   paintHead(ctx, rig.head, pose, layer.palette);
   ctx.restore();
 }
