@@ -8,16 +8,16 @@
 
 import { useEffect, useMemo, useState } from 'react';
 
+import type { SelectOption } from '@/components/shared/forms/LabeledSelect';
 import { useCatalogCollection } from '@/hooks/catalog/useCatalogCollection';
 import { fetchPriceListsView } from '@/services/catalog/catalog-pricing-api.client';
 import type { ImportBatchTarget } from '@/subapps/catalog/types/catalog-import';
 import type { PriceListsView } from '@/subapps/catalog/types/pricing-views';
 import { useCatalogText } from '../shared/catalog-ui-hooks';
 import type { AttributeChoice } from './import-source-file';
-import type { ImportChoice } from './NewImportFields';
 
 /** Οι **πρόχειρες** εκδόσεις τιμοκαταλόγου ως επιλογές — η νέα εισαγωγή και ο τιμοκατάλογος παρτίδας ιδιοτήτων (§5.5.2 Β4). */
-export function usePriceVersions(enabled: boolean): readonly ImportChoice[] {
+export function usePriceVersions(enabled: boolean): readonly SelectOption<string>[] {
   const [view, setView] = useState<PriceListsView | null>(null);
   const { text } = useCatalogText();
   useEffect(() => {

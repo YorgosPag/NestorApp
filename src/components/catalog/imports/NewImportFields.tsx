@@ -1,42 +1,19 @@
 'use client';
 
 /**
- * @fileoverview Τα **πεδία** της νέας εισαγωγής (ADR-923 §5.5): επιλογή, αριθμός, και οι δύο ομάδες ανά μορφή αρχείου.
+ * @fileoverview Τα **πεδία** της νέας εισαγωγής (ADR-923 §5.5): αριθμός, και οι δύο ομάδες ανά μορφή αρχείου.
  * @module components/catalog/imports/NewImportFields
+ *
+ * 🔑 Η **επιλογή** (οικογένεια · έκδοση · σκοπός · τιμοκατάλογος παρτίδας) είναι το ΕΝΑ `LabeledSelect`
+ *   (`@/components/shared/forms/LabeledSelect`) — εδώ ζούσε σχεδόν-αντίγραφό του (`ChoiceField`), αποσύρθηκε 2026-12-07.
  */
 
 import React from 'react';
 
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useImportText } from './import-text';
 import type { NewImportForm } from './use-new-import';
-
-export interface ImportChoice {
-  readonly value: string;
-  readonly label: string;
-}
-
-interface ChoiceFieldProps {
-  readonly id: string;
-  readonly label: string;
-  readonly value: string;
-  readonly choices: readonly ImportChoice[];
-  readonly onChange: (value: string) => void;
-}
-
-export function ChoiceField({ id, label, value, choices, onChange }: ChoiceFieldProps) {
-  return (
-    <p className="m-0 flex flex-col gap-1">
-      <Label htmlFor={id}>{label}</Label>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id={id}><SelectValue /></SelectTrigger>
-        <SelectContent>{choices.map((choice) => <SelectItem key={choice.value} value={choice.value}>{choice.label}</SelectItem>)}</SelectContent>
-      </Select>
-    </p>
-  );
-}
 
 function NumberField({ id, label, value, onChange }: { readonly id: string; readonly label: string; readonly value: number; readonly onChange: (value: number) => void }) {
   return (

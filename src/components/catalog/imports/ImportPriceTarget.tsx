@@ -11,10 +11,10 @@
 
 import React, { useEffect } from 'react';
 
+import { LabeledSelect } from '@/components/shared/forms/LabeledSelect';
 import type { ImportBatchWire } from '@/subapps/catalog/types/catalog-import-requests';
 import { useCatalogAccess } from '../shared/catalog-neutral-hooks';
 import { useImportText } from './import-text';
-import { ChoiceField } from './NewImportFields';
 import { usePriceVersions } from './use-import-target';
 
 const NO_TARGET = 'none';
@@ -56,7 +56,7 @@ export function ImportPriceTarget({ batch, disabled, onChange, focusRequested = 
   return (
     <section className="flex flex-col gap-1" aria-label={t('batch.priceTarget')}>
       <fieldset className="m-0 border-0 p-0" disabled={disabled}>
-        <ChoiceField id={priceTargetFieldId(batch.id)} label={t('batch.priceTarget')} value={current} choices={choices}
+        <LabeledSelect id={priceTargetFieldId(batch.id)} label={t('batch.priceTarget')} value={current} options={choices}
           onChange={(value) => { if (value !== current) onChange(value === NO_TARGET ? null : value); }} />
       </fieldset>
       <p className="m-0 text-xs text-muted-foreground">{t('batch.priceTargetHint')}</p>

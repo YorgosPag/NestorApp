@@ -7,6 +7,7 @@
 
 import React, { useEffect } from 'react';
 
+import { LabeledSelect, type SelectOption } from '@/components/shared/forms/LabeledSelect';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -14,8 +15,8 @@ import { IMPORT_SOURCE_PURPOSES, isTableImportSource } from '@/subapps/catalog/v
 import { useCatalogFailureNotice } from '../shared/catalog-ui-hooks';
 import { ColumnMappingTable } from './ColumnMappingTable';
 import { useImportText } from './import-text';
-import { ChoiceField, PageRangeFields, SheetFields } from './NewImportFields';
-import { useImportTarget } from './use-import-target';
+import { PageRangeFields, SheetFields } from './NewImportFields';
+import { type ImportPurposeChoice, useImportTarget } from './use-import-target';
 import { useNewImport } from './use-new-import';
 
 type Flow = ReturnType<typeof useNewImport>;
@@ -25,14 +26,14 @@ function TargetField({ flow, target, familyOnly }: { readonly flow: Flow; readon
   const { t } = useImportText();
   const current = flow.form.target;
   if (target.purpose === 'attributes' || familyOnly) {
-    return <ChoiceField id="import-family" label={t('new.family')} value={target.familyId} choices={target.familyChoices} onChange={(id) => void flow.patchForm({ target: target.targetOfFamily(id) })} />;
+    return <LabeledSelect id="import-family" label={t('new.family')} value={target.familyId || null} options={target.familyChoices} onChange={(id) => void flow.patchForm({ target: target.targetOfFamily(id) })} />;
   }
   return (
-    <ChoiceField
+    <LabeledSelect
       id="import-version"
       label={t('new.version')}
-      value={current?.purpose === 'priceLines' ? current.priceListVersionId : ''}
-      choices={target.versions}
+      value={current?.purpose === 'priceLines' ? current.priceListVersionId : null}
+      options={target.versions}
       onChange={(id) => void flow.patchForm({ target: target.targetOfVersion(id) })}
     />
   );
@@ -46,10 +47,10 @@ function SourceOptions({ flow, target }: { readonly flow: Flow; readonly target:
   const isTable = isTableImportSource(source.kind);
   const readsPrices = IMPORT_SOURCE_PURPOSES[source.kind].includes('priceLines');
   const patch = (next: Parameters<Flow['patchForm']>[0]) => void flow.patchForm(next);
-  const purposes = [{ value: 'attributes', label: t('new.purposeAttributes') }, { value: 'priceLines', label: t('new.purposePrices') }];
+  const purposes: readonly SelectOption<ImportPurposeChoice>[] = [{ value: 'attributes', label: t('new.purposeAttributes') }, { value: 'priceLines', label: t('new.purposePrices') }];
   return (
     <>
-      {readsPrices ? <ChoiceField id="import-purpose" label={t('new.purpose')} value={target.purpose} choices={purposes} onChange={(value) => target.setPurpose(value === 'priceLines' ? 'priceLines' : 'attributes')} /> : null}
+      {readsPrices ? <LabeledSelect id="import-purpose" label={t('new.purpose')} value={target.purpose} options={purposes} onChange={target.setPurpose} /> : null}
       <TargetField flow={flow} target={target} familyOnly={!readsPrices} />
       {isPdf ? <PageRangeFields form={form} onChange={patch} /> : null}
       {isTable ? <SheetFields form={form} onChange={patch} spreadsheet={source.kind === 'spreadsheet'} /> : null}
