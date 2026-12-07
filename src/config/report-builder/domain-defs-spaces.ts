@@ -10,6 +10,7 @@ import { COLLECTIONS } from '@/config/firestore-collections';
 import type { DomainDefinition } from './report-builder-types';
 import { COMMERCIAL_STATUSES } from '@/constants/commercial-statuses';
 import { OPERATIONAL_STATUSES } from '@/constants/operational-statuses';
+import { PARKING_LOCATION_ZONES } from '@/types/parking';
 
 /**
  * ADR-777 §8.60.20 — η λειτουργική κατάσταση χώρου έχει το ΙΔΙΟ λεξιλόγιο με τα ακίνητα, άρα και
@@ -25,9 +26,7 @@ const PARKING_TYPES = [
   'standard', 'handicapped', 'motorcycle', 'electric', 'visitor',
 ] as const;
 
-const PARKING_LOCATION_ZONES = [
-  'pilotis', 'underground', 'open_space', 'rooftop', 'covered_outdoor',
-] as const;
+// Η ζώνη parking: η ρίζα `PARKING_LOCATION_ZONES` του `@/types/parking` — εδώ ζούσε ομώνυμο τοπικό αντίγραφο.
 
 const STORAGE_TYPES = [
   'large', 'small', 'basement', 'ground', 'special',

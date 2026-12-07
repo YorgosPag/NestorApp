@@ -16,15 +16,9 @@ import {
   ReportEmptyState,
   type ReportCategorySlice,
 } from '@/components/reports/core';
+import { PARKING_LOCATION_ZONES } from '@/types/parking';
 
-/** Parking zones, as the locale group `spaces.parking.zones` enumerates them. */
-const PARKING_ZONES = [
-  'pilotis',
-  'underground',
-  'open_space',
-  'rooftop',
-  'covered_outdoor',
-] as const;
+// Οι ζώνες = η ρίζα `PARKING_LOCATION_ZONES` (`@/types/parking`)· τα κλειδιά locale `spaces.parking.zones.*` την ακολουθούν.
 
 interface ParkingZoneChartProps {
   data: ReportCategorySlice[];
@@ -39,7 +33,7 @@ export function ParkingZoneChart({ data, loading }: ParkingZoneChartProps) {
       buildCategoryPie(t, {
         data,
         labelKey: 'chart.category.zone',
-        keys: PARKING_ZONES,
+        keys: PARKING_LOCATION_ZONES,
         keyPrefix: 'spaces.parking.zones',
       }),
     ],

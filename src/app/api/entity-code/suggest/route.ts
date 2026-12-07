@@ -28,7 +28,7 @@ import {
 } from '@/services/entity-code.service';
 import { extractBuildingLetter } from '@/config/entity-code-config';
 import { normalizePropertyType } from '@/constants/property-type-aliases';
-import type { ParkingLocationZone } from '@/types/parking';
+import { isParkingLocationZone } from '@/types/parking';
 import { createModuleLogger } from '@/lib/telemetry';
 
 const logger = createModuleLogger('EntityCodeSuggest');
@@ -62,7 +62,9 @@ export const GET = withStandardRateLimit(
       //    **URL** — ό,τι πληκτρολογήσει οποιοσδήποτε. Ένα `as` εδώ ήταν κυριολεκτικά
       //    «πίστεψε τον πελάτη», και έστελνε αυθαίρετο κείμενο στη γεννήτρια κωδικών.
       const propertyType = normalizePropertyType(searchParams.get('propertyType'));
-      const locationZone = searchParams.get('locationZone') as ParkingLocationZone | null;
+      //    Ίδιο για τη ζώνη parking: άγνωστη τιμή ⇒ αγνοείται (⇒ προεπιλογή `PK`), όπως η απουσία της.
+      const rawZone = searchParams.get('locationZone');
+      const locationZone = isParkingLocationZone(rawZone) ? rawZone : null;
 
       // Validation
       if (!entityType || !['property', 'parking', 'storage'].includes(entityType)) {

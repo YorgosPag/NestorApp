@@ -13,28 +13,15 @@
  * @see ADR-184 (Building Spaces Tabs), ADR-696 (space-entity route SSoT)
  */
 
-import { z } from 'zod';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { createModuleLogger } from '@/lib/telemetry';
 import { requireParkingInTenant } from '@/lib/auth/tenant-isolation';
 import { createSpaceEntityRoutes } from '@/lib/api/space-entity-route';
-import { SPACE_COMMON_UPDATE_FIELDS } from '@/lib/api/space-entity-fields';
-import { SPACE_OBJECTIVE_VALUE_POSITION_FIELD } from '@/lib/objective-value/building-space-objective-value';
-import { PARKING_POSITIONS } from '@/lib/objective-value/objective-value-types';
+import { UpdateParkingSchema, mapParkingExtraFields, type UpdateParkingBody } from './_update-fields';
 
 const logger = createModuleLogger('ParkingIdRoute');
 
-/** Parking-only fields on top of the shared building-space shape. */
-const UpdateParkingSchema = z.object({
-  number: z.string().max(50).optional(),
-  locationZone: z.string().max(100).nullable().optional(),
-  location: z.string().max(200).nullable().optional(),
-  /** ADR-898 §19 — η θέση κατά την ΠΟΛ.1149/1994 (άρθ. 7 §4), όταν τη δηλώνει ο άνθρωπος· `null` = «σβήσε». */
-  [SPACE_OBJECTIVE_VALUE_POSITION_FIELD]: z.enum(PARKING_POSITIONS).nullable().optional(),
-  ...SPACE_COMMON_UPDATE_FIELDS,
-}).passthrough();
-
-type UpdateParkingBody = z.infer<typeof UpdateParkingSchema>;
+// Το σχήμα σώματος και ο mapper των πεδίων του parking ζουν στο `./_update-fields` (δοκιμάσιμα· ADR-696).
 
 export const { PATCH, DELETE, GET } = createSpaceEntityRoutes<UpdateParkingBody>({
   collection: COLLECTIONS.PARKING_SPACES,
@@ -48,14 +35,7 @@ export const { PATCH, DELETE, GET } = createSpaceEntityRoutes<UpdateParkingBody>
   updateSchema: UpdateParkingSchema,
 
   /** Parking-only fields — the shared mapper covers the rest. */
-  mapExtraFields: (body) => {
-    const extra: Record<string, unknown> = {};
-    if (body.location !== undefined) extra.location = body.location?.trim() || null;
-    if (body.locationZone !== undefined) extra.locationZone = body.locationZone ?? null;
-    const position = body[SPACE_OBJECTIVE_VALUE_POSITION_FIELD];
-    if (position !== undefined) extra[SPACE_OBJECTIVE_VALUE_POSITION_FIELD] = position;
-    return extra;
-  },
+  mapExtraFields: mapParkingExtraFields,
 
   messages: {
     idRequired: 'Parking spot ID is required',

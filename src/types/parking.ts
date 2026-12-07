@@ -30,13 +30,23 @@ export type ParkingSpotType =
  * Το παλιό πεδίο το διαβάζει **μόνο** το `lib/spaces/space-status-split`.
  */
 
-/** Location zone — where the parking spot is physically situated */
-export type ParkingLocationZone =
-  | 'pilotis'
-  | 'underground'
-  | 'open_space'
-  | 'rooftop'
-  | 'covered_outdoor';
+/**
+ * Location zone — where the parking spot is physically situated.
+ *
+ * **Η ρίζα είναι η σταθερά, ο τύπος παράγεται από αυτήν** (μοτίβο `PARKING_POSITIONS`, ADR-696).
+ * Το zod των routes (`PARKING_LOCATION_ZONE_FIELD`), ο mapper ανάγνωσης, ο report builder και ο
+ * επιλογέας ρωτούν **αυτόν** τον πίνακα — νέα ζώνη μπαίνει **μόνο** εδώ.
+ */
+export const PARKING_LOCATION_ZONES = [
+  'pilotis', 'underground', 'open_space', 'rooftop', 'covered_outdoor',
+] as const;
+
+export type ParkingLocationZone = (typeof PARKING_LOCATION_ZONES)[number];
+
+/** Ο ΕΝΑΣ guard: κανονικοποίηση τιμής από Firestore / URL, ποτέ `as`. */
+export function isParkingLocationZone(raw: unknown): raw is ParkingLocationZone {
+  return typeof raw === 'string' && (PARKING_LOCATION_ZONES as readonly string[]).includes(raw);
+}
 
 // =============================================================================
 // CANONICAL INTERFACE — SSoT
@@ -145,6 +155,4 @@ export const PARKING_TYPES: ParkingSpotType[] = [
   'standard', 'handicapped', 'motorcycle', 'electric', 'visitor',
 ];
 
-export const PARKING_LOCATION_ZONES: ParkingLocationZone[] = [
-  'pilotis', 'underground', 'open_space', 'rooftop', 'covered_outdoor',
-];
+// `PARKING_LOCATION_ZONES` — η ρίζα της ζώνης ζει πλέον πάνω, ως `as const` (ο τύπος παράγεται από αυτήν).

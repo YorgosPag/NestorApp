@@ -32,6 +32,7 @@ import {
   normalizeOperationalStatus,
 } from '@/constants/operational-statuses';
 import { NEW_SPACE_STATUSES } from '@/lib/spaces/space-status-split';
+import { PARKING_LOCATION_ZONES } from '@/types/parking';
 
 /**
  * 🔒 **Το `status` ενός χώρου ΔΕΝ γράφεται από σώμα αιτήματος** (ADR-777 §8.60.20).
@@ -143,6 +144,17 @@ export const SPACE_COMMON_CREATE_FIELDS = {
   description: z.string().max(2000).optional(),
   notes: z.string().max(5000).optional(),
 } as const;
+
+/**
+ * 🅿️ **Η ζώνη θέσης στάθμευσης — ΕΝΑ σχήμα πεδίου, πάνω στη ρίζα** (ADR-696).
+ *
+ * Μόνο του parking (το storage δεν έχει ζώνη), άρα **δεν** μπαίνει στα κοινά. Ως τις 2026-12-07
+ * το POST είχε **χειρόγραφο αντίγραφο** των πέντε τιμών και το PATCH `z.string().max(100)` —
+ * **καμία** επικύρωση: οποιοδήποτε κείμενο γραφόταν στο Firestore ως `locationZone`.
+ * Κάθε route προσθέτει **μόνο** τον τροποποιητή του (POST `.optional()` · PATCH
+ * `.nullable().optional()`, όπου `null` = «σβήσε»). Το `''` **απορρίπτεται** — κανένας καλών δεν το στέλνει.
+ */
+export const PARKING_LOCATION_ZONE_FIELD = z.enum(PARKING_LOCATION_ZONES);
 
 /**
  * Τα πεδία δημιουργίας που οι δύο χώροι γράφουν με **πανομοιότυπη** σημασιολογία.

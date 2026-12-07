@@ -24,11 +24,7 @@ import {
 } from '@/lib/objective-value/building-space-objective-value';
 import { isFiniteNumber } from '@/lib/type-guards';
 import { otherBuildingRefOf } from '@/services/building-spaces/building-space-admin-reader';
-import { PARKING_LOCATION_ZONE_LABELS, type ParkingLocationZone } from '@/types/parking';
-
-function isLocationZone(raw: unknown): raw is ParkingLocationZone {
-  return typeof raw === 'string' && Object.prototype.hasOwnProperty.call(PARKING_LOCATION_ZONE_LABELS, raw);
-}
+import { isParkingLocationZone } from '@/types/parking';
 
 function spaceInputOf(space: CountedSpace): BuildingSpaceInput {
   const { data } = space;
@@ -36,7 +32,7 @@ function spaceInputOf(space: CountedSpace): BuildingSpaceInput {
     kind: space.kind,
     area: isFiniteNumber(data.area) && data.area > 0 ? data.area : null,
     floor: spaceFloorOf(data.floor),
-    locationZone: space.kind === 'parking' && isLocationZone(data.locationZone) ? data.locationZone : null,
+    locationZone: space.kind === 'parking' && isParkingLocationZone(data.locationZone) ? data.locationZone : null,
     declaredPosition: readSpacePositionDeclaration(space.kind, data[SPACE_OBJECTIVE_VALUE_POSITION_FIELD]),
     linkedQuantity: space.owner?.quantity ?? null,
   };

@@ -14,6 +14,7 @@ import { createModuleLogger } from '@/lib/telemetry';
 import { createEntity } from '@/lib/firestore/entity-creation.service';
 import {
   SPACE_COMMON_CREATE_FIELDS,
+  PARKING_LOCATION_ZONE_FIELD,
   mapCommonSpaceCreateFields,
 } from '@/lib/api/space-entity-fields';
 import type { ParkingSpot as CanonicalParkingSpot } from '@/types/parking';
@@ -40,7 +41,7 @@ const PARKING_PATH = '/api/parking';
 // Ιδιαίτερα του parking: η **θέση** και η **ζώνη**.
 const CreateParkingSchema = z.object({
   number: z.string().min(1).max(50),
-  locationZone: z.enum(['pilotis', 'underground', 'open_space', 'rooftop', 'covered_outdoor']).optional(),
+  locationZone: PARKING_LOCATION_ZONE_FIELD.optional(),
   location: z.string().max(200).optional(),
   ...SPACE_COMMON_CREATE_FIELDS,
 });

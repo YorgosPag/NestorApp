@@ -8,10 +8,10 @@
  */
 
 import type { Storage, StorageType } from '@/types/storage/contracts';
-import type {
-  ParkingSpot,
-  ParkingSpotType,
-  ParkingLocationZone,
+import {
+  isParkingLocationZone,
+  type ParkingSpot,
+  type ParkingSpotType,
 } from '@/types/parking';
 import type {
   Property,
@@ -119,9 +119,7 @@ const VALID_PARKING_TYPES: readonly string[] = [
   'standard', 'handicapped', 'motorcycle', 'electric', 'visitor',
 ];
 
-const VALID_LOCATION_ZONES: readonly string[] = [
-  'pilotis', 'underground', 'open_space', 'rooftop', 'covered_outdoor',
-];
+// Η ζώνη κρίνεται από τον ΕΝΑ guard της ρίζας (`isParkingLocationZone`) — εδώ ζούσε τοπικό αντίγραφο των πέντε τιμών.
 
 /**
  * Map a Firestore parking document to a type-safe ParkingSpot object.
@@ -132,7 +130,7 @@ const VALID_LOCATION_ZONES: readonly string[] = [
  */
 export function mapParkingDoc(docId: string, data: Record<string, unknown>): ParkingSpot {
   const rawType = data.type as string | undefined;
-  const rawZone = data.locationZone as string | null | undefined;
+  const rawZone: unknown = data.locationZone;
 
   return {
     id: docId,
@@ -140,8 +138,8 @@ export function mapParkingDoc(docId: string, data: Record<string, unknown>): Par
     code: data.code as string | undefined,
     buildingId: (data.buildingId as string) || null,
     projectId: data.projectId as string | undefined,
-    locationZone: rawZone && VALID_LOCATION_ZONES.includes(rawZone)
-      ? rawZone as ParkingLocationZone
+    locationZone: isParkingLocationZone(rawZone)
+      ? rawZone
       : (rawZone === null ? null : undefined),
     type: rawType && VALID_PARKING_TYPES.includes(rawType)
       ? rawType as ParkingSpotType

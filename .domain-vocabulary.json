@@ -605,6 +605,23 @@
       "threshold": 3,
       "reason": "Τα πρότυπα των Reels οντοτήτων (ADR-956 Δ60 · Φ1-Β). ΕΝΑΣ κατάλογος δεδομένων (REEL_TEMPLATES, satisfies Record<ReelTemplateId, …>)· ο επιλογέας (ReelTemplateChoice), οι μικρογραφίες (useReelTemplatePreviews) και το resolveReelTemplate διαβάζουν τη ρίζα. Νέο πρότυπο σε ΕΝΑ σημείο ⇒ κάρτα, μικρογραφία και μέτρηση ακολουθούν, αλλιώς σπάει η μεταγλώττιση. Κατώφλι 3: λίγες τιμές, όπως marketing-audience / catalog-listing-kind.",
       "exemptions": []
+    },
+    {
+      "id": "parking-location-zone",
+      "root": "src/types/parking.ts",
+      "rootSymbol": "PARKING_LOCATION_ZONES",
+      "typeName": "ParkingLocationZone",
+      "derivedTypes": [],
+      "values": [
+        "pilotis",
+        "underground",
+        "open_space",
+        "rooftop",
+        "covered_outdoor"
+      ],
+      "threshold": 4,
+      "reason": "Ζώνη θέσης στάθμευσης (ADR-696 · ADR-812). Είχε ΕΠΤΑ σώματα: χειρόγραφο union + mutable πίνακα στη ρίζα, χειρόγραφο z.enum στο POST /api/parking, ΚΑΜΙΑ επικύρωση στο PATCH (z.string ⇒ αυθαίρετο κείμενο στο Firestore), τοπικό VALID_LOCATION_ZONES στον mapper ανάγνωσης, ΟΜΩΝΥΜΟ τοπικό PARKING_LOCATION_ZONES στον report builder, PARKING_ZONES στο γράφημα αναφορών και τρίτο guard στον πίνακα αντικειμενικής. Πλέον μία ρίζα as const, ένα σχήμα zod (PARKING_LOCATION_ZONE_FIELD) και ένας guard (isParkingLocationZone). Η ΘΕΣΗ ΠΟΛ.1149 (PARKING_POSITIONS) είναι ΑΛΛΟ λεξιλόγιο, δεμένο εδώ μέσω Record<ParkingLocationZone, …>. Κατώφλι 4, όπως project-status.",
+      "exemptions": []
     }
   ]
 }
