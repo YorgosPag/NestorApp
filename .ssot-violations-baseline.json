@@ -3,8 +3,8 @@
     "description": "SSoT centralized-module violations baseline (ratchet, ανά αρχείο ΚΑΙ module)",
     "schema": 2,
     "generated": "2026-12-01T21:02:27Z",
-    "totalViolations": 115,
-    "totalFiles": 90,
+    "totalViolations": 114,
+    "totalFiles": 89,
     "rule": "Κανένα module δεν ανεβαίνει σε κανένα αρχείο. Νέο αρχείο = μηδενική ανοχή.",
     "registry": ".ssot-registry.json",
     "engine": "scripts/lib/ssot/scan.js (ΜΙΑ μηχανή — ADR-749)"
@@ -153,9 +153,6 @@
     },
     "src/features/floorplan-import/hooks/useFloorplanSmartUpload.ts": {
       "file-type-classification": 1
-    },
-    "src/lib/media/video-composer/frame-box-edit.ts": {
-      "compass-handle": 1
     },
     "src/services/ai-pipeline/agentic-openai-client.ts": {
       "openai-provider": 1

@@ -265,3 +265,48 @@ describe('nudge', () => {
     expect(nudgeBox(BOX, { x: 0, y: -1 }, tl, true).y).toBeCloseTo(0.2 - 10 / 1920, 12);
   });
 });
+
+/**
+ * 🧭 Golden of the 8 signs (CompassHandle SSoT Φ5 · ADR-957 §3.30): the literal table lives HERE, not in the code — so a
+ * wrong source of signs turns red. x right, y down; 0 = the handle does not grab that axis.
+ */
+const GOLDEN_BOX_SIGN = {
+  n: { x: 0, y: -1 }, ne: { x: 1, y: -1 }, e: { x: 1, y: 0 }, se: { x: 1, y: 1 },
+  s: { x: 0, y: 1 }, sw: { x: -1, y: 1 }, w: { x: -1, y: 0 }, nw: { x: -1, y: -1 },
+} as const;
+type GoldenHandle = keyof typeof GOLDEN_BOX_SIGN;
+const GOLDEN = Object.entries(GOLDEN_BOX_SIGN) as [GoldenHandle, (typeof GOLDEN_BOX_SIGN)[GoldenHandle]][];
+
+describe('🧭 Γ1 — the 8 handles: each grabs ITS OWN side', () => {
+  // BOX: x 0.2…0.6, y 0.2…0.4. The anchor on an axis with sign s sits at start + length·(1 − s)/2: the opposite edge for
+  // s = ±1, the centre for s = 0.
+  const GROW = 0.05;
+  const anchorX = (box: TimelineBox, s: number) => box.x + (box.w * (1 - s)) / 2;
+  const anchorY = (box: TimelineBox, s: number) => box.y + (box.h * (1 - s)) / 2;
+
+  it('the order array holds EXACTLY the 8 compass handles', () => {
+    expect(BOX_HANDLES).toHaveLength(8);
+    expect([...BOX_HANDLES].sort()).toEqual(Object.keys(GOLDEN_BOX_SIGN).sort());
+  });
+
+  it.each(GOLDEN)('%s — handlePoint sits on its edge/corner', (handle, sign) => {
+    const at = handlePoint(BOX, handle);
+    expect(at.x).toBeCloseTo(0.2 + (0.4 * (sign.x + 1)) / 2, 12);
+    expect(at.y).toBeCloseTo(0.2 + (0.2 * (sign.y + 1)) / 2, 12);
+  });
+
+  it.each(GOLDEN)('%s — dragged outward: side = one axis (scale 1), corner = proportional; the anchor stays', (handle, sign) => {
+    const { box, scale } = resizeBox(BOX, handle, { x: sign.x * GROW, y: sign.y * GROW }, SQUARE);
+    if (sign.x !== 0 && sign.y !== 0) {
+      expect(scale).toBeGreaterThan(1);
+      expect(box.w).toBeCloseTo(0.4 * scale, 12);
+      expect(box.h).toBeCloseTo(0.2 * scale, 12);
+    } else {
+      expect(scale).toBe(1);
+      expect(box.w).toBeCloseTo(0.4 + Math.abs(sign.x) * GROW, 12);
+      expect(box.h).toBeCloseTo(0.2 + Math.abs(sign.y) * GROW, 12);
+    }
+    expect(anchorX(box, sign.x)).toBeCloseTo(anchorX(BOX, sign.x), 12);
+    expect(anchorY(box, sign.y)).toBeCloseTo(anchorY(BOX, sign.y), 12);
+  });
+});

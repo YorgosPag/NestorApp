@@ -18,6 +18,12 @@ import {
   type PlatformBox,
   type VideoPlatformId,
 } from '@/config/video-platform-specs';
+import {
+  compassHandleSign,
+  isCompassCorner,
+  type CompassHandle,
+  type CompassSign,
+} from '@/lib/geometry/compass-handle';
 import { pointInPolygon } from '@/lib/geometry/planar-polygon';
 import { LAYER_EDIT_LIMITS } from './layer-edits';
 import { pointsBounds, toFrameDelta, toLocalDelta, turnedBoxCorners } from './rotated-box';
@@ -69,24 +75,14 @@ export function hitTestLayer(timeline: VideoTimeline, timeSec: number, point: Fr
 
 // ── Handles ──────────────────────────────────────────────────────────────────
 
-export type BoxHandle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+/** The 8 handles of a layer box — the ONE compass word and its signs live in `lib/geometry/compass-handle` (ADR-957 §3.30). */
+export type BoxHandle = CompassHandle;
 
 export const BOX_HANDLES: readonly BoxHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
 
-/** Which way a handle moves each axis: −1 = the near edge, +1 = the far edge, 0 = not at all. */
-export function handleSigns(handle: BoxHandle): { readonly sx: -1 | 0 | 1; readonly sy: -1 | 0 | 1 } {
-  const sx = handle.includes('e') ? 1 : handle.includes('w') ? -1 : 0;
-  const sy = handle.includes('s') ? 1 : handle.includes('n') ? -1 : 0;
-  return { sx, sy };
-}
-
-export function isCornerHandle(handle: BoxHandle): boolean {
-  return handle.length === 2;
-}
-
 /** Where a handle sits on its box (frame fractions, `rotation = 0`) — what the UI draws and the pointer grabs. */
 export function handlePoint(box: TimelineBox, handle: BoxHandle): FramePoint {
-  const { sx, sy } = handleSigns(handle);
+  const { x: sx, y: sy } = compassHandleSign(handle);
   return { x: box.x + (box.w * (sx + 1)) / 2, y: box.y + (box.h * (sy + 1)) / 2 };
 }
 
@@ -106,7 +102,7 @@ export interface ResizeResult {
 }
 
 /** A side of length `size` placed against its anchor: the near edge, the far edge, or the centre. */
-function placeSpan(start: number, length: number, size: number, sign: -1 | 0 | 1, alt: boolean): number {
+function placeSpan(start: number, length: number, size: number, sign: CompassSign, alt: boolean): number {
   if (alt) return start + length / 2 - size / 2;
   return sign === -1 ? start + length - size : start;
 }
@@ -125,7 +121,7 @@ function anchoredBox(
   turn: { readonly rotation: number; readonly aspect: number },
 ): TimelineBox {
   const { w, h } = size;
-  const { sx, sy } = handleSigns(handle);
+  const { x: sx, y: sy } = compassHandleSign(handle);
   const x = sx === 0 ? box.x + (box.w - w) / 2 : placeSpan(box.x, box.w, w, sx, alt);
   const y = sy === 0 ? box.y + (box.h - h) / 2 : placeSpan(box.y, box.h, h, sy, alt);
   if (turn.rotation === 0) return { x, y, w, h };
@@ -150,7 +146,7 @@ export function turnedBoxBounds(box: TimelineBox, turn: BoxTurn): TimelineBox {
 
 /** The scale a corner drag asks for: the motion projected on the box diagonal, in a square space. */
 function cornerScale(box: TimelineBox, local: FramePoint, handle: BoxHandle, opts: ResizeOptions): number {
-  const { sx, sy } = handleSigns(handle);
+  const { x: sx, y: sy } = compassHandleSign(handle);
   const wa = box.w * opts.aspect;
   const along = (sx * local.x * opts.aspect * wa + sy * local.y * box.h) / (wa * wa + box.h * box.h);
   const min = LAYER_EDIT_LIMITS.minBoxSide / Math.min(box.w, box.h);
@@ -162,11 +158,11 @@ export function resizeBox(start: TimelineBox, handle: BoxHandle, delta: FramePoi
   const turn = { rotation: opts.rotation ?? 0, aspect: opts.aspect };
   const local = toLocalDelta(delta, turn.rotation, turn.aspect);
   const alt = opts.alt ?? false;
-  if (isCornerHandle(handle)) {
+  if (isCompassCorner(handle)) {
     const scale = cornerScale(start, local, handle, opts);
     return { box: anchoredBox(start, handle, { w: start.w * scale, h: start.h * scale }, alt, turn), scale };
   }
-  const { sx, sy } = handleSigns(handle);
+  const { x: sx, y: sy } = compassHandleSign(handle);
   const grow = alt ? 2 : 1;
   const min = LAYER_EDIT_LIMITS.minBoxSide;
   const w = sx === 0 ? start.w : Math.max(min, start.w + sx * local.x * grow);
@@ -281,8 +277,8 @@ interface TurnedResize {
 }
 
 function sizeAtParam(r: TurnedResize, param: number): { readonly w: number; readonly h: number } {
-  if (isCornerHandle(r.handle)) return { w: r.start.w * param, h: r.start.h * param };
-  return handleSigns(r.handle).sx !== 0 ? { w: param, h: r.start.h } : { w: r.start.w, h: param };
+  if (isCompassCorner(r.handle)) return { w: r.start.w * param, h: r.start.h * param };
+  return compassHandleSign(r.handle).x !== 0 ? { w: param, h: r.start.h } : { w: r.start.w, h: param };
 }
 
 function boxAtParam(r: TurnedResize, param: number): TimelineBox {
@@ -292,7 +288,7 @@ function boxAtParam(r: TurnedResize, param: number): TimelineBox {
 /** The smallest parameter a resize allows: `minBoxSide` on the short side (corner) or on the dragged side. */
 function minParam(r: TurnedResize): number {
   const min = LAYER_EDIT_LIMITS.minBoxSide;
-  return isCornerHandle(r.handle) ? min / Math.min(r.start.w, r.start.h) : min;
+  return isCompassCorner(r.handle) ? min / Math.min(r.start.w, r.start.h) : min;
 }
 
 interface ParamSnap {
@@ -324,8 +320,8 @@ function snapTurnedParam(r: TurnedResize, param: number, lines: SnapLines, thres
 }
 
 function snapTurnedResize(resized: ResizeResult, r: TurnedResize, lines: SnapLines, threshold: number): SnapResult {
-  const corner = isCornerHandle(r.handle);
-  const param = corner ? resized.scale : handleSigns(r.handle).sx !== 0 ? resized.box.w : resized.box.h;
+  const corner = isCompassCorner(r.handle);
+  const param = corner ? resized.scale : compassHandleSign(r.handle).x !== 0 ? resized.box.w : resized.box.h;
   const snap = snapTurnedParam(r, param, lines, threshold);
   if (!snap) return { ...resized, guides: [] };
   return { box: boxAtParam(r, snap.param), guides: [snap.guide], scale: corner ? snap.param : 1 };
@@ -346,12 +342,12 @@ export function snapResizedBox(
   turn: BoxTurn = UNTURNED,
 ): SnapResult {
   if (turn.rotation !== 0) return snapTurnedResize(resized, { start, handle, alt, turn }, lines, threshold);
-  const { sx, sy } = handleSigns(handle);
+  const { x: sx, y: sy } = compassHandleSign(handle);
   const box = resized.box;
   const snapX = sx === 0 ? null : nearestSnap([draggedEdge(box, 'x', sx)], lines.x, threshold);
   const snapY = sy === 0 ? null : nearestSnap([draggedEdge(box, 'y', sy)], lines.y, threshold);
   const grow = alt ? 2 : 1;
-  if (isCornerHandle(handle)) {
+  if (isCompassCorner(handle)) {
     const useX = snapX !== null && (snapY === null || Math.abs(snapX.shift) <= Math.abs(snapY.shift));
     const snap = useX ? snapX : snapY;
     if (!snap) return { ...resized, guides: [] };
