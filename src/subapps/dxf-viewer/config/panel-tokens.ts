@@ -721,10 +721,8 @@ export const PANEL_LAYOUT = {
     ZOOM_OUT: 'cursor-zoom-out',         // Zoom out areas
     COL_RESIZE: 'cursor-col-resize',     // Column resize
     ROW_RESIZE: 'cursor-row-resize',     // Row resize
-    NS_RESIZE: 'cursor-ns-resize',       // North-South resize
-    EW_RESIZE: 'cursor-ew-resize',       // East-West resize
-    NESW_RESIZE: 'cursor-nesw-resize',   // NE-SW diagonal resize
-    NWSE_RESIZE: 'cursor-nwse-resize',   // NW-SE diagonal resize
+    // Οι κέρσορες λαβών πυξίδας (ns/ew/nesw/nwse) ΔΕΝ είναι tokens: τους δίνει το ΕΝΑ `resizeCursorFor`
+    // (`@/lib/cursor/resize-cursor`, ADR-957 §3.30). Τα 4 tokens σβήστηκαν χωρίς αναγνώστη (CompassHandle Φ7).
   },
 
   // ============================================================================
