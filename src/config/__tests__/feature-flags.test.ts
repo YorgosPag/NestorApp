@@ -23,10 +23,10 @@ describe('APP_FEATURE_FLAGS', () => {
     expect(isAppFeatureEnabled('OBJECTIVE_VALUE_PROFESSIONAL_TIERS')).toBe(false);
   });
 
-  // ADR-956 Δ42β Β5 — dark launch: ανοίγει με απόφαση Giorgio μετά το 2α· όποιος τον ανοίξει αλλάζει ρητά κι αυτό.
-  it('ο παρουσιαστής του Reel αγγελίας είναι ΚΛΕΙΣΤΟΣ', () => {
-    expect(APP_FEATURE_FLAGS.LISTING_REEL_MASCOT).toBe(false);
-    expect(isAppFeatureEnabled('LISTING_REEL_MASCOT')).toBe(false);
+  // ADR-956 Δ42β Β5 — ΑΝΟΙΧΤΟΣ με απόφαση Giorgio 2026-12-07, μετά το 2α· όποιος τον κλείσει αλλάζει ρητά κι αυτό.
+  it('ο παρουσιαστής του Reel αγγελίας είναι ΑΝΟΙΧΤΟΣ', () => {
+    expect(APP_FEATURE_FLAGS.LISTING_REEL_MASCOT).toBe(true);
+    expect(isAppFeatureEnabled('LISTING_REEL_MASCOT')).toBe(true);
   });
 
   it('παγωμένοι: καμία αλλαγή στην εκτέλεση', () => {

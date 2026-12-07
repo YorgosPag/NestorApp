@@ -52,8 +52,9 @@ export interface AppFeatureFlags {
    * **Παρουσιαστής (μασκότ) στο Reel αγγελίας** (ADR-956 Δ42β Β5 · ADR-957 §3.33): ο επιλογέας «Καμία / χαρακτήρας
    * πελάτη» στην καρτέλα επιλογών του στούντιο και το στρώμα `mascot` στο βίντεο.
    *
-   * ⛔ **Κλειστός** (dark launch, πρότυπο ADR-947). Ανοίγει με απόφαση Giorgio, **μετά** το 2α (πρώτος χαρακτήρας
-   *    πελάτη). Κλειστός ⇒ κανένας επιλογέας, και το βίντεο είναι ΤΟ ΙΔΙΟ αντικείμενο με πριν.
+   * ✅ **Ανοιχτός** (απόφαση Giorgio 2026-12-07, μετά το 2α = `c86df484c1`). Προεπιλογή «Καμία» ⇒ όποιος δεν επιλέξει
+   *    παίρνει το ίδιο βίντεο με πριν. Κλείσιμο = `false` εδώ ⇒ κανένας επιλογέας, βίντεο ταυτόσημο (το εγγυάται το
+   *    `useListingReel-mascot.test.tsx`).
    */
   readonly LISTING_REEL_MASCOT: boolean;
 }
@@ -65,7 +66,7 @@ export const APP_FEATURE_FLAGS: Readonly<AppFeatureFlags> = Object.freeze({
   ENERGY_INSPECTOR_REGISTRY_LOOKUP: false,
   OWNER_ISSUANCE_REQUESTS: false,
   OBJECTIVE_VALUE_PROFESSIONAL_TIERS: false,
-  LISTING_REEL_MASCOT: false,
+  LISTING_REEL_MASCOT: true,
 });
 
 /** Η ΜΙΑ ερώτηση «είναι ανοιχτό;». */

@@ -25,8 +25,8 @@ export type ReelMascot = ClientMascotCharacterId | typeof REEL_MASCOT_NONE;
 export const REEL_MASCOT_CHOICES: readonly ReelMascot[] = Object.freeze([REEL_MASCOT_NONE, ...CLIENT_MASCOT_CHARACTERS]);
 
 /**
- * Η ΜΙΑ προεπιλογή του Reel αγγελίας. ⏳ Εκκρεμεί απόφαση Giorgio· σύσταση «Καμία» (opt-in: όποιος δεν επιλέξει παίρνει
- * το ίδιο βίντεο με πριν).
+ * Η ΜΙΑ προεπιλογή του Reel αγγελίας: «Καμία» (opt-in, απόφαση Giorgio 2026-12-07): όποιος δεν επιλέξει παίρνει το ίδιο
+ * βίντεο με πριν. Αλλαγή σε χαρακτήρα ⇒ νέο σχέδιο (αλλάζουν `reel-mascot.test.ts` και τα tests του `useListingReel`).
  */
 export const DEFAULT_LISTING_REEL_MASCOT: ReelMascot = REEL_MASCOT_NONE;
 
