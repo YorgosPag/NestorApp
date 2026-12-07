@@ -52,7 +52,6 @@ export function ParkingTabContent({ building }: { building: Building }) {
 
   const state = useParkingTabState({
     buildingId: building.id,
-    projectId: building.projectId,
   });
 
   const { t, tBuilding } = state;

@@ -7,7 +7,7 @@
  * or just "{typeLabel}" when area is empty/zero.
  *
  * SSoT for ALL entity name suggestions across create dialogs:
- *   AddPropertyDialog, AddStorageDialog, ParkingGeneralTab (createMode), PropertyInlineCreateForm, useParkingTabState
+ *   AddPropertyDialog, AddStorageDialog, ParkingGeneralTab (createMode), PropertyInlineCreateForm
  *
  * @module hooks/useEntityNameSuggestion
  */

@@ -44,7 +44,6 @@ import type {
   ParkingMutationResult,
   ParkingConfirmAction,
 } from './parking-tab-config';
-import { useParkingCreateForm } from './useParkingCreateForm';
 
 // ============================================================================
 // HOOK INTERFACE
@@ -52,7 +51,6 @@ import { useParkingCreateForm } from './useParkingCreateForm';
 
 interface UseParkingTabStateParams {
   buildingId: string;
-  projectId: string;
 }
 
 // ADR-300: Module-level cache — keyed by buildingId, survives re-navigation
@@ -69,7 +67,7 @@ async function loadBuildingParkingSpots(buildingId: string): Promise<ParkingSpot
 // HOOK
 // ============================================================================
 
-export function useParkingTabState({ buildingId, projectId }: UseParkingTabStateParams) {
+export function useParkingTabState({ buildingId }: UseParkingTabStateParams) {
   const { t } = useTranslation(['parking', 'properties-enums']);
   const { t: tBuilding } = useTranslation('building');
   // ADR-898 §21.6 Ε3 — ΕΝΑΣ βοηθός για κάθε αποτυχία: άρνηση πολιτικής ⇒ info + toast, άλλο ⇒ error + toast.
@@ -123,10 +121,11 @@ export function useParkingTabState({ buildingId, projectId }: UseParkingTabState
   const fetchParkingSpots = list.refetch;
 
   // ===========================================================================
-  // CREATE — η φόρμα «νέα θέση» ζει στο δικό της hook (N.7.1)
+  // CREATE — η δημιουργία γίνεται στο `ParkingQuickCreateSheet` (ParkingGeneralTab createMode)·
+  // εδώ ζει μόνο το αν είναι ανοιχτό (ADR-588 Φ4β).
   // ===========================================================================
 
-  const createForm = useParkingCreateForm({ buildingId, projectId, t, onCreated: fetchParkingSpots, reportFailure });
+  const [showCreateForm, setShowCreateForm] = useState(false);
 
   // ===========================================================================
   // EDIT
@@ -328,8 +327,9 @@ export function useParkingTabState({ buildingId, projectId }: UseParkingTabState
     listKnown: list.known,
     fetchParkingSpots,
 
-    // Create form (useParkingCreateForm)
-    ...createForm,
+    // Create sheet (ParkingQuickCreateSheet)
+    showCreateForm,
+    setShowCreateForm,
 
     // Edit
     editingId,

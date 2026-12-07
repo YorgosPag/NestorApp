@@ -13872,6 +13872,7 @@ DemandAxisLostInFilters += 'stayNights' | 'stayParty'     // η παρέα τα�
    λειτουργία και διάθεση. Εκτός φάσης (ακίνητα, όχι χώροι).
 8. **Νεκρός κώδικας που δεν αφαιρέθηκε**: `ParkingCreateForm` + `handleCreate` + `create*` state των καρτελών κτιρίου (η
    δημιουργία γίνεται από τα φύλλα) — ευθυγραμμίστηκαν ώστε να μη γράφουν το παλιό πεδίο.
+   ↳ **2026-12-07:** `ParkingCreateForm` + `useParkingCreateForm`: αφαιρέθηκαν, ADR-588 Φ4β. <!-- f4b-parking-dead-create-form -->
 9. ✅ **ΕΚΛΕΙΣΕ 2026-09-19 — ΑΣΦΑΛΕΙΑ (προϋπάρχον, βρέθηκε στον δρόμο)**: `services/storage.service.ts#getStorageUnitById`
    ήταν server action (`'use server'` ⇒ καλέσιμη από κάθε client με κάθε id) που διάβαζε **οποιαδήποτε** αποθήκη με Admin SDK
    **χωρίς** έλεγχο εταιρείας. **Διαγράφηκε μαζί με το αρχείο** (ήταν η μόνη του εξαγωγή). Ο μόνος καλών,
