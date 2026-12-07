@@ -13865,6 +13865,18 @@ DemandAxisLostInFilters += 'stayNights' | 'stayParty'     // η παρέα τα�
    Διόρθωση = config + mirror + νέο deploy των 2 triggers + reindex· **δεν** έγινε (απόφαση Giorgio).
 5. **Πλοήγηση κτιρίου** (`BuildingSpacesTabs`): τα φίλτρα κατάστασης/τύπου/θέσης των χώρων είναι **αδρανή για ΟΛΕΣ** τις
    κατηγορίες (η επιλογή δεν εφαρμόζεται πουθενά — προϋπάρχον) και δείχνουν ακόμη το παλιό λεξιλόγιο. Χωριστή οικογένεια.
+   🩹 **Μερικό, 2026-12-07 (commit «Δ», πράκτορας 44)** — διορθώθηκαν μόνο τα **ορατά** σφάλματα, ανεξάρτητα από την
+   απόφαση «σβήνουν ή συνδέονται» που περιμένει τον Giorgio: (α) το toolbar των ακινήτων ζητούσε `filters.units.*`, που
+   **δεν υπάρχουν** σε κανένα locale (τα ίδια 16 ονόματα ζουν ως `filters.properties.*` στο `navigation-entities`) ⇒ ωμά
+   κλειδιά στο dropdown· η CHECK 3.8 ήταν **τυφλή**, γιατί το `t` φτάνει ως όρισμα του factory. (β) Ο mapper
+   `useDesktopNavData` έγραφε `(spot.location || 'ground') as …` ⇒ ο υπότιτλος της θέσης έδειχνε ωμό «ground» και δεν
+   έπεφτε ποτέ στον τύπο· το `NavigationParkingSpot.location` (τρίτο, ανεπίσημο λεξιλόγιο) έγινε `string` προαιρετικό,
+   όπως η πηγή. Άγκυρες: `navigation-card-toolbar-config/__tests__/space-toolbar-filter-keys.test.ts` (Τ1′, πραγματικά
+   locale el/en) · `components/__tests__/navigation-parking-spot.test.ts` (Τ2). Τα φίλτρα **παραμένουν αδρανή** — και στα
+   πάνω επίπεδα: το `filterData` έχει `|| true // TODO`. (γ) Η αλλαγή κλειδιού έκανε το jscpd:diff να δει ως **νέο** τον
+   ήδη υπάρχοντα κλώνο της ταξινόμησης όνομα/εμβαδόν (ίδιες 2 γραμμές σε ορόφους · ακίνητα · αποθήκες)· με απόφαση του
+   συντονιστή **όχι** skip: έγινε **μία** δήλωση `nameAreaSortOptions(t)` στο `secondary-configs.ts` ⇒ 0 κλώνοι, και ο
+   προϋπάρχων μαζί.
 6. **`UnitBadge` / `createUnitStatuses` / `VOCAB_STORAGE_STATUS_LABELS`** (τομέας `UNIT` του `core/badges`) έμειναν **χωρίς
    καταναλωτή** — η αφαίρεση αγγίζει 5 αρχεία του πυρήνα badges· επόμενο βήμα.
 7. **Κάρτα πωλήσεων ακινήτων** (`SalesPropertyListCard`) κρατά δικό της χάρτη διάθεσης (7 τιμές, άλλες ετικέτες: «Κρατημένη» ⇄

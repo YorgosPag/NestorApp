@@ -1,6 +1,6 @@
-import type { CompactToolbarConfig } from '@/components/core/CompactToolbar/types';
+import type { CompactToolbarConfig, SortOption } from '@/components/core/CompactToolbar/types';
 import { createToolbarConfig } from './builders';
-import type { ToolbarConfigFactoryArgs, ToolbarLevelConfigFactory } from './types';
+import type { ToolbarConfigFactoryArgs, ToolbarLevelConfigFactory, TranslationFn } from './types';
 
 const STANDARD_ACTIONS: CompactToolbarConfig['availableActions'] = {
   newItem: true,
@@ -13,6 +13,14 @@ const STANDARD_ACTIONS: CompactToolbarConfig['availableActions'] = {
   reports: true,
   help: true,
 };
+
+/** Η κοινή ταξινόμηση όνομα/εμβαδόν των επιπέδων ορόφων · ακινήτων · αποθηκών — ΜΙΑ δήλωση. */
+function nameAreaSortOptions(t: TranslationFn): SortOption[] {
+  return [
+    { field: 'name', ascLabel: t('toolbar.sort.nameAsc'), descLabel: t('toolbar.sort.nameDesc') },
+    { field: 'area', ascLabel: t('toolbar.sort.areaSmall'), descLabel: t('toolbar.sort.areaLarge') },
+  ];
+}
 
 export const floorsToolbarConfigFactory: ToolbarLevelConfigFactory = (args: ToolbarConfigFactoryArgs) => {
   const { t } = args;
@@ -42,10 +50,7 @@ export const floorsToolbarConfigFactory: ToolbarLevelConfigFactory = (args: Tool
         ],
       },
     ],
-    [
-      { field: 'name', ascLabel: t('toolbar.sort.nameAsc'), descLabel: t('toolbar.sort.nameDesc') },
-      { field: 'area', ascLabel: t('toolbar.sort.areaSmall'), descLabel: t('toolbar.sort.areaLarge') },
-    ],
+    nameAreaSortOptions(t),
     STANDARD_ACTIONS
   );
 };
@@ -60,39 +65,38 @@ export const propertiesToolbarConfigFactory: ToolbarLevelConfigFactory = (args: 
     [
       {
         id: 'type',
-        label: t('filters.units.typeLabel'),
+        label: t('filters.properties.typeLabel'),
         options: [
-          { value: 'apartment', label: t('filters.units.apartment') },
-          { value: 'office', label: t('filters.units.office') },
-          { value: 'shop', label: t('filters.units.shop') },
-          { value: 'storage', label: t('filters.units.storage') },
-          { value: 'parking', label: t('filters.units.parking') },
+          { value: 'apartment', label: t('filters.properties.apartment') },
+          { value: 'office', label: t('filters.properties.office') },
+          { value: 'shop', label: t('filters.properties.shop') },
+          { value: 'storage', label: t('filters.properties.storage') },
+          { value: 'parking', label: t('filters.properties.parking') },
         ],
       },
       {
         id: 'status',
-        label: t('filters.units.statusLabel'),
+        label: t('filters.properties.statusLabel'),
         options: [
-          { value: 'available', label: t('filters.units.available') },
-          { value: 'occupied', label: t('filters.units.occupied') },
-          { value: 'reserved', label: t('filters.units.reserved') },
-          { value: 'maintenance', label: t('filters.units.maintenance') },
+          { value: 'available', label: t('filters.properties.available') },
+          { value: 'occupied', label: t('filters.properties.occupied') },
+          { value: 'reserved', label: t('filters.properties.reserved') },
+          { value: 'maintenance', label: t('filters.properties.maintenance') },
         ],
       },
       {
         id: 'rooms',
-        label: t('filters.units.roomsLabel'),
+        label: t('filters.properties.roomsLabel'),
         options: [
-          { value: '1', label: t('filters.units.rooms1') },
-          { value: '2', label: t('filters.units.rooms2') },
-          { value: '3', label: t('filters.units.rooms3') },
-          { value: '4+', label: t('filters.units.rooms4plus') },
+          { value: '1', label: t('filters.properties.rooms1') },
+          { value: '2', label: t('filters.properties.rooms2') },
+          { value: '3', label: t('filters.properties.rooms3') },
+          { value: '4+', label: t('filters.properties.rooms4plus') },
         ],
       },
     ],
     [
-      { field: 'name', ascLabel: t('toolbar.sort.nameAsc'), descLabel: t('toolbar.sort.nameDesc') },
-      { field: 'area', ascLabel: t('toolbar.sort.areaSmall'), descLabel: t('toolbar.sort.areaLarge') },
+      ...nameAreaSortOptions(t),
       { field: 'rooms', ascLabel: t('toolbar.sort.roomsFew'), descLabel: t('toolbar.sort.roomsMany') },
     ],
     STANDARD_ACTIONS
@@ -126,10 +130,7 @@ export const storageToolbarConfigFactory: ToolbarLevelConfigFactory = (args: Too
         ],
       },
     ],
-    [
-      { field: 'name', ascLabel: t('toolbar.sort.nameAsc'), descLabel: t('toolbar.sort.nameDesc') },
-      { field: 'area', ascLabel: t('toolbar.sort.areaSmall'), descLabel: t('toolbar.sort.areaLarge') },
-    ],
+    nameAreaSortOptions(t),
     STANDARD_ACTIONS
   );
 };

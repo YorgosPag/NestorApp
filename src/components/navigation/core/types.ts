@@ -56,7 +56,8 @@ export interface NavigationParkingSpot {
   number: string;
   type: 'standard' | 'disabled' | 'electric';
   status: 'owner' | 'sold' | 'forRent' | 'forSale' | 'reserved';
-  location: 'ground' | 'basement' | 'pilotis';
+  /** Ελεύθερο κείμενο, όπως η πηγή (`ParkingSpot.location`) — όχι λεξιλόγιο. */
+  location?: string;
 }
 
 /** 🏢 ENTERPRISE: Selected property for breadcrumb navigation */

@@ -15,8 +15,22 @@ import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { createModuleLogger } from '@/lib/telemetry';
 import type { NavigationProperty, NavigationParkingSpot } from '@/components/navigation/core/types';
 import type { StorageUnit, SelectedBuildingSpace } from '@/components/navigation/components/BuildingSpacesTabs';
+import type { ParkingSpot } from '@/types/parking';
 
 const logger = createModuleLogger('useDesktopNavData');
+
+/** Θέση στάθμευσης → θέση πλοήγησης. Το `location` μένει όπως η πηγή (ελεύθερο κείμενο, ποτέ «ground»). */
+export function toNavigationParkingSpot(
+  spot: Pick<ParkingSpot, 'id' | 'number' | 'type' | 'status' | 'location'>
+): NavigationParkingSpot {
+  return {
+    id: spot.id,
+    number: spot.number,
+    type: (spot.type || 'standard') as NavigationParkingSpot['type'],
+    status: (spot.status || 'available') as 'owner' | 'sold' | 'forRent' | 'forSale' | 'reserved',
+    location: spot.location,
+  };
+}
 
 /** Generic filter for navigation items by search term and active filters. */
 export function filterData<T extends { companyName?: string; name?: string; industry?: string }>(
@@ -193,13 +207,7 @@ export function useDesktopNavData(isBuildingModalOpen: boolean) {
   // ── Building parking spots ──
   const buildingParkingSpots = useMemo((): NavigationParkingSpot[] => {
     if (!selectedBuilding || !parkingSpots) return [];
-    return parkingSpots.map(spot => ({
-      id: spot.id,
-      number: spot.number,
-      type: (spot.type || 'standard') as NavigationParkingSpot['type'],
-      status: (spot.status || 'available') as 'owner' | 'sold' | 'forRent' | 'forSale' | 'reserved',
-      location: (spot.location || 'ground') as NavigationParkingSpot['location'],
-    }));
+    return parkingSpots.map(toNavigationParkingSpot);
   }, [selectedBuilding, parkingSpots]);
 
   // ── Tab selection callbacks ──
