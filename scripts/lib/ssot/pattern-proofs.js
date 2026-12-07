@@ -1387,4 +1387,17 @@ import type { VideoTimeline } from '@/lib/media/video-composer';
 import { encodeCanvasVideo } from '@/lib/media/video-encoding/encode-canvas-video';
 // see src/lib/media/video-composer/render-timeline-frame.ts`,
   },
+  // ADR-957 §3.30 — CompassHandle SSoT: καμία literal ένωση ≥4 λαβών πυξίδας σε μία γραμμή, σε ΟΠΟΙΑΔΗΠΟΤΕ σειρά.
+  // Το `shouldMatch` είναι το `BoxHandle` του video (baseline, Φ5) και ένωση 4 γωνιών. Οι παγίδες του `shouldSkip` είναι
+  // οι ΝΟΜΙΜΕΣ μορφές: εισαγωγή του SSoT, πίνακας σειράς (κόμματα), alias, re-export, ένωση 2 μελών, ανάγνωση μοιρών.
+  'compass-handle': {
+    shouldMatch: `export type BoxHandle = 'n' | 's' | 'e' | 'w' | 'ne' | 'nw' | 'se' | 'sw';
+export type GripHandle = 'sw' | 'nw' | 'se' | 'ne';`,
+    shouldSkip: `import type { CompassHandle } from '@/lib/geometry/compass-handle';
+export const RECT_HANDLES: readonly RectHandle[] = ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+export type RectHandle = CompassHandle;
+export type { CompassHandle } from '@/lib/geometry/compass-handle';
+type Axis = 'n' | 's';
+  const deg = COMPASS_HANDLE_DEG[handle];`,
+  },
 };

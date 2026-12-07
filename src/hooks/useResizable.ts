@@ -36,7 +36,7 @@ import {
   type PanelPosition,
   type PanelSize,
 } from '@/components/ui/floating/floating-panel-geometry';
-import type { CompassHandle } from '@/lib/cursor/resize-cursor';
+import type { CompassEdge, CompassHandle } from '@/lib/geometry/compass-handle';
 
 // ============================================================================
 // ΤΥΠΟΙ
@@ -47,8 +47,8 @@ import type { CompassHandle } from '@/lib/cursor/resize-cursor';
  *
  * Σύμβαση σημείων του ορίζοντα (n/s/e/w), όπως σε κάθε window manager και στο CSS
  * `resize`/`cursor` (`nwse-resize`, `nesw-resize`, …) — άρα το `cursor` προκύπτει από το id
- * χωρίς πίνακα αντιστοίχισης. Η ίδια ένωση με τις λαβές πυξίδας του `@/lib/cursor/resize-cursor`, όπου ζει και
- * ο κέρσορας κάθε λαβής (`resizeCursorFor`, ADR-723 · ADR-957 §3.30).
+ * χωρίς πίνακα αντιστοίχισης. Η ίδια ένωση με τις λαβές πυξίδας του `@/lib/geometry/compass-handle`· ο κέρσορας κάθε λαβής ζει στο
+ * `@/lib/cursor/resize-cursor` (`resizeCursorFor`, ADR-723 · ADR-957 §3.30).
  */
 export type ResizeEdge = CompassHandle;
 
@@ -97,7 +97,7 @@ export interface ResizeOrigin {
 // ============================================================================
 
 /** Το γράμμα υπάρχει στο id της άκρης; (`'ne'` περιέχει `'n'` και `'e'`) */
-function has(edge: ResizeEdge, letter: 'n' | 's' | 'e' | 'w'): boolean {
+function has(edge: ResizeEdge, letter: CompassEdge): boolean {
   return edge.includes(letter);
 }
 

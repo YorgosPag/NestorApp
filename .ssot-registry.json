@@ -5918,6 +5918,21 @@
         "src/subapps/dxf-viewer/systems/levels/level-floor-resolution.ts"
       ],
       "tier": 3
+    },
+    "compass-handle": {
+      "ssotFile": "src/lib/geometry/compass-handle.ts",
+      "description": "ADR-957 §3.30 (CompassHandle SSoT, 2026-12-07) — the 8 compass handles of a rectangle (`CompassHandle` = `CompassCorner | CompassEdge`), their screen direction (`COMPASS_HANDLE_DEG`) and «which side does the handle grab?» (`compassHandleSign`, x right · y down, corner overload ⇒ both signs non-zero · `isCompassCorner`) live ONCE in src/lib/geometry/compass-handle.ts. Domain names (`ResizeEdge` · `RectHandle` · `FootprintHandle` · `BoxHandle`) are ALIASES of it. Forbidden: a literal union of ≥4 compass members on one line, in ANY order (pattern from review 44) — import CompassHandle / CompassCorner / CompassEdge instead. Not matched: per-surface ORDER arrays (commas, not `|`), re-exports, type-only aliases. Allowlist (different word, same letters): bim/types/anchor-offsets.ts — `BoxAnchor` is a PLACEMENT ANCHOR with 9 values incl. `center`, not a resize handle; bim/columns/column-corner-anchors.ts — `ColumnCornerLabel` names the 4 corners of a column section, not a handle. Baseline (closed by a later phase, ratchet only shrinks): frame-box-edit.ts `BoxHandle` ⇒ Φ5. Known blind spot: unions split over lines with <4 members per line.",
+      "forbiddenPatterns": [
+        "(?:'(?:n|ne|e|se|s|sw|w|nw)'\\s*\\|\\s*){3}'(?:n|ne|e|se|s|sw|w|nw)'"
+      ],
+      "allowlist": [
+        "src/lib/geometry/compass-handle.ts",
+        "src/subapps/dxf-viewer/bim/types/anchor-offsets.ts",
+        "src/subapps/dxf-viewer/bim/columns/column-corner-anchors.ts"
+      ],
+      "addedDate": "2026-12-07",
+      "addedByAdr": "ADR-957",
+      "tier": 3
     }
   }
 }

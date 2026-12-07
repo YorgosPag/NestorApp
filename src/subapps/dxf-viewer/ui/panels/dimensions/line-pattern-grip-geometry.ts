@@ -11,7 +11,7 @@
  * (the caller supplies the base mm from `bandHalfExtentMm` / `patternTotalLengthMm`).
  */
 
-import type { CompassHandle } from '@/lib/cursor/resize-cursor';
+import type { CompassHandle } from '@/lib/geometry/compass-handle';
 
 /** Which authored dimension a handle drives (a corner drives both). */
 export type HandleAxis = 'vertical' | 'horizontal' | 'both';

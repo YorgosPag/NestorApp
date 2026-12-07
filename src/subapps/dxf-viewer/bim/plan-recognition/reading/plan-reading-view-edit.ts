@@ -15,7 +15,7 @@
  * @module subapps/dxf-viewer/bim/plan-recognition/reading/plan-reading-view-edit
  */
 
-import type { CompassHandle } from '@/lib/cursor/resize-cursor';
+import type { CompassHandle } from '@/lib/geometry/compass-handle';
 import type { PlanePoint } from '@/lib/geometry/homography';
 import type { AlignedRectPx } from '../alignment/plan-alignment-types';
 import { PLAN_READING_MAX_REDACTIONS } from './plan-reading-contract';

@@ -4,7 +4,8 @@
  * η cache ανά (άξονας 1°, dpr) · `resizeCursorFor`: λαβή πυξίδας (+ περιστροφή) → κέρσορας (ADR-723).
  */
 
-import { COMPASS_HANDLE_DEG, nativeResizeCursorAt, resizeCursorAlong, resizeCursorAt, resizeCursorFor, type CompassHandle } from '../resize-cursor';
+import { COMPASS_HANDLE_DEG, type CompassHandle } from '@/lib/geometry/compass-handle';
+import { nativeResizeCursorAt, resizeCursorAlong, resizeCursorAt, resizeCursorFor } from '../resize-cursor';
 
 const PNG = 'data:image/png;base64,ABC';
 const origCreate = document.createElement.bind(document);

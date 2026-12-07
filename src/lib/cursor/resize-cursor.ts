@@ -14,17 +14,10 @@
  */
 
 import { radToDeg } from '@/lib/geometry/angle';
+import { COMPASS_HANDLE_DEG, type CompassHandle } from '@/lib/geometry/compass-handle';
 import type { Vec2 } from '@/lib/geometry/zoom-pan-math';
 import { getDevicePixelRatio } from './device-pixels';
 import { rasterizeCursorValue } from './raster-cursor';
-
-/** Οι 8 λαβές πυξίδας. Οι `ResizeEdge` · `BoxHandle` · `FootprintHandle` είναι η ίδια ένωση. */
-export type CompassHandle = 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w' | 'nw';
-
-/** Η κατεύθυνση κάθε λαβής σε αγύριστο αντικείμενο (μοίρες, δεξιόστροφα από το «πάνω»). */
-export const COMPASS_HANDLE_DEG: Readonly<Record<CompassHandle, number>> = {
-  n: 0, ne: 45, e: 90, se: 135, s: 180, sw: 225, w: 270, nw: 315,
-};
 
 /** Οι τέσσερις εγγενείς άξονες, ανά 45° από την κατακόρυφο. */
 const NATIVE_RESIZE = ['ns-resize', 'nesw-resize', 'ew-resize', 'nwse-resize'] as const;
