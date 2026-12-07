@@ -102,6 +102,24 @@
       }
     }
   },
+  "reelTemplate": {
+    "legend": "Video style",
+    "choices": {
+      "classic": {
+        "label": "Classic",
+        "hint": "Steady pace, bold lettering and a dark closing card."
+      },
+      "minimal": {
+        "label": "Minimal",
+        "hint": "Calm: serif title, light lettering, soft dissolves and a white closing card."
+      },
+      "modern": {
+        "label": "Modern",
+        "hint": "Fast: shorter scenes, heavy lettering that pops in and wipe transitions."
+      }
+    },
+    "loading": "Loading the style's fonts…"
+  },
   "reelMascot": {
     "legend": "Presenter",
     "choices": {

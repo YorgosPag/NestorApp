@@ -53,6 +53,8 @@ reel. Η ADR-956 Δ58(1) ορίζει το σημείο: κουμπί στην �
 | `src/features/video-studio/reel-kit/reel-{frame,captions,scenes}.ts` | κοινό κιτ σκηνών (Ρ11) |
 | `src/features/video-studio/reel-kit/reel-templates.ts` | πρότυπα Reel: κατάλογος δεδομένων (ADR-956 Φ1-Β) |
 | `src/features/video-studio/reel-kit/useReelTemplateFonts.ts` | γραμματοσειρές του προτύπου ΠΡΙΝ από τη μέτρηση |
+| `src/features/video-studio/reel-kit/useReelTemplatePreviews.ts` | μικρογραφίες των προτύπων: ένα καρέ του ΔΙΚΟΥ του βίντεο ανά πρότυπο (ADR-956 Δ60, Ε10) |
+| `src/components/video-studio/ReelTemplateChoice.tsx` | επιλογέας προτύπου ως κάρτες (`ChoiceField` + `visualOf`), κοινός εταιρείας/αγγελίας |
 | `src/components/video-studio/ReelStudioOverlay.tsx` | κοινό κέλυφος στούντιο (Ρ11) |
 | `src/lib/owner-property/listing-permissions.ts` | πράξη `'createReel'` (Ρ12) |
 | `src/features/video-studio/listing/listing-video-readiness.ts` | κριτής αγγελίας · URL δημόσιας σελίδας (Ρ14 · Ρ15) |
@@ -144,3 +146,4 @@ reel. Η ADR-956 Δ58(1) ορίζει το σημείο: κουμπί στην �
 | 2026-12-05 | Λωρίδα Δ — §4 (β) ⏳→✅ στον κώδικα: `respondToListingAmendment` αναγνωρίζει πράξη μόνο σε σώμα **ενός** κλειδιού· το πλήρες προσχέδιο με `energy` δεν δρομολογείται πια ως διόρθωση ΠΕΑ (ρίζα `9101d9a8a4`). Άγκυρα jest κόκκινη πριν, πράσινη μετά (2 σουίτες, 55/55)· jscpd:diff καθαρό. Ζωντανή επανάληψη εκκρεμεί. |
 | 2026-12-06 | **Φ2 — επιλογή + σειρά φωτογραφιών του Reel αγγελίας** (ADR-956 Δ59): πρώτη καρτέλα «Επιλογές» + ενότητα «Φωτογραφίες»· το κοινό κέλυφος `ReelEditor` δέχεται `sessionSources` (recipe συνεδρίας, ADR-957 Δ3)· χωρίς αυτό (Reel εταιρείας) ⇒ όπως πριν. |
 | 2026-12-07 | **Πρότυπα Reel, Φ1-Β Βήματα 1–4** (ADR-956 Δ60): κατάλογος `reel-templates.ts` · πρότυπο στον kit των σκηνών · `template?` στο Reel εταιρείας (αγγελία: classic ως το επόμενο βήμα). |
+| 2026-12-07 | **Πρότυπα Reel, Φ1-Β Βήμα 5** (ADR-956 Δ60) <!-- f1b-step5-template-cards -->: κάρτες προτύπου με μικρογραφία στις «Επιλογές» του Reel εταιρείας, πρώτες, πάνω από το σχήμα (`useReelTemplatePreviews` · `ReelTemplateChoice`). Αγγελία: classic ως το επόμενο βήμα. |

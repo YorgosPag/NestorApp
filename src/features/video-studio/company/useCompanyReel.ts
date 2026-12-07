@@ -19,7 +19,7 @@
  *    έσπαγε τις γραμμές με την εφεδρική γραμματοσειρά.
  */
 
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 
 import { useDetectedFocalPoints } from '@/hooks/files/useDetectedFocalPoints';
 import { useTimelineAssets, type UseTimelineAssets } from '@/hooks/media/useTimelineAssets';
@@ -33,11 +33,13 @@ import { DEFAULT_REEL_ASPECT, type ReelAspect } from '../reel-kit/reel-aspect';
 import { REEL_FONT_FAMILY } from '../reel-kit/reel-frame';
 import { DEFAULT_REEL_TEMPLATE, type ReelTemplateId } from '../reel-kit/reel-templates';
 import { useReelTemplateFonts } from '../reel-kit/useReelTemplateFonts';
+import { useReelTemplatePreviews, type ReelTemplatePreviews } from '../reel-kit/useReelTemplatePreviews';
 import {
   buildCompanyVideoTimelines,
   companyClosingCard,
   type CompanyPresentationMode,
   type CompanyVideoBuild,
+  type CompanyVideoTimelineInput,
 } from './company-video-timeline';
 import { companyGalleryPhotos } from './company-video-readiness';
 
@@ -86,6 +88,8 @@ export interface CompanyReelState {
   readonly setTemplate: (template: ReelTemplateId) => void;
   /** Το επιλεγμένο πρότυπο περιμένει τις γραμματοσειρές του· ως τότε το χρονολόγιο είναι του προηγούμενου. */
   readonly templateLoading: boolean;
+  /** Μία μικρογραφία ανά πρότυπο, με τις ΤΡΕΧΟΥΣΕΣ επιλογές — ίδιες όποιο πρότυπο κι αν είναι επιλεγμένο. */
+  readonly templatePreviews: ReelTemplatePreviews;
   /** Το χρονολόγιο της επιλεγμένης γλώσσας — `null` όσο η εταιρεία δεν είναι έτοιμη. */
   readonly timeline: VideoTimeline | null;
   readonly assets: UseTimelineAssets;
@@ -94,6 +98,33 @@ export interface CompanyReelState {
 interface UseCompanyReelInput {
   readonly identity: WorkspaceIdentityResponse;
   readonly contact: Contact;
+}
+
+/** Ό,τι εκτός προτύπου ορίζει το βίντεο — η είσοδος του builder των μικρογραφιών. */
+interface CompanyPreviewInput extends UseCompanyReelInput {
+  readonly measure: CompanyVideoTimelineInput['measure'];
+  readonly mode: CompanyPresentationMode;
+  readonly aspect: ReelAspect;
+  readonly detectedFocalPoints: NonNullable<CompanyVideoTimelineInput['detectedFocalPoints']>;
+  readonly language: HumanLanguage | null;
+  readonly text: string;
+  readonly assets: UseTimelineAssets;
+}
+
+/**
+ * Οι μικρογραφίες των προτύπων (Φ1-Β): ο ΙΔΙΟΣ builder με τις τρέχουσες επιλογές, ένα πρότυπο τη φορά. Το `buildFor`
+ * ΔΕΝ εξαρτάται από το επιλεγμένο πρότυπο ⇒ η αλλαγή του δεν ξαναζωγραφίζει μικρογραφίες.
+ */
+function useCompanyTemplatePreviews(input: CompanyPreviewInput): ReelTemplatePreviews {
+  const { identity, contact, measure, mode, aspect, detectedFocalPoints, language, text, assets } = input;
+  const buildFor = useCallback((template: ReelTemplateId): VideoTimeline | null => {
+    const built = buildCompanyVideoTimelines({
+      identity, contact, measure, presentationMode: mode, profile: aspect, detectedFocalPoints, template,
+    });
+    return built.kind === 'built' ? built.versions.find((version) => version.language === language)?.timeline ?? null : null;
+  }, [identity, contact, measure, mode, aspect, detectedFocalPoints, language]);
+  const ready = assets.state.status === 'ready' ? assets.state.assets : null;
+  return useReelTemplatePreviews({ buildFor, assets: ready, text });
 }
 
 export function useCompanyReel({ identity, contact }: UseCompanyReelInput): CompanyReelState {
@@ -126,9 +157,12 @@ export function useCompanyReel({ identity, contact }: UseCompanyReelInput): Comp
   const timeline = build.kind === 'built'
     ? build.versions.find((version) => version.language === language)?.timeline ?? null
     : null;
+  const templatePreviews = useCompanyTemplatePreviews({
+    identity, contact, measure, mode, aspect, detectedFocalPoints, language, text: reelText, assets,
+  });
 
   return {
     build, language, setLanguage, mode, setMode, aspect, setAspect,
-    template, setTemplate, templateLoading: fonts.loading, timeline, assets,
+    template, setTemplate, templateLoading: fonts.loading, templatePreviews, timeline, assets,
   };
 }

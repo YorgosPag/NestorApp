@@ -588,6 +588,23 @@
       ],
       "threshold": 4,
       "reason": "Η οικογένεια codec βίντεο όπως την ΠΕΡΙΓΡΑΦΕΙ ο αναγνώστης MP4 (ADR-957 §3.9 Φ3 Β1). Περιγραφή, όχι κρίση αποδοχής: ό,τι άγνωστο ⇒ other, ωμό fourCC ποτέ προς τα έξω. Θα γραφτεί στο FileRecord από τον server (Β2), άρα κάθε δεύτερη απαρίθμηση (οθόνη, φίλτρο, κανόνας) πρέπει να δένεται στη ρίζα — αλλιώς αποθηκευμένη τιμή που η οθόνη δεν ξέρει."
+    },
+    {
+      "id": "reel-template",
+      "root": "src/features/video-studio/reel-kit/reel-templates.ts",
+      "rootSymbol": "REEL_TEMPLATE_IDS",
+      "typeName": "ReelTemplateId",
+      "derivedTypes": [
+        "ReelTemplatePreviews"
+      ],
+      "values": [
+        "classic",
+        "minimal",
+        "modern"
+      ],
+      "threshold": 3,
+      "reason": "Τα πρότυπα των Reels οντοτήτων (ADR-956 Δ60 · Φ1-Β). ΕΝΑΣ κατάλογος δεδομένων (REEL_TEMPLATES, satisfies Record<ReelTemplateId, …>)· ο επιλογέας (ReelTemplateChoice), οι μικρογραφίες (useReelTemplatePreviews) και το resolveReelTemplate διαβάζουν τη ρίζα. Νέο πρότυπο σε ΕΝΑ σημείο ⇒ κάρτα, μικρογραφία και μέτρηση ακολουθούν, αλλιώς σπάει η μεταγλώττιση. Κατώφλι 3: λίγες τιμές, όπως marketing-audience / catalog-listing-kind.",
+      "exemptions": []
     }
   ]
 }

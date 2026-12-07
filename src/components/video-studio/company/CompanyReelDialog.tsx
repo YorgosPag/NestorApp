@@ -100,7 +100,7 @@ interface ReelEditorProps {
 /** Ο επεξεργαστής της μηχανής· η γλώσσα + ο τρόπος + το σχήμα = η πρώτη καρτέλα (η προεπιλογή του πάνελ). */
 function ReelEditor({ reel, language, timeline, assets, missingSubjects, presentationLanguages, exit }: ReelEditorProps) {
   const { t } = useTranslation('video-studio');
-  const { mode, setLanguage, setMode, aspect, setAspect } = reel;
+  const { mode, setLanguage, setMode, aspect, setAspect, template, setTemplate, templatePreviews, templateLoading } = reel;
   const leadingTabs = useMemo<readonly VideoEditorTab[]>(() => [{
     id: OPTIONS_TAB_ID,
     label: t(`${K}.options.legend`),
@@ -108,11 +108,13 @@ function ReelEditor({ reel, language, timeline, assets, missingSubjects, present
     content: (
       <section className="flex flex-col gap-4 p-4">
         <CompanyReelOptions languages={presentationLanguages} language={language} onLanguage={setLanguage}
-          mode={mode} onMode={setMode} aspect={aspect} onAspect={setAspect} />
+          mode={mode} onMode={setMode} aspect={aspect} onAspect={setAspect}
+          template={template} onTemplate={setTemplate} templatePreviews={templatePreviews} templateLoading={templateLoading} />
         <CompanyReelSubjectAdvice subjects={missingSubjects} />
       </section>
     ),
-  }], [t, presentationLanguages, language, setLanguage, mode, setMode, aspect, setAspect, missingSubjects]);
+  }], [t, presentationLanguages, language, setLanguage, mode, setMode, aspect, setAspect,
+    template, setTemplate, templatePreviews, templateLoading, missingSubjects]);
   // Ονόματα αρχείων (όχι κείμενο UI): σταθερά, ASCII, ένα ανά γλώσσα και σχήμα — `company-reel-<γλώσσα>[-16x9].mp4`.
   return (
     <ReelEditorShell prefix={K} timeline={timeline} assets={assets}

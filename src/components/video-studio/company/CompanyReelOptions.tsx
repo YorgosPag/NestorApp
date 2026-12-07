@@ -2,7 +2,8 @@
 
 /**
  * @fileoverview **Οι επιλογές του Reel εταιρείας**: γλώσσα (μόνο όσες έχουν παρουσίαση, Δ19) και τρόπος εμφάνισης της
- *   παρουσίασης (`COMPANY_PRESENTATION_MODES`, απόφαση Giorgio 2026-12-03) (ADR-956 Δ58) · σχήμα (ADR-957 §3.24).
+ *   παρουσίασης (`COMPANY_PRESENTATION_MODES`, απόφαση Giorgio 2026-12-03) (ADR-956 Δ58) · σχήμα (ADR-957 §3.24) ·
+ *   πρότυπο, πρώτο, ως κάρτες με μικρογραφία (ADR-956 Ε10).
  * @module components/video-studio/company/CompanyReelOptions
  *
  * 🔑 Το ΕΝΑ «μία επιλογή από λίγες» της εφαρμογής (`ChoiceField`: Radio σε `<fieldset>`, όχι Select, για 2–4 επιλογές).
@@ -17,7 +18,10 @@ import {
 } from '@/features/video-studio/company/company-video-timeline';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import type { HumanLanguage } from '@/i18n/languages';
+import type { ReelTemplateId } from '@/features/video-studio/reel-kit/reel-templates';
+import type { ReelTemplatePreviews } from '@/features/video-studio/reel-kit/useReelTemplatePreviews';
 import { ReelAspectChoice } from '../ReelAspectChoice';
+import { ReelTemplateChoice } from '../ReelTemplateChoice';
 
 const K = 'companyReel.options';
 
@@ -29,12 +33,20 @@ export interface CompanyReelOptionsProps {
   readonly onMode: (mode: CompanyPresentationMode) => void;
   readonly aspect: ReelAspect;
   readonly onAspect: (aspect: ReelAspect) => void;
+  readonly template: ReelTemplateId;
+  readonly onTemplate: (template: ReelTemplateId) => void;
+  readonly templatePreviews: ReelTemplatePreviews;
+  readonly templateLoading: boolean;
 }
 
-export function CompanyReelOptions({ languages, language, onLanguage, mode, onMode, aspect, onAspect }: CompanyReelOptionsProps) {
+export function CompanyReelOptions(props: CompanyReelOptionsProps) {
+  const { languages, language, onLanguage, mode, onMode, aspect, onAspect } = props;
   const { t } = useTranslation('video-studio');
   return (
     <section aria-label={t(`${K}.legend`)} className="flex flex-wrap gap-x-8 gap-y-4">
+      {/* Ε10: το πρότυπο ΠΡΩΤΟ, πάνω από το σχήμα — η πιο ορατή απόφαση, με εικόνα του ίδιου του βίντεο. */}
+      <ReelTemplateChoice value={props.template} onChange={props.onTemplate} previews={props.templatePreviews}
+        aspect={aspect} loading={props.templateLoading} />
       {languages.length > 1 && (
         <ChoiceField
           legend={t(`${K}.language`)}
