@@ -18,7 +18,7 @@
  */
 
 import * as THREE from 'three';
-import { useCropRegionStore, type HandleId } from './CropRegionStore';
+import { useCropRegionStore, type CropHandle } from './CropRegionStore';
 import { buildCropPlanes } from './crop-frustum-builder';
 import { escapeBus } from '@/subapps/dxf-viewer/systems/escape-bus/EscapeCommandBus';
 import { ESC_PRIORITY } from '@/subapps/dxf-viewer/systems/escape-bus/escape-priority';
@@ -141,6 +141,6 @@ export class CropRegionTool {
 }
 
 /** Mounts handle drag from the overlay component. */
-export function startHandleDrag(handle: HandleId): void {
+export function startHandleDrag(handle: CropHandle): void {
   useCropRegionStore.getState().startHandleDrag(handle);
 }

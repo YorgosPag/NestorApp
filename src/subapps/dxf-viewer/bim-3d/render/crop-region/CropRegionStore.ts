@@ -15,8 +15,10 @@ import { create } from 'zustand';
 import { subscribeWithSelector } from 'zustand/middleware';
 import type { CropRegionRect } from '../../stores/ViewMode3DStore';
 import { clamp } from '../../../utils/scalar-math';
+import { compassHandleSign, type CompassHandle } from '@/lib/geometry/compass-handle';
 
-export type HandleId = 'tl' | 'tc' | 'tr' | 'ml' | 'mr' | 'bl' | 'bc' | 'br';
+/** Οι 8 λαβές του crop region = η ΜΙΑ πυξίδα (ADR-957 §3.30), όχι δικό τους λεξιλόγιο. */
+export type CropHandle = CompassHandle;
 export type CropEditState = 'idle' | 'dragging' | 'editing' | 'committed';
 
 interface CropRegionState {
@@ -25,7 +27,7 @@ interface CropRegionState {
   depthRangeEnabled: boolean;
   nearNorm: number;
   farNorm: number;
-  selectedHandle: HandleId | null;
+  selectedHandle: CropHandle | null;
   showPreview: boolean;
   /** Drag start point (normalized). */
   dragStart: { x: number; y: number } | null;
@@ -35,7 +37,7 @@ interface CropRegionActions {
   startDrag(startNormX: number, startNormY: number): void;
   updateDrag(normX: number, normY: number): void;
   commitDrag(): void;
-  startHandleDrag(handle: HandleId): void;
+  startHandleDrag(handle: CropHandle): void;
   updateHandleDrag(normX: number, normY: number): void;
   commitEdit(): void;
   cancelEdit(): void;
@@ -113,16 +115,14 @@ export const useCropRegionStore = create<CropRegionStore>()(
     updateHandleDrag(normX, normY) {
       const rect = get().rectangle;
       if (!rect || !get().selectedHandle) return;
-      const h = get().selectedHandle!;
+      const { x: sx, y: sy } = compassHandleSign(get().selectedHandle!);
       let { x, y, w, h: rh } = rect;
       const r = x + w;
       const b = y + rh;
-      if (h.includes('l')) { x = clamp(normX, 0, r - 0.01); w = r - x; }
-      if (h.includes('r')) { w = clamp(normX - x, 0.01, 1 - x); }
-      if (h.includes('t')) { y = clamp(normY, 0, b - 0.01); rh = b - y; }
-      if (h.includes('b')) { rh = clamp(normY - y, 0.01, 1 - y); }
-      if (h === 'ml' || h === 'mr') { y = rect.y; rh = rect.h; }
-      if (h === 'tc' || h === 'bc') { x = rect.x; w = rect.w; }
+      if (sx === -1) { x = clamp(normX, 0, r - 0.01); w = r - x; }
+      if (sx === 1) { w = clamp(normX - x, 0.01, 1 - x); }
+      if (sy === -1) { y = clamp(normY, 0, b - 0.01); rh = b - y; }
+      if (sy === 1) { rh = clamp(normY - y, 0.01, 1 - y); }
       set({ rectangle: { x, y, w, h: rh } });
     },
 

@@ -17,32 +17,15 @@
 
 import { useRef, useEffect, useSyncExternalStore, useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { useCropRegionStore, type HandleId } from './CropRegionStore';
+import { resizeCursorFor } from '@/lib/cursor/resize-cursor';
+import { useElementCursor } from '@/hooks/layout/useElementCursor';
+import type { CropRegionRect } from '../../stores/ViewMode3DStore';
+import { useCropRegionStore, type CropHandle } from './CropRegionStore';
 import { startHandleDrag } from './CropRegionTool';
+import { CROP_HANDLES, cropHandlePoint } from './crop-handle-geometry';
 
 const HANDLE_SIZE = 8;
 const DIM_ALPHA = 0.5;
-const HANDLES: HandleId[] = ['tl', 'tc', 'tr', 'ml', 'mr', 'bl', 'bc', 'br'];
-
-function handlePosition(
-  id: HandleId,
-  rect: { x: number; y: number; w: number; h: number },
-  cw: number,
-  ch: number,
-): { left: number; top: number } {
-  const lx = rect.x * cw;
-  const ty = rect.y * ch;
-  const rx = (rect.x + rect.w) * cw;
-  const by = (rect.y + rect.h) * ch;
-  const mx = (lx + rx) / 2;
-  const my = (ty + by) / 2;
-  const map: Record<HandleId, { left: number; top: number }> = {
-    tl: { left: lx, top: ty }, tc: { left: mx, top: ty }, tr: { left: rx, top: ty },
-    ml: { left: lx, top: my },                             mr: { left: rx, top: my },
-    bl: { left: lx, top: by }, bc: { left: mx, top: by }, br: { left: rx, top: by },
-  };
-  return map[id];
-}
 
 function drawOverlay(
   ctx: CanvasRenderingContext2D,
@@ -72,6 +55,40 @@ function drawOverlay(
   ctx.strokeRect(lx, ty, rw, rh);
 
   ctx.setLineDash([]);
+}
+
+/**
+ * Μία λαβή: θέση από τη ΜΙΑ πυξίδα (`cropHandlePoint`), κέρσορας από το ΕΝΑ `resizeCursorFor` μέσω ref
+ * (`useElementCursor`) — βέλος αλλαγής μεγέθους, όχι χέρι. Το ορθογώνιο δεν γυρίζει ⇒ πάντα η εγγενής λέξη.
+ */
+function CropRegionHandle({ handle, rect, cw, ch, label }: {
+  readonly handle: CropHandle;
+  readonly rect: CropRegionRect;
+  readonly cw: number;
+  readonly ch: number;
+  readonly label: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useElementCursor(ref, resizeCursorFor(handle));
+  const pos = cropHandlePoint(handle, rect, cw, ch);
+  return (
+    <div
+      ref={ref}
+      data-crop-handle={handle}
+      className="pointer-events-auto absolute rounded-sm bg-white shadow"
+      style={{
+        left: pos.left - HANDLE_SIZE / 2,
+        top: pos.top - HANDLE_SIZE / 2,
+        width: HANDLE_SIZE,
+        height: HANDLE_SIZE,
+      }}
+      aria-label={label}
+      onPointerDown={(e) => {
+        startHandleDrag(handle);
+        e.stopPropagation();
+      }}
+    />
+  );
 }
 
 export function CropRegionOverlay() {
@@ -144,26 +161,16 @@ export function CropRegionOverlay() {
     >
       <canvas ref={canvasRef} className="absolute inset-0 h-full w-full" />
 
-      {editState === 'editing' && HANDLES.map((handle) => {
-        const pos = handlePosition(handle, rectangle, cw, ch);
-        return (
-          <div
-            key={handle}
-            className="pointer-events-auto absolute cursor-pointer rounded-sm bg-white shadow"
-            style={{
-              left: pos.left - HANDLE_SIZE / 2,
-              top: pos.top - HANDLE_SIZE / 2,
-              width: HANDLE_SIZE,
-              height: HANDLE_SIZE,
-            }}
-            aria-label={t('crop.toolName')}
-            onPointerDown={(e) => {
-              startHandleDrag(handle);
-              e.stopPropagation();
-            }}
-          />
-        );
-      })}
+      {editState === 'editing' && CROP_HANDLES.map((handle) => (
+        <CropRegionHandle
+          key={handle}
+          handle={handle}
+          rect={rectangle}
+          cw={cw}
+          ch={ch}
+          label={t('crop.toolName')}
+        />
+      ))}
 
       {editState === 'editing' && (
         <div
