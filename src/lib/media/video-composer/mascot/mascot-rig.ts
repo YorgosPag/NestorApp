@@ -4,7 +4,7 @@
  * motion: the pose (`mascot-pose.ts`) and the painter (`paint-mascot-layer.ts`) know the skeleton, not the character.
  * (Same split as skeletal animation tools — Spine/Rive: one skeleton, many skins.)
  *
- * 🔑 Pure types, no canvas. Coordinates are the character's own units; `view` is its bounding frame inside them,
+ * 🔑 Pure types + two pure geometry constructors (`mascotPath` · `mascotCircle`), no canvas. Coordinates are the character's own units; `view` is its bounding frame inside them,
  * which the painter fits into the layer box.
  * 🔑 Colour is a ROLE, never a value: `primary` / `secondary` come from the layer's palette (ADR-956 Δ16 · Δ42β),
  * so the same character wears any company's colours. A `fixed` ink keeps its own colour.
@@ -18,6 +18,12 @@ export type MascotInk = 'primary' | 'secondary' | 'primary-shade' | { readonly f
 export type MascotGeometry =
   | { readonly kind: 'path'; readonly d: string }
   | { readonly kind: 'ellipse'; readonly cx: number; readonly cy: number; readonly rx: number; readonly ry: number; readonly turnDeg?: number };
+
+/** A path shape, in SVG path syntax — the ONE constructor every character uses (no per-character copy). */
+export const mascotPath = (d: string): MascotGeometry => ({ kind: 'path', d });
+
+/** A circle, as the ellipse with equal radii. */
+export const mascotCircle = (cx: number, cy: number, r: number): MascotGeometry => ({ kind: 'ellipse', cx, cy, rx: r, ry: r });
 
 export interface MascotStroke {
   readonly ink: MascotInk;

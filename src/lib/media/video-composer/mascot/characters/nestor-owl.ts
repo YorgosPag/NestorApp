@@ -8,7 +8,7 @@
  * @module lib/media/video-composer/mascot/characters/nestor-owl
  */
 
-import type { MascotGeometry, MascotRig } from '../mascot-rig';
+import { mascotCircle, mascotPath, type MascotRig } from '../mascot-rig';
 
 /** The sketch's colours — Giorgio's decision 2026-12-06 (ADR-956 Ε5); they change if Nestor gets official colours. */
 export const NESTOR_MASCOT_PALETTE = { primary: '#1f4fbf', secondary: '#f2b632' } as const;
@@ -20,9 +20,6 @@ const BROW = { fixed: '#f4f4f4' } as const;
 const OLIVE_STEM = { fixed: '#5c7a2e' } as const;
 const OLIVE_LEAF = { fixed: '#7a9a3c' } as const;
 const OLIVE_FRUIT = { fixed: '#3d4a22' } as const;
-
-const path = (d: string): MascotGeometry => ({ kind: 'path', d });
-const circle = (cx: number, cy: number, r: number): MascotGeometry => ({ kind: 'ellipse', cx, cy, rx: r, ry: r });
 
 const MEANDER =
   'M104 532 v-14 h12 v8 h-6 M124 532 v-14 h12 v8 h-6 M144 532 v-14 h12 v8 h-6 M164 532 v-14 h12 v8 h-6 '
@@ -36,54 +33,54 @@ export const NESTOR_OWL_RIG: MascotRig = {
   view: { x: 88, y: 170, w: 236, h: 374 },
   /** Plinth with the meander. */
   base: [
-    { geometry: path('M100 512 h160 a4 4 0 0 1 4 4 v18 a4 4 0 0 1 -4 4 h-160 a4 4 0 0 1 -4 -4 v-18 a4 4 0 0 1 4 -4 z'), fill: 'secondary' },
-    { geometry: path(MEANDER), stroke: { ink: 'primary', width: 3 } },
+    { geometry: mascotPath('M100 512 h160 a4 4 0 0 1 4 4 v18 a4 4 0 0 1 -4 4 h-160 a4 4 0 0 1 -4 -4 v-18 a4 4 0 0 1 4 -4 z'), fill: 'secondary' },
+    { geometry: mascotPath(MEANDER), stroke: { ink: 'primary', width: 3 } },
   ],
   /** Body, chest pattern and feet; pivot = the feet on the plinth. */
   body: {
     pivot: { x: 180, y: 514 },
     shapes: [
       { geometry: { kind: 'ellipse', cx: 180, cy: 420, rx: 74, ry: 96 }, fill: 'primary' },
-      { geometry: path(CHEST), stroke: { ink: 'secondary', width: 3 }, opacity: 0.75 },
-      { geometry: path('M156 506 v8 M166 506 v8 M194 506 v8 M204 506 v8'), stroke: { ink: BEAK, width: 5, round: true } },
+      { geometry: mascotPath(CHEST), stroke: { ink: 'secondary', width: 3 }, opacity: 0.75 },
+      { geometry: mascotPath('M156 506 v8 M166 506 v8 M194 506 v8 M204 506 v8'), stroke: { ink: BEAK, width: 5, round: true } },
     ],
   },
   limbLeft: {
     pivot: { x: 138, y: 360 },
-    shapes: [{ geometry: path('M120 360 q-34 50 -14 120 q20 -14 32 -66 z'), fill: 'primary-shade' }],
+    shapes: [{ geometry: mascotPath('M120 360 q-34 50 -14 120 q20 -14 32 -66 z'), fill: 'primary-shade' }],
   },
   /** The right wing carries the olive branch and waves. */
   limbRight: {
     pivot: { x: 222, y: 360 },
     shapes: [
-      { geometry: path('M240 360 q34 50 14 120 q-20 -14 -32 -66 z'), fill: 'primary-shade' },
-      { geometry: path('M262 470 q30 -30 50 -80'), stroke: { ink: OLIVE_STEM, width: 4 } },
+      { geometry: mascotPath('M240 360 q34 50 14 120 q-20 -14 -32 -66 z'), fill: 'primary-shade' },
+      { geometry: mascotPath('M262 470 q30 -30 50 -80'), stroke: { ink: OLIVE_STEM, width: 4 } },
       { geometry: { kind: 'ellipse', cx: 290, cy: 440, rx: 12, ry: 5, turnDeg: -50 }, fill: OLIVE_LEAF },
       { geometry: { kind: 'ellipse', cx: 302, cy: 414, rx: 12, ry: 5, turnDeg: -70 }, fill: OLIVE_LEAF },
       { geometry: { kind: 'ellipse', cx: 282, cy: 454, rx: 12, ry: 5, turnDeg: 20 }, fill: OLIVE_LEAF },
-      { geometry: circle(298, 430, 5), fill: OLIVE_FRUIT },
+      { geometry: mascotCircle(298, 430, 5), fill: OLIVE_FRUIT },
     ],
   },
   head: {
     pivot: { x: 180, y: 336 },
     /** Ears, head, eye discs. */
     under: [
-      { geometry: path('M110 230 l14 -46 l30 34 z'), fill: 'primary' },
-      { geometry: path('M250 230 l-14 -46 l-30 34 z'), fill: 'primary' },
+      { geometry: mascotPath('M110 230 l14 -46 l30 34 z'), fill: 'primary' },
+      { geometry: mascotPath('M250 230 l-14 -46 l-30 34 z'), fill: 'primary' },
       { geometry: { kind: 'ellipse', cx: 180, cy: 262, rx: 86, ry: 74 }, fill: 'primary' },
-      { geometry: circle(146, 262, 34), fill: 'secondary' },
-      { geometry: circle(214, 262, 34), fill: 'secondary' },
+      { geometry: mascotCircle(146, 262, 34), fill: 'secondary' },
+      { geometry: mascotCircle(214, 262, 34), fill: 'secondary' },
     ],
     eyes: [{ centre: { x: 146, y: 262 }, radius: 24 }, { centre: { x: 214, y: 262 }, radius: 24 }],
     /** The beak. */
-    upperMouth: [{ geometry: path('M168 290 h24 l-12 18 z'), fill: BEAK }],
-    lowerMouth: { pivot: { x: 180, y: 300 }, shapes: [{ geometry: path('M171 300 h18 l-9 10 z'), fill: BEAK_LOWER }] },
+    upperMouth: [{ geometry: mascotPath('M168 290 h24 l-12 18 z'), fill: BEAK }],
+    lowerMouth: { pivot: { x: 180, y: 300 }, shapes: [{ geometry: mascotPath('M171 300 h18 l-9 10 z'), fill: BEAK_LOWER }] },
     /** Brows and glasses. */
     over: [
-      { geometry: path('M112 222 q34 -22 62 6 M248 222 q-34 -22 -62 6'), stroke: { ink: BROW, width: 9, round: true } },
-      { geometry: circle(146, 262, 30), stroke: { ink: GLASSES, width: 5 } },
-      { geometry: circle(214, 262, 30), stroke: { ink: GLASSES, width: 5 } },
-      { geometry: path('M176 258 q4 -5 8 0'), stroke: { ink: GLASSES, width: 5 } },
+      { geometry: mascotPath('M112 222 q34 -22 62 6 M248 222 q-34 -22 -62 6'), stroke: { ink: BROW, width: 9, round: true } },
+      { geometry: mascotCircle(146, 262, 30), stroke: { ink: GLASSES, width: 5 } },
+      { geometry: mascotCircle(214, 262, 30), stroke: { ink: GLASSES, width: 5 } },
+      { geometry: mascotPath('M176 258 q4 -5 8 0'), stroke: { ink: GLASSES, width: 5 } },
     ],
   },
 };
