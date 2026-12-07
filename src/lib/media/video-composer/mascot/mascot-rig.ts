@@ -4,7 +4,7 @@
  * motion: the pose (`mascot-pose.ts`) and the painter (`paint-mascot-layer.ts`) know the skeleton, not the character.
  * (Same split as skeletal animation tools — Spine/Rive: one skeleton, many skins.)
  *
- * 🔑 Pure types + two pure geometry constructors (`mascotPath` · `mascotCircle`), no canvas. Coordinates are the character's own units; `view` is its bounding frame inside them,
+ * 🔑 Pure types + two pure geometry constructors (`mascotPath` · `mascotCircle`) + the eye's reference radius, no canvas. Coordinates are the character's own units; `view` is its bounding frame inside them,
  * which the painter fits into the layer box.
  * 🔑 Colour is a ROLE, never a value: `primary` / `secondary` come from the layer's palette (ADR-956 Δ16 · Δ42β),
  * so the same character wears any company's colours. A `fixed` ink keeps its own colour.
@@ -55,6 +55,14 @@ export interface MascotEye {
   readonly centre: MascotPoint;
   readonly radius: number;
 }
+
+/**
+ * The eye radius the eye's offsets and the gaze (`MascotPose.gazeX`) are written for: every eye scales them by
+ * `radius / MASCOT_EYE_REFERENCE_RADIUS`, so a smaller eye looks around as much as a bigger one, in proportion
+ * (the normalised eye parameters of Live2D/Rive). 24 = the owl's eye, where the numbers were drawn — for it the
+ * factor is exactly 1, so its drawing is unchanged to the last bit.
+ */
+export const MASCOT_EYE_REFERENCE_RADIUS = 24;
 
 /** The character's frame in its own units (room for every pose included, e.g. a wave). */
 export interface MascotView {

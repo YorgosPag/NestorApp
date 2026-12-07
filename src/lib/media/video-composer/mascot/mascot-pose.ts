@@ -25,7 +25,7 @@ export interface MascotPose {
   readonly headTurnDeg: number;
   /** Eyelid: 1 = open … 0.1 = closed. */
   readonly eyeOpen: number;
-  /** Pupil shift in rig units, inside the eye. */
+  /** Pupil shift inside the eye, in units of an eye of `MASCOT_EYE_REFERENCE_RADIUS` (the painter scales it per eye). */
   readonly gazeX: number;
   /** Vertical scale of the lower mouth about its top edge. */
   readonly mouthOpen: number;
@@ -51,6 +51,7 @@ export const MASCOT_MOTION = {
   greetDeg: 22,
   breathPeriodSec: 3.2,
   breathDepth: 0.012,
+  /** Gaze amplitude, for the reference eye (`mascot-rig` · `MASCOT_EYE_REFERENCE_RADIUS`). */
   gazeUnits: 3,
 } as const;
 

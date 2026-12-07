@@ -87,6 +87,52 @@ describe('the owl drawing is frozen (ADR-956 Δ42β step 1: skeleton split ⇒ b
   });
 });
 
+describe('the eye scales its offsets and gaze with its radius (ADR-956 Δ42β · Live2D/Rive normalised eye)', () => {
+  type PainterModule = typeof import('../mascot/paint-mascot-layer');
+  type CharactersModule = typeof import('../mascot/mascot-characters');
+  const CHARACTERS = '../mascot/mascot-characters';
+  const LEFT_EYE = NESTOR_OWL_RIG.head.eyes[0].centre;
+  const RIGHT_EYE = NESTOR_OWL_RIG.head.eyes[1].centre;
+
+  /** The owl with both eyes at `radius`: the painter loaded on a vocabulary that returns that rig. */
+  function painterWithEyes(radius: number): PainterModule {
+    const rig = { ...NESTOR_OWL_RIG, head: { ...NESTOR_OWL_RIG.head, eyes: [{ centre: LEFT_EYE, radius }, { centre: RIGHT_EYE, radius }] as const } };
+    const holder: { module?: PainterModule } = {};
+    jest.isolateModules(() => {
+      jest.doMock(CHARACTERS, () => ({
+        ...jest.requireActual<CharactersModule>(CHARACTERS),
+        mascotCharacterOf: () => ({ audience: 'platform', rig }),
+      }));
+      holder.module = jest.requireActual<PainterModule>('../mascot/paint-mascot-layer');
+    });
+    if (holder.module === undefined) throw new Error('paint-mascot-layer not loaded');
+    return holder.module;
+  }
+
+  /** Offsets from the left eye's centre of its pupil and highlight discs, read from the canvas calls. */
+  function leftEyeOffsets(radius: number, sec: number): { pupil: readonly number[]; glint: readonly number[] } {
+    const log: string[] = [];
+    painterWithEyes(radius).paintMascotLayer(recordingContext(log), OWL, { x: 0, y: 0, w: 360, h: 640 }, sec);
+    const discAt = (r: number) => {
+      const call = log.find((l) => l.startsWith('ellipse(') && l.split(',')[2] === String(r) && l.split(',')[3] === String(r));
+      if (call === undefined) throw new Error(`no disc of radius ${r}`);
+      const [cx, cy] = call.slice('ellipse('.length).split(',').map(Number);
+      return [cx - LEFT_EYE.x, cy - LEFT_EYE.y];
+    };
+    return { pupil: discAt(radius * 0.48), glint: discAt(radius * 0.16) };
+  }
+
+  it('an eye of half the reference radius moves its pupil and highlight exactly half as far', () => {
+    for (const sec of [0.7, 1.9, 3.37]) {
+      const big = leftEyeOffsets(24, sec);
+      const small = leftEyeOffsets(12, sec);
+      expect(Math.abs(big.pupil[0])).toBeGreaterThan(0);
+      small.pupil.forEach((d, i) => expect(d).toBeCloseTo(big.pupil[i] / 2, 9));
+      small.glint.forEach((d, i) => expect(d).toBeCloseTo(big.glint[i] / 2, 9));
+    }
+  });
+});
+
 describe('paintDraftingPaper', () => {
   it('paper first, then grid, then the floor band from its fraction of the height', () => {
     const log: string[] = [];

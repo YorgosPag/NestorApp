@@ -15,10 +15,31 @@ import type { PixelBox } from '../paint-layers';
 import type { MascotPalette, TimelineCanvasContext, TimelineMascotLayer } from '../timeline-types';
 import { mascotCharacterOf } from './mascot-characters';
 import { mascotPhaseOf, mascotPoseAt, type MascotPose } from './mascot-pose';
-import type { MascotBone, MascotEye, MascotInk, MascotPoint, MascotRig, MascotShape, MascotView } from './mascot-rig';
+import {
+  MASCOT_EYE_REFERENCE_RADIUS,
+  type MascotBone,
+  type MascotEye,
+  type MascotInk,
+  type MascotPoint,
+  type MascotRig,
+  type MascotShape,
+  type MascotView,
+} from './mascot-rig';
 
 const PUPIL = '#141821';
 const EYE_WHITE = '#ffffff';
+/**
+ * The drawing of an eye: radii as fractions of the eye's radius, offsets in units of an eye of
+ * `MASCOT_EYE_REFERENCE_RADIUS` (scaled per eye in `paintEye`).
+ */
+const EYE_GEOMETRY = {
+  pupilRadius: 0.48,
+  glintRadius: 0.16,
+  pupilDx: 2,
+  pupilDy: 1,
+  glintDx: 4,
+  glintDy: -3,
+} as const;
 /** `primary-shade` = the primary colour darkened by this factor (the owl sketch's `brightness(.8)`). */
 const SHADE_FACTOR = 0.8;
 
@@ -95,14 +116,20 @@ function disc(ctx: TimelineCanvasContext, x: number, y: number, r: number, colou
   ctx.fill();
 }
 
-/** White, pupil and highlight; the lid squashes the whole eye, the gaze moves pupil and highlight only. */
+/**
+ * White, pupil and highlight; the lid squashes the whole eye, the gaze moves pupil and highlight only.
+ * 🔑 Offsets and gaze scale with the eye (`s`). For the reference eye `s` is exactly 1 and the order of the sums is
+ * `(x + dx·s) + gaze·s`, the same as before the scaling — so that eye paints bit-identically.
+ */
 function paintEye(ctx: TimelineCanvasContext, eye: MascotEye, pose: MascotPose): void {
   const { x, y } = eye.centre;
+  const s = eye.radius / MASCOT_EYE_REFERENCE_RADIUS;
+  const g = EYE_GEOMETRY;
   ctx.save();
   aboutPivot(ctx, eye.centre, 0, pose.eyeOpen);
   disc(ctx, x, y, eye.radius, EYE_WHITE);
-  disc(ctx, x + 2 + pose.gazeX, y + 1, eye.radius * 0.48, PUPIL);
-  disc(ctx, x + 4 + pose.gazeX, y - 3, eye.radius * 0.16, EYE_WHITE);
+  disc(ctx, x + g.pupilDx * s + pose.gazeX * s, y + g.pupilDy * s, eye.radius * g.pupilRadius, PUPIL);
+  disc(ctx, x + g.glintDx * s + pose.gazeX * s, y + g.glintDy * s, eye.radius * g.glintRadius, EYE_WHITE);
   ctx.restore();
 }
 
