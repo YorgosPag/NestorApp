@@ -10,6 +10,7 @@ import type { TimelineCanvasContext, TimelineTextLayer } from '../timeline-types
 import {
   collectTimelineFontRequests,
   loadTimelineFonts,
+  loadVideoFont,
   resolveLayerFontFamily,
 } from '../video-font-loading';
 import { chapter, scene, timeline } from './timeline-fixtures';
@@ -116,6 +117,49 @@ describe('loadTimelineFonts', () => {
     const controller = new AbortController();
     controller.abort(new Error('stop'));
     await expect(loadTimelineFonts(tl, controller.signal)).rejects.toThrow('stop');
+  });
+});
+
+describe('loadVideoFont — one typeface before any timeline exists', () => {
+  let fake: ReturnType<typeof installFakeFonts>;
+  afterEach(() => fake.uninstall());
+
+  it('one load per DISTINCT weight, with the distinct characters (no newline), through the same registration', async () => {
+    fake = installFakeFonts();
+    expect(await loadVideoFont('roboto', [700, 400, 700], 'aa\nβb')).toEqual({ unavailable: [] });
+    expect(fake.loads).toEqual([
+      { font: `700 16px ${ROBOTO}`, text: 'aβb' },
+      { font: `400 16px ${ROBOTO}`, text: 'aβb' },
+    ]);
+    expect(fake.added).toHaveLength(VIDEO_FONTS.roboto.faces.length);
+  });
+
+  it('shares the registration with loadTimelineFonts: the timeline afterwards adds no face', async () => {
+    fake = installFakeFonts();
+    await loadVideoFont('roboto', [700]);
+    await loadTimelineFonts(timeline([chapter('c', [scene('s', 1, [text({ fontId: 'roboto' })])])]));
+    expect(fake.added).toHaveLength(VIDEO_FONTS.roboto.faces.length);
+  });
+
+  it('no text ⇒ asks for the default sample, never an empty string', async () => {
+    fake = installFakeFonts();
+    await loadVideoFont('roboto', [500]);
+    expect(fake.loads).toEqual([{ font: `500 16px ${ROBOTO}`, text: ' ' }]);
+  });
+
+  it('failure is REPORTED, not thrown; no weights or no font set ⇒ nothing missing', async () => {
+    fake = installFakeFonts(new Set([`url(${VIDEO_FONTS.roboto.faces[0].url})`]));
+    expect(await loadVideoFont('roboto', [700], 'Α')).toEqual({ unavailable: ['roboto'] });
+    expect(await loadVideoFont('roboto', [])).toEqual({ unavailable: [] });
+    fake.uninstall();
+    expect(await loadVideoFont('roboto', [700], 'Α')).toEqual({ unavailable: [] });
+  });
+
+  it('cancellation rejects with the signal reason', async () => {
+    fake = installFakeFonts();
+    const controller = new AbortController();
+    controller.abort(new Error('stop'));
+    await expect(loadVideoFont('roboto', [700], 'a', controller.signal)).rejects.toThrow('stop');
   });
 });
 

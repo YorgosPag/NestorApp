@@ -115,12 +115,13 @@ async function loadRequest(fontSet: FontFaceSet, request: TimelineFontRequest): 
 }
 
 /**
- * Registers and loads every typeface the timeline paints with, for exactly its characters. Resolves when they are
- * ready (or known to have failed); rejects only with `signal.reason` on cancellation.
+ * The ONE loading path (timeline or single typeface): registers, loads, reports. Rejects only with `signal.reason`.
  */
-export async function loadTimelineFonts(timeline: VideoTimeline, signal?: AbortSignal): Promise<TimelineFontReport> {
+async function loadFontRequests(
+  requests: readonly TimelineFontRequest[],
+  signal: AbortSignal | undefined,
+): Promise<TimelineFontReport> {
   const fontSet = realmFontSet();
-  const requests = collectTimelineFontRequests(timeline);
   if (!fontSet || requests.length === 0) return NOTHING_MISSING;
   signal?.throwIfAborted();
   for (const request of requests) registerVideoFont(fontSet, request.fontId);
@@ -128,5 +129,30 @@ export async function loadTimelineFonts(timeline: VideoTimeline, signal?: AbortS
   signal?.throwIfAborted();
   const unavailable = [...new Set(requests.filter((_, i) => !results[i]).map((request) => request.fontId))];
   return unavailable.length === 0 ? NOTHING_MISSING : { unavailable };
+}
+
+/**
+ * Registers and loads every typeface the timeline paints with, for exactly its characters. Resolves when they are
+ * ready (or known to have failed); rejects only with `signal.reason` on cancellation.
+ */
+export function loadTimelineFonts(timeline: VideoTimeline, signal?: AbortSignal): Promise<TimelineFontReport> {
+  return loadFontRequests(collectTimelineFontRequests(timeline), signal);
+}
+
+/**
+ * ADR-957 — ONE typeface at the given weights, BEFORE any timeline exists: a builder measures text to lay out the
+ * scenes, and the measurement is only true once the face is in the font set (`loadTimelineFonts` needs the timeline
+ * the measurement is about to produce). `text` = the characters to fetch subsets for; empty ⇒ the default subset.
+ * Same contract as `loadTimelineFonts`: never throws for a font (the report says what failed), rejects only on abort.
+ */
+export function loadVideoFont(
+  fontId: VideoFontId,
+  weights: readonly TimelineTextLayer['fontWeight'][],
+  text = '',
+  signal?: AbortSignal,
+): Promise<TimelineFontReport> {
+  const distinctText = [...new Set(text.replace(/\n/g, ''))].join('');
+  const requests = [...new Set(weights)].map((fontWeight) => ({ fontId, fontWeight, text: distinctText }));
+  return loadFontRequests(requests, signal);
 }
 

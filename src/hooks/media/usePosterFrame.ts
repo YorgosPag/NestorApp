@@ -20,8 +20,9 @@
  * @module hooks/media/usePosterFrame
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react';
+import { useCallback, useEffect, useRef, useState, type MutableRefObject } from 'react';
 
+import { COVER_THUMB_EDGE, useObjectUrls, type ObjectUrls } from '@/hooks/media/use-object-urls';
 import { sleep } from '@/lib/async-utils';
 import { triggerExportDownload } from '@/lib/exports/trigger-export-download';
 import {
@@ -37,9 +38,6 @@ import {
 import { createModuleLogger } from '@/lib/telemetry';
 
 const logger = createModuleLogger('POSTER_FRAME');
-
-/** Long edge of a picker thumbnail (CSS shows it at ~120 px; ×2 for high-density screens, with margin). */
-const COVER_THUMB_EDGE = 320;
 
 export interface CoverChoice {
   readonly frame: number;
@@ -63,31 +61,6 @@ export interface PosterFrame {
   /** Drops the frame picked by hand: the best suggestion is the cover again (a cover that went stale, §3.31). */
   readonly release: () => void;
 }
-
-/** Remembers every object URL it hands out, so they are all revoked when no longer shown. */
-function useObjectUrls() {
-  const live = useRef(new Set<string>());
-  useEffect(() => {
-    const urls = live.current;
-    return () => {
-      urls.forEach((url) => URL.revokeObjectURL(url));
-      urls.clear();
-    };
-  }, []);
-  const create = useCallback((blob: Blob) => {
-    const url = URL.createObjectURL(blob);
-    live.current.add(url);
-    return url;
-  }, []);
-  const revoke = useCallback((url: string | undefined) => {
-    if (url === undefined || !live.current.delete(url)) return;
-    URL.revokeObjectURL(url);
-  }, []);
-  // Stable identity: the suggestions effect depends on it and must not re-run on every render.
-  return useMemo(() => ({ create, revoke }), [create, revoke]);
-}
-
-type ObjectUrls = ReturnType<typeof useObjectUrls>;
 
 async function buildSuggestions(
   timeline: VideoTimeline,

@@ -1,5 +1,5 @@
 /**
- * @fileoverview **Η γεωμετρία, ο χρόνος και η παλέτα των Reels οντοτήτων** (εταιρεία · αγγελία) — όλοι οι αριθμοί σε ΕΝΑ σημείο
+ * @fileoverview **Η γεωμετρία του καρέ των Reels οντοτήτων** (εταιρεία · αγγελία) — όλοι οι αριθμοί της σε ΕΝΑ σημείο
  *   (ADR-956 Δ5 · Δ36 · ADR-957 Μ9.2).
  * @module features/video-studio/reel-kit/reel-frame
  *
@@ -11,13 +11,7 @@
  *    Ο έλεγχος `safeZoneIssues` της μηχανής μένει ο κριτής — εδώ απλώς σχεδιάζουμε ώστε να μην έχει τι να πει.
  * 🔑 **Μέγεθος γραμμάτων σε μονάδες της ΜΙΚΡΗΣ πλευράς**: ίδιο φυσικό μέγεθος σε 9:16, 1:1 και 16:9 (το χρονολόγιο
  *    μετρά σε κλάσματα του ύψους — η μετατροπή γίνεται εδώ, μία φορά).
- * 🔑 **Ταχύτητα ανάγνωσης = Netflix Greek Timed Text Style Guide**: 17 χαρακτήρες/δευτ. (ενήλικες), 5/6″ ελάχιστο και
- *    7″ μέγιστο ανά εμφάνιση κειμένου (General Requirements). Το ίδιο όριο ισχύει και για τα αγγλικά (ο Netflix δίνει
- *    20 για τα αγγλικά — κρατάμε το αυστηρότερο, ώστε οι δύο εκδοχές να έχουν τον ίδιο ρυθμό).
- * ⚠️ **Κρίση πράκτορα, όχι μέτρηση**: η παραμονή ανά φωτογραφία (3″), η εισαγωγή (3″) και το κλείσιμο (4″) — σύνηθες
- *    εύρος slideshow reels· ρυθμίζονται μόνο εδώ.
- * ⚠️ **Παλέτα ουδέτερη** μέχρι να υπάρξουν εταιρικά χρώματα στην ταυτότητα του χώρου (Δ16): το λογότυπο και οι
- *    φωτογραφίες κουβαλούν την ταυτότητα.
+ * 🔑 **Ρυθμός, παλέτα, κλίμακα γραμμάτων** = ΣΤΥΛ, όχι γεωμετρία ⇒ ζουν στο `reel-templates.ts` (Φ1-Β προτύπων Reel).
  */
 
 import { VIDEO_OUTPUT_PROFILES } from '@/config/media-constants';
@@ -31,30 +25,6 @@ import {
   type TimelineBox,
   type VideoOutputProfileId,
 } from '@/lib/media/video-composer';
-
-/** Χρόνοι του βίντεο εταιρείας, σε δευτερόλεπτα. */
-export const REEL_TIMING = {
-  /** Εναρκτήριο πλάνο (εξώφυλλο + λογότυπο + όνομα) χωρίς «γάντζο». */
-  introSec: 3,
-  /** Φωτογραφία χωρίς κείμενο. */
-  photoDwellSec: 3,
-  /** Κάρτα κλεισίματος (Δ15). */
-  closingSec: 4,
-  /** Εμφάνιση / απόσυρση κειμένου. (Ο ρυθμός ανάγνωσης ζει στο `VIDEO_CAPTION_RULES`, ADR-957 §3.18.) */
-  textEnterSec: 0.4,
-  textExitSec: 0.3,
-} as const;
-
-/** Χρώματα — δεδομένα καμβά, όχι CSS. */
-export const REEL_PALETTE = {
-  text: '#ffffff',
-  secondaryText: 'rgba(255, 255, 255, 0.82)',
-  /** Σκίαση πάνω στη φωτογραφία, μόνο όταν υπάρχει κείμενο — αναγνωσιμότητα χωρίς σκίαση γραμμάτων. */
-  scrim: 'rgba(0, 0, 0, 0.42)',
-  card: '#0f172a',
-  /** Χαρτί σχεδίου (κάτοψη): πάντα λευκό, όπως τυπώνεται (ADR-961 Φ2). */
-  paper: '#ffffff',
-} as const;
 
 export const REEL_FONT_FAMILY = 'system-ui, sans-serif';
 
@@ -196,15 +166,5 @@ export function fontSizeFor(profile: VideoOutputProfileId, shortSideFraction: nu
   const { width, height } = VIDEO_OUTPUT_PROFILES[profile];
   return (shortSideFraction * Math.min(width, height)) / height;
 }
-
-/** Ρόλοι κειμένου — μέγεθος σε κλάσμα της μικρής πλευράς. */
-export const REEL_TYPE_SCALE = {
-  name: { shortSide: 0.07, weight: 800 },
-  body: { shortSide: 0.05, weight: 700 },
-  caption: { shortSide: 0.038, weight: 500 },
-  contact: { shortSide: 0.045, weight: 600 },
-} as const;
-
-export type ReelTextRole = keyof typeof REEL_TYPE_SCALE;
 
 export const REEL_LINE_HEIGHT = 1.25;

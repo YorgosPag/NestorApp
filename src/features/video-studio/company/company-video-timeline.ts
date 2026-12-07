@@ -55,8 +55,10 @@ import {
   hookFrame,
   photoCaptionFrame,
   presentationFrame,
+  roleMeasure,
   type ReelSceneKit,
 } from '../reel-kit/reel-scenes';
+import { resolveReelTemplate, type ReelTemplateId } from '../reel-kit/reel-templates';
 import {
   companyGalleryPhotos,
   companyVideoReadiness,
@@ -82,6 +84,8 @@ export interface CompanyVideoTimelineInput extends CompanyVideoReadinessInput {
   readonly detectedFocalPoints?: ReadonlyMap<string, PhotoFocalPoint>;
   /** ADR-956 Δ42α — παρουσιαστής σε σταθερή γωνία· απόν ⇒ βίντεο ταυτόσημο. ⚠️ Δ42(α): ΟΧΙ η κουκουβάγια σε πελάτη. */
   readonly presenter?: ReelPresenter;
+  /** Το στυλ του βίντεο (`reel-templates.ts`)· απόν ⇒ `classic` ⇒ χρονολόγιο ταυτόσημο με πριν τα πρότυπα. */
+  readonly template?: ReelTemplateId;
 }
 
 export interface CompanyVideoLanguageVersion {
@@ -167,7 +171,7 @@ interface LanguageContext {
 }
 
 function photoCaptions(ctx: LanguageContext, photo: CompanyPhoto): string[] {
-  return captionChunks(photo.caption[ctx.language] ?? '', ctx.language, photoCaptionFrame(ctx.kit), ctx.kit.measure);
+  return captionChunks(photo.caption[ctx.language] ?? '', ctx.language, photoCaptionFrame(ctx.kit), roleMeasure(ctx.kit, 'caption'));
 }
 
 /** Οι φωτογραφίες μετά το εξώφυλλο, με τα κομμάτια σώματος που τους αναλογούν. */
@@ -179,7 +183,7 @@ function photoScenes(ctx: LanguageContext, bodyByPhoto: readonly (readonly strin
 }
 
 function interleaveCards(ctx: LanguageContext): TimelineScene[] {
-  const cards = captionChunks(ctx.presentation, ctx.language, cardFrame(ctx.kit), ctx.kit.measure)
+  const cards = captionChunks(ctx.presentation, ctx.language, cardFrame(ctx.kit), roleMeasure(ctx.kit, 'body'))
     .map((chunk, i) => textCardScene(ctx.kit, `card-${i}`, chunk));
   const photos = photoScenes(ctx, []);
   const out: TimelineScene[] = [];
@@ -194,14 +198,14 @@ function interleaveCards(ctx: LanguageContext): TimelineScene[] {
 function middleScenes(ctx: LanguageContext, mode: CompanyPresentationMode): TimelineScene[] {
   if (mode === 'cards') return interleaveCards(ctx);
   if (mode === 'hook-only') return photoScenes(ctx, []);
-  const body = captionChunks(ctx.presentation, ctx.language, presentationFrame(ctx.kit), ctx.kit.measure);
+  const body = captionChunks(ctx.presentation, ctx.language, presentationFrame(ctx.kit), roleMeasure(ctx.kit, 'body'));
   return photoScenes(ctx, distribute(body, Math.max(ctx.data.photos.length - 1, 1)));
 }
 
 /** Ο «γάντζος» (Δ14): ολόκληρη η πρώτη πρόταση — σπάει σε εμφανίσεις αν χρειαστεί, ποτέ δεν κόβεται. */
 function hookChunks(ctx: LanguageContext): string[] {
   const first = splitSentences(ctx.presentation, ctx.language)[0] ?? '';
-  return captionChunks(first, ctx.language, hookFrame(ctx.kit), ctx.kit.measure);
+  return captionChunks(first, ctx.language, hookFrame(ctx.kit), roleMeasure(ctx.kit, 'body'));
 }
 
 function timelineFor(ctx: LanguageContext, mode: CompanyPresentationMode): VideoTimeline {
@@ -231,7 +235,9 @@ export function buildCompanyVideoTimelines(input: CompanyVideoTimelineInput): Co
     return { kind: 'self-contact-unusable', reason: 'not-loaded' };
   }
   const mode = input.presentationMode ?? 'over-photos';
-  const kit = reelSceneKit(input.profile ?? DEFAULT_REEL_ASPECT, input.measure, input.presenter ?? null);
+  const kit = reelSceneKit(
+    input.profile ?? DEFAULT_REEL_ASPECT, input.measure, input.presenter ?? null, resolveReelTemplate(input.template),
+  );
   const data = companyDataOf(contact, input.detectedFocalPoints);
   const versions = readiness.presentationLanguages.map((language) => ({
     language,

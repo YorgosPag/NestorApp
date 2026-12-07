@@ -4,10 +4,11 @@
  */
 
 import React from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 
 import { Label } from '../label';
-import { RadioGroup, RadioGroupItem } from '../radio-group';
+import { RadioGroup, RadioGroupCard, RadioGroupItem } from '../radio-group';
 
 describe('RadioGroupItem — σχήμα', () => {
   it('φέρει την κλάση στρογγύλευσης, ποτέ ωμή τιμή token', () => {
@@ -43,5 +44,55 @@ describe('RadioGroupItem — όνομα', () => {
     expect(screen.getByRole('radiogroup', { name: 'Εμβέλεια' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Συμφωνητικό έργου' })).toBeInTheDocument();
     expect(screen.getByRole('radio', { name: 'Κύρια σύμβαση' })).toBeChecked();
+  });
+});
+
+/**
+ * ⚓ ADR-957 — η ΚΑΡΤΑ είναι το ΙΔΙΟ Radix radio με άλλη όψη: ρόλοι, όνομα από το περιεχόμενο (η εικόνα `alt=""` δεν
+ * προσθέτει τίποτα), ένα Tab-stop, βελάκια που αλλάζουν επιλογή, και επιλογή που φαίνεται ΚΑΙ με σχήμα (κουκκίδα).
+ */
+describe('RadioGroupCard — κάρτα επιλογής', () => {
+  function Cards({ onChange }: { onChange?: (v: string) => void }) {
+    return (
+      <RadioGroup defaultValue="classic" aria-label="πρότυπο" onValueChange={onChange}>
+        <RadioGroupCard value="classic"><img alt="" src="data:," />Κλασικό</RadioGroupCard>
+        <RadioGroupCard value="modern"><img alt="" src="data:," />Σύγχρονο</RadioGroupCard>
+        <RadioGroupCard value="minimal"><img alt="" src="data:," />Λιτό</RadioGroupCard>
+      </RadioGroup>
+    );
+  }
+
+  it('radiogroup με radios που ονομάζονται από το κείμενο της κάρτας· aria-checked μόνο στην επιλεγμένη', () => {
+    render(<Cards />);
+    expect(screen.getByRole('radiogroup', { name: 'πρότυπο' })).toBeInTheDocument();
+    const radios = screen.getAllByRole('radio');
+    expect(radios.map((r) => r.getAttribute('aria-checked'))).toEqual(['true', 'false', 'false']);
+    expect(screen.getByRole('radio', { name: 'Σύγχρονο' })).toBeInTheDocument();
+  });
+
+  // Radix: πριν την εστίαση το Tab-stop είναι η ΟΜΑΔΑ (`tabindex=0`, κάθε radio `-1`)· η εστίαση πάει στην επιλεγμένη.
+  // Το βελάκι μετακινεί την εστίαση σε `setTimeout` και ΕΠΙΛΕΓΕΙ μόνο όσο το πλήκτρο είναι πατημένο ⇒ `{ArrowRight>}` + waitFor.
+  it('ένα Tab-stop· τα βελάκια μετακινούν ΚΑΙ επιλέγουν (roving tabindex του Radix)', async () => {
+    const user = userEvent.setup();
+    const onChange = jest.fn();
+    render(<Cards onChange={onChange} />);
+    expect(screen.getByRole('radiogroup').tabIndex).toBe(0);
+    expect(screen.getAllByRole('radio').map((r) => r.tabIndex)).toEqual([-1, -1, -1]);
+    await user.tab();
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Κλασικό' })).toHaveFocus());
+    await user.keyboard('{ArrowRight>}');
+    await waitFor(() => expect(screen.getByRole('radio', { name: 'Σύγχρονο' })).toBeChecked());
+    await user.keyboard('{/ArrowRight}');
+    expect(screen.getByRole('radio', { name: 'Σύγχρονο' })).toHaveFocus();
+    expect(onChange).toHaveBeenLastCalledWith('modern');
+  });
+
+  it('επιλεγμένη = περίγραμμα του ρόλου χειριστηρίου (ποτέ primary) + κουκκίδα μόνο στην επιλεγμένη', () => {
+    render(<Cards />);
+    const [checked, other] = screen.getAllByRole('radio');
+    expect(checked.className).toContain('data-[state=checked]:border-control-accent');
+    expect(checked.className).not.toMatch(/(?:^|\s)\S*primary/);
+    expect(checked.querySelector('svg')).not.toBeNull();
+    expect(other.querySelector('svg')).toBeNull();
   });
 });

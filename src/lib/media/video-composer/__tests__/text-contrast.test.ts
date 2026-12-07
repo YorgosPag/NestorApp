@@ -4,7 +4,8 @@
  */
 
 import { WCAG_CONTRAST } from '@/lib/color/wcag-contrast';
-import { fontSizeFor, REEL_TYPE_SCALE, type ReelTextRole } from '@/features/video-studio/reel-kit/reel-frame';
+import { fontSizeFor } from '@/features/video-studio/reel-kit/reel-frame';
+import { REEL_TYPE_SCALE, type ReelTextRole } from '@/features/video-studio/reel-kit/reel-templates';
 
 import { videoPreflight } from '../preflight';
 import {

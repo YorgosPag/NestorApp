@@ -53,4 +53,38 @@ const RadioGroupItem = React.forwardRef<
 })
 RadioGroupItem.displayName = RadioGroupPrimitive.Item.displayName
 
-export { RadioGroup, RadioGroupItem }
+/**
+ * ADR-957 — the SAME Radix radio (`role="radio"`, `aria-checked`, roving tabindex, arrows) dressed as a CARD whose
+ * content (a picture + the name) is the choice. Not a second radio: only the look differs from `RadioGroupItem`.
+ * The accessible name comes from the content; a decorative picture inside carries `alt=""`.
+ * Checked = a thicker accent border (ADR-770 §17 — the selection-control role, never `primary`) AND a dot in the
+ * corner, so «which one?» is answered by shape too, not by colour alone.
+ */
+const RadioGroupCard = React.forwardRef<
+  React.ComponentRef<typeof RadioGroupPrimitive.Item>,
+  React.ComponentPropsWithoutRef<typeof RadioGroupPrimitive.Item>
+>(({ className, children, ...props }, ref) => {
+  const iconSizes = useIconSizes();
+  const { radiusClass } = useBorderTokens();
+
+  return (
+    <RadioGroupPrimitive.Item
+      ref={ref}
+      className={cn(
+        `relative flex flex-col items-stretch gap-1 overflow-hidden ${radiusClass.lg} border-2 ${control.outline} ${control.checkedOutline} bg-card p-1 text-left text-sm text-foreground ring-offset-background focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50`,
+        className
+      )}
+      {...props}
+    >
+      {children}
+      <RadioGroupPrimitive.Indicator
+        className={`absolute right-2 top-2 flex items-center justify-center ${iconSizes.sm} ${radiusClass.full} ${control.fill} ${control.fillInk}`}
+      >
+        <Circle className="h-2 w-2 fill-current text-current" />
+      </RadioGroupPrimitive.Indicator>
+    </RadioGroupPrimitive.Item>
+  )
+})
+RadioGroupCard.displayName = "RadioGroupCard"
+
+export { RadioGroup, RadioGroupItem, RadioGroupCard }

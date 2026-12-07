@@ -14,6 +14,9 @@
  * 🎯 **Αυτόματα σημεία εστίασης** (ADR-957 §3.25 Β4): η **μόνη** νέα ανάγνωση — τα `FileRecord.imageFocalPoint` των
  *    φωτογραφιών της συλλογής (≤ 12, `useDetectedFocalPoints`). Φτάνουν **μετά** το πρώτο χρονολόγιο και το ξαναχτίζουν·
  *    οι **πηγές** των εικόνων βγαίνουν από τη βασική κατασκευή **χωρίς** αυτά, άρα η άφιξή τους **δεν** ξαναφορτώνει εικόνες.
+ * 🔑 **Πρότυπο** (Φ1-Β): η αλλαγή του **δεν** ξαναφορτώνει εικόνες (οι πηγές βγαίνουν από τη βασική κατασκευή, χωρίς
+ *    πρότυπο) και χτίζει **μόνο αφού** φορτωθούν οι γραμματοσειρές του (`useReelTemplateFonts`) — αλλιώς η μέτρηση θα
+ *    έσπαγε τις γραμμές με την εφεδρική γραμματοσειρά.
  */
 
 import { useMemo, useState } from 'react';
@@ -25,10 +28,14 @@ import { resolveHumanLanguage, type HumanLanguage } from '@/i18n/languages';
 import { createCanvasTextMeasure, type TimelineAssetSources, type VideoTimeline } from '@/lib/media/video-composer';
 import type { WorkspaceIdentityResponse } from '@/types/company-self-contact';
 import type { Contact } from '@/types/contacts';
+import { isCompanyContact } from '@/types/contacts/contracts';
 import { DEFAULT_REEL_ASPECT, type ReelAspect } from '../reel-kit/reel-aspect';
 import { REEL_FONT_FAMILY } from '../reel-kit/reel-frame';
+import { DEFAULT_REEL_TEMPLATE, type ReelTemplateId } from '../reel-kit/reel-templates';
+import { useReelTemplateFonts } from '../reel-kit/useReelTemplateFonts';
 import {
   buildCompanyVideoTimelines,
+  companyClosingCard,
   type CompanyPresentationMode,
   type CompanyVideoBuild,
 } from './company-video-timeline';
@@ -40,6 +47,14 @@ const NO_SOURCES: TimelineAssetSources = {};
 /** Τα `fileId` της συλλογής — φωτογραφίες χωρίς εγγραφή αρχείου (παλιό `multiplePhotoURLs`) δεν έχουν αυτόματο σημείο. */
 function galleryFileIds(contact: Contact): string[] {
   return companyGalleryPhotos(contact).flatMap((photo) => (photo.fileId === null ? [] : [photo.fileId]));
+}
+
+/** Ό,τι κείμενο μπορεί να μετρηθεί στο βίντεο — για να φορτωθούν τα σωστά υποσύνολα των γραμματοσειρών του προτύπου. */
+function companyReelText(contact: Contact): string {
+  if (!isCompanyContact(contact)) return '';
+  const { name, phone, website } = companyClosingCard(contact);
+  const localized = [contact.companyPresentation ?? {}, ...companyGalleryPhotos(contact).map((photo) => photo.caption)];
+  return [name, phone ?? '', website ?? '', ...localized.flatMap((text) => Object.values(text))].join('');
 }
 
 /**
@@ -66,6 +81,11 @@ export interface CompanyReelState {
   /** Το σχήμα του βίντεο (ADR-957 §3.24) — προεπιλογή κάθετο 9:16. */
   readonly aspect: ReelAspect;
   readonly setAspect: (aspect: ReelAspect) => void;
+  /** Το πρότυπο που διάλεξε ο χρήστης (`reel-templates.ts`) — προεπιλογή `classic`. */
+  readonly template: ReelTemplateId;
+  readonly setTemplate: (template: ReelTemplateId) => void;
+  /** Το επιλεγμένο πρότυπο περιμένει τις γραμματοσειρές του· ως τότε το χρονολόγιο είναι του προηγούμενου. */
+  readonly templateLoading: boolean;
   /** Το χρονολόγιο της επιλεγμένης γλώσσας — `null` όσο η εταιρεία δεν είναι έτοιμη. */
   readonly timeline: VideoTimeline | null;
   readonly assets: UseTimelineAssets;
@@ -81,17 +101,23 @@ export function useCompanyReel({ identity, contact }: UseCompanyReelInput): Comp
   const [chosenLanguage, setLanguage] = useState<HumanLanguage | null>(null);
   const [mode, setMode] = useState<CompanyPresentationMode>(DEFAULT_MODE);
   const [aspect, setAspect] = useState<ReelAspect>(DEFAULT_REEL_ASPECT);
+  const [template, setTemplate] = useState<ReelTemplateId>(DEFAULT_REEL_TEMPLATE);
   const measure = useMemo(() => createCanvasTextMeasure(REEL_FONT_FAMILY), []);
+  const reelText = useMemo(() => companyReelText(contact), [contact]);
+  const fonts = useReelTemplateFonts(template, reelText);
+  const measured = fonts.template;
 
   const fileIds = useMemo(() => galleryFileIds(contact), [contact]);
   const detectedFocalPoints = useDetectedFocalPoints(fileIds);
 
   const base = useMemo(() => buildCompanyVideoTimelines({ identity, contact, measure }), [identity, contact, measure]);
   const build = useMemo(
-    () => (mode === DEFAULT_MODE && aspect === DEFAULT_REEL_ASPECT && detectedFocalPoints.size === 0
+    () => (mode === DEFAULT_MODE && aspect === DEFAULT_REEL_ASPECT && measured === DEFAULT_REEL_TEMPLATE && detectedFocalPoints.size === 0
       ? base
-      : buildCompanyVideoTimelines({ identity, contact, measure, presentationMode: mode, profile: aspect, detectedFocalPoints })),
-    [base, mode, aspect, identity, contact, measure, detectedFocalPoints],
+      : buildCompanyVideoTimelines({
+        identity, contact, measure, presentationMode: mode, profile: aspect, detectedFocalPoints, template: measured,
+      })),
+    [base, mode, aspect, measured, identity, contact, measure, detectedFocalPoints],
   );
   const assets = useTimelineAssets(base.kind === 'built' ? base.sources : NO_SOURCES);
 
@@ -101,5 +127,8 @@ export function useCompanyReel({ identity, contact }: UseCompanyReelInput): Comp
     ? build.versions.find((version) => version.language === language)?.timeline ?? null
     : null;
 
-  return { build, language, setLanguage, mode, setMode, aspect, setAspect, timeline, assets };
+  return {
+    build, language, setLanguage, mode, setMode, aspect, setAspect,
+    template, setTemplate, templateLoading: fonts.loading, timeline, assets,
+  };
 }

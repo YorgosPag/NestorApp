@@ -110,6 +110,7 @@ export type { TimelineSpanEdge, TimelineSpanEdit } from './timeline-span-edit';
 export {
   collectTimelineFontRequests,
   loadTimelineFonts,
+  loadVideoFont,
   resolveLayerFontFamily,
   type TimelineFontReport,
 } from './video-font-loading';

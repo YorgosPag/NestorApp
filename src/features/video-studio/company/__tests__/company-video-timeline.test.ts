@@ -13,7 +13,8 @@ import { VIDEO_PLATFORM_IDS } from '@/config/video-platform-specs';
 import { safeZoneIssues, type TimelineScene, type VideoTimeline } from '@/lib/media/video-composer';
 import { COMPANY_VIDEO_MIN_PHOTOS } from '../company-video-readiness';
 import { DEFAULT_REEL_ASPECT, REEL_ASPECT_CHOICES, reelAspectFileSuffix, type ReelAspect } from '../../reel-kit/reel-aspect';
-import { fontSizeFor, REEL_TYPE_SCALE, reelTextRegion as companyVideoTextRegion } from '../../reel-kit/reel-frame';
+import { fontSizeFor, reelTextRegion as companyVideoTextRegion } from '../../reel-kit/reel-frame';
+import { REEL_TYPE_SCALE } from '../../reel-kit/reel-templates';
 import {
   buildCompanyVideoTimelines,
   COMPANY_PRESENTATION_MODES,
