@@ -18,11 +18,18 @@ import { join } from 'node:path';
 import { getToolbarConfig } from '../../NavigationCardToolbar.config';
 import type { NavigationLevel } from '../types';
 
-/** Τα επίπεδα της καρτέλας χώρων κτιρίου (`BuildingSpacesTabs`). */
-const SPACE_LEVELS: readonly NavigationLevel[] = ['properties', 'storage', 'parking'];
+/**
+ * Τα επίπεδα της καρτέλας χώρων κτιρίου (`BuildingSpacesTabs`) + οι όροφοι. Οι όροφοι ζητούσαν κι αυτοί
+ * `filters.floors.units*` ενώ το locale έχει `filters.floors.properties*` (ίδια μετονομασία units→properties).
+ */
+const SPACE_LEVELS: readonly NavigationLevel[] = ['floors', 'properties', 'storage', 'parking'];
 const LANGUAGES = ['el', 'en'] as const;
 
-/** Το `filters.*` του ns `navigation` ανακατευθύνεται εδώ (`namespace-compat.ts`, ADR-280). */
+/**
+ * Το `filters.*` του ns `navigation` ανακατευθύνεται εδώ (`namespace-compat.ts`, ADR-280). Η αλυσίδα του
+ * `useTranslation('navigation')`: primary `navigation` (δεν έχει `filters`) → remap → `navigation-entities` →
+ * cross-ns μόνο στα `['navigation', 'navigation-entities']`. Το i18n init δεν έχει `fallbackNS`.
+ */
 const FILTERS_NAMESPACE = 'navigation-entities';
 
 const witness = (key: string): string => key;
@@ -50,7 +57,7 @@ function filterKeysOf(level: NavigationLevel): string[] {
   ]);
 }
 
-describe('Τ1′ — κάθε κλειδί φίλτρου των επιπέδων χώρων λύνεται στο navigation-entities', () => {
+describe('Τ1′ — κάθε κλειδί φίλτρου των ορόφων και των επιπέδων χώρων λύνεται στο navigation-entities', () => {
   it.each(SPACE_LEVELS.flatMap((level) => LANGUAGES.map((language) => [level, language] as const)))(
     '%s · %s: κανένα ωμό κλειδί',
     (level, language) => {

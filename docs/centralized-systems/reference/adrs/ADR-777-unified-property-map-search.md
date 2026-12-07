@@ -13877,6 +13877,7 @@ DemandAxisLostInFilters += 'stayNights' | 'stayParty'     // η παρέα τα�
    ήδη υπάρχοντα κλώνο της ταξινόμησης όνομα/εμβαδόν (ίδιες 2 γραμμές σε ορόφους · ακίνητα · αποθήκες)· με απόφαση του
    συντονιστή **όχι** skip: έγινε **μία** δήλωση `nameAreaSortOptions(t)` στο `secondary-configs.ts` ⇒ 0 κλώνοι, και ο
    προϋπάρχων μαζί.
+   🩹 **2026-12-07 (commit «Ε1», πράκτορας 44)** — (δ) το `VOCAB_NAVIGATION_FILTER_CATEGORIES` (`labels/navigation.ts`) είχε 16 νεκρά `unit_*` → ανύπαρκτα `filters.units.*` (σβήστηκαν· αναγνώστες μόνο 3 badges «χωρίς παιδιά») **και** 4 `filters.floors.units*` που ζητούσε **ζωντανά** το toolbar ορόφων (`secondary-configs.ts`) ⇒ ωμά κλειδιά στο «Αριθμός Ακινήτων»· έγιναν `filters.floors.properties*` και στα δύο. Άγκυρες: `core/utils/__tests__/navigation-filter-categories-keys.test.ts` (κάθε τιμή του λεξιλογίου λύνεται el/en) · Τ1′ επεκτάθηκε στους ορόφους.
 6. **`UnitBadge` / `createUnitStatuses` / `VOCAB_STORAGE_STATUS_LABELS`** (τομέας `UNIT` του `core/badges`) έμειναν **χωρίς
    καταναλωτή** — η αφαίρεση αγγίζει 5 αρχεία του πυρήνα badges· επόμενο βήμα.
 7. **Κάρτα πωλήσεων ακινήτων** (`SalesPropertyListCard`) κρατά δικό της χάρτη διάθεσης (7 τιμές, άλλες ετικέτες: «Κρατημένη» ⇄

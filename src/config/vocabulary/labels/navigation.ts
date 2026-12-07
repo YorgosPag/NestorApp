@@ -155,28 +155,10 @@ export const VOCAB_NAVIGATION_FILTER_CATEGORIES = {
   floor_ground: 'filters.floors.ground',
   floor_floor: 'filters.floors.floor',
   floor_penthouse: 'filters.floors.penthouse',
-  floor_units_label: 'filters.floors.unitsLabel',
-  floor_units_1_2: 'filters.floors.units1to2',
-  floor_units_3_5: 'filters.floors.units3to5',
-  floor_units_6_plus: 'filters.floors.units6plus',
-
-  // Units Filters
-  unit_type_label: 'filters.units.typeLabel',
-  unit_apartment: 'filters.units.apartment',
-  unit_office: 'filters.units.office',
-  unit_shop: 'filters.units.shop',
-  unit_storage: 'filters.units.storage',
-  unit_parking: 'filters.units.parking',
-  unit_status_label: 'filters.units.statusLabel',
-  unit_available: 'filters.units.available',
-  unit_occupied: 'filters.units.occupied',
-  unit_reserved: 'filters.units.reserved',
-  unit_maintenance: 'filters.units.maintenance',
-  unit_rooms_label: 'filters.units.roomsLabel',
-  unit_1_room: 'filters.units.rooms1',
-  unit_2_rooms: 'filters.units.rooms2',
-  unit_3_rooms: 'filters.units.rooms3',
-  unit_4_plus_rooms: 'filters.units.rooms4plus'
+  floor_units_label: 'filters.floors.propertiesLabel',
+  floor_units_1_2: 'filters.floors.properties1to2',
+  floor_units_3_5: 'filters.floors.properties3to5',
+  floor_units_6_plus: 'filters.floors.properties6plus'
 } as const;
 
 /**

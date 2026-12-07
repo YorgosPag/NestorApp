@@ -42,11 +42,11 @@ export const floorsToolbarConfigFactory: ToolbarLevelConfigFactory = (args: Tool
       },
       {
         id: 'units',
-        label: t('filters.floors.unitsLabel'),
+        label: t('filters.floors.propertiesLabel'),
         options: [
-          { value: '1-2', label: t('filters.floors.units1to2') },
-          { value: '3-5', label: t('filters.floors.units3to5') },
-          { value: '6+', label: t('filters.floors.units6plus') },
+          { value: '1-2', label: t('filters.floors.properties1to2') },
+          { value: '3-5', label: t('filters.floors.properties3to5') },
+          { value: '6+', label: t('filters.floors.properties6plus') },
         ],
       },
     ],
