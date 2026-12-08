@@ -33,6 +33,7 @@
 'use strict';
 
 const { spawnSync } = require('child_process');
+const { knipEnv } = require('./lib/knip/env');
 const fs = require('fs');
 const path = require('path');
 
@@ -117,6 +118,7 @@ function getFreshUnusedSet() {
   console.log('\n🔎 Running fresh knip scan to verify current state (~30s)...');
   const result = spawnSync('npx', ['knip', '--reporter', 'json'], {
     cwd: ROOT,
+    env: knipEnv(),
     encoding: 'utf8',
     maxBuffer: 50 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'ignore'],

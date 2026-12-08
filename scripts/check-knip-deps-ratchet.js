@@ -55,6 +55,7 @@
 
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { knipEnv } = require('./lib/knip/env');
 const ratchet = require('./lib/ratchet-baseline');
 
 const PROJECT_ROOT = ratchet.PROJECT_ROOT;
@@ -95,6 +96,7 @@ function summarize(report) {
 function measure() {
   const result = spawnSync('npx', ['knip', '--dependencies', '--reporter', 'json'], {
     cwd: PROJECT_ROOT,
+    env: knipEnv(),
     encoding: 'utf8',
     maxBuffer: 256 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],

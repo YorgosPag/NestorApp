@@ -38,6 +38,7 @@
 'use strict';
 
 const { spawnSync } = require('node:child_process');
+const { knipEnv } = require('./env');
 
 /**
  * Τα ορίσματα του αρχείο-επίπεδου ερωτήματος. `--cache` **μόνο** στην πύλη: ο
@@ -85,9 +86,10 @@ function knipInvocation({ cache = false } = {}) {
  * αρχείων. Ρίχνει `KnipCrashError` σε μη αναγνώσιμη έξοδο — fail-closed: ένα σιωπηλό
  * `[]` θα διαβαζόταν ως «καθαρό».
  */
-function readUnusedFiles(root, { cache = false, invocation = knipInvocation({ cache }) } = {}) {
+function readUnusedFiles(root, { cache = false, invocation = knipInvocation({ cache }), env = knipEnv() } = {}) {
   const result = spawnSync(invocation.command, invocation.args, {
     cwd: root,
+    env,
     encoding: 'utf8',
     maxBuffer: 50 * 1024 * 1024,
     stdio: ['ignore', 'pipe', 'pipe'],

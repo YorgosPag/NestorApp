@@ -2,11 +2,11 @@
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
   "metadata": {
-    "timestamp": "2026-12-06T22:14:50.775Z",
+    "timestamp": "2026-12-08T19:31:29.167Z",
     "properties": [
       {
         "name": "nestor:inputsFingerprint",
-        "value": "sha256:da923728f9e86489a527fbd4dd768ff8d6faf091a52d24661f330e2e11ede7df"
+        "value": "sha256:d7b270551c87ae817e1bf9d28cc8801e1095fa1a6ed0652c32f5fababf918728"
       }
     ]
   },
@@ -26892,6 +26892,31 @@
       "name": "yaml",
       "version": "2.8.2",
       "purl": "pkg:npm/yaml@2.8.2",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "ISC"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "nestor:surface",
+          "value": "unknown"
+        },
+        {
+          "name": "nestor:attribution",
+          "value": "surface-unknown"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/yaml@2.9.1",
+      "name": "yaml",
+      "version": "2.9.1",
+      "purl": "pkg:npm/yaml@2.9.1",
       "scope": "optional",
       "licenses": [
         {
