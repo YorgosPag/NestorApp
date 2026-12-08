@@ -5,7 +5,9 @@
  *   Ο1–Ο3  SSoT: `createCommitView` · `importClosure` · `materializeTypeScriptClosure` πάνω σε ΠΡΑΓΜΑΤΙΚΟ
  *          προσωρινό git repo (το ευρετήριο του repo δεν αγγίζεται ποτέ).
  *   Κ1–Κ9  η κρίση της μετα-πύλης, κατάσταση προς κατάσταση, με συνθετική απογραφή.
- *   Ζ1     το ζωντανό δέντρο: καμία μπλοκάρουσα γραμμή, και η απογραφή ΚΟΙΤΑΖΕΙ (παρονομαστής).
+ *   Ζ1–Ζ2  το ζωντανό δέντρο: καμία μπλοκάρουσα γραμμή, και η απογραφή ΚΟΙΤΑΖΕΙ (παρονομαστής).
+ *   Ζ3     το ratchet `rawReads` ΠΑΡΑΓΟΜΕΝΟ (ADR-924 §8.14): η ΙΔΙΑ κρίση με το CLI (`rawReadsVerdict`) σε ΟΛΗ την κλειστότητα
+ *          — όχι χειρόγραφη λίστα «0 ωμά», που άφησε τη M13 να επιζήσει.
  *
  * 🔴 Το περιστατικό: commit 4 αρχείων απέτυχε σε 3.6 · 3.73 · 3.85 για ξένη αστάδιοποίητη δουλειά.
  */
@@ -20,7 +22,7 @@ const { createCommitView } = require('../lib/git-index-snapshot');
 const { importClosure } = require('../lib/ts-import-closure');
 const { materializeTypeScriptClosure } = require('../lib/ts-module-loader');
 const { dispatchesOf, classifyDispatch, takeInventory, SNAPSHOT_SSOT } = require('../lib/gate-commit-view/inventory');
-const { STATES, BLOCKING, judge, tallyOf } = require('../lib/gate-commit-view/judge');
+const { STATES, BLOCKING, judge, tallyOf, committedScripts } = require('../lib/gate-commit-view/judge');
 const { diskSource } = require('../check-gate-commit-view');
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -262,6 +264,25 @@ describe('Φ4 — το μητρώο περιβάλλοντος · η κλεισ�
     expect(measureRawReads(['scripts/g.js'], source)).toEqual({ 'scripts/g.js': 1, 'scripts/lib/x.js': 2 });
   });
 
+  test('Ρ4 — η ΜΙΑ κρίση (CLI + Ζ3): ρίζες = μόνο commit-view `.js` · grown με `αρχείο:γραμμή` · η baseline μετρά', () => {
+    const { rawReadsVerdict } = require('../lib/gate-commit-view/raw-reads');
+    const rows = [
+      { id: '3.1', script: 'scripts/g.js', state: STATES.COMMIT_VIEW },
+      { id: '3.2', script: 'scripts/h.sh', state: STATES.COMMIT_VIEW },
+      { id: '3.3', script: 'scripts/d.js', state: STATES.BASELINE },
+    ];
+    expect(committedScripts(rows)).toEqual(['scripts/g.js']);
+    const files = {
+      'scripts/g.js': `${FS}require('./lib/x');\n`,
+      'scripts/lib/x.js': `${FS}\nfs.existsSync(1);\nfs.statSync(2);\n`,
+    };
+    const source = { has: rel => rel in files, readText: rel => (rel in files ? files[rel] : null) };
+    const fresh = rawReadsVerdict(committedScripts(rows), source, {});
+    expect(fresh.files).toEqual(['scripts/g.js', 'scripts/lib/x.js']);
+    expect(fresh.grown).toEqual([{ file: 'scripts/lib/x.js', from: 0, to: 2, sites: ['scripts/lib/x.js:3', 'scripts/lib/x.js:4'] }]);
+    expect(rawReadsVerdict(committedScripts(rows), source, { 'scripts/lib/x.js': 2 }).grown).toEqual([]);
+  });
+
   test('Ρ3 — ratchet: περισσότερα ή νέο αρχείο ⇒ grown (μπλοκ) · λιγότερα ⇒ shrunk (κλείδωσε)', () => {
     const { grown, shrunk } = compareRawReads({ a: 3, b: 1, n: 1 }, { a: 2, b: 2 });
     expect(grown).toEqual([{ file: 'a', from: 2, to: 3 }, { file: 'n', from: 0, to: 1 }]);
@@ -280,5 +301,19 @@ describe('Ζ — το ζωντανό δέντρο', () => {
 
   test('Ζ2 — καμία μπλοκάρουσα γραμμή', () => {
     expect(rows.filter(r => BLOCKING.has(r.state))).toEqual([]);
+  });
+
+  test('Ζ3 — το ratchet `rawReads` ΠΑΡΑΓΟΜΕΝΟ: καμία ωμή ανάγνωση πάνω από τη baseline σε ΟΛΗ την κλειστότητα (ADR-924 §8.14)', () => {
+    const { rawReadsVerdict } = require('../lib/gate-commit-view/raw-reads');
+    const { rawReads } = takeInventory(diskSource(ROOT));
+    const verdict = rawReadsVerdict(committedScripts(rows), diskSource(ROOT), rawReads || {});
+    // ΠΑΡΟΝΟΜΑΣΤΗΣ: κενή κλειστότητα θα έβγαινε πράσινη. 324 αρχεία μετρημένα 2026-12-08· τα τρία = όσα έχασε η λίστα.
+    expect(rawReads).not.toBeNull();
+    expect(verdict.files.length).toBeGreaterThan(300);
+    expect(verdict.files).toEqual(expect.arrayContaining(['scripts/lib/license-policy/inventory.js',
+      'scripts/lib/third-party-notices/texts.js', 'scripts/lib/third-party-notices/surfaces.js']));
+    // ⚠️ Κρίνει τον ΔΙΣΚΟ (ο hook κρίνει το ευρετήριο): σε κοινό δέντρο μια κόκκινη μπορεί να είναι ΞΕΝΗ ασταδιοποίητη
+    //    δουλειά — το `αρχείο:γραμμή` λέει αμέσως ποιανού είναι.
+    expect(verdict.grown.map(g => `${g.file}: ${g.from} → ${g.to} · ${g.sites.join(' · ')}`)).toEqual([]);
   });
 });

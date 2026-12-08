@@ -25,8 +25,8 @@ const path = require('node:path');
 
 const { createCommitView } = require('./lib/git-index-snapshot');
 const { takeInventory, BASELINE_FILE, DECLARATIONS_FILE, EXECUTOR } = require('./lib/gate-commit-view/inventory');
-const { STATES, BLOCKING, judge, tallyOf } = require('./lib/gate-commit-view/judge');
-const { measureRawReads, compareRawReads } = require('./lib/gate-commit-view/raw-reads');
+const { STATES, BLOCKING, judge, tallyOf, committedScripts } = require('./lib/gate-commit-view/judge');
+const { rawReadsVerdict } = require('./lib/gate-commit-view/raw-reads');
 
 const ROOT = path.resolve(__dirname, '..');
 const OWN_INPUTS = new Set([EXECUTOR, DECLARATIONS_FILE, BASELINE_FILE]);
@@ -75,16 +75,18 @@ function writeBaseline(rows, rawReads) {
 }
 
 /** Το στατικό σκέλος (Φ4): νέο ωμό σημείο ανάγνωσης σε κλειστότητα πύλης commit-view ⇒ μπλοκάρει. */
-function reportRawReads(baseline, current, log = console.log) {
+function reportRawReads(armed, verdict, log = console.log) {
+  const { current, grown, shrunk } = verdict;
   const sites = Object.values(current).reduce((sum, n) => sum + n, 0);
-  if (baseline === null) {
+  if (!armed) {
     // η baseline ΑΥΤΗΣ της όψης δεν έχει ακόμη ratchet (π.χ. commit πριν σταδιοποιηθεί) — μετρά, δεν κρίνει
     log(`   ⏳ ωμά σημεία ανάγνωσης     ${sites} σε ${Object.keys(current).length} αρχεία — το ratchet οπλίζεται με τη baseline`);
     return 0;
   }
-  const { grown, shrunk } = compareRawReads(current, baseline);
   log(`   ${grown.length ? '⛔' : '✅'} ωμά σημεία ανάγνωσης     ${sites} σε ${Object.keys(current).length} αρχεία`);
-  for (const { file, from, to } of grown) log(`   ⛔ ${file}: ${from} → ${to} — πέρασε την είσοδο της πύλης (gate-input)`);
+  for (const { file, from, to, sites: at } of grown) {
+    log(`   ⛔ ${file}: ${from} → ${to} — πέρασε την είσοδο της πύλης (gate-input) · ${at.join(' · ')}`);
+  }
   if (shrunk.length > 0) log(`   ⬇ ${shrunk.length} αρχείο(α) με λιγότερα σημεία — κλείδωσέ το: npm run gate-commit-view:baseline`);
   return grown.length;
 }
@@ -97,14 +99,13 @@ function main(argv = process.argv.slice(2)) {
   const source = argv.includes('--index') ? commitSource(ROOT) : diskSource(ROOT);
   const inventory = takeInventory(source);
   const rows = judge(inventory);
-  const committed = rows.filter(r => r.state === STATES.COMMIT_VIEW && r.script.endsWith('.js')).map(r => r.script);
-  const rawReads = measureRawReads(committed, source);
+  const verdict = rawReadsVerdict(committedScripts(rows), source, inventory.rawReads || {});
   if (argv.includes('--generate-baseline')) {
-    writeBaseline(rows, rawReads);
+    writeBaseline(rows, verdict.current);
     return 0;
   }
   const gateBlocking = report(rows);
-  const rawBlocking = reportRawReads(inventory.rawReads, rawReads);
+  const rawBlocking = reportRawReads(inventory.rawReads !== null, verdict);
   if (gateBlocking > 0) {
     console.log(`\n❌ CHECK 3.107 — ${gateBlocking} πύλη(ες) κρίνουν τον δίσκο χωρίς δήλωση. Θεραπεία: πέρασε \`--index\` από τον`);
     console.log('   εκτελεστή ΚΑΙ διάβασε μέσα από το `git-index-snapshot.js` — ή δήλωσε τον λόγο στο .gate-commit-view.json.');

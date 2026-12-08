@@ -15,7 +15,8 @@
  *          και η μνήμη ΔΕΝ αλλάζει την κρίση: κοινός αναγνώστης === φρέσκος === `git status --ignored`, μαζί με `!`.
  *   Μ1–Μ4  `scripts/lib/gate-commit-view/fs-read-sites.js`: πίνακας μορφών (ψευδώνυμο · DI · ενσωματωμένο `require` σε
  *          παρένθεση · `fs.promises` · `fs/promises` · μετονομασία · σκίαση ⇒ 0 · σχόλιο ⇒ 0).
- *   Ζ1–Ζ2  το ζωντανό δέντρο: τα σημεία που το regex έχανε, και οι αυθεντίες δηλωμένες ονομαστικά.
+ *   Ζ1–Ζ2  το ζωντανό δέντρο: τα σημεία που το regex έχανε, και οι αυθεντίες δηλωμένες ονομαστικά. Το «0 ωμά» των
+ *          καλούντων ΔΕΝ ζει πια εδώ ως χειρόγραφη λίστα: το κρίνει το Ζ3 του `gate-commit-view.test.js` σε ΟΛΗ την κλειστότητα.
  *
  * 🔴 Το περιστατικό: 8 ωμές αναγνώσεις περιβάλλοντος (μνήμη · έκδοση πακέτου · κατάστιχο στο `.git`) ανέβαζαν τη baseline,
  *    ενώ το μήνυμα της πύλης έλεγε «δήλωσε ανάγνωση περιβάλλοντος». Και το regex μετρούσε 0 εκεί όπου ζούσαν 9 αναγνώσεις.
@@ -391,14 +392,10 @@ describe('Ζ — το ζωντανό δέντρο', () => {
     expect(sitesOf('scripts/lib/gate-trap.js').length).toBeGreaterThanOrEqual(2);
   });
 
-  test('Ζ2 — οι δύο αυθεντίες εκτός εισόδου δηλώνονται ΟΝΟΜΑΣΤΙΚΑ, και οι καλούντες τους έχουν 0 ωμά σημεία', () => {
+  test('Ζ2 — οι δύο αυθεντίες εκτός εισόδου δηλώνονται ΟΝΟΜΑΣΤΙΚΑ (οι καλούντες τους: Ζ3 του gate-commit-view.test.js)', () => {
+    // ❌ ΑΠΟΡΡΙΦΘΗΚΕ (ADR-924 §8.14): χειρόγραφη λίστα «0 ωμά». Δεν είχε το `inventory.js` και η M13 επέζησε· το επόμενο
+    //    αρχείο που θα έμπαινε στην κλειστότητα θα επαναλάμβανε το κενό. Η κρίση πλέον ΠΑΡΑΓΕΤΑΙ από την κλειστότητα.
     expect(READ_AUTHORITIES.has('scripts/lib/environment-read.js')).toBe(true);
     expect(READ_AUTHORITIES.has('scripts/lib/gate-trap.js')).toBe(true);
-    for (const rel of ['scripts/lib/cache/content-pack.js', 'scripts/lib/toolchain-digest.js',
-      'scripts/lib/domain-vocabulary/scan-cache.js',
-      'scripts/lib/third-party-notices/surfaces.js', 'scripts/lib/third-party-notices/texts.js',
-      'scripts/lib/license-policy/inventory.js']) {
-      expect({ rel, reads: sitesOf(rel) }).toEqual({ rel, reads: [] });
-    }
   });
 });

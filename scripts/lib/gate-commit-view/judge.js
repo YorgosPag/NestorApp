@@ -78,4 +78,7 @@ function tallyOf(rows) {
   return tally;
 }
 
-module.exports = { STATES, BLOCKING, MIN_REASON_LENGTH, judge, tallyOf };
+/** Τα `.js` scripts των πυλών που κρίνουν το commit — οι ρίζες της κλειστότητας του ratchet `rawReads` (CLI ΚΑΙ άγκυρα). */
+const committedScripts = rows => rows.filter(r => r.state === STATES.COMMIT_VIEW && r.script.endsWith('.js')).map(r => r.script);
+
+module.exports = { STATES, BLOCKING, MIN_REASON_LENGTH, judge, tallyOf, committedScripts };

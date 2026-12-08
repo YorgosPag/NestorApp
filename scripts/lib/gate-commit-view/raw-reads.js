@@ -14,7 +14,7 @@
 'use strict';
 
 const { importClosure } = require('../ts-import-closure');
-const { countFsReadSites } = require('./fs-read-sites');
+const { countFsReadSites, findFsReadSites } = require('./fs-read-sites');
 
 /** Οι ΑΥΘΕΝΤΙΕΣ — εδώ ζει, επίτηδες, η μία ανάγνωση του δίσκου πίσω από την είσοδο. */
 const READ_AUTHORITIES = Object.freeze(new Set([
@@ -35,24 +35,31 @@ const READ_AUTHORITIES = Object.freeze(new Set([
 const countRawReads = (text, fileName) => countFsReadSites(text, fileName);
 
 /**
- * `{ αρχείο: πλήθος }` πάνω στην ΕΝΩΣΗ των κλειστοτήτων (μόνο `scripts/`, χωρίς τις αυθεντίες) — μόνο αρχεία με > 0.
+ * Η ΕΝΩΣΗ των κλειστοτήτων (μόνο `scripts/*.js`, χωρίς τις αυθεντίες), ταξινομημένη — ο παρονομαστής του ratchet.
  * @param {string[]} scripts τα scripts των πυλών που κρίνουν το commit
  * @param {{has: (rel: string) => boolean, readText: (rel: string) => ?string}} source δίσκος ή όψη commit
  */
-function measureRawReads(scripts, source) {
+function closureFiles(scripts, source) {
   const files = new Set();
   for (const entry of scripts) {
     for (const file of importClosure({ entries: [entry], readText: source.readText, has: source.has })) {
       if (file.startsWith('scripts/') && file.endsWith('.js') && !READ_AUTHORITIES.has(file)) files.add(file);
     }
   }
+  return [...files].sort();
+}
+
+function countsOf(files, source) {
   const counts = {};
-  for (const file of [...files].sort()) {
+  for (const file of files) {
     const count = countRawReads(source.readText(file) || '', file);
     if (count > 0) counts[file] = count;
   }
   return counts;
 }
+
+/** `{ αρχείο: πλήθος }` πάνω στην κλειστότητα — μόνο αρχεία με > 0. */
+const measureRawReads = (scripts, source) => countsOf(closureFiles(scripts, source), source);
 
 /**
  * Το ratchet: `grown` = αρχείο με ΠΕΡΙΣΣΟΤΕΡΑ σημεία από τη baseline (ή νέο) ⇒ μπλοκάρει· `shrunk` = λιγότερα ⇒ κλείδωσέ το.
@@ -70,4 +77,19 @@ function compareRawReads(current, baseline) {
   return { grown, shrunk };
 }
 
-module.exports = { READ_AUTHORITIES, countRawReads, measureRawReads, compareRawReads };
+/**
+ * Η ΚΡΙΣΗ του ratchet, σε ΕΝΑ σημείο: την καλούν το CLI (`check-gate-commit-view.js`) ΚΑΙ η άγκυρα του ζωντανού δέντρου
+ * (`gate-commit-view.test.js` Ζ3). Ratchet που ζει μόνο στο CLI είναι αόρατο σε κάθε jest (ADR-924 §8.14, M13 — η
+ * χειρόγραφη λίστα «0 ωμά» δεν είχε το `inventory.js`).
+ * `grown[].sites` = `αρχείο:γραμμή` κάθε ωμής ανάγνωσης, ώστε ο αναγνώστης να δει ΑΜΕΣΩΣ αν είναι δική του ή ξένη.
+ * @param {Object<string, number>} baseline τα `rawReads` της baseline (`{}` αν δεν έχει οπλιστεί)
+ */
+function rawReadsVerdict(scripts, source, baseline) {
+  const files = closureFiles(scripts, source);
+  const current = countsOf(files, source);
+  const { grown, shrunk } = compareRawReads(current, baseline);
+  const sitesOf = file => findFsReadSites(source.readText(file) || '', file).map(site => `${file}:${site.line}`);
+  return { files, current, grown: grown.map(row => ({ ...row, sites: sitesOf(row.file) })), shrunk };
+}
+
+module.exports = { READ_AUTHORITIES, countRawReads, closureFiles, measureRawReads, compareRawReads, rawReadsVerdict };
