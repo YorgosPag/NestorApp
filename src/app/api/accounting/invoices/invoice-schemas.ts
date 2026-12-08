@@ -158,6 +158,10 @@ const SERVER_OWNED_INVOICE_FIELDS = [
   'totalRefunded',
   'balanceDue',
   'paymentStatus',
+  // ADR-963 §4.4: το πάγωμα των οδηγιών πληρωμής (RF + αναφορές λογαριασμών) γράφεται ΜΟΝΟ από το
+  // `freezeIssuerSnapshot`, στην ίδια εγγραφή με τη μετάβαση σε `IMMUTABLE_STATUSES`.
+  'paymentReference',
+  'paymentAccountIds',
 ] as const;
 
 type ServerOwnedInvoiceField = (typeof SERVER_OWNED_INVOICE_FIELDS)[number];

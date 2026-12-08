@@ -66,6 +66,12 @@ export interface BankAccountConfig {
   currency: CurrencyCode;
   /** Ενεργός; */
   isActive: boolean;
+  /**
+   * Ο «Κύριος» λογαριασμός **της επαφής** (ADR-963 §4.8) — μόνο ανάγνωση, από την ταυτότητα. ΔΕΝ είναι η «Προεπιλογή
+   * τιμολογίων» (`isDefaultForInvoices`)· η οθόνη τον χρησιμοποιεί για να προτείνει προεπιλογή όταν λείπει.
+   * Απών σε παλιό έγγραφο πριν τη μεταφορά.
+   */
+  isPrimary?: boolean;
   /** Κωδικός τράπεζας (SWIFT/BIC, ISO 9362) — EN 16931 BT-86 */
   bankCode: string | null;
   /**

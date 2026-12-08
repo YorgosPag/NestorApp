@@ -38,6 +38,9 @@ import type {
 } from '@/types/contacts/banking';
 import { isCurrencyCode } from '@/types/contacts/banking';
 import { getErrorMessage } from '@/lib/error-utils';
+import {
+  BankAccountMutationError, bankAccountMutationErrorFromBody,
+} from '@/services/banking/bank-account-mutation-error';
 import { createModuleLogger } from '@/lib/telemetry';
 const logger = createModuleLogger('BankAccountsService');
 
@@ -99,6 +102,33 @@ function recordToBankAccount(data: Record<string, unknown>): BankAccount {
     createdAt: normalizeToDate(data.createdAt) ?? new Date(),
     updatedAt: normalizeToDate(data.updatedAt) ?? new Date()
   };
+}
+
+/**
+ * Ο ΕΝΑΣ αποστολέας των εγγραφών (POST/PATCH/DELETE) — ADR-963 Βήμα 8. Αποτυχία ⇒ `BankAccountMutationError` με
+ * κωδικό HTTP **και** κωδικό άρνησης (η οθόνη μεταφράζει· ποτέ το κείμενο του server). 4xx = διορθώσιμο από τον
+ * χρήστη ⇒ `warn` (εκτός overlay του Next)· δίκτυο/5xx ⇒ `error`. Κανένα IBAN στο log.
+ */
+async function sendBankAccountMutation<T extends object = object>(
+  url: string, method: 'POST' | 'PATCH' | 'DELETE', payload?: object,
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method,
+      ...(payload !== undefined && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload) }),
+    });
+  } catch (cause) {
+    logger.error('[BankAccountsService] Network failure', { method, error: getErrorMessage(cause) });
+    throw new BankAccountMutationError(null, null);
+  }
+  const body: unknown = await response.json().catch(() => null);
+  const ok = response.ok && typeof body === 'object' && body !== null && (body as { success?: unknown }).success === true;
+  if (ok) return body as T;
+  const failure = bankAccountMutationErrorFromBody(response.status, body);
+  const log = response.status >= 400 && response.status < 500 ? logger.warn : logger.error;
+  log('[BankAccountsService] Mutation rejected', { method, status: response.status, refusal: failure.refusal });
+  throw failure;
 }
 
 // ============================================================================
@@ -267,41 +297,12 @@ export class BankAccountsService {
     contactId: string,
     account: BankAccountInput
   ): Promise<string> {
-    try {
-      const response = await fetch(`/api/contacts/${contactId}/bank-accounts`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(account),
-      });
-
-      const result: unknown = await response.json();
-      const data = result as { success: boolean; accountId?: string; error?: string };
-
-      if (!response.ok || !data.success) {
-        const err = new Error(data.error ?? 'Failed to create bank account') as Error & { status?: number };
-        err.status = response.status;
-        throw err;
-      }
-
-      const accountId = data.accountId;
-      if (!accountId) {
-        throw new Error('Server did not return an account ID');
-      }
-
-      logger.info(`[BankAccountsService] Created account ${accountId} for contact ${contactId}`);
-      return accountId;
-    } catch (error) {
-      const msg = getErrorMessage(error, 'Failed to create bank account');
-      const status = (error as { status?: number } | null)?.status ?? 0;
-      // 4xx = user-correctable validation → warn (kept out of Next.js error overlay).
-      // Everything else (network, 5xx) → error.
-      if (status >= 400 && status < 500) {
-        logger.warn('[BankAccountsService] Account add rejected by server', { msg, status });
-      } else {
-        logger.error('[BankAccountsService] Error adding account:', msg);
-      }
-      throw new Error(msg);
-    }
+    const data = await sendBankAccountMutation<{ accountId?: string }>(
+      `/api/contacts/${contactId}/bank-accounts`, 'POST', account,
+    );
+    if (!data.accountId) throw new BankAccountMutationError(null, null);
+    logger.info(`[BankAccountsService] Created account ${data.accountId} for contact ${contactId}`);
+    return data.accountId;
   }
 
   // ==========================================================================
@@ -320,29 +321,8 @@ export class BankAccountsService {
     accountId: string,
     updates: BankAccountUpdate
   ): Promise<void> {
-    try {
-      const response = await fetch(
-        `/api/contacts/${contactId}/bank-accounts/${accountId}`,
-        {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(updates),
-        }
-      );
-
-      const result: unknown = await response.json();
-      const data = result as { success: boolean; error?: string };
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.error ?? 'Failed to update bank account');
-      }
-
-      logger.info(`[BankAccountsService] Updated account ${accountId} for contact ${contactId}`);
-    } catch (error) {
-      const msg = getErrorMessage(error, 'Failed to update bank account');
-      logger.error('[BankAccountsService] Error updating account:', msg);
-      throw new Error(msg);
-    }
+    await sendBankAccountMutation(`/api/contacts/${contactId}/bank-accounts/${accountId}`, 'PATCH', updates);
+    logger.info(`[BankAccountsService] Updated account ${accountId} for contact ${contactId}`);
   }
 
   /**
@@ -389,27 +369,8 @@ export class BankAccountsService {
     contactId: string,
     accountId: string
   ): Promise<void> {
-    try {
-      const response = await fetch(
-        `/api/contacts/${contactId}/bank-accounts/${accountId}`,
-        {
-          method: 'DELETE',
-        }
-      );
-
-      const result: unknown = await response.json();
-      const data = result as { success: boolean; error?: string };
-
-      if (!response.ok || !data.success) {
-        throw new Error(data.error ?? 'Failed to delete bank account');
-      }
-
-      logger.info(`[BankAccountsService] Soft-deleted account ${accountId} for contact ${contactId}`);
-    } catch (error) {
-      const msg = getErrorMessage(error, 'Failed to delete bank account');
-      logger.error('[BankAccountsService] Error deleting account:', msg);
-      throw new Error(msg);
-    }
+    await sendBankAccountMutation(`/api/contacts/${contactId}/bank-accounts/${accountId}`, 'DELETE');
+    logger.info(`[BankAccountsService] Soft-deleted account ${accountId} for contact ${contactId}`);
   }
 
   /**

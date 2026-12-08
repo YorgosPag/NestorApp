@@ -327,7 +327,7 @@ Suggestion: Do /clear and give me the command again cleanly.
 ### Pre-commit checks (summary):
 
 <!-- BEGIN GENERATED GATE INDEX — ΜΗΝ ΤΟ ΓΡΑΨΕΙΣ ΣΤΟ ΧΕΡΙ. Πηγή: docs/gates/3.NN.md · αναπαραγωγή: npm run gate-index:generate
-     fingerprint: sha256:4e107896919b271e5caf52313eb3ff09f1dbf1f14d5992b5385e282c7c0dbee5 -->
+     fingerprint: sha256:89ced3193836640cdeda8b4c3ac0b155dcd6943a63fec5eae0530018e23da188 -->
 | CHECK | Goal | Mode | Baseline |
 |-------|------|------|----------|
 | **3.8** | **Missing i18n keys** (ADR-777) — `t('key')` **και** `t('ns:key')` χωρίς αντιστοιχία στα locales · 📘 `docs/gates/3.8.md` | RATCHET | `.i18n-missing-keys-baseline.json` |
@@ -432,6 +432,7 @@ Suggestion: Do /clear and give me the command again cleanly.
 | **3.118** | **Πύλη του ενός γραφέα της επαφής του χώρου** (ADR-951) — «γράφει κάποιος τον δεσμό `companies/{id}.selfContact` **έξω από τον ΕΝΑ γραφέα** — χωρίς τις κρίσεις «ίδιος χώρος · εταιρεία · ενεργή · όχι ήδη άλλη»…» · `npm run test:self-contact-authority` · `SKIP_SELF_CONTACT_AUTHORITY=1` · 📘 `docs/gates/3.118.md` | ⛔ ZERO TOL (Κ1+Κ2+Κ3+Κ4+Κ5) | — |
 | **3.119** | **Πύλη «καμία κύλιση» του επεξεργαστή βίντεο** (ADR-957) — «χωράει ΟΛΟΣ ο χώρος εργασίας του επεξεργαστή βίντεο στο παράθυρο — και φαίνεται ΚΑΘΕ περιοχή του; — κύλιση εγγράφου ΚΑΙ κουτί κάθε περιοχής, γιατί το…» · `npm run test:video-editor-layout` · 📘 `docs/gates/3.119.md` | ⛔ ZERO TOL · μόνο CI (dev server + Chromium) | — |
 | **3.120** | **Πύλη του ενός γραφέα του καταλόγου πλοήγησης** (ADR-801) — «αγγίζει κάποιος το `navigation_companies` **έξω από τον ΕΝΑ γραφέα** — χωρίς τον κριτή εμβέλειας που αποφασίζει «πλατφόρμα ή χώρος», με διπλότυπο και…» · `npm run test:navigation-company-authority` · `SKIP_NAVIGATION_COMPANY_AUTHORITY=1` · 📘 `docs/gates/3.120.md` | ⛔ ZERO TOL | — |
+| **3.121** | **Πύλη του ενός γραφέα των τραπεζικών λογαριασμών** (ADR-963) — «αγγίζει κάποιος την ταυτότητα λογαριασμού (`contacts/{id}/bank_accounts`) ή τον ρόλο τιμολόγησης (`accounting_bank_accounts`)…» · `npm run test:bank-account-authority` · `SKIP_BANK_ACCOUNT_AUTHORITY=1` · 📘 `docs/gates/3.121.md` | ⛔ ZERO TOL (Κ1+Κ2+Κ3+Κ4+Κ5) | — |
 
 **📘 Πλήρες ιστορικό ανά πύλη** (περιστατικά, μετρήσεις, «⚠️ ΜΗΝ», απορριφθείσες εναλλακτικές):
 `docs/gates/<αριθμός>.md` — ή `npm run gate:explain 3.63`.
@@ -445,8 +446,8 @@ Suggestion: Do /clear and give me the command again cleanly.
 φορές (N.12 · N.18 · CHECK 3.38). Στη γραμμή μένει ο **δείκτης**, και ο γεννήτορας
 επαληθεύει ότι **λύνεται**. Άνοιξε το JSON.
 
-📊 Πύλες που **τρέχουν**: **108** (εκτελεστής 100 + hook 20) ·
-γραμμές εδώ: **102** · αδήλωτες: **11** (εκστρατεία που τελειώνει στο μηδέν).
+📊 Πύλες που **τρέχουν**: **109** (εκτελεστής 101 + hook 20) ·
+γραμμές εδώ: **103** · αδήλωτες: **11** (εκστρατεία που τελειώνει στο μηδέν).
 *Αυτοί οι αριθμοί είναι **παραγόμενοι** — η προηγούμενη χειρόγραφη εκδοχή τους είχε ήδη*
 *αποκλίνει (έγραφε «48 γραμμές» και «61 πύλες»).*
 

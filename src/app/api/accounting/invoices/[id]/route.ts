@@ -39,7 +39,7 @@ import {
   VOIDABLE_STATUSES,
   CREDIT_NOTE_STATUSES,
 } from '../invoice-schemas';
-import { withCurrentIssuerSnapshot, withServerIssuerSnapshotOnUpdate } from '../invoice-issuer-snapshot';
+import { freezeIssuerSnapshot, withCurrentIssuerSnapshot, withServerIssuerSnapshotOnUpdate } from '../invoice-issuer-snapshot';
 import { resettleInvoicePayments } from '@/subapps/accounting/services/repository/accounting-repo-invoice-payments';
 
 // =============================================================================
@@ -164,7 +164,10 @@ export const DELETE = defineRoute({
 
     // ── Path A: Draft/Rejected → VOID ─────────────────────────────
     if (VOIDABLE_STATUSES.has(currentStatus)) {
+      // ADR-963 §4.4: το πρόχειρο γίνεται αμετάβλητο ⇒ οι οδηγίες πληρωμής παγώνουν στην ΙΔΙΑ εγγραφή.
+      const frozen = await freezeIssuerSnapshot(repository, auth.companyId, existing);
       await repository.updateInvoice(id, {
+        ...frozen,
         mydata: { ...existing.mydata, status: 'cancelled' },
         cancellationReason: reasonCode as CancellationReasonCode,
         cancellationNotes: reasonNotes ?? undefined,

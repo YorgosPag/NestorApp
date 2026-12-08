@@ -54,7 +54,7 @@ describe('selectInvoicePaymentAccounts', () => {
 
   it('BIC + δικαιούχος· κενός δικαιούχος ⇒ επωνυμία εκδότη (BT-85)', () => {
     const [selected] = selectInvoicePaymentAccounts([account('a', { holderName: '  ' })], subject, 'Εκδότης ΑΕ');
-    expect(selected).toEqual({ bankName: 'Bank a', iban: 'GR00a', bic: 'ETHNGRAA', holderName: 'Εκδότης ΑΕ' });
+    expect(selected).toEqual({ bankName: 'Bank a', iban: 'GR00a', bic: 'ETHNGRAA', holderName: 'Εκδότης ΑΕ', accountId: 'a' });
   });
 
   it('μετρητά ⇒ κενό snapshot', () => {

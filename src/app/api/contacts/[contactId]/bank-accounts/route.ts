@@ -16,13 +16,13 @@ import { withAuth } from '@/lib/auth';
 import type { AuthContext, PermissionCache } from '@/lib/auth';
 import { withSensitiveRateLimit } from '@/lib/middleware/with-rate-limit';
 import { BankAccountsServerService } from '@/services/banking/bank-accounts-server.service';
-import { EntityAuditService } from '@/services/entity-audit.service';
+import { createdAccountChanges, recordBankAccountHistory } from '@/server/banking/bank-account-history.server';
+import { bankAccountRefusalResponse } from './bank-account-refusal-response';
 import { getErrorMessage } from '@/lib/error-utils';
 import { isCurrencyCode, isAccountType } from '@/types/contacts/banking';
 import type { BankAccountInput, AccountType, CurrencyCode } from '@/types/contacts/banking';
-import type { AuditFieldChange } from '@/types/audit-trail';
 import { createModuleLogger } from '@/lib/telemetry';
-import { ENTITY_TYPES } from '@/config/domain-constants';
+import { readObjectBody } from './_request-body';
 
 const logger = createModuleLogger('BankAccountsPostRoute');
 
@@ -49,23 +49,6 @@ interface CreateBankAccountBody {
   holderName?: string;
   notes?: string;
   isActive: boolean;
-}
-
-function buildCreateAuditChanges(accountInput: BankAccountInput): AuditFieldChange[] {
-  return [
-    {
-      field: 'bank_accounts',
-      oldValue: null,
-      newValue: `${accountInput.bankName} (${accountInput.iban})`,
-      label: 'Τραπεζικός λογαριασμός',
-    },
-    {
-      field: 'bankAccounts.isPrimary',
-      oldValue: null,
-      newValue: accountInput.isPrimary,
-      label: 'Κύριος λογαριασμός',
-    },
-  ];
 }
 
 // ============================================================================
@@ -100,16 +83,8 @@ async function handlePost(
         }
 
         // Parse request body
-        const body: unknown = await req.json();
-
-        if (!body || typeof body !== 'object') {
-          return NextResponse.json(
-            { success: false, error: 'Request body is required' },
-            { status: 400 },
-          );
-        }
-
-        const rawBody = body as Record<string, unknown>;
+        const rawBody = await readObjectBody(req);
+        if (rawBody instanceof NextResponse) return rawBody;
 
         // Validate required fields
         if (!rawBody.bankName || typeof rawBody.bankName !== 'string') {
@@ -167,26 +142,14 @@ async function handlePost(
           ctx.uid,
         );
 
-        if (!result.success) {
-          const status = result.error === 'Access denied' ? 403
-            : result.error === 'Contact not found' ? 404
-              : 400;
-          return NextResponse.json(
-            { success: false, error: result.error },
-            { status },
-          );
-        }
+        if (!result.success) return bankAccountRefusalResponse(result);
 
-        await EntityAuditService.recordChange({
-          entityType: ENTITY_TYPES.CONTACT,
-          entityId: contactId,
-          entityName: null,
-          action: 'updated',
-          changes: buildCreateAuditChanges(accountInput),
-          performedBy: ctx.uid,
-          performedByName: ctx.email,
-          companyId: ctx.companyId,
-        });
+        // ADR-963 §4.7: IBAN ΜΟΝΟ μασκαρισμένο στο Ιστορικό (πριν: πλήρες). Ο κύριος ΟΠΩΣ αποθηκεύτηκε (Βήμα 8).
+        await recordBankAccountHistory(
+          contactId,
+          { companyId: ctx.companyId, performedBy: ctx.uid, performedByName: ctx.email },
+          createdAccountChanges(accountInput, result.data.isPrimary),
+        );
 
         logger.info('Bank account created via API', {
           contactId,

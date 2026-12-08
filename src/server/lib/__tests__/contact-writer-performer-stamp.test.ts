@@ -46,8 +46,6 @@ const STAMP_EXEMPT: Readonly<Record<string, string>> = {
     'γράφει το έγγραφο του `buildContactDocument` (σφραγισμένο εκεί· Σ4) μέσα στη συναλλαγή',
   'subapps/procurement/services/rfq-create-transaction.ts':
     'γράφει το έγγραφο του `buildContactDocument` (μέσω `resolvePlatformCompanyContact`, σφραγισμένο εκεί· Σ4) στη συναλλαγή του RFQ',
-  'services/ai-pipeline/tools/handlers/banking-handler.ts':
-    'γράφει στην υποσυλλογή `bankAccounts` — όχι στο έγγραφο επαφής που παρακολουθεί ο CDC',
 };
 
 /** Ωμό `lastModifiedBy:` επιτρέπεται μόνο όπου ανήκει σε ΑΛΛΗ συλλογή του ίδιου αρχείου. */
@@ -69,10 +67,10 @@ const DOC_REF_OTHER_COLLECTION: Readonly<Record<string, string>> = {
     'το `fileDoc.ref` είναι έγγραφο `files` (στον κάδο μαζί με την επαφή), όχι η επαφή',
   'app/api/properties/[id]/property-contact-links.ts':
     'το `linkDoc.ref` είναι `contact_links`· η επαφή γράφεται με `performerStamp` στο ίδιο αρχείο',
-  'services/banking/bank-accounts-server.service.ts':
-    'το `doc.ref` είναι η υποσυλλογή `bankAccounts` — όχι το έγγραφο επαφής που παρακολουθεί ο CDC',
-  'services/ai-pipeline/tools/handlers/banking-handler.ts':
-    'το `doc.ref` είναι η υποσυλλογή `bankAccounts` — όχι το έγγραφο επαφής που παρακολουθεί ο CDC',
+  // ADR-963 §4.2: τα στάδια του ΕΝΟΣ γραφέα ταυτότητας λογαριασμού (πριν: `bank-accounts-server.service` + απευθείας
+  // batch του AI). Οι γραφές `.ref` μετακόμισαν από το `bank-account-writer.server.ts` στα στάδια (Βήμα 3).
+  'server/banking/bank-account-identity-tx.server.ts':
+    'το `account.ref` είναι η υποσυλλογή `bank_accounts` — η επαφή μόνο διαβάζεται (έλεγχος μισθωτή), δεν γράφεται',
 };
 
 const STAMP_TOKEN = /\b(?:performerStamp|stampPerformer|aiAgentStamp|cdcStamped)\(/;

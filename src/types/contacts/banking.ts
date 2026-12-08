@@ -7,6 +7,8 @@
  * @compliance CLAUDE.md Enterprise Standards
  */
 
+import { IBAN_LENGTH_BY_COUNTRY } from '@/config/banking/iban-registry';
+
 // ============================================================================
 // CORE TYPES
 // ============================================================================
@@ -177,35 +179,32 @@ export type BankAccountUpdate = Partial<Omit<BankAccount, 'id' | 'createdAt' | '
 // ============================================================================
 
 /**
+ * Γιατί απορρίφθηκε ένα IBAN — **κωδικός**, όχι κείμενο: ο browser τον μεταφράζει (`banking:iban.errors.<code>`),
+ * ο server τον επιστρέφει ως έχει (N.11 · ADR-963 §4.3).
+ * - `empty` · `characters` (εκτός A–Z/0–9) · `country` (χώρα που δεν εκδίδει IBAN) · `length` (λάθος μήκος για τη χώρα)
+ *   · `checksum` (mod 97 ≠ 1, ISO 7064).
+ */
+export type IBANErrorCode = 'empty' | 'characters' | 'country' | 'length' | 'checksum';
+
+/**
  * IBAN validation result
  */
 export interface IBANValidationResult {
   valid: boolean;
-  error?: string;
+  /** Μόνο όταν `valid === false`. */
+  errorCode?: IBANErrorCode;
+  /** Μόνο για `errorCode === 'length'`: το μήκος που ορίζει το μητρώο για τη χώρα. */
+  expectedLength?: number;
   countryCode?: string;
   checkDigits?: string;
+  /** Κωδικός τράπεζας μέσα στο IBAN (GR: θέσεις 5–7). */
   bankCode?: string;
-  accountNumber?: string;
+  /** Το BBAN (ό,τι ακολουθεί τα 4 πρώτα) — **ΔΕΝ** είναι ο αριθμός λογαριασμού της τράπεζας. */
+  bban?: string;
 }
 
-/**
- * IBAN country configurations
- * length: expected IBAN length for the country
- */
-const IBAN_COUNTRY_CONFIG: Record<string, { length: number; name: string }> = {
-  GR: { length: 27, name: 'Ελλάδα' },
-  DE: { length: 22, name: 'Γερμανία' },
-  FR: { length: 27, name: 'Γαλλία' },
-  IT: { length: 27, name: 'Ιταλία' },
-  ES: { length: 24, name: 'Ισπανία' },
-  GB: { length: 22, name: 'Ηνωμένο Βασίλειο' },
-  CY: { length: 28, name: 'Κύπρος' },
-  BG: { length: 22, name: 'Βουλγαρία' },
-  AT: { length: 20, name: 'Αυστρία' },
-  NL: { length: 18, name: 'Ολλανδία' },
-  BE: { length: 16, name: 'Βέλγιο' },
-  CH: { length: 21, name: 'Ελβετία' }
-};
+/** Τα σφάλματα που το AI-lenient μονοπάτι αφήνει να περάσουν με σημαία (`ibanChecksumWarning`). */
+export const LENIENT_IBAN_ERROR_CODES: ReadonlySet<IBANErrorCode> = new Set<IBANErrorCode>(['checksum', 'length']);
 
 /**
  * Validates an IBAN according to ISO 13616
@@ -219,7 +218,7 @@ const IBAN_COUNTRY_CONFIG: Record<string, { length: number; name: string }> = {
  * if (result.valid) {
  *   console.log('Bank code:', result.bankCode);
  * } else {
- *   console.error('Error:', result.error);
+ *   console.error('Error:', result.errorCode);
  * }
  * ```
  */
@@ -227,34 +226,24 @@ export function validateIBAN(iban: string): IBANValidationResult {
   // Remove spaces and convert to uppercase
   const cleaned = iban.replace(/\s/g, '').toUpperCase();
 
-  // Basic format check
   if (!cleaned) {
-    return { valid: false, error: 'Το IBAN είναι κενό' };
+    return { valid: false, errorCode: 'empty' };
   }
 
-  // Check for valid characters (only letters A-Z and digits 0-9)
-  if (!/^[A-Z0-9]+$/.test(cleaned)) {
-    return { valid: false, error: 'Το IBAN περιέχει μη έγκυρους χαρακτήρες' };
+  // ISO 13616: 2 γράμματα χώρας · 2 ψηφία ελέγχου · BBAN αλφαριθμητικό
+  if (!/^[A-Z]{2}\d{2}[A-Z0-9]+$/.test(cleaned)) {
+    return { valid: false, errorCode: 'characters' };
   }
 
-  // Extract country code
   const countryCode = cleaned.substring(0, 2);
 
-  // Check if country is known
-  const countryConfig = IBAN_COUNTRY_CONFIG[countryCode];
-  if (!countryConfig) {
-    // Allow unknown countries but with warning
-    if (cleaned.length < 15 || cleaned.length > 34) {
-      return { valid: false, error: 'Μη έγκυρο μήκος IBAN' };
-    }
-  } else {
-    // Check length for known countries
-    if (cleaned.length !== countryConfig.length) {
-      return {
-        valid: false,
-        error: `Το IBAN για ${countryConfig.name} πρέπει να έχει ${countryConfig.length} χαρακτήρες (έχει ${cleaned.length})`
-      };
-    }
+  // Χώρα εκτός SWIFT IBAN Registry δεν εκδίδει IBAN — καμία «ανεκτική» διαδρομή (ADR-963 §4.3)
+  const expectedLength = IBAN_LENGTH_BY_COUNTRY[countryCode];
+  if (expectedLength === undefined) {
+    return { valid: false, errorCode: 'country', countryCode };
+  }
+  if (cleaned.length !== expectedLength) {
+    return { valid: false, errorCode: 'length', countryCode, expectedLength };
   }
 
   // Extract check digits
@@ -282,7 +271,7 @@ export function validateIBAN(iban: string): IBANValidationResult {
   }
 
   if (remainder !== 1) {
-    return { valid: false, error: 'Μη έγκυρος αριθμός ελέγχου IBAN' };
+    return { valid: false, errorCode: 'checksum', countryCode };
   }
 
   // Extract bank code for Greek IBANs
@@ -296,7 +285,7 @@ export function validateIBAN(iban: string): IBANValidationResult {
     countryCode,
     checkDigits,
     bankCode,
-    accountNumber: cleaned.substring(4)
+    bban: cleaned.substring(4)
   };
 }
 

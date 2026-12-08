@@ -15,6 +15,8 @@
  * @compliance CLAUDE.md Enterprise Standards — zero `any`
  */
 
+import { resolveExclusiveChoice } from '@/lib/selection/resolve-exclusive-choice';
+
 import type { BankAccountConfig } from '../../types/bank';
 import type { PaymentMethod } from '../../types/common';
 import { INVOICE_TYPES, type InvoicePaymentAccount, type InvoiceType } from '../../types/invoice';
@@ -60,11 +62,10 @@ export function compareBankAccounts(a: BankAccountConfig, b: BankAccountConfig):
 export function resolveInvoiceDefault(
   accounts: readonly BankAccountConfig[], requestedId: string | null, avoidId: string | null = null,
 ): string | null {
-  const shown = accounts.filter((a) => a.isActive && a.showOnInvoices === true).sort(compareBankAccounts);
-  if (requestedId !== null && shown.some((a) => a.accountId === requestedId)) return requestedId;
-  const current = shown.find((a) => a.isDefaultForInvoices === true && a.accountId !== avoidId);
-  if (current) return current.accountId;
-  return (shown.find((a) => a.accountId !== avoidId) ?? shown[0])?.accountId ?? null;
+  const ordered = [...accounts].sort(compareBankAccounts).map((a) => ({
+    id: a.accountId, eligible: a.isActive && a.showOnInvoices === true, chosen: a.isDefaultForInvoices === true,
+  }));
+  return resolveExclusiveChoice(ordered, requestedId, avoidId);
 }
 
 /**
@@ -86,6 +87,7 @@ export function selectInvoicePaymentAccounts(
       iban: account.iban,
       bic: account.bankCode,
       holderName: account.holderName?.trim() || issuerName,
+      accountId: account.accountId,
     }));
 }
 

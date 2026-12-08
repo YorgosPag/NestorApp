@@ -1,230 +1,235 @@
 /**
- * @fileoverview Μητρώο τραπεζικών λογαριασμών της εταιρείας — ο ΕΝΑΣ γραφέας του `accounting_bank_accounts`
- * @description Δημιουργία · αλλαγή · απενεργοποίηση, κάθε μία σε **μία** συναλλαγή που διαβάζει όλους τους
- *   λογαριασμούς του μισθωτή και επιβάλλει τις αναλλοίωτες:
+ * @fileoverview Οι λογαριασμοί της εταιρείας στο Λογιστικό — ΠΡΟΒΟΛΗ ταυτότητας ⨝ ρόλου τιμολόγησης
+ * @description Μετά το ADR-963 ο λογαριασμός **δεν** αποθηκεύεται δύο φορές (Odoo `res.partner.bank` ⨝ `account.journal`):
  *
- *   1. Ένα IBAN εμφανίζεται **μία** φορά ανάμεσα στους ενεργούς λογαριασμούς της εταιρείας.
- *   2. Ανάμεσα στους λογαριασμούς που τυπώνονται στα τιμολόγια υπάρχει **ακριβώς ένας** προεπιλεγμένος
- *      (όταν υπάρχει έστω ένας) — αυτός μπαίνει πρώτος και στο EPC QR.
- *   3. Τίποτα δεν διαγράφεται: οι τραπεζικές κινήσεις κρατούν `accountId` (ADR-ACC-008).
+ *   - **ταυτότητα** (IBAN, τράπεζα, BIC, δικαιούχος, ενεργός) = `contacts/{selfContact}/bank_accounts/{bacc_…}`,
+ *     γραμμένη **μόνο** από τα στάδια του ΕΝΟΣ γραφέα ταυτότητας (`server/banking`)·
+ *   - **ρόλος** (στα τιμολόγια · προεπιλογή · ετικέτα · σειρά) = `accounting_bank_accounts/{ίδιο id}`, γραμμένος
+ *     **μόνο** από τον γραφέα ρόλου (`bank-account-invoice-role`).
  *
- * Κάθε ανάγνωση φιλτράρει `companyId` — το Admin SDK παρακάμπτει τους κανόνες (ADR-917 Φ4.0).
+ *   Κάθε πράξη εδώ = **μία** συναλλαγή που γράφει ταυτότητα **και** ρόλο (ή τίποτα). Οι αναλλοίωτες: μοναδικός
+ *   ενεργός IBAN (κάτοχος + παλιά έγγραφα της μετάβασης) · ακριβώς ένας κύριος (επαφή) · ακριβώς ένας
+ *   προεπιλεγμένος για τιμολόγια (εταιρεία) · απενεργοποίηση ⇒ παύει να τυπώνεται · τίποτα δεν διαγράφεται.
  *
- * @see ADR-ACC-008 §2 · ADR-ACC-018 §15
+ *   Η ανάγνωση επιστρέφει `BankAccountConfig` όπως πριν — οι καταναλωτές (PDF · QR · δημόσια σελίδα · συμφωνία
+ *   τράπεζας) δεν αλλάζουν. Κατά τη μετάβαση διαβάζει **και** τα παλιά πλήρη έγγραφα (ADR-963 §6), τα οποία όμως
+ *   **δεν** αλλάζουν πριν μεταφερθούν (409).
+ *
+ * @see ADR-963 §4.1 · §4.2 · §6 · ADR-ACC-008 §2 · ADR-ACC-018 §15
  * @compliance CLAUDE.md Enterprise Standards — zero `any`, enterprise IDs (N.6)
  */
 
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
 
 import { safeFirestoreOperation } from '@/lib/firebaseAdmin';
-import { DomainRefusal } from '@/lib/errors/domain-refusal';
-import { COLLECTIONS } from '@/config/firestore-collections';
-import { generateBankAccountId } from '@/services/enterprise-id.service';
-import { cleanBIC, cleanIBAN } from '@/types/contacts/banking';
-import { bicAgreementWithIBAN } from '@/constants/greek-banks';
+import {
+  BankAccountNotFoundError, LegacyBankAccountPendingMigrationError,
+} from '@/server/banking/bank-account-errors';
+import { assertUniqueActiveIban } from '@/server/banking/bank-account-invariants';
+import type { BankAccountOwnerScope } from '@/server/banking/bank-account-identity-tx.server';
+import {
+  findInvoiceRole, readCompanyBankAccounts, readRoleDocumentsInTx, readSelfContactIdInTx, withdrawnRole,
+  writeInvoiceRole, type InvoiceRoleChange,
+} from '@/server/banking/bank-account-invoice-role.server';
+import { accountingAccountChanges, recordBankAccountHistory } from '@/server/banking/bank-account-history.server';
+import {
+  composeBankAccount, isLegacyAccountingDocument, type IdentityRecord, type InvoiceRole, type RoleDocument,
+} from '@/server/banking/bank-account-projection';
+import {
+  stageCreateBankAccount, stageUpdateBankAccount, withdrawFromInvoicesIfDeactivated,
+} from '@/server/banking/bank-account-writer.server';
+import { cleanIBAN, type BankAccountInput, type BankAccountUpdate } from '@/types/contacts/banking';
 
 import type { BankAccountConfig, CreateBankAccountInput, UpdateBankAccountInput } from '../../types/bank';
 import type { TenantContext } from '../../types/common';
 
-import { compareBankAccounts, resolveInvoiceDefault } from '../payments/invoice-payment-accounts';
-import { sanitizeForFirestore, isoNow } from './firestore-helpers';
-import { OwnedDocumentNotFoundError, ownedPayload, type OwnedDocAddress } from './tenant-owned-doc';
-
-const bankAccountAt = (id: string): OwnedDocAddress =>
-  ({ collection: COLLECTIONS.ACCOUNTING_BANK_ACCOUNTS, id, resource: 'bank account' });
-
-/** Το IBAN υπάρχει ήδη σε ενεργό λογαριασμό της εταιρείας. */
-export class DuplicateBankAccountError extends DomainRefusal {
-  readonly httpStatus = 409;
-
-  constructor(readonly iban: string) {
-    super(`An active bank account with this IBAN already exists`);
-    this.name = 'DuplicateBankAccountError';
-  }
-}
-
-/** Ο BIC ανήκει σε άλλη τράπεζα από αυτή που δηλώνει το IBAN — θα τυπωνόταν λάθος ίδρυμα στο EPC QR. */
-export class BicIbanMismatchError extends DomainRefusal {
-  readonly httpStatus = 422;
-
-  constructor(readonly iban: string, readonly bic: string) {
-    super('The BIC does not belong to the bank of this IBAN');
-    this.name = 'BicIbanMismatchError';
-  }
-}
+import { compareBankAccounts } from '../payments/invoice-payment-accounts';
+import { isoNow } from './firestore-helpers';
 
 // ============================================================================
 // READ
 // ============================================================================
 
-function tenantAccountsQuery(db: Firestore, tenant: TenantContext) {
-  return db.collection(COLLECTIONS.ACCOUNTING_BANK_ACCOUNTS).where('companyId', '==', tenant.companyId);
-}
-
 /** Οι λογαριασμοί της εταιρείας (ενεργοί, ή όλοι). Σφάλμα βάσης ⇒ **σφάλμα**, ποτέ σιωπηλή κενή λίστα. */
 export async function listBankAccounts(tenant: TenantContext, includeInactive = false): Promise<BankAccountConfig[]> {
   return safeFirestoreOperation(async (db) => {
-    const snap = await tenantAccountsQuery(db, tenant).get();
-    const accounts = snap.docs.map((d) => d.data() as BankAccountConfig);
+    const accounts = await readCompanyBankAccounts(db, tenant.companyId);
     return accounts.filter((a) => includeInactive || a.isActive).sort(compareBankAccounts);
   });
 }
 
-/** Οι ενεργοί λογαριασμοί (ADR-ACC-008 — συμφωνία τράπεζας). */
+/** Οι ενεργοί λογαριασμοί (ADR-ACC-008 — συμφωνία τράπεζας · snapshot τιμολογίου). */
 export function getBankAccounts(tenant: TenantContext): Promise<BankAccountConfig[]> {
   return listBankAccounts(tenant, false);
 }
 
-// ============================================================================
-// INVARIANTS (καθαρές — ελέγχονται χωρίς βάση)
-// ============================================================================
-
-function assertUniqueIban(accounts: readonly BankAccountConfig[], iban: string, selfId: string | null): void {
-  if (accounts.some((a) => a.isActive && a.accountId !== selfId && cleanIBAN(a.iban) === iban)) {
-    throw new DuplicateBankAccountError(iban);
-  }
+/** Ο λογαριασμός όπως τον βλέπει πλέον η οθόνη — ανάγνωση **μετά** τη συναλλαγή (ό,τι αποφάσισε ο διακομιστής). */
+async function readSavedAccount(tenant: TenantContext, accountId: string): Promise<BankAccountConfig> {
+  const saved = (await listBankAccounts(tenant, true)).find((a) => a.accountId === accountId);
+  if (!saved) throw new BankAccountNotFoundError();
+  return saved;
 }
 
-/** Κάθε εγγραφή BIC κρίνεται απέναντι στο IBAN του λογαριασμού (κατάλογος `greek-banks`· άγνωστη τράπεζα ⇒ δεκτό). */
-function assertBicAgreesWithIban(iban: string, bic: string | null): void {
-  if (bic !== null && bicAgreementWithIBAN(iban, bic) === 'mismatch') throw new BicIbanMismatchError(iban, bic);
+/** Τι έγραψε η συναλλαγή: ποιον λογαριασμό, σε ποια επαφή, και πώς ήταν πριν (`null` ⇒ νέος). */
+interface WrittenAccount {
+  readonly accountId: string;
+  readonly contactId: string;
+  readonly before: BankAccountConfig | null;
 }
 
-/** Γράφει μόνο όσους αλλάζει η σημαία προεπιλογής — ο στόχος γράφεται από τον καλούντα. */
-function writeDefaultFlags(
-  db: Firestore, tx: Transaction, accounts: readonly BankAccountConfig[], defaultId: string | null, skipId: string, now: string,
-): void {
-  for (const account of accounts) {
-    if (account.accountId === skipId) continue;
-    const shouldBeDefault = account.accountId === defaultId;
-    if ((account.isDefaultForInvoices === true) !== shouldBeDefault) {
-      tx.update(db.collection(COLLECTIONS.ACCOUNTING_BANK_ACCOUNTS).doc(account.accountId),
-        { isDefaultForInvoices: shouldBeDefault, updatedAt: now });
-    }
-  }
+/**
+ * Ιστορικό στην επαφή του χώρου (ADR-963 §4.7) — ΜΕΤΑ τη συναλλαγή, από ό,τι αποφάσισε ο διακομιστής. Το όνομα
+ * του χρήστη το λύνει το ίδιο το `EntityAuditService` (`performedByName: null`).
+ */
+async function recordSaved(tenant: TenantContext, written: WrittenAccount): Promise<BankAccountConfig> {
+  const saved = await readSavedAccount(tenant, written.accountId);
+  await recordBankAccountHistory(written.contactId,
+    { companyId: tenant.companyId, performedBy: tenant.userId, performedByName: null },
+    accountingAccountChanges(written.before, saved));
+  return saved;
 }
 
-async function readTenantAccounts(db: Firestore, tx: Transaction, tenant: TenantContext): Promise<BankAccountConfig[]> {
-  const snap = await tx.get(tenantAccountsQuery(db, tenant));
-  return snap.docs.map((d) => d.data() as BankAccountConfig);
+/** Ο λογαριασμός όπως ήταν ΠΡΙΝ τη συναλλαγή (ταυτότητα ⨝ ρόλος) — για το Ιστορικό. */
+function beforeOf(identity: IdentityRecord | null, role: InvoiceRole | null): BankAccountConfig | null {
+  return identity === null ? null : composeBankAccount(identity, role);
 }
 
 // ============================================================================
-// WRITE — ένας γραφέας, μία συναλλαγή ανά πράξη
+// SCOPE — ο κάτοχος (επαφή του χώρου) + οι ρόλοι, διαβασμένα μέσα στη συναλλαγή
 // ============================================================================
 
-export async function createBankAccount(tenant: TenantContext, input: CreateBankAccountInput): Promise<BankAccountConfig> {
-  const accountId = generateBankAccountId();
+interface AccountingScope {
+  readonly scope: BankAccountOwnerScope;
+  readonly roles: RoleDocument[];
+}
+
+async function readAccountingScope(db: Firestore, tx: Transaction, tenant: TenantContext): Promise<AccountingScope> {
+  const contactId = await readSelfContactIdInTx(db, tx, tenant.companyId);
+  const roles = await readRoleDocumentsInTx(db, tx, tenant.companyId);
+  return { scope: { contactId, companyId: tenant.companyId }, roles };
+}
+
+/** Παλιό πλήρες έγγραφο ⇒ αλλάζει μόνο μετά τη μεταφορά (ποτέ δεύτερος γραφέας για το παλιό σχήμα). */
+function assertMigrated(roles: readonly RoleDocument[], accountId: string): void {
+  const doc = roles.find((candidate) => candidate.id === accountId);
+  if (doc && isLegacyAccountingDocument(doc.data)) throw new LegacyBankAccountPendingMigrationError();
+}
+
+/** Ενεργό παλιό έγγραφο με το ίδιο IBAN ⇒ διπλός λογαριασμός κατά τη μετάβαση (ίδιος κανόνας, ίδια άρνηση). */
+function assertNoActiveLegacyIban(roles: readonly RoleDocument[], iban: string): void {
+  const legacy = roles.filter((doc) => isLegacyAccountingDocument(doc.data))
+    .map((doc) => ({ id: doc.id, iban: String(doc.data.iban), isActive: doc.data.isActive === true }));
+  assertUniqueActiveIban(legacy, iban, null);
+}
+
+function blankRole(tenant: TenantContext, ownerContactId: string, accountId: string, sortOrder: number): InvoiceRole {
   const now = isoNow();
-  const iban = cleanIBAN(input.iban);
-  const bankCode = input.bankCode ? cleanBIC(input.bankCode) : null;
-  assertBicAgreesWithIban(iban, bankCode);
-
-  return safeFirestoreOperation((db) => db.runTransaction(async (tx) => {
-    const existing = await readTenantAccounts(db, tx, tenant);
-    assertUniqueIban(existing, iban, null);
-
-    const draft: BankAccountConfig = {
-      accountId, bankName: input.bankName.trim(), iban, label: input.label.trim(), type: input.type,
-      currency: input.currency, isActive: true, bankCode,
-      holderName: input.holderName.trim(), showOnInvoices: input.showOnInvoices, isDefaultForInvoices: false,
-      sortOrder: existing.length, notes: input.notes, companyId: tenant.companyId, createdBy: tenant.userId,
-      createdAt: now, updatedAt: now,
-    };
-    const all = [...existing, draft];
-    const defaultId = resolveInvoiceDefault(all, input.isDefaultForInvoices ? accountId : null);
-    const created: BankAccountConfig = { ...draft, isDefaultForInvoices: defaultId === accountId };
-
-    tx.set(db.collection(COLLECTIONS.ACCOUNTING_BANK_ACCOUNTS).doc(accountId),
-      sanitizeForFirestore(created as unknown as Record<string, unknown>));
-    writeDefaultFlags(db, tx, existing, defaultId, accountId, now);
-    return created;
-  }));
+  return {
+    accountId, companyId: tenant.companyId, ownerContactId, showOnInvoices: false, isDefaultForInvoices: false,
+    label: '', sortOrder, createdBy: tenant.userId, createdAt: now, updatedAt: now,
+  };
 }
 
-/** Εφαρμόζει μια αλλαγή στον στόχο μέσα στη συναλλαγή + ξαναλύνει την προεπιλογή. Ξένο/ανύπαρκτο ⇒ σφάλμα. */
-async function mutateBankAccount(
-  tenant: TenantContext,
-  accountId: string,
-  change: (
-    current: BankAccountConfig, existing: readonly BankAccountConfig[],
-  ) => { next: BankAccountConfig; requestDefault: boolean; avoidDefault: boolean },
-): Promise<BankAccountConfig> {
-  const address = bankAccountAt(accountId);
-  return safeFirestoreOperation((db) => db.runTransaction(async (tx) => {
-    const existing = await readTenantAccounts(db, tx, tenant);
-    const raw = existing.find((a) => a.accountId === accountId);
-    const current = ownedPayload<BankAccountConfig>(raw, tenant, address);
-    if (current === null) throw new OwnedDocumentNotFoundError(address);
+// ============================================================================
+// INPUT MAPPING — Λογιστικό ⇒ ταυτότητα (ένα λεξιλόγιο πεδίων)
+// ============================================================================
 
-    const now = isoNow();
-    const { next, requestDefault, avoidDefault } = change(current, existing);
-    const all = existing.map((a) => (a.accountId === accountId ? next : a));
-    const defaultId = resolveInvoiceDefault(all, requestDefault ? accountId : null, avoidDefault ? accountId : null);
-    const saved: BankAccountConfig = { ...next, isDefaultForInvoices: defaultId === accountId, updatedAt: now };
-
-    tx.set(db.collection(COLLECTIONS.ACCOUNTING_BANK_ACCOUNTS).doc(accountId),
-      sanitizeForFirestore(saved as unknown as Record<string, unknown>));
-    writeDefaultFlags(db, tx, existing, defaultId, accountId, now);
-    return saved;
-  }));
+function identityInputOf(input: CreateBankAccountInput): BankAccountInput {
+  return {
+    bankName: input.bankName, bankCode: input.bankCode ?? undefined, iban: input.iban, accountType: input.type,
+    currency: input.currency, isPrimary: false, holderName: input.holderName, notes: input.notes ?? undefined,
+    isActive: true,
+  };
 }
 
-export function updateBankAccount(
-  tenant: TenantContext, accountId: string, updates: UpdateBankAccountInput,
-): Promise<BankAccountConfig> {
-  const bankCode = updates.bankCode === undefined ? undefined : updates.bankCode ? cleanBIC(updates.bankCode) : null;
-  return mutateBankAccount(tenant, accountId, (current) => {
-    // Το IBAN δεν αλλάζει ποτέ ⇒ κρίνεται μόνο ο BIC που γράφεται τώρα, απέναντι στο αποθηκευμένο IBAN.
-    if (bankCode !== undefined) assertBicAgreesWithIban(cleanIBAN(current.iban), bankCode);
-    return updatedAccount(current, updates, bankCode);
-  });
+function identityUpdateOf(updates: UpdateBankAccountInput): BankAccountUpdate {
+  return {
+    ...(updates.bankName !== undefined && { bankName: updates.bankName }),
+    ...(updates.bankCode !== undefined && { bankCode: updates.bankCode ?? '' }),
+    ...(updates.holderName !== undefined && { holderName: updates.holderName }),
+    ...(updates.type !== undefined && { accountType: updates.type }),
+    ...(updates.notes !== undefined && { notes: updates.notes ?? '' }),
+  };
 }
 
-/** Ο λογαριασμός μετά την αλλαγή — καθαρή συνάρτηση, η προεπιλογή ξαναλύνεται από τον `mutateBankAccount`. */
-function updatedAccount(
-  current: BankAccountConfig, updates: UpdateBankAccountInput, bankCode: string | null | undefined,
-): { next: BankAccountConfig; requestDefault: boolean; avoidDefault: boolean } {
+/** Η αλλαγή του ρόλου — `null` όταν το αίτημα δεν αγγίζει ρόλο. */
+function roleChangeOf(role: InvoiceRole, updates: UpdateBankAccountInput): InvoiceRoleChange | null {
+  const touches = [updates.label, updates.showOnInvoices, updates.isDefaultForInvoices, updates.sortOrder]
+    .some((value) => value !== undefined);
+  if (!touches) return null;
   return {
     next: {
-      ...current,
-      ...(updates.bankName !== undefined && { bankName: updates.bankName.trim() }),
-      ...(bankCode !== undefined && { bankCode }),
-      ...(updates.holderName !== undefined && { holderName: updates.holderName.trim() }),
+      ...role,
       ...(updates.label !== undefined && { label: updates.label.trim() }),
-      ...(updates.type !== undefined && { type: updates.type }),
       ...(updates.showOnInvoices !== undefined && { showOnInvoices: updates.showOnInvoices }),
       ...(updates.sortOrder !== undefined && { sortOrder: updates.sortOrder }),
-      ...(updates.notes !== undefined && { notes: updates.notes }),
       // Ζητούμενη αποεπιλογή ⇒ ο λύτης διαλέγει άλλον· ποτέ μηδέν προεπιλεγμένοι όσο κάποιος τυπώνεται.
-      isDefaultForInvoices: updates.isDefaultForInvoices === false ? false : current.isDefaultForInvoices,
+      isDefaultForInvoices: updates.isDefaultForInvoices === false ? false : role.isDefaultForInvoices,
     },
     requestDefault: updates.isDefaultForInvoices === true,
     avoidDefault: updates.isDefaultForInvoices === false,
   };
 }
 
-/**
- * Επανενεργοποίηση — ο λογαριασμός επιστρέφει **χωρίς** να τυπώνεται στα τιμολόγια και χωρίς προεπιλογή: το IBAN
- * που βλέπει ο πελάτης αλλάζει μόνο με **ρητή** απόφαση (αντι-απάτη, BEC). Ο έλεγχος μοναδικού ενεργού IBAN ξανατρέχει
- * μέσα στη συναλλαγή — στο μεσοδιάστημα μπορεί να μπήκε νέος ενεργός λογαριασμός με το ίδιο IBAN. Ιδεμποτική.
- */
-export function reactivateBankAccount(tenant: TenantContext, accountId: string): Promise<BankAccountConfig> {
-  return mutateBankAccount(tenant, accountId, (current, existing) => {
-    if (!current.isActive) assertUniqueIban(existing, cleanIBAN(current.iban), current.accountId);
-    return {
-      next: current.isActive ? current : { ...current, isActive: true, showOnInvoices: false, isDefaultForInvoices: false },
-      requestDefault: false,
-      avoidDefault: !current.isActive,
-    };
-  });
+// ============================================================================
+// WRITE — μία συναλλαγή ανά πράξη: ταυτότητα + ρόλος, ή τίποτα
+// ============================================================================
+
+export async function createBankAccount(tenant: TenantContext, input: CreateBankAccountInput): Promise<BankAccountConfig> {
+  const written = await safeFirestoreOperation((db) => db.runTransaction(async (tx): Promise<WrittenAccount> => {
+    const { scope, roles } = await readAccountingScope(db, tx, tenant);
+    assertNoActiveLegacyIban(roles, cleanIBAN(input.iban));
+    const stage = await stageCreateBankAccount(db, tx, scope, identityInputOf(input), { createdBy: tenant.userId });
+    const role = { ...blankRole(tenant, scope.contactId, stage.accountId, roles.length), label: input.label.trim(), showOnInvoices: input.showOnInvoices };
+    stage.commit();
+    writeInvoiceRole(db, tx, { ownerContactId: scope.contactId, identities: stage.after, roles },
+      { next: role, requestDefault: input.isDefaultForInvoices, avoidDefault: false }, isoNow());
+    return { accountId: stage.accountId, contactId: scope.contactId, before: null };
+  }));
+  return recordSaved(tenant, written);
 }
 
-/** Απενεργοποίηση — ποτέ διαγραφή (οι κινήσεις κρατούν `accountId`). */
-export function deactivateBankAccount(tenant: TenantContext, accountId: string): Promise<BankAccountConfig> {
-  return mutateBankAccount(tenant, accountId, (current) => ({
-    next: { ...current, isActive: false, showOnInvoices: false, isDefaultForInvoices: false },
-    requestDefault: false,
-    avoidDefault: true,
+/** Η επόμενη κατάσταση του ρόλου από τον τρέχοντα ρόλο (ή κενό ρόλο, για ταυτότητα που δεν είχε). */
+type RolePlanner = (current: InvoiceRole) => InvoiceRoleChange | null;
+
+/** Αλλαγή ταυτότητας + (προαιρετικά) ρόλου στην ίδια συναλλαγή· η απενεργοποίηση αποσύρει τον ρόλο. */
+async function changeBankAccount(
+  tenant: TenantContext, accountId: string, identityUpdates: BankAccountUpdate, planRole: RolePlanner,
+): Promise<BankAccountConfig> {
+  const written = await safeFirestoreOperation((db) => db.runTransaction(async (tx): Promise<WrittenAccount> => {
+    const { scope, roles } = await readAccountingScope(db, tx, tenant);
+    assertMigrated(roles, accountId);
+    const stage = await stageUpdateBankAccount(db, tx, scope, accountId, identityUpdates);
+    const withdraw = await withdrawFromInvoicesIfDeactivated(db, tx, scope, stage);
+    const existing = findInvoiceRole(roles, accountId, scope.contactId);
+    const current = existing ?? blankRole(tenant, scope.contactId, accountId, roles.length);
+    const change = withdraw === null ? planRole(current) : null;
+    stage.commit();
+    withdraw?.();
+    if (change !== null) {
+      writeInvoiceRole(db, tx, { ownerContactId: scope.contactId, identities: stage.after, roles }, change, isoNow());
+    }
+    return { accountId, contactId: scope.contactId, before: beforeOf(stage.before, existing) };
   }));
+  return recordSaved(tenant, written);
+}
+
+export function updateBankAccount(
+  tenant: TenantContext, accountId: string, updates: UpdateBankAccountInput,
+): Promise<BankAccountConfig> {
+  return changeBankAccount(tenant, accountId, identityUpdateOf(updates), (role) => roleChangeOf(role, updates));
+}
+
+/**
+ * Επανενεργοποίηση — ο λογαριασμός επιστρέφει **χωρίς** να τυπώνεται και χωρίς προεπιλογή: το IBAN που βλέπει ο
+ * πελάτης αλλάζει μόνο με **ρητή** απόφαση (αντι-BEC). Η μοναδικότητα ενεργού IBAN ξανακρίνεται στη συναλλαγή.
+ */
+export function reactivateBankAccount(tenant: TenantContext, accountId: string): Promise<BankAccountConfig> {
+  return changeBankAccount(tenant, accountId, { isActive: true }, (role) =>
+    (role.showOnInvoices || role.isDefaultForInvoices ? withdrawnRole(role) : null));
+}
+
+/** Απενεργοποίηση — ποτέ διαγραφή (οι κινήσεις κρατούν `accountId`)· ο ρόλος αποσύρεται στην ίδια συναλλαγή. */
+export function deactivateBankAccount(tenant: TenantContext, accountId: string): Promise<BankAccountConfig> {
+  return changeBankAccount(tenant, accountId, { isActive: false }, () => null);
 }

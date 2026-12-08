@@ -7,7 +7,8 @@
 
 import { z } from 'zod';
 
-import { conflict, httpError, notFound } from '@/lib/api/define-route';
+import { ApiError } from '@/lib/api/api-error-types';
+import { isDomainRefusal } from '@/lib/errors/domain-refusal';
 import type { AuthContext } from '@/lib/auth';
 import { createAccountingServices } from '@/subapps/accounting/services/create-accounting-services';
 import { createAuditedRepository } from '@/subapps/accounting/services/audited-repository-wrapper';
@@ -15,10 +16,6 @@ import {
   BANK_ACCOUNT_CURRENCIES, isCurrencyCode, isValidBIC, validateIBAN, type CurrencyCode,
 } from '@/types/contacts/banking';
 import { BANK_ACCOUNT_TYPES } from '@/subapps/accounting/types';
-import {
-  BicIbanMismatchError, DuplicateBankAccountError,
-} from '@/subapps/accounting/services/repository/accounting-repo-bank-accounts';
-import { OwnedDocumentNotFoundError } from '@/subapps/accounting/services/repository/tenant-owned-doc';
 
 const bic = z
   .string()
@@ -66,14 +63,18 @@ export function auditedRepositoryOf(auth: AuthContext) {
   return createAuditedRepository(repository, auth.uid, auth.companyId);
 }
 
-/** Τα σφάλματα του γραφέα ως απαντήσεις HTTP — ξένο ≡ ανύπαρκτο (404), διπλό IBAN = 409, BIC άλλης τράπεζας = 422. */
+/**
+ * Οι αρνήσεις του τομέα ως απαντήσεις HTTP — κάθε άρνηση δηλώνει μόνη της τον κωδικό της (`DomainRefusal`, ADR-963):
+ * ξένο ≡ ανύπαρκτο 404 · διπλό IBAN 409 · χώρος χωρίς επαφή 409 · παλιό έγγραφο πριν τη μεταφορά 409 · BIC άλλης
+ * τράπεζας / αλλαγή IBAN / IBAN χωρίς επαλήθευση στα τιμολόγια 422. Κανένα μήνυμα δεν περιέχει IBAN.
+ */
 export async function withBankAccountErrors<T>(operation: () => Promise<T>): Promise<T> {
   try {
     return await operation();
   } catch (error) {
-    if (error instanceof DuplicateBankAccountError) conflict('An active bank account with this IBAN already exists');
-    if (error instanceof BicIbanMismatchError) httpError(422, error.message);
-    if (error instanceof OwnedDocumentNotFoundError) notFound('Bank account not found');
+    // `errorCode` (3ο όρισμα) = το κανάλι που ΔΙΑΒΑΖΕΙ ο client (`ApiClientError.errorCode`, ADR-284). Πριν (Βήμα 3)
+    // πήγαινε ως `details.code` ⇒ έφτανε στο σώμα αλλά κανένας δεν το διάβαζε (ADR-963 Βήμα 8).
+    if (isDomainRefusal(error)) throw new ApiError(error.httpStatus, error.message, error.name);
     throw error;
   }
 }

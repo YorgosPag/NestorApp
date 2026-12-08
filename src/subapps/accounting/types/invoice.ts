@@ -187,6 +187,12 @@ export interface InvoicePaymentAccount {
   bic?: string | null;
   /** Δικαιούχος — EN 16931 BT-85 */
   holderName?: string | null;
+  /**
+   * Ο λογαριασμός του μητρώου από τον οποίο αντιγράφηκε (`bacc_…`, ADR-963 §4.4) — **αναφορά** για το «χρησιμοποιήθηκε;»
+   * (deletion-guard), **ποτέ** για εκτύπωση: το PDF/QR/δημόσια σελίδα διαβάζουν μόνο τα αντιγραμμένα πεδία.
+   * Απών σε τιμολόγια πριν το ADR-963.
+   */
+  accountId?: string;
 }
 
 /** Στοιχεία πελάτη/λήπτη */
@@ -347,6 +353,18 @@ export interface Invoice {
   totalRefunded?: number;
   /** Υπόλοιπο — το μειώνουν πληρωμές και πιστωτικά, **ποτέ** δεν το ξανανοίγει επιστροφή */
   balanceDue: number;
+
+  /**
+   * Η αιτιολογία πληρωμής (ISO 11649 RF) **όπως τυπώθηκε** — γράφεται μόνο στο πάγωμα (μετάβαση σε
+   * `IMMUTABLE_STATUSES`, ADR-963 §4.4), από τον διακομιστή. Απούσα ⇒ παράγεται από σειρά + αριθμό (πρόχειρο).
+   * `null` ⇒ το παραστατικό δεν είχε οδηγίες πληρωμής ή η σειρά δεν επιτρέπει RF.
+   */
+  paymentReference?: string | null;
+  /**
+   * Τα `accountId` του παγωμένου `issuer.bankAccounts` — denormalized για ερώτημα `array-contains` («αναφέρεται ο
+   * λογαριασμός σε εκδομένο παραστατικό;», ADR-963 §4.5). Γράφεται μόνο στο πάγωμα.
+   */
+  paymentAccountIds?: string[];
 
   // — myDATA Integration —
   /** myDATA metadata */

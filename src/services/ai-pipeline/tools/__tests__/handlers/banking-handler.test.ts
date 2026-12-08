@@ -27,19 +27,23 @@ jest.mock('@/types/contacts/banking', () => ({
   validateIBAN: jest.fn(() => ({ valid: true })),
   cleanIBAN: jest.fn((iban: string) => iban.replace(/\s/g, '')),
   isCurrencyCode: jest.fn(() => true),
+  // ADR-963 §4.7 — ίχνος και Ιστορικό δέχονται ΜΟΝΟ μασκαρισμένο IBAN.
+  maskIBAN: jest.fn((iban: string) => `**** ${iban.replace(/\s/g, '').slice(-4)}`),
 }));
 
 const mockAddAccount = jest.fn();
 const mockDeleteAccount = jest.fn();
+const mockSetPrimaryAccount = jest.fn();
 
 jest.mock('@/services/banking/bank-accounts-server.service', () => ({
   BankAccountsServerService: {
     addAccount: (...args: unknown[]) => Reflect.apply(mockAddAccount, null, args),
     deleteAccount: (...args: unknown[]) => Reflect.apply(mockDeleteAccount, null, args),
+    setPrimaryAccount: (...args: unknown[]) => Reflect.apply(mockSetPrimaryAccount, null, args),
   },
 }));
 
-// Mock firebase-admin/firestore for list/set_primary (inline Firestore ops)
+// Mock firebase-admin/firestore for list (inline Firestore read)
 jest.mock('firebase-admin/firestore', () => ({
   FieldValue: { serverTimestamp: jest.fn(() => 'MOCK_TIMESTAMP') },
 }));
@@ -48,7 +52,7 @@ import { getAdminFirestore } from '@/lib/firebaseAdmin';
 import { BankingHandler } from '../../handlers/banking-handler';
 import { createAdminContext, createCustomerContext } from '../test-utils/context-factory';
 
-// Helper: create mock Firestore chain for list/set_primary tests
+// Helper: create mock Firestore chain for list tests
 function mockFirestoreForList(accounts: Array<Record<string, unknown>>) {
   const docs = accounts.map((data, i) => ({
     id: `bacc_${i + 1}`,
@@ -64,29 +68,6 @@ function mockFirestoreForList(accounts: Array<Record<string, unknown>>) {
     }),
   });
   (getAdminFirestore as jest.Mock).mockReturnValue({ collection: mockCollection });
-}
-
-function mockFirestoreForSetPrimary() {
-  const mockUpdate = jest.fn().mockResolvedValue(undefined);
-  const mockCommit = jest.fn().mockResolvedValue(undefined);
-  const mockBatch = jest.fn().mockReturnValue({ update: mockUpdate, commit: mockCommit });
-  const accountRef = { id: 'bacc_002' };
-  const mockGet = jest.fn()
-    .mockResolvedValueOnce({ exists: true, data: () => ({ companyId: 'test-company-001' }) }) // contact
-    .mockResolvedValueOnce({ exists: true }); // account
-  const mockWhere = jest.fn().mockReturnValue({
-    get: jest.fn().mockResolvedValue({ docs: [], empty: true }),
-  });
-  const mockDoc = jest.fn().mockReturnValue({
-    get: mockGet,
-    collection: jest.fn().mockReturnValue({
-      doc: jest.fn().mockReturnValue({ ...accountRef, get: jest.fn().mockResolvedValue({ exists: true }) }),
-      where: mockWhere,
-    }),
-  });
-  const mockCollection = jest.fn().mockReturnValue({ doc: mockDoc });
-  (getAdminFirestore as jest.Mock).mockReturnValue({ collection: mockCollection, batch: mockBatch });
-  return { mockCommit };
 }
 
 describe('BankingHandler', () => {
@@ -305,6 +286,30 @@ describe('BankingHandler', () => {
 
       expect(result.success).toBe(false);
       expect(result.error).toContain('accountId is required');
+    });
+
+    it('delegates to the ONE writer with the caller tenant (ADR-963 §4.2 — no direct batch)', async () => {
+      mockSetPrimaryAccount.mockResolvedValue({ success: true, data: undefined });
+      const result = await handler.execute('manage_bank_account', {
+        operation: 'set_primary', contactId: 'cont_001', accountId: 'bacc_002',
+        iban: null, bankName: null,
+        accountType: null, currency: null, holderName: null, notes: null, isPrimary: null,
+      }, adminCtx);
+
+      expect(result.success).toBe(true);
+      expect(mockSetPrimaryAccount).toHaveBeenCalledWith('cont_001', 'bacc_002', adminCtx.companyId);
+    });
+
+    it('surfaces the writer refusal (foreign/unknown contact ⇒ no write)', async () => {
+      mockSetPrimaryAccount.mockResolvedValue({ success: false, error: 'Contact not found', status: 404 });
+      const result = await handler.execute('manage_bank_account', {
+        operation: 'set_primary', contactId: 'cont_foreign', accountId: 'bacc_002',
+        iban: null, bankName: null,
+        accountType: null, currency: null, holderName: null, notes: null, isPrimary: null,
+      }, adminCtx);
+
+      expect(result.success).toBe(false);
+      expect(result.error).toBe('Contact not found');
     });
   });
 });

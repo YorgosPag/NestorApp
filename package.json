@@ -304,6 +304,8 @@
     "test:opportunity-stage-authority": "jest scripts/__tests__/opportunity-stage-authority-gate.test.js",
     "self-contact-authority:report": "node scripts/check-self-contact-authority.js",
     "test:self-contact-authority": "jest scripts/__tests__/self-contact-authority-gate.test.js",
+    "bank-account-authority:report": "node scripts/check-bank-account-authority.js",
+    "test:bank-account-authority": "jest scripts/__tests__/bank-account-authority-gate.test.js",
     "catalog-schema-authority:report": "node scripts/check-catalog-schema-authority.js",
     "test:catalog-schema-authority": "jest scripts/__tests__/catalog-schema-authority-gate.test.js",
     "tour-presence-authority:report": "node scripts/check-tour-presence-authority.js",

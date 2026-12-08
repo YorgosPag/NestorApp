@@ -3516,18 +3516,11 @@ service cloud.firestore {
         // 📖 READ: Same access as parent contact
         allow read: if canAccessParentContact();
 
-        // ✍️ CREATE: Users who can access parent contact
-        allow create: if canAccessParentContact()
-                      && request.resource.data.keys().hasAll(['bankName', 'iban', 'accountType', 'currency', 'isPrimary', 'isActive'])
-                      && request.resource.data.iban is string
-                      && request.resource.data.iban.size() >= 15;
-
-        // 📝 UPDATE: Users who can access parent contact
-        allow update: if canAccessParentContact()
-                      && request.resource.data.keys().hasAll(['bankName', 'iban', 'accountType', 'currency', 'isPrimary', 'isActive']);
-
-        // 🗑️ DELETE: Users who can access parent contact
-        allow delete: if canAccessParentContact();
+        // ✍️ WRITE: ΜΟΝΟ ο διακομιστής (Admin SDK) — ADR-963 §4.6. Ο ΕΝΑΣ γραφέας ταυτότητας
+        //    (`server/banking/bank-account-writer.server.ts`) επιβάλλει σε συναλλαγή: μοναδικό ενεργό IBAN,
+        //    ακριβώς έναν κύριο, BIC↔IBAN, αμετάβλητο IBAN, και αποσύρει τον ρόλο τιμολόγησης στην απενεργοποίηση.
+        //    Μια εγγραφή από τον browser θα τα παρέκαμπτε όλα (και θα άλλαζε IBAN που τυπώνεται — στόχος BEC).
+        allow create, update, delete: if false;
       }
     }
 
@@ -5098,11 +5091,12 @@ service cloud.firestore {
       allow delete: if canDeleteAccounting(resource.data.companyId, resource.data.createdBy);
     }
 
+    // ADR-963 §4.6 — ρόλος τιμολόγησης του λογαριασμού (ίδιο id με την ταυτότητα της επαφής του χώρου).
+    // Γραφέας ΜΟΝΟ ο διακομιστής (`server/banking/bank-account-invoice-role.server.ts`): η ΜΙΑ προεπιλογή
+    // τιμολογίων λύνεται σε συναλλαγή μαζί με την ταυτότητα — ο browser δεν γράφει ποτέ.
     match /accounting_bank_accounts/{docId} {
       allow read:   if canReadAccounting(resource.data.companyId);
-      allow create: if canCreateAccounting();
-      allow update: if canUpdateAccounting(resource.data.companyId, resource.data.createdBy);
-      allow delete: if canDeleteAccounting(resource.data.companyId, resource.data.createdBy);
+      allow create, update, delete: if false;
     }
 
     match /accounting_fixed_assets/{docId} {

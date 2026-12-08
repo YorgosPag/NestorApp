@@ -311,26 +311,6 @@
         "default": "Default",
         "inactive": "Inactive"
       },
-      "form": {
-        "iban": "IBAN",
-        "ibanLocked": "The IBAN cannot change. For a different IBAN, add a new account and deactivate this one.",
-        "bank": "Bank",
-        "bankName": "Bank name",
-        "bic": "BIC / SWIFT",
-        "holderName": "Account holder",
-        "holderNameHint": "The name exactly as the bank holds it.",
-        "label": "Label (internal)",
-        "labelPlaceholder": "e.g. Main account",
-        "type": "Type",
-        "showOnInvoices": "Show on invoices",
-        "isDefaultForInvoices": "Default for invoices (first in the list and in the QR code)",
-        "notes": "Notes"
-      },
-      "types": {
-        "checking": "Current",
-        "savings": "Savings",
-        "business": "Business"
-      },
       "cancel": "Cancel",
       "save": "Save",
       "create": "Add",
@@ -338,18 +318,10 @@
       "deactivateDescription": "Account {iban} will no longer be printed on new invoices. Invoices already issued do not change, and its bank transactions are kept.",
       "deactivateConfirm": "Deactivate",
       "errors": {
-        "ibanInvalid": "The IBAN is not valid.",
-        "bicInvalid": "The BIC is not valid (8 or 11 characters).",
-        "bicMismatch": "The BIC belongs to a different bank than the IBAN — correct the bank or the BIC.",
-        "bankNameRequired": "Enter the bank name.",
-        "holderNameRequired": "Enter the account holder.",
-        "duplicateIban": "An active account with this IBAN already exists.",
-        "notFound": "The account was not found.",
-        "saveFailed": "Saving failed. Please try again.",
         "deactivateFailed": "Deactivation failed. Please try again.",
-        "reactivateFailed": "Reactivation failed. Please try again.",
-        "reactivateDuplicate": "An active account with this IBAN already exists. Deactivate it first."
-      }
+        "reactivateFailed": "Reactivation failed. Please try again."
+      },
+      "dialogDescription": "The account is stored on the company contact; here you decide whether and how it is printed on invoices."
     },
     "brandLogo": {
       "title": "Document logo",

@@ -304,6 +304,12 @@ export async function executeDeletion(
 ): Promise<{ success: true; entityId: string }> {
   const config = DELETION_REGISTRY[entityType];
 
+  // ADR-963 §4.5: ο τραπεζικός λογαριασμός ΔΕΝ διαγράφεται οριστικά από εδώ — η ταυτότητα ζει σε υποσυλλογή επαφής
+  // (το `getEntityCollection` δίνει μόνο τον ρόλο του Λογιστικού). Έξοδος = απενεργοποίηση.
+  if (entityType === 'bank-account') {
+    throw new ApiError(405, 'Bank accounts are deactivated, never hard-deleted', 'DELETION_NOT_SUPPORTED');
+  }
+
   // ── Step 1: Check blocking dependencies ──
   await assertDeletionAllowed(db, entityType, entityId, companyId);
 

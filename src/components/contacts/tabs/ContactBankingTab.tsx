@@ -46,6 +46,9 @@ import {
   buildSensitiveEditDescription,
   buildSetPrimaryDescription,
 } from './contact-banking-descriptions';
+import { useWorkspaceInvoiceRoles } from './useWorkspaceInvoiceRoles';
+import { Link } from '@/lib/workspace/navigation';
+import { ACCOUNTING_BANK_ACCOUNTS_HREF } from '@/lib/routes/appRoutes';
 
 const logger = createModuleLogger('ContactBankingTab');
 
@@ -81,6 +84,8 @@ export function ContactBankingTab({
   const disabled = additionalData?.disabled ?? false;
 
   const contactId = data.id;
+  // ADR-963 §4.8: στην επαφή του χώρου — ποιος τυπώνεται στα τιμολόγια / προεπιλογή (ίδια προβολή με το Λογιστικό).
+  const { roles: invoiceRoles } = useWorkspaceInvoiceRoles(data);
 
   const [accounts, setAccounts] = useState<BankAccount[]>(bankAccountsCache.get(contactId) ?? []);
   const [loading, setLoading] = useState(!bankAccountsCache.hasLoaded(contactId));
@@ -367,12 +372,19 @@ export function ContactBankingTab({
             {t('bankingTab.accountsTitle')} ({accounts.length})
           </h3>
         </div>
-        {!disabled && (
-          <Button onClick={handleAdd}>
-            <Plus size={iconSizes.numeric.sm} className="mr-2" />
-            {t('bankingTab.add')}
-          </Button>
-        )}
+        <nav className="flex items-center gap-3">
+          {invoiceRoles !== null && (
+            <Link href={ACCOUNTING_BANK_ACCOUNTS_HREF} className="text-sm underline underline-offset-2">
+              {t('bankingTab.invoiceSettingsLink')}
+            </Link>
+          )}
+          {!disabled && (
+            <Button onClick={handleAdd}>
+              <Plus size={iconSizes.numeric.sm} className="mr-2" />
+              {t('bankingTab.add')}
+            </Button>
+          )}
+        </nav>
       </div>
 
       <div className="space-y-2">
@@ -393,6 +405,7 @@ export function ContactBankingTab({
                   onEdit={handleEdit}
                   onDelete={handleDeleteClick}
                   onSetPrimary={handleSetPrimaryClick}
+                  invoiceRole={invoiceRoles?.get(account.id)}
                 />
               ))}
             </div>

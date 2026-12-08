@@ -13,7 +13,7 @@ import React, { useState, useCallback, useEffect } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { cn } from '@/lib/utils';
-import { validateIBAN, formatIBAN, cleanIBAN } from '@/types/contacts/banking';
+import { validateIBAN, formatIBAN, cleanIBAN, type IBANValidationResult } from '@/types/contacts/banking';
 import { getBankByIBAN } from '@/constants/greek-banks';
 import { AlertCircle, CheckCircle2, Building2 } from 'lucide-react';
 import { useIconSizes } from '@/hooks/useIconSizes';
@@ -74,7 +74,7 @@ export function IBANInput({
   disabled = false,
   label,
   required = false,
-  placeholder = 'GR16 0110 1250 0000 0001 2300 695',
+  placeholder,
   className,
   showBankName = true,
   error: externalError
@@ -84,26 +84,20 @@ export function IBANInput({
   const iconSizes = useIconSizes();
   const colors = useSemanticColors();
   const [localValue, setLocalValue] = useState(formatIBAN(value));
-  const [validationState, setValidationState] = useState<{
-    isValid: boolean;
-    error?: string;
-  }>({ isValid: false });
+  const [validationState, setValidationState] = useState<IBANValidationResult>({ valid: false });
   const [detectedBank, setDetectedBank] = useState<string | null>(null);
 
   // Validate and detect bank when value changes
   useEffect(() => {
     const cleaned = cleanIBAN(value);
     if (!cleaned) {
-      setValidationState({ isValid: false });
+      setValidationState({ valid: false });
       setDetectedBank(null);
       return;
     }
 
     const result = validateIBAN(cleaned);
-    setValidationState({
-      isValid: result.valid,
-      error: result.error
-    });
+    setValidationState(result);
 
     // Detect Greek bank
     if (result.valid) {
@@ -134,9 +128,15 @@ export function IBANInput({
 
   // Determine visual state
   const hasValue = cleanIBAN(localValue).length > 0;
-  const showSuccess = hasValue && validationState.isValid;
-  const showError = hasValue && !validationState.isValid;
-  const errorMessage = externalError || validationState.error;
+  const showSuccess = hasValue && validationState.valid;
+  const showError = hasValue && !validationState.valid;
+  const errorMessage = externalError || (validationState.errorCode
+    ? t(`iban.errors.${validationState.errorCode}`, {
+        country: validationState.countryCode ?? '',
+        expected: validationState.expectedLength ?? 0,
+        actual: cleanIBAN(localValue).length,
+      })
+    : undefined);
 
   return (
     <div className={cn('space-y-2', className)}>
@@ -154,7 +154,7 @@ export function IBANInput({
           value={localValue}
           onChange={handleChange}
           disabled={disabled}
-          placeholder={placeholder}
+          placeholder={placeholder ?? t('iban.placeholder')}
           className={cn(
             'pr-10 font-mono tracking-wide',
             showSuccess && 'border-[hsl(var(--text-success))] focus:ring-[hsl(var(--text-success))]',

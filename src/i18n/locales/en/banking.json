@@ -13,7 +13,15 @@
     "label": "IBAN",
     "valid": "Valid IBAN",
     "invalid": "Invalid IBAN",
-    "copySuccess": "IBAN copied"
+    "copySuccess": "IBAN copied",
+    "placeholder": "GR00 0000 0000 0000 0000 0000 000",
+    "errors": {
+      "empty": "IBAN is empty",
+      "characters": "IBAN must start with a 2-letter country code and 2 check digits, followed by letters or digits only",
+      "country": "Country {country} does not issue IBANs",
+      "length": "An IBAN for {country} must have {expected} characters (it has {actual})",
+      "checksum": "Invalid IBAN check digits — please check for a typo"
+    }
   },
   "account": {
     "primary": "Primary",
@@ -69,7 +77,50 @@
       "ibanRequired": "IBAN is required",
       "ibanInvalid": "Invalid IBAN",
       "bankNameRequired": "Bank name is required",
-      "fixErrors": "Please fill in the required fields before saving"
-    }
+      "fixErrors": "Please fill in the required fields before saving",
+      "bicInvalid": "The BIC is not valid (8 or 11 characters).",
+      "bicMismatch": "The BIC belongs to a different bank than the IBAN — correct the bank or the BIC.",
+      "holderNameRequired": "Enter the account holder."
+    },
+    "identityLegend": "Account details",
+    "statusLegend": "Account status",
+    "bic": "BIC / SWIFT",
+    "ibanLocked": "The IBAN cannot be changed. For a different IBAN, add a new account and deactivate this one.",
+    "holderBankHint": "The name exactly as the bank has it."
+  },
+  "refusals": {
+    "duplicateIban": "An active account with this IBAN already exists.",
+    "bicMismatch": "The BIC belongs to a different bank than the IBAN — correct the bank or the BIC.",
+    "ibanImmutable": "The IBAN cannot be changed. Add a new account with the correct IBAN and deactivate this one.",
+    "inactivePrimary": "An inactive account cannot be the primary account.",
+    "invalidInput": "Some account details are not valid. Please check the fields.",
+    "ownerNotFound": "The contact was not found.",
+    "notFound": "The account was not found.",
+    "selfContactRequired": "This workspace has no linked company contact. Link it first — that is where the accounts live.",
+    "unverifiedIban": "This account’s IBAN has not been verified, so it cannot be printed on invoices.",
+    "pendingMigration": "This account is waiting to be moved to the company contact and cannot be changed yet.",
+    "saveFailed": "Saving failed. Please try again."
+  },
+  "invoicing": {
+    "title": "Invoicing",
+    "showOnInvoices": "Show on invoices",
+    "isDefaultForInvoices": "Default for invoices",
+    "label": "Label (internal)",
+    "labelHint": "Not printed — helps you tell the accounts apart.",
+    "labelPlaceholder": "e.g. Main account",
+    "badgeOnInvoices": "On invoices",
+    "badgeDefault": "Invoice default",
+    "suggestPrimary": "No account is the invoice default. The company’s primary account is {bank} ({iban}).",
+    "suggestFirst": "No account is the invoice default. Suggested: {bank} ({iban}).",
+    "applySuggestion": "Set as default",
+    "selfContactRequired": "The company’s accounts live on its contact. Link the workspace to the company contact first.",
+    "ownerContactLink": "The details live on the company contact →"
+  },
+  "help": {
+    "termsTitle": "“Primary” or “invoice default”?",
+    "primary": "The contact’s main account — suggested when you pay or charge this contact. It does not decide what is printed on invoices.",
+    "active": "An inactive account is not suggested anywhere and is not printed; its history is kept.",
+    "showOnInvoices": "The account is printed in the payment instructions of invoices paid by bank transfer (up to 3).",
+    "defaultForInvoices": "The first account on invoices and the one in the payment QR code. Only one per company — set in the Accounting setup."
   }
 }

@@ -1,7 +1,8 @@
 /**
  * Firestore Rules — `accounting_bank_accounts` collection
  *
- * Pattern: role_dual — identical rule shape to `accounting_invoices`.
+ * Pattern: role_dual ανάγνωση + **server-only εγγραφές** (ADR-963 §4.6 — ίδιος πίνακας με `accounting_fiscal_periods`).
+ * Ως τις 2026-12-08: role_dual και στις εγγραφές (ο browser μπορούσε να αλλάξει τον λογαριασμό των τιμολογίων).
  * See ADR-298 §4 Phase C.1 (2026-04-13).
  *
  * @since 2026-04-13 (ADR-298 Phase C.1)
@@ -19,7 +20,7 @@ export const COVERAGE = FIRESTORE_RULES_COVERAGE.find(
   (c) => c.collection === 'accounting_bank_accounts',
 )!;
 
-describe('accounting_bank_accounts.rules — role_dual', () => {
+describe('accounting_bank_accounts.rules — server-only writes (ADR-963)', () => {
   let env: RulesTestEnvironment;
 
   beforeAll(async () => { env = await initEmulator(); });

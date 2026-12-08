@@ -8,8 +8,27 @@
 
 import 'server-only';
 
-import { validateIBAN, isCurrencyCode } from '@/types/contacts/banking';
+import {
+  validateIBAN, isCurrencyCode, isValidBIC, LENIENT_IBAN_ERROR_CODES, type IBANErrorCode,
+} from '@/types/contacts/banking';
 import type { BankAccountInput, BankAccountUpdate } from '@/types/contacts/banking';
+import { bicAgreementWithIBAN } from '@/constants/greek-banks';
+
+/** Σφάλμα IBAN ως σταθερό αγγλικό μήνυμα με κωδικό — ο browser μεταφράζει τον κωδικό (`banking:iban.errors.*`). */
+function ibanError(code: IBANErrorCode | undefined): string {
+  return `iban is not a valid IBAN (${code ?? 'invalid'})`;
+}
+
+/**
+ * Ο BIC (αν δόθηκε) πρέπει να είναι έγκυρος κατά ISO 9362 **και** να ανήκει στην τράπεζα του IBAN — ο ΙΔΙΟΣ κανόνας με
+ * το Λογιστικό (`bicAgreementWithIBAN`, κατάλογος `greek-banks`· άγνωστη τράπεζα ⇒ δεκτό). Το `PIABORAA` σε IBAN
+ * Πειραιώς απορρίπτεται (ADR-963 §4.3).
+ */
+function bicErrorFor(iban: string, bankCode: string | null | undefined): string | null {
+  if (bankCode === undefined || bankCode === null || bankCode.trim() === '') return null;
+  if (!isValidBIC(bankCode)) return 'bankCode is not a valid BIC (ISO 9362)';
+  return bicAgreementWithIBAN(iban, bankCode) === 'mismatch' ? 'The BIC does not belong to the bank of this IBAN' : null;
+}
 
 /**
  * Validate bank account input fields.
@@ -32,16 +51,15 @@ export function validateAccountInput(
   const ibanResult = validateIBAN(data.iban);
   if (!ibanResult.valid) {
     const isLenientBypassable =
-      ibanResult.error === 'Μη έγκυρος αριθμός ελέγχου IBAN' ||
-      (typeof ibanResult.error === 'string' &&
-        ibanResult.error.startsWith('Το IBAN για ') &&
-        ibanResult.error.includes('χαρακτήρες'));
-    if (skipChecksumValidation && isLenientBypassable) {
-      // Allow through — caller annotates with ibanChecksumWarning flag
-    } else {
-      return ibanResult.error ?? 'Invalid IBAN';
+      ibanResult.errorCode !== undefined && LENIENT_IBAN_ERROR_CODES.has(ibanResult.errorCode);
+    if (!(skipChecksumValidation && isLenientBypassable)) {
+      return ibanError(ibanResult.errorCode);
     }
+    // Allow through — caller annotates with ibanChecksumWarning flag
   }
+
+  const bicError = bicErrorFor(data.iban, data.bankCode);
+  if (bicError) return bicError;
 
   if (!isCurrencyCode(data.currency)) {
     return `Invalid currency: ${data.currency}`;
@@ -67,8 +85,17 @@ export function validateAccountUpdate(data: BankAccountUpdate): string | null {
     }
     const ibanResult = validateIBAN(data.iban);
     if (!ibanResult.valid) {
-      return ibanResult.error ?? 'Invalid IBAN';
+      return ibanError(ibanResult.errorCode);
     }
+  }
+
+  // Ο BIC κρίνεται απέναντι στο IBAN της ίδιας αλλαγής· μόνο-BIC αλλαγή την κρίνει ο γραφέας απέναντι στο αποθηκευμένο.
+  if (data.bankCode !== undefined && data.bankCode !== null && data.bankCode.trim() !== '' && !isValidBIC(data.bankCode)) {
+    return 'bankCode is not a valid BIC (ISO 9362)';
+  }
+  if (data.iban !== undefined) {
+    const bicError = bicErrorFor(data.iban, data.bankCode);
+    if (bicError) return bicError;
   }
 
   if (data.currency !== undefined && !isCurrencyCode(data.currency)) {

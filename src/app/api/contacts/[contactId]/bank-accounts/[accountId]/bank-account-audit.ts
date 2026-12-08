@@ -4,6 +4,8 @@ import { getAdminFirestore } from '@/lib/firebaseAdmin';
 import { COLLECTIONS, SUBCOLLECTIONS } from '@/config/firestore-collections';
 import type { BankAccountUpdate, BankAccount } from '@/types/contacts/banking';
 import type { AuditFieldChange } from '@/types/audit-trail';
+import { readOwnedContactDocs } from '@/server/lib/owned-contact-docs';
+import { historyValueOf } from '@/server/banking/bank-account-history.server';
 
 const BANK_ACCOUNTS_SUBCOLLECTION = SUBCOLLECTIONS.BANK_ACCOUNTS;
 
@@ -42,8 +44,9 @@ export function buildUpdateAuditChanges(existing: BankAccount, updates: BankAcco
     }
 
     const prevValue = existing[field as keyof BankAccount];
-    const normalizedPrev = typeof prevValue === 'boolean' ? mapBoolean(prevValue) : toAuditComparable(prevValue);
-    const normalizedNext = typeof nextValue === 'boolean' ? mapBoolean(nextValue) : toAuditComparable(nextValue);
+    // ADR-963 §4.7: το IBAN μπαίνει στο Ιστορικό ΜΟΝΟ μασκαρισμένο.
+    const normalizedPrev = historyValueOf(field, typeof prevValue === 'boolean' ? mapBoolean(prevValue) : toAuditComparable(prevValue));
+    const normalizedNext = historyValueOf(field, typeof nextValue === 'boolean' ? mapBoolean(nextValue) : toAuditComparable(nextValue));
 
     if (normalizedPrev !== normalizedNext) {
       changes.push({
@@ -58,8 +61,18 @@ export function buildUpdateAuditChanges(existing: BankAccount, updates: BankAcco
   return changes;
 }
 
-export async function getExistingAccount(contactId: string, accountId: string): Promise<BankAccount | null> {
+/**
+ * Η τρέχουσα κατάσταση του λογαριασμού — ΜΟΝΟ αν η επαφή ανήκει στον μισθωτή (ADR-742). Ξένη επαφή ⇒ `null`, ίδιο
+ * με «δεν υπάρχει»: κανένα μαντείο ύπαρξης, και ο έλεγχος μισθωτή προηγείται ΚΑΘΕ ανάγνωσης λογαριασμού.
+ */
+export async function getExistingAccount(
+  companyId: string, contactId: string, accountId: string,
+): Promise<BankAccount | null> {
   const db = getAdminFirestore();
+  const owned = await readOwnedContactDocs(db, companyId, [contactId]);
+  if (!owned.has(contactId)) {
+    return null;
+  }
   const snapshot = await db
     .collection(COLLECTIONS.CONTACTS)
     .doc(contactId)

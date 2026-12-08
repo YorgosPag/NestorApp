@@ -182,7 +182,9 @@ export type EntityType =
   | 'building'
   | 'company'
   | 'parking'
-  | 'storage';
+  | 'storage'
+  /** ADR-963 §4.5 — μόνο προεπισκόπηση αναφορών· καμία οριστική διαγραφή. */
+  | 'bank-account';
 
 // ============================================================================
 // LINK REMOVAL GUARD TYPES (ADR-226 Phase 2)
@@ -685,6 +687,39 @@ export const DELETION_REGISTRY: Record<EntityType, EntityDeletionConfig> = {
   storage: sellableSpaceDeletionConfig(
     'Η αποθήκη έχει πωληθεί και δεν μπορεί να διαγραφεί.'
   ),
+
+  // ─── BANK ACCOUNT (ADR-963 §4.5) ────────────────────────────────────
+  // Μόνο **προεπισκόπηση** «χρησιμοποιήθηκε;»: η ταυτότητα ζει σε υποσυλλογή επαφής και η οριστική διαγραφή ΔΕΝ
+  // υλοποιείται (`executeDeletion` αρνείται τον τύπο)· η έξοδος είναι η απενεργοποίηση. `skipCompanyFilter`: τα
+  // `bacc_…` είναι enterprise IDs, μοναδικά σε όλη την πλατφόρμα — αναφορά υπάρχει μόνο στα έγγραφα του κατόχου,
+  // και ο κάτοχος κρίνεται ΠΡΙΝ (`assertGuardTargetVisible`)· με φίλτρο, παλιές παρτίδες χωρίς `companyId` θα
+  // μετρούσαν ψευδώς «καμία αναφορά».
+  'bank-account': {
+    strategy: 'BLOCK',
+    dependencies: [
+      {
+        collection: COLLECTIONS.ACCOUNTING_INVOICES,
+        foreignKey: 'paymentAccountIds',
+        label: 'Εκδομένα παραστατικά',
+        queryType: 'array-contains',
+        skipCompanyFilter: true,
+      },
+      {
+        collection: COLLECTIONS.ACCOUNTING_BANK_TRANSACTIONS,
+        foreignKey: 'accountId',
+        label: 'Τραπεζικές κινήσεις',
+        queryType: 'equals',
+        skipCompanyFilter: true,
+      },
+      {
+        collection: COLLECTIONS.ACCOUNTING_IMPORT_BATCHES,
+        foreignKey: 'accountId',
+        label: 'Εισαγωγές κινήσεων',
+        queryType: 'equals',
+        skipCompanyFilter: true,
+      },
+    ],
+  },
 } as const;
 
 // ============================================================================
@@ -725,6 +760,8 @@ export function getEntityCollection(entityType: EntityType): string {
     company: COLLECTIONS.COMPANIES,
     parking: COLLECTIONS.PARKING_SPACES,
     storage: COLLECTIONS.STORAGE,
+    // ADR-963: ο ρόλος του λογαριασμού στο Λογιστικό (ίδιο id με την ταυτότητα της επαφής του χώρου).
+    'bank-account': COLLECTIONS.ACCOUNTING_BANK_ACCOUNTS,
   };
   return map[entityType];
 }

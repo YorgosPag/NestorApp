@@ -31,6 +31,7 @@ import {
 } from '@/config/deletion-registry';
 import { ApiError, apiSuccess, type ApiSuccessResponse } from '@/lib/api/ApiErrorHandler';
 import { createModuleLogger } from '@/lib/telemetry';
+import { readCompanyBankAccounts } from '@/server/banking/bank-account-invoice-role.server';
 
 const logger = createModuleLogger('DeletionGuardRoute');
 
@@ -47,6 +48,8 @@ const ENTITY_PERMISSION_MAP: Record<EntityType, PermissionId> = {
   company: 'projects:projects:delete',
   parking: 'units:units:delete',
   storage: 'units:units:delete',
+  // ADR-963 §4.5: η ταυτότητα του λογαριασμού ανήκει στην επαφή — ίδιο δικαίωμα με τη διαγραφή επαφής.
+  'bank-account': 'crm:contacts:delete',
 };
 
 // ============================================================================
@@ -65,6 +68,12 @@ async function assertGuardTargetVisible(
   companyId: string,
   isSuperAdmin: boolean,
 ): Promise<void> {
+  if (entityType === 'bank-account') {
+    // ADR-963 §4.1: ο λογαριασμός της εταιρείας = η προβολή (επαφή του χώρου ⨝ ρόλος) — ΕΝΑ κριτήριο με το Λογιστικό.
+    const visible = (await readCompanyBankAccounts(db, companyId)).some((account) => account.accountId === entityId);
+    if (!visible) throw new ApiError(404, `${entityType} not found`, 'NOT_FOUND');
+    return;
+  }
   const snap = await db.collection(getEntityCollection(entityType)).doc(entityId).get();
   const owned = entityType === 'company'
     ? entityId === companyId

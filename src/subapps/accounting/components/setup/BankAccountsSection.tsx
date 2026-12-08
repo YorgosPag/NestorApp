@@ -6,6 +6,9 @@
  *   «Στα τιμολόγια» τυπώνονται (ο προεπιλεγμένος πρώτος, έως 3) σε τιμολόγια που πληρώνονται με μεταφορά.
  *   Αποθηκεύεται **αμέσως** ανά λογαριασμό (όχι με το «Αποθήκευση» του προφίλ) — κάθε αλλαγή αφήνει ίχνος.
  *   Οι ανενεργοί μένουν ορατοί σε ξεχωριστή, συμπτυγμένη ομάδα (πρακτική Xero «Archived»), με επανενεργοποίηση.
+ *   ADR-963 §4.8: ο λογαριασμός ζει στην **επαφή του χώρου** (σύνδεσμος προς αυτήν)· χωρίς επαφή ⇒ η κάρτα σύνδεσης
+ *   ADR-951 αντί για λίστα· επεξήγηση «Κύριος» ≠ «Προεπιλογή»· πρόταση προεπιλογής· λίστα ζωντανή (σήμα αλλαγής).
+ *   Άγκυρα `#bank-accounts`: εκεί στέλνει ο σύνδεσμος «Ρύθμιση τιμολόγησης» της επαφής του χώρου.
  * @compliance CLAUDE.md Enterprise Standards — zero `any`, no inline styles, semantic HTML, i18n
  */
 
@@ -20,11 +23,15 @@ import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
 import { Landmark, Pencil, Plus, Ban, RotateCcw, ChevronDown } from 'lucide-react';
 import { formatIBAN } from '@/types/contacts/banking';
+import { useWorkspaceIdentityRefresh, useWorkspaceIdentityView } from '@/contexts/WorkspaceIdentityContext';
+import { getEntityHref } from '@/lib/navigation/entity-href';
+import { Link } from '@/lib/workspace/navigation';
+import { BANK_ACCOUNTS_SECTION_ANCHOR } from '@/lib/routes/appRoutes';
+import { isSelfContactRequired, namedBankAccountRefusalKey } from '@/components/banking/bank-account-refusals';
 import type { BankAccountConfig } from '../../types';
-import {
-  BankAccountMutationError, useCompanyBankAccounts, type UseCompanyBankAccountsReturn,
-} from '../../hooks/useCompanyBankAccounts';
+import { useCompanyBankAccounts, type UseCompanyBankAccountsReturn } from '../../hooks/useCompanyBankAccounts';
 import { BankAccountDialog } from './BankAccountDialog';
+import { BankAccountTermsHelp, InvoiceDefaultSuggestion, SelfContactRequiredNotice } from './BankAccountsGuidance';
 import { createInputOf, updateInputOf, type BankAccountFormState } from './bank-account-form-state';
 
 interface BankAccountsSectionProps {
@@ -45,6 +52,7 @@ function useBankAccountEditor(
 ) {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editing, setEditing] = useState<BankAccountConfig | null>(null);
+  const refreshIdentity = useWorkspaceIdentityRefresh();
 
   const openDialog = (account: BankAccountConfig | null) => {
     setEditing(account);
@@ -52,30 +60,45 @@ function useBankAccountEditor(
   };
 
   const handleSubmit = useCallback(async (form: BankAccountFormState, target: BankAccountConfig | null) => {
-    if (target) await updateAccount(target.accountId, updateInputOf(form));
-    else await createAccount(createInputOf(form));
-  }, [createAccount, updateAccount]);
+    try {
+      if (target) await updateAccount(target.accountId, updateInputOf(form));
+      else await createAccount(createInputOf(form));
+    } catch (cause) {
+      // Ο χώρος έχασε την επαφή του (άλλη καρτέλα) ⇒ ξαναρωτάμε, ώστε να εμφανιστεί η κάρτα σύνδεσης.
+      if (isSelfContactRequired(cause)) refreshIdentity();
+      throw cause;
+    }
+  }, [createAccount, updateAccount, refreshIdentity]);
 
   return { dialogOpen, setDialogOpen, editing, openDialog, handleSubmit };
 }
 
+/** Η επαφή του χώρου: `'loading'` · `null` (χωρίς σύνδεση ή άγνωστη) · το id της. */
+function useSelfContactState(): 'loading' | string | null {
+  const view = useWorkspaceIdentityView();
+  if (view === 'loading') return 'loading';
+  return view?.selfContact?.contactId ?? null;
+}
+
 export function BankAccountsSection({ defaultHolderName }: BankAccountsSectionProps) {
   const { t } = useTranslation('accounting');
-  const { accounts, loading, loadFailed, refetch, createAccount, updateAccount, deactivateAccount, reactivateAccount } =
-    useCompanyBankAccounts();
-  const { dialogOpen, setDialogOpen, editing, openDialog, handleSubmit } = useBankAccountEditor(createAccount, updateAccount);
+  const selfContact = useSelfContactState();
+  const selfContactId = selfContact === 'loading' ? null : selfContact;
+  const bank = useCompanyBankAccounts({ enabled: selfContactId !== null });
+  const { dialogOpen, setDialogOpen, editing, openDialog, handleSubmit } =
+    useBankAccountEditor(bank.createAccount, bank.updateAccount);
   const [statusChange, setStatusChange] = useState<StatusChange | null>(null);
 
   return (
-    <Card>
+    <Card id={BANK_ACCOUNTS_SECTION_ANCHOR}>
       <CardHeader>
         <HeaderBar
-          actions={
+          actions={selfContactId !== null && (
             <Button type="button" size="sm" onClick={() => openDialog(null)}>
               <Plus className="mr-1 size-4" />
               {t('setup.bankAccounts.addNew')}
             </Button>
-          }
+          )}
         >
           <CardTitle className="flex items-center gap-2">
             <Landmark className="size-5" />
@@ -84,11 +107,11 @@ export function BankAccountsSection({ defaultHolderName }: BankAccountsSectionPr
         </HeaderBar>
       </CardHeader>
       <CardContent className="space-y-3">
-        <p className="text-sm text-muted-foreground">{t('setup.bankAccounts.description')}</p>
-        <BankAccountsList
-          accounts={accounts} loading={loading} loadFailed={loadFailed} onRetry={refetch}
-          onEdit={openDialog} onStatusChange={setStatusChange}
-        />
+        {selfContact === 'loading' && <Spinner size="small" />}
+        {selfContact === null && <SelfContactRequiredNotice />}
+        {selfContactId !== null && (
+          <LinkedBankAccounts selfContactId={selfContactId} bank={bank} onEdit={openDialog} onStatusChange={setStatusChange} />
+        )}
       </CardContent>
       <BankAccountDialog
         open={dialogOpen} onOpenChange={setDialogOpen} editing={editing}
@@ -96,9 +119,37 @@ export function BankAccountsSection({ defaultHolderName }: BankAccountsSectionPr
       />
       <BankAccountStatusDialog
         change={statusChange} onClose={() => setStatusChange(null)}
-        deactivate={deactivateAccount} reactivate={reactivateAccount}
+        deactivate={bank.deactivateAccount} reactivate={bank.reactivateAccount}
       />
     </Card>
+  );
+}
+
+interface LinkedBankAccountsProps extends BankAccountRowsProps {
+  selfContactId: string;
+  bank: UseCompanyBankAccountsReturn;
+}
+
+/** Η λίστα όταν ο χώρος έχει επαφή: πού ζουν οι λογαριασμοί · όροι · πρόταση προεπιλογής · λίστα. */
+function LinkedBankAccounts({ selfContactId, bank, onEdit, onStatusChange }: LinkedBankAccountsProps) {
+  const { t } = useTranslation(['accounting', 'banking']);
+  const applyDefault = (accountId: string) =>
+    bank.updateAccount(accountId, { showOnInvoices: true, isDefaultForInvoices: true });
+  return (
+    <>
+      <p className="text-sm text-muted-foreground">
+        {t('setup.bankAccounts.description')}{' '}
+        <Link href={getEntityHref('contact', selfContactId)} className="underline underline-offset-2">
+          {t('banking:invoicing.ownerContactLink')}
+        </Link>
+      </p>
+      <BankAccountTermsHelp />
+      {!bank.loading && !bank.loadFailed && <InvoiceDefaultSuggestion accounts={bank.accounts} onApply={applyDefault} />}
+      <BankAccountsList
+        accounts={bank.accounts} loading={bank.loading} loadFailed={bank.loadFailed} onRetry={bank.refetch}
+        onEdit={onEdit} onStatusChange={onStatusChange}
+      />
+    </>
   );
 }
 
@@ -109,7 +160,6 @@ const STATUS_COPY = {
     description: 'setup.bankAccounts.deactivateDescription',
     confirm: 'setup.bankAccounts.deactivateConfirm',
     failed: 'setup.bankAccounts.errors.deactivateFailed',
-    conflict: 'setup.bankAccounts.errors.deactivateFailed',
     variant: 'destructive',
   },
   reactivate: {
@@ -117,7 +167,6 @@ const STATUS_COPY = {
     description: 'setup.bankAccounts.reactivateDescription',
     confirm: 'setup.bankAccounts.reactivateConfirm',
     failed: 'setup.bankAccounts.errors.reactivateFailed',
-    conflict: 'setup.bankAccounts.errors.reactivateDuplicate',
     variant: 'default',
   },
 } as const;
@@ -133,7 +182,9 @@ interface BankAccountStatusDialogProps {
 /** Επιβεβαίωση αλλαγής κατάστασης — μένει ανοιχτή ώσπου να απαντήσει ο διακομιστής· αποτυχία ⇒ μήνυμα, όχι κλείσιμο. */
 function BankAccountStatusDialog({ change, onClose, deactivate, reactivate }: BankAccountStatusDialogProps) {
   const { t } = useTranslation('accounting');
-  const [failure, setFailure] = useState<'failed' | 'conflict' | null>(null);
+  const { t: tb } = useTranslation('banking');
+  /** Το ΗΔΗ μεταφρασμένο μήνυμα: η ονομασμένη άρνηση, αλλιώς το γενικό μήνυμα της μετάβασης. */
+  const [failure, setFailure] = useState<string | null>(null);
   const copy = STATUS_COPY[change?.kind ?? 'deactivate'];
 
   const handleConfirm = async () => {
@@ -143,7 +194,8 @@ function BankAccountStatusDialog({ change, onClose, deactivate, reactivate }: Ba
       setFailure(null);
       onClose();
     } catch (error) {
-      setFailure(error instanceof BankAccountMutationError && error.statusCode === 409 ? 'conflict' : 'failed');
+      const named = namedBankAccountRefusalKey(error);
+      setFailure(named !== null ? tb(named) : t(copy.failed));
     }
   };
 
@@ -158,7 +210,7 @@ function BankAccountStatusDialog({ change, onClose, deactivate, reactivate }: Ba
       keepOpenWhilePending
       onConfirm={handleConfirm}
     >
-      {failure && <p role="alert" className="text-sm text-destructive">{t(copy[failure])}</p>}
+      {failure && <p role="alert" className="text-sm text-destructive">{failure}</p>}
     </ConfirmDialog>
   );
 }
@@ -236,7 +288,7 @@ interface BankAccountRowProps extends BankAccountRowsProps {
 }
 
 function BankAccountRow({ account, onEdit, onStatusChange }: BankAccountRowProps) {
-  const { t } = useTranslation('accounting');
+  const { t } = useTranslation(['accounting', 'banking']);
   const iban = formatIBAN(account.iban);
   return (
     <li className="flex flex-wrap items-center justify-between gap-3 p-3">
@@ -249,6 +301,7 @@ function BankAccountRow({ account, onEdit, onStatusChange }: BankAccountRowProps
         <p className="flex flex-wrap gap-1">
           {account.showOnInvoices && <Badge variant="secondary">{t('setup.bankAccounts.badges.onInvoices')}</Badge>}
           {account.isDefaultForInvoices && <Badge>{t('setup.bankAccounts.badges.default')}</Badge>}
+          {account.isPrimary === true && <Badge variant="outline">{t('banking:account.primary')}</Badge>}
           {!account.isActive && <Badge variant="outline">{t('setup.bankAccounts.badges.inactive')}</Badge>}
         </p>
       </article>

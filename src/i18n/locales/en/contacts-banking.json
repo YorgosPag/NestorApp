@@ -58,6 +58,7 @@
       "primaryApplied": "Future payments and documents that use the primary bank account will now show this account.",
       "updatedSensitive": "These changes will be used in future payments, exports, and documents that read live banking data.",
       "createdPrimary": "The new account was saved as primary and will be used in future payment-facing flows."
-    }
+    },
+    "invoiceSettingsLink": "Invoicing setup →"
   }
 }

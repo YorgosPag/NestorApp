@@ -80,7 +80,10 @@ const WRITE_ALLOWED_COLLECTIONS = new Set([
   'accounting_invoices',
   'accounting_journal_entries',
   'accounting_bank_transactions',
-  'accounting_bank_accounts',
+  // 🔒 `accounting_bank_accounts` is deliberately NOT writable here (ADR-963). A bank account has ONE identity writer
+  // (the workspace contact, `src/server/banking/bank-account-writer.server.ts`) and ONE invoice-role writer
+  // (`bank-account-invoice-role.server.ts`): IBAN uniqueness, primary/default resolution, audit row — all in one
+  // transaction. A direct write would bypass every one of them. Use the application. Gate: CHECK 3.121.
   'accounting_fixed_assets',
   'accounting_efka_payments',
   'accounting_expense_documents',

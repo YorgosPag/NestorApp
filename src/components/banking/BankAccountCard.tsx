@@ -51,6 +51,17 @@ interface BankAccountCardProps {
   onSetPrimary?: (account: BankAccount) => void;
   /** Custom className */
   className?: string;
+  /**
+   * Ο ρόλος τιμολόγησης — ΜΟΝΟ στην επαφή του χώρου (ADR-963 §4.8). `undefined` ⇒ καμία ένδειξη (άλλη επαφή, ή
+   * χρήστης χωρίς ανάγνωση Λογιστικού). Τα σήματα είναι διακριτά από το «Κύριος» της επαφής.
+   */
+  invoiceRole?: BankAccountInvoiceRoleBadges;
+}
+
+/** Ό,τι δείχνει η κάρτα για τον ρόλο τιμολόγησης (υποσύνολο της προβολής του Λογιστικού). */
+export interface BankAccountInvoiceRoleBadges {
+  readonly showOnInvoices: boolean;
+  readonly isDefaultForInvoices: boolean;
 }
 
 // ============================================================================
@@ -84,7 +95,8 @@ export function BankAccountCard({
   onEdit,
   onDelete,
   onSetPrimary,
-  className
+  className,
+  invoiceRole,
 }: BankAccountCardProps) {
   const { t } = useTranslation('banking');
   const iconSizes = useIconSizes();
@@ -143,6 +155,12 @@ export function BankAccountCard({
                 <Badge variant="secondary" className="shrink-0">
                   {t('account.inactive')}
                 </Badge>
+              )}
+              {invoiceRole?.showOnInvoices && (
+                <Badge variant="outline" className="shrink-0">{t('invoicing.badgeOnInvoices')}</Badge>
+              )}
+              {invoiceRole?.isDefaultForInvoices && (
+                <Badge variant="outline" className="shrink-0">{t('invoicing.badgeDefault')}</Badge>
               )}
             </div>
 

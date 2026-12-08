@@ -269,7 +269,9 @@ const OUTSIDE_PHASE_C_PERIMETER: readonly string[] = [
   // κάλυψη (`soft-delete-tenant-concealment.test.ts`) — άλλαξε μόνο το αρχείο που τον κρατά.
   'lib/firestore/lifecycle-target.ts',
   'services/ai-pipeline/tools/tool-tenant-guard.ts',
-  'services/banking/bank-accounts-server.service.ts',
+  // ADR-963 §4.2 — ΟΧΙ σιωπηλά: το `services/banking/bank-accounts-server.service.ts` έγινε λεπτός adapter· ο έλεγχος
+  // μισθωτή του τραπεζικού λογαριασμού ζει πλέον ΜΕΣΑ στη συναλλαγή του `server/banking/bank-account-writer.server.ts`,
+  // μέσω `readOwnedContactDocsInTransaction` (`server/lib/owned-contact-docs` → `ownedOrNull`) — ίδια κρίση, άλλο αρχείο.
   // ADR-862 Φ0 Β14 — κάθε κρίκος οντότητα → κτίριο → έργο ανήκει στον μισθωτή του ΑΡΧΕΙΟΥ·
   // ξένο/κενό ⇒ `chain-broken` (project-team-birth-anchor Α30.5, μετάλλαξη M7).
   'lib/files/container-project.ts',

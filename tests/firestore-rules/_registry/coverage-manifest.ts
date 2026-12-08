@@ -1415,7 +1415,10 @@ export const FIRESTORE_RULES_COVERAGE: readonly CollectionCoverage[] = [
     collection: 'accounting_bank_accounts',
     pattern: 'role_dual',
     testFile: 'tests/firestore-rules/suites/accounting-bank-accounts.rules.test.ts',
-    ...roleDualMatrix(),
+    // ADR-963 §4.6 — ρόλος τιμολόγησης: ανάγνωση του μισθωτή, create/update/delete `if false` για ΚΑΘΕ client
+    // (γραφέας ΜΟΝΟ ο `bank-account-invoice-role.server.ts`). Ίδιο σχήμα κανόνα με τις φορολογικές περιόδους ⇒
+    // ο ΙΔΙΟΣ πίνακας, όχι κλώνος (N.18).
+    ...fiscalPeriodMatrix(),
   },
   {
     collection: 'accounting_fixed_assets',

@@ -12,9 +12,10 @@
  *   - **γέννηση** — repository `createInvoice`·
  *   - **PATCH πρόχειρου** που αγγίζει `issuer` · `paymentMethod` · `type` — {@link withServerIssuerSnapshotOnUpdate}·
  *   - **ανάγνωση / αποστολή** πρόχειρου (GET, email, δημόσια σελίδα) — {@link withCurrentIssuerSnapshot}·
- *   - **διαβίβαση** (draft/rejected → sent): ο γραφέας της ΠΡΕΠΕΙ να παγώσει το αποτέλεσμα του
- *     {@link withCurrentIssuerSnapshot} στην ίδια εγγραφή που αλλάζει την κατάσταση (ADR-ACC-018 §15.2 · §17.3 —
- *     ο γραφέας αυτός **δεν υπάρχει ακόμη** στον κώδικα, 2026-11-24).
+ *   - **πάγωμα** (μετάβαση σε `IMMUTABLE_STATUSES` — διαβίβαση, ακύρωση πρόχειρου): {@link freezeIssuerSnapshot}
+ *     δίνει τα πεδία που γράφονται **στην ίδια εγγραφή** με την κατάσταση (εκδότης · RF · `paymentAccountIds`,
+ *     ADR-963 §4.4). Την υποχρέωση τη φυλά άγκυρα: κάθε γραφή `mydata` σε αμετάβλητη κατάσταση καλεί τον γραφέα αυτόν
+ *     (`__tests__/invoice-freeze-anchor.test.ts`) — η μελλοντική διαβίβαση myDATA δεν μπορεί να τον ξεχάσει.
  *
  * @see ADR-ACC-018 §15 · §15.2 · §17.3 · ADR-ACC-003 §22
  */
@@ -24,6 +25,7 @@ import 'server-only';
 import type { IAccountingRepository } from '@/subapps/accounting/types/interfaces';
 import type { Invoice, InvoiceIssuer } from '@/subapps/accounting/types';
 import { liveInvoiceIssuer } from '@/subapps/accounting/services/issuer/live-invoice-issuer.server';
+import { frozenPaymentFieldsOf, type FrozenPaymentFields } from '@/subapps/accounting/services/payments/invoice-payment-freeze';
 import { IMMUTABLE_STATUSES } from './invoice-schemas';
 
 /** Ό,τι διαβάζεται από το σώμα PATCH — όλα προαιρετικά, το σχήμα είναι `.passthrough()`. */
@@ -72,4 +74,14 @@ export async function withCurrentIssuerSnapshot(
     subject: invoice,
   });
   return { ...invoice, issuer };
+}
+
+/**
+ * Ο ΕΝΑΣ γραφέας παγώματος (ADR-963 §4.4): τα πεδία που γράφει **η ίδια εγγραφή** που αλλάζει την κατάσταση σε
+ * `IMMUTABLE_STATUSES`. Πρόχειρο ⇒ ό,τι θα τύπωνε τώρα· ήδη παγωμένο ⇒ τα αποθηκευμένα (ιδεμποτικό).
+ */
+export async function freezeIssuerSnapshot(
+  repository: IAccountingRepository, companyId: string, invoice: Invoice,
+): Promise<FrozenPaymentFields> {
+  return frozenPaymentFieldsOf(await withCurrentIssuerSnapshot(repository, companyId, invoice));
 }

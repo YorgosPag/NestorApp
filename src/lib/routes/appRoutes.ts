@@ -33,5 +33,14 @@ export const APP_ROUTES = {
   constructionPortfolio: '/construction/portfolio',
 } as const;
 
+/**
+ * Η άγκυρα της ενότητας «Τραπεζικοί λογαριασμοί» στη Ρύθμιση Λογιστικού (ADR-963 §4.8) — την ορίζει η ενότητα
+ * (`id`) και τη ζητά ο σύνδεσμος «Ρύθμιση τιμολόγησης» της επαφής του χώρου. ΜΙΑ τιμή, δύο αναγνώστες.
+ */
+export const BANK_ACCOUNTS_SECTION_ANCHOR = 'bank-accounts';
+
+/** Ο βαθύς σύνδεσμος προς τη ρύθμιση τιμολόγησης των τραπεζικών λογαριασμών. */
+export const ACCOUNTING_BANK_ACCOUNTS_HREF = `${APP_ROUTES.accountingSetup}#${BANK_ACCOUNTS_SECTION_ANCHOR}` as const;
+
 export type AppRouteKey = keyof typeof APP_ROUTES;
 export type AppRoute = (typeof APP_ROUTES)[AppRouteKey];

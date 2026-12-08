@@ -7,13 +7,11 @@
 
 import { getAdminFirestore } from '@/lib/firebaseAdmin';
 import { COLLECTIONS, SUBCOLLECTIONS } from '@/config/firestore-collections';
-import { FieldValue } from 'firebase-admin/firestore';
 import { getBankByIBAN } from '@/constants/greek-banks';
-import { formatIBAN } from '@/types/contacts/banking';
+import { formatIBAN, maskIBAN } from '@/types/contacts/banking';
 import type { BankAccountInput, AccountType, CurrencyCode } from '@/types/contacts/banking';
 import { BankAccountsServerService } from '@/services/banking/bank-accounts-server.service';
-import { ENTITY_TYPES } from '@/config/domain-constants';
-import { EntityAuditService } from '@/services/entity-audit.service';
+import { createdAccountChanges, recordBankAccountHistory } from '@/server/banking/bank-account-history.server';
 import type { AuditFieldChange } from '@/types/audit-trail';
 import { resolveOwnedToolDoc } from '../tool-tenant-guard';
 import { BANK_ACCOUNT_OPERATIONS } from '../agentic-tool-definitions';
@@ -28,22 +26,17 @@ import {
   nullableString,
 } from '../executor-shared';
 
-/** ADR-195: local wrapper for CONTACT entity audit (banking subcollection mutations). */
+/** ADR-195 · ADR-963 §4.7: Ιστορικό της επαφής μέσω του ΕΝΟΣ σημείου (IBAN μασκαρισμένο). */
 async function recordBankingAudit(
   ctx: AgenticContext,
   contactId: string,
   changes: AuditFieldChange[],
 ): Promise<void> {
-  await EntityAuditService.recordChange({
-    entityType: ENTITY_TYPES.CONTACT,
-    entityId: contactId,
-    entityName: null,
-    action: 'updated',
-    changes,
+  await recordBankAccountHistory(contactId, {
+    companyId: ctx.companyId,
     performedBy: ctx.channelSenderId || 'system',
     performedByName: buildAttribution(ctx),
-    companyId: ctx.companyId,
-  });
+  }, changes);
 }
 
 // ============================================================================
@@ -170,12 +163,11 @@ export class BankingHandler implements ToolHandler {
       return { success: false, error: result.error };
     }
 
+    // ADR-963 §4.7: IBAN ΜΟΝΟ μασκαρισμένο σε ίχνος και Ιστορικό (πριν: πλήρες και στα δύο).
     await auditWrite(ctx, 'bank_accounts', result.data.accountId, 'create', {
-      contactId, iban, bankName,
+      contactId, iban: maskIBAN(iban), bankName,
     });
-    await recordBankingAudit(ctx, contactId, [
-      { field: 'bankAccounts', oldValue: null, newValue: `${bankName} ${formatIBAN(iban)}`, label: 'Τραπεζικός λογαριασμός' },
-    ]);
+    await recordBankingAudit(ctx, contactId, createdAccountChanges({ bankName, iban }, input.isPrimary));
 
     logger.info('Bank account added via AI agent', {
       contactId, accountId: result.data.accountId, requestId: ctx.requestId,
@@ -279,30 +271,11 @@ export class BankingHandler implements ToolHandler {
     if (!parsed.ok) return parsed.result;
     const { accountId } = parsed;
 
-    const db = getAdminFirestore();
-    const accountRef = db
-      .collection(COLLECTIONS.CONTACTS).doc(contactId)
-      .collection(SUBCOLLECTIONS.BANK_ACCOUNTS).doc(accountId);
-
-    const accountSnap = await accountRef.get();
-    if (!accountSnap.exists) {
-      return { success: false, error: 'Bank account not found' };
+    // ADR-963 §4.2: μέσω του ΕΝΑ γραφέα — συναλλαγή + έλεγχος μισθωτή (πριν: απευθείας batch, χωρίς κανέναν).
+    const result = await BankAccountsServerService.setPrimaryAccount(contactId, accountId, ctx.companyId);
+    if (!result.success) {
+      return { success: false, error: result.error };
     }
-
-    // Unset all other primary accounts
-    const primarySnap = await db
-      .collection(COLLECTIONS.CONTACTS).doc(contactId)
-      .collection(SUBCOLLECTIONS.BANK_ACCOUNTS)
-      .where('isPrimary', '==', true).get();
-
-    const batch = db.batch();
-    for (const doc of primarySnap.docs) {
-      if (doc.id !== accountId) {
-        batch.update(doc.ref, { isPrimary: false, updatedAt: FieldValue.serverTimestamp() });
-      }
-    }
-    batch.update(accountRef, { isPrimary: true, updatedAt: FieldValue.serverTimestamp() });
-    await batch.commit();
 
     await auditWrite(ctx, 'bank_accounts', accountId, 'set_primary', { contactId });
     await recordBankingAudit(ctx, contactId, [

@@ -99,6 +99,8 @@ var repo = {
   // ADR-ACC-010 §2.1.1 Φ8: η ακύρωση ρωτά πρώτα αν υπάρχει εγγραφή Ε-Ε (για τον έλεγχο της σημερινής περιόδου).
   getJournalEntryByInvoiceId: jest.fn(async () => null),
   getCompanySetup: jest.fn(async () => null),
+  // ADR-963 §4.4: η ακύρωση προχείρου παγώνει τους λογαριασμούς πληρωμής ⇒ ο ζωντανός εκδότης τους διαβάζει.
+  getBankAccounts: jest.fn(async () => []),
   // bank
   getBankTransaction: jest.fn(),
   updateBankTransaction: jest.fn(async () => undefined),
@@ -379,9 +381,17 @@ describe('invoices/[id] — GET/PATCH/DELETE', () => {
   });
 
   it('DELETE voidable (draft) → 200 action:voided + reversalEntryId', async () => {
-    repo.getInvoice.mockResolvedValue({ mydata: { status: 'draft' }, customer: {}, issueDate: '2026-01-01' });
+    repo.getInvoice.mockResolvedValue({
+      mydata: { status: 'draft' }, customer: {}, issueDate: '2026-01-01', issuer: { name: 'Εκδότης' }, series: 'A', number: 1,
+    });
     const res = (await invDelete(req({ reasonCode: 'DUPLICATE' }), seg())) as Envelope;
     expect(res.status).toBe(200);
+    // ADR-963 §4.4: το πάγωμα γράφεται στην ΙΔΙΑ εγγραφή που ακυρώνει.
+    expect(repo.updateInvoice).toHaveBeenCalledWith('inv_1', expect.objectContaining({
+      issuer: expect.objectContaining({ name: 'Εκδότης', bankAccounts: [] }),
+      mydata: expect.objectContaining({ status: 'cancelled' }),
+      paymentAccountIds: [],
+    }));
     expect(await res.json()).toEqual({
       success: true,
       data: { invoiceId: 'inv_1', action: 'voided', cancelled: true, reversalEntryId: 'rev_1' },

@@ -1325,6 +1325,13 @@ if (!process.env.SKIP_OPPORTUNITY_STAGE_AUTHORITY)
 if (!process.env.SKIP_SELF_CONTACT_AUTHORITY)
   addThread('3.118', 'Self contact authority', 'scripts/check-self-contact-authority.js', ['--index']);
 
+// CHECK 3.121 (ADR-963 §4.6) — ο ένας γραφέας των τραπεζικών λογαριασμών. «Αγγίζει κάποιος την ταυτότητα
+// (`contacts/{id}/bank_accounts`) ή τον ρόλο τιμολόγησης (`accounting_bank_accounts`) ΕΞΩ από το `src/server/banking/`;»
+// Κ1 σταθερές μόνο στους κατόχους · Κ2 διαδρομή με το χέρι · Κ4 καλωδίωση · Κ5 κανόνες/MCP/AI κλειστά. AST, ZERO-TOL.
+// 🔴 ΧΩΡΙΣ ΣΚΑΝΔΑΛΗ: δεύτερος γραφέας γεννιέται οπουδήποτε (πριν: τρεις)· το προφίλτρο κρατά τη σάρωση φθηνή.
+if (!process.env.SKIP_BANK_ACCOUNT_AUTHORITY)
+  addThread('3.121', 'Bank account authority', 'scripts/check-bank-account-authority.js', ['--index']);
+
 // CHECK 3.106 (ADR-923 §5.9) — ο ένας γραφέας του σχήματος καταλόγου. «Γράφει κάποιος ιδιότητα · ομάδα · οικογένεια
 // μέτρησης · κατηγορία · οικογένεια ΕΞΩ από τη μηχανή `src/server/catalog/catalog-store.server.ts` — δηλαδή χωρίς
 // επικύρωση απέναντι στη βιβλιοθήκη, χωρίς CAS, χωρίς ίχνος;» Οι κανόνες κλείνουν τον πελάτη, όχι τον Admin SDK.

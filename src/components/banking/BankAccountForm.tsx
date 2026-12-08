@@ -1,478 +1,140 @@
 'use client';
 
 /**
- * @fileoverview Bank Account Form Component
- * @description Form for creating/editing bank accounts
- * @author Claude Code (Anthropic AI) + Γιώργος Παγώνης
- * @created 2026-02-01
- * @version 1.0.0
- * @compliance CLAUDE.md Enterprise Standards - ADR-001 (Radix Select)
+ * @fileoverview Φόρμα τραπεζικού λογαριασμού **επαφής** (ADR-963 §4.8)
+ * @description = τα κοινά πεδία ταυτότητας (`BankAccountIdentityFields`, ίδια με το Λογιστικό) + το πλαίσιο της επαφής:
+ *   «Κύριος λογαριασμός» (έννοια **της επαφής** — όχι η «Προεπιλογή τιμολογίων» της εταιρείας) και «Ενεργός».
+ *   Το IBAN κλειδώνει στην επεξεργασία (άλλο IBAN = άλλος λογαριασμός). Άρνηση του server ⇒ μεταφρασμένο μήνυμα από
+ *   τον ΕΝΑ πίνακα (`bank-account-refusals`), ποτέ το κείμενο του server. Κανένα IBAN σε log.
+ * @compliance CLAUDE.md Enterprise Standards — zero `any`, no inline styles, semantic HTML, i18n · ADR-001 (Radix Select)
  */
 
-import React, { useState, useCallback, useEffect } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
-import { Textarea } from '@/components/ui/textarea';
-import { Switch } from '@/components/ui/switch';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select';
-import { cn } from '@/lib/utils';
-import type {
-  BankAccountInput,
-  AccountType,
-  CurrencyCode
-} from '@/types/contacts/banking';
-import {
-  createEmptyBankAccount,
-  validateIBAN,
-  ACCOUNT_TYPE_OPTIONS,
-  BANK_ACCOUNT_CURRENCIES,
-} from '@/types/contacts/banking';
-import { getBankByIBAN } from '@/constants/greek-banks';
-import { IBANInput } from './IBANInput';
-import { BankSelector } from './BankSelector';
+import React, { useId, useState } from 'react';
 import { Save, X } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import { Spinner } from '@/components/ui/spinner';
+import { InfoLabel } from '@/components/ui/InfoLabel';
+import { cn } from '@/lib/utils';
 import { useIconSizes } from '@/hooks/useIconSizes';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
-import { useNotifications } from '@/providers/NotificationProvider';
-import { useSemanticColors } from '@/ui-adapters/react/useSemanticColors';
-import { createModuleLogger } from '@/lib/telemetry';
-import '@/lib/design-system';
+import { ACCOUNT_TYPE_OPTIONS, type BankAccount, type BankAccountInput } from '@/types/contacts/banking';
+import { BankAccountIdentityFields } from './BankAccountIdentityFields';
+import {
+  bankAccountIdentityErrors, bankAccountIdentityOf, cleanedBankAccountIdentity, emptyBankAccountIdentity,
+  hasIdentityErrors, type BankAccountIdentityErrors, type BankAccountIdentityState,
+} from './bank-account-identity-state';
+import { bankAccountRefusalKey } from './bank-account-refusals';
 import type { BankAccountFormProps } from './bank-account-form-types';
 
-const logger = createModuleLogger('BankAccountForm');
+/** Το πλαίσιο της επαφής πάνω στην κοινή ταυτότητα. */
+interface ContactAccountFlags {
+  isPrimary: boolean;
+  isActive: boolean;
+}
 
-// ============================================================================
-// COMPONENT
-// ============================================================================
+function initialIdentity(account: BankAccount | undefined, contactName: string | undefined): BankAccountIdentityState {
+  return account ? bankAccountIdentityOf(account, contactName ?? '') : emptyBankAccountIdentity(contactName ?? '');
+}
 
-/**
- * Bank Account Form Component
- *
- * Features:
- * - Create or edit bank accounts
- * - IBAN validation with auto-bank detection
- * - Account type and currency selection
- * - Primary account toggle
- *
- * @example
- * ```tsx
- * <BankAccountForm
- *   account={editingAccount}
- *   onSubmit={async (data) => {
- *     await BankAccountsService.addAccount(contactId, data);
- *   }}
- *   onCancel={() => setIsEditing(false)}
- * />
- * ```
- */
-export function BankAccountForm({
-  account,
-  onSubmit,
-  onCancel,
-  loading = false,
-  contactName,
-  className,
-  formId,
-  hideActions = false,
-}: BankAccountFormProps) {
-  const { t } = useTranslation('banking');
-  const iconSizes = useIconSizes();
-  const colors = useSemanticColors();
-  const { warning } = useNotifications();
-  const isEditing = !!account;
+/** Η ταυτότητα + οι σημαίες ως `BankAccountInput` (κενό ⇒ `undefined`, όπως το σχήμα της επαφής). */
+export function bankAccountInputOf(identity: BankAccountIdentityState, flags: ContactAccountFlags): BankAccountInput {
+  const clean = cleanedBankAccountIdentity(identity);
+  return {
+    iban: clean.iban, bankName: clean.bankName, bankCode: clean.bankCode ?? undefined,
+    holderName: clean.holderName ?? undefined, accountType: clean.accountType, currency: clean.currency,
+    accountNumber: clean.accountNumber ?? undefined, branch: clean.branch ?? undefined, notes: clean.notes ?? undefined,
+    isPrimary: flags.isPrimary && flags.isActive, isActive: flags.isActive,
+  };
+}
 
-  // Form state
-  const [formData, setFormData] = useState<BankAccountInput>(() => {
-    if (account) {
-      return {
-        bankName: account.bankName,
-        bankCode: account.bankCode,
-        iban: account.iban,
-        accountNumber: account.accountNumber,
-        branch: account.branch,
-        accountType: account.accountType,
-        currency: account.currency,
-        isPrimary: account.isPrimary,
-        holderName: account.holderName,
-        notes: account.notes,
-        isActive: account.isActive
-      };
-    }
-    return createEmptyBankAccount();
-  });
+/** Κατάσταση + υποβολή: έλεγχος όλων των πεδίων, μετά αποστολή· άρνηση ⇒ κλειδί i18n. */
+function useContactBankAccountForm({ account, contactName, onSubmit }: BankAccountFormProps) {
+  const [identity, setIdentity] = useState(() => initialIdentity(account, contactName));
+  const [flags, setFlags] = useState<ContactAccountFlags>(() => ({
+    isPrimary: account?.isPrimary ?? false, isActive: account?.isActive ?? true,
+  }));
+  const [errors, setErrors] = useState<BankAccountIdentityErrors>({});
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
-  // Validation state - validate initial IBAN if editing
-  const [ibanValid, setIbanValid] = useState(() => {
-    if (account?.iban) {
-      const result = validateIBAN(account.iban);
-      return result.valid;
-    }
-    return false;
-  });
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  // Track whether bank was auto-detected from IBAN (locks the selector)
-  const [bankDetectedFromIBAN, setBankDetectedFromIBAN] = useState(false);
+  const patchIdentity = (changes: Partial<BankAccountIdentityState>) => setIdentity((current) => ({ ...current, ...changes }));
 
-  // Pre-fill holder name with contact name for new accounts
-  useEffect(() => {
-    if (!isEditing && contactName && !formData.holderName) {
-      setFormData(prev => ({ ...prev, holderName: contactName }));
-    }
-  }, [isEditing, contactName]);
-
-  // Auto-detect bank + account number from IBAN
-  useEffect(() => {
-    if (ibanValid && formData.iban) {
-      const cleaned = formData.iban.replace(/\s/g, '').toUpperCase();
-      const bank = getBankByIBAN(formData.iban);
-      if (bank) {
-        // Greek IBAN: GR + 2 check + 3 bank + 4 branch + 16 account
-        // Account number = branch (4 digits) + account (16 digits) from position 7
-        const branchCode = cleaned.substring(7, 11);
-        const accountPart = cleaned.substring(11);
-        setFormData(prev => ({
-          ...prev,
-          bankName: bank.name,
-          bankCode: bank.code,
-          // Auto-fill account number from IBAN (branch-account format)
-          ...(!prev.accountNumber ? { accountNumber: `${branchCode}-${accountPart}` } : {}),
-          // Auto-fill branch code
-          ...(!prev.branch ? { branch: branchCode } : {})
-        }));
-        setBankDetectedFromIBAN(true);
-      } else {
-        setBankDetectedFromIBAN(false);
-      }
-    } else {
-      setBankDetectedFromIBAN(false);
-    }
-  }, [formData.iban, ibanValid]);
-
-  // Handle IBAN change
-  const handleIbanChange = useCallback((value: string, isValid: boolean) => {
-    setIbanValid(isValid);
-    setFormData(prev => ({
-      ...prev,
-      iban: value,
-      // Reset bank when IBAN changes so auto-detect can re-run
-      ...(prev.iban !== value ? { bankCode: undefined, bankName: '' } : {})
-    }));
-    if (isValid) {
-      setErrors(prev => {
-        const next = { ...prev };
-        delete next.iban;
-        return next;
-      });
-    }
-  }, []);
-
-  // Handle bank selection
-  const handleBankChange = useCallback((code: string, bank: { name: string } | undefined) => {
-    setFormData(prev => ({
-      ...prev,
-      bankCode: code || undefined,
-      bankName: bank?.name || prev.bankName
-    }));
-  }, []);
-
-  // Handle form field changes
-  const handleFieldChange = useCallback((
-    field: keyof BankAccountInput,
-    value: string | boolean
-  ) => {
-    setFormData(prev => ({ ...prev, [field]: value }));
-  }, []);
-
-  // Validate form
-  const validateForm = useCallback((): boolean => {
-    const newErrors: Record<string, string> = {};
-
-    // IBAN validation
-    if (!formData.iban) {
-      newErrors.iban = t('form.validation.ibanRequired');
-    } else if (!ibanValid) {
-      newErrors.iban = t('form.validation.ibanInvalid');
-    }
-
-    // Bank name validation
-    if (!formData.bankName.trim()) {
-      newErrors.bankName = t('form.validation.bankNameRequired');
-    }
-
-    setErrors(newErrors);
-    return Object.keys(newErrors).length === 0;
-  }, [formData, ibanValid]);
-
-  // Handle form submission
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-
-    logger.info('Submit clicked', { ibanValid, iban: formData.iban, bankName: formData.bankName });
-
-    if (!validateForm()) {
-      logger.warn('Validation failed', { errors });
-      warning(t('form.validation.fixErrors'));
-      return;
-    }
-
-    logger.info('Validation passed, submitting');
-
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const found = bankAccountIdentityErrors(identity, { isCreate: !account, holderRequired: false });
+    setErrors(found);
+    setSubmitError(null);
+    if (hasIdentityErrors(found)) return;
     try {
-      await onSubmit(formData);
-      logger.info('Submit successful');
-    } catch (error) {
-      // User-correctable validation (duplicate IBAN, etc.) — surfaced inline via errors.submit.
-      // Logging at warn avoids the Next.js dev error overlay for expected business errors.
-      logger.warn('Submit rejected', { error });
-      if (error instanceof Error) {
-        setErrors({ submit: error.message });
-      }
+      await onSubmit(bankAccountInputOf(identity, flags));
+    } catch (cause) {
+      setSubmitError(bankAccountRefusalKey(cause));
     }
   };
 
+  return { identity, patchIdentity, flags, setFlags, errors, submitError, handleSubmit };
+}
+
+export function BankAccountForm(props: BankAccountFormProps) {
+  const { account, onCancel, loading = false, className, formId, hideActions = false } = props;
+  const { t } = useTranslation('banking');
+  const { identity, patchIdentity, flags, setFlags, errors, submitError, handleSubmit } = useContactBankAccountForm(props);
+
   return (
-    <form id={formId} onSubmit={handleSubmit} className={cn('space-y-6', className)}>
-      {/* IBAN */}
-      <IBANInput
-        value={formData.iban}
-        onChange={handleIbanChange}
-        disabled={loading}
-        required
-        error={errors.iban}
-        showBankName
+    <form id={formId} onSubmit={handleSubmit} className={cn('space-y-6', className)} noValidate>
+      <BankAccountIdentityFields
+        value={identity} onChange={patchIdentity} errors={errors} ibanLocked={account !== undefined}
+        disabled={loading} accountTypes={ACCOUNT_TYPE_OPTIONS} showBankDetails holderRequired={false}
       />
-
-      {/* Bank Selector — locked when auto-detected from IBAN */}
-      <div className="space-y-2">
-        <BankSelector
-          value={formData.bankCode}
-          onChange={handleBankChange}
-          disabled={loading || bankDetectedFromIBAN}
-          required
-          grouped
-          allowOther
-        />
-        {bankDetectedFromIBAN && (
-          <p className={cn("text-xs", colors.text.muted)}>{t('form.bankAutoDetected')}</p>
-        )}
-        {errors.bankName && !formData.bankCode && (
-          <p className="text-sm text-destructive">{errors.bankName}</p>
-        )}
-      </div>
-
-      {/* BIC/SWIFT display */}
-      {formData.bankCode && (
-        <div className="space-y-2">
-          {/* eslint-disable-next-line custom/no-hardcoded-strings */}
-          <Label>BIC / SWIFT</Label>
-          <Input
-            value={formData.bankCode}
-            disabled
-            className="font-mono bg-muted"
-          />
-        </div>
+      <ContactAccountFlagFields flags={flags} disabled={loading} onChange={(changes) => setFlags((f) => ({ ...f, ...changes }))} />
+      {submitError && (
+        <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{t(submitError)}</p>
       )}
-
-      {/* Bank Name (for other banks or override) */}
-      {(!formData.bankCode || formData.bankCode === '') && (
-        <div className="space-y-2">
-          <Label htmlFor="bankName">
-            {t('form.bankName')}
-            <span className="text-destructive ml-1">*</span>
-          </Label>
-          <Input
-            id="bankName"
-            value={formData.bankName}
-            onChange={(e) => handleFieldChange('bankName', e.target.value)}
-            disabled={loading}
-            placeholder={t('form.bankNamePlaceholder')}
-          />
-          {errors.bankName && (
-            <p className="text-sm text-destructive">{errors.bankName}</p>
-          )}
-        </div>
-      )}
-
-      {/* Account Number and Branch - Side by Side */}
-      <div className="grid grid-cols-2 gap-4">
-        {/* Account Number */}
-        <div className="space-y-2">
-          <Label htmlFor="accountNumber">
-            {t('form.accountNumber')} <span className={colors.text.muted}>{t('form.optional')}</span>
-          </Label>
-          <Input
-            id="accountNumber"
-            value={formData.accountNumber || ''}
-            onChange={(e) => handleFieldChange('accountNumber', e.target.value)}
-            disabled={loading || bankDetectedFromIBAN}
-            className={bankDetectedFromIBAN ? 'bg-muted' : ''}
-            placeholder={t('form.accountNumberPlaceholder')}
-          />
-        </div>
-
-        {/* Branch */}
-        <div className="space-y-2">
-          <Label htmlFor="branch">
-            {t('form.branch')} <span className={colors.text.muted}>{t('form.optional')}</span>
-          </Label>
-          <Input
-            id="branch"
-            value={formData.branch || ''}
-            onChange={(e) => handleFieldChange('branch', e.target.value)}
-            disabled={loading || bankDetectedFromIBAN}
-            className={bankDetectedFromIBAN ? 'bg-muted' : ''}
-            placeholder={t('form.branchPlaceholder')}
-          />
-        </div>
-      </div>
-
-      {/* Account Type and Currency - Side by Side */}
-      <div className="grid grid-cols-2 gap-4">
-        {/* Account Type */}
-        <div className="space-y-2">
-          <Label>{t('account.type')}</Label>
-          <Select
-            value={formData.accountType}
-            onValueChange={(value) => handleFieldChange('accountType', value as AccountType)}
-            disabled={loading}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {ACCOUNT_TYPE_OPTIONS.map((value) => (
-                <SelectItem key={value} value={value}>
-                  {t(`account.types.${value}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-
-        {/* Currency */}
-        <div className="space-y-2">
-          <Label>{t('account.currency')}</Label>
-          <Select
-            value={formData.currency}
-            onValueChange={(value) => handleFieldChange('currency', value as CurrencyCode)}
-            disabled={loading}
-          >
-            <SelectTrigger>
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {BANK_ACCOUNT_CURRENCIES.map((value) => (
-                <SelectItem key={value} value={value}>
-                  {t(`account.currencies.${value}`)}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
-      </div>
-
-      {/* Holder Name (optional) */}
-      <div className="space-y-2">
-        <Label htmlFor="holderName">
-          {t('form.holderName')} <span className={colors.text.muted}>{t('form.optional')}</span>
-        </Label>
-        <Input
-          id="holderName"
-          value={formData.holderName || ''}
-          onChange={(e) => handleFieldChange('holderName', e.target.value)}
-          disabled={loading}
-          placeholder={contactName || t('form.holderPlaceholder')}
-        />
-        {contactName && !formData.holderName && (
-          <p className={cn("text-xs", colors.text.muted)}>
-            {t('form.holderHint', { name: contactName })}
-          </p>
-        )}
-      </div>
-
-      {/* Notes (optional) */}
-      <div className="space-y-2">
-        <Label htmlFor="notes">
-          {t('form.notes')} <span className={colors.text.muted}>{t('form.optional')}</span>
-        </Label>
-        <Textarea
-          id="notes"
-          value={formData.notes || ''}
-          onChange={(e) => handleFieldChange('notes', e.target.value)}
-          disabled={loading}
-          placeholder={t('form.notesPlaceholder')}
-          rows={3}
-        />
-      </div>
-
-      {/* Switches */}
-      <div className="space-y-4">
-        {/* Primary Account */}
-        <div className="flex items-center justify-between">
-          <Label htmlFor="isPrimary" className="cursor-pointer">
-            {t('account.primaryAccount')}
-          </Label>
-          <Switch
-            id="isPrimary"
-            checked={formData.isPrimary}
-            onCheckedChange={(checked) => handleFieldChange('isPrimary', checked)}
-            disabled={loading}
-            variant="status"
-          />
-        </div>
-
-        {/* Active Account */}
-        <div className="flex items-center justify-between">
-          <Label htmlFor="isActive" className="cursor-pointer">
-            {t('account.activeAccount')}
-          </Label>
-          <Switch
-            id="isActive"
-            checked={formData.isActive}
-            onCheckedChange={(checked) => handleFieldChange('isActive', checked)}
-            disabled={loading}
-            variant="status"
-          />
-        </div>
-      </div>
-
-      {/* Submit Error */}
-      {errors.submit && (
-        <p className="text-sm text-destructive bg-destructive/10 p-3 rounded-md">
-          {errors.submit}
-        </p>
-      )}
-
-      {/* Actions — hidden when an external header-level Save owns submission (ADR-317) */}
-      {!hideActions && (
-        <div className="flex justify-end gap-3 pt-4 border-t">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onCancel}
-            disabled={loading}
-          >
-            <X size={iconSizes.numeric.sm} className="mr-2" />
-            {t('form.cancel')}
-          </Button>
-          <Button type="submit" disabled={loading}>
-            {loading ? (
-              <Spinner size="small" color="inherit" className="mr-2" />
-            ) : (
-              <Save size={iconSizes.numeric.sm} className="mr-2" />
-            )}
-            {isEditing ? t('form.submit') : t('form.add')}
-          </Button>
-        </div>
-      )}
+      {!hideActions && <BankAccountFormActions isEditing={account !== undefined} loading={loading} onCancel={onCancel} />}
     </form>
+  );
+}
+
+interface FlagFieldsProps {
+  flags: ContactAccountFlags;
+  disabled: boolean;
+  onChange: (changes: Partial<ContactAccountFlags>) => void;
+}
+
+/** «Κύριος» (με επεξήγηση: ΔΕΝ είναι η προεπιλογή τιμολογίων) και «Ενεργός». Ανενεργός ≠ κύριος. */
+function ContactAccountFlagFields({ flags, disabled, onChange }: FlagFieldsProps) {
+  const { t } = useTranslation('banking');
+  const ids = useId();
+  return (
+    <fieldset className="space-y-4">
+      <legend className="sr-only">{t('form.statusLegend')}</legend>
+      <p className="flex items-center justify-between gap-3">
+        <InfoLabel htmlFor={`${ids}-primary`} label={t('account.primaryAccount')} tooltip={t('help.primary')} />
+        <Switch id={`${ids}-primary`} variant="status" checked={flags.isPrimary && flags.isActive}
+          disabled={disabled || !flags.isActive} onCheckedChange={(isPrimary) => onChange({ isPrimary })} />
+      </p>
+      <p className="flex items-center justify-between gap-3">
+        <InfoLabel htmlFor={`${ids}-active`} label={t('account.activeAccount')} tooltip={t('help.active')} />
+        <Switch id={`${ids}-active`} variant="status" checked={flags.isActive} disabled={disabled}
+          onCheckedChange={(isActive) => onChange({ isActive })} />
+      </p>
+    </fieldset>
+  );
+}
+
+function BankAccountFormActions({ isEditing, loading, onCancel }: { isEditing: boolean; loading: boolean; onCancel: () => void }) {
+  const { t } = useTranslation('banking');
+  const iconSizes = useIconSizes();
+  return (
+    <footer className="flex justify-end gap-3 border-t pt-4">
+      <Button type="button" variant="outline" onClick={onCancel} disabled={loading}>
+        <X size={iconSizes.numeric.sm} className="mr-2" />
+        {t('form.cancel')}
+      </Button>
+      <Button type="submit" disabled={loading}>
+        {loading ? <Spinner size="small" color="inherit" className="mr-2" /> : <Save size={iconSizes.numeric.sm} className="mr-2" />}
+        {isEditing ? t('form.submit') : t('form.add')}
+      </Button>
+    </footer>
   );
 }

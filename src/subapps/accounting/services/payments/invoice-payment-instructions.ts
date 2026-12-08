@@ -29,9 +29,16 @@ export interface InvoicePaymentReference {
   readonly remittance: string;
 }
 
-/** Η αιτιολογία πληρωμής (EN 16931 BT-83): το RF όταν ορίζεται, πάντα μαζί με τον αριθμό του τιμολογίου. */
-export function invoicePaymentReference(invoice: Pick<Invoice, 'series' | 'number'>): InvoicePaymentReference {
-  const rf = invoiceCreditorReference(invoice.series, invoice.number);
+/**
+ * Η αιτιολογία πληρωμής (EN 16931 BT-83): το RF όταν ορίζεται, πάντα μαζί με τον αριθμό του τιμολογίου. Παγωμένο
+ * παραστατικό ⇒ το RF **όπως τυπώθηκε** (`paymentReference`, ADR-963 §4.4) — ποτέ ξαναπαραγωγή με σημερινό αλγόριθμο.
+ */
+export function invoicePaymentReference(
+  invoice: Pick<Invoice, 'series' | 'number'> & Partial<Pick<Invoice, 'paymentReference'>>,
+): InvoicePaymentReference {
+  const rf = invoice.paymentReference !== undefined
+    ? invoice.paymentReference
+    : invoiceCreditorReference(invoice.series, invoice.number);
   const number = `${invoice.series}-${invoice.number}`;
   return { rf, label: rf ? `${formatCreditorReference(rf)} (${number})` : number, remittance: rf ?? number };
 }
