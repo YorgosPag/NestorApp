@@ -118,6 +118,20 @@ describe('συγκρούσεις (καμία μαντεψιά)', () => {
     expect(planBankAccountUnification(input).conflicts.length).toBeGreaterThan(0);
   });
 
+  it('ADR-742: ταυτότητα ΑΛΛΟΥ χώρου ⇒ σύγκρουση, ποτέ σιωπηλή αλλαγή χώρου', () => {
+    const input = { ...production(), identities: [identity('bacc_99ae', PIRAEUS, {}, { companyId: 'comp_other' })] };
+    const plan = planBankAccountUnification(input);
+    expect(plan.conflicts).toContainEqual(expect.stringContaining('άλλο χώρο'));
+    expect(plan.identityPatches.get('bacc_99ae')?.companyId).toBeUndefined();
+  });
+
+  it('ADR-742: ταυτότητα ΧΩΡΙΣ χώρο ⇒ συμπληρώνεται ο χώρος της μεταφοράς, χωρίς σύγκρουση', () => {
+    const input = { ...production(), identities: [identity('bacc_99ae', PIRAEUS, {}, { companyId: undefined })] };
+    const plan = planBankAccountUnification(input);
+    expect(plan.conflicts).toEqual([]);
+    expect(plan.identityPatches.get('bacc_99ae')).toEqual(expect.objectContaining({ companyId: COMPANY }));
+  });
+
   it('παγωμένο τιμολόγιο: συμπληρώνεται μόνο το `accountId`, τα τυπωμένα πεδία μένουν', () => {
     const printed = { iban: PIRAEUS, bankName: 'Πειραιώς', holderName: 'Α.Ε.' };
     const plan = planBankAccountUnification({ ...production(), frozenInvoices: [{ id: 'inv_1', accounts: [printed] }] });
