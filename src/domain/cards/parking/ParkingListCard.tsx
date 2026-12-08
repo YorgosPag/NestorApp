@@ -30,7 +30,7 @@ export interface ParkingListCardProps extends DomainCardInteraction {
  * 🅿️ ParkingListCard — domain card for parking spots in list views.
  */
 export function ParkingListCard({ parking, ...interaction }: ParkingListCardProps) {
-  const model = useParkingCardModel(parking, 'list');
+  const model = useParkingCardModel(parking);
   return <DomainCard variant="list" model={model} {...interaction} />;
 }
 

@@ -12,8 +12,7 @@ import { totalPriceByRole } from '@/lib/properties/price-totals';
 import { countSpaceStatuses, spaceStatusDistributions } from '@/lib/spaces/space-availability';
 import { isTrashed } from '@/lib/firestore/trashed-status';
 import { normalizeCommercialStatus, requiresAskingPrice } from '@/constants/commercial-statuses';
-import { computeEVM } from './evm-calculator';
-import type { EVMResult } from './evm-calculator';
+import { computeEVM, type EVMResult } from './evm-calculator';
 import { computeAgingBuckets } from './aging-calculator';
 import { normalizeBOQItem } from '@/services/measurements/boq-document-normalize';
 import type { ConstructionPhase } from '@/types/building/construction';
@@ -33,6 +32,7 @@ import {
 import { fetchCompanyUnits, liveUnits } from './report-aggregator.queries';
 import { nowISO } from '@/lib/date-local';
 import { calendarDayOf, operatorDayOf } from '@/constants/platform-operator';
+import { parkingTypeBucketOf, parkingZoneBucketOf } from '@/lib/parking/parking-label-keys';
 
 const logger = createModuleLogger('ReportDataAggregator');
 
@@ -298,8 +298,8 @@ export class ReportDataAggregator {
       parking: {
         total: parking.length,
         ...spaceStatusDistributions(parking),
-        byType: tallyBy(parking, p => p.type ?? 'unknown'),
-        byZone: tallyBy(parking, p => p.locationZone ?? 'unknown'),
+        byType: tallyBy(parking, p => parkingTypeBucketOf(p.type)),
+        byZone: tallyBy(parking, p => parkingZoneBucketOf(p.locationZone)),
         byBuilding: tallyBy(parking, p => p.buildingId ?? 'unassigned'),
         utilizationRate: parkingCounts.utilizationRate,
         // ADR-777 Α6 + §8.60.14.13 — ο SSoT τιμής, ΑΝΑ ΡΟΛΟ.

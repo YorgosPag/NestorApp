@@ -11,7 +11,12 @@
  * @module lib/parking/parking-label-keys
  */
 
-import { PARKING_TYPES, type ParkingLocationZone, type ParkingSpotType } from '@/types/parking';
+import {
+  isParkingLocationZone,
+  isParkingSpotType,
+  type ParkingLocationZone,
+  type ParkingSpotType,
+} from '@/types/parking';
 
 /** Το κλειδί ετικέτας ενός τύπου θέσης, π.χ. `parking:types.electric`. */
 export function parkingTypeLabelKey(type: ParkingSpotType): `parking:types.${ParkingSpotType}` {
@@ -24,23 +29,40 @@ export function parkingZoneLabelKey(zone: ParkingLocationZone): `parking:locatio
 }
 
 /**
- * Ο κάδος κατανομής για θέση **χωρίς** τύπο. Ο ΕΝΑΣ ορισμός: τον γράφει το `useParkingStats.getType` και τον
- * διαβάζει εδώ το `parkingTypeLabelKeyOf`, ώστε ο κάδος να λέει «Άγνωστος» και όχι ωμό `unknown`.
+ * Ο κάδος κατανομής για θέση **χωρίς** τύπο. Ο ΕΝΑΣ ορισμός: τον γράφουν το `useParkingStats.getType` και ο
+ * `report-data-aggregator`, και τον διαβάζει εδώ το `parkingTypeDisplayKey`, ώστε ο κάδος να λέει «Άγνωστος».
  */
 export const UNKNOWN_PARKING_TYPE_BUCKET = 'unknown';
 
-/** Κλειδί ετικέτας κάδου τύπου: ένας τύπος θέσης, ή ο κάδος «χωρίς τύπο». */
+/**
+ * Ο κάδος κατανομής για θέση **χωρίς** ζώνη (ADR-696 Φ4δ). ⚠️ ΔΕΝ είναι το `locationZone.none`: εκείνο είναι
+ * **δηλωμένη** τιμή του επιλογέα («Καμία»)· ο κάδος είναι η **απουσία** τιμής.
+ */
+export const UNKNOWN_PARKING_ZONE_BUCKET = 'unknown';
+
+/**
+ * Ο κάδος κατανομής τύπου μιας **ωμής** τιμής (έγγραφο Firestore χωρίς mapper): τύπος της ρίζας ⇒ ο ίδιος· κενό ή
+ * τιμή εκτός λεξιλογίου ⇒ ο ΕΝΑΣ κάδος `UNKNOWN_PARKING_TYPE_BUCKET`, ποτέ δικό της κομμάτι στην πίτα.
+ */
+export function parkingTypeBucketOf(raw: unknown): ParkingSpotType | typeof UNKNOWN_PARKING_TYPE_BUCKET {
+  return isParkingSpotType(raw) ? raw : UNKNOWN_PARKING_TYPE_BUCKET;
+}
+
+/** Ο κάδος κατανομής ζώνης μιας ωμής τιμής: ζώνη της ρίζας ⇒ η ίδια· κενό ή άγνωστο ⇒ `UNKNOWN_PARKING_ZONE_BUCKET`. */
+export function parkingZoneBucketOf(raw: unknown): ParkingLocationZone | typeof UNKNOWN_PARKING_ZONE_BUCKET {
+  return isParkingLocationZone(raw) ? raw : UNKNOWN_PARKING_ZONE_BUCKET;
+}
+
+/** Κλειδί ετικέτας τύπου προς εμφάνιση: ένας τύπος θέσης, ή ο κάδος «χωρίς τύπο». */
 export type ParkingTypeBucketLabelKey =
   | `parking:types.${ParkingSpotType}`
   | `parking:types.${typeof UNKNOWN_PARKING_TYPE_BUCKET}`;
 
 /**
- * Για τιμή που ΔΕΝ είναι τυπωμένη ως τύπος θέσης (π.χ. κλειδί κάδου κατανομής): το κλειδί ετικέτας, ή `null`
- * όταν η τιμή δεν είναι ούτε τύπος θέσης ούτε ο κάδος `UNKNOWN_PARKING_TYPE_BUCKET`. Τότε ο καλών αποφασίζει τι
- * δείχνει· ποτέ ψεύτικο κλειδί.
+ * Το ΕΝΑ κλειδί ετικέτας τύπου για **κάθε** όψη (κάρτες, κατανομές, αναφορές). Τύπος της ρίζας ⇒ το κλειδί του·
+ * οτιδήποτε άλλο (κενό, ο κάδος, ή τιμή εκτός λεξιλογίου) ⇒ `parking:types.unknown` — **ποτέ** ωμή τιμή
+ * δεδομένων και **ποτέ** εφευρημένη προεπιλογή (μια τιμή που λείπει δεν γίνεται «Κανονική» στην προβολή).
  */
-export function parkingTypeLabelKeyOf(raw: string): ParkingTypeBucketLabelKey | null {
-  if (raw === UNKNOWN_PARKING_TYPE_BUCKET) return `parking:types.${UNKNOWN_PARKING_TYPE_BUCKET}`;
-  const type = PARKING_TYPES.find((candidate) => candidate === raw);
-  return type ? parkingTypeLabelKey(type) : null;
+export function parkingTypeDisplayKey(raw: string | null | undefined): ParkingTypeBucketLabelKey {
+  return isParkingSpotType(raw) ? parkingTypeLabelKey(raw) : `parking:types.${UNKNOWN_PARKING_TYPE_BUCKET}`;
 }

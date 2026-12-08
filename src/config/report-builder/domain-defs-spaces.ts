@@ -10,7 +10,7 @@ import { COLLECTIONS } from '@/config/firestore-collections';
 import type { DomainDefinition } from './report-builder-types';
 import { COMMERCIAL_STATUSES } from '@/constants/commercial-statuses';
 import { OPERATIONAL_STATUSES } from '@/constants/operational-statuses';
-import { PARKING_LOCATION_ZONES } from '@/types/parking';
+import { PARKING_LOCATION_ZONES, PARKING_TYPES } from '@/types/parking';
 
 /**
  * ADR-777 §8.60.20 — η λειτουργική κατάσταση χώρου έχει το ΙΔΙΟ λεξιλόγιο με τα ακίνητα, άρα και
@@ -22,11 +22,8 @@ const OPERATIONAL_STATUS_LABEL_PREFIX = 'domains.properties.enums.operationalSta
 // Enum Constants (SSoT — match Firestore data)
 // ============================================================================
 
-const PARKING_TYPES = [
-  'standard', 'handicapped', 'motorcycle', 'electric', 'visitor',
-] as const;
-
-// Η ζώνη parking: η ρίζα `PARKING_LOCATION_ZONES` του `@/types/parking` — εδώ ζούσε ομώνυμο τοπικό αντίγραφο.
+// Τύπος και ζώνη parking: οι ρίζες `PARKING_TYPES` / `PARKING_LOCATION_ZONES` του `@/types/parking` — εδώ ζούσαν
+// ομώνυμα τοπικά αντίγραφα (ADR-696 Φ4δ).
 
 const STORAGE_TYPES = [
   'large', 'small', 'basement', 'ground', 'special',

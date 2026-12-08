@@ -15,15 +15,10 @@
     "ariaLabel": "Parking card {name}"
   },
   "types": {
-    "underground": "Underground",
-    "covered": "Covered",
-    "open": "Open",
     "standard": "Standard",
-    "compact": "Compact",
     "handicapped": "Handicapped",
     "motorcycle": "Motorcycle",
     "electric": "Electric Vehicle",
-    "vip": "VIP",
     "visitor": "Visitor",
     "unknown": "Unknown"
   },
@@ -68,16 +63,6 @@
       "locationZone": "Location Zone",
       "description": "Description",
       "notes": "Notes"
-    },
-    "types": {
-      "standard": "Standard",
-      "compact": "Compact",
-      "handicapped": "Handicapped",
-      "motorcycle": "Motorcycle",
-      "electric": "Electric Vehicle",
-      "vip": "VIP",
-      "reserved": "Reserved",
-      "visitor": "Visitor"
     },
     "priceValues": {
       "shared": "Shared (Free)",

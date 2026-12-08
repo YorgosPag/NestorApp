@@ -25,25 +25,18 @@ export type ParkingFilterState = SpaceFilterState;
 export const defaultParkingFilters: ParkingFilterState = DEFAULT_SPACE_FILTERS;
 
 // =============================================================================
-// 🅿️ PARKING TYPE LABELS (Enterprise Centralized)
-// 🌐 i18n: All labels converted to i18n keys - 2026-01-18
+// 🅿️ PARKING TYPE OPTIONS
 // =============================================================================
-
-const PARKING_TYPE_LABELS = {
-  standard: 'parking.types.standard',
-  handicapped: 'parking.types.handicapped',
-  motorcycle: 'parking.types.motorcycle',
-  electric: 'parking.types.electric',
-  visitor: 'parking.types.visitor'
-} as const;
 
 /**
  * Οι επιλογές τύπου θέσης — **μία** λίστα για panel **και** toolbar (ήταν γραμμένη δύο φορές,
- * CHECK 3.28). Παράγεται από το `PARKING_TYPES`, ώστε νέος τύπος να μπαίνει παντού μαζί.
+ * CHECK 3.28). Τιμή **και** ετικέτα παράγονται από τη ρίζα `PARKING_TYPES` (ADR-696 Φ4δ· εδώ ζούσε χειρόγραφος
+ * χάρτης των πέντε). Η ετικέτα ακολουθεί τη σύμβαση **τελείας** των φίλτρων (`parking.types.X` ⇒ ns `parking`,
+ * `i18n/filter-label.ts`) — δείχνει στο ΙΔΙΟ φύλλο `parking:types.X` με το `parkingTypeLabelKey`.
  */
 export const PARKING_TYPE_FILTER_OPTIONS = PARKING_TYPES.map((type) => ({
   value: type,
-  label: PARKING_TYPE_LABELS[type],
+  label: `parking.types.${type}` as const,
 }));
 
 // 🧹 Εδώ ζούσε το `PARKING_STATUS_LABELS` πάνω στο παλιό ανάμεικτο `status` (ADR-777 §8.60.20).

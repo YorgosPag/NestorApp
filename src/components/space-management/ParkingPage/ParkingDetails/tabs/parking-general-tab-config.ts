@@ -10,13 +10,13 @@
  */
 
 import type { ParkingSpot, ParkingSpotType } from '@/hooks/useFirestoreParkingSpots';
-import { PARKING_LOCATION_ZONES, type ParkingLocationZone } from '@/types/parking';
+import { PARKING_LOCATION_ZONES, PARKING_TYPES, type ParkingLocationZone } from '@/types/parking';
 import {
   operationalDraftOf,
   type OperationalStatusDraft,
 } from '@/lib/spaces/space-operational-draft';
 import type { LabelKeyOption } from '@/lib/forms/select-options';
-import { parkingZoneLabelKey } from '@/lib/parking/parking-label-keys';
+import { parkingTypeLabelKey, parkingZoneLabelKey } from '@/lib/parking/parking-label-keys';
 import type { SpaceGeneralTabProps } from '@/components/shared/space-info/space-general-tab-contracts';
 
 // ============================================================================
@@ -55,13 +55,12 @@ export interface ParkingFormState {
 
 export const DEFAULT_PARKING_TYPE: ParkingSpotType = 'standard';
 
-export const PARKING_TYPES: LabelKeyOption<ParkingSpotType>[] = [
-  { value: 'standard', labelKey: 'general.types.standard' },
-  { value: 'handicapped', labelKey: 'general.types.handicapped' },
-  { value: 'motorcycle', labelKey: 'general.types.motorcycle' },
-  { value: 'electric', labelKey: 'general.types.electric' },
-  { value: 'visitor', labelKey: 'general.types.visitor' },
-];
+/**
+ * ADR-696 Φ4δ — οι τύποι θέσης, **παραγόμενοι** από τη ρίζα `PARKING_TYPES`, όπως οι ζώνες. Εδώ ζούσε ομώνυμο
+ * `PARKING_TYPES` που **σκίαζε** τη ρίζα, με χειρόγραφα κλειδιά στο υποσύνολο-διπλότυπο `general.types.*`.
+ */
+export const PARKING_TYPE_OPTIONS: ReadonlyArray<LabelKeyOption<ParkingSpotType>> =
+  PARKING_TYPES.map((value) => ({ value, labelKey: parkingTypeLabelKey(value) }));
 
 /**
  * ADR-588 Φ4α — οι ζώνες θέσης, **παραγόμενες** από τη ρίζα `PARKING_LOCATION_ZONES` (καμία δεύτερη απαρίθμηση,

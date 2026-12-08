@@ -10,8 +10,8 @@
 import type { Storage, StorageType } from '@/types/storage/contracts';
 import {
   isParkingLocationZone,
+  isParkingSpotType,
   type ParkingSpot,
-  type ParkingSpotType,
 } from '@/types/parking';
 import type {
   Property,
@@ -115,11 +115,8 @@ export function mapStorageDoc(docId: string, data: Record<string, unknown>): Sto
 // PARKING MAPPER
 // =============================================================================
 
-const VALID_PARKING_TYPES: readonly string[] = [
-  'standard', 'handicapped', 'motorcycle', 'electric', 'visitor',
-];
-
-// Η ζώνη κρίνεται από τον ΕΝΑ guard της ρίζας (`isParkingLocationZone`) — εδώ ζούσε τοπικό αντίγραφο των πέντε τιμών.
+// Τύπος και ζώνη κρίνονται από τους ΕΝΑ guards της ρίζας (`isParkingSpotType` · `isParkingLocationZone`) — εδώ ζούσαν
+// τοπικά αντίγραφα των πέντε τιμών (ADR-696 Φ4δ).
 
 /**
  * Map a Firestore parking document to a type-safe ParkingSpot object.
@@ -129,7 +126,7 @@ const VALID_PARKING_TYPES: readonly string[] = [
  * ADR-903 §6: parking is hosted on a floor (`floorId` + derived `floor`/`floorKind`).
  */
 export function mapParkingDoc(docId: string, data: Record<string, unknown>): ParkingSpot {
-  const rawType = data.type as string | undefined;
+  const rawType: unknown = data.type;
   const rawZone: unknown = data.locationZone;
 
   return {
@@ -141,9 +138,7 @@ export function mapParkingDoc(docId: string, data: Record<string, unknown>): Par
     locationZone: isParkingLocationZone(rawZone)
       ? rawZone
       : (rawZone === null ? null : undefined),
-    type: rawType && VALID_PARKING_TYPES.includes(rawType)
-      ? rawType as ParkingSpotType
-      : undefined,
+    type: isParkingSpotType(rawType) ? rawType : undefined,
     ...readHostedFloor(data),
     location: data.location as string | undefined,
     area: typeof data.area === 'number' ? data.area : undefined,

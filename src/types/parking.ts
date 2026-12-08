@@ -15,13 +15,23 @@ import type { HostedOnFloor } from '@/lib/floor/hosted-floor';
 // ENUMS (string unions for Firestore compatibility)
 // =============================================================================
 
-/** Physical type of parking spot */
-export type ParkingSpotType =
-  | 'standard'
-  | 'handicapped'
-  | 'motorcycle'
-  | 'electric'
-  | 'visitor';
+/**
+ * Physical type of parking spot.
+ *
+ * **Η ρίζα είναι η σταθερά, ο τύπος παράγεται από αυτήν** (μοτίβο `PARKING_LOCATION_ZONES`, ADR-696 Φ4δ). Φόρμες,
+ * φίλτρα, mapper ανάγνωσης, report builder, αναφορές και κλειδιά ετικέτας (`lib/parking/parking-label-keys`)
+ * ρωτούν **αυτόν** τον πίνακα — νέος τύπος μπαίνει **μόνο** εδώ (και στα `parking:types` el/en· άγκυρα Κ4).
+ */
+export const PARKING_TYPES = [
+  'standard', 'handicapped', 'motorcycle', 'electric', 'visitor',
+] as const;
+
+export type ParkingSpotType = (typeof PARKING_TYPES)[number];
+
+/** Ο ΕΝΑΣ guard τύπου θέσης: κανονικοποίηση τιμής από Firestore / δεδομένα, ποτέ `as`. */
+export function isParkingSpotType(raw: unknown): raw is ParkingSpotType {
+  return typeof raw === 'string' && (PARKING_TYPES as readonly string[]).includes(raw);
+}
 
 /**
  * ⛔ Εδώ ζούσε το ανάμεικτο `ParkingSpotStatus` (`available · occupied · reserved · sold ·
@@ -134,8 +144,4 @@ export interface ParkingSpot {
 // CANONICAL ARRAYS (for iteration in UI)
 // =============================================================================
 
-export const PARKING_TYPES: ParkingSpotType[] = [
-  'standard', 'handicapped', 'motorcycle', 'electric', 'visitor',
-];
-
-// `PARKING_LOCATION_ZONES` — η ρίζα της ζώνης ζει πλέον πάνω, ως `as const` (ο τύπος παράγεται από αυτήν).
+// `PARKING_TYPES` / `PARKING_LOCATION_ZONES` — οι ρίζες ζουν πλέον πάνω, ως `as const` (οι τύποι παράγονται από αυτές).

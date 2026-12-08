@@ -30,7 +30,7 @@ export interface ParkingGridCardProps extends SpotCardInteraction {
  * 🅿️ ParkingGridCard — domain card for parking spots in grid/tile views.
  */
 export function ParkingGridCard({ parking, ...interaction }: ParkingGridCardProps) {
-  const model = useParkingCardModel(parking, 'grid');
+  const model = useParkingCardModel(parking);
   return <SpotCard variant="grid" model={model} {...interaction} />;
 }
 

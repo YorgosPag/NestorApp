@@ -53,7 +53,7 @@ import {
   type ParkingGeneralTabProps,
   type ParkingFormState,
   type ParkingZoneChoice,
-  PARKING_TYPES,
+  PARKING_TYPE_OPTIONS,
   PARKING_ZONE_CHOICES,
   DEFAULT_PARKING_TYPE,
   buildFormState,
@@ -102,7 +102,7 @@ export function ParkingGeneralTab({
 
   const { handleNameChange, handleTypeChange, handleAreaChange } = useSpaceNameSuggestion<ParkingSpotType>({
     createMode,
-    typeOptions: PARKING_TYPES,
+    typeOptions: PARKING_TYPE_OPTIONS,
     defaultType: DEFAULT_PARKING_TYPE,
     t,
     applyPatch: applyNamePatch,
@@ -237,7 +237,7 @@ export function ParkingGeneralTab({
             <SpaceCoreFields
               t={t}
               disabled={!isEditing}
-              type={{ value: form.type, options: PARKING_TYPES, onChange: handleTypeChange }}
+              type={{ value: form.type, options: PARKING_TYPE_OPTIONS, onChange: handleTypeChange }}
               operationalStatus={{
                 value: form.operationalStatus,
                 onChange: (v) => updateField('operationalStatus', v),

@@ -1,8 +1,12 @@
 /**
- * ADR-588 Φ4γ · ADR-696 — το ΕΝΑ «τιμή ⇒ κλειδί ετικέτας» για τύπο και ζώνη θέσης.
+ * ADR-588 Φ4γ · ADR-696 Φ4δ — το ΕΝΑ «τιμή ⇒ κλειδί ετικέτας» για τύπο και ζώνη θέσης.
  * Κ1: κάθε τιμή της ρίζας δίνει κλειδί με ns που ΥΠΑΡΧΕΙ σε el ΚΑΙ en (όχι το παλιό `parking.X.Y` που τυπωνόταν ωμό).
  * Κ1: και ο κάδος «χωρίς τύπο» (`UNKNOWN_PARKING_TYPE_BUCKET`) έχει κλειδί που υπάρχει σε el ΚΑΙ en.
- * Κ3: ο κάδος «χωρίς τύπο» ⇒ `parking:types.unknown`· τιμή που δεν είναι ούτε τύπος ούτε ο κάδος ⇒ `null`, ποτέ ψεύτικο κλειδί.
+ * Κ3: `parkingTypeDisplayKey` — τύπος της ρίζας ⇒ το κλειδί του· κενό, κάδος ή τιμή εκτός λεξιλογίου ⇒ `types.unknown`,
+ *     ποτέ ωμή τιμή, ποτέ ψεύτικο κλειδί, ποτέ εφευρημένο `standard`.
+ * Κ4: ΕΝΑ λεξιλόγιο — τα φύλλα του `parking:types` (el ΚΑΙ en) μείον τον κάδο == η ρίζα `PARKING_TYPES`, και στις δύο
+ *     κατευθύνσεις. Εδώ ζούσαν 5 νεκρά φύλλα (underground/covered/open/compact/vip) που κανείς δεν έγραφε.
+ * Κ5: οι κάδοι ωμών τιμών (aggregator) — τιμή της ρίζας μένει ίδια, οτιδήποτε άλλο ⇒ ο ΕΝΑΣ κάδος.
  */
 
 import * as fs from 'node:fs';
@@ -12,8 +16,11 @@ import { PARKING_LOCATION_ZONES, PARKING_TYPES } from '@/types/parking';
 
 import {
   UNKNOWN_PARKING_TYPE_BUCKET,
+  UNKNOWN_PARKING_ZONE_BUCKET,
+  parkingTypeBucketOf,
+  parkingTypeDisplayKey,
   parkingTypeLabelKey,
-  parkingTypeLabelKeyOf,
+  parkingZoneBucketOf,
   parkingZoneLabelKey,
 } from '../parking-label-keys';
 
@@ -45,16 +52,29 @@ describe('parking-label-keys', () => {
       expect(key).toBe(`parking:locationZone.${zone}`);
       expect(typeof resolve(locale, key)).toBe('string');
     }
-    const unknownKey = parkingTypeLabelKeyOf(UNKNOWN_PARKING_TYPE_BUCKET);
+    const unknownKey = parkingTypeDisplayKey(UNKNOWN_PARKING_TYPE_BUCKET);
     expect(unknownKey).toBe('parking:types.unknown');
-    expect(typeof resolve(locale, unknownKey ?? '')).toBe('string');
+    expect(typeof resolve(locale, unknownKey)).toBe('string');
   });
 
-  it('Κ3: τιμή-κάδος ⇒ κλειδί μόνο αν είναι τύπος θέσης ή ο κάδος «χωρίς τύπο»· αλλιώς null', () => {
-    expect(parkingTypeLabelKeyOf('electric')).toBe('parking:types.electric');
-    expect(parkingTypeLabelKeyOf(UNKNOWN_PARKING_TYPE_BUCKET)).toBe('parking:types.unknown');
-    expect(parkingTypeLabelKeyOf('')).toBeNull();
-    expect(parkingTypeLabelKeyOf('Unknown')).toBeNull();
-    expect(parkingTypeLabelKeyOf('parking.types.electric')).toBeNull();
+  it('Κ3: κλειδί προς εμφάνιση — τύπος της ρίζας ⇒ δικό του· οτιδήποτε άλλο ⇒ types.unknown', () => {
+    expect(parkingTypeDisplayKey('electric')).toBe('parking:types.electric');
+    for (const raw of [undefined, null, '', UNKNOWN_PARKING_TYPE_BUCKET, 'Unknown', 'underground', 'vip', 'parking.types.electric']) {
+      expect(parkingTypeDisplayKey(raw)).toBe('parking:types.unknown');
+    }
+  });
+
+  it.each(['el', 'en'] as const)('Κ4 (%s): τα φύλλα του parking:types μείον τον κάδο == η ρίζα PARKING_TYPES', (lang) => {
+    const leaves = Object.keys(readLocale(lang).types).filter((leaf) => leaf !== UNKNOWN_PARKING_TYPE_BUCKET);
+    expect([...leaves].sort()).toEqual([...PARKING_TYPES].sort());
+  });
+
+  it('Κ5: κάδοι ωμών τιμών — η ρίζα μένει ίδια, οτιδήποτε άλλο ⇒ ο ΕΝΑΣ κάδος', () => {
+    for (const type of PARKING_TYPES) expect(parkingTypeBucketOf(type)).toBe(type);
+    for (const zone of PARKING_LOCATION_ZONES) expect(parkingZoneBucketOf(zone)).toBe(zone);
+    for (const raw of [undefined, null, '', 'underground_x', 42, 'none']) {
+      expect(parkingTypeBucketOf(raw)).toBe(UNKNOWN_PARKING_TYPE_BUCKET);
+      expect(parkingZoneBucketOf(raw)).toBe(UNKNOWN_PARKING_ZONE_BUCKET);
+    }
   });
 });
