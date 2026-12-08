@@ -211,7 +211,7 @@ describe('Σ — η δήλωση ΔΕΝ αυτοεπιβεβαιώνεται', (
   });
 
   it('Σ7: στιγμιότυπο που λείπει ⇒ ok:false ΜΕ ΟΔΗΓΙΑ, ποτέ σιωπηλό «server»', () => {
-    const res = S.loadSnapshot(REPO_ROOT, { exists: () => false });
+    const res = S.loadSnapshot(REPO_ROOT, { input: { read: () => null } });
     expect(res.ok).toBe(false);
     expect(res.detail).toMatch(/σπείρε|CI/);
   });
@@ -316,13 +316,16 @@ describe('Ζ — το zero-tolerance ΜΠΛΟΚΑΡΕΙ όντως', () => {
     expect(() => cli.buildPayload({ blocking: [{ state: 'notices-stale' }] })).toThrow(/άρνηση σποράς/);
   });
 
-  /** 🔑 Η ΚΑΛΩΔΙΩΣΗ — το `Ζ1` θα έμενε πράσινο ακόμη κι αν κανείς δεν καλούσε τον φρουρό. */
+  /**
+   * 🔑 Η ΚΑΛΩΔΙΩΣΗ — το `Ζ1` θα έμενε πράσινο ακόμη κι αν κανείς δεν καλούσε τον φρουρό. Η σειρά «φρουρός ΠΡΙΝ το
+   * ratchet» ζει πλέον ΜΙΑ φορά στο SSoT (`runZeroTolerantSetRatchetCli`, ADR-924 §8.8)· εδώ: ότι το CLI το ΧΡΗΣΙΜΟΠΟΙΕΙ
+   * και του δίνει τον φρουρό. Ότι ο φρουρός κρίνει την ΙΔΙΑ είσοδο με το ratchet το αποδεικνύει το `Ο1β`.
+   */
   it('Ζ6: το CLI καλεί τον φρουρό ΠΡΙΝ το ratchet', () => {
     const src = fs.readFileSync(path.join(__dirname, '..', 'check-third-party-notices.js'), 'utf8');
-    const guard = src.indexOf('enforceZeroTolerance(process.argv');
-    const ratchetCall = src.indexOf('runSetRatchetCli({');
-    expect(guard).toBeGreaterThan(-1);
-    expect(guard).toBeLessThan(ratchetCall);
+    expect(src).toContain('ratchet.runZeroTolerantSetRatchetCli({');
+    expect(src).toContain('}, enforceZeroTolerance, argv);');
+    expect(src).not.toContain('ratchet.runSetRatchetCli(');
   });
 
   /** 🔴 Το μπαγιάτικο artifact: το σχήμα που αυτό το repo πλήρωσε τέσσερις φορές. */
@@ -405,5 +408,141 @@ describe('Ρ — ό,τι βλέπει ο παραλήπτης', () => {
     for (const artifact of ['NOTICES_FILE', 'SBOM_FILE', 'INDEX_FILE']) {
       expect(src).toContain(`generator.${artifact}`);
     }
+  });
+});
+
+// ─── Ο — Η ΠΥΛΗ ΚΡΙΝΕΙ Ο,ΤΙ ΘΑ ΔΕΣΜΕΥΤΕΙ (`--index`, ADR-924 · CHECK 3.107) ───────
+//
+// Ο1–Ο5 = οι άγκυρες «Ι1–Ι5» του σχεδίου c3i, μετονομασμένες ώστε να μη συγχέονται με τα `Ι1–Ι5` του καταλόγου της οθόνης (describe «Ρ»).
+// Πραγματικό git σε προσωρινό repo (πρότυπο ΑΓ1–ΑΓ7 της c3g): η σημασιολογία ευρετηρίου ↔ δίσκου δεν
+// προσομοιώνεται με ψεύτικο.
+
+describe('Ο — η CHECK 3.84 κρίνει την ΟΨΗ ΤΟΥ COMMIT, όχι τον δίσκο', () => {
+  const os = require('node:os');
+  const { spawnSync } = require('node:child_process');
+  const { openGateInput } = require('../lib/gate-input');
+  const { EnvironmentPathError } = require('../lib/environment-read');
+  const GEN = require('../generate-third-party-notices');
+  const cli = require('../check-third-party-notices.js');
+
+  const LOCK = 'lockfileVersion: 9.0\n';
+  const ARTIFACTS = ['public/third-party/THIRD_PARTY_NOTICES.txt', 'public/third-party/sbom.json', 'public/third-party/index.json'];
+
+  let tmp;
+  beforeEach(() => { tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tpn-index-')); });
+  afterEach(() => { fs.rmSync(tmp, { recursive: true, force: true }); });
+
+  const git = (...args) => {
+    const r = spawnSync('git', ['-C', tmp, ...args], { encoding: 'utf8' });
+    if (r.status !== 0) throw new Error(`git ${args.join(' ')} (${r.status}): ${r.stderr}`);
+    return r;
+  };
+  const write = (rel, body) => {
+    fs.mkdirSync(path.dirname(path.join(tmp, rel)), { recursive: true });
+    fs.writeFileSync(path.join(tmp, rel), body, 'utf8');
+  };
+  const idx = () => openGateInput({ root: tmp, index: true });
+  const disk = () => openGateInput({ root: tmp });
+  const writeArtifacts = (fingerprint) => ARTIFACTS.forEach((rel) => write(rel, `# sha256:${fingerprint}\n`));
+
+  /** Repo με lockfile · πολιτική · στιγμιότυπο · `licenses/MIT.txt` — όλα ΣΤΑΔΙΟΠΟΙΗΜΕΝΑ· `node_modules` αγνοείται. */
+  function seedRepo(policyRaw = REAL_POLICY_RAW) {
+    git('init', '-q');
+    write('.gitignore', 'node_modules\n');
+    write('pnpm-lock.yaml', LOCK);
+    write(LP.POLICY_FILE_NAME, JSON.stringify(policyRaw));
+    write(S.SNAPSHOT_FILE, JSON.stringify({ measured: false, browser: [], claims: {} }));
+    write('licenses/MIT.txt', 'MIT κείμενο');
+    git('add', '.gitignore', 'pnpm-lock.yaml', LP.POLICY_FILE_NAME, S.SNAPSHOT_FILE, 'licenses/MIT.txt');
+  }
+
+  /** 🔴 Το σενάριο c0f(Β): ΑΛΛΗ συνεδρία αφήνει ασταδιοποίητη πολιτική — η πύλη ΔΕΝ πρέπει να το δει. */
+  it('Ο1: ασταδιοποίητη αλλαγή στην πολιτική ⇒ με --index ίδιο αποτύπωμα και η πολιτική ΤΟΥ COMMIT', () => {
+    const loose = JSON.parse(JSON.stringify(REAL_POLICY_RAW));
+    loose.categories.notice.attribution = 'none';   // ΜΙΑ αλλαγή, για να ξεχωρίζει από την πολιτική του repo (Π1)
+    seedRepo(loose);
+    const committed = GEN.inputsFingerprint(disk());   // δίσκος = ευρετήριο ακόμη
+    write(LP.POLICY_FILE_NAME, '{ μισογραμμένο');      // ΧΩΡΙΣ add
+
+    expect(GEN.inputsFingerprint(idx())).toBe(committed);
+    expect(GEN.inputsFingerprint(disk())).not.toBe(committed);
+    expect(LP.requiresAttribution(GEN.loadPolicyOrThrow(idx()), 'MIT')).toBe(false);
+    expect(() => GEN.loadPolicyOrThrow(disk())).toThrow(/μη έγκυρο JSON/);
+  });
+
+  /** Ε2: το `measure` τρέχει ΔΥΟ φορές (φρουρός + ratchet) — χωρίς ΜΙΑ είσοδο, ο φρουρός θα έκρινε τον δίσκο. */
+  it('Ο1β: με --index ο φρουρός zero-tolerance μετρά την ΟΨΗ ΤΟΥ COMMIT, όχι τον δίσκο', () => {
+    const seen = [];
+    const spy = jest.spyOn(GEN, 'measure').mockImplementation(({ input } = {}) => {
+      seen.push(input ? input.mode : 'καμία είσοδος');
+      return { ok: false, detail: 'ΔΟΚΙΜΗ Ο1β: σταμάτα εδώ' };
+    });
+    const saved = process.env.SKIP_THIRD_PARTY_NOTICES;
+    delete process.env.SKIP_THIRD_PARTY_NOTICES;
+    try {
+      // ο φρουρός τρέχει ΣΥΓΧΡΟΝΑ πριν το ratchet· η μέτρηση που αποτυγχάνει ρίχνει ⇒ το ratchet δεν ξεκινά ποτέ
+      expect(() => cli.main(['node', 'check-third-party-notices.js', '--index'])).toThrow(/ΔΟΚΙΜΗ Ο1β/);
+    } finally {
+      spy.mockRestore();
+      if (saved !== undefined) process.env.SKIP_THIRD_PARTY_NOTICES = saved;
+    }
+    expect(seen).toEqual(['index']);
+  });
+
+  it('Ο2: artifacts ξαναπαραγμένα στον δίσκο αλλά ΑΣΤΑΔΙΟΠΟΙΗΤΑ, πολιτική αλλαγμένη στο ευρετήριο ⇒ μπαγιάτικο', () => {
+    seedRepo();
+    writeArtifacts(GEN.inputsFingerprint(idx()));
+    git('add', ...ARTIFACTS);
+    write(LP.POLICY_FILE_NAME, JSON.stringify(REAL_POLICY_RAW, null, 2));   // άλλα bytes, σταδιοποιημένα
+    git('add', LP.POLICY_FILE_NAME);
+    const fresh = GEN.inputsFingerprint(idx());
+    writeArtifacts(fresh);                                                   // ο γεννήτορας ξανάτρεξε — ΧΩΡΙΣ add
+
+    expect(cli.staleness({ fingerprint: fresh }, idx())).toMatchObject({ stale: true });
+    expect(cli.staleness({ fingerprint: fresh }, disk()).stale).toBe(false);
+    git('add', ...ARTIFACTS);
+    expect(cli.staleness({ fingerprint: fresh }, idx()).stale).toBe(false);
+  });
+
+  it('Ο3: untracked `licenses/X.txt` ⇒ ούτε στο αποτύπωμα ούτε στο κανονικό κείμενο', () => {
+    seedRepo();
+    const committed = GEN.inputsFingerprint(idx());
+    write('licenses/X.txt', 'untracked');
+
+    expect(GEN.listCanonical(idx())).toEqual(['MIT.txt']);
+    expect(GEN.listCanonical(disk())).toEqual(['MIT.txt', 'X.txt']);
+    expect(GEN.inputsFingerprint(idx())).toBe(committed);
+    expect(T.canonicalText(tmp, 'X', { input: idx() })).toBeNull();
+    expect(T.canonicalText(tmp, 'X', { input: disk() })).toBe('untracked');
+  });
+
+  /** Βήμα 8: το εγκατεστημένο δέντρο ΔΕΝ είναι του commit ⇒ η μέτρηση αρνείται ΠΡΙΝ την απογραφή. */
+  it('Ο4: σταδιοποιημένο lockfile ≠ εγκατεστημένο ⇒ ρητό unmeasurable, ΠΟΤΕ πράσινο', () => {
+    seedRepo();
+    write('node_modules/.pnpm/lock.yaml', `${LOCK}# εγκατεστημένο\n`);
+    write('pnpm-lock.yaml', `${LOCK}# εγκατεστημένο\n`);   // ο ΔΙΣΚΟΣ συμφωνεί με το εγκατεστημένο — το commit ΟΧΙ
+
+    expect(GEN.lockfileUnmeasurable(disk())).toBeNull();
+    const m = GEN.measure({ input: idx() });
+    expect(m.ok).toBe(false);
+    expect(m.detail).toMatch(/^unmeasurable — .*ΔΙΑΦΕΡΕΙ.*pnpm install/);
+  });
+
+  /** Ε3: η κατάχρηση της αυθεντίας ΔΕΝ καταπίνεται· και το «δεν διαβάζεται» ΔΕΝ γίνεται «δεν έχει κείμενο». */
+  it('Ο5: κείμενα πακέτου μέσω της αυθεντίας περιβάλλοντος — tracked ⇒ EnvironmentPathError · λείπει ⇒ UNREADABLE', () => {
+    git('init', '-q');
+    write('.gitignore', 'node_modules\n');
+    write('node_modules/a/package.json', '{}');
+    write('node_modules/a/LICENSE', 'REAL');
+    write('vendor/b/package.json', '{}');
+    write('vendor/b/LICENSE', 'TRACKED');
+    git('add', '.gitignore', 'vendor/b/package.json', 'vendor/b/LICENSE');
+
+    expect(T.readPackageTexts(path.join(tmp, 'node_modules', 'a'), { root: tmp }))
+      .toEqual({ ok: true, files: [{ name: 'LICENSE', text: 'REAL' }] });
+    expect(() => T.readPackageTexts(path.join(tmp, 'vendor', 'b'), { root: tmp })).toThrow(EnvironmentPathError);
+    expect(() => T.resolveNoticeText(tmp, { path: path.join(tmp, 'vendor', 'b') }, 'MIT', { input: idx() }))
+      .toThrow(EnvironmentPathError);
+    expect(T.readPackageTexts(path.join(tmp, 'node_modules', 'gone'), { root: tmp }).state).toBe(T.TEXT_SOURCE.UNREADABLE);
   });
 });

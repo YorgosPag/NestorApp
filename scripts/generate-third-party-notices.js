@@ -30,6 +30,7 @@ const T = require('./lib/third-party-notices/texts');
 const G = require('./lib/third-party-notices/judge');
 const S = require('./lib/third-party-notices/surfaces');
 const R = require('./lib/third-party-notices/render');
+const { openGateInput } = require('./lib/gate-input');
 
 const ROOT = path.resolve(__dirname, '..');
 const OUT_DIR = path.join(ROOT, 'public', 'third-party');
@@ -45,35 +46,50 @@ const INDEX_FILE = path.join(OUT_DIR, 'index.json');
  * Το αποτύπωμα των **εισόδων**. Πρότυπο CHECK 3.33/3.34: ένα παραγόμενο artifact χωρίς
  * αποτύπωμα **παλιώνει σιωπηλά** — μετρημένα τέσσερις φορές σε αυτό το repo.
  * ⚠️ **Ποτέ `mtime`** (μάθημα 3.33): περιεχόμενο, με σταθερή σειρά.
+ *
+ * `input` (ADR-924 · CHECK 3.107): τα bytes ΤΗΣ ΕΙΣΟΔΟΥ — με `--index` του commit, όπου ένα untracked `licenses/*`
+ * ή μια αστάδιοποίητη πολιτική ΔΕΝ υπάρχουν (σενάριο c0f). Χωρίς `input` ⇒ ο δίσκος, ανοιγμένος μόνο εδώ. Οι σχετικές
+ * διαδρομές που μπαίνουν στο hash είναι οι ίδιες με πριν ⇒ ίδιες είσοδοι, ίδιο αποτύπωμα.
  */
-function inputsFingerprint() {
+function inputsFingerprint(input) {
+  const source = input || openGateInput({ root: ROOT });
   const hash = crypto.createHash('sha256');
   const files = [
-    path.join(ROOT, 'pnpm-lock.yaml'),
-    path.join(ROOT, P.POLICY_FILE_NAME),
-    path.join(ROOT, S.SNAPSHOT_FILE),
-    ...listCanonical(),
+    I.LOCKFILE,
+    P.POLICY_FILE_NAME,
+    S.SNAPSHOT_FILE,
+    ...listCanonical(source).map((name) => `${T.CANONICAL_DIR}/${name}`),
   ];
-  for (const file of files) {
-    hash.update(path.relative(ROOT, file).replace(/\\/g, '/'));
+  for (const rel of files) {
+    hash.update(rel);
     hash.update('\0');
-    hash.update(fs.existsSync(file) ? fs.readFileSync(file) : Buffer.from('<απόν>'));
+    hash.update(source.readBytes(rel) || Buffer.from('<απόν>'));
     hash.update('\0');
   }
   return hash.digest('hex');
 }
 
-function listCanonical() {
-  const dir = path.join(ROOT, T.CANONICAL_DIR);
-  if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir).sort().map((name) => path.join(dir, name));
+/** Τα ονόματα των κανονικών κειμένων ΤΗΣ ΕΙΣΟΔΟΥ (ταξινομημένα) — με `--index` μόνο τα tracked. */
+function listCanonical(input) {
+  return (input.children(T.CANONICAL_DIR) || { files: [] }).files;
 }
 
-/** Η πολιτική που δεν διαβάζεται ⇒ σφάλμα ΜΕ ΟΝΟΜΑ, ποτέ «καμία παραβίαση». */
-function loadPolicyOrThrow() {
-  const loaded = P.loadPolicy(path.join(ROOT, P.POLICY_FILE_NAME));
+/** Η πολιτική ΤΗΣ ΕΙΣΟΔΟΥ που δεν διαβάζεται ⇒ σφάλμα ΜΕ ΟΝΟΜΑ, ποτέ «καμία παραβίαση». */
+function loadPolicyOrThrow(input) {
+  const loaded = P.loadPolicy(P.POLICY_FILE_NAME, input);
   if (!loaded.ok) throw new Error(`${P.POLICY_FILE_NAME}: ${loaded.error}`);
   return loaded.policy;
+}
+
+/**
+ * ADR-924 §8.14 (Βήμα 8): η απογραφή (`pnpm licenses list`) περιγράφει το **εγκατεστημένο** δέντρο. Κρίνεται μόνο όταν
+ * αυτό είναι το δέντρο του lockfile ΤΗΣ ΕΙΣΟΔΟΥ (με `--index`: του commit)· αλλιώς ρητό «unmeasurable», ποτέ πράσινο.
+ * Ο ίδιος έλεγχος με το CHECK 12 (`checkLockfileDrift`), όχι δεύτερη υλοποίηση· `worktree` = το lockfile της `input`.
+ * @returns {string|null} η αιτία, ή `null` όταν το εγκατεστημένο δέντρο είναι in-sync
+ */
+function lockfileUnmeasurable(input) {
+  const drift = I.checkLockfileDrift({ repoRoot: input.root, source: 'worktree', input });
+  return drift.state === 'in-sync' ? null : `unmeasurable — ${drift.detail} (τρέξε pnpm install)`;
 }
 
 /** Τι άδεια **είναι** το πακέτο — με τη λογική του CHECK 12, όχι δεύτερη υλοποίηση. */
@@ -82,8 +98,11 @@ function licenseOf(policy, pkg) {
   return resolved.drift ? pkg.license : resolved.license;
 }
 
-/** Ένα «υποκείμενο κρίσης» ανά πακέτο: ταυτότητα, άδεια, επιφάνεια, κείμενο. */
-function subjectOf(policy, snapshot, pkg) {
+/**
+ * Ένα «υποκείμενο κρίσης» ανά πακέτο: ταυτότητα, άδεια, επιφάνεια, κείμενο. `input` = η είσοδος της πύλης (κανονικά
+ * κείμενα του commit)· τα κείμενα του πακέτου είναι περιβάλλον της `input.root` (αυθεντία `environment-read`).
+ */
+function subjectOf(policy, snapshot, pkg, input) {
   const license = licenseOf(policy, pkg);
   const requiresAttribution = P.requiresAttribution(policy, license);
   return {
@@ -93,25 +112,32 @@ function subjectOf(policy, snapshot, pkg) {
     license,
     requiresAttribution,
     surface: S.surfaceOf(snapshot, pkg.name),
-    text: T.resolveNoticeText(ROOT, pkg, license),
+    text: T.resolveNoticeText(input.root, pkg, license, { input }),
   };
 }
 
-/** @returns {{ok: true, verdict, subjects, snapshot, fingerprint} | {ok: false, detail: string}} */
-function measure() {
-  const inventory = I.runLicenseInventory({ cwd: ROOT });
+/**
+ * `input` (ADR-924): η είσοδος της πύλης — η CHECK 3.84 δίνει την όψη του commit (`--index`)· ο ίδιος ο γεννήτορας
+ * (`main`) μετρά τον δίσκο, γιατί γράφει από τον δίσκο. Η ρίζα είναι ΠΑΝΤΑ η ρίζα της εισόδου.
+ * @returns {{ok: true, verdict, subjects, snapshot, fingerprint} | {ok: false, detail: string}}
+ */
+function measure({ input } = {}) {
+  const gateInput = input || openGateInput({ root: ROOT });
+  const unmeasurable = lockfileUnmeasurable(gateInput);
+  if (unmeasurable) return { ok: false, detail: unmeasurable };
+  const inventory = I.runLicenseInventory({ cwd: gateInput.root });
   if (!inventory.packages) {
     return { ok: false, detail: `απογραφή (${inventory.outcome}): ${inventory.detail || inventory.stderr || ''}` };
   }
-  const loaded = S.loadSnapshot(ROOT);
+  const loaded = S.loadSnapshot(gateInput.root, { input: gateInput });
   if (!loaded.ok) return { ok: false, detail: loaded.detail };
 
-  const policy = loadPolicyOrThrow();
-  const subjects = inventory.packages.map((pkg) => subjectOf(policy, loaded.snapshot, pkg));
+  const policy = loadPolicyOrThrow(gateInput);
+  const subjects = inventory.packages.map((pkg) => subjectOf(policy, loaded.snapshot, pkg, gateInput));
   const verdict = G.judge(subjects);
   const byId = new Map(subjects.map((s) => [s.id, s]));
   verdict.rows = verdict.rows.map((row) => ({ ...byId.get(row.id), ...row }));
-  return { ok: true, verdict, subjects, snapshot: loaded.snapshot, fingerprint: inputsFingerprint() };
+  return { ok: true, verdict, subjects, snapshot: loaded.snapshot, fingerprint: inputsFingerprint(gateInput) };
 }
 
 /** Κλειστή λογιστική — κάθε κάδος τυπώνεται **και στο μηδέν**. */
@@ -158,4 +184,7 @@ function main(argv) {
 
 if (require.main === module) process.exit(main(process.argv.slice(2)));
 
-module.exports = { ROOT, NOTICES_FILE, SBOM_FILE, INDEX_FILE, inputsFingerprint, licenseOf, subjectOf, measure, printReport, main };
+module.exports = {
+  ROOT, NOTICES_FILE, SBOM_FILE, INDEX_FILE, inputsFingerprint, listCanonical, loadPolicyOrThrow, lockfileUnmeasurable,
+  licenseOf, subjectOf, measure, printReport, main,
+};

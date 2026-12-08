@@ -35,7 +35,6 @@
 
 'use strict';
 
-const fs = require('node:fs');
 const path = require('node:path');
 
 const ratchet = require('./lib/ratchet-baseline');
@@ -43,6 +42,7 @@ const G = require('./lib/third-party-notices/judge');
 const S = require('./lib/third-party-notices/surfaces');
 const R = require('./lib/third-party-notices/render');
 const generator = require('./generate-third-party-notices');
+const { openGateInput, perInput } = require('./lib/gate-input');
 
 const ROOT = ratchet.PROJECT_ROOT;
 const BASELINE_FILE = path.join(ROOT, '.third-party-notices-baseline.json');
@@ -66,16 +66,22 @@ const fingerprintedArtifacts = () => [
   generator.INDEX_FILE,
 ];
 
-/** Το παραγόμενο artifact είναι **μπαγιάτικο** όταν δεν φέρει το αποτύπωμα των εισόδων. */
-function staleness(m) {
+/**
+ * Το παραγόμενο artifact είναι **μπαγιάτικο** όταν δεν φέρει το αποτύπωμα των εισόδων.
+ * `input` (ADR-924): τα artifacts ΤΗΣ ΕΙΣΟΔΟΥ — με `--index` ό,τι θα δεσμευτεί, όχι ένα ξαναπαραγμένο αλλά
+ * αστάδιοποίητο αρχείο του δίσκου. Χωρίς `input` ⇒ ο δίσκος, ανοιγμένος μόνο εδώ.
+ */
+function staleness(m, input) {
+  const artifacts = input || openGateInput({ root: ROOT });
   for (const file of fingerprintedArtifacts()) {
     const rel = path.relative(ROOT, file).replace(/\\/g, '/');
-    if (!fs.existsSync(file)) {
+    const text = artifacts.read(rel);
+    if (text === null) {
       return { stale: true, detail: `το ${rel} δεν υπάρχει — τρέξε τον γεννήτορα` };
     }
     // ⚠️ Τα πρώτα 4 KB αρκούν **κατά κατασκευή**: και στα τρία το αποτύπωμα γράφεται
     //    στην κεφαλίδα, πριν από οποιοδήποτε σώμα (το sbom.json είναι 586 KB).
-    const head = fs.readFileSync(file, 'utf8').slice(0, 4096);
+    const head = text.slice(0, 4096);
     if (!head.includes(`sha256:${m.fingerprint}`)) {
       return {
         stale: true,
@@ -90,9 +96,14 @@ function staleness(m) {
  * ⚠️ **Καμία σκανδάλη, καμία μερική ανάλυση**: το πλήρες κοστίζει ~3s (μία `pnpm licenses list`),
  * και όταν το πλήρες είναι φθηνό η μερική δεν είναι βελτιστοποίηση — είναι **δεύτερη αυθεντία
  * που αποκλίνει σιωπηλά** (πρότυπο CHECK 3.60/3.63/3.69).
+ *
+ * 🔴 ΜΙΑ μέτρηση ανά είσοδο (ADR-924 · πρότυπο CHECK 3.69): ο φρουρός zero-tolerance ΚΑΙ το ratchet κρίνουν την ΙΔΙΑ
+ * είσοδο. Χωρίς αυτό ο φρουρός μετρούσε τον δίσκο ενώ το ratchet το commit, και το σενάριο c0f ξαναμπλόκαρε.
  */
-function measure() {
-  const m = generator.measure();
+const measure = perInput(ROOT, (input) => measureInput(input));
+
+function measureInput(input) {
+  const m = generator.measure({ input });
   if (!m.ok) throw new Error(m.detail);
 
   const awaiting = m.snapshot.measured !== true;
@@ -101,7 +112,7 @@ function measure() {
     ? m.verdict.blocking.filter((r) => r.state !== G.STATES.SURFACE_UNKNOWN)
     : m.verdict.blocking;
 
-  const stale = staleness(m);
+  const stale = staleness(m, input);
   if (stale.stale) blocking.push({ state: 'notices-stale', id: 'public/third-party/THIRD_PARTY_NOTICES.txt', detail: stale.detail });
 
   const refuted = S.refutedClaims(m.snapshot, m.snapshot.browser);
@@ -161,9 +172,12 @@ function enforceZeroTolerance(argv, measureFn = measure) {
   process.exit(1);
 }
 
-if (require.main === module) {
-  enforceZeroTolerance(process.argv.slice(2));
-  ratchet.runSetRatchetCli({
+/**
+ * ΜΙΑ είσοδος, ΜΙΑ μέτρηση· ο φρουρός ΠΡΙΝ το ratchet (ADR-924 §8.8 — η σειρά ζει στο SSoT). Με `--index`
+ * (εκτελεστής) η είσοδος είναι η όψη του commit, για τον φρουρό ΚΑΙ για τη baseline.
+ */
+function main(argv = process.argv) {
+  return ratchet.runZeroTolerantSetRatchetCli({
     adr: 'ADR-863 (CHECK 3.84)',
     skipEnv: 'SKIP_THIRD_PARTY_NOTICES',
     baselineFile: BASELINE_FILE,
@@ -173,7 +187,7 @@ if (require.main === module) {
       baseline: 'npm run third-party-notices:baseline',
       seed: 'npm run third-party-notices:baseline',
     },
-    measure,
+    measure: (_args, input) => measure({ input }),
     buildPayload,
     printReport,
     violationId: (f) => f.id,
@@ -185,7 +199,9 @@ if (require.main === module) {
         'Το build μπορεί να τον διαψεύσει — και τότε η πύλη κοκκινίζει με «surface-drift».',
       ],
     },
-  });
+  }, enforceZeroTolerance, argv);
 }
 
-module.exports = { measure, buildPayload, printReport, enforceZeroTolerance, staleness, BASELINE_FILE };
+if (require.main === module) main();
+
+module.exports = { measure, buildPayload, printReport, enforceZeroTolerance, staleness, main, BASELINE_FILE };

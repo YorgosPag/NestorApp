@@ -30,11 +30,12 @@
 
 'use strict';
 
-const fs = require('node:fs');
 const path = require('node:path');
 
 const spdx = require('../license-policy/spdx');
 const { toCanonicalText } = require('../text-eol');
+const { openGateInput } = require('../gate-input');
+const { environmentReaderFor, ENVIRONMENT_KINDS, EnvironmentPathError } = require('../environment-read');
 
 /** Ο φάκελος των **κανονικών** κειμένων ανά SPDX id — SSoT για ό,τι δεν κουβαλά το πακέτο. */
 const CANONICAL_DIR = 'licenses';
@@ -81,18 +82,60 @@ const TEXT_SOURCE = Object.freeze({
 const normalize = (text) => toCanonicalText(text, { stripBom: true, trimEnd: true });
 
 /**
+ * Τα εγκατεστημένα πακέτα είναι **περιβάλλον** (CHECK 3.107 · ADR-924 §8.13): διαβάζονται μόνο μέσω της αυθεντίας
+ * `environment-read`, κατηγορία `keyed` (το κείμενο κρίνει το αποτέλεσμα· το κλειδί του είναι το lockfile του commit,
+ * που ελέγχει ο έλεγχος απόκλισης του γεννήτορα). Διαδρομή που ανήκει στο commit ⇒ `EnvironmentPathError`.
+ *
+ * ⚠️ Η αυθεντία γυρίζει `null`/`[]` για ό,τι δεν διαβάζεται· εδώ αυτό γίνεται **throw**, ώστε να το πιάσει το `catch`
+ * του `readPackageTexts` ως UNREADABLE — ποτέ σιωπηλό MISSING («το πακέτο δεν κουβαλά κείμενο»). Ένας εγκατεστημένος
+ * κατάλογος πακέτου έχει πάντα τουλάχιστον το `package.json`, άρα κενή λίστα = «δεν διαβάστηκε», όχι «άδειος».
+ */
+function environmentIo(root) {
+  const env = environmentReaderFor(root);
+  const { KEYED } = ENVIRONMENT_KINDS;
+  const must = (value, what) => {
+    if (value === null) throw new Error(what);
+    return value;
+  };
+  return {
+    readDir(dir) {
+      const names = env.listEnvironmentDir(dir, KEYED);
+      return names.length ? names : must(null, 'κενός ή μη αναγνώσιμος κατάλογος (λείπει;)');
+    },
+    stat: (file) => must(env.statEnvironment(file, KEYED), 'δεν υπάρχει ή δεν διαβάζεται'),
+    readFile: (file) => must(env.readEnvironmentText(file, KEYED), 'δεν διαβάζεται'),
+  };
+}
+
+/** Η αποτυχία ανάγνωσης γίνεται UNREADABLE — εκτός από την κατάχρηση της αυθεντίας, που ΔΕΝ καταπίνεται ποτέ. */
+function unreadable(error, prefix) {
+  if (error instanceof EnvironmentPathError) throw error;
+  return { ok: false, state: TEXT_SOURCE.UNREADABLE, detail: `${prefix}${error.message}` };
+}
+
+/**
  * Τα αρχεία απόδοσης **μέσα** στον κατάλογο ενός πακέτου, ταξινομημένα ώστε το `LICENSE` να
  * προηγείται του `NOTICE` (αναγνωσιμότητα — και τα δύο επιστρέφονται πάντα).
  *
+ * `io.root` = η ρίζα του repo για την αυθεντία περιβάλλοντος (χωρίς αυτήν: το repo αυτών των scripts)·
+ * τα `io.readDir` / `io.stat` / `io.readFile` εγχέονται **μόνο** από τη σουίτα.
+ *
  * @returns {{ok: true, files: Array<{name: string, text: string}>} | {ok: false, state: string, detail: string}}
  */
-function readPackageTexts(pkgPath, { readDir = fs.readdirSync, readFile = fs.readFileSync, stat = fs.statSync } = {}) {
+function readPackageTexts(pkgPath, io = {}) {
   if (!pkgPath) return { ok: false, state: TEXT_SOURCE.MISSING, detail: 'η απογραφή δεν έδωσε διαδρομή πακέτου' };
+  let env = null;
+  const lazy = () => (env = env || environmentIo(io.root)); // μόνο αν η σουίτα ΔΕΝ εγχέει και τα τρία
+  const {
+    readDir = (dir) => lazy().readDir(dir),
+    readFile = (file) => lazy().readFile(file),
+    stat = (file) => lazy().stat(file),
+  } = io;
   let names;
   try {
     names = readDir(pkgPath).filter(isLicenseFileName).sort();
   } catch (error) {
-    return { ok: false, state: TEXT_SOURCE.UNREADABLE, detail: `ο κατάλογος δεν διαβάζεται: ${error.message}` };
+    return unreadable(error, 'ο κατάλογος δεν διαβάζεται: ');
   }
   if (!names.length) return { ok: false, state: TEXT_SOURCE.MISSING, detail: 'κανένα αρχείο LICENSE/COPYING/NOTICE στο πακέτο' };
 
@@ -103,7 +146,7 @@ function readPackageTexts(pkgPath, { readDir = fs.readdirSync, readFile = fs.rea
     try {
       size = stat(file).size;
     } catch (error) {
-      return { ok: false, state: TEXT_SOURCE.UNREADABLE, detail: `${name}: ${error.message}` };
+      return unreadable(error, `${name}: `);
     }
     if (size > MAX_TEXT_BYTES) {
       return { ok: false, state: TEXT_SOURCE.OVERSIZE, detail: `${name}: ${size} bytes > ${MAX_TEXT_BYTES} — δεν περικόπτεται σιωπηλά` };
@@ -111,7 +154,7 @@ function readPackageTexts(pkgPath, { readDir = fs.readdirSync, readFile = fs.rea
     try {
       files.push({ name, text: normalize(readFile(file, 'utf8')) });
     } catch (error) {
-      return { ok: false, state: TEXT_SOURCE.UNREADABLE, detail: `${name}: ${error.message}` };
+      return unreadable(error, `${name}: `);
     }
   }
   return { ok: true, files: files.filter((f) => f.text.length > 0) };
@@ -123,16 +166,14 @@ function readPackageTexts(pkgPath, { readDir = fs.readdirSync, readFile = fs.rea
  * ⚠️ Το id μπαίνει σε όνομα αρχείου ⇒ γίνεται δεκτό **μόνο** το αλφάβητο των SPDX
  * αναγνωριστικών. Χωρίς αυτόν τον φρουρό, μια τιμή `license` από `package.json` τρίτου
  * (ελεύθερο κείμενο, το ελέγχει κανείς) θα ήταν διαδρομή που διαφεύγει από τον φάκελο.
+ *
+ * `input` (ADR-924 · CHECK 3.107): το `licenses/` ανήκει στο commit ⇒ διαβάζεται από την είσοδο της πύλης (με
+ * `--index` ένα untracked κείμενο ΔΕΝ υπάρχει). Χωρίς `input` ⇒ ο δίσκος της `repoRoot`, ανοιγμένος μόνο εδώ.
  */
-function canonicalText(repoRoot, spdxId, { readFile = fs.readFileSync, exists = fs.existsSync } = {}) {
+function canonicalText(repoRoot, spdxId, { input } = {}) {
   if (typeof spdxId !== 'string' || !/^[A-Za-z0-9][A-Za-z0-9.+-]*$/.test(spdxId)) return null;
-  const file = path.join(repoRoot, CANONICAL_DIR, `${spdxId}.txt`);
-  if (!exists(file)) return null;
-  try {
-    return normalize(readFile(file, 'utf8'));
-  } catch {
-    return null;
-  }
+  const text = (input || openGateInput({ root: repoRoot })).read(`${CANONICAL_DIR}/${spdxId}.txt`);
+  return text === null ? null : normalize(text);
 }
 
 /**
@@ -169,7 +210,7 @@ function canonicalTexts(repoRoot, licenseExpression, io = {}) {
  * @returns {{source: string, files: Array<{name: string, text: string}>, detail: string|null}}
  */
 function resolveNoticeText(repoRoot, pkg, spdxId, io = {}) {
-  const fromPackage = readPackageTexts(pkg.path, io);
+  const fromPackage = readPackageTexts(pkg.path, { root: repoRoot, ...io });
   if (fromPackage.ok && fromPackage.files.length) {
     return { source: TEXT_SOURCE.PACKAGE, files: fromPackage.files, detail: null };
   }

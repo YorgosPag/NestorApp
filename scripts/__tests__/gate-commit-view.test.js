@@ -275,7 +275,7 @@ describe('Ζ — το ζωντανό δέντρο', () => {
   test('Ζ1 ΠΑΡΟΝΟΜΑΣΤΗΣ — η απογραφή ΚΟΙΤΑΖΕΙ: δεκάδες πύλες, και οι μεταφερμένες κρίνουν το commit', () => {
     expect(rows.length).toBeGreaterThan(50);
     const commitView = rows.filter(r => r.state === STATES.COMMIT_VIEW).map(r => r.id);
-    expect(commitView).toEqual(expect.arrayContaining(['3.34', '3.73', '3.85', '3.107']));
+    expect(commitView).toEqual(expect.arrayContaining(['3.34', '3.73', '3.84', '3.85', '3.107']));
   });
 
   test('Ζ2 — καμία μπλοκάρουσα γραμμή', () => {

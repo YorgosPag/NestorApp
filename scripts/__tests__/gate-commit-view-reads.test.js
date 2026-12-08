@@ -3,7 +3,7 @@
  *
  * CHECK 3.107 / ADR-924 §8.13 — οι αναγνώσεις ΕΚΤΟΣ εισόδου: η αυθεντία περιβάλλοντος και ο μετρητής AST.
  *
- *   Α1–Α14 `scripts/lib/environment-read.js`: η διαδρομή είναι ΠΡΑΓΜΑΤΙ εκτός όψης commit, αλλιώς ρίχνει
+ *   Α1–Α15 `scripts/lib/environment-read.js`: η διαδρομή είναι ΠΡΑΓΜΑΤΙ εκτός όψης commit, αλλιώς ρίχνει
  *          (και η ίδια η ρίζα, σε κάθε γραφή της· και ρίζα που δεν είναι git repo ⇒ έξω, κάθε άλλη αποτυχία git ⇒ ρίχνει·
  *          `..cache` είναι μέσα, όχι έξω· σχετική διαδρομή = ως προς τη ρίζα, και στην ταξινόμηση και στην ανάγνωση).
  *          Ψεύτικο `git` (καταγράφει κλήσεις) ⇒ κάθε κλάδος του ταξινομητή απομονωμένα.
@@ -11,6 +11,8 @@
  *          υποτίθεται, μετριέται· και κατάλογος εκτός git ⇒ έξω από το repo, κάθε άλλη αποτυχία του git ⇒ ρίχνει.
  *   ΑΓ4–ΑΓ7 ταξινομείται ο ΣΤΟΧΟΣ (ADR-924 §8.13): junction προς tracked ⇒ ρίχνει · ρίζα μέσω junction ⇒ ίδια κρίση ·
  *          αποτυχία `realpath` εκτός «δεν υπάρχει» ⇒ ρίχνει · ανύπαρκτη διαδρομή κάτω από junction ⇒ λύνεται ο πρόγονος.
+ *   Α8/Α15/ΑΓ8 (ADR-924 §8.14) κάτω από ΓΝΩΣΤΟ αγνοημένο πρόγονο ⇒ καμία νέα κλήση git (1.000 διαδρομές ⇒ 1 `check-ignore`),
+ *          και η μνήμη ΔΕΝ αλλάζει την κρίση: κοινός αναγνώστης === φρέσκος === `git status --ignored`, μαζί με `!`.
  *   Μ1–Μ4  `scripts/lib/gate-commit-view/fs-read-sites.js`: πίνακας μορφών (ψευδώνυμο · DI · ενσωματωμένο `require` σε
  *          παρένθεση · `fs.promises` · `fs/promises` · μετονομασία · σκίαση ⇒ 0 · σχόλιο ⇒ 0).
  *   Ζ1–Ζ2  το ζωντανό δέντρο: τα σημεία που το regex έχανε, και οι αυθεντίες δηλωμένες ονομαστικά.
@@ -136,13 +138,15 @@ describe('Α — η αυθεντία περιβάλλοντος (ψεύτικο 
     expect(reader.listEnvironmentDir(abs, SPEED_ONLY)).toEqual([]);
   });
 
-  test('Α8 — μνήμη ανά ρίζα: ίδια διαδρομή ⇒ καμία νέα κλήση git· νέα διαδρομή ⇒ ΜΟΝΟ `check-ignore` για το νέο όνομα', () => {
+  test('Α8 — μνήμη ανά ρίζα: κάτω από ΓΝΩΣΤΟ αγνοημένο πρόγονο ⇒ καμία νέα κλήση git· κάτω από άγνωστο ⇒ ΕΝΑ `check-ignore`', () => {
     const { reader, calls } = readerOf({ ignored: ['node_modules'] });
-    reader.classify(path.join(tmp, 'node_modules/a/package.json'));
+    expect(reader.classify(path.join(tmp, 'node_modules/a/package.json'))).toBe(PLACEMENT.IGNORED_UNTRACKED);
     const before = calls.length;
-    reader.classify(path.join(tmp, 'node_modules/a/package.json'));
-    expect(calls.length).toBe(before);
-    reader.classify(path.join(tmp, 'node_modules/a/index.js'));
+    expect(reader.classify(path.join(tmp, 'node_modules/a/package.json'))).toBe(PLACEMENT.IGNORED_UNTRACKED);
+    expect(reader.classify(path.join(tmp, 'node_modules/a/index.js'))).toBe(PLACEMENT.IGNORED_UNTRACKED);
+    expect(reader.classify(path.join(tmp, 'node_modules/b/deep/LICENSE'))).toBe(PLACEMENT.IGNORED_UNTRACKED);
+    expect(calls.slice(before)).toEqual([]);
+    expect(reader.classify(path.join(tmp, 'src/a.ts'))).toBe(PLACEMENT.COMMIT_VIEW);
     expect(calls.slice(before)).toEqual(['check-ignore']);
   });
 
@@ -204,6 +208,22 @@ describe('Α — η αυθεντία περιβάλλοντος (ψεύτικο 
     expect(reads).toEqual([path.join(tmp, rel)]);
     expect(reader.listEnvironmentDir(path.join('node_modules', '.cache'), SPEED_ONLY)).toEqual(['x.json']);
     expect(reader.statEnvironment(rel, SPEED_ONLY)).not.toBeNull();
+  });
+
+  test('Α15 — κλίμακα (CHECK 3.84: ~2.000 κείμενα πακέτων): 1.000 διαδρομές κάτω από `node_modules` ⇒ 1 `check-ignore` + 1 `ls-files`', () => {
+    // Το ψεύτικο git αναφέρει τον φάκελο ως αγνοημένο ΕΠΙΤΗΔΕΣ, ενώ έχει tracked αρχείο (το αληθινό git δεν το κάνει, §8.14):
+    // έτσι ασκείται το `ls-files` του προγόνου — η κρίση «tracked ⇒ commit» δεν στηρίζεται στο `check-ignore`.
+    const { reader, calls } = readerOf({ ignored: ['node_modules'], tracked: ['node_modules/.pnpm/p7/node_modules/p7/LICENSE'] });
+    const placements = new Set();
+    for (let i = 0; i < 500; i += 1) {
+      for (const name of ['LICENSE', 'NOTICE']) {
+        placements.add(reader.classify(path.join(tmp, `node_modules/.pnpm/p${i}/node_modules/p${i}/${name}`)));
+      }
+    }
+    expect([...placements].sort()).toEqual([PLACEMENT.COMMIT_VIEW, PLACEMENT.IGNORED_UNTRACKED].sort());
+    expect(reader.classify(path.join(tmp, 'node_modules/.pnpm/p7/node_modules/p7/LICENSE'))).toBe(PLACEMENT.COMMIT_VIEW);
+    expect(calls.filter(c => c === 'check-ignore')).toHaveLength(1);
+    expect(calls.filter(c => c === 'ls-files')).toHaveLength(1);
   });
 });
 
@@ -292,6 +312,32 @@ describe('ΑΓ — η ίδια αυθεντία πάνω σε ΠΡΑΓΜΑΤΙΚ
     expect(reader.classify(path.join(tmp, 'node_modules/@x/core/NOT_YET'))).toBe(PLACEMENT.COMMIT_VIEW);
     expect(reader.classify(path.join(tmp, 'node_modules/a/NOT_YET'))).toBe(PLACEMENT.IGNORED_UNTRACKED);
   });
+
+  test('ΑΓ8 — η μνήμη ΔΕΝ αλλάζει την κρίση: κοινός αναγνώστης (δύο σειρές) === φρέσκος ανά διαδρομή === `git status --ignored`', () => {
+    git('init', '-q');
+    // `!` κάτω από αποκλεισμένο φάκελο (ΔΕΝ επανεισάγει) · `nm2/*` + `!nm2/foo/` (επανεισάγει) · tracked μέσα σε αγνοημένο.
+    write(tmp, '.gitignore', 'node_modules/\n!node_modules/foo/LICENSE\nnm2/*\n!nm2/foo/\nnm3/\n');
+    const files = ['nm2/foo/deep/x', 'nm3/foo/LICENSE', 'node_modules/foo/LICENSE', 'node_modules/bar/TRACKED',
+      'node_modules/bar/LICENSE', 'nm2/bar/LICENSE', 'nm2/foo/LICENSE', 'src/a.ts'];
+    for (const f of files) write(tmp, f, 'x');
+    git('add', '.gitignore');
+    git('add', '-f', 'node_modules/bar/TRACKED');
+    const truth = new Map(files.map(f => [f, PLACEMENT.COMMIT_VIEW]));
+    for (const line of git('status', '--porcelain', '--ignored', '-uall').stdout.split(/\r?\n/)) {
+      if (line.startsWith('!! ')) truth.set(line.slice(3), PLACEMENT.IGNORED_UNTRACKED);
+    }
+    const expected = files.map(f => [f, truth.get(f)]);
+    expect(expected.filter(([, p]) => p === PLACEMENT.IGNORED_UNTRACKED).map(([f]) => f).sort())
+      .toEqual(['nm2/bar/LICENSE', 'nm3/foo/LICENSE', 'node_modules/bar/LICENSE', 'node_modules/foo/LICENSE']);
+    const fresh = files.map(f => [f, createEnvironmentReader({ root: tmp }).classify(path.join(tmp, f))]);
+    const shared = createEnvironmentReader({ root: tmp });
+    const sharedForward = files.map(f => [f, shared.classify(path.join(tmp, f))]);
+    const sharedBack = createEnvironmentReader({ root: tmp });
+    const sharedBackward = [...files].reverse().map(f => [f, sharedBack.classify(path.join(tmp, f))]).reverse();
+    expect(fresh).toEqual(expected);
+    expect(sharedForward).toEqual(expected);
+    expect(sharedBackward).toEqual(expected);
+  });
 });
 
 describe('Μ — ο μετρητής AST: κάθε μορφή, όποιο όνομα κι αν πήρε η ανάγνωση', () => {
@@ -341,17 +387,17 @@ describe('Μ — ο μετρητής AST: κάθε μορφή, όποιο όνο
 describe('Ζ — το ζωντανό δέντρο', () => {
   const sitesOf = rel => findFsReadSites(fs.readFileSync(path.join(ROOT, rel), 'utf8'), rel);
 
-  test('Ζ1 — τα σημεία που το regex έχανε, τώρα μετρούν (gate-trap ≥2 · surfaces ≥2 · texts ≥5)', () => {
+  test('Ζ1 — τα σημεία που το regex έχανε, τώρα μετρούν (gate-trap ≥2)', () => {
     expect(sitesOf('scripts/lib/gate-trap.js').length).toBeGreaterThanOrEqual(2);
-    expect(sitesOf('scripts/lib/third-party-notices/surfaces.js').length).toBeGreaterThanOrEqual(2);
-    expect(sitesOf('scripts/lib/third-party-notices/texts.js').length).toBeGreaterThanOrEqual(5);
   });
 
   test('Ζ2 — οι δύο αυθεντίες εκτός εισόδου δηλώνονται ΟΝΟΜΑΣΤΙΚΑ, και οι καλούντες τους έχουν 0 ωμά σημεία', () => {
     expect(READ_AUTHORITIES.has('scripts/lib/environment-read.js')).toBe(true);
     expect(READ_AUTHORITIES.has('scripts/lib/gate-trap.js')).toBe(true);
     for (const rel of ['scripts/lib/cache/content-pack.js', 'scripts/lib/toolchain-digest.js',
-      'scripts/lib/domain-vocabulary/scan-cache.js']) {
+      'scripts/lib/domain-vocabulary/scan-cache.js',
+      'scripts/lib/third-party-notices/surfaces.js', 'scripts/lib/third-party-notices/texts.js',
+      'scripts/lib/license-policy/inventory.js']) {
       expect({ rel, reads: sitesOf(rel) }).toEqual({ rel, reads: [] });
     }
   });

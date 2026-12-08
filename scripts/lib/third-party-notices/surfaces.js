@@ -32,10 +32,8 @@
 
 'use strict';
 
-const fs = require('node:fs');
-const path = require('node:path');
-
 const { SURFACE } = require('./judge');
+const { openGateInput } = require('../gate-input');
 
 const SNAPSHOT_FILE = '.third-party-surfaces.json';
 
@@ -89,13 +87,16 @@ function packagesFromStats(stats) {
  * Το στιγμιότυπο επιφανειών. Fail-closed: αν λείπει, **κάθε** πακέτο γίνεται `surface-unknown`
  * (⛔ zero-tol) αντί να θεωρηθεί σιωπηλά «server».
  *
+ * `input` (ADR-924 · CHECK 3.107): η είσοδος της πύλης — με `--index` το στιγμιότυπο ΤΟΥ COMMIT, όχι μια
+ * αστάδιοποίητη εκδοχή του δίσκου. Χωρίς `input` ⇒ ο δίσκος της `repoRoot`, ανοιγμένος μόνο εδώ.
+ *
  * @returns {{ok: true, snapshot: object} | {ok: false, detail: string}}
  */
-function loadSnapshot(repoRoot, { readFile = fs.readFileSync, exists = fs.existsSync } = {}) {
-  const file = path.join(repoRoot, SNAPSHOT_FILE);
-  if (!exists(file)) return { ok: false, detail: `λείπει το ${SNAPSHOT_FILE} — σπείρε το από το CI (bundle-ratchet, seed=true)` };
+function loadSnapshot(repoRoot, { input } = {}) {
+  const text = (input || openGateInput({ root: repoRoot })).read(SNAPSHOT_FILE);
+  if (text === null) return { ok: false, detail: `λείπει το ${SNAPSHOT_FILE} — σπείρε το από το CI (bundle-ratchet, seed=true)` };
   try {
-    const snapshot = JSON.parse(readFile(file, 'utf8'));
+    const snapshot = JSON.parse(text);
     if (!Array.isArray(snapshot.browser)) return { ok: false, detail: `${SNAPSHOT_FILE}: λείπει η λίστα «browser»` };
     return { ok: true, snapshot };
   } catch (error) {

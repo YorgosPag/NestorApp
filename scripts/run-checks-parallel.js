@@ -985,7 +985,7 @@ if (!process.env.SKIP_SENDER_AUTHORITY) {
 // (η μέτρηση θέλει `next build` ⇒ συμβολαιακά CI, N.17) — αλλά ανακοινώνεται δυνατά. Ποτέ
 // ψευδώς πράσινο: το μήνυμα λέει «δεν απαντήθηκε», όχι «καθαρό».
 if (!process.env.SKIP_THIRD_PARTY_NOTICES) {
-  addThread('3.84', 'Third-party notices', 'scripts/check-third-party-notices.js', []);
+  addThread('3.84', 'Third-party notices', 'scripts/check-third-party-notices.js', ['--index']);
 }
 
 // CHECK 3.85 — ΟΙ ΕΚΔΟΣΕΙΣ ΤΩΝ ΝΟΜΙΚΩΝ ΚΕΙΜΕΝΩΝ (ADR-861 Φ3). «Είναι κάθε νομικό κείμενο μια

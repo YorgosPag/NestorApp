@@ -39,6 +39,8 @@ const PROJECT_ROOT = path.resolve(__dirname, '..', '..', '..');
 const MAX_BUFFER = 64 * 1024 * 1024;
 const LOCKFILE = 'pnpm-lock.yaml';
 const INSTALLED_LOCKFILE = path.join('node_modules', '.pnpm', 'lock.yaml');
+/** Η ετικέτα της ΠΡΑΓΜΑΤΙΚΗΣ προέλευσης του lockfile του commit (`input.mode`), ώστε το μήνυμα να λέει τι κρίθηκε. */
+const LOCKFILE_ORIGIN = Object.freeze({ index: 'ευρετήριο', disk: 'δίσκος' });
 
 /** Στα Windows το `pnpm` είναι `pnpm.cmd` ⇒ χρειάζεται shell. Τα ορίσματα είναι σταθερά. */
 const PNPM_LICENSES_COMMAND = Object.freeze({
@@ -112,15 +114,17 @@ const normalizeNewlines = toLf;
 /**
  * Το lockfile **του commit**: `staged` = το blob του ευρετηρίου (`git show :pnpm-lock.yaml`,
  * ό,τι θα περιέχει το commit) · `worktree` = το αρχείο της εισόδου `input` (CI, μετά το checkout· προεπιλογή ο δίσκος).
- * @returns {{ok: true, text: string} | {ok: false, outcome: string, detail: string, command: string, stderr: string}}
+ * `origin` = ό,τι διαβάστηκε στην πράξη: υπό `--index` ο κλάδος `worktree` διαβάζει το **ευρετήριο**, όχι τον δίσκο (ADR-924 §8.14).
+ * @returns {{ok: true, text: string, origin: string} | {ok: false, outcome: string, detail: string, command: string, stderr: string}}
  */
 function readCommitLockfile({ repoRoot = PROJECT_ROOT, source = 'worktree', input } = {}) {
   if (source === 'worktree') {
-    const text = (input || openGateInput({ root: repoRoot })).read(LOCKFILE);
+    const gateInput = input || openGateInput({ root: repoRoot });
+    const text = gateInput.read(LOCKFILE);
     if (text === null) {
       return { ok: false, outcome: 'missing', detail: `λείπει το ${LOCKFILE}`, command: `read ${path.join(repoRoot, LOCKFILE)}`, stderr: '' };
     }
-    return { ok: true, text };
+    return { ok: true, text, origin: LOCKFILE_ORIGIN[gateInput.mode] };
   }
   if (source !== 'staged') throw new Error(`άγνωστη πηγή lockfile «${source}» (staged | worktree)`);
   const result = spawnSync('git', ['show', `:${LOCKFILE}`], { cwd: repoRoot, encoding: 'utf8', maxBuffer: MAX_BUFFER });
@@ -128,7 +132,7 @@ function readCommitLockfile({ repoRoot = PROJECT_ROOT, source = 'worktree', inpu
   if (cls.outcome !== SPAWN_OUTCOME.RAN) {
     return { ok: false, ...cls, command: `git show :${LOCKFILE}`, stderr: result.stderr || '' };
   }
-  return { ok: true, text: result.stdout };
+  return { ok: true, text: result.stdout, origin: LOCKFILE_ORIGIN.index };
 }
 
 /**
@@ -148,8 +152,8 @@ function checkLockfileDrift({ repoRoot = PROJECT_ROOT, source = 'worktree', inpu
   }
   const same = normalizeNewlines(commit.text) === normalizeNewlines(installed);
   return same
-    ? { state: 'in-sync', detail: `${LOCKFILE} (${source}) = ${INSTALLED_LOCKFILE}`, lockfileText: commit.text }
-    : { state: 'drift', detail: `το ${LOCKFILE} (${source}) ΔΙΑΦΕΡΕΙ από εκείνο με το οποίο εγκαταστάθηκε το node_modules — τρέξε pnpm install`, lockfileText: commit.text };
+    ? { state: 'in-sync', detail: `${LOCKFILE} (${commit.origin}) = ${INSTALLED_LOCKFILE}`, lockfileText: commit.text }
+    : { state: 'drift', detail: `το ${LOCKFILE} (${commit.origin}) ΔΙΑΦΕΡΕΙ από εκείνο με το οποίο εγκαταστάθηκε το node_modules — τρέξε pnpm install`, lockfileText: commit.text };
 }
 
 /**

@@ -126,25 +126,11 @@ function ancestorsOf(rel) {
 }
 
 /**
- * Ο ταξινομητής μιας ρίζας, με μνήμη ανά διεργασία. Ένας αγνοημένος φάκελος (π.χ. `node_modules`) ρωτιέται ΜΙΑ φορά,
- * και ρωτιέται επίσης ΜΙΑ φορά ποια αρχεία του παρακολουθούνται (ένα tracked αρχείο μέσα σε αγνοημένο φάκελο ανήκει στο
- * commit). Όλες οι επόμενες διαδρομές κάτω από αυτόν δεν χρειάζονται άλλη κλήση git.
- *
- * 🔗 Ταξινομείται ο ΣΤΟΧΟΣ, όχι το όνομα (ADR-924 §8.13): το `node_modules/@geo-alert/core` είναι junction προς το tracked
- * `packages/core`· με λεξική διαδρομή θα ήταν «αγνοημένο» και η αυθεντία θα διάβαζε περιεχόμενο του commit ως περιβάλλον.
- * Ρίζα · φάκελοι git · στόχος περνούν ΟΛΑ από το ίδιο `realOrLexical`, ώστε να συγκρίνονται στον ίδιο χώρο ονομάτων.
- * @param {{root: string, git?: (root: string, args: string[], input?: string) => {status: number, stdout: string},
- *          realpath?: (p: string) => string}} options
+ * Οι φάκελοι git μιας ρίζας (`--absolute-git-dir` · `--git-common-dir`), λυμένοι από το ίδιο `real` με τον στόχο, με
+ * μνήμη. `gitDirsOf()` = `null` αν η ρίζα δεν είναι repo· ΜΟΝΟ το `NotARepositoryError` πιάνεται (fail-closed).
  */
-function createPlacementClassifier({ root, git = spawnGit, realpath = fs.realpathSync.native }) {
-  const ignored = new Map();
-  const trackedUnder = new Map();
-  const real = (abs) => realOrLexical(abs, realpath);
-  let realRoot;
-  const rootOf = () => (realRoot === undefined ? (realRoot = real(path.resolve(root))) : realRoot);
+function createGitDirLocator({ root, git, real }) {
   let gitDirs;
-
-  /** Οι φάκελοι git της ρίζας, ή `null` αν η ρίζα δεν είναι repo. ΜΟΝΟ το `NotARepositoryError` πιάνεται. */
   const gitDirsOf = () => {
     if (gitDirs !== undefined) return gitDirs;
     try {
@@ -156,7 +142,25 @@ function createPlacementClassifier({ root, git = spawnGit, realpath = fs.realpat
     }
     return gitDirs;
   };
-  const inGitDir = (abs) => gitDirsOf().some(dir => !escapesBase(path.relative(dir, abs)));
+  return { gitDirsOf, inGitDir: (abs) => gitDirsOf().some(dir => !escapesBase(path.relative(dir, abs))) };
+}
+
+/**
+ * Η μνήμη αγνόησης μιας ρίζας: `check-ignore` (δέσμη ανά αλυσίδα) + `ls-files` ανά αγνοημένο φάκελο. `placementOf(rel)`
+ * κρίνει διαδρομή ΜΕΣΑ στη ρίζα και ΕΚΤΟΣ git dir: IGNORED_UNTRACKED ή COMMIT_VIEW.
+ *
+ * ⚡ Κάτω από ΗΔΗ γνωστό αγνοημένο πρόγονο ΚΑΜΙΑ κλήση git (ADR-924 §8.14): χωρίς αυτό, 1 spawn ανά νέα διαδρομή κάτω από
+ *    το `node_modules` (CHECK 3.84: 2.062 spawns, ~60 s) για μια απάντηση που δεν χρησιμοποιούνταν ποτέ.
+ * 📚 Γιατί αρκεί ΟΠΟΙΟΣΔΗΠΟΤΕ αγνοημένος πρόγονος (όχι ο ρηχότερος): (α) «It is not possible to re-include a file if a parent
+ *    directory of that file is excluded» (https://git-scm.com/docs/gitignore) — ένα `!` κάτω από αποκλεισμένο φάκελο ΔΕΝ
+ *    επανεισάγει (μετρημένο, git 2.54: `check-ignore -v` το αποδίδει στον κανόνα του φακέλου, `status --ignored` = `!!`)·
+ *    (β) το `ls-files -- D` περιέχει το `rel` ⇔ το `rel` είναι tracked, για ΚΑΘΕ πρόγονο D. Φάκελος με tracked περιεχόμενο
+ *    ΔΕΝ αναφέρεται ως αγνοημένος (μετρημένο), άρα εκεί η ερώτηση πέφτει ανά αρχείο: περισσότερα spawns, ποτέ λάθος κρίση.
+ */
+function createIgnoreMemory({ root, git }) {
+  const ignored = new Map();
+  const trackedUnder = new Map();
+  const ignoredAncestorOf = (rel) => ancestorsOf(rel).find(dir => ignored.get(dir) === true);
   const askIgnored = (paths) => {
     const unknown = paths.filter(p => !ignored.has(p));
     if (unknown.length === 0) return;
@@ -171,6 +175,36 @@ function createPlacementClassifier({ root, git = spawnGit, realpath = fs.realpat
     }
     return trackedUnder.get(dir);
   };
+  return {
+    placementOf(rel) {
+      let ancestor = ignoredAncestorOf(rel);
+      if (ancestor === undefined) {
+        askIgnored([...ancestorsOf(rel), rel]);
+        ancestor = ignoredAncestorOf(rel);
+      }
+      if (ancestor !== undefined) return trackedIn(ancestor).has(rel) ? PLACEMENT.COMMIT_VIEW : PLACEMENT.IGNORED_UNTRACKED;
+      return ignored.get(rel) ? PLACEMENT.IGNORED_UNTRACKED : PLACEMENT.COMMIT_VIEW;
+    },
+  };
+}
+
+/**
+ * Ο ταξινομητής μιας ρίζας, με μνήμη ανά διεργασία. Ένας αγνοημένος φάκελος (π.χ. `node_modules`) ρωτιέται ΜΙΑ φορά,
+ * και ρωτιέται επίσης ΜΙΑ φορά ποια αρχεία του παρακολουθούνται (ένα tracked αρχείο μέσα σε αγνοημένο φάκελο ανήκει στο
+ * commit). Όλες οι επόμενες διαδρομές κάτω από αυτόν δεν χρειάζονται άλλη κλήση git (`createIgnoreMemory`).
+ *
+ * 🔗 Ταξινομείται ο ΣΤΟΧΟΣ, όχι το όνομα (ADR-924 §8.13): το `node_modules/@geo-alert/core` είναι junction προς το tracked
+ * `packages/core`· με λεξική διαδρομή θα ήταν «αγνοημένο» και η αυθεντία θα διάβαζε περιεχόμενο του commit ως περιβάλλον.
+ * Ρίζα · φάκελοι git · στόχος περνούν ΟΛΑ από το ίδιο `realOrLexical`, ώστε να συγκρίνονται στον ίδιο χώρο ονομάτων.
+ * @param {{root: string, git?: (root: string, args: string[], input?: string) => {status: number, stdout: string},
+ *          realpath?: (p: string) => string}} options
+ */
+function createPlacementClassifier({ root, git = spawnGit, realpath = fs.realpathSync.native }) {
+  const real = (abs) => realOrLexical(abs, realpath);
+  let realRoot;
+  const rootOf = () => (realRoot === undefined ? (realRoot = real(path.resolve(root))) : realRoot);
+  const { gitDirsOf, inGitDir } = createGitDirLocator({ root, git, real });
+  const memory = createIgnoreMemory({ root, git });
 
   /** @returns {string} μία από τις τιμές του `PLACEMENT` */
   return function classify(abs) {
@@ -179,13 +213,7 @@ function createPlacementClassifier({ root, git = spawnGit, realpath = fs.realpat
     if (rel === null || gitDirsOf() === null) return PLACEMENT.OUTSIDE_REPO;
     if (rel === '') return PLACEMENT.COMMIT_VIEW;
     if (inGitDir(resolved)) return PLACEMENT.GIT_DIR;
-    const chain = [...ancestorsOf(rel), rel];
-    askIgnored(chain);
-    const ignoredAncestor = ancestorsOf(rel).find(dir => ignored.get(dir));
-    if (ignoredAncestor !== undefined) {
-      return trackedIn(ignoredAncestor).has(rel) ? PLACEMENT.COMMIT_VIEW : PLACEMENT.IGNORED_UNTRACKED;
-    }
-    return ignored.get(rel) ? PLACEMENT.IGNORED_UNTRACKED : PLACEMENT.COMMIT_VIEW;
+    return memory.placementOf(rel);
   };
 }
 
