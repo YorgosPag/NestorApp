@@ -144,7 +144,9 @@ function readDiskText(abs) {
 
 /**
  * @param {object} args
- * @param {object} args.graph  ο γράφος module — για τις εισαγωγές και τις αλυσίδες re-export
+ * @param {object|(() => object)} args.graph  ο γράφος module — για τις εισαγωγές και τις αλυσίδες re-export.
+ *   Συνάρτηση ⇒ ανοίγει **μόνο** όταν κάποιο αρχείο χρειαστεί AST (CHECK 3.8: ο hook κρίνει λίγα σταδιοποιημένα
+ *   αρχεία, και τα περισσότερα τα διαβάζει ολόκληρα ο κοινός εξαγωγέας — κανένα άνοιγμα γράφου).
  * @param {Map<string,string[]>} args.bundles  `loadNamespaceBundles()` (ό,τι ξέρει ήδη ο κοινός εξαγωγέας)
  * @param {(abs: string) => ?string} [args.readText]  ADR-744 §31: από πού έρχεται το κείμενο (δίσκος ή
  *   ευρετήριο) — ποτέ `fs` απευθείας, αλλιώς η πύλη `--index` θα διάβαζε ξένη αστάδιοποίητη δουλειά
@@ -154,9 +156,17 @@ function readDiskText(abs) {
  */
 function createNamespaceDeclarationReader({ graph, bundles, readText = readDiskText }) {
   const sources = new Map();
+  let opened = typeof graph === 'function' ? null : { graph, resolve: MG.createResolver(graph) };
+  const open = () => {
+    if (opened === null) {
+      const built = graph();
+      opened = { graph: built, resolve: MG.createResolver(built) };
+    }
+    return opened;
+  };
   const ctx = {
-    graph,
-    resolve: MG.createResolver(graph),
+    get graph() { return open().graph; },
+    get resolve() { return open().resolve; },
     parse(abs) {
       if (!sources.has(abs)) {
         const text = readText(abs);

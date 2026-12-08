@@ -179,9 +179,82 @@ describe('Β — ΜΙΑ μηχανή μετράει, όχι δύο', () => {
     for (const f of ['check-i18n-missing-keys.js', 'generate-i18n-keys-baseline.js']) {
       const src = fs.readFileSync(path.join(REPO, 'scripts', f), 'utf8');
       // η πύλη χτίζει τα deps ανά ΕΙΣΟΔΟ (ADR-924: `--index` ⇒ τα locale του commit) — ίδια μηχανή, άλλο όνομα
-      expect(src).toMatch(/collectMissingKeys\(content, (?:DEPS|deps)\)/);
+      // το `file` περνά ΠΑΝΤΑ: χωρίς αυτό τα namespaces τα δίνει μόνο το regex (ομάδα Γ)
+      expect(src).toMatch(/collectMissingKeys\(content, (?:DEPS|deps), file\)/);
       expect(src).not.toMatch(/function\s+extractTCalls\s*\(/);
     }
   });
 });
 
+
+/**
+ * Γ — «ΠΟΙΑ NAMESPACES ΔΗΛΩΝΕΙ;» το ρωτά ο ΙΔΙΟΣ αναγνώστης AST με τη CHECK 3.34 (ADR-777 §8.41 · ADR-744 §27).
+ *
+ * 🔴 Το περιστατικό (2026-12-08): `useTranslation([...COMMON_NAMESPACES, 'parking'])` ⇒ ο εξαγωγέας regex
+ * κρατούσε ΜΟΝΟ το `'parking'` ⇒ 17 ψευδώς «λείποντα» κλειδιά του `common-sales` μπλόκαραν commit· και το
+ * `useTranslation([...NS])` έδινε ΜΗΔΕΝ namespaces ⇒ το αρχείο δεν κρινόταν καθόλου. Εκτελείται η ΠΡΑΓΜΑΤΙΚΗ
+ * καλωδίωση (`makeDeps` + είσοδος δίσκου + on-demand γράφος) σε μικρό αποθετήριο — όχι fixture deps.
+ */
+describe('Γ — τα δηλωμένα namespaces τα δίνει ο αναγνώστης AST, όχι το regex', () => {
+  const os = require('node:os');
+  const extract = require('../lib/i18n-namespace-extract');
+  const { collectMissingKeys, makeDeps } = require('../lib/i18n-missing-keys-ratchet');
+  const { openGateInput } = require('../lib/gate-input');
+
+  const FILES = {
+    'tsconfig.base.json': JSON.stringify({ compilerOptions: { baseUrl: '.', paths: { '@/*': ['src/*'] } } }),
+    'src/i18n/namespace-bundles.ts': "export const COMMON_NAMESPACES = ['common', 'common-sales'] as const;\n",
+    'src/i18n/locales/el/common.json': '{}',
+    'src/i18n/locales/el/common-sales.json': JSON.stringify({ salesParking: { pageTitle: 'Θέσεις' } }),
+    'src/i18n/locales/el/parking.json': JSON.stringify({ types: { standard: 'Κανονική' } }),
+    'src/ns/decl.ts': "export const PARKING_NS = ['parking'] as const;\n",
+    'src/a/spread-bundle.tsx': "import { COMMON_NAMESPACES } from '@/i18n/namespace-bundles';\n"
+      + "const { t } = useTranslation([...COMMON_NAMESPACES, 'parking']);\n"
+      + "t('salesParking.pageTitle'); t('types.standard'); t('nowhere.key');\n",
+    'src/a/spread-local.tsx': "const NS = ['parking'] as const;\nconst { t } = useTranslation([...NS]);\n"
+      + "t('types.standard'); t('gone.key');\n",
+    'src/a/imported.tsx': "import { PARKING_NS } from '@/ns/decl';\nconst { t } = useTranslation(PARKING_NS);\n"
+      + "t('types.standard'); t('also.gone');\n",
+    'src/a/opaque.tsx': "export function C({ ns }) { const { t } = useTranslation(ns); return t('a.b'); }\n",
+  };
+
+  let root;
+  let deps;
+  beforeAll(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'i18n-38-'));
+    for (const [rel, text] of Object.entries(FILES)) {
+      fs.mkdirSync(path.dirname(path.join(root, rel)), { recursive: true });
+      fs.writeFileSync(path.join(root, rel), text);
+    }
+    deps = makeDeps(root, extract, openGateInput({ root }));
+  });
+  afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
+
+  const missing = (rel) => {
+    const out = collectMissingKeys(fs.readFileSync(path.join(root, rel), 'utf8'), deps, rel);
+    return out === null ? null : out.missingKeys.map(k => k.key);
+  };
+
+  // το περιστατικό — και ο παρονομαστής στο ίδιο αρχείο: το `nowhere.key` ΠΡΕΠΕΙ να λείπει
+  it('Γ1 — `[...BUNDLE, ns]`: τα κλειδιά του bundle ΛΥΝΟΝΤΑΙ, το ανύπαρκτο όχι', () => {
+    expect(missing('src/a/spread-bundle.tsx')).toEqual(['nowhere.key']);
+  });
+
+  it('Γ2 — `[...ΤΟΠΙΚΗ_ΣΤΑΘΕΡΑ]`: το αρχείο ΚΡΙΝΕΤΑΙ (πριν: μηδέν namespaces ⇒ καμία κρίση)', () => {
+    expect(missing('src/a/spread-local.tsx')).toEqual(['gone.key']);
+  });
+
+  it('Γ3 — εισαγόμενη σταθερά (μέσω alias `@/`): το αρχείο ΚΡΙΝΕΤΑΙ', () => {
+    expect(missing('src/a/imported.tsx')).toEqual(['also.gone']);
+  });
+
+  // ⚠️ ό,τι δεν αποτιμάται στατικά ΔΕΝ μαντεύεται — ίδια συμπεριφορά με πριν
+  it('Γ4 — αδιαφανές όρισμα (prop) ⇒ δεν κρίνεται', () => {
+    expect(missing('src/a/opaque.tsx')).toBeNull();
+  });
+
+  it('Γ5 — χωρίς `file` (fixtures) μένει ο εξαγωγέας regex — η παλιά, στενή απάντηση', () => {
+    const text = fs.readFileSync(path.join(root, 'src/a/spread-local.tsx'), 'utf8');
+    expect(collectMissingKeys(text, deps)).toBeNull();
+  });
+});

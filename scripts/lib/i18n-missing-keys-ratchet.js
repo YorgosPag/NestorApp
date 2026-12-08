@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 const fs = require('node:fs');
 const path = require('node:path');
+const { toPosix } = require('./posix-path');
 
 
 /**
@@ -54,6 +55,41 @@ function makeLocaleReader(localeDir, input = null) {
 }
 
 /**
+ * «ΠΟΙΑ NAMESPACES ΔΗΛΩΝΕΙ ΑΥΤΟ ΤΟ ΑΡΧΕΙΟ;» — ο ΙΔΙΟΣ αναγνώστης με τη CHECK 3.34 (ADR-744 §27).
+ *
+ * 🔴 ΤΟ ΤΥΦΛΟ ΣΗΜΕΙΟ, ΜΕΤΡΗΜΕΝΟ (2026-12-08, ADR-777 §8.41). Ο κοινός εξαγωγέας (regex) διαβάζει κυριολεκτικά
+ * και ονόματα bundle — τίποτε άλλο. Στο `useTranslation([...COMMON_NAMESPACES, 'parking'])` κρατούσε **μόνο**
+ * το `'parking'` και ανέφερε «λείπει» για 17 κλειδιά του `common-sales` που η εφαρμογή **λύνει** (ψευδώς θετικό
+ * που μπλόκαρε commit)· στο `useTranslation([...NS])` / `useTranslation(SPATIAL_TOUR_NS)` έβλεπε **μηδέν**
+ * namespaces ⇒ το αρχείο **δεν κρινόταν καθόλου** (31 κλήσεις με εξάπλωση στο `src/`). Ο σωστός αναγνώστης
+ * (AST: τοπικό `const`, εισαγωγή, αλυσίδα re-export, εξάπλωση) υπήρχε ήδη — τον χρησιμοποιούσε μόνο η 3.34.
+ *
+ * ⚡ Ο γράφος ανοίγει **μόνο** αν κάποιο αρχείο χρειαστεί AST· τα αρχεία με σκέτες μορφές τα κρίνει ο εξαγωγέας.
+ * ⚠️ Ό,τι δεν αποτιμάται στατικά (prop, παράμετρος) μένει **αδιαφανές** — όπως πριν, δεν το μαντεύουμε.
+ *
+ * @returns {(file: string) => {namespaces: string[], opaque: object[]}}  `file` σχετικό ή απόλυτο
+ */
+function makeDeclarationReader(repoRoot, bundles, input) {
+  let read = null;
+  return function readDeclarations(file) {
+    if (read === null) {
+      // lazy: το `typescript` (~490ms) το πληρώνει μόνο όποιος κρίνει αρχείο
+      const { createNamespaceDeclarationReader } = require('./i18n-shell-slice/namespace-declarations');
+      const { openInputGraph } = require('./i18n/input-graph');
+      const { openGateInput } = require('./gate-input');
+      const view = input || openGateInput({ root: repoRoot });
+      read = createNamespaceDeclarationReader({
+        graph: () => openInputGraph(view).graph,
+        bundles,
+        readText: (abs) => view.read(abs),
+      });
+    }
+    const root = input ? input.root : repoRoot;
+    return read(toPosix(path.resolve(root, file)));
+  };
+}
+
+/**
  * Η ΚΑΛΩΔΙΩΣΗ, ΜΙΑ ΦΟΡΑ.
  *
  * 🔑 Ο τελευταίος κλώνος που έμεινε μετά την ενοποίηση της μέτρησης ήταν το **στήσιμο**
@@ -72,9 +108,11 @@ function makeLocaleReader(localeDir, input = null) {
  * @param {object} extract  το `scripts/lib/i18n-namespace-extract` SSoT
  */
 function makeDeps(repoRoot, extract, input = null) {
+  const bundles = extract.loadNamespaceBundles(repoRoot, input);
   return {
-    bundles: extract.loadNamespaceBundles(repoRoot, input),
+    bundles,
     compat: extract.loadCompatNamespaces(repoRoot, input),
+    readDeclarations: makeDeclarationReader(repoRoot, bundles, input),
     loadLocale: makeLocaleReader(path.join(repoRoot, 'src', 'i18n', 'locales', 'el'), input),
     extractNamespaces: extract.extractNamespaces,
     extractTCalls: extract.extractTCalls,
@@ -142,9 +180,13 @@ function judgeAgainstBaseline(missingKeys, rawBaseline) {
  *          keyExists: Function}} deps
  * @returns {?{missingKeys: Array<{key:string,index:number,bucket:string}>,
  *            namespaces: string[]}}  null όταν το αρχείο δεν δηλώνει namespace
+ * @param {string} [file]  το αρχείο του `content` — με αυτό τα namespaces τα δίνει ο αναγνώστης AST
+ *   (`readDeclarations`)· χωρίς αυτό (fixtures) μόνο ο εξαγωγέας regex
  */
-function collectMissingKeys(content, deps) {
-  const declared = deps.extractNamespaces(content, deps.bundles);
+function collectMissingKeys(content, deps, file) {
+  const declared = file && deps.readDeclarations
+    ? deps.readDeclarations(file).namespaces
+    : deps.extractNamespaces(content, deps.bundles);
   if (declared.length === 0) return null;
   const namespaces = deps.withCompatNamespaces(declared, deps.compat);
 

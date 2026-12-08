@@ -30,29 +30,15 @@
 const path = require('node:path');
 
 const MG = require('../module-graph');
-const { TS_PATH_ALIAS_CONFIG } = require('../i18n-shell-slice/global-inputs');
 const { isConfigLabelScope } = require('./config-label-keys');
+const { openInputGraph } = require('./input-graph');
 
 const RESOLVER_FILE = 'src/components/generic/i18n/translate-field-value.ts';
-const PRODUCTION_SOURCE = (rel) => /\.(ts|tsx)$/.test(rel) && !/(__tests__|\.test\.|\.spec\.|\.stories\.|\.d\.ts$)/.test(rel);
 
+// Ο γράφος της εισόδου ζει ΜΙΑ φορά στο `input-graph.js` (μοιράζεται με τη CHECK 3.8). Μετρημένο: το κόστος
+// είναι η ΑΝΑΓΝΩΣΗ (~21.600 αρχεία, ~5″), όχι το parse — κάθε κείμενο διαβάζεται μία φορά.
 function openGraph(input) {
-  const root = MG.toPosix(path.resolve(input.root));
-  const files = input.files(['src'], { accept: PRODUCTION_SOURCE }).map(MG.toPosix);
-  // Μετρημένο: το κόστος είναι η ΑΝΑΓΝΩΣΗ (~21.600 αρχεία, ~5″), όχι το parse — κάθε κείμενο διαβάζεται μία φορά.
-  const texts = new Map();
-  const readText = (abs) => {
-    if (!texts.has(abs)) texts.set(abs, input.read(abs));
-    return texts.get(abs);
-  };
-  const graph = MG.createOnDemandGraph({
-    projectRoot: root,
-    // Το tsconfig κι αυτό από την ΕΙΣΟΔΟ (ADR-924 · άγκυρα Δ1 του `gate-input.test.js` — το έπιασε στην πρώτη εκτέλεση).
-    aliases: MG.readTsPathAliases(root, TS_PATH_ALIAS_CONFIG, (abs) => input.read(abs)),
-    files,
-    readText,
-    onParseError: () => {},
-  });
+  const { root, files, graph } = openInputGraph(input);
   return { root, files, graph, resolve: MG.createResolver(graph), rel: (abs) => MG.toPosix(path.relative(root, abs)) };
 }
 

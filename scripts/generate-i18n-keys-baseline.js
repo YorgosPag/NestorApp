@@ -51,7 +51,7 @@ let total = 0;
 
 for (const file of files) {
   const content = fs.readFileSync(file, 'utf8');
-  const found = collectMissingKeys(content, DEPS);
+  const found = collectMissingKeys(content, DEPS, file);
   if (!found) continue;
   const missing = found.missingKeys.filter(k => k.bucket === 'bare').length;
   const missingExplicit = found.missingKeys.filter(k => k.bucket === 'explicit').length;

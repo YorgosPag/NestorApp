@@ -72,10 +72,11 @@ const inScope = (file) => /\.(ts|tsx)$/.test(file)
   && !/(__tests__|\.test\.|\.spec\.|\.stories\.|scripts\/|\.config\.)/.test(file);
 
 /** Τα λείποντα κλειδιά ενός αρχείου (με γραμμή) — `null` ⇒ δεν κρίνεται. */
-function missingKeysOf(content, deps) {
+function missingKeysOf(content, deps, file) {
   // MIA MHXANH gia tin pyli KAI ti baseline (ADR-777 8.41). Dyo klhseis ths idias
   // metrisis apeklinan gia mines: 114 enanti 6 sto idio dentro.
-  const found = collectMissingKeys(content, deps);
+  // To `file` dinei ta namespaces apo ton anagnosti AST (spread · stathera · eisagogi), oxi mono regex.
+  const found = collectMissingKeys(content, deps, file);
   if (!found) return null;
   return {
     namespaces: found.namespaces,
@@ -128,7 +129,7 @@ function run(files, input = commitInput(REPO_ROOT)) {
   let hasBlock = false;
   for (const file of files) {
     if (!inScope(file) || !input.exists(file)) continue;
-    const found = missingKeysOf(input.read(file), deps);
+    const found = missingKeysOf(input.read(file), deps, file);
     if (!found || found.missingKeys.length === 0) continue;
     if (judgeFile(file, found, baseline)) hasBlock = true;
   }

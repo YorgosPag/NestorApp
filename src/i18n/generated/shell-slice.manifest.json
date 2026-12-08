@@ -178,7 +178,7 @@
       "scripts/lib/i18n-shell-slice/lazy-routes.js": "e388430e068688c629a9a4b28d704dca1109a803e0d2b70b21aa1c51759ed61a",
       "scripts/lib/i18n-shell-slice/ledger.js": "365f9a9bf4f706fb56b83a7ba5a79665f7063dd45c6f7c26b9a0677c68fa5d77",
       "scripts/lib/i18n-shell-slice/manifest-build.js": "11caf33b1d10ff981955738a9bbfe25013301bc703e618976e9a47ab725c7ef7",
-      "scripts/lib/i18n-shell-slice/namespace-declarations.js": "5c1b5259f46a9990026495e640fbd79af8adc08d64742a7de885c477174f64ca",
+      "scripts/lib/i18n-shell-slice/namespace-declarations.js": "ae9f1f26ea8936400289da5a8e6c209f3a84932c1a72c1fe317ae09b56147278",
       "scripts/lib/i18n-shell-slice/namespace-inheritance.js": "f0436e307217d76da0d186bfa1c03fd26b813418a64991f3d5377eb579315b97",
       "scripts/lib/i18n-shell-slice/plan.js": "a0b423d734dcc1dca8ca5ec741c140228d6e94a8d9502080f8a86d47ae49c8c3",
       "scripts/lib/i18n-shell-slice/route-ledger.js": "0524a5165f6a17dec08b86b1cf2b3c44ed6e7fff4ce6809cfdc34506928f1be8",
@@ -216,7 +216,7 @@
     "navigation",
     "search-results"
   ],
-  "inputsSha256": "88facb0a8636c12e0a91c863961c38783b634505c52c39814d80734f99996712",
+  "inputsSha256": "b69d97a66850eba7d5c9021f4cc3e875fd7a5003033fcdf2eb9d3d4fcd0c76b0",
   "languages": [
     "el"
   ],
