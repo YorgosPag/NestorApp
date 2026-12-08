@@ -42,6 +42,7 @@ import {
   INTERNAL_WEBHOOK_SIGNATURE_HEADER,
   signInternalWebhook,
 } from '../generated/lib/webhooks/internal-webhook-signature';
+import { isLoopbackUrl } from '../shared/loopback-url';
 
 /** Same value as the app's `INTERNAL_WEBHOOK_SECRET` (Netcup env). Secret Manager — never in config. */
 const INTERNAL_WEBHOOK_SECRET = defineSecret('INTERNAL_WEBHOOK_SECRET');
@@ -58,6 +59,8 @@ export interface RelayDeps {
   readonly send: (url: string, init: { method: 'POST'; headers: Record<string, string>; body: string }) => Promise<{ status: number }>;
   readonly nowSeconds: () => number;
   readonly log: (level: 'warn' | 'error', message: string, data: Record<string, unknown>) => void;
+  /** True inside the Functions emulator (`FUNCTIONS_EMULATOR === 'true'`). There the relay posts ONLY to loopback. */
+  readonly isEmulator: () => boolean;
 }
 
 type Snapshot = { readonly exists: boolean; data(): Record<string, unknown> | undefined };
@@ -89,6 +92,13 @@ export async function relayDependencyWrite(
   }
   const body = JSON.stringify(event);
   const url = `${deps.baseUrl().replace(/\/+$/, '')}${CONVEYANCE_DEPENDENCY_WEBHOOK_PATH}`;
+  // Emulator fence (ADR-905 §6.6): the emulator loads the TRACKED `.env.<projectId>` (production origin) and, without
+  // `.secret.local`, the REAL secret from Secret Manager ⇒ it would sign valid webhooks to production. Code-level
+  // guard, whatever the env files say: inside the emulator, only loopback. Not retried — a retry cannot change the host.
+  if (deps.isEmulator() && !isLoopbackUrl(url)) {
+    deps.log('warn', '[ConveyanceRelay] emulator — non-loopback receiver, not sending', { source, docId: event.docId, url });
+    return;
+  }
   const { status } = await deps.send(url, {
     method: 'POST',
     headers: {
@@ -116,6 +126,7 @@ const LIVE_DEPS: RelayDeps = {
   },
   nowSeconds: () => Math.floor(Date.now() / 1000),
   log: (level, message, data) => functions.logger[level](message, data),
+  isEmulator: () => process.env.FUNCTIONS_EMULATOR === 'true',
 };
 
 function makeRelay(source: DependencySource, collection: string) {

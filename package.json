@@ -410,6 +410,8 @@
     "test:ci": "jest --runInBand --reporters=default --coverage",
     "rules:build": "node scripts/build-firestore-rules.js",
     "emulator": "node scripts/build-firestore-rules.js && firebase emulators:start --only firestore,auth,storage --import=./emulator-data --export-on-exit",
+    "emulator:preflight": "ts-node-transpile-only scripts/emulator-functions-preflight.ts",
+    "emulator:full": "npm run emulator:preflight && node scripts/build-firestore-rules.js && npm --prefix functions run build && firebase emulators:start --only firestore,auth,storage,functions --import=./emulator-data --export-on-exit",
     "emulator:firestore": "node scripts/build-firestore-rules.js && firebase emulators:start --only firestore",
     "dev:emulator": "cross-env FIRESTORE_EMULATOR_HOST=localhost:8080 FIREBASE_AUTH_EMULATOR_HOST=localhost:9099 STORAGE_EMULATOR_HOST=http://localhost:9199 NEXT_DIST_DIR=.next-emulator NODE_OPTIONS=--max-old-space-size=4096 next dev --turbopack",
     "emulator:seed-demo": "tsx scripts/emulator-seed-demo-tenant.ts",

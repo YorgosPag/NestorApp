@@ -251,6 +251,14 @@ Deploy Functions + κανόνων και εκτέλεση της συμπλήρ�
 διαφορετικό αποτύπωμα, ενώ το ράφι τα κάνει ίδιο webp (αφαιρεί EXIF/GPS). Στο Reel τα πιάνει ήδη το dedupe url· τα «παρόμοια»
 είναι η Φάση 5 (perceptual hash) — απόφαση Giorgio.
 
+**Τοπική επαλήθευση στον emulator (2026-12-08).** Το `npm run emulator` **δεν** φορτώνει functions (`--only firestore,auth,storage`),
+άρα ο `onContentHashFinalize` δεν έτρεχε τοπικά και το LV χρειάστηκε script συμπλήρωσης. Νέο `npm run emulator:full` =
+`emulator:preflight` → `build-firestore-rules` → `npm --prefix functions run build` (το `functions/lib` αλλιώς μένει μπαγιάτικο) → emulators
+**μαζί με** τα functions. Πριν την πρώτη εκκίνηση: αντιγραφή `functions/.env.local.example` → `.env.local` και
+`functions/.secret.local.example` → `.secret.local` (δοκιμαστική τιμή). Χωρίς αυτά το preflight αρνείται, γιατί αλλιώς ο αναμεταδότης
+CDC θα μιλούσε στην παραγωγή (ADR-905 §6.6). ⏳ Ανεπαλήθευτο ζωντανά: αν ο Storage emulator πυροδοτεί και τον gen2 trigger του κάδου
+`${projectId}-files-eu`.
+
 ## 4. Η γκαλερί της κεφαλίδας (Φ.Γ)
 
 - **Κέλυφος** `components/shared/gallery/SnapGallery.tsx` (+ `use-gallery-scroller.ts`, μετακόμισε): ul/li scroll-snap, βελάκια, βαθμίδωση,
@@ -1129,6 +1137,8 @@ File is in the owner's trash»* — **μήνυμα, όχι προβολή**· τ
 
 ## Changelog
 
+- **2026-12-08** — §3.7.4: `npm run emulator:full` (emulators + functions, με build του `functions/lib` και preflight φράχτη).
+  Πρότυπα `functions/.env.local.example` / `.secret.local.example`. Φράχτης του αναμεταδότη: ADR-905 §6.6. Το `emulator` δεν άλλαξε.
 - **2026-12-07** — §3.7.4: τέταρτο μετρημένο γεγονός, `contentSha256` (αποτύπωμα περιεχομένου, κάθε αρχείο, server-only).
   Νέος handler `contentHash` (gen1 + gen2 ΕΕ) · εξαγωγή `file-record-fact-write` (Functions) και `stored-object-ownership`
   (lib) · `sha256OfStream` στο `sha256-pass-through` (προβαλλόμενο, χωρίς `server-only`) · συμπλήρωση στον ίδιο βρόχο με

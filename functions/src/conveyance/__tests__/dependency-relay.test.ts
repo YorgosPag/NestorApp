@@ -5,6 +5,7 @@
  */
 
 import { relayDependencyWrite, type RelayDeps } from '../dependency-relay';
+import { isLoopbackUrl } from '../../shared/loopback-url';
 import { INTERNAL_WEBHOOK_SIGNATURE_HEADER, judgeInternalWebhook } from '../../generated/lib/webhooks/internal-webhook-signature';
 
 const SECRET = 'k'.repeat(64);
@@ -16,18 +17,19 @@ interface Sent {
   readonly body: string;
 }
 
-function harness(status: number) {
+function harness(status: number, opts: { readonly emulator?: boolean; readonly baseUrl?: string } = {}) {
   const sent: Sent[] = [];
   const logs: string[] = [];
   const deps: RelayDeps = {
     secret: () => SECRET,
-    baseUrl: () => 'https://app.example/',
+    baseUrl: () => opts.baseUrl ?? 'https://app.example/',
     send: async (url, init) => {
       sent.push({ url, headers: init.headers, body: init.body });
       return { status };
     },
     nowSeconds: () => NOW,
     log: (_level, message) => logs.push(message),
+    isEmulator: () => opts.emulator ?? false,
   };
   return { sent, logs, deps };
 }
@@ -108,5 +110,46 @@ describe('relayDependencyWrite', () => {
     const h = harness(200);
     const deps: RelayDeps = { ...h.deps, send: async () => { throw new Error('ECONNRESET'); } };
     await expect(relayDependencyWrite('file', change(undefined, { companyId: 'c1' }), context, deps)).rejects.toThrow('ECONNRESET');
+  });
+});
+
+describe('emulator fence — inside the Functions emulator the relay posts ONLY to loopback', () => {
+  it.each([
+    'https://nestorconstruct.gr',
+    'https://app.example/',
+    'https://localhost.evil.example',
+    'https://evil.example/localhost',
+    'https://127.0.0.1.evil.example',
+    'http://0.0.0.0:3000',
+    'http://localhost.:3000',
+  ])('emulator + %s ⇒ NOTHING is sent, no retry', async (baseUrl) => {
+    const h = harness(200, { emulator: true, baseUrl });
+    await expect(relayDependencyWrite('file', change(undefined, { companyId: 'c1' }), context, h.deps)).resolves.toBeUndefined();
+    expect(h.sent).toHaveLength(0);
+    expect(h.logs).toEqual([expect.stringContaining('not sending')]);
+  });
+
+  it.each(['http://localhost:3000', 'http://127.0.0.1:3000/', 'http://[::1]:3000', 'http://LOCALHOST:3000'])(
+    'emulator + loopback %s ⇒ sent',
+    async (baseUrl) => {
+      const h = harness(200, { emulator: true, baseUrl });
+      await relayDependencyWrite('file', change(undefined, { companyId: 'c1' }), context, h.deps);
+      expect(h.sent).toHaveLength(1);
+    },
+  );
+
+  it('outside the emulator a non-loopback receiver is sent (production path unchanged)', async () => {
+    const h = harness(200, { emulator: false, baseUrl: 'https://nestorconstruct.gr' });
+    await relayDependencyWrite('file', change(undefined, { companyId: 'c1' }), context, h.deps);
+    expect(h.sent).toHaveLength(1);
+  });
+
+  it('isLoopbackUrl judges the PARSED host — never a substring; unparseable ⇒ false', () => {
+    expect(isLoopbackUrl('http://localhost:3000/x')).toBe(true);
+    expect(isLoopbackUrl('http://[::1]/')).toBe(true);
+    expect(isLoopbackUrl('https://localhost.evil.example')).toBe(false);
+    expect(isLoopbackUrl('https://user@evil.example/?h=localhost')).toBe(false);
+    expect(isLoopbackUrl('not a url')).toBe(false);
+    expect(isLoopbackUrl('')).toBe(false);
   });
 });

@@ -84,6 +84,10 @@ build/
 # ADR-905 §6 — ΟΧΙ μυστικό: η διεύθυνση της εφαρμογής για τα Functions (defineString). Αγνοημένο, θα
 # έλειπε από καθαρό clone ⇒ το deploy θα αποτύγχανε (μάθημα ADR-873 Ε-873.12). Τα μυστικά ζουν στο Secret Manager.
 !functions/.env.pagonis-87766
+# ADR-905 §6 — emulator των Functions: το ΠΡΟΤΥΠΟ μπαίνει στο git, τα πραγματικά τοπικά ΟΧΙ (ΑΓΚΥΡΩΜΕΝΑ, ADR-924 §8.7).
+# Το `functions/.env.local` καλύπτεται ήδη από το `.env.*`· το `.secret.local` δεν ταίριαζε σε κανένα μοτίβο.
+!/functions/.env.local.example
+/functions/.secret.local
 *.log
 # build & cache
 # env & misc
