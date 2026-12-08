@@ -20,6 +20,7 @@ import { useEffect, useRef } from 'react';
 import { useSearchParams } from 'next/navigation';
 import { useNavigation } from './NavigationContext';
 import { createModuleLogger } from '@/lib/telemetry';
+import { projectBelongsToCompany } from './utils/project-company-membership';
 
 const logger = createModuleLogger('ContextualNavigationHandler');
 
@@ -70,8 +71,9 @@ export function ContextualNavigationHandler() {
       // Find and select the project
       const project = navigation.projects.find(p => p.id === params.projectId);
       if (project) {
-        // First select the company that owns this project (ADR-232: use linkedCompanyId)
-        const company = navigation.companies.find(c => c.id === project.linkedCompanyId);
+        // First select the company that owns this project — the tenant (`companyId`), not the
+        // client contact (`linkedCompanyId`, ADR-232/787 Α4): companies here are workspaces.
+        const company = navigation.companies.find(c => projectBelongsToCompany(project, c));
         if (company && navigation.selectedCompany?.id !== company.id) {
           logger.info('Auto-selecting parent company', { companyName: company.companyName });
           navigation.selectCompany(company.id);

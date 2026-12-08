@@ -28,6 +28,7 @@ import {
 } from '../core/utils/navigation-item-descriptors';
 // 🏢 ENTERPRISE: i18n support
 import { useTranslation } from '@/i18n/hooks/useTranslation';
+import { projectBelongsToCompany } from '../core/utils/project-company-membership';
 import '@/lib/design-system';
 
 interface MobileNavigationProps {
@@ -113,7 +114,7 @@ export function MobileNavigation({
             {companies.map(company => {
               const descriptor = describeNavigationCompany({
                 company,
-                hasProjects: projects.some(p => p.companyId === company.id),
+                hasProjects: projects.some(p => projectBelongsToCompany(p, company)),
                 isNavigationCompany: navigationCompanyIds.includes(company.id),
                 projectsLoading,
                 t,
@@ -133,7 +134,7 @@ export function MobileNavigation({
         {/* Projects - 🏢 ENTERPRISE: Using real-time building counts */}
         {mobileLevel === 'projects' && selectedCompany && (
           <>
-            {projects.filter(project => project.linkedCompanyId === selectedCompany.id).map(project => (
+            {projects.filter(project => projectBelongsToCompany(project, selectedCompany)).map(project => (
               <NavigationButton
                 key={project.id}
                 onClick={() => onProjectSelect(project.id)}

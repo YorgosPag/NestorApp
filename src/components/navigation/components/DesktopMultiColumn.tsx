@@ -47,6 +47,7 @@ import {
   type PendingCompany,
   type PendingEntity,
 } from './desktop-nav-handlers';
+import { projectBelongsToCompany } from '../core/utils/project-company-membership';
 import { DesktopNavDialogs } from './DesktopNavDialogs';
 
 // Re-export for backward compatibility
@@ -148,7 +149,7 @@ export function DesktopMultiColumn({
       setPendingDeletionCompany(selectedCompany);
       setConfirmDialogOpen(true);
     } else {
-      const count = projects.filter(p => p.companyId === selectedCompany.id).length;
+      const count = projects.filter(p => projectBelongsToCompany(p, selectedCompany)).length;
       showDeleteWarning('company', count);
     }
   };
@@ -272,7 +273,7 @@ export function DesktopMultiColumn({
                   onClick={() => onCompanySelect(company.id)}
                   {...describeNavigationCompany({
                     company,
-                    hasProjects: projects.some(p => p.companyId === company.id),
+                    hasProjects: projects.some(p => projectBelongsToCompany(p, company)),
                     isNavigationCompany: navigationCompanyIds.includes(company.id),
                     projectsLoading,
                     t,
@@ -302,13 +303,13 @@ export function DesktopMultiColumn({
               activeFilters={projectsFilters}
               onFiltersChange={setProjectsFilters}
               hasSelectedItems={!!selectedProject}
-              itemCount={filterData(projects.filter(p => p.linkedCompanyId === selectedCompany?.id), projectsSearch, projectsFilters).length}
+              itemCount={filterData(projects.filter(p => projectBelongsToCompany(p, selectedCompany)), projectsSearch, projectsFilters).length}
               onNewItem={() => setIsProjectModalOpen(true)}
               onDeleteItem={handleDeleteProject}
             />
             <ul className="space-y-2 list-none max-h-64 pr-2 overflow-y-auto" role="list"
                 aria-label={t('columns.projects.listLabel')} data-navigation-scroll="true">
-              {filterData(projects.filter(p => p.linkedCompanyId === selectedCompany?.id), projectsSearch, projectsFilters).map(project => (
+              {filterData(projects.filter(p => projectBelongsToCompany(p, selectedCompany)), projectsSearch, projectsFilters).map(project => (
                 <li key={project.id}>
                   <NavigationButton
                     onClick={() => onProjectSelect(project.id)}

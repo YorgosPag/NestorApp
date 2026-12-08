@@ -13,6 +13,7 @@ import {
 import { createModuleLogger } from '@/lib/telemetry';
 import type { EntityType } from '@/services/entity-linking/types';
 import type { NavigationBuilding } from '@/components/navigation/core/types';
+import { projectBelongsToCompany } from '../core/utils/project-company-membership';
 
 const logger = createModuleLogger('desktop-nav-handlers');
 
@@ -40,7 +41,7 @@ export function canDeleteCompany(
   company: CompanyLike,
   projects: ProjectLike[]
 ): boolean {
-  return projects.filter(p => p.companyId === company.id).length === 0;
+  return !projects.some(p => projectBelongsToCompany(p, company));
 }
 
 export function getDeleteWarningKey(itemType: DependencyType): string {
