@@ -2,11 +2,11 @@
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
   "metadata": {
-    "timestamp": "2026-12-08T19:31:29.167Z",
+    "timestamp": "2026-12-08T19:50:33.179Z",
     "properties": [
       {
         "name": "nestor:inputsFingerprint",
-        "value": "sha256:d7b270551c87ae817e1bf9d28cc8801e1095fa1a6ed0652c32f5fababf918728"
+        "value": "sha256:e76a11020371d90a2f3a0d5e2c1871920c94d4173e0aeca5460ba7f070b717d9"
       }
     ]
   },
@@ -16063,10 +16063,10 @@
     },
     {
       "type": "library",
-      "bom-ref": "pkg:npm/get-tsconfig@4.14.0",
+      "bom-ref": "pkg:npm/get-tsconfig@4.14.3",
       "name": "get-tsconfig",
-      "version": "4.14.0",
-      "purl": "pkg:npm/get-tsconfig@4.14.0",
+      "version": "4.14.3",
+      "purl": "pkg:npm/get-tsconfig@4.14.3",
       "scope": "optional",
       "licenses": [
         {

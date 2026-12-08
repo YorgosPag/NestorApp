@@ -8,6 +8,9 @@
  * Κ4  Το `readUnusedFiles` (CHECK 3.22) **παραδίδει** το περιβάλλον στο παιδί — εκτελείται, όχι grep.
  * Κ5  Κάθε spawn του knip στα `scripts/**` περνά `env: knipEnv()` — νέο spawn χωρίς αυτό κοκκινίζει.
  * Κ6  Το εγκατεστημένο knip **αναγνωρίζει** τη μεταβλητή (≥ 6.20.0) — υποβάθμιση ⇒ κόκκινο, όχι σιωπηλή αναποτελεσματικότητα.
+ * Κ7  Το εγκατεστημένο knip **ΔΕΝ** εξαρτάται από `globster` (knip ≥ 6.50.0): στα Windows το globster 1.0.1 επιστρέφει
+ *     0 αρχεία για ΚΑΘΕ μοτίβο που ξεκινά με διπλό αστερίσκο και κάθετο ⇒ τα jest tests παύουν να είναι σημεία εισόδου ⇒ 43 ψευδώς «νεκρά»
+ *     αρχεία (μετρημένο 2026-12-08). Όταν διορθωθεί upstream: αναβάθμιση + επαλήθευση ότι το knip βρίσκει ΜΟΝΟ τη baseline.
  */
 'use strict';
 
@@ -89,5 +92,12 @@ describe('Κ6 — το εγκατεστημένο knip αναγνωρίζει τ
   it(`το dist του knip διαβάζει το ${DISABLE_RAW_TRANSFER_VAR}`, () => {
     const dist = path.join(ROOT, 'node_modules', 'knip', 'dist', 'typescript', 'ast-nodes.js');
     expect(fs.readFileSync(dist, 'utf8')).toContain(`process.env.${DISABLE_RAW_TRANSFER_VAR}`);
+  });
+});
+
+describe('Κ7 — όχι knip με globster (σφάλμα `**/` στα Windows)', () => {
+  it('το εγκατεστημένο knip δεν δηλώνει εξάρτηση globster', () => {
+    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'node_modules', 'knip', 'package.json'), 'utf8'));
+    expect(Object.keys(manifest.dependencies ?? {})).not.toContain('globster');
   });
 });
