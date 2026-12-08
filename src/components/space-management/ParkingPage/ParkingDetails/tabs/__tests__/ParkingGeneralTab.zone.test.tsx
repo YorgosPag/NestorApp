@@ -79,21 +79,21 @@ async function choose(user: ReturnType<typeof userEvent.setup>, option: string) 
 describe('ParkingGeneralTab — ζώνη θέσης', () => {
   it('Σ1: create ⇒ combobox με όνομα από την ετικέτα, δείχνει «Καμία»', () => {
     render(<ParkingGeneralTab parking={spot()} createMode isEditing />);
-    expect(screen.getByRole('combobox', ZONE)).toHaveTextContent('t(locationZone.none)');
+    expect(screen.getByRole('combobox', ZONE)).toHaveTextContent('t(parking:locationZone.none)');
   });
 
   it('Σ2: create ⇒ η επιλογή φτάνει στην πρόταση κωδικού', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     render(<ParkingGeneralTab parking={spot()} createMode isEditing />);
     expect(mockCodeProps).toHaveBeenLastCalledWith(undefined);
-    await choose(user, 't(locationZone.underground)');
+    await choose(user, 't(parking:locationZone.underground)');
     expect(mockCodeProps).toHaveBeenLastCalledWith('underground');
   });
 
   it('Σ3: create ⇒ η επιλογή φτάνει στο POST', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     render(<ParkingGeneralTab parking={spot()} createMode isEditing />);
-    await choose(user, 't(locationZone.underground)');
+    await choose(user, 't(parking:locationZone.underground)');
     await act(async () => { await mockSaveConfig.current?.onCreate(); });
     expect(mockCreate).toHaveBeenCalledTimes(1);
     expect(mockCreate.mock.calls[0][0].payload.locationZone).toBe('underground');
@@ -102,8 +102,8 @@ describe('ParkingGeneralTab — ζώνη θέσης', () => {
   it('Σ4: edit ⇒ δείχνει την αποθηκευμένη· αλλαγή ⇒ PATCH { locationZone }', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     render(<ParkingGeneralTab parking={spot({ locationZone: 'pilotis' })} isEditing />);
-    expect(screen.getByRole('combobox', ZONE)).toHaveTextContent('t(locationZone.pilotis)');
-    await choose(user, 't(locationZone.rooftop)');
+    expect(screen.getByRole('combobox', ZONE)).toHaveTextContent('t(parking:locationZone.pilotis)');
+    await choose(user, 't(parking:locationZone.rooftop)');
     await act(async () => { await mockSaveConfig.current?.onUpdate(); });
     expect(mockSave).toHaveBeenCalledWith({ locationZone: 'rooftop' });
   });
@@ -116,7 +116,7 @@ describe('ParkingGeneralTab — ζώνη θέσης', () => {
   it('Σ6: edit ⇒ «Καμία» ⇒ PATCH { locationZone: null }', async () => {
     const user = userEvent.setup({ pointerEventsCheck: 0 });
     render(<ParkingGeneralTab parking={spot({ locationZone: 'pilotis' })} isEditing />);
-    await choose(user, 't(locationZone.none)');
+    await choose(user, 't(parking:locationZone.none)');
     await act(async () => { await mockSaveConfig.current?.onUpdate(); });
     expect(mockSave).toHaveBeenCalledWith({ locationZone: null });
   });

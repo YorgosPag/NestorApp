@@ -19,6 +19,7 @@ import {
   spaceAvailabilityBucket,
   type SpaceAvailabilityBucket,
 } from '@/lib/spaces/space-availability';
+import { UNKNOWN_PARKING_TYPE_BUCKET } from '@/lib/parking/parking-label-keys';
 
 export interface ParkingStats {
   // Basic metrics — ADR-777 §8.60.20: ΟΛΑ από το `commercialStatus` (+ η λειτουργική εξαίρεση)
@@ -60,7 +61,7 @@ const getArea = (p: ParkingSpot): number => p.area || 0;
 //    are named, never entered as zero).
 // ADR-777 §8.60.20 — η «κατάσταση» των στατιστικών είναι ο κουβάς διάθεσης, όχι το παλιό `status`.
 const getStatus = (p: ParkingSpot): string => spaceAvailabilityBucket(p);
-const getType = (p: ParkingSpot): string => p.type || 'unknown';
+const getType = (p: ParkingSpot): string => p.type || UNKNOWN_PARKING_TYPE_BUCKET;
 
 export function useParkingStats(parkingSpots: ParkingSpot[]): ParkingStats {
   const base = useEntityStats(parkingSpots, { getArea, getStatus, getType });

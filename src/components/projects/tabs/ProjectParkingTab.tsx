@@ -26,10 +26,7 @@ import { Map, List, Car, AlertCircle } from 'lucide-react';
 import { Spinner } from '@/components/ui/spinner';
 import { ProjectFloorplanTab } from './ProjectFloorplanTab';
 import { useFirestoreParkingSpots } from '@/hooks/useFirestoreParkingSpots';
-import {
-  PARKING_TYPE_LABELS,
-  PARKING_LOCATION_ZONE_LABELS,
-} from '@/types/parking';
+import { parkingTypeLabelKey, parkingZoneLabelKey } from '@/lib/parking/parking-label-keys';
 import { SpaceStatusBadges } from '@/components/shared/unit-status/SpaceStatusBadges';
 import { countSpaceStatuses } from '@/lib/spaces/space-availability';
 import { resolveDisplayPrice } from '@/lib/properties/price-resolver';
@@ -209,7 +206,7 @@ function ParkingSpotsList({ parkingSpots, loading, error, t, colors, quick, icon
                 <td className={cn("p-2", typography.label.sm)}>{spot.number}</td>
                 <td className="p-2">
                   <span className={cn('rounded px-2 py-1', typography.body.xs, colors.bg.accentSubtle)}>
-                    {spot.type ? PARKING_TYPE_LABELS[spot.type] : '—'}
+                    {spot.type ? t(parkingTypeLabelKey(spot.type)) : '—'}
                   </span>
                 </td>
                 <td className="p-2">
@@ -217,7 +214,7 @@ function ParkingSpotsList({ parkingSpots, loading, error, t, colors, quick, icon
                 </td>
                 <td className="p-2">{floorLabel(hostedFloorRef(spot)) || '—'}</td>
                 <td className="p-2">
-                  {spot.locationZone ? PARKING_LOCATION_ZONE_LABELS[spot.locationZone] : '—'}
+                  {spot.locationZone ? t(parkingZoneLabelKey(spot.locationZone)) : '—'}
                 </td>
                 <td className="p-2">{spot.area ? `${spot.area} m²` : '—'}</td>
                 {/* ADR-777 §8.60.18/§8.60.20 — ο ΕΝΑΣ επιλυτής, με μονάδα (ήταν το @deprecated `price`, που δεν γράφεται πια ⇒ πάντα «—»). */}

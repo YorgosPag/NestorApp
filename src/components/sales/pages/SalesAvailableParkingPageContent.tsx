@@ -9,6 +9,7 @@
  */
 
 import { COMMON_NAMESPACES } from '@/i18n/namespace-bundles';
+import { parkingTypeLabelKey, parkingZoneLabelKey } from '@/lib/parking/parking-label-keys';
 import React, { Suspense } from 'react';
 import { useSalesParkingViewerState } from '@/hooks/sales/useSalesParkingViewerState';
 import { SalesParkingSidebar } from '@/components/sales/SalesParkingSidebar';
@@ -29,7 +30,7 @@ import { useFloorFilterConfig } from '@/components/core/AdvancedFilters/hooks/us
 import '@/lib/design-system';
 
 function SalesParkingContent() {
-  const { t } = useTranslation(COMMON_NAMESPACES);
+  const { t } = useTranslation([...COMMON_NAMESPACES, 'parking']);
 
   const parkingState = useSalesParkingViewerState();
   const { filteredItems, dashboardStats, filters, handleFiltersChange, handleSelectItem } = parkingState;
@@ -93,14 +94,14 @@ function SalesParkingContent() {
           ariaLabel={t('salesParking.gridLabel')}
           emptyMessage={t('salesParking.noResults')}
           renderCard={item => {
-            const zone = item.locationZone ? ` · ${t(`parking:locationZone.${item.locationZone}`)}` : '';
+            const zone = item.locationZone ? ` · ${t(parkingZoneLabelKey(item.locationZone))}` : '';
             return (
               <SalesSpaceGridCard
                 key={item.id}
                 item={item}
                 icon={Car}
                 title={item.number || item.id}
-                description={`${t(`parking:types.${item.type ?? 'standard'}`)}${zone}`}
+                description={`${t(parkingTypeLabelKey(item.type ?? 'standard'))}${zone}`}
                 onClick={handleSelectItem}
               />
             );

@@ -12,6 +12,7 @@ import {
 import { TableCell } from '@/components/ui/table';
 import type { ParkingSpotType } from '@/types/parking';
 import { PARKING_TYPES } from '@/types/parking';
+import { parkingTypeLabelKey } from '@/lib/parking/parking-label-keys';
 import { OperationalStatusSelect } from '@/components/shared/unit-status/OperationalStatusSelect';
 import { FloorSelect } from '@/components/shared/FloorSelectField';
 import { useParkingTabState } from './useParkingTabState';
@@ -33,7 +34,7 @@ export function ParkingEditRow({ state, t }: ParkingEditRowProps) {
         <Select value={state.editType} onValueChange={(v) => state.setEditType(v as ParkingSpotType)} disabled={state.saving}>
           <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
           <SelectContent>
-            {PARKING_TYPES.map(pt => (<SelectItem key={pt} value={pt}>{t(`types.${pt}`)}</SelectItem>))}
+            {PARKING_TYPES.map(pt => (<SelectItem key={pt} value={pt}>{t(parkingTypeLabelKey(pt))}</SelectItem>))}
           </SelectContent>
         </Select>
       </TableCell>

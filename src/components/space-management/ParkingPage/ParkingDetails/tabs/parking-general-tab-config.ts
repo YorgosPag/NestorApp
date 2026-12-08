@@ -16,6 +16,7 @@ import {
   type OperationalStatusDraft,
 } from '@/lib/spaces/space-operational-draft';
 import type { LabelKeyOption } from '@/lib/forms/select-options';
+import { parkingZoneLabelKey } from '@/lib/parking/parking-label-keys';
 import type { SpaceGeneralTabProps } from '@/components/shared/space-info/space-general-tab-contracts';
 
 // ============================================================================
@@ -64,10 +65,10 @@ export const PARKING_TYPES: LabelKeyOption<ParkingSpotType>[] = [
 
 /**
  * ADR-588 Φ4α — οι ζώνες θέσης, **παραγόμενες** από τη ρίζα `PARKING_LOCATION_ZONES` (καμία δεύτερη απαρίθμηση,
- * CHECK 3.73). Κλειδί i18n στο ns `parking`.
+ * CHECK 3.73). Κλειδί από τον ΕΝΑ βοηθό `parkingZoneLabelKey` (με ns, ADR-588 Φ4γ).
  */
 export const PARKING_ZONE_OPTIONS: ReadonlyArray<LabelKeyOption<ParkingLocationZone>> =
-  PARKING_LOCATION_ZONES.map((value) => ({ value, labelKey: `locationZone.${value}` }));
+  PARKING_LOCATION_ZONES.map((value) => ({ value, labelKey: parkingZoneLabelKey(value) }));
 
 /**
  * «Καμία ζώνη» = **δηλωμένη** τιμή του επιλογέα, ποτέ `''`: το Radix Select δεσμεύει το κενό (CHECK 3.48) και χωρίς
@@ -78,7 +79,7 @@ export const NO_PARKING_ZONE = 'none';
 export type ParkingZoneChoice = ParkingLocationZone | typeof NO_PARKING_ZONE;
 
 export const PARKING_ZONE_CHOICES: ReadonlyArray<LabelKeyOption<ParkingZoneChoice>> = [
-  { value: NO_PARKING_ZONE, labelKey: 'locationZone.none' },
+  { value: NO_PARKING_ZONE, labelKey: 'parking:locationZone.none' },
   ...PARKING_ZONE_OPTIONS,
 ];
 

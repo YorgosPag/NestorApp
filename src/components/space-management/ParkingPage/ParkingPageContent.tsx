@@ -37,7 +37,7 @@ import { AdvancedFiltersPanel } from '@/components/core/AdvancedFilters';
 import { parkingFiltersConfig } from '@/components/core/AdvancedFilters/configs/parkingFiltersConfig';
 import { ListContainer, PageContainer, DetailsContainer } from '@/core/containers';
 import { EntityDetailsHeader, createEntityAction } from '@/core/entity-headers';
-import { PARKING_TYPE_LABELS } from '@/components/core/AdvancedFilters/configs/parkingFiltersConfig';
+import { parkingTypeLabelKeyOf } from '@/lib/parking/parking-label-keys';
 import { useFloorFilterConfig } from '@/components/core/AdvancedFilters/hooks/useFloorFilterConfig';
 import { spaceAvailabilityLabelKey } from '@/components/shared/unit-status/useSpaceAvailabilityOptions';
 import { isSpaceAvailabilityBucket } from '@/lib/spaces/space-availability';
@@ -273,9 +273,10 @@ export function ParkingPageContent() {
                     title={t('pages.parking.dashboard.typeDistribution')}
                     icon={Car}
                     distribution={stats.parkingByType}
-                    labelFor={(type) =>
-                      PARKING_TYPE_LABELS[type as keyof typeof PARKING_TYPE_LABELS] || type
-                    }
+                    labelFor={(type) => {
+                      const key = parkingTypeLabelKeyOf(type);
+                      return key ? tParking(key) : type;
+                    }}
                   />
                 </>
               }

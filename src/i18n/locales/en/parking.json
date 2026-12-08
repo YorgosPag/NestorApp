@@ -24,7 +24,8 @@
     "motorcycle": "Motorcycle",
     "electric": "Electric Vehicle",
     "vip": "VIP",
-    "visitor": "Visitor"
+    "visitor": "Visitor",
+    "unknown": "Unknown"
   },
   "locationZone": {
     "label": "Location Zone",

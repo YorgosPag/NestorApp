@@ -39,6 +39,7 @@ import type { LinkableItem } from '../shared';
 import { useBuildingSpaceList } from '../shared/useBuildingSpaceList';
 import { useFloorLabel } from '@/hooks/useFloorLabel';
 import { hostedFloorRef } from '@/lib/floor/hosted-floor';
+import { parkingTypeLabelKey } from '@/lib/parking/parking-label-keys';
 import type {
   ParkingApiData,
   ParkingMutationResult,
@@ -259,7 +260,7 @@ export function useParkingTabState({ buildingId }: UseParkingTabStateParams) {
       .map((s) => ({
         id: s.id,
         label: s.number,
-        sublabel: `${t(`types.${s.type || 'standard'}`)} · ${floorLabel(hostedFloorRef(s)) || '—'}`,
+        sublabel: `${t(parkingTypeLabelKey(s.type || 'standard'))} · ${floorLabel(hostedFloorRef(s)) || '—'}`,
       }));
   }, [t, floorLabel]);
 

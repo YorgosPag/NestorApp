@@ -127,25 +127,8 @@ export interface ParkingSpot {
 //    δήλωνε `totalValue`/`averagePrice` χωρίς ρόλο. Τα στατιστικά θέσεων ζουν στο
 //    `hooks/useParkingStats` (`ParkingStats`, με `priceTotals` ανά ρόλο).
 
-// =============================================================================
-// I18N LABEL MAPS (values are i18n keys)
-// =============================================================================
-
-export const PARKING_TYPE_LABELS: Record<ParkingSpotType, string> = {
-  standard: 'parking.types.standard',
-  handicapped: 'parking.types.handicapped',
-  motorcycle: 'parking.types.motorcycle',
-  electric: 'parking.types.electric',
-  visitor: 'parking.types.visitor',
-};
-
-export const PARKING_LOCATION_ZONE_LABELS: Record<ParkingLocationZone, string> = {
-  pilotis: 'parking.locationZone.pilotis',
-  underground: 'parking.locationZone.underground',
-  open_space: 'parking.locationZone.open_space',
-  rooftop: 'parking.locationZone.rooftop',
-  covered_outdoor: 'parking.locationZone.covered_outdoor',
-};
+// 🧹 Εδώ ζούσαν οι χάρτες `PARKING_TYPE_LABELS` / `PARKING_LOCATION_ZONE_LABELS` (κλειδιά `parking.X.Y` με τελεία,
+//    που κανένα `t` δεν λύνει ⇒ ωμά στην οθόνη). Το ΕΝΑ «τιμή ⇒ κλειδί»: `lib/parking/parking-label-keys` (ADR-696).
 
 // =============================================================================
 // CANONICAL ARRAYS (for iteration in UI)

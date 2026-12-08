@@ -24,7 +24,8 @@
     "motorcycle": "Μοτοσικλέτα",
     "electric": "Ηλεκτρικό Όχημα",
     "vip": "VIP",
-    "visitor": "Επισκεπτών"
+    "visitor": "Επισκεπτών",
+    "unknown": "Άγνωστος"
   },
   "locationZone": {
     "label": "Ζώνη Τοποθεσίας",

@@ -7,6 +7,7 @@
  */
 
 import { COMMON_NAMESPACES } from '@/i18n/namespace-bundles';
+import { parkingTypeLabelKey, parkingZoneLabelKey } from '@/lib/parking/parking-label-keys';
 import React, { useMemo } from 'react';
 import { DollarSign, Calculator, MapPin, Car } from 'lucide-react';
 import { ListCard } from '@/design-system/components/ListCard/ListCard';
@@ -43,7 +44,7 @@ export function SalesParkingCard({
   compact = true,
   className,
 }: SalesParkingCardProps) {
-  const { t } = useTranslation(COMMON_NAMESPACES);
+  const { t } = useTranslation([...COMMON_NAMESPACES, 'parking']);
   // ADR-777 §8.60.20 — ξεχωριστό hook με ρητό namespace (ο CHECK 3.8 τα διαβάζει στατικά· πρότυπο ADR-744).
   const { t: tUnit } = useTranslation('properties-enums');
   const floor = useFloorLabel()(hostedFloorRef(spot));
@@ -66,14 +67,14 @@ export function SalesParkingCard({
         icon: Car,
         iconColor: 'text-primary',
         label: t('parking:general.fields.type'),
-        value: t(`parking:types.${spot.type ?? 'standard'}`, { defaultValue: spot.type ?? 'standard' }),
+        value: t(parkingTypeLabelKey(spot.type ?? 'standard')),
       },
       {
         icon: MapPin,
         iconColor: 'text-[hsl(var(--text-warning))]',
         label: t('parking:general.fields.locationZone'),
         value: spot.locationZone
-          ? t(`parking:locationZone.${spot.locationZone}`, { defaultValue: spot.locationZone })
+          ? t(parkingZoneLabelKey(spot.locationZone))
           : '—',
       },
       {

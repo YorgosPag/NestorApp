@@ -35,6 +35,7 @@ import { useSemanticColors } from '@/ui-adapters/react/useSemanticColors';
 import '@/lib/design-system';
 
 import { useParkingTabState } from './useParkingTabState';
+import { parkingTypeLabelKey } from '@/lib/parking/parking-label-keys';
 import { ParkingQuickCreateSheet } from '../dialogs/ParkingQuickCreateSheet';
 import { ParkingEditRow } from './parking-tab-forms';
 import { useHasAnyParking } from '@/hooks/useHasAnyUnits';
@@ -63,7 +64,7 @@ export function ParkingTabContent({ building }: { building: Building }) {
   const availabilityColumn = useSpaceAvailabilityColumn<ParkingSpot>();
   const parkingColumns: SpaceColumn<ParkingSpot>[] = useMemo(() => [
     { key: 'number', label: t('general.fields.spotCode'), sortValue: (s) => s.number, render: (s) => <span className="font-mono font-medium">{s.number}</span>, exportCell: (s) => s.number || null },
-    { key: 'type', label: t('general.fields.type'), width: 'w-28', sortValue: (s) => s.type || 'standard', render: (s) => <span className={colors.text.muted}>{t(`types.${s.type || 'standard'}`)}</span>, exportCell: (s) => t(`types.${s.type || 'standard'}`) },
+    { key: 'type', label: t('general.fields.type'), width: 'w-28', sortValue: (s) => s.type || 'standard', render: (s) => <span className={colors.text.muted}>{t(parkingTypeLabelKey(s.type || 'standard'))}</span>, exportCell: (s) => t(parkingTypeLabelKey(s.type || 'standard')) },
     buildFloorColumn<ParkingSpot>(t('general.fields.floor'), colors.text.muted, floorLabel),
     buildAreaColumn<ParkingSpot>(tBuilding('spaceColumns.area'), (s) => s.area || null),
     // ADR-777 §8.60.14.14 — κελί ΜΕ μονάδα, σειρά ΣΕ ΟΜΑΔΕΣ ανά μονάδα (ποτέ €/μήνα δίπλα σε € πώλησης)· στο αρχείο ποσό + μονάδα.
@@ -73,7 +74,7 @@ export function ParkingTabContent({ building }: { building: Building }) {
   ], [t, tBuilding, colors.text.muted, availabilityColumn, floorLabel]);
 
   const parkingCardFields: SpaceCardField<ParkingSpot>[] = useMemo(() => [
-    buildTypeCodeField(t('general.fields.type'), (s) => t(`types.${s.type || 'standard'}`), (s) => s.code),
+    buildTypeCodeField(t('general.fields.type'), (s) => t(parkingTypeLabelKey(s.type || 'standard')), (s) => s.code),
     buildFloorField<ParkingSpot>(t('general.fields.floor'), floorLabel),
     buildAreaField((s) => s.area),
     buildPriceField(t('general.fields.price'), t),
@@ -94,7 +95,7 @@ export function ParkingTabContent({ building }: { building: Building }) {
   const typeFilter = {
     value: state.filterType,
     onChange: state.setFilterType,
-    options: PARKING_TYPES.map((pt) => ({ value: pt, label: t(`types.${pt}`) })),
+    options: PARKING_TYPES.map((pt) => ({ value: pt, label: t(parkingTypeLabelKey(pt)) })),
     allLabel: t('allTypes', { ns: 'filters' }),
   };
   const statusFilter = { value: state.filterStatus, onChange: state.setFilterStatus, options: availability.options, allLabel: availability.allLabel };

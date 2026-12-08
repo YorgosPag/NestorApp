@@ -69,8 +69,8 @@ describe('parking-general — ζώνη θέσης', () => {
     for (const lang of ['el', 'en'] as const) {
       const zones = readLocale(lang).locationZone;
       for (const { labelKey } of PARKING_ZONE_CHOICES) {
-        const leaf = labelKey.replace(/^locationZone\./, '');
-        expect(labelKey.startsWith('locationZone.')).toBe(true);
+        const leaf = labelKey.replace(/^parking:locationZone\./, '');
+        expect(labelKey.startsWith('parking:locationZone.')).toBe(true);
         expect(typeof zones[leaf]).toBe('string');
       }
     }

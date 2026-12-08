@@ -7,6 +7,7 @@
  */
 
 import { COMMON_NAMESPACES } from '@/i18n/namespace-bundles';
+import { parkingTypeLabelKey, parkingZoneLabelKey } from '@/lib/parking/parking-label-keys';
 import React from 'react';
 import {
   Car,
@@ -41,7 +42,7 @@ interface ParkingDetailPanelProps {
 
 export function ParkingDetailPanel({ data }: ParkingDetailPanelProps) {
   const colors = useSemanticColors();
-  const { t } = useTranslation(COMMON_NAMESPACES);
+  const { t } = useTranslation([...COMMON_NAMESPACES, 'parking']);
   const floorLabel = useFloorLabel();
 
   if (!data) {
@@ -54,8 +55,8 @@ export function ParkingDetailPanel({ data }: ParkingDetailPanelProps) {
     <section className="space-y-3 p-3">
       {/* Basic Info */}
       <SalesSpaceSection icon={Car} title={t('parking:general.basicInfo')}>
-        <InfoRow icon={Car} iconColor={SALES_ICON_COLORS.type} label={t('parking:general.fields.type')} value={t(`parking:types.${data.type ?? 'standard'}`, { defaultValue: data.type ?? 'standard' })} />
-        <InfoRow icon={MapPin} iconColor={SALES_ICON_COLORS.locationZone} label={t('parking:general.fields.locationZone')} value={data.locationZone ? t(`parking:locationZone.${data.locationZone}`, { defaultValue: data.locationZone }) : '—'} />
+        <InfoRow icon={Car} iconColor={SALES_ICON_COLORS.type} label={t('parking:general.fields.type')} value={t(parkingTypeLabelKey(data.type ?? 'standard'))} />
+        <InfoRow icon={MapPin} iconColor={SALES_ICON_COLORS.locationZone} label={t('parking:general.fields.locationZone')} value={data.locationZone ? t(parkingZoneLabelKey(data.locationZone)) : '—'} />
         <InfoRow icon={Layers} iconColor={SALES_ICON_COLORS.floor} label={t('parking:general.fields.floor')} value={floorLabel(hostedFloorRef(data)) || '—'} />
         {area > 0 && (
           <InfoRow icon={Maximize2} iconColor={SALES_ICON_COLORS.area} label={t('parking:general.fields.area')} value={`${area} m²`} />

@@ -29,7 +29,7 @@ export const defaultParkingFilters: ParkingFilterState = DEFAULT_SPACE_FILTERS;
 // 🌐 i18n: All labels converted to i18n keys - 2026-01-18
 // =============================================================================
 
-export const PARKING_TYPE_LABELS = {
+const PARKING_TYPE_LABELS = {
   standard: 'parking.types.standard',
   handicapped: 'parking.types.handicapped',
   motorcycle: 'parking.types.motorcycle',

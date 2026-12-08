@@ -12,6 +12,7 @@
 import React from 'react';
 import type { ParkingModel } from '../types';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
+import { parkingTypeLabelKey } from '@/lib/parking/parking-label-keys';
 import { useFloorLabel } from '@/hooks/useFloorLabel';
 import { hostedFloorRef } from '@/lib/floor/hosted-floor';
 import { SpaceNode } from './SpaceNode';
@@ -31,7 +32,7 @@ export const ParkingNode = ({ parking }: ParkingNodeProps) => {
       title={<>{t('structure.parkingSpot')} {parking.number}</>}
       details={
         <>
-          {parking.type && <span>{t(`types.${parking.type}`, { defaultValue: parking.type })}</span>}
+          {parking.type && <span>{t(parkingTypeLabelKey(parking.type))}</span>}
           {floor && <span> • {t('structure.level')}: {floor}</span>}
           {parking.area && <span> • {parking.area} m²</span>}
         </>
