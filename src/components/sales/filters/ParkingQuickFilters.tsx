@@ -9,18 +9,29 @@
 
 import { COMMON_NAMESPACES } from '@/i18n/namespace-bundles';
 import React from 'react';
-import { Car, Accessibility, Bike, Zap, Users } from 'lucide-react';
+import { Car, Accessibility, Bike, Zap, Users, type LucideIcon } from 'lucide-react';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import type { TypeFilterOption } from '@/components/shared/TypeQuickFilters';
+import { parkingTypeLabelKey } from '@/lib/parking/parking-label-keys';
+import { PARKING_TYPES, type ParkingSpotType } from '@/types/parking';
 import { SalesSpaceQuickFilters, type SalesSpaceQuickFilterSelection } from './SalesSpaceQuickFilters';
 
-const TYPE_OPTIONS: TypeFilterOption[] = [
-  { value: 'standard',     label: 'parking:types.standard',          icon: Car,           tooltip: 'parking:types.standard' },
-  { value: 'handicapped',  label: 'parking:types.handicapped',       icon: Accessibility, tooltip: 'parking:types.handicapped' },
-  { value: 'motorcycle',   label: 'parking:types.motorcycle',        icon: Bike,          tooltip: 'parking:types.motorcycle' },
-  { value: 'electric',     label: 'parking:types.electric',          icon: Zap,           tooltip: 'parking:types.electric' },
-  { value: 'visitor',      label: 'parking:types.visitor',           icon: Users,         tooltip: 'parking:types.visitor' },
-];
+/** ADR-696 Φ4δ-2 — το εικονίδιο ανά τύπο, ΔΕΜΕΝΟ στη ρίζα: νέος τύπος χωρίς εικονίδιο δεν μεταγλωττίζεται. */
+const PARKING_TYPE_ICONS: Record<ParkingSpotType, LucideIcon> = {
+  standard: Car,
+  handicapped: Accessibility,
+  motorcycle: Bike,
+  electric: Zap,
+  visitor: Users,
+};
+
+/** Οι επιλογές τύπου, παραγόμενες από τη ρίζα `PARKING_TYPES` (σειρά και σύνολο) και το ΕΝΑ κλειδί ετικέτας. */
+const TYPE_OPTIONS: TypeFilterOption[] = PARKING_TYPES.map((type) => ({
+  value: type,
+  label: parkingTypeLabelKey(type),
+  icon: PARKING_TYPE_ICONS[type],
+  tooltip: parkingTypeLabelKey(type),
+}));
 
 export function ParkingQuickFilters(props: SalesSpaceQuickFilterSelection) {
   const { t } = useTranslation(COMMON_NAMESPACES);

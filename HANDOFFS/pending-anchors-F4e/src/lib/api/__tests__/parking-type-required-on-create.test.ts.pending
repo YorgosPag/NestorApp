@@ -1,0 +1,31 @@
+/**
+ * ⚓ ADR-696 Φ4ε — ο τύπος είναι ΥΠΟΧΡΕΩΤΙΚΟΣ στη δημιουργία θέσης (5h, γραμμένο ΠΡΙΝ την υλοποίηση της Φ4ε).
+ *
+ * Ως τώρα το POST `/api/parking` έκανε `type: body.type || 'standard'` ⇒ σιωπηλή μαντεψιά (αντίθετη με το Ν1:
+ * τιμή που λείπει ΔΕΝ γίνεται «Κανονική»). Μετρημένο από την c0p: ο ΕΝΑΣ καλών HTTP στέλνει ΠΑΝΤΑ `type`
+ * ⇒ το πεδίο γίνεται υποχρεωτικό στο σχήμα του POST και η εφεδρεία σβήνει. Το PATCH μένει optional
+ * (άγκυρα στο `parking-type-field.test.ts`, που η Φ4ε ενημερώνει για το `.optional()` του POST).
+ *
+ * Το σχήμα του POST ζει μέσα στο route file (το Next δεν εξάγει άλλα ονόματα) ⇒ καλωδίωση στην πηγή.
+ * Μεταλλάξεις-στόχοι: ξανά `.optional()` ⇒ κόκκινο· ξανά `|| 'standard'` ⇒ κόκκινο.
+ */
+
+import { readFileSync } from 'fs';
+import { join } from 'path';
+
+const source = readFileSync(join(__dirname, '..', '..', '..', 'app', 'api', 'parking', 'route.ts'), 'utf8');
+
+describe('POST /api/parking — ο τύπος δηλώνεται, δεν μαντεύεται (Φ4ε)', () => {
+  it('`type: z.enum(PARKING_TYPES),` ΧΩΡΙΣ `.optional()`, μετά το `...SPACE_COMMON_CREATE_FIELDS` ⇒ POST χωρίς type = 400', () => {
+    const spread = source.search(/^\s*\.\.\.SPACE_COMMON_CREATE_FIELDS,$/m);
+    const required = source.search(/^\s*type: z\.enum\(PARKING_TYPES\),$/m);
+    expect(spread).toBeGreaterThan(-1);
+    expect(required).toBeGreaterThan(spread);
+    expect(source).not.toMatch(/type: z\.enum\(PARKING_TYPES\)\.optional\(\)/);
+  });
+
+  it('καμία εφευρημένη προεπιλογή τύπου στη δημιουργία', () => {
+    expect(source).not.toMatch(/body\.type\s*(\|\||\?\?)/);
+    expect(source).not.toMatch(/type:\s*['"]standard['"]/);
+  });
+});

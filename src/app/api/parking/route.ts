@@ -17,7 +17,7 @@ import {
   PARKING_LOCATION_ZONE_FIELD,
   mapCommonSpaceCreateFields,
 } from '@/lib/api/space-entity-fields';
-import type { ParkingSpot as CanonicalParkingSpot } from '@/types/parking';
+import { PARKING_TYPES, type ParkingSpot as CanonicalParkingSpot } from '@/types/parking';
 import { getErrorMessage } from '@/lib/error-utils';
 import { getAdminFirestore } from '@/lib/firebaseAdmin';
 import { resolveHostedFloorForCreate } from '@/lib/floor/host-floor.server';
@@ -44,6 +44,8 @@ const CreateParkingSchema = z.object({
   locationZone: PARKING_LOCATION_ZONE_FIELD.optional(),
   location: z.string().max(200).optional(),
   ...SPACE_COMMON_CREATE_FIELDS,
+  /** ADR-696 Φ4δ-2 — ο τύπος κρίνεται από τη ΡΙΖΑ (το κοινό σχήμα των αποθηκών δέχεται `z.string()`)· ΜΕΤΑ το spread, για να υπερισχύει. */
+  type: z.enum(PARKING_TYPES).optional(),
 });
 
 const getHandler = async (request: NextRequest) => {

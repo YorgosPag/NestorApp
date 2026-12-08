@@ -1,0 +1,72 @@
+/**
+ * ⚓ ADR-696 Φ4ε — άγκυρες ζώνης (5h, γραμμένες ΠΡΙΝ την υλοποίηση· κόκκινες μέχρι να γίνει η Φ4ε).
+ *
+ * Κ4β: ΕΝΑ λεξιλόγιο ζώνης — τα φύλλα του `parking:locationZone` (el ΚΑΙ en) μείον
+ *      `{unknown, none, label, all}` == η ρίζα `PARKING_LOCATION_ZONES`, και υπάρχουν ΚΑΙ τα δύο φύλλα κάδων.
+ * Κ5β: Ν1 στα δεδομένα — `null` = δηλωμένο «Καμία» ⇒ κάδος `none`· `undefined` / κενό / άκυρο ⇒ κάδος `unknown`.
+ *      Η ίδια διάκριση και στο κλειδί προβολής (`parkingZoneDisplayKey`).
+ *      Μετάλλαξη-στόχος: `parkingZoneBucketOf` που ρίχνει το `null` στο `unknown` ⇒ Κ5β κόκκινο.
+ * Κ7β (σειρά): οι λίστες σειράς πίτας = ρίζα + κάδοι, με τον `unknown` ΡΗΤΑ τελευταίο.
+ *
+ * API-στόχος της Φ4ε στο `lib/parking/parking-label-keys`: `NO_PARKING_ZONE_BUCKET` · `parkingZoneDisplayKey` ·
+ * `PARKING_TYPE_PIE_KEYS` · `PARKING_ZONE_PIE_KEYS`.
+ */
+
+import * as fs from 'node:fs';
+import * as path from 'node:path';
+
+import { PARKING_LOCATION_ZONES, PARKING_TYPES } from '@/types/parking';
+
+import {
+  NO_PARKING_ZONE_BUCKET,
+  PARKING_TYPE_PIE_KEYS,
+  PARKING_ZONE_PIE_KEYS,
+  UNKNOWN_PARKING_TYPE_BUCKET,
+  UNKNOWN_PARKING_ZONE_BUCKET,
+  parkingZoneBucketOf,
+  parkingZoneDisplayKey,
+} from '../parking-label-keys';
+
+interface ParkingLocale {
+  readonly locationZone: Record<string, string>;
+}
+
+function readLocale(lang: 'el' | 'en'): ParkingLocale {
+  const file = path.join(process.cwd(), 'src', 'i18n', 'locales', lang, 'parking.json');
+  return JSON.parse(fs.readFileSync(file, 'utf8')) as ParkingLocale;
+}
+
+const NON_ZONE_LEAVES: readonly string[] = [UNKNOWN_PARKING_ZONE_BUCKET, NO_PARKING_ZONE_BUCKET, 'label', 'all'];
+
+describe('ζώνη θέσης — κάδοι και λεξιλόγιο (Φ4ε)', () => {
+  it.each(['el', 'en'] as const)('Κ4β (%s): φύλλα του parking:locationZone μείον κάδους/βοηθητικά == ρίζα', (lang) => {
+    const zones = readLocale(lang).locationZone;
+    const leaves = Object.keys(zones).filter((leaf) => !NON_ZONE_LEAVES.includes(leaf));
+    expect([...leaves].sort()).toEqual([...PARKING_LOCATION_ZONES].sort());
+    expect(zones[UNKNOWN_PARKING_ZONE_BUCKET]).toBeTruthy();
+    expect(zones[NO_PARKING_ZONE_BUCKET]).toBeTruthy();
+  });
+
+  it('Κ5β: null ⇒ «Καμία» (none) · undefined/κενό/άκυρο ⇒ «Άγνωστη» (unknown) — ΔΥΟ κάδοι, όχι ένας', () => {
+    expect(NO_PARKING_ZONE_BUCKET).not.toBe(UNKNOWN_PARKING_ZONE_BUCKET);
+    expect(parkingZoneBucketOf(null)).toBe(NO_PARKING_ZONE_BUCKET);
+    for (const raw of [undefined, '', 'roof', 42, 'none']) {
+      expect(parkingZoneBucketOf(raw)).toBe(UNKNOWN_PARKING_ZONE_BUCKET);
+    }
+    for (const zone of PARKING_LOCATION_ZONES) expect(parkingZoneBucketOf(zone)).toBe(zone);
+  });
+
+  it('Κ5β: το κλειδί προβολής κρατά την ίδια διάκριση', () => {
+    expect(parkingZoneDisplayKey(null)).toBe(`parking:locationZone.${NO_PARKING_ZONE_BUCKET}`);
+    expect(parkingZoneDisplayKey(undefined)).toBe(`parking:locationZone.${UNKNOWN_PARKING_ZONE_BUCKET}`);
+    expect(parkingZoneDisplayKey('roof')).toBe(`parking:locationZone.${UNKNOWN_PARKING_ZONE_BUCKET}`);
+    expect(parkingZoneDisplayKey(UNKNOWN_PARKING_ZONE_BUCKET)).toBe(`parking:locationZone.${UNKNOWN_PARKING_ZONE_BUCKET}`);
+    expect(parkingZoneDisplayKey(NO_PARKING_ZONE_BUCKET)).toBe(`parking:locationZone.${NO_PARKING_ZONE_BUCKET}`);
+    for (const zone of PARKING_LOCATION_ZONES) expect(parkingZoneDisplayKey(zone)).toBe(`parking:locationZone.${zone}`);
+  });
+
+  it('Κ7β: σειρά πίτας = ρίζα + κάδοι, ο unknown ΤΕΛΕΥΤΑΙΟΣ', () => {
+    expect(PARKING_TYPE_PIE_KEYS).toEqual([...PARKING_TYPES, UNKNOWN_PARKING_TYPE_BUCKET]);
+    expect(PARKING_ZONE_PIE_KEYS).toEqual([...PARKING_LOCATION_ZONES, NO_PARKING_ZONE_BUCKET, UNKNOWN_PARKING_ZONE_BUCKET]);
+  });
+});

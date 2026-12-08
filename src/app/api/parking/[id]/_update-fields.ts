@@ -13,6 +13,7 @@ import { z } from 'zod';
 import { PARKING_LOCATION_ZONE_FIELD, SPACE_COMMON_UPDATE_FIELDS } from '@/lib/api/space-entity-fields';
 import { SPACE_OBJECTIVE_VALUE_POSITION_FIELD } from '@/lib/objective-value/building-space-objective-value';
 import { PARKING_POSITIONS } from '@/lib/objective-value/objective-value-types';
+import { PARKING_TYPES } from '@/types/parking';
 
 /** Parking-only fields on top of the shared building-space shape. */
 export const UpdateParkingSchema = z.object({
@@ -22,6 +23,8 @@ export const UpdateParkingSchema = z.object({
   /** ADR-898 §19 — η θέση κατά την ΠΟΛ.1149/1994 (άρθ. 7 §4), όταν τη δηλώνει ο άνθρωπος· `null` = «σβήσε». */
   [SPACE_OBJECTIVE_VALUE_POSITION_FIELD]: z.enum(PARKING_POSITIONS).nullable().optional(),
   ...SPACE_COMMON_UPDATE_FIELDS,
+  /** ADR-696 Φ4δ-2 — ο τύπος κρίνεται από τη ΡΙΖΑ (το κοινό σχήμα των αποθηκών δέχεται `z.string()`)· ΜΕΤΑ το spread, για να υπερισχύει. */
+  type: z.enum(PARKING_TYPES).optional(),
 }).passthrough();
 
 export type UpdateParkingBody = z.infer<typeof UpdateParkingSchema>;

@@ -1,0 +1,80 @@
+/**
+ * @jest-environment jsdom
+ */
+
+/**
+ * ⚓ ADR-696 Φ4ε — Κ7 + Κ7β (5h, γραμμένο ΠΡΙΝ την υλοποίηση της Φ4ε).
+ *
+ * Οι πίτες τύπου/ζώνης του hook μεταφράζουν με το ΕΝΑ κλειδί προβολής (`parkingTypeDisplayKey` /
+ * `parkingZoneDisplayKey`) — όχι με το παλιό πρόθεμα `spaces.parking.types|zones` του `reports`, που δεν έχει
+ * `unknown` ⇒ ωμό κλειδί στην πίτα. Και κάθε όνομα φέτας ανήκει στη σειρά του chart (`PARKING_*_PIE_KEYS`,
+ * ίδια πηγή), αλλιώς χάνεται η θέση και το χρώμα της (`ReportCategoryPies.buildCategoryPie`).
+ * Ο `t` είναι ταυτοτικός: το όνομα της φέτας ΕΙΝΑΙ το κλειδί που ζητήθηκε.
+ * Μεταλλάξεις-στόχοι: επαναφορά του `'spaces.parking.types'` στο hook ⇒ κόκκινο· κάδος εκτός `PARKING_*_PIE_KEYS` ⇒ κόκκινο.
+ */
+
+import { renderHook, waitFor } from '@testing-library/react';
+
+const get = jest.fn();
+const identity = (key: string): string => key;
+
+jest.mock('@/lib/api/enterprise-api-client', () => ({ apiClient: { get: (...a: unknown[]) => get(...a) } }));
+jest.mock('react-i18next', () => ({ useTranslation: () => ({ t: identity }) }));
+jest.mock('@/lib/listings/listing-price-label', () => ({ priceTotalsView: () => ({ value: '' }) }));
+
+import type { SpacesReportPayload } from '@/components/reports/sections/spaces/types';
+import {
+  NO_PARKING_ZONE_BUCKET,
+  PARKING_TYPE_PIE_KEYS,
+  PARKING_ZONE_PIE_KEYS,
+  UNKNOWN_PARKING_TYPE_BUCKET,
+  UNKNOWN_PARKING_ZONE_BUCKET,
+  parkingTypeDisplayKey,
+  parkingZoneDisplayKey,
+} from '@/lib/parking/parking-label-keys';
+
+import { useSpacesReport } from '../useSpacesReport';
+
+const SPACE = { total: 0, utilizationRate: 0, soldCount: 0, byCommercialStatus: {}, byOperationalStatus: {}, byBuilding: {} };
+
+const PAYLOAD = {
+  parking: {
+    ...SPACE,
+    byType: { standard: 2, [UNKNOWN_PARKING_TYPE_BUCKET]: 1 },
+    byZone: { pilotis: 1, [NO_PARKING_ZONE_BUCKET]: 1, [UNKNOWN_PARKING_ZONE_BUCKET]: 1 },
+  },
+  storage: { ...SPACE, byType: {}, totalArea: 0 },
+  linkedSpaces: 0,
+  unlinkedSpaces: 0,
+} as unknown as SpacesReportPayload;
+
+async function loadedPies() {
+  get.mockResolvedValue(PAYLOAD);
+  const hook = renderHook(() => useSpacesReport());
+  await waitFor(() => expect(hook.result.current.loading).toBe(false));
+  return hook.result.current;
+}
+
+describe('useSpacesReport — πίτες τύπου/ζώνης από το ΕΝΑ κλειδί προβολής (Φ4ε)', () => {
+  it('Κ7: ονόματα φετών = κλειδιά του parking:* (μαζί με «Άγνωστος» / «Καμία» / «Άγνωστη»)', async () => {
+    const { parkingTypePie, parkingZonePie } = await loadedPies();
+    expect(parkingTypePie.map((s) => s.name).sort()).toEqual(
+      ['parking:types.standard', `parking:types.${UNKNOWN_PARKING_TYPE_BUCKET}`].sort(),
+    );
+    expect(parkingZonePie.map((s) => s.name).sort()).toEqual(
+      [
+        'parking:locationZone.pilotis',
+        `parking:locationZone.${NO_PARKING_ZONE_BUCKET}`,
+        `parking:locationZone.${UNKNOWN_PARKING_ZONE_BUCKET}`,
+      ].sort(),
+    );
+  });
+
+  it('Κ7β: κάθε φέτα ανήκει στη σειρά του chart (ίδια πηγή ⇒ ίδια θέση και χρώμα)', async () => {
+    const { parkingTypePie, parkingZonePie } = await loadedPies();
+    const typeOrder = PARKING_TYPE_PIE_KEYS.map((key) => identity(parkingTypeDisplayKey(key)));
+    const zoneOrder = PARKING_ZONE_PIE_KEYS.map((key) => identity(parkingZoneDisplayKey(key)));
+    for (const slice of parkingTypePie) expect(typeOrder).toContain(slice.name);
+    for (const slice of parkingZonePie) expect(zoneOrder).toContain(slice.name);
+  });
+});

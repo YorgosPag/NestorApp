@@ -1,0 +1,61 @@
+/**
+ * ⚓ ADR-696 Φ4ε — Κ9 (5h, γραμμένο ΠΡΙΝ την υλοποίηση της Φ4ε).
+ *
+ * Ο aggregator διαβάζει ΩΜΑ έγγραφα (`d.data()`, χωρίς mapper). Η κατανομή τύπου/ζώνης πρέπει να περνά από τους
+ * ΕΝΑ κάδους της ρίζας (`parkingTypeBucketOf` / `parkingZoneBucketOf`): άκυρη τιμή ΚΑΙ κενό ⇒ ΜΙΑ φέτα, ποτέ
+ * ωμό κλειδί δικό τους. Ν1: `locationZone: null` (δηλωμένο «Καμία») ⇒ `none`, ΟΧΙ `unknown`.
+ * Μεταλλάξεις-στόχοι: `tallyBy(parking, p => p.type)` ωμό ⇒ κόκκινο· κάδος ζώνης που ενώνει null+undefined ⇒ κόκκινο.
+ */
+
+jest.mock('server-only', () => ({}));
+jest.mock('@/lib/firebaseAdmin', () => ({ getAdminFirestore: jest.fn() }));
+jest.mock('@/lib/telemetry', () => ({
+  createModuleLogger: () => ({ info: jest.fn(), warn: jest.fn(), error: jest.fn(), debug: jest.fn() }),
+}));
+
+import { getAdminFirestore } from '@/lib/firebaseAdmin';
+import { COLLECTIONS } from '@/config/firestore-collections';
+import {
+  NO_PARKING_ZONE_BUCKET,
+  UNKNOWN_PARKING_TYPE_BUCKET,
+  UNKNOWN_PARKING_ZONE_BUCKET,
+} from '@/lib/parking/parking-label-keys';
+
+import { ReportDataAggregator } from '../report-data-aggregator';
+import type { ReportFilter } from '../report-aggregator.types';
+
+type RawDoc = Record<string, unknown>;
+
+function mockCollections(byName: Readonly<Record<string, readonly RawDoc[]>>): void {
+  const collection = (name: string) => {
+    const snap = { docs: (byName[name] ?? []).map((data, i) => ({ id: `doc_${i}`, data: () => data })) };
+    const query = { where: () => query, get: async () => snap };
+    return query;
+  };
+  jest.mocked(getAdminFirestore).mockReturnValue({ collection } as unknown as ReturnType<typeof getAdminFirestore>);
+}
+
+const FILTER = { companyId: 'comp_1' } as ReportFilter;
+
+describe('Κ9 — getSpacesReport: κάδοι τύπου/ζώνης από τη ρίζα', () => {
+  it('άκυρος τύπος + χωρίς τύπο ⇒ ΜΙΑ φέτα unknown· ζώνη null ⇒ none, undefined/άκυρη ⇒ unknown', async () => {
+    mockCollections({
+      [COLLECTIONS.PARKING_SPACES]: [
+        { type: 'underground', locationZone: 'roof' },
+        { locationZone: null },
+        { type: 'standard', locationZone: 'pilotis' },
+        { type: '', locationZone: undefined },
+      ],
+      [COLLECTIONS.STORAGE]: [],
+    });
+
+    const { parking } = await ReportDataAggregator.getSpacesReport(FILTER);
+
+    expect(parking.byType).toEqual({ [UNKNOWN_PARKING_TYPE_BUCKET]: 3, standard: 1 });
+    expect(parking.byZone).toEqual({
+      [UNKNOWN_PARKING_ZONE_BUCKET]: 2,
+      [NO_PARKING_ZONE_BUCKET]: 1,
+      pilotis: 1,
+    });
+  });
+});
