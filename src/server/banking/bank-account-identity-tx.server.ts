@@ -18,6 +18,11 @@ import 'server-only';
 import { FieldValue, Timestamp } from 'firebase-admin/firestore';
 import type { DocumentData, DocumentReference, Firestore, Transaction } from 'firebase-admin/firestore';
 
+import { isArchivedBankAccount } from '@/config/banking/bank-account-removal';
+import {
+  BANK_ACCOUNT_VERIFICATION_FIELD, verificationOf,
+  type BankAccountAttestation, type BankAccountConfirmation, type BankAccountVerification,
+} from '@/config/banking/bank-account-verification';
 import { COLLECTIONS, SUBCOLLECTIONS } from '@/config/firestore-collections';
 import { nowISO } from '@/lib/date-local';
 import { readOwnedContactDocsInTransaction } from '@/server/lib/owned-contact-docs';
@@ -130,12 +135,16 @@ function toStored(ref: DocumentReference, data: DocumentData): StoredAccount {
   };
 }
 
-/** Επαφή του μισθωτή (αλλιώς 404 χωρίς μαρτυρία ύπαρξης) + όλοι οι λογαριασμοί της. */
+/**
+ * Επαφή του μισθωτή (αλλιώς 404 χωρίς μαρτυρία ύπαρξης) + οι λογαριασμοί της. Οι **αρχειοθετημένοι** (διαγραμμένοι
+ * με αναφορές, ADR-963 §4.5.1) δεν επιστρέφονται: δεν αλλάζουν, δεν επανενεργοποιούνται, δεν μετρούν σε καμία
+ * αναλλοίωτη (είναι πάντα ανενεργοί και όχι κύριοι) — για κάθε πράξη είναι ανύπαρκτοι (404).
+ */
 export async function readOwnerAccounts(db: Firestore, tx: Transaction, scope: BankAccountOwnerScope): Promise<StoredAccount[]> {
   const owned = await readOwnedContactDocsInTransaction(tx, db, scope.companyId, [scope.contactId]);
   if (!owned.has(scope.contactId)) throw new BankAccountOwnerNotFoundError();
   const snap = await tx.get(ownerAccountsCollection(db, scope.contactId));
-  return snap.docs.map((doc) => toStored(doc.ref, doc.data()));
+  return snap.docs.filter((doc) => !isArchivedBankAccount(doc.data())).map((doc) => toStored(doc.ref, doc.data()));
 }
 
 // ============================================================================
@@ -286,5 +295,47 @@ export async function stageUpdateBankAccount(
       commitFlips(tx, flips, primaryId);
       tx.update(current.ref, { ...updatePayload(scope, updates, cleanIBAN(current.iban)), isPrimary: primaryId === accountId });
     },
+  };
+}
+
+// ============================================================================
+// VERIFICATION (βεβαίωση τράπεζας · τηλεφωνική επιβεβαίωση — ADR-963 §4.10)
+// ============================================================================
+
+/** Τι αλλάζει στο `verification`: `undefined` ⇒ μένει ως έχει · `null` ⇒ αφαιρείται. */
+export interface VerificationPatch {
+  readonly attestation?: BankAccountAttestation | null;
+  readonly confirmation?: BankAccountConfirmation | null;
+}
+
+/** Ο λογαριασμός και η επαλήθευσή του όπως διαβάστηκαν — η γραφή περιμένει τις αναγνώσεις του καλούντα. */
+export interface StagedVerificationWrite {
+  readonly account: StoredAccount;
+  readonly before: BankAccountVerification | undefined;
+  readonly commit: (patch: VerificationPatch) => void;
+}
+
+function verificationPayload(patch: VerificationPatch): Record<string, unknown> {
+  const payload: Record<string, unknown> = { updatedAt: FieldValue.serverTimestamp() };
+  for (const key of ['attestation', 'confirmation'] as const) {
+    const value = patch[key];
+    if (value !== undefined) payload[`${BANK_ACCOUNT_VERIFICATION_FIELD}.${key}`] = value ?? FieldValue.delete();
+  }
+  return payload;
+}
+
+/**
+ * Στάδιο επαλήθευσης: ο λογαριασμός του κατόχου (ξένος · αρχειοθετημένος · ανύπαρκτος ⇒ 404) και η τρέχουσα επαλήθευσή
+ * του. Το IBAN δεν αγγίζεται — η επαλήθευση δένεται στον λογαριασμό, που δεν αλλάζει ποτέ IBAN (`assertIbanUnchanged`).
+ */
+export async function stageVerificationWrite(
+  db: Firestore, tx: Transaction, scope: BankAccountOwnerScope, accountId: string,
+): Promise<StagedVerificationWrite> {
+  const account = (await readOwnerAccounts(db, tx, scope)).find((candidate) => candidate.id === accountId);
+  if (!account) throw new BankAccountNotFoundError();
+  return {
+    account,
+    before: verificationOf(account.raw),
+    commit: (patch) => { tx.update(account.ref, verificationPayload(patch)); },
   };
 }

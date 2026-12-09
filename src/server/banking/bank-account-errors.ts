@@ -110,3 +110,79 @@ export class LegacyBankAccountPendingMigrationError extends DomainRefusal {
     this.name = 'LegacyBankAccountPendingMigrationError' satisfies BankAccountRefusalCode;
   }
 }
+
+/** Ενεργός λογαριασμός δεν διαγράφεται — πρώτα απενεργοποίηση (ADR-963 §4.5.1). */
+export class ActiveBankAccountRemovalError extends DomainRefusal {
+  readonly httpStatus = 409;
+
+  constructor() {
+    super('An active bank account cannot be deleted — deactivate it first');
+    this.name = 'ActiveBankAccountRemovalError' satisfies BankAccountRefusalCode;
+  }
+}
+
+/** Ο προεπιλεγμένος λογαριασμός τιμολογίων δεν διαγράφεται — πρώτα άλλος ως προεπιλογή (ADR-963 §4.5.1). */
+export class DefaultBankAccountRemovalError extends DomainRefusal {
+  readonly httpStatus = 409;
+
+  constructor() {
+    super('The default invoice bank account cannot be deleted — make another account the default first');
+    this.name = 'DefaultBankAccountRemovalError' satisfies BankAccountRefusalCode;
+  }
+}
+
+/** Τα ψηφία επιβεβαίωσης δεν ταιριάζουν με το IBAN — ο server ξαναελέγχει ό,τι έλεγξε η οθόνη (ADR-963 §4.5.1). */
+export class RemovalConfirmationMismatchError extends DomainRefusal {
+  readonly httpStatus = 422;
+
+  constructor() {
+    super('The confirmation digits do not match the IBAN of this account');
+    this.name = 'RemovalConfirmationMismatchError' satisfies BankAccountRefusalCode;
+  }
+}
+
+/** Γιατί απορρίφθηκε το αρχείο βεβαίωσης — κρίνεται στα **bytes**, ποτέ στη δήλωση του browser (ADR-963 §4.10). */
+export type AttestationFileDefect = 'too-large' | 'empty' | 'unsupported-type';
+
+/** Το αρχείο βεβαίωσης δεν είναι PDF/JPG/PNG ή ξεπερνά το όριο (ADR-963 §4.10). */
+export class AttestationFileRejectedError extends DomainRefusal {
+  readonly httpStatus = 422;
+
+  constructor(readonly defect: AttestationFileDefect) {
+    super(`The attestation file was rejected: ${defect}`);
+    this.name = 'AttestationFileRejectedError' satisfies BankAccountRefusalCode;
+  }
+}
+
+/**
+ * Τέσσερα μάτια (NetSuite · D365 · Odoo): όποιος καταχώρισε τον λογαριασμό δεν τον επιβεβαιώνει, όταν ο χώρος έχει
+ * **και άλλον** διαχειριστή (ADR-963 §4.10).
+ */
+export class SelfConfirmationError extends DomainRefusal {
+  readonly httpStatus = 403;
+
+  constructor() {
+    super('The person who added this bank account cannot confirm it — another administrator must');
+    this.name = 'SelfConfirmationError' satisfies BankAccountRefusalCode;
+  }
+}
+
+/** Ο αριθμός της τηλεφωνικής επιβεβαίωσης δεν είναι από όσους **ήδη** είχε η επαφή (FBI/IC3 callback, ADR-963 §4.10). */
+export class PhoneNotOnFileError extends DomainRefusal {
+  readonly httpStatus = 422;
+
+  constructor() {
+    super('The confirmation call must use a phone number already on file for this contact');
+    this.name = 'PhoneNotOnFileError' satisfies BankAccountRefusalCode;
+  }
+}
+
+/** Η πράξη θέλει **πρόσφατη** σύνδεση («sudo mode», `lib/auth/recent-sign-in`) — ο browser ζητά επιβεβαίωση ταυτότητας. */
+export class ReauthenticationRequiredError extends DomainRefusal {
+  readonly httpStatus = 403;
+
+  constructor() {
+    super('This action requires a recent sign-in');
+    this.name = 'ReauthenticationRequiredError' satisfies BankAccountRefusalCode;
+  }
+}

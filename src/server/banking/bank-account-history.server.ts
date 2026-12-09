@@ -60,6 +60,61 @@ export function deactivatedAccountChanges(subject: BankAccountHistorySubject, wa
   ];
 }
 
+/** Τι έπαθε ο λογαριασμός στη διαγραφή — ως κείμενο του Ιστορικού (ADR-963 §4.5.1). */
+const REMOVAL_OUTCOME_TEXT: Readonly<Record<'deleted' | 'archived', string>> = {
+  deleted: 'Οριστική διαγραφή (δεν είχε χρησιμοποιηθεί)',
+  archived: 'Απόκρυψη — είχε χρησιμοποιηθεί, διατηρείται για τα παραστατικά',
+};
+
+/** Διαγραφή λογαριασμού: ποιος λογαριασμός (IBAN μασκαρισμένο) και αν διαγράφηκε οριστικά ή κρύφτηκε. */
+export function removedAccountChanges(
+  subject: BankAccountHistorySubject, outcome: 'deleted' | 'archived',
+): AuditFieldChange[] {
+  return [
+    { field: 'bank_accounts', oldValue: bankAccountHistoryLabel(subject), newValue: null, label: 'Τραπεζικός λογαριασμός' },
+    { field: 'bankAccounts.removal', oldValue: null, newValue: REMOVAL_OUTCOME_TEXT[outcome], label: 'Διαγραφή λογαριασμού' },
+  ];
+}
+
+/** Η βεβαίωση όπως τη βλέπει το Ιστορικό — ημερομηνία έκδοσης + εγγραφή αρχείου, ποτέ περιεχόμενο. */
+export interface AttestationHistoryState {
+  readonly issuedOn: string;
+  readonly fileId: string;
+}
+
+const attestationText = (state: AttestationHistoryState | null): string | null =>
+  state === null ? null : `Έκδοση ${state.issuedOn} (${state.fileId})`;
+
+/** Βεβαίωση τράπεζας: νέα (`before === null`) · αντικατάσταση · απόσυρση (`after === null`). ADR-963 §4.10. */
+export function attestationChanges(
+  subject: BankAccountHistorySubject, before: AttestationHistoryState | null, after: AttestationHistoryState | null,
+): AuditFieldChange[] {
+  if (before?.fileId === after?.fileId) return [];
+  return [{
+    field: 'bankAccounts.attestation', oldValue: attestationText(before), newValue: attestationText(after),
+    label: `Βεβαίωση τράπεζας — ${bankAccountHistoryLabel(subject)}`,
+  }];
+}
+
+/**
+ * Το **άνοιγμα** της βεβαίωσης (υπογεγραμμένος σύνδεσμος) — ίχνος `document_accessed` στην επαφή-κάτοχο: ποιος είδε
+ * ποιο έγγραφο ποιου λογαριασμού (IBAN μασκαρισμένο). Χωρίς ίχνος, κανένας σύνδεσμος (ο καλών το γράφει ΠΡΙΝ δώσει URL).
+ */
+export async function recordBankAccountAttestationAccess(
+  contactId: string, actor: BankAccountHistoryActor, subject: BankAccountHistorySubject, fileId: string,
+): Promise<void> {
+  await EntityAuditService.recordChange({
+    entityType: ENTITY_TYPES.CONTACT,
+    entityId: contactId,
+    entityName: null,
+    action: 'document_accessed',
+    changes: [{ field: 'bankAccounts.attestation', oldValue: null, newValue: fileId, label: `Βεβαίωση τράπεζας — ${bankAccountHistoryLabel(subject)}` }],
+    performedBy: actor.performedBy,
+    performedByName: actor.performedByName,
+    companyId: actor.companyId,
+  });
+}
+
 /** Ο ρόλος τιμολόγησης όπως τον βλέπει το Ιστορικό. */
 export interface InvoiceRoleHistoryState {
   readonly showOnInvoices: boolean;
@@ -126,14 +181,17 @@ export function accountingAccountChanges(before: BankAccountConfig | null, after
   return [...identity, ...invoiceRoleChanges(after, roleStateOf(before), roleStateOf(after))];
 }
 
-/** Γράφει τη γραμμή Ιστορικού στην επαφή-κάτοχο. Καμία αλλαγή ⇒ καμία γραμμή. */
+/**
+ * Γράφει τη γραμμή Ιστορικού στην επαφή-κάτοχο. Καμία αλλαγή ⇒ καμία γραμμή. `contactId === null` (παλιό έγγραφο
+ * Λογιστικού σε χώρο χωρίς επαφή, ADR-963 §6) ⇒ η γραμμή πάει στον ίδιο τον χώρο — ποτέ πράξη χωρίς ίχνος.
+ */
 export async function recordBankAccountHistory(
-  contactId: string, actor: BankAccountHistoryActor, changes: readonly AuditFieldChange[],
+  contactId: string | null, actor: BankAccountHistoryActor, changes: readonly AuditFieldChange[],
 ): Promise<void> {
   if (changes.length === 0) return;
   await EntityAuditService.recordChange({
-    entityType: ENTITY_TYPES.CONTACT,
-    entityId: contactId,
+    entityType: contactId === null ? ENTITY_TYPES.COMPANY : ENTITY_TYPES.CONTACT,
+    entityId: contactId ?? actor.companyId,
     entityName: null,
     action: 'updated',
     changes: [...changes],

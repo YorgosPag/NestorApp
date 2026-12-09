@@ -18,6 +18,7 @@ import 'server-only';
 
 import type { Firestore, Transaction } from 'firebase-admin/firestore';
 
+import { isArchivedBankAccount } from '@/config/banking/bank-account-removal';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { selfContactOf } from '@/lib/company/self-contact-ref';
 import { readOwnedContactDocs } from '@/server/lib/owned-contact-docs';
@@ -76,7 +77,7 @@ async function readOwnedIdentities(db: Firestore, companyId: string, contactId: 
   const owned = await readOwnedContactDocs(db, companyId, [contactId]);
   if (!owned.has(contactId)) return [];
   const snap = await ownerAccountsCollection(db, contactId).get();
-  return snap.docs.map((doc) => identityRecordOf(doc.id, doc.data()));
+  return snap.docs.filter((doc) => !isArchivedBankAccount(doc.data())).map((doc) => identityRecordOf(doc.id, doc.data()));
 }
 
 // ============================================================================

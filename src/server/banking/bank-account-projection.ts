@@ -14,11 +14,14 @@
  *      τότε τον εκπροσωπεί το παλιό μέχρι τη μεταφορά (ποτέ ο ίδιος λογαριασμός δύο φορές στη λίστα).
  *   3. Παλιό έγγραφο χωρίς ταυτότητα ⇒ ως έχει· με `supersededBy` ⇒ κρυφό (συγχωνεύθηκε).
  *   4. IBAN με `ibanChecksumWarning` (AI, lenient) **ποτέ** δεν τυπώνεται — ό,τι κι αν λέει ο ρόλος (§4.3).
+ *   5. **Αρχειοθετημένο** παλιό έγγραφο (διαγραφή με αναφορές, §4.5.1) ⇒ κρυφό. Οι αρχειοθετημένες ταυτότητες δεν
+ *      φτάνουν καν ως εδώ (τις αφήνουν έξω οι αναγνώστες).
  *
  * @module server/banking/bank-account-projection
  * @see ADR-963 §4.1 · §4.3 · §6
  */
 
+import { isArchivedBankAccount } from '@/config/banking/bank-account-removal';
 import { BANK_ACCOUNT_TYPES, type BankAccountConfig, type BankAccountType } from '@/subapps/accounting/types/bank';
 import { cleanIBAN, isCurrencyCode, type CurrencyCode } from '@/types/contacts/banking';
 
@@ -135,7 +138,8 @@ export function projectCompanyBankAccounts(input: ProjectionInput): BankAccountC
   const identityIds = new Set(input.identities.map((identity) => identity.id));
   const rolesById = new Map(input.roles.map((doc) => [doc.id, doc]));
   const legacy = input.roles.filter((doc) =>
-    isLegacyAccountingDocument(doc.data) && !identityIds.has(doc.id) && str(doc.data.supersededBy) === null);
+    isLegacyAccountingDocument(doc.data) && !identityIds.has(doc.id) && str(doc.data.supersededBy) === null
+    && !isArchivedBankAccount(doc.data));
   const shadowed = activeLegacyIbans(legacy);
 
   const composed = input.identities.flatMap((identity) => {
