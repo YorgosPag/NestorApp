@@ -21,9 +21,9 @@ import 'server-only';
 
 import type { Firestore } from 'firebase-admin/firestore';
 
+import { isRecentSignIn } from '@/lib/auth/recent-sign-in';
 import { nowISO } from '@/lib/date-local';
 import {
-  PAYOUT_REAUTHENTICATION_WINDOW_SEC,
   type PayoutAccountView,
   type PayoutRegistration,
   type PayoutUpdate,
@@ -169,11 +169,6 @@ export type PayoutUpdateOutcome =
   | { readonly kind: 'reauthentication-required' }
   /** Δεν υπάρχει (ολοκληρωμένος) δικαιούχος, ή η πλατφόρμα δεν έχει marketplace. */
   | { readonly kind: 'not-registered' };
-
-/** «Sudo mode» (GitHub · Stripe): αλλαγή στοιχείων πίστωσης μόνο με σύνδεση των τελευταίων λεπτών. */
-function isRecentSignIn(authTimeSec: number | undefined, nowMs: number): boolean {
-  return authTimeSec !== undefined && nowMs / 1000 - authTimeSec <= PAYOUT_REAUTHENTICATION_WINDOW_SEC;
-}
 
 /**
  * **Αλλαγή στοιχείων** από τον ίδιο τον δικαιούχο (ADR-943 §5.14). Σειρά: πρόσφατη σύνδεση ⇒ πάροχος (`PUT`) ⇒ αν άλλαξε

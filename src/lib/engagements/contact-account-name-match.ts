@@ -11,7 +11,7 @@
  * ⚠️ **Λείπει πλευρά ⇒ `unknown`**, ποτέ `differs`: απουσία δεδομένου δεν είναι ισχυρισμός.
  */
 
-import { transliterateGreekToLatin } from '@/utils/greek-text';
+import { isWordSubset, nameWordsOf } from '@/lib/text/name-words';
 import type { ContactAccountNameMatch } from '@/types/contact-professional-link';
 
 /** Το όνομα της επαφής, όπως το κράτησε το γραφείο — `null` όταν η επαφή δεν είναι φυσικό πρόσωπο. */
@@ -40,21 +40,10 @@ export function contactPersonNameOf(data: Readonly<Record<string, unknown>> | un
   return { firstName: textOrNull(data.firstName), lastName: textOrNull(data.lastName) };
 }
 
-/** Λέξεις γραμμάτων/ψηφίων, σε λατινική μεταγραφή — ο διαχωρισμός (κενό, παύλα, τελεία) δεν μετρά. */
-function wordsOf(...parts: readonly (string | null)[]): ReadonlySet<string> {
-  const text = parts.filter((p): p is string => typeof p === 'string').join(' ');
-  return new Set(transliterateGreekToLatin(text).split(/[^\p{L}\p{N}]+/u).filter((w) => w !== ''));
-}
-
-function isSubset(small: ReadonlySet<string>, large: ReadonlySet<string>): boolean {
-  for (const word of small) if (!large.has(word)) return false;
-  return true;
-}
-
 /** Οι λέξεις του λογαριασμού: τα δομημένα πεδία όπου υπάρχουν, αλλιώς το εμφανιζόμενο όνομα. */
 function accountWordsOf(account: AccountPersonName): ReadonlySet<string> {
-  const structured = wordsOf(account.givenName, account.familyName);
-  return structured.size > 0 ? structured : wordsOf(account.displayName);
+  const structured = nameWordsOf(account.givenName, account.familyName);
+  return structured.size > 0 ? structured : nameWordsOf(account.displayName);
 }
 
 /** Το όνομα που **προτείνει** ο λογαριασμός για την επαφή — πάντα και τα δύο μέρη (ADR-915 §40.9). */
@@ -101,9 +90,9 @@ export function compareContactToAccount(
   account: AccountPersonName | null,
 ): ContactAccountNameMatch {
   if (contact === null || account === null) return 'unknown';
-  const contactWords = wordsOf(contact.firstName, contact.lastName);
+  const contactWords = nameWordsOf(contact.firstName, contact.lastName);
   const accountWords = accountWordsOf(account);
   if (contactWords.size === 0 || accountWords.size === 0) return 'unknown';
   const [small, large] = contactWords.size <= accountWords.size ? [contactWords, accountWords] : [accountWords, contactWords];
-  return isSubset(small, large) ? 'match' : 'differs';
+  return isWordSubset(small, large) ? 'match' : 'differs';
 }

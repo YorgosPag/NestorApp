@@ -11,6 +11,7 @@
 
 import { z } from 'zod';
 
+import { REAUTHENTICATION_REQUIRED } from '@/lib/auth/recent-sign-in';
 import type { PayeeKycRequirement } from '@/lib/payments/payee-kyc';
 import { isValidGreekVat } from '@/lib/validation/greek-vat-number';
 import { validateIBAN } from '@/types/contacts/banking';
@@ -59,11 +60,8 @@ export interface PayoutAccountView {
   readonly details: PayoutAccountDetails | null;
 }
 
-/** Ο κωδικός άρνησης όταν η αλλαγή στοιχείων θέλει **πρόσφατη** επιβεβαίωση ταυτότητας (πρότυπο «sudo mode»). */
-export const PAYOUT_REAUTHENTICATION_REQUIRED = 'reauthentication-required';
-
-/** Πόσο πρόσφατη πρέπει να είναι η σύνδεση για αλλαγή στοιχείων πίστωσης (GitHub sudo mode · Stripe: λεπτά). */
-export const PAYOUT_REAUTHENTICATION_WINDOW_SEC = 5 * 60;
+/** Ο κωδικός άρνησης όταν η αλλαγή στοιχείων θέλει **πρόσφατη** επιβεβαίωση ταυτότητας — ο ΕΝΑΣ κριτής «sudo mode». */
+export const PAYOUT_REAUTHENTICATION_REQUIRED = REAUTHENTICATION_REQUIRED;
 
 const text = (max: number) => z.string().trim().min(1).max(max);
 

@@ -2,11 +2,11 @@
   "bomFormat": "CycloneDX",
   "specVersion": "1.6",
   "metadata": {
-    "timestamp": "2026-12-08T19:50:33.179Z",
+    "timestamp": "2026-12-09T11:08:03.288Z",
     "properties": [
       {
         "name": "nestor:inputsFingerprint",
-        "value": "sha256:e76a11020371d90a2f3a0d5e2c1871920c94d4173e0aeca5460ba7f070b717d9"
+        "value": "sha256:3cae32b9c9a1617d214a1486183b6464376dd457e49a0d7c7d9f0790f49ce415"
       }
     ]
   },
@@ -2592,6 +2592,31 @@
       "name": "@fullcalendar/timegrid",
       "version": "6.1.20",
       "purl": "pkg:npm/@fullcalendar/timegrid@6.1.20",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "nestor:surface",
+          "value": "unknown"
+        },
+        {
+          "name": "nestor:attribution",
+          "value": "surface-unknown"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/@geo-alert/core@null",
+      "name": "@geo-alert/core",
+      "version": null,
+      "purl": "pkg:npm/@geo-alert/core@null",
       "scope": "optional",
       "licenses": [
         {
@@ -12113,6 +12138,31 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/bmp-js@0.1.0",
+      "name": "bmp-js",
+      "version": "0.1.0",
+      "purl": "pkg:npm/bmp-js@0.1.0",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "nestor:surface",
+          "value": "unknown"
+        },
+        {
+          "name": "nestor:attribution",
+          "value": "surface-unknown"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/brace-expansion@1.1.18",
       "name": "brace-expansion",
       "version": "1.1.18",
@@ -16863,6 +16913,31 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/idb-keyval@6.3.0",
+      "name": "idb-keyval",
+      "version": "6.3.0",
+      "purl": "pkg:npm/idb-keyval@6.3.0",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "nestor:surface",
+          "value": "unknown"
+        },
+        {
+          "name": "nestor:attribution",
+          "value": "surface-unknown"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/idb@7.1.1",
       "name": "idb",
       "version": "7.1.1",
@@ -17517,6 +17592,31 @@
       "name": "is-stream",
       "version": "2.0.1",
       "purl": "pkg:npm/is-stream@2.0.1",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "nestor:surface",
+          "value": "unknown"
+        },
+        {
+          "name": "nestor:attribution",
+          "value": "surface-unknown"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/is-url@1.2.4",
+      "name": "is-url",
+      "version": "1.2.4",
+      "purl": "pkg:npm/is-url@1.2.4",
       "scope": "optional",
       "licenses": [
         {
@@ -20597,6 +20697,31 @@
         {
           "license": {
             "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "nestor:surface",
+          "value": "unknown"
+        },
+        {
+          "name": "nestor:attribution",
+          "value": "surface-unknown"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/opencollective-postinstall@2.0.3",
+      "name": "opencollective-postinstall",
+      "version": "2.0.3",
+      "purl": "pkg:npm/opencollective-postinstall@2.0.3",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
           }
         }
       ],
@@ -25213,6 +25338,56 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/tesseract.js-core@7.0.0",
+      "name": "tesseract.js-core",
+      "version": "7.0.0",
+      "purl": "pkg:npm/tesseract.js-core@7.0.0",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "nestor:surface",
+          "value": "unknown"
+        },
+        {
+          "name": "nestor:attribution",
+          "value": "surface-unknown"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/tesseract.js@7.0.0",
+      "name": "tesseract.js",
+      "version": "7.0.0",
+      "purl": "pkg:npm/tesseract.js@7.0.0",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "nestor:surface",
+          "value": "unknown"
+        },
+        {
+          "name": "nestor:attribution",
+          "value": "surface-unknown"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/text-segmentation@1.0.3",
       "name": "text-segmentation",
       "version": "1.0.3",
@@ -26263,6 +26438,31 @@
     },
     {
       "type": "library",
+      "bom-ref": "pkg:npm/wasm-feature-detect@1.10.1",
+      "name": "wasm-feature-detect",
+      "version": "1.10.1",
+      "purl": "pkg:npm/wasm-feature-detect@1.10.1",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "Apache-2.0"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "nestor:surface",
+          "value": "unknown"
+        },
+        {
+          "name": "nestor:attribution",
+          "value": "surface-unknown"
+        }
+      ]
+    },
+    {
+      "type": "library",
       "bom-ref": "pkg:npm/watchpack@2.5.2",
       "name": "watchpack",
       "version": "2.5.2",
@@ -27092,6 +27292,31 @@
       "name": "zip-stream",
       "version": "4.1.1",
       "purl": "pkg:npm/zip-stream@4.1.1",
+      "scope": "optional",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ],
+      "properties": [
+        {
+          "name": "nestor:surface",
+          "value": "unknown"
+        },
+        {
+          "name": "nestor:attribution",
+          "value": "surface-unknown"
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "bom-ref": "pkg:npm/zlibjs@0.3.1",
+      "name": "zlibjs",
+      "version": "0.3.1",
+      "purl": "pkg:npm/zlibjs@0.3.1",
       "scope": "optional",
       "licenses": [
         {

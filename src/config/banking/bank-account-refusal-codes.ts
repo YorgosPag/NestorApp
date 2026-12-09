@@ -21,6 +21,13 @@ export const BANK_ACCOUNT_REFUSAL_CODES = [
   'SelfContactRequiredError',
   'UnverifiedIbanOnInvoicesError',
   'LegacyBankAccountPendingMigrationError',
+  'ActiveBankAccountRemovalError',
+  'DefaultBankAccountRemovalError',
+  'RemovalConfirmationMismatchError',
+  'AttestationFileRejectedError',
+  'SelfConfirmationError',
+  'PhoneNotOnFileError',
+  'ReauthenticationRequiredError',
 ] as const;
 
 export type BankAccountRefusalCode = (typeof BANK_ACCOUNT_REFUSAL_CODES)[number];

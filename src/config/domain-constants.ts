@@ -192,6 +192,12 @@ export const ENTITY_TYPES = {
   SUPPLIER_VERIFICATION: 'supplier_verification',
   /** Η κατοχή μάρκας (`supplier_brand_claims`, ADR-923 §16). Η απόδειξη ζει στο ίδιο δοχείο με το έγγραφο ελέγχου. */
   SUPPLIER_BRAND_CLAIM: 'supplier_brand_claim',
+  /**
+   * Τραπεζικός λογαριασμός (`contacts/{cid}/bank_accounts/{bacc_…}`) — κάτοχος της **βεβαίωσης τράπεζας** (ADR-963 §4.10).
+   * Το κλειδί αποθήκευσης κουβαλά μόνο το `bacc_…`, **ποτέ** IBAN. Ανέβασμα και διαγραφή μόνο από τον server
+   * (`storage.rules`: κανένας πελάτης δεν γράφει/σβήνει κάτω από `entities/bank_account/`).
+   */
+  BANK_ACCOUNT: 'bank_account',
 } as const;
 
 export type EntityType = typeof ENTITY_TYPES[keyof typeof ENTITY_TYPES];
@@ -1103,6 +1109,12 @@ export const API_ROUTES = {
     RESTORE: (id: string) => `/api/contacts/${id}/restore` as const,
     PERMANENT_DELETE: (id: string) => `/api/contacts/${id}/permanent-delete` as const,
     CHANNELS: (contactId: string) => `/api/contacts/${contactId}/channels` as const,
+    /** ADR-963 §4.10 — βεβαίωση τράπεζας λογαριασμού επαφής: POST ανέβασμα (multipart) · DELETE απόσυρση. */
+    BANK_ACCOUNT_ATTESTATION: (contactId: string, accountId: string) =>
+      `/api/contacts/${encodeURIComponent(contactId)}/bank-accounts/${encodeURIComponent(accountId)}/attestation` as const,
+    /** ADR-963 §4.10 — GET βραχύβιος υπογεγραμμένος σύνδεσμος της βεβαίωσης (με ίχνος ανοίγματος). */
+    BANK_ACCOUNT_ATTESTATION_URL: (contactId: string, accountId: string) =>
+      `/api/contacts/${encodeURIComponent(contactId)}/bank-accounts/${encodeURIComponent(accountId)}/attestation/url` as const,
     LINK_CHANNEL: (contactId: string) => `/api/contacts/${contactId}/link-channel` as const,
     /** ADR-915 §40 — ο λογαριασμός πίσω από την επαφή: τι ανέλαβε, τι δήλωσε ο ίδιος (παραγόμενο από συμμετοχές). */
     PROFESSIONAL_LINK: (contactId: string) => `/api/contacts/${contactId}/professional-link` as const,
@@ -1290,6 +1302,12 @@ export const API_ROUTES = {
       LIST: '/api/accounting/bank-accounts',
       BY_ID: (id: string) => `/api/accounting/bank-accounts/${encodeURIComponent(id)}` as const,
       REACTIVATE: (id: string) => `/api/accounting/bank-accounts/${encodeURIComponent(id)}/reactivate` as const,
+      // ADR-963 §4.5.1 — GET προεπισκόπηση · POST διαγραφή (οριστική ή αρχειοθέτηση)
+      REMOVAL: (id: string) => `/api/accounting/bank-accounts/${encodeURIComponent(id)}/removal` as const,
+      // ADR-963 §4.10 — POST ανέβασμα (multipart) · DELETE απόσυρση βεβαίωσης τράπεζας
+      ATTESTATION: (id: string) => `/api/accounting/bank-accounts/${encodeURIComponent(id)}/attestation` as const,
+      // ADR-963 §4.10 — GET βραχύβιος υπογεγραμμένος σύνδεσμος της βεβαίωσης (με ίχνος ανοίγματος)
+      ATTESTATION_URL: (id: string) => `/api/accounting/bank-accounts/${encodeURIComponent(id)}/attestation/url` as const,
     },
     APY_CERTIFICATES: {
       LIST: '/api/accounting/apy-certificates',

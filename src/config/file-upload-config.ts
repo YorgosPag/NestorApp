@@ -13,7 +13,7 @@
 // TYPES & INTERFACES
 // ============================================================================
 
-export type FileType = 'image' | 'video' | 'pdf' | 'document' | 'model' | 'any';
+export type FileType = 'image' | 'video' | 'pdf' | 'document' | 'model' | 'bank-attestation' | 'any';
 export type UploadPurpose = 'photo' | 'logo' | 'document' | 'floorplan' | 'avatar' | 'representative' | 'business-card';
 
 export interface FileTypeConfig {
@@ -79,6 +79,20 @@ export const FILE_TYPE_CONFIG: Record<FileType, FileTypeConfig> = {
     extensions: ['.glb'],
     maxSize: 50 * 1024 * 1024, // 50MB — ίδιο με το `any`, βλ. παραπάνω
     errorMessage: 'Επιλέξτε αρχείο 3D μοντέλου (GLB)'
+  },
+  /**
+   * **Βεβαίωση τράπεζας** για τραπεζικό λογαριασμό — ADR-963 §4.10 (Adyen: PDF/JPG/PNG).
+   *
+   * 🔑 Η ΜΙΑ δήλωση ορίου/τύπων: τη διαβάζει ο server (`bank-account-attestation-file.server`, που κρίνει τα **bytes**
+   * με το `content-signature`, ποτέ τη δήλωση του browser) **και** η οθόνη (`buildAcceptString(['bank-attestation'])`).
+   * Δεν επιστρέφεται ποτέ από το `detectFileType` — είναι σκοπός, όχι οικογένεια. Το `errorMessage` είναι κλειδί i18n:
+   * η άρνηση φτάνει στον browser ως `AttestationFileRejectedError` και μεταφράζεται από τον πίνακα αρνήσεων (N.11).
+   */
+  'bank-attestation': {
+    mimeTypes: ['application/pdf', 'image/jpeg', 'image/png'],
+    extensions: ['.pdf', '.jpg', '.jpeg', '.png'],
+    maxSize: 10 * 1024 * 1024, // 10MB
+    errorMessage: 'banking:refusals.attestationFileRejected'
   },
   any: {
     mimeTypes: [],

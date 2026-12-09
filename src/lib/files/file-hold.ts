@@ -153,9 +153,16 @@ export function isDeclaredRecord(subject: FileRecordSubject): boolean {
  */
 const VISIBLE_PROOF_KINDS = {
   [ENTERPRISE_ID_PREFIXES.OWNERSHIP_VERIFICATION]: 'ownership-verification',
+  // ADR-963 §4.10 — η βεβαίωση τράπεζας ζει όσο ζει ο λογαριασμός· αποσύρεται από την κάρτα του λογαριασμού.
+  [ENTERPRISE_ID_PREFIXES.BANK_ACCOUNT]: 'bank-attestation',
 } as const satisfies Partial<Record<EnterpriseIdPrefix, string>>;
 
 export type VisibleProofKind = (typeof VISIBLE_PROOF_KINDS)[keyof typeof VISIBLE_PROOF_KINDS];
+
+/** Φρουρός του σύρματος: `unknown → VisibleProofKind` — η άρνηση κάδου ταξιδεύει ως κείμενο, ο πελάτης δεν την εμπιστεύεται. */
+export function isVisibleProofKind(value: unknown): value is VisibleProofKind {
+  return typeof value === 'string' && (Object.values(VISIBLE_PROOF_KINDS) as readonly string[]).includes(value);
+}
 
 function visibleProofKindOfId(proofId: unknown): VisibleProofKind | null {
   if (typeof proofId !== 'string') return null;
