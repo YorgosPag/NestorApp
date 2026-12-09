@@ -9,6 +9,7 @@
  *   ADR-963 §4.8: ο λογαριασμός ζει στην **επαφή του χώρου** (σύνδεσμος προς αυτήν)· χωρίς επαφή ⇒ η κάρτα σύνδεσης
  *   ADR-951 αντί για λίστα· επεξήγηση «Κύριος» ≠ «Προεπιλογή»· πρόταση προεπιλογής· λίστα ζωντανή (σήμα αλλαγής).
  *   Άγκυρα `#bank-accounts`: εκεί στέλνει ο σύνδεσμος «Ρύθμιση τιμολόγησης» της επαφής του χώρου.
+ *   ADR-963 §4.5.1: «Διαγραφή» μόνο σε ανενεργούς — ο server αποφασίζει οριστική διαγραφή ή απόκρυψη.
  * @compliance CLAUDE.md Enterprise Standards — zero `any`, no inline styles, semantic HTML, i18n
  */
 
@@ -21,7 +22,7 @@ import { Badge } from '@/components/ui/badge';
 import { Spinner } from '@/components/ui/spinner';
 import { ConfirmDialog } from '@/components/ui/ConfirmDialog';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
-import { Landmark, Pencil, Plus, Ban, RotateCcw, ChevronDown } from 'lucide-react';
+import { Landmark, Pencil, Plus, Ban, RotateCcw, ChevronDown, Trash2 } from 'lucide-react';
 import { formatIBAN } from '@/types/contacts/banking';
 import { useWorkspaceIdentityRefresh, useWorkspaceIdentityView } from '@/contexts/WorkspaceIdentityContext';
 import { getEntityHref } from '@/lib/navigation/entity-href';
@@ -31,6 +32,7 @@ import { isSelfContactRequired, namedBankAccountRefusalKey } from '@/components/
 import type { BankAccountConfig } from '../../types';
 import { useCompanyBankAccounts, type UseCompanyBankAccountsReturn } from '../../hooks/useCompanyBankAccounts';
 import { BankAccountDialog } from './BankAccountDialog';
+import { BankAccountRemoveDialog } from './BankAccountRemoveDialog';
 import { BankAccountTermsHelp, InvoiceDefaultSuggestion, SelfContactRequiredNotice } from './BankAccountsGuidance';
 import { createInputOf, updateInputOf, type BankAccountFormState } from './bank-account-form-state';
 
@@ -42,7 +44,7 @@ interface BankAccountsSectionProps {
 /** Ποιος λογαριασμός αλλάζει κατάσταση, και προς τα πού. */
 interface StatusChange {
   account: BankAccountConfig;
-  kind: 'deactivate' | 'reactivate';
+  kind: 'deactivate' | 'reactivate' | 'remove';
 }
 
 /** Ο διάλογος νέου / επεξεργασίας: ποιος λογαριασμός, ανοιχτός ή όχι, και η αποστολή στο σωστό ρήμα. */
@@ -118,8 +120,12 @@ export function BankAccountsSection({ defaultHolderName }: BankAccountsSectionPr
         defaultHolderName={defaultHolderName} onSubmit={handleSubmit}
       />
       <BankAccountStatusDialog
-        change={statusChange} onClose={() => setStatusChange(null)}
+        change={statusChange?.kind === 'remove' ? null : statusChange} onClose={() => setStatusChange(null)}
         deactivate={bank.deactivateAccount} reactivate={bank.reactivateAccount}
+      />
+      <BankAccountRemoveDialog
+        account={statusChange?.kind === 'remove' ? statusChange.account : null} onClose={() => setStatusChange(null)}
+        previewRemoval={bank.previewRemoval} removeAccount={bank.removeAccount}
       />
     </Card>
   );
@@ -185,7 +191,7 @@ function BankAccountStatusDialog({ change, onClose, deactivate, reactivate }: Ba
   const { t: tb } = useTranslation('banking');
   /** Το ΗΔΗ μεταφρασμένο μήνυμα: η ονομασμένη άρνηση, αλλιώς το γενικό μήνυμα της μετάβασης. */
   const [failure, setFailure] = useState<string | null>(null);
-  const copy = STATUS_COPY[change?.kind ?? 'deactivate'];
+  const copy = STATUS_COPY[change?.kind === 'reactivate' ? 'reactivate' : 'deactivate'];
 
   const handleConfirm = async () => {
     if (!change) return;
@@ -305,25 +311,44 @@ function BankAccountRow({ account, onEdit, onStatusChange }: BankAccountRowProps
           {!account.isActive && <Badge variant="outline">{t('setup.bankAccounts.badges.inactive')}</Badge>}
         </p>
       </article>
-      <nav className="flex gap-1">
-        {account.isActive ? (
-          <>
-            <Button type="button" variant="ghost" size="icon" onClick={() => onEdit(account)}
-              aria-label={t('setup.bankAccounts.editAriaLabel', { iban })}>
-              <Pencil className="size-4" />
-            </Button>
-            <Button type="button" variant="ghost" size="icon" onClick={() => onStatusChange({ account, kind: 'deactivate' })}
-              aria-label={t('setup.bankAccounts.deactivateAriaLabel', { iban })}>
-              <Ban className="size-4" />
-            </Button>
-          </>
-        ) : (
+      <BankAccountRowActions account={account} iban={iban} onEdit={onEdit} onStatusChange={onStatusChange} />
+    </li>
+  );
+}
+
+interface BankAccountRowActionsProps extends BankAccountRowProps {
+  /** Το IBAN ήδη μορφοποιημένο — για τις ετικέτες προσβασιμότητας. */
+  iban: string;
+}
+
+/** Ενεργός: επεξεργασία · απενεργοποίηση. Ανενεργός: επανενεργοποίηση · διαγραφή (ADR-963 §4.5.1). */
+function BankAccountRowActions({ account, iban, onEdit, onStatusChange }: BankAccountRowActionsProps) {
+  const { t } = useTranslation('accounting');
+  return (
+    <nav className="flex gap-1">
+      {account.isActive ? (
+        <>
+          <Button type="button" variant="ghost" size="icon" onClick={() => onEdit(account)}
+            aria-label={t('setup.bankAccounts.editAriaLabel', { iban })}>
+            <Pencil className="size-4" />
+          </Button>
+          <Button type="button" variant="ghost" size="icon" onClick={() => onStatusChange({ account, kind: 'deactivate' })}
+            aria-label={t('setup.bankAccounts.deactivateAriaLabel', { iban })}>
+            <Ban className="size-4" />
+          </Button>
+        </>
+      ) : (
+        <>
           <Button type="button" variant="ghost" size="icon" onClick={() => onStatusChange({ account, kind: 'reactivate' })}
             aria-label={t('setup.bankAccounts.reactivateAriaLabel', { iban })}>
             <RotateCcw className="size-4" />
           </Button>
-        )}
-      </nav>
-    </li>
+          <Button type="button" variant="ghost" size="icon" onClick={() => onStatusChange({ account, kind: 'remove' })}
+            aria-label={t('setup.bankAccounts.deleteAriaLabel', { iban })}>
+            <Trash2 className="size-4 text-destructive" />
+          </Button>
+        </>
+      )}
+    </nav>
   );
 }

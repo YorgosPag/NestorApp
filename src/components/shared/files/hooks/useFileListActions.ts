@@ -22,7 +22,9 @@ import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { useFilesNotifications } from '@/hooks/notifications/useFilesNotifications';
 import { useFileDownload } from './useFileDownload';
 import type { FileRecord } from '@/types/file-record';
-import type { FileTrashBlock } from '@/lib/files/file-hold';
+import type { FileTrashBlock, VisibleProofKind } from '@/lib/files/file-hold';
+import { FileTrashRefusedError } from '@/services/filesystem/file-trash-refusal';
+import { PROOF_IN_USE_KEYS } from '../file-proof-keys';
 
 interface UseFileListActionsParams {
   onDelete?: (fileId: string) => Promise<void>;
@@ -83,10 +85,15 @@ function deriveDeleteBlockMessage(
   error: unknown,
   fallbackMessage: string,
   blockMessages: Readonly<Record<FileTrashBlock, string>>,
+  proofMessage: (kind: VisibleProofKind) => string,
 ): string {
   if (!(error instanceof Error)) {
     return fallbackMessage;
   }
+
+  // ADR-963 §4.10 — ο διακομιστής είπε ΠΟΙΑ διαδικασία κρατά το αρχείο (`ErrorInfo` metadata): η εξήγηση και η διέξοδος
+  //    της ΔΙΚΗΣ της, ίδιες με το σήμα του φακέλου. Εδώ φτάνει κυρίως μπαγιάτικη λίστα, όπου ο πελάτης δεν ήξερε το είδος.
+  if (error instanceof FileTrashRefusedError && error.proofKind !== null) return proofMessage(error.proofKind);
 
   // 📜 ADR-916 Φ-Δ.6 · ADR-900 §3.8.2 — ο ίδιος κωδικός με τον κριτή (`FileTrashBlock`). Το κουμπί κρύβεται ήδη· εδώ
   //    φτάνει μόνο μαζική πράξη ή μπαγιάτικη λίστα, και ο άνθρωπος μαθαίνει ΓΙΑΤΙ (και τη διέξοδο), όχι «κάτι πήγε στραβά».
@@ -207,7 +214,7 @@ export function useFileListActions({
       const blockedMessage = deriveDeleteBlockMessage(err, t('trash.cannotTrashWithHold'), {
         record: t('trash.cannotTrashRecord'),
         'in-use-as-proof': t('trash.cannotTrashInUseAsProof'),
-      });
+      }, (kind) => t(PROOF_IN_USE_KEYS[kind].explain));
       setDeleteConfirmOpen(false);
 
       if (blockedMessage) {

@@ -24,6 +24,7 @@ import { apiClient } from '@/lib/api/enterprise-api-client';
 import { API_ROUTES } from '@/config/domain-constants';
 import { bankAccountMutationErrorOf } from '@/services/banking/bank-account-mutation-error';
 import { subscribeToCompanyBankAccountChanges } from '@/services/banking/company-bank-account-change-signal';
+import type { BankAccountRemovalPreview, BankAccountRemovalResult } from '@/config/banking/bank-account-removal';
 import type { BankAccountConfig, CreateBankAccountInput, UpdateBankAccountInput } from '@/subapps/accounting/types';
 
 async function mutation<T>(request: () => Promise<T>): Promise<T> {
@@ -44,6 +45,10 @@ export interface UseCompanyBankAccountsReturn {
   updateAccount: (accountId: string, updates: UpdateBankAccountInput) => Promise<BankAccountConfig>;
   deactivateAccount: (accountId: string) => Promise<BankAccountConfig>;
   reactivateAccount: (accountId: string) => Promise<BankAccountConfig>;
+  /** Τι θα γινόταν αν διαγραφόταν — ο server κρίνει (ADR-963 §4.5.1). */
+  previewRemoval: (accountId: string) => Promise<BankAccountRemovalPreview>;
+  /** Διαγραφή (οριστική ή αρχειοθέτηση, το αποφασίζει ο server)· τα ψηφία ξαναελέγχονται εκεί. */
+  removeAccount: (accountId: string, confirmationDigits: string) => Promise<BankAccountRemovalResult>;
 }
 
 export interface UseCompanyBankAccountsOptions {
@@ -93,7 +98,7 @@ export function useCompanyBankAccounts({ enabled = true }: UseCompanyBankAccount
     return subscribeToCompanyBankAccountChanges(selfContactId, () => { void refetch(); });
   }, [enabled, selfContactId, refetch]);
 
-  const write = useCallback(async (request: () => Promise<BankAccountConfig>) => {
+  const write = useCallback(async <T,>(request: () => Promise<T>): Promise<T> => {
     const saved = await mutation(request);
     await refetch();
     return saved;
@@ -108,6 +113,13 @@ export function useCompanyBankAccounts({ enabled = true }: UseCompanyBankAccount
     write(() => apiClient.delete<BankAccountConfig>(routes.BY_ID(accountId))), [write, routes]);
   const reactivateAccount = useCallback((accountId: string) =>
     write(() => apiClient.post<BankAccountConfig>(routes.REACTIVATE(accountId), {})), [write, routes]);
+  const previewRemoval = useCallback((accountId: string) =>
+    mutation(() => apiClient.get<BankAccountRemovalPreview>(routes.REMOVAL(accountId))), [routes]);
+  const removeAccount = useCallback((accountId: string, confirmationDigits: string) =>
+    write(() => apiClient.post<BankAccountRemovalResult>(routes.REMOVAL(accountId), { confirmationDigits })), [write, routes]);
 
-  return { accounts, loading, loadFailed, refetch, createAccount, updateAccount, deactivateAccount, reactivateAccount };
+  return {
+    accounts, loading, loadFailed, refetch, createAccount, updateAccount, deactivateAccount, reactivateAccount,
+    previewRemoval, removeAccount,
+  };
 }

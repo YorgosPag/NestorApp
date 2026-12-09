@@ -36,6 +36,8 @@ import '@testing-library/jest-dom';
 import { act, renderHook } from '@testing-library/react';
 import { useFileListActions } from '../useFileListActions';
 import { NOTIFICATION_KEYS } from '@/config/notification-keys';
+import { FileTrashRefusedError } from '@/services/filesystem/file-trash-refusal';
+import { PROOF_IN_USE_KEYS } from '../../file-proof-keys';
 
 const successMock = jest.fn();
 const errorMock = jest.fn();
@@ -109,5 +111,30 @@ describe('useFileListActions', () => {
     // *«ήρθε η ΓΕΝΙΚΗ ειδοποίηση σφάλματος διαγραφής;»*, και το μητρώο είναι αυτός που
     // ξέρει το όνομά της.
     expect(errorMock).toHaveBeenCalledWith(NOTIFICATION_KEYS.files.list.deleteError);
+  });
+
+  // ADR-963 §4.10 — η άρνηση φτάνει κυρίως από μπαγιάτικη λίστα (το κουμπί κρύβεται όταν ο πελάτης ΞΕΡΕΙ ότι είναι απόδειξη),
+  // άρα το είδος το λέει ΜΟΝΟ ο διακομιστής. Μεταλλάξεις: το hook αγνοεί το `proofKind` (ο άνθρωπος του λογαριασμού διαβάζει
+  // «αποσύρετε την αίτηση επαλήθευσης ιδιοκτησίας») · το μήνυμα παύει να είναι ΤΟ ΙΔΙΟ με την εξήγηση του σήματος.
+  it.each([
+    ['bank-attestation', PROOF_IN_USE_KEYS['bank-attestation'].explain],
+    ['ownership-verification', PROOF_IN_USE_KEYS['ownership-verification'].explain],
+    [null, 'trash.cannotTrashInUseAsProof'],
+  ] as const)('🔴 αρχείο-απόδειξη (%s) ⇒ η εξήγηση ΚΑΙ η διέξοδος της δικής του διαδικασίας, ίδια με το σήμα', async (kind, expected) => {
+    const onDelete = jest.fn(async () => {
+      throw new FileTrashRefusedError('FILE_TRASH_REFUSED', 'file_003: in-use-as-proof', kind);
+    });
+    const { result } = renderHook(() => useFileListActions({ onDelete, currentUserId: 'user_001' }));
+
+    act(() => {
+      result.current.handleDeleteClick('file_003', { stopPropagation: jest.fn() } as unknown as React.MouseEvent);
+    });
+    await act(async () => {
+      await result.current.handleDeleteConfirm();
+    });
+
+    expect(result.current.deleteBlockedOpen).toBe(true);
+    expect(result.current.deleteBlockedMessage).toBe(expected);
+    expect(errorMock).not.toHaveBeenCalled();
   });
 });

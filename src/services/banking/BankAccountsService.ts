@@ -50,6 +50,7 @@ const logger = createModuleLogger('BankAccountsService');
 
 // SSoT: Collection names from centralized config
 import { COLLECTIONS, SUBCOLLECTIONS } from '@/config/firestore-collections';
+import { isArchivedBankAccount } from '@/config/banking/bank-account-removal';
 const BANK_ACCOUNTS_SUBCOLLECTION = SUBCOLLECTIONS.BANK_ACCOUNTS;
 const CONTACTS_COLLECTION = COLLECTIONS.CONTACTS;
 
@@ -210,7 +211,8 @@ export class BankAccountsService {
       }
 
       const snapshot = await getDocs(q);
-      const accounts = snapshot.docs.map(docToBankAccount);
+      // ADR-963 §4.5.1: ο αρχειοθετημένος (διαγραμμένος με αναφορές) δεν υπάρχει για καμία λίστα.
+      const accounts = snapshot.docs.filter((d) => !isArchivedBankAccount(d.data())).map(docToBankAccount);
 
       // Sort: primary first, then by creation date
       return accounts.sort((a, b) => {
@@ -239,7 +241,7 @@ export class BankAccountsService {
       const docRef = this.getAccountDoc(contactId, accountId);
       const docSnap = await getDoc(docRef);
 
-      if (!docSnap.exists()) {
+      if (!docSnap.exists() || isArchivedBankAccount(docSnap.data())) {
         return null;
       }
 
@@ -420,7 +422,10 @@ export class BankAccountsService {
       contactId,
       'bank_accounts',
       (result) => {
-        const accounts = result.documents.map(d => recordToBankAccount(d as Record<string, unknown>));
+        // ADR-963 §4.5.1: ο αρχειοθετημένος (διαγραμμένος με αναφορές) δεν υπάρχει για καμία λίστα.
+        const accounts = result.documents
+          .filter((d) => !isArchivedBankAccount(d as Record<string, unknown>))
+          .map(d => recordToBankAccount(d as Record<string, unknown>));
 
         // Sort: primary first, then by creation date
         const sortedAccounts = accounts.sort((a, b) => {

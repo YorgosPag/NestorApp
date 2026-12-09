@@ -21,6 +21,13 @@ export const BANK_ACCOUNT_REFUSAL_KEY: Readonly<Record<BankAccountRefusalCode, s
   SelfContactRequiredError: 'refusals.selfContactRequired',
   UnverifiedIbanOnInvoicesError: 'refusals.unverifiedIban',
   LegacyBankAccountPendingMigrationError: 'refusals.pendingMigration',
+  ActiveBankAccountRemovalError: 'refusals.activeAccountRemoval',
+  DefaultBankAccountRemovalError: 'refusals.defaultAccountRemoval',
+  RemovalConfirmationMismatchError: 'refusals.removalConfirmationMismatch',
+  AttestationFileRejectedError: 'refusals.attestationFileRejected',
+  SelfConfirmationError: 'refusals.selfConfirmation',
+  PhoneNotOnFileError: 'refusals.phoneNotOnFile',
+  ReauthenticationRequiredError: 'refusals.reauthenticationRequired',
 };
 
 const FALLBACK_KEY = 'refusals.saveFailed';
@@ -36,6 +43,11 @@ export function bankAccountRefusalKey(cause: unknown): string {
   const named = namedBankAccountRefusalKey(cause);
   if (named !== null) return named;
   return cause instanceof BankAccountMutationError && cause.statusCode === 404 ? NOT_FOUND_KEY : FALLBACK_KEY;
+}
+
+/** Η άρνηση ζητά πρόσφατη σύνδεση — η οθόνη ανοίγει την επιβεβαίωση ταυτότητας και ξαναστέλνει (ADR-963 §4.10). */
+export function isReauthenticationRequired(cause: unknown): boolean {
+  return cause instanceof BankAccountMutationError && cause.refusal === 'ReauthenticationRequiredError';
 }
 
 /** Η άρνηση ζητά σύνδεση επαφής χώρου (ADR-951) — η οθόνη δείχνει την κάρτα σύνδεσης, όχι μόνο μήνυμα. */
