@@ -7,6 +7,8 @@
  * @created 2026-02-09
  * @updated 2026-02-10 — Collapsible dashboard via AccountingPageHeader
  * @updated 2026-09-14 — ADR-841 §7 Α23: αριθμός ΓΕΜΗ και στην ατομική, έλεγχος μορφής
+ * @updated 2026-12-09 — ADR-964: στοιχεία επιχείρησης + ΚΑΔ μόνο για ανάγνωση (ζουν στην επαφή της εταιρείας)·
+ *   η φόρμα κρατά ΜΟΝΟ τον ρόλο του Λογιστικού.
  * @see ADR-ACC-000 §2 Company Data
  * @compliance CLAUDE.md Enterprise Standards — zero `any`, no inline styles, semantic HTML
  */
@@ -25,52 +27,32 @@ import {
 } from 'lucide-react';
 import { UnifiedDashboard } from '@/components/property-management/dashboard/UnifiedDashboard';
 import type { DashboardStat } from '@/components/property-management/dashboard/UnifiedDashboard';
-import { canonicalGemiNumber } from '@/lib/company/gemi-number';
 import { AccountingPageHeader } from '../shared/AccountingPageHeader';
 import { useCompanySetup } from '../../hooks/useCompanySetup';
-import type { CompanySetupInput, KadEntry, EntityType, Member, Shareholder } from '../../types';
-import { BasicInfoSection } from './BasicInfoSection';
+import type { CompanySetupInput, EntityType, Member, Shareholder } from '../../types';
+import { setupInputOf } from '../../services/setup/company-profile-field-mask';
+import { CompanyIdentitySummary } from './CompanyIdentitySummary';
+import { CompanyKadSummary } from './CompanyKadSummary';
 import { FiscalInfoSection } from './FiscalInfoSection';
-import { KadSection } from './KadSection';
 import { InvoiceSeriesSection } from './InvoiceSeriesSection';
 import { ServicePresetsSection } from './ServicePresetsSection';
 import { EntityTypeSelector } from './EntityTypeSelector';
 import { PartnerManagementSection } from './PartnerManagementSection';
 import { MemberManagementSection } from './MemberManagementSection';
 import { ShareholderManagementSection } from './ShareholderManagementSection';
-import { SoleProprietorRegistrySection } from './SoleProprietorRegistrySection';
 import { CustomCategoriesSection } from './CustomCategoriesSection';
 import { BankAccountsSection } from './BankAccountsSection';
 import { FiscalPeriodsSection } from './FiscalPeriodsSection';
-import { nowISO } from '@/lib/date-local';
 
 // ============================================================================
 // DEFAULTS
 // ============================================================================
 
+/** Μόνο ο ρόλος του Λογιστικού — η ταυτότητα (επωνυμία, ΑΦΜ, ΚΑΔ …) ζει στην επαφή (ADR-964). */
 function createDefaultData(): CompanySetupInput {
-  const defaultKad: KadEntry = {
-    code: '',
-    description: '',
-    type: 'primary',
-    activeFrom: nowISO().split('T')[0],
-  };
-
   return {
     entityType: 'sole_proprietor' as const,
-    businessName: '',
     profession: '',
-    vatNumber: '',
-    taxOffice: '',
-    address: '',
-    city: '',
-    postalCode: '',
-    phone: null,
-    mobile: null,
-    email: null,
-    website: null,
-    mainKad: defaultKad,
-    secondaryKads: [],
     bookCategory: 'simplified',
     vatRegime: 'normal',
     vatExemptionCategory: null,
@@ -78,7 +60,6 @@ function createDefaultData(): CompanySetupInput {
     currency: 'EUR',
     businessStart: null,
     efkaCategory: 1,
-    gemiNumber: null,
     invoiceSeries: [],
   };
 }
@@ -87,29 +68,12 @@ function createDefaultData(): CompanySetupInput {
 // VALIDATION
 // ============================================================================
 
+/** Ίδια κρίση με τον διακομιστή (`validateSetupInput`): ο ρόλος απαιτεί μόνο επάγγελμα. */
 function validateForm(data: CompanySetupInput): Record<string, string> {
   const errors: Record<string, string> = {};
-
-  if (!data.businessName.trim()) {
-    errors.businessName = 'validation.businessNameRequired';
+  if (!data.profession.trim()) {
+    errors.profession = 'validation.professionRequired';
   }
-  if (!data.vatNumber.trim()) {
-    errors.vatNumber = 'validation.vatNumberRequired';
-  } else if (!/^\d{9}$/.test(data.vatNumber.trim())) {
-    errors.vatNumber = 'validation.vatNumberInvalid';
-  }
-  if (!data.taxOffice.trim()) {
-    errors.taxOffice = 'validation.taxOfficeRequired';
-  }
-  if (!data.mainKad.code.trim()) {
-    errors.mainKad = 'validation.mainKadRequired';
-  }
-  // ADR-841 §7 Α23 — ίδια κρίση με τον διακομιστή (`canonicalGemiNumber`): κενό επιτρέπεται, λάθος μορφή όχι.
-  const gemiNumber = data.gemiNumber?.trim() ?? '';
-  if (gemiNumber !== '' && canonicalGemiNumber(gemiNumber) === null) {
-    errors.gemiNumber = 'validation.gemiNumberInvalid';
-  }
-
   return errors;
 }
 
@@ -119,7 +83,7 @@ function validateForm(data: CompanySetupInput): Record<string, string> {
 
 export function SetupPageContent() {
   const { t } = useTranslation(['accounting', 'accounting-tax-offices']);
-  const { profile, loading, saving, error, saveSetup } = useCompanySetup();
+  const { profile, identity, loading, saving, error, saveSetup } = useCompanySetup();
 
   const [formData, setFormData] = useState<CompanySetupInput>(createDefaultData);
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
@@ -128,10 +92,8 @@ export function SetupPageContent() {
 
   // Sync profile → formData when loaded
   useEffect(() => {
-    if (profile) {
-      const { createdAt: _c, updatedAt: _u, ...rest } = profile;
-      setFormData(rest);
-    }
+    // ADR-964: η φόρμα κρατά ΜΟΝΟ τον ρόλο — η ταυτότητα του προφίλ είναι για ανάγνωση.
+    if (profile) setFormData(setupInputOf(profile));
   }, [profile]);
 
   const handleChange = useCallback((updates: Record<string, unknown>) => {
@@ -147,13 +109,13 @@ export function SetupPageContent() {
   }, []);
 
   // Κοινοί χειριστές των ενοτήτων εταίρων/μελών/μετόχων (ίδιο πεδίο, ίδια γραφή).
-  const handleGemiNumberChange = useCallback((gemiNumber: string | null) => handleChange({ gemiNumber }), [handleChange]);
+  const handleProfessionChange = useCallback((profession: string) => handleChange({ profession }), [handleChange]);
   const handleShareCapitalChange = useCallback((shareCapital: number) => handleChange({ shareCapital }), [handleChange]);
 
   const handleEntityTypeChange = useCallback((newType: EntityType) => {
     setFormData((prev) => {
 
-      const { entityType: _e, efkaCategory: _ef, gemiNumber: _g, partners: _p, members: _m, shareholders: _sh, shareCapital: _sc, ...common } =
+      const { entityType: _e, efkaCategory: _ef, partners: _p, members: _m, shareholders: _sh, shareCapital: _sc, ...common } =
         prev as Record<string, unknown>;
 
       if (newType === 'ae') {
@@ -161,7 +123,6 @@ export function SetupPageContent() {
           ...common,
           entityType: 'ae',
           bookCategory: 'double_entry', // Γ' Βιβλία ΥΠΟΧΡΕΩΤΙΚΑ
-          gemiNumber: '',
           shareholders: [],
           shareCapital: 25000,
         } as unknown as CompanySetupInput;
@@ -171,15 +132,14 @@ export function SetupPageContent() {
           ...common,
           entityType: 'epe',
           bookCategory: 'double_entry', // Γ' Βιβλία ΥΠΟΧΡΕΩΤΙΚΑ
-          gemiNumber: '',
           members: [],
           shareCapital: 0,
         } as unknown as CompanySetupInput;
       }
       if (newType === 'oe') {
-        return { ...common, entityType: 'oe', gemiNumber: null, partners: [] } as unknown as CompanySetupInput;
+        return { ...common, entityType: 'oe', partners: [] } as unknown as CompanySetupInput;
       }
-      return { ...common, entityType: 'sole_proprietor', efkaCategory: 1, gemiNumber: null } as unknown as CompanySetupInput;
+      return { ...common, entityType: 'sole_proprietor', efkaCategory: 1 } as unknown as CompanySetupInput;
     });
     setSaveSuccess(false);
   }, []);
@@ -208,17 +168,16 @@ export function SetupPageContent() {
 
   // Compute dashboard stats from form data
   const dashboardStats: DashboardStat[] = useMemo(() => {
-    const requiredTotal = 4; // businessName, vatNumber, taxOffice, mainKad
+    // ADR-964: επωνυμία/ΑΦΜ/ΔΟΥ/κύριος ΚΑΔ από την επαφή (ταυτότητα) · επάγγελμα από τον ρόλο.
+    const requiredTotal = 5;
     const filledRequired =
-      (formData.businessName.trim() ? 1 : 0) +
-      (formData.vatNumber.trim() ? 1 : 0) +
-      (formData.taxOffice.trim() ? 1 : 0) +
-      (formData.mainKad.code.trim() ? 1 : 0);
+      (identity?.businessName.trim() ? 1 : 0) +
+      (identity?.vatNumber.trim() ? 1 : 0) +
+      (identity?.taxOffice.trim() ? 1 : 0) +
+      (identity?.mainKad ? 1 : 0) +
+      (formData.profession.trim() ? 1 : 0);
 
-    const mainKadFilled = formData.mainKad.code.trim() !== '';
-    const kadCount = mainKadFilled
-      ? 1 + formData.secondaryKads.length
-      : formData.secondaryKads.length;
+    const kadCount = (identity?.mainKad ? 1 : 0) + (identity?.secondaryKads.length ?? 0);
 
     const seriesCount = formData.invoiceSeries.length;
 
@@ -256,7 +215,7 @@ export function SetupPageContent() {
         loading,
       },
     ];
-  }, [formData, loading, t]);
+  }, [formData, identity, loading, t]);
 
   return (
     <main className="min-h-screen bg-background">
@@ -317,26 +276,19 @@ export function SetupPageContent() {
             />
 
             {/* Sections */}
-            <BasicInfoSection data={formData} onChange={handleChange} errors={translatedErrors} />
+            <CompanyIdentitySummary
+              identity={identity}
+              profession={formData.profession}
+              professionError={translatedErrors.profession}
+              onProfessionChange={handleProfessionChange}
+            />
             <FiscalInfoSection data={formData} onChange={handleChange} />
-
-            {/* ΓΕΜΗ ατομικής — προαιρετικό (ADR-841 §7 Α23) */}
-            {formData.entityType === 'sole_proprietor' && (
-              <SoleProprietorRegistrySection
-                gemiNumber={formData.gemiNumber}
-                error={translatedErrors.gemiNumber}
-                onGemiNumberChange={handleGemiNumberChange}
-              />
-            )}
 
             {/* Partner Management (OE only) */}
             {formData.entityType === 'oe' && (
               <PartnerManagementSection
                 partners={formData.partners}
-                gemiNumber={formData.gemiNumber}
-                gemiError={translatedErrors.gemiNumber}
                 onPartnersChange={(partners) => handleChange({ partners } as Partial<CompanySetupInput>)}
-                onGemiNumberChange={handleGemiNumberChange}
               />
             )}
 
@@ -344,11 +296,8 @@ export function SetupPageContent() {
             {formData.entityType === 'epe' && (
               <MemberManagementSection
                 members={(formData as { members: Member[] }).members ?? []}
-                gemiNumber={(formData as { gemiNumber: string }).gemiNumber ?? ''}
-                gemiError={translatedErrors.gemiNumber}
                 shareCapital={(formData as { shareCapital: number }).shareCapital ?? 0}
                 onMembersChange={(members) => handleChange({ members } as Partial<CompanySetupInput>)}
-                onGemiNumberChange={handleGemiNumberChange}
                 onShareCapitalChange={handleShareCapitalChange}
               />
             )}
@@ -357,19 +306,16 @@ export function SetupPageContent() {
             {formData.entityType === 'ae' && (
               <ShareholderManagementSection
                 shareholders={(formData as { shareholders: Shareholder[] }).shareholders ?? []}
-                gemiNumber={(formData as { gemiNumber: string }).gemiNumber ?? ''}
-                gemiError={translatedErrors.gemiNumber}
                 shareCapital={(formData as { shareCapital: number }).shareCapital ?? 25000}
                 onShareholdersChange={(shareholders) => handleChange({ shareholders } as Partial<CompanySetupInput>)}
-                onGemiNumberChange={handleGemiNumberChange}
                 onShareCapitalChange={handleShareCapitalChange}
               />
             )}
 
-            <KadSection data={formData} onChange={handleChange} errors={translatedErrors} />
+            <CompanyKadSummary identity={identity} />
             <InvoiceSeriesSection data={formData} onChange={handleChange} />
             {/* Λογαριασμοί της εταιρείας — οδηγίες πληρωμής τιμολογίων (ADR-ACC-018 §15) */}
-            <BankAccountsSection defaultHolderName={formData.businessName} />
+            <BankAccountsSection defaultHolderName={identity?.businessName ?? ''} />
             <ServicePresetsSection />
             <CustomCategoriesSection />
             {/* Λογιστικές χρήσεις — ADR-ACC-010 §2.1.1 Φ9-Β */}

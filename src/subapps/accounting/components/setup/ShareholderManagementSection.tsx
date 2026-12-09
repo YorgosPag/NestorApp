@@ -28,12 +28,8 @@ import type { Shareholder } from '../../types/entity';
 
 interface ShareholderManagementSectionProps {
   shareholders: Shareholder[];
-  gemiNumber: string;
-  /** ADR-841 §7 Α23 — έτοιμο κείμενο σφάλματος μορφής του αριθμού ΓΕΜΗ. */
-  gemiError?: string;
   shareCapital: number;
   onShareholdersChange: (shareholders: Shareholder[]) => void;
-  onGemiNumberChange: (gemiNumber: string) => void;
   onShareCapitalChange: (shareCapital: number) => void;
 }
 
@@ -113,11 +109,8 @@ function AeShareCapitalField({
 
 export function ShareholderManagementSection({
   shareholders,
-  gemiNumber,
-  gemiError,
   shareCapital,
   onShareholdersChange,
-  onGemiNumberChange,
   onShareCapitalChange,
 }: ShareholderManagementSectionProps) {
   const { t } = useTranslation(['accounting', 'accounting-tax-offices']);
@@ -133,14 +126,6 @@ export function ShareholderManagementSection({
     <CompanyRosterCard
       title={t('setup.shareholders.title')}
       notice={t('setup.shareholders.doubleEntryNotice')}
-      gemi={{
-        id: 'gemiNumberAE',
-        value: gemiNumber,
-        required: true,
-        note: t('setup.shareholders.gemiRequired'),
-        error: gemiError,
-        onChange: onGemiNumberChange,
-      }}
       capital={<AeShareCapitalField shareCapital={shareCapital} onShareCapitalChange={onShareCapitalChange} />}
       rows={shareholders.map((shareholder, index) => (
         <ShareholderRow

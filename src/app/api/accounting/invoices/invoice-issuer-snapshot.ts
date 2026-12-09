@@ -55,6 +55,7 @@ export async function withServerIssuerSnapshotOnUpdate<T extends InvoiceBodyIssu
     readAccounts: () => repository.getBankAccounts(),
     companyId,
     subject: { type: updates.type ?? existing.type, paymentMethod: updates.paymentMethod ?? existing.paymentMethod },
+    mode: 'write',
   });
   return { ...updates, issuer };
 }
@@ -72,6 +73,7 @@ export async function withCurrentIssuerSnapshot(
     readAccounts: () => repository.getBankAccounts(),
     companyId,
     subject: invoice,
+    mode: 'read',
   });
   return { ...invoice, issuer };
 }

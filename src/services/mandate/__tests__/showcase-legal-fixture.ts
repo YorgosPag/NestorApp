@@ -40,6 +40,32 @@ export function givenCompanyProfile(db: unknown, companyId: string, overrides: R
   fakeOf(db).seed(COLLECTIONS.ACCOUNTING_SETTINGS, companyId, { ...COMPANY_PROFILE, ...overrides });
 }
 
+export const SELF_CONTACT_ID = 'cont_self_0001';
+
+/**
+ * ADR-964 — η **επαφή της εταιρείας** (`companies/{id}.selfContact`), από όπου διαβάζεται πλέον η ταυτότητα
+ * (επωνυμία, ΓΕΜΗ, έδρα). Οι προεπιλογές ταιριάζουν με το {@link COMPANY_PROFILE} και με την απάντηση ΓΕΜΗ.
+ */
+export function givenCompanyContact(
+  db: unknown,
+  companyId: string,
+  overrides: Record<string, unknown> = {},
+  contactId: string = SELF_CONTACT_ID,
+): void {
+  const fake = fakeOf(db);
+  fake.seed(COLLECTIONS.COMPANIES, companyId, {
+    selfContact: { contactId, linkedAt: '2026-12-01T00:00:00.000Z', linkedBy: 'user_admin' },
+  });
+  fake.seed(COLLECTIONS.CONTACTS, contactId, {
+    type: 'company',
+    companyId,
+    companyName: COMPANY_PROFILE.businessName,
+    gemiNumber: COMPANY_PROFILE.gemiNumber,
+    addresses: [{ street: 'Σαμοθράκης', number: '16', city: COMPANY_PROFILE.city, postalCode: COMPANY_PROFILE.postalCode, isPrimary: true }],
+    ...overrides,
+  });
+}
+
 /**
  * Αποθηκεύει την απάντηση **όπως τη γράφει** το `recordRegistryCheck`. Η προεπιλεγμένη απάντηση
  * (`lib/company/__fixtures__/registry-record-fixture`) ταιριάζει με το {@link COMPANY_PROFILE}.

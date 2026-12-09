@@ -178,6 +178,25 @@ jest.mock('@/server/accounting/public-invoice/invoice-email-payment-link', () =>
 
 jest.mock('@/lib/firebaseAdmin', () => ({ getAdminFirestore: () => ({}) }));
 
+// ADR-964 — ο ζωντανός εκδότης παίρνει την ταυτότητα από τη ΜΙΑ σύνθεση (ρόλος ⨝ επαφή της εταιρείας).
+// Οι σουίτες εδώ κρίνουν λογαριασμούς/λογότυπο/αποστολή· η ταυτότητα είναι σταθερή και ταιριάζει με το `fullInvoice`.
+var companyProfile = {
+  record: {
+    stored: { profession: 'Μηχανικός' },
+    identity: {
+      businessName: 'Pagonis', vatNumber: '123456789', taxOffice: 'ΔΟΥ Α', gemiNumber: null,
+      address: 'Str 1', city: 'Athens', postalCode: '11111', phone: '210', mobile: null, email: 'i@x.com',
+      website: 'x.com', mainKad: { code: '71.11', description: 'Αρχιτεκτονικές υπηρεσίες', type: 'primary', activeFrom: '' },
+      secondaryKads: [],
+    },
+    identitySource: 'contact',
+    selfContactId: 'cont_self',
+  },
+};
+jest.mock('@/server/company/company-profile-record.server', () => ({
+  readCompanyProfileRecord: jest.fn(async () => companyProfile.record),
+}));
+
 // ADR-ACC-018 §17.3 — το λογότυπο του χώρου: ο ζωντανός εκδότης ρωτά την πηγή, το PDF διαβάζει τα bytes της αναφοράς.
 var brandLogo = { current: null as null | Record<string, unknown> };
 jest.mock('@/server/company/brand-logo-read.server', () => ({
@@ -190,7 +209,6 @@ jest.mock('@/server/company/brand-logo-image.server', () => ({
 // ADR-ACC-018 §16 — το route φτάνει στο PDF μόνο μέσω του ΕΝΟΣ module εγγράφου (λογότυπο · όνομα · απόδοση).
 jest.mock('@/subapps/accounting/services/pdf/invoice-pdf-document', () => ({
   renderInvoicePdfDocument: jest.fn(async () => ({ output: () => new ArrayBuffer(16) })),
-  extractKadFromProfile: () => '62010',
   invoicePdfFilename: () => 'A-1_ACME_LTD_20260115.pdf',
 }));
 
@@ -387,8 +405,12 @@ describe('invoices/[id] — GET/PATCH/DELETE', () => {
     const res = (await invDelete(req({ reasonCode: 'DUPLICATE' }), seg())) as Envelope;
     expect(res.status).toBe(200);
     // ADR-963 §4.4: το πάγωμα γράφεται στην ΙΔΙΑ εγγραφή που ακυρώνει.
+    // ADR-964: παγώνει ο εκδότης του SERVER (ταυτότητα της επαφής + ΚΑΔ) — ποτέ το «Εκδότης» που κουβαλούσε το πρόχειρο.
     expect(repo.updateInvoice).toHaveBeenCalledWith('inv_1', expect.objectContaining({
-      issuer: expect.objectContaining({ name: 'Εκδότης', bankAccounts: [] }),
+      issuer: expect.objectContaining({
+        name: 'Pagonis', vatNumber: '123456789', profession: 'Μηχανικός',
+        kad: { code: '71.11', description: 'Αρχιτεκτονικές υπηρεσίες' }, bankAccounts: [],
+      }),
       mydata: expect.objectContaining({ status: 'cancelled' }),
       paymentAccountIds: [],
     }));

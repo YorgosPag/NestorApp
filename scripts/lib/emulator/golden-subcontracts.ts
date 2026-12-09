@@ -103,18 +103,12 @@ export function goldenApproveBody(expectedRevision: number): { expectedRevision:
 
 /**
  * Σώμα του `PUT /api/accounting/setup` — ο **εκδότης** του συμφωνητικού (`readIssuer`, αλλιώς `issuerProfileMissing`).
- * ⚠️ Η επωνυμία = το `companies.name` του χώρου: άλλη τιμή θα πυροδοτούσε μετονομασία (`propagateCompanyRename`).
+ * 🔑 ADR-964: **μόνο ο ρόλος** — επωνυμία, ΑΦΜ, ΔΟΥ, έδρα και ΚΑΔ ζουν στην επαφή της εταιρείας· στο σώμα του PUT
+ * θα έδιναν 400 `IDENTITY_LIVES_ON_CONTACT`.
  */
-export function goldenIssuerSetupBody(businessName: string): Partial<CompanySetupInput> {
+export function goldenIssuerSetupBody(): Partial<CompanySetupInput> {
   return {
     entityType: 'sole_proprietor',
-    businessName,
     profession: 'Τεχνική εταιρεία (DEMO)',
-    vatNumber: '099999999',
-    taxOffice: 'Α΄ Αθηνών',
-    address: 'Πανεπιστημίου 1',
-    city: 'Αθήνα',
-    postalCode: '10564',
-    mainKad: { code: '41202000', description: 'Κατασκευή κτιρίων (DEMO)', type: 'primary', activeFrom: '2020-01-01' },
   };
 }

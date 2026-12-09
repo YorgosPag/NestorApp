@@ -199,6 +199,7 @@
     "defineRoute::/api/admin/iso19650/costs",
     "defineRoute::/api/asset-packs",
     "defineRoute::/api/asset-packs/[packId]/[version]/[fileName]",
+    "defineRoute::/api/companies/self-contact/identity-changed",
     "defineRoute::/api/contacts/[contactId]/bank-accounts/[accountId]/attestation",
     "defineRoute::/api/contacts/[contactId]/bank-accounts/[accountId]/attestation/url",
     "defineRoute::/api/opportunities",

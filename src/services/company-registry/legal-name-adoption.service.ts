@@ -24,7 +24,11 @@
  * Προφίλ και αντίγραφο ΓΕΜΗ διαβάζονται με `transaction.get` (ο **ίδιος** αναγνώστης με τη βιτρίνα):
  * μια αποθήκευση προφίλ ή μια νέα επαλήθευση που προλαβαίνει **ξανατρέχει** την κρίση. Η εγγραφή
  * audit μπαίνει **στην ίδια** συναλλαγή — ποτέ επωνυμία που άλλαξε χωρίς ίχνος (το κενό που έκλεισε).
- * Γράφεται **μόνο** `businessName` + `updatedAt` (`update`, ποτέ `set`: μέτοχοι/ΑΦΜ επιζούν).
+ * Γράφεται **μόνο** η επωνυμία της **επαφής της εταιρείας** (`companyName`) + σφραγίδες (`update`, ποτέ `set`).
+ *
+ * 🔑 ADR-964: η επωνυμία ζει **μόνο** στην επαφή της εταιρείας (`companies/{id}.selfContact`). Χωρίς
+ * συνδεδεμένη επαφή δεν υπάρχει πού να γραφτεί ⇒ `not-adoptable` (ποτέ γραφή στο παλιό αντίγραφο της
+ * Ρύθμισης, που κανείς δεν διαβάζει πια). Η αλλαγή της επαφής καταγράφεται και στο ιστορικό της (CDC, ADR-195).
  *
  * ⚖️ **GDPR**: άρθ. 6(1)(β) — ρητή πράξη του κατόχου στο δικό του προφίλ, με στοιχείο δημόσιου μητρώου
  * που ήδη κρατάμε · audit 6(1)(γ) (ΚΦΔ) + 5(2) λογοδοσία.
@@ -37,10 +41,12 @@
 
 import 'server-only';
 
-import type { Firestore as AdminFirestore, Transaction } from 'firebase-admin/firestore';
+import { FieldValue, type Firestore as AdminFirestore, type Transaction } from 'firebase-admin/firestore';
 
 import { COLLECTIONS } from '@/config/firestore-collections';
-import { nowISO } from '@/lib/date-local';
+import { userPerformer } from '@/lib/audit/audit-performer';
+import { readComposedProfileInTransaction } from '@/server/company/company-profile-record.server';
+import { performerStamp, resolvePerformer, type ResolvedPerformer } from '@/server/lib/performer-stamp';
 import { adoptableRegistryCheckOf, judgeRegistryIdentity } from '@/lib/company/registry-identity-judgment';
 import { readLegalIdentityInputs } from '@/services/mandate/showcase-legal-identity-custody';
 import { accountingAuditEntryOf } from '@/subapps/accounting/services/accounting-audit-service';
@@ -68,6 +74,8 @@ export type LegalNameAdoptionKind = 'adopted' | 'already-adopted' | 'not-adoptab
 export interface LegalNameAdoption {
   readonly kind: LegalNameAdoptionKind;
   readonly report: RegistryIdentityReport;
+  /** Μόνο στο `adopted`: η επαφή που μετονομάστηκε — η διαδρομή διαδίδει το όνομα μετά το commit. */
+  readonly renamedContact?: { readonly contactId: string; readonly name: string };
 }
 
 type NextStep =
@@ -88,17 +96,29 @@ function reportOf(declaration: CompanyRegistryDeclaration, judgment: RegistryIde
   return { declaration, judgment, freshness: NOT_ASKED };
 }
 
-/** Επωνυμία + ίχνος, στην **ίδια** συναλλαγή. Επιστρέφει την αναφορά μετά την υιοθέτηση. */
+/** Πού γράφεται η επωνυμία: η επαφή της εταιρείας και ο άνθρωπος που την υιοθετεί. */
+interface AdoptionTarget {
+  readonly selfContactId: string;
+  readonly performer: ResolvedPerformer;
+}
+
+/** Επωνυμία (στην επαφή) + ίχνος, στην **ίδια** συναλλαγή. Επιστρέφει την αναφορά μετά την υιοθέτηση. */
 function writeAdoption(
   adminDb: AdminFirestore,
   transaction: Transaction,
   request: LegalNameAdoptionRequest,
   declaration: CompanyRegistryDeclaration,
   check: RegistryCheck,
+  target: AdoptionTarget,
 ): RegistryIdentityReport {
   const legalName = check.record.legalName;
-  const profileRef = adminDb.collection(COLLECTIONS.ACCOUNTING_SETTINGS).doc(request.companyId);
-  transaction.update(profileRef, { businessName: legalName, updatedAt: nowISO() });
+  const contactRef = adminDb.collection(COLLECTIONS.CONTACTS).doc(target.selfContactId);
+  transaction.update(contactRef, {
+    companyName: legalName,
+    updatedAt: FieldValue.serverTimestamp(),
+    // ADR-195 — η σφραγίδα που διαβάζει ο CDC της επαφής.
+    ...performerStamp(target.performer),
+  });
 
   const audit = legalNameChangeAudit({
     from: declaration.businessName,
@@ -129,12 +149,22 @@ export async function adoptRegistryLegalName(
   adminDb: AdminFirestore,
   request: LegalNameAdoptionRequest,
 ): Promise<LegalNameAdoption> {
+  // Εκτός συναλλαγής: το όνομα του ανθρώπου διαβάζεται μία φορά, όχι σε κάθε επανάληψη.
+  const performer = await resolvePerformer(userPerformer(request.actorUid));
   return adminDb.runTransaction(async (transaction) => {
-    const inputs = await readLegalIdentityInputs(adminDb, transaction, request.companyId, []);
+    const [inputs, profile] = await Promise.all([
+      readLegalIdentityInputs(adminDb, transaction, request.companyId, []),
+      readComposedProfileInTransaction(adminDb, transaction, request.companyId),
+    ]);
     const declaration = inputs.declaration ?? NO_REGISTRY_DECLARATION;
     const judgment = judgeRegistryIdentity(declaredIdentityOf(declaration), inputs.stored);
     const step = nextStepOf(judgment, request.expectedLegalName);
     if (step.kind !== 'adopt') return { kind: step.kind, report: reportOf(declaration, judgment) };
-    return { kind: 'adopted', report: writeAdoption(adminDb, transaction, request, declaration, step.check) };
+    const selfContactId = typeof profile?.selfContactId === 'string' ? profile.selfContactId : null;
+    // ADR-964: χωρίς επαφή εταιρείας δεν υπάρχει πού να ζήσει η επωνυμία.
+    if (selfContactId === null) return { kind: 'not-adoptable', report: reportOf(declaration, judgment) };
+    const target: AdoptionTarget = { selfContactId, performer };
+    const report = writeAdoption(adminDb, transaction, request, declaration, step.check, target);
+    return { kind: 'adopted', report, renamedContact: { contactId: selfContactId, name: step.check.record.legalName } };
   });
 }

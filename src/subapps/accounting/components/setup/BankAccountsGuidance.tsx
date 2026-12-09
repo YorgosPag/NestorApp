@@ -12,26 +12,19 @@
  */
 
 import { useState } from 'react';
-import dynamic from 'next/dynamic';
 import { Lightbulb } from 'lucide-react';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Spinner } from '@/components/ui/spinner';
 import { useWorkspaceIdentityRefresh } from '@/contexts/WorkspaceIdentityContext';
+// Τεμπέλικη επιφάνεια (ADR-744 §27): η κάρτα σύνδεσης φορτώνεται μόνο όταν ο χώρος δεν έχει επαφή, με το `org-structure`
+// στο ίδιο chunk — όχι στο σύγχρονο i18n της Ρύθμισης Λογιστικού (CHECK 3.34).
+import { LazySelfContactSection } from '@/components/settings/company/self-contact/self-contact-surfaces';
 import { bankAccountRefusalKey } from '@/components/banking/bank-account-refusals';
 import { formatIBAN } from '@/types/contacts/banking';
 import type { BankAccountConfig } from '../../types';
 import { invoiceDefaultSuggestionOf } from './bank-account-form-state';
-
-/**
- * Η κάρτα σύνδεσης του ADR-951 φορτώνεται **μόνο** όταν ο χώρος δεν έχει επαφή: στατική εισαγωγή θα έβαζε το
- * namespace `org-structure` στο σύγχρονο i18n της Ρύθμισης Λογιστικού για κάθε επίσκεψη (CHECK 3.34 · ADR-744).
- */
-const SelfContactSection = dynamic(
-  () => import('@/components/settings/company/self-contact/SelfContactSection').then((module) => ({ default: module.SelfContactSection })),
-  { ssr: false },
-);
 
 /** «Κύριος ή Προεπιλογή;» — σύντομη, αναδιπλούμενη εξήγηση (`<details>`, χωρίς JavaScript). */
 export function BankAccountTermsHelp() {
@@ -98,7 +91,7 @@ export function SelfContactRequiredNotice() {
   return (
     <section className="space-y-3">
       <p className="text-sm text-muted-foreground">{t('invoicing.selfContactRequired')}</p>
-      <SelfContactSection onBrandLogoChanged={refreshIdentity} />
+      <LazySelfContactSection onBrandLogoChanged={refreshIdentity} />
     </section>
   );
 }

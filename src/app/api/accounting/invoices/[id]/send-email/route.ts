@@ -124,13 +124,10 @@ export const POST = defineRoute({
       );
     }
 
-    // ── 2. Fetch invoice & company profile ────────────────────────────
+    // ── 2. Fetch invoice (ΚΑΔ + ταυτότητα εκδότη ζουν στο τιμολόγιο — ADR-964) ──
     const { repository } = createAccountingServices({ companyId: auth.companyId, userId: auth.uid });
 
-    const [stored, companyProfile] = await Promise.all([
-      repository.getInvoice(id),
-      repository.getCompanySetup(),
-    ]);
+    const stored = await repository.getInvoice(id);
 
     if (!stored) {
       return NextResponse.json(
@@ -152,7 +149,6 @@ export const POST = defineRoute({
       invoice,
       // ADR-ACC-018 §17.3: τα bytes ΤΗΣ αναφοράς του τιμολογίου (καρφωμένη γενιά + sha256) — ή χωρίς λογότυπο.
       logo: await readPdfBrandImage(brandLogoRefOf(invoice.issuer.logo), auth.companyId),
-      kadCode: pdfDocument.extractKadFromProfile(companyProfile),
       paymentPageUrl: paymentLink?.url ?? null,
     });
 

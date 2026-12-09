@@ -21,7 +21,6 @@ jest.mock('react-i18next', () => ({
 jest.mock('@/subapps/accounting/services/pdf/invoice-pdf-exporter', () => ({
   exportInvoicePDF: jest.fn(),
   printInvoicePDF: jest.fn(),
-  extractKadFromProfile: jest.fn(() => null),
 }));
 
 // Mock Radix DropdownMenu to render inline (portals don't work in jsdom)
@@ -161,7 +160,6 @@ describe('InvoiceActionsMenu', () => {
       <InvoiceActionsMenu
         invoice={createMockInvoice('draft')}
         onRefresh={jest.fn()}
-        companyProfile={null}
         onSendEmail={jest.fn()}
       />
     );

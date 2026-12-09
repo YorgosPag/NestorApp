@@ -55,10 +55,11 @@ export interface CompanySettings {
  *
  * Path: `companies/{id}`
  *
- * The legal identity (επωνυμία, ΑΦΜ, ΔΟΥ, ΚΑΔ, entity type) lives in the
- * per-tenant company profile (`accounting_settings/{companyId}` — SSoT, ADR-439).
- * This document holds tenant-level configuration and metadata; its `name` is a
- * derived display cache of that profile (no self-contact for the tenant).
+ * The legal identity (επωνυμία, ΑΦΜ, ΔΟΥ, ΓΕΜΗ, έδρα, ΚΑΔ) lives on the workspace
+ * self contact (`selfContact`, ADR-951 · ADR-964); the entity type stays in the
+ * accounting role (`accounting_settings/{companyId}`, ADR-439). This document holds
+ * tenant-level configuration and metadata; its `name` is a derived display cache of
+ * the contact's business name (refreshed by `propagateCompanyRename`).
  */
 export interface CompanyDocument {
   /** Firestore document ID (legacy: raw Firestore ID, new: comp_xxx) */

@@ -17,7 +17,7 @@
  * @compliance CLAUDE.md Enterprise Standards — zero `any`
  */
 
-import type { CompanyProfile, CompanySetupInput } from '../../types/company';
+import type { CompanyProfile, CompanyRole, CompanySetupInput } from '../../types/company';
 import type { Partner, Member, Shareholder } from '../../types/entity';
 
 /**
@@ -26,7 +26,7 @@ import type { Partner, Member, Shareholder } from '../../types/entity';
  * minus timestamps), so a single SSoT accessor set serves readers and the
  * ownership-audit diff alike.
  */
-type ProfileLike = CompanyProfile | CompanySetupInput | null;
+type ProfileLike = CompanyProfile | CompanyRole | CompanySetupInput | null;
 
 /** Εταίροι ΟΕ από το profile (κενό για κάθε άλλη μορφή). */
 export function getProfilePartners(profile: ProfileLike): Partner[] {

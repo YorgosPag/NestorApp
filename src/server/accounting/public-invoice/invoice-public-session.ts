@@ -96,14 +96,13 @@ export async function renderInvoicePublicPdf(
   const shared = await readSharedInvoice(db, input);
   if (shared.kind === 'refused') return { kind: 'refused', reason: shared.reason };
   // Δυναμικά: το jsPDF + γραμματοσειρές φορτώνονται μόνο όταν ζητηθεί PDF, όχι σε κάθε προβολή.
-  const [pdfDocument, profile, logo] = await Promise.all([
+  const [pdfDocument, logo] = await Promise.all([
     import('@/subapps/accounting/services/pdf/invoice-pdf-document'),
-    shared.repository.getCompanySetup(),
     // ADR-ACC-018 §17.3: τα bytes ΤΗΣ αναφοράς του τιμολογίου, μόνο από τον χώρο του συνδέσμου — ή χωρίς λογότυπο.
     readPdfBrandImage(brandLogoRefOf(shared.invoice.issuer.logo), shared.companyId),
   ]);
   const pdf = await pdfDocument.renderInvoicePdfDocument({
-    invoice: shared.invoice, logo, kadCode: pdfDocument.extractKadFromProfile(profile),
+    invoice: shared.invoice, logo,
   });
   return {
     kind: 'pdf', bytes: new Uint8Array(pdf.output('arraybuffer')), filename: pdfDocument.invoicePdfFilename(shared.invoice),

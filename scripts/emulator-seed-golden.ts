@@ -44,7 +44,7 @@ import {
   goldenSubcontractIds,
 } from './lib/emulator/golden-subcontracts';
 import { AUTH_HOST, PROJECT_ID, SEED_CREDENTIAL, runSeeder } from './lib/emulator/identity';
-import { COMPANY_ALIAS, COMPANY_ID, COMPANY_NAME, ORACLE_REPRESENTATIVES, PERSONAS, oracleClassOf } from './lib/emulator/personas';
+import { COMPANY_ALIAS, COMPANY_ID, ORACLE_REPRESENTATIVES, PERSONAS, oracleClassOf } from './lib/emulator/personas';
 import {
   GOLDEN_MARK,
   WITNESS_COLLECTIONS,
@@ -205,7 +205,7 @@ async function seedApprovedLibrary(db: Firestore, session: ApiSession): Promise<
 
 /** Εκδότης (προφίλ λογιστικής) → βιβλιοθήκη → συμφωνητικό στο golden έργο. */
 async function seedSubcontracts(db: Firestore, session: ApiSession, projectId: string, contactId: string): Promise<SubcontractGoldenIds> {
-  await send('PUT', session, '/api/accounting/setup', goldenIssuerSetupBody(COMPANY_NAME));
+  await send('PUT', session, '/api/accounting/setup', goldenIssuerSetupBody());
   await seedApprovedLibrary(db, session);
   const route = '/api/subcontracts/agreements';
   const body = goldenAgreementBody({ companyId: COMPANY_ID, projectId, subcontractorContactId: contactId });

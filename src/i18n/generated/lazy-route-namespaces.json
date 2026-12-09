@@ -332,7 +332,6 @@
     "contacts-lifecycle",
     "contacts-relationships",
     "filters",
-    "forms",
     "uom"
   ],
   "AccountingVAT": [
@@ -2171,6 +2170,9 @@
     "properties-enums",
     "properties-viewer",
     "quotes"
+  ],
+  "SelfContactSection": [
+    "org-structure"
   ],
   "SettingsShortcuts": [
     "settings"

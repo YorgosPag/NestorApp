@@ -12,6 +12,8 @@
 import { typedHref, withQuery } from '@/lib/workspace/route-worlds';
 
 const SPACES_PARKING_PATH = '/spaces/parking' as const;
+/** Η παράμετρος της καρτέλας επαφής — ο αναγνώστης της είναι το `useContactDetailsController`. */
+export const CONTACT_TAB_QUERY_PARAM = 'tab' as const;
 const SPACES_STORAGE_PATH = '/spaces/storage' as const;
 
 export const ENTITY_ROUTES = {
@@ -27,6 +29,12 @@ export const ENTITY_ROUTES = {
     list: '/contacts',
     withFilter: (term: string) => withQuery('/contacts', `filter=${encodeURIComponent(term)}`),
     withId: (id: string) => withQuery('/contacts', `contactId=${id}`),
+    /**
+     * Η επαφή **ανοιγμένη σε συγκεκριμένη καρτέλα** (`tab` = id ενότητας, π.χ. `activities`) — ADR-964:
+     * «οι ΚΑΔ ζουν στην επαφή» οδηγεί στους ΚΑΔ, όχι στα βασικά στοιχεία.
+     */
+    withTab: (id: string, tab: string) =>
+      withQuery('/contacts', `contactId=${id}&${CONTACT_TAB_QUERY_PARAM}=${encodeURIComponent(tab)}`),
   },
   /**
    * 🔴 **ΤΟ `withId` ΕΔΕΙΧΝΕ ΣΤΗ ΣΕΛΙΔΑ ΠΟΥ ΑΓΝΟΟΥΣΕ ΤΗΝ ΠΑΡΑΜΕΤΡΟ** (ADR-777 §8.30).

@@ -1,6 +1,6 @@
 /**
  * @fileoverview **Η αποθήκευση προφίλ αφήνει ίχνος ΜΕΣΑ στη συναλλαγή** — audited wrapper
- *   (ADR-440 · ADR-841 §7 Α23 Φ3.2 Γ2 → Γ3).
+ *   (ADR-440 · ADR-841 §7 Α23 Φ3.2 Γ2 → Γ3 · ADR-964: η επωνυμία ζει στην επαφή).
  * @related subapps/accounting/services/audited-repository-wrapper.ts
  *
  * 🔴 Ως τη Γ3 ο wrapper διάβαζε το «πριν» χωριστά και έγραφε το ίχνος **μετά** και **έξω** από τη γραφή.
@@ -44,9 +44,9 @@ function fakeRepository(transaction: Transaction): { repo: FakeRepository; trace
   return { repo, traced };
 }
 
-const profile = (businessName: string, extra: Record<string, unknown> = {}) =>
-  ({ entityType: 'sole_proprietor', businessName, ...extra }) as unknown as CompanyProfile;
-const input = (businessName: string) => profile(businessName) as unknown as CompanySetupInput;
+const profile = (profession: string, extra: Record<string, unknown> = {}) =>
+  ({ entityType: 'sole_proprietor', profession, ...extra }) as unknown as CompanyProfile;
+const input = (profession: string) => profile(profession) as unknown as CompanySetupInput;
 
 async function save(transaction: Transaction, next: CompanySetupInput, options?: CompanySetupSaveOptions) {
   const faked = fakeRepository(transaction);
@@ -54,48 +54,50 @@ async function save(transaction: Transaction, next: CompanySetupInput, options?:
   return { ...faked, result };
 }
 
-describe('saveCompanySetup — ίχνος μέσα στη συναλλαγή (ADR-841 Α23 Γ3)', () => {
-  it('🔴 Ο1 — μετονομασία από το προφίλ ⇒ `COMPANY_LEGAL_NAME_CHANGED` από/προς, πηγή `profile`', async () => {
-    const { traced } = await save({ before: profile('Παλιά Επωνυμία') }, input('Νέα Επωνυμία'));
+const SHAREHOLDER = { shareholderId: 's1', fullName: 'Γ', dividendSharePercent: 100 };
 
-    expect(traced).toEqual([
-      expect.objectContaining({
-        eventType: 'COMPANY_LEGAL_NAME_CHANGED',
-        entityType: 'company_profile',
-        entityId: 'comp_1',
-        userId: 'user_admin',
-        metadata: expect.objectContaining({ previousLegalName: 'Παλιά Επωνυμία', legalName: 'Νέα Επωνυμία', source: 'profile' }),
-      }),
-    ]);
-  });
-
-  it('🔑 Ο2 — ίδια επωνυμία (αλλαγή σε άλλο πεδίο) ⇒ ΚΑΝΕΝΑ ίχνος', async () => {
-    const { traced } = await save({ before: profile('Ίδια') }, input('Ίδια'));
+describe('saveCompanySetup — ίχνος μέσα στη συναλλαγή (ADR-841 Α23 Γ3 · ADR-964)', () => {
+  it('🔴 Ο1 — ADR-964: το προφίλ ΔΕΝ μετονομάζει ποτέ ⇒ ΚΑΝΕΝΑ `COMPANY_LEGAL_NAME_CHANGED`, ακόμη κι αν το έγγραφο κουβαλά παλιά επωνυμία', async () => {
+    const before = profile('Α', { businessName: 'Παλιά Επωνυμία' });
+    const after = profile('Β', { businessName: 'Νέα Επωνυμία' });
+    const { traced } = await save({ before, after }, input('Β'));
+    expect(traced.map((entry) => entry.eventType)).not.toContain('COMPANY_LEGAL_NAME_CHANGED');
     expect(traced).toHaveLength(0);
   });
 
-  it('🔑 Ο3 — πρώτη ρύθμιση (χωρίς προφίλ) ⇒ καταγράφεται η αρχική επωνυμία, από `null`', async () => {
-    const { traced } = await save({ before: null }, input('Πρώτη Επωνυμία'));
-    expect(traced[0]?.metadata).toMatchObject({ previousLegalName: null, legalName: 'Πρώτη Επωνυμία' });
+  it('🔑 Ο2 — αλλαγή πεδίου ρόλου χωρίς ιδιοκτησία ⇒ ΚΑΝΕΝΑ ίχνος', async () => {
+    const { traced } = await save({ before: profile('Α') }, input('Β'));
+    expect(traced).toHaveLength(0);
+  });
+
+  it('🔑 Ο3 — πρώτη ρύθμιση ΑΕ με μετόχους (χωρίς προφίλ) ⇒ `COMPANY_PROFILE_UPDATED` από `null`', async () => {
+    const first = profile('Α', { entityType: 'ae', shareholders: [SHAREHOLDER] });
+    const { traced } = await save({ before: null }, first as unknown as CompanySetupInput);
+    expect(traced).toEqual([expect.objectContaining({
+      eventType: 'COMPANY_PROFILE_UPDATED', entityType: 'company_profile', entityId: 'comp_1', userId: 'user_admin',
+      metadata: expect.objectContaining({ previousEntityType: null, addedCount: 1 }),
+    })]);
   });
 
   it('🔴 Ο4 — ΚΑΜΙΑ δεύτερη ανάγνωση, ΚΑΜΙΑ ξεχωριστή εγγραφή ίχνους · η μάσκα φτάνει στο repository', async () => {
-    const { repo } = await save({ before: profile('Α') }, input('Β'), { fields: ['businessName'] });
+    const { repo } = await save({ before: profile('Α') }, input('Β'), { fields: ['profession'] });
 
     expect(repo.getCompanySetup).not.toHaveBeenCalled();
     expect(repo.createAuditEntry).not.toHaveBeenCalled();
-    expect(repo.saveCompanySetup).toHaveBeenCalledWith(input('Β'), expect.objectContaining({ fields: ['businessName'] }));
+    expect(repo.saveCompanySetup).toHaveBeenCalledWith(input('Β'), expect.objectContaining({ fields: ['profession'] }));
   });
 
-  it('🔴 Ο5 — μπαγιάτικη οθόνη: η φόρμα λέει «Παλιά», η συναλλαγή ΔΕΝ την έγραψε ⇒ ΚΑΝΕΝΑ ψευδές ίχνος', async () => {
-    const { traced } = await save({ before: profile('Νέα'), after: profile('Νέα') }, input('Παλιά'));
+  it('🔴 Ο5 — μπαγιάτικη οθόνη: η φόρμα λέει «χωρίς μετόχους», η συναλλαγή ΔΕΝ το έγραψε ⇒ ΚΑΝΕΝΑ ψευδές ίχνος', async () => {
+    const disk = profile('Α', { entityType: 'ae', shareholders: [SHAREHOLDER] });
+    const stale = profile('Α', { entityType: 'ae', shareholders: [] }) as unknown as CompanySetupInput;
+    const { traced } = await save({ before: disk, after: disk }, stale);
     expect(traced).toHaveLength(0);
   });
 
   it('🔑 Ο6 — αλλαγή μετόχων ⇒ `COMPANY_PROFILE_UPDATED` · το `auditOf` του καλούντα ΣΥΝΘΕΤΕΤΑΙ, δεν αντικαθίσταται', async () => {
     const caller = { auditId: 'alog_caller' } as AccountingAuditEntry;
     const before = profile('Α', { entityType: 'ae', shareholders: [] });
-    const after = profile('Α', { entityType: 'ae', shareholders: [{ shareholderId: 's1', fullName: 'Γ', dividendSharePercent: 100 }] });
+    const after = profile('Α', { entityType: 'ae', shareholders: [SHAREHOLDER] });
 
     const { traced, result } = await save({ before, after }, input('Α'), { auditOf: () => [caller] });
 

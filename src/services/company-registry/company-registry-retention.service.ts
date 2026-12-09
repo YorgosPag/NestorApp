@@ -8,11 +8,11 @@
  * ────────────────────────────────────────────────────────────────────────────
  *
  * Το `company_registry_records/{companyId}` υπάρχει **μόνο** για να επαληθεύει τον αριθμό ΓΕΜΗ που δηλώνει
- * **τώρα** το προφίλ. Κανένα αυθαίρετο «Χ μήνες»: το αντίγραφο φεύγει τη **στιγμή** που ο σκοπός του λήγει.
+ * **τώρα** η επαφή της εταιρείας (ADR-964 — ο αριθμός ζει εκεί, όχι στη Ρύθμιση). Κανένα αυθαίρετο «Χ μήνες»: το αντίγραφο φεύγει τη **στιγμή** που ο σκοπός του λήγει.
  *
  * | Πότε | Αιτία (`reason`) | Ποιος το κατέχει |
  * |---|---|---|
- * | ο αριθμός του προφίλ άλλαξε ή σβήστηκε | `profile-number-changed` | {@link registryRetentionCompanion} — στην **ίδια** συναλλαγή με το προφίλ |
+ * | ο αριθμός της επαφής άλλαξε ή σβήστηκε | `profile-number-changed` | {@link reconcileRegistryCopyWithIdentity} — συναλλαγή που ξαναδιαβάζει τον **τρέχοντα** αριθμό |
  * | το ΓΕΜΗ απάντησε «δεν υπάρχει» | `not-in-registry` | {@link forgetAbsentRegistryNumber} — πράξη «Επαλήθευση» |
  * | αίτημα διαγραφής του κατόχου | `erasure-request` | {@link eraseRegistryCopyOnRequest} — `DELETE /api/companies/registry-verification` |
  * | κλείσιμο εταιρείας | — | ⚠️ **ΥΠΟΧΡΕΩΣΗ**: η διαδρομή κλεισίματος, όταν γραφτεί, **οφείλει** να καλεί εδώ (Α23.12) |
@@ -35,9 +35,10 @@ import 'server-only';
 import type { Firestore as AdminFirestore, Transaction } from 'firebase-admin/firestore';
 
 import { isAnswerForNumber } from '@/lib/company/registry-identity-judgment';
+import { readComposedProfileInTransaction } from '@/server/company/company-profile-record.server';
+import { registryDeclarationOf } from '@/services/company/company-legal-identity';
 import { accountingAuditEntryOf } from '@/subapps/accounting/services/accounting-audit-service';
 import { appendAuditEntryInTransaction } from '@/subapps/accounting/services/repository/accounting-repo-audit';
-import type { CompanyProfileTransactionCompanion } from '@/subapps/accounting/types/interfaces';
 import type { RegistryCheckRead } from '@/types/company-registry';
 
 import { registryCheckOf, registryRecordRef } from './company-registry-record.service';
@@ -48,7 +49,7 @@ export type RegistryCopyErasureReason = 'profile-number-changed' | 'not-in-regis
 export type RegistryCopyErasureOutcome = 'erased' | 'already-absent';
 
 const REASON_LABEL: Readonly<Record<RegistryCopyErasureReason, string>> = {
-  'profile-number-changed': 'ο αριθμός ΓΕΜΗ του προφίλ άλλαξε ή σβήστηκε',
+  'profile-number-changed': 'ο αριθμός ΓΕΜΗ της εταιρείας άλλαξε ή σβήστηκε',
   'not-in-registry': 'το ΓΕΜΗ απάντησε ότι ο αριθμός δεν υπάρχει',
   'erasure-request': 'αίτημα διαγραφής του κατόχου',
 };
@@ -96,22 +97,30 @@ function eraseInTransaction(
 }
 
 /**
- * **Ο σύντροφος της αποθήκευσης προφίλ**: αντίγραφο που **δεν** αφορά τον αριθμό που γράφεται ⇒ σβήνεται στην
- * ίδια δέσμευση. Ό,τι δεν περνά τον φρουρό δεν αφορά κανέναν αριθμό ⇒ σβήνεται κι αυτό.
+ * **Το αντίγραφο ακολουθεί τον ΤΡΕΧΟΝΤΑ αριθμό ΓΕΜΗ της εταιρείας** (ADR-964): αντίγραφο που **δεν** αφορά τον
+ * αριθμό που δηλώνει τώρα η επαφή σβήνεται, με ίχνος, στην ίδια δέσμευση. Ό,τι δεν περνά τον φρουρό δεν αφορά
+ * κανέναν αριθμό ⇒ σβήνεται κι αυτό.
+ *
+ * 🔑 Ιδεμποτής και αυτοδιορθωτική: κρίνει από την **τρέχουσα** κατάσταση (όχι από «τι άλλαξε»), άρα δεύτερη
+ * κλήση ή κλήση μετά από χαμένη ειδοποίηση δίνει το ίδιο αποτέλεσμα. Αριθμός που ξαναδιαβάζεται **μέσα** στη
+ * συναλλαγή ⇒ μια ταυτόχρονη αλλαγή της επαφής την ξανατρέχει.
  */
-export function registryRetentionCompanion(
+export async function reconcileRegistryCopyWithIdentity(
   adminDb: AdminFirestore,
   companyId: string,
   actorUid: string,
-): CompanyProfileTransactionCompanion {
-  return async (transaction) => {
-    const held = await heldCopyIn(adminDb, transaction, companyId);
-    return (_before, after) => {
-      if (held.kind === 'absent') return;
-      if (held.kind === 'present' && isAnswerForNumber(after.gemiNumber, held.check.record)) return;
-      eraseInTransaction(adminDb, transaction, { companyId, actorUid, reason: 'profile-number-changed' }, held);
-    };
-  };
+): Promise<RegistryCopyErasureOutcome> {
+  return adminDb.runTransaction(async (transaction) => {
+    const [held, profile] = await Promise.all([
+      heldCopyIn(adminDb, transaction, companyId),
+      readComposedProfileInTransaction(adminDb, transaction, companyId),
+    ]);
+    if (held.kind === 'absent') return 'already-absent';
+    const declared = profile ? registryDeclarationOf(profile).gemiNumber : null;
+    if (held.kind === 'present' && isAnswerForNumber(declared, held.check.record)) return 'already-absent';
+    eraseInTransaction(adminDb, transaction, { companyId, actorUid, reason: 'profile-number-changed' }, held);
+    return 'erased';
+  });
 }
 
 /**

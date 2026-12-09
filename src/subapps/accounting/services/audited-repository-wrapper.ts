@@ -13,12 +13,11 @@ import type {
   AccountingAuditEventType,
   AuditEntityType,
 } from '../types/accounting-audit';
-import type { CompanyProfile } from '../types/company';
+import type { CompanyRole } from '../types/company';
 import type { BankAccountConfig } from '../types/bank';
 import { maskIBAN } from '@/types/contacts/banking';
 import { accountingAuditEntryOf, logAccountingEvent } from './accounting-audit-service';
 import { diffCompanyOwnership } from './audit/company-ownership-audit';
-import { legalNameChangeAudit } from './audit/company-legal-name-audit';
 
 // ============================================================================
 // AUDITED REPOSITORY WRAPPER (Q7 — automatic, zero developer effort)
@@ -127,7 +126,7 @@ export function createAuditedRepository(
     // ── Audited mutations ─────────────────────────────────────────────────
 
     async saveCompanySetup(data, options) {
-      // ADR-440 · ADR-841 §7 Α23 Φ3.2 Γ3: ownership and legal name are material data. The trace is
+      // ADR-440 · ADR-841 §7 Α23 Φ3.2 Γ3: ownership is material data. The trace is
       // judged from the TRANSACTION's before/after and written INSIDE it — never a second read, never
       // a change without a trace, never a trace for a value the field mask did not write.
       return repo.saveCompanySetup(data, {
@@ -214,10 +213,15 @@ export function createAuditedRepository(
 // INTERNAL HELPERS
 // ============================================================================
 
-/** The trace of a profile save — the EXISTING pure judges, one entry builder (ADR-440 · ADR-841 Α23). */
+/**
+ * The trace of a profile save — the EXISTING pure judge, one entry builder (ADR-440).
+ *
+ * ADR-964: the legal name is no longer a field of the profile (it lives on the company contact), so a
+ * profile save can never rename — the rename trace belongs to the contact's own history (CDC, ADR-195).
+ */
 function companySetupAudit(
-  before: CompanyProfile | null,
-  after: CompanyProfile,
+  before: CompanyRole | null,
+  after: CompanyRole,
   userId: string,
   companyId: string
 ): AccountingAuditEntry[] {
@@ -228,11 +232,6 @@ function companySetupAudit(
   if (ownership.changed) {
     entries.push(accountingAuditEntryOf({ ...subject, eventType: 'COMPANY_PROFILE_UPDATED',
       details: ownership.details, metadata: ownership.metadata }));
-  }
-
-  const rename = legalNameChangeAudit({ from: before?.businessName ?? null, to: after.businessName, source: 'profile' });
-  if (rename !== null) {
-    entries.push(accountingAuditEntryOf({ ...subject, eventType: 'COMPANY_LEGAL_NAME_CHANGED', ...rename }));
   }
   return entries;
 }

@@ -56,8 +56,6 @@ export interface InvoicePDFRenderOptions {
    * `null` ⇒ κεφαλίδα χωρίς λογότυπο (ADR-ACC-018 §17.3).
    */
   logo: PdfBrandImage | null;
-  /** KAD code for myDATA section (null = skip) */
-  kadCode: string | null;
   /** Withholding tax amount (default: 0) */
   withholdingAmount: number;
   /**
@@ -73,7 +71,7 @@ export interface InvoicePDFRenderOptions {
  * @returns The jsPDF instance (caller decides: save, blob, or print)
  */
 export async function renderInvoicePDF(options: InvoicePDFRenderOptions): Promise<jsPDF> {
-  const { invoice, logo, kadCode, withholdingAmount, paymentPageUrl = null } = options;
+  const { invoice, logo, withholdingAmount, paymentPageUrl = null } = options;
 
   // Dynamic imports for code-splitting
   const { default: jsPDF } = await import('jspdf');
@@ -97,7 +95,7 @@ export async function renderInvoicePDF(options: InvoicePDFRenderOptions): Promis
   // ADR-ACC-018 §15: οι οδηγίες πληρωμής είναι το snapshot του τιμολογίου (`issuer.bankAccounts`) — ποτέ σημερινή
   // τιμή του μητρώου, ώστε ένα παλιό τιμολόγιο να μην τυπώσει ποτέ IBAN που δεν έγραφε όταν εκδόθηκε.
   y = drawBankAccountsSection(pdf, invoice, invoicePayableAmount(invoice, withholdingAmount), y, paymentPageUrl);
-  y = drawMyDataSection(pdf, invoice, kadCode, y);
+  y = drawMyDataSection(pdf, invoice, y);
   y = drawNotesSection(pdf, invoice, y);
 
   // Page footers on ALL pages

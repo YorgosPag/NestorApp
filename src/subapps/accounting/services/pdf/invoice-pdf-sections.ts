@@ -215,9 +215,11 @@ function drawPaymentPageLink(pdf: jsPDF, url: string, y: number): number {
 }
 
 /**
- * §8: myDATA section (conditional)
+ * §8: myDATA section (conditional). Ο ΚΑΔ είναι **του παραστατικού** (`issuer.kad`, ADR-964) — ζωντανός στο
+ * πρόχειρο, παγωμένος από τη διαβίβαση· παλιό παραστατικό χωρίς ΚΑΔ ⇒ δεν τυπώνεται, ποτέ σημερινός.
  */
-export function drawMyDataSection(pdf: jsPDF, invoice: Invoice, kadCode: string | null, startY: number): number {
+export function drawMyDataSection(pdf: jsPDF, invoice: Invoice, startY: number): number {
+  const kadCode = invoice.issuer.kad?.code ?? null;
   const hasMark = invoice.mydata.mark !== null;
   const hasKad = kadCode !== null;
   if (!hasMark && !hasKad) return startY;

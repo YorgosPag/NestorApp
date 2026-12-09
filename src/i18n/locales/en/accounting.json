@@ -135,7 +135,8 @@
       "unpaidBalance": "Unpaid Balance",
       "thisMonth": "This Month",
       "pendingMydata": "Pending myDATA"
-    }
+    },
+    "issuerKad": "Document activity code (KAD)"
   },
   "journal": {
     "title": "Income & Expenses Book",

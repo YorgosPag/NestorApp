@@ -135,7 +135,8 @@
       "unpaidBalance": "Ανεξόφλητο Υπόλοιπο",
       "thisMonth": "Αυτό τον Μήνα",
       "pendingMydata": "Εκκρεμεί myDATA"
-    }
+    },
+    "issuerKad": "ΚΑΔ παραστατικού"
   },
   "journal": {
     "title": "Βιβλίο Εσόδων-Εξόδων",

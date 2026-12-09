@@ -27,6 +27,7 @@ import type {
 } from '@/types/company-self-contact';
 import { LogoChoicePreview } from './LogoChoicePreview';
 import { SELF_CONTACT_REFUSAL_KEY } from './self-contact-refusals';
+import type { SelfContactSectionProps } from './self-contact-surface-props';
 import { TaxIdTakenPrompt } from './TaxIdTakenPrompt';
 import { useLogoChoicePreview } from './useLogoChoicePreview';
 import { useSelfContact, type SelfContactPending, type SelfContactProblem } from './useSelfContact';
@@ -152,7 +153,7 @@ function LinkedView({ view, pending, onUnlink }: Pick<ViewProps, 'view' | 'pendi
   );
 }
 
-export function SelfContactSection({ onBrandLogoChanged }: { readonly onBrandLogoChanged: () => void }) {
+export function SelfContactSection({ onBrandLogoChanged }: SelfContactSectionProps) {
   const { t } = useTranslation('org-structure');
   const { state, link, create, unlink, dismissProblem } = useSelfContact(onBrandLogoChanged);
   const titleId = useId();

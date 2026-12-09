@@ -23,11 +23,7 @@ import { nowISO } from '@/lib/date-local';
 
 interface PartnerManagementSectionProps {
   partners: Partner[];
-  gemiNumber: string | null;
-  /** ADR-841 §7 Α23 — έτοιμο κείμενο σφάλματος μορφής του αριθμού ΓΕΜΗ. */
-  gemiError?: string;
   onPartnersChange: (partners: Partner[]) => void;
-  onGemiNumberChange: (gemiNumber: string | null) => void;
 }
 
 // ============================================================================
@@ -63,10 +59,7 @@ const profitShareOf = (partner: Partner): number => partner.profitSharePercent;
 
 export function PartnerManagementSection({
   partners,
-  gemiNumber,
-  gemiError,
   onPartnersChange,
-  onGemiNumberChange,
 }: PartnerManagementSectionProps) {
   const { t } = useTranslation(['accounting', 'accounting-tax-offices']);
   const roster = useRosterEditing(partners, onPartnersChange, createEmptyPartner, profitShareOf);
@@ -74,14 +67,6 @@ export function PartnerManagementSection({
   return (
     <CompanyRosterCard
       title={t('setup.partners.title')}
-      // ΓΕΜΗ — προαιρετικό στην ΟΕ: κενό ⇒ `null`
-      gemi={{
-        id: 'gemiNumber',
-        value: gemiNumber ?? '',
-        required: false,
-        error: gemiError,
-        onChange: (value) => onGemiNumberChange(value.trim() === '' ? null : value),
-      }}
       rows={partners.map((partner, index) => (
         <PartnerRow
           key={partner.partnerId}

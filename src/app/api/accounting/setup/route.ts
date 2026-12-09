@@ -9,18 +9,17 @@
  * Auth: withAuth (authenticated users)
  * Rate: standard (60 req/min)
  *
- * 🔑 ADR-841 §7 Α23 — το προφίλ είναι η **μία** αλήθεια της νομικής ταυτότητας (ADR-439):
- * - ο **αριθμός ΓΕΜΗ** ελέγχεται εδώ ως προς τη μορφή (και στην ατομική, όπου μπορεί να λείπει)·
- * - η **αλλαγή επωνυμίας** κατέχει τη συνέπειά της (`companies.name` + δημόσιες αγγελίες).
+ * 🔑 ADR-964 — **Ενιαία ταυτότητα επιχείρησης**: επωνυμία, ΑΦΜ, ΔΟΥ, ΓΕΜΗ, έδρα, επικοινωνία και ΚΑΔ ζουν
+ * **μόνο** στην επαφή της εταιρείας (`companies/{id}.selfContact`). Το GET τα επιστρέφει **συντεθειμένα**
+ * (ρόλος ⨝ ταυτότητα, `identitySource`)· το PUT γράφει **μόνο τον ρόλο** και αρνείται με
+ * `IDENTITY_LIVES_ON_CONTACT` κάθε πεδίο ταυτότητας — στο σώμα ή στη μάσκα. Τις συνέπειες αλλαγής επωνυμίας,
+ * ΓΕΜΗ και έδρας τις κατέχει πλέον η επαφή (`/api/companies/self-contact/identity-changed`).
  *
  * 🔑 ADR-841 §7 Α23 Φ3.2 Γ3 — **μάσκα πεδίων** (Google AIP-134 · Figma · Stripe): ο πελάτης στέλνει
  * όλη τη φόρμα **και** `fields` = ό,τι άλλαξε ο άνθρωπος. Γράφονται **μόνο** αυτά, σε **μία**
  * συναλλαγή μαζί με το ίχνος. Χωρίς `fields` ⇒ πλήρης αντικατάσταση (παλιός πελάτης) · άγνωστο
  * πεδίο ⇒ 400 (AIP-161). Οι συνέπειες κρίνονται από το «πριν/μετά» **της συναλλαγής** — ποτέ από
  * τη φόρμα, ποτέ από δεύτερη ανάγνωση.
- *
- * ⚖️ ADR-841 §7 Α23.12 — **διατήρηση του αντιγράφου ΓΕΜΗ**: αλλαγή ή σβήσιμο του αριθμού ⇒ το αντίγραφο του
- * παλιού αριθμού σβήνεται **στην ίδια** συναλλαγή με το προφίλ, με ίχνος (`registryRetentionCompanion`).
  *
  * @module api/accounting/setup
  * @enterprise ADR-ACC-000 §2 Company Data, M-001 Company Setup
@@ -32,17 +31,14 @@ import 'server-only';
 import { after } from 'next/server';
 
 import { defineRoute, ok, badRequest } from '@/lib/api/define-route';
-import { optionalGemiNumber, validateSetupInput } from '@/subapps/accounting/services/setup/company-setup-input';
+import { identityFieldsIn, validateSetupInput } from '@/subapps/accounting/services/setup/company-setup-input';
 import { getErrorMessage } from '@/lib/error-utils';
 import { getAdminFirestore } from '@/lib/firebaseAdmin';
 import { createModuleLogger } from '@/lib/telemetry';
-import {
-  propagateCompanyRename,
-  reconcileShowcaseLegalIdentity,
-} from '@/services/company/company-rename.service';
-import { registryRetentionCompanion } from '@/services/company-registry/company-registry-retention.service';
+import { reconcileShowcaseLegalIdentity } from '@/services/company/company-rename.service';
 import { createAccountingServices } from '@/subapps/accounting/services/create-accounting-services';
 import { createAuditedRepository } from '@/subapps/accounting/services/audited-repository-wrapper';
+import { getCompanySetupView } from '@/subapps/accounting/services/repository/accounting-repo-company-setup';
 import { ensureFiscalYear } from '@/subapps/accounting/services/fiscal-period-service';
 import { fiscalYearOfDay, isAutoOpenableFiscalYear } from '@/subapps/accounting/services/fiscal-year-window';
 import { accountingToday } from '@/subapps/accounting/utils/accounting-day';
@@ -66,12 +62,9 @@ import {
 const logger = createModuleLogger('api/accounting/setup');
 
 /**
- * ADR-841 §7 Α23 — η επωνυμία και η νομική ταυτότητα του προφίλ **αντιγράφονται** (`companies.name`,
- * νομική ταυτότητα βιτρίνας, δημόσιες αγγελίες).
- *
- * 🔴 Ως τις 2026-09-14 αυτή η αποθήκευση άλλαζε την επωνυμία **χωρίς** να ενημερώνει κανένα
- * αντίγραφο. Με `after()`: η αλήθεια γράφτηκε, και ο άνθρωπος δεν περιμένει N αγγελίες για να δει
- * «Αποθηκεύτηκε». Αποτυχία ⇒ γραμμή `error`, και η επόμενη πράξη το διορθώνει.
+ * ADR-841 §7 Α23 — η νομική μορφή του ρόλου τροφοδοτεί τη νομική ταυτότητα της βιτρίνας. Με `after()`: η
+ * αλήθεια γράφτηκε, και ο άνθρωπος δεν περιμένει για να δει «Αποθηκεύτηκε». Αποτυχία ⇒ γραμμή `error`, και η
+ * επόμενη πράξη το διορθώνει.
  */
 function scheduleConsequence(companyId: string, failure: string, task: () => Promise<unknown>): void {
   after(async () => {
@@ -105,24 +98,15 @@ async function ensureCurrentFiscalYear(
 }
 
 /**
- * Τα πεδία του προφίλ που τροφοδοτούν τη **νομική ταυτότητα της βιτρίνας** πέρα από την επωνυμία —
- * αριθμός ΓΕΜΗ, μορφή, καταστατική έδρα (`lib/agency/showcase-legal-identity`).
+ * Τα πεδία του **ρόλου** που τροφοδοτούν τη νομική ταυτότητα της βιτρίνας (`lib/agency/showcase-legal-identity`).
+ * ADR-964: αριθμός ΓΕΜΗ, επωνυμία και έδρα ζουν στην επαφή — τις συνέπειές τους τις κατέχει εκείνη.
  */
-const LEGAL_IDENTITY_FIELDS: readonly CompanyProfileField[] = ['entityType', 'gemiNumber', 'address', 'city', 'postalCode'];
+const LEGAL_IDENTITY_FIELDS: readonly CompanyProfileField[] = ['entityType'];
 
-/**
- * 🔑 Η μετονομασία **περιέχει** την ανανέωση της βιτρίνας· χωριστά μόνο όταν άλλαξε άλλη είσοδος.
- *
- * 🔴 Κρίνεται από ό,τι **έγραψε η συναλλαγή** (Γ3): μια μπαγιάτικη φόρμα με παλιά επωνυμία που η μάσκα
- * **δεν** έγραψε δεν ξαναγράφει N αγγελίες — και μια ταυτόχρονη υιοθέτηση δεν «χάνεται» σε δεύτερη ανάγνωση.
- */
-function scheduleProfileConsequences(companyId: string, uid: string, saved: CompanySetupSaveResult): void {
+/** 🔴 Κρίνεται από ό,τι **έγραψε η συναλλαγή** (Γ3) — ποτέ από τη φόρμα, ποτέ από δεύτερη ανάγνωση. */
+function scheduleProfileConsequences(companyId: string, saved: CompanySetupSaveResult): void {
   const changed = changedProfileFields(saved.before, saved.after);
-  if (changed.includes('businessName')) {
-    scheduleConsequence(companyId, 'Η επωνυμία άλλαξε — τα αντίγραφά της δεν ενημερώθηκαν', () =>
-      propagateCompanyRename(getAdminFirestore(), companyId, uid),
-    );
-  } else if (changed.some((field) => LEGAL_IDENTITY_FIELDS.includes(field))) {
+  if (changed.some((field) => LEGAL_IDENTITY_FIELDS.includes(field))) {
     scheduleConsequence(companyId, 'Η νομική ταυτότητα της βιτρίνας δεν ανανεώθηκε', () =>
       reconcileShowcaseLegalIdentity(getAdminFirestore(), companyId),
     );
@@ -137,10 +121,9 @@ export const GET = defineRoute({
   rateLimit: 'standard',
   fallbackError: 'Failed to fetch company setup',
   handler: async ({ auth }) => {
-    const { repository } = createAccountingServices({ companyId: auth.companyId, userId: auth.uid });
-    const profile = await repository.getCompanySetup();
-
-    return ok(profile);
+    // ADR-964 — ρόλος + ταυτότητα από ΜΙΑ ανάγνωση· η ταυτότητα υπάρχει και πριν από την πρώτη ρύθμιση.
+    const view = await getCompanySetupView(getAdminFirestore(), { companyId: auth.companyId, userId: auth.uid });
+    return ok(view);
   },
 });
 
@@ -155,6 +138,12 @@ export const PUT = defineRoute({
     const { repository } = createAccountingServices({ companyId: auth.companyId, userId: auth.uid });
     const body = (await req.json()) as Partial<CompanySetupInput> & { fields?: unknown };
 
+    // ADR-964: η ταυτότητα γράφεται ΜΟΝΟ στην επαφή της εταιρείας — λόγος με όνομα, ποτέ σιωπηλή απόρριψη.
+    const identityInBody = identityFieldsIn(body as Record<string, unknown>);
+    if (identityInBody.length > 0) {
+      badRequest('IDENTITY_LIVES_ON_CONTACT', { rejected: identityInBody });
+    }
+
     // Validate required fields
     const validationError = validateSetupInput(body);
     if (validationError) {
@@ -163,6 +152,9 @@ export const PUT = defineRoute({
 
     // ADR-841 §7 Α23 Φ3.2 Γ3: άγνωστο πεδίο στη μάσκα ⇒ 400, ποτέ γραφή αυθαίρετου κλειδιού (AIP-161).
     const mask = parseProfileFieldMask(body.fields);
+    if (mask.kind === 'identity') {
+      badRequest('IDENTITY_LIVES_ON_CONTACT', { rejected: mask.rejected });
+    }
     if (mask.kind === 'invalid') {
       badRequest('fields contains unknown profile fields', { rejected: mask.rejected });
     }
@@ -182,19 +174,7 @@ export const PUT = defineRoute({
     // Common fields (Firestore compliance: nullable)
     const entityType = (body as Record<string, unknown>).entityType as string ?? 'sole_proprietor';
     const commonFields = {
-      businessName: body.businessName!.trim(),
       profession: body.profession!.trim(),
-      vatNumber: body.vatNumber!.trim(),
-      taxOffice: body.taxOffice!.trim(),
-      address: body.address!.trim(),
-      city: body.city!.trim(),
-      postalCode: body.postalCode!.trim(),
-      phone: body.phone?.trim() ?? null,
-      mobile: (body as Record<string, unknown>).mobile as string | null ?? null,
-      email: body.email?.trim() ?? null,
-      website: (body as Record<string, unknown>).website as string | null ?? null,
-      mainKad: body.mainKad!,
-      secondaryKads: body.secondaryKads ?? [],
       bookCategory: body.bookCategory ?? 'simplified',
       vatRegime: vatRegime.kind === 'value' ? vatRegime.vatRegime : 'normal',
       vatExemptionCategory: vatRegime.kind === 'value' ? vatRegime.vatExemptionCategory : null,
@@ -216,7 +196,6 @@ export const PUT = defineRoute({
         ...commonFields,
         entityType: 'ae' as const,
         bookCategory: 'double_entry', // Γ' Βιβλία ΥΠΟΧΡΕΩΤΙΚΑ
-        gemiNumber: optionalGemiNumber(body) ?? '',
         shareholders: ((body as Record<string, unknown>).shareholders as Shareholder[]) ?? [],
         shareCapital,
       };
@@ -225,7 +204,6 @@ export const PUT = defineRoute({
         ...commonFields,
         entityType: 'epe' as const,
         bookCategory: 'double_entry', // Γ' Βιβλία ΥΠΟΧΡΕΩΤΙΚΑ
-        gemiNumber: optionalGemiNumber(body) ?? '',
         members: ((body as Record<string, unknown>).members as Member[]) ?? [],
         shareCapital: ((body as Record<string, unknown>).shareCapital as number) ?? 0,
       };
@@ -233,7 +211,6 @@ export const PUT = defineRoute({
       data = {
         ...commonFields,
         entityType: 'oe' as const,
-        gemiNumber: optionalGemiNumber(body),
         partners: ((body as Record<string, unknown>).partners as Partner[]) ?? [],
       };
     } else {
@@ -241,7 +218,6 @@ export const PUT = defineRoute({
         ...commonFields,
         entityType: 'sole_proprietor' as const,
         efkaCategory: ((body as Record<string, unknown>).efkaCategory as 1 | 2 | 3 | 4 | 5 | 6) ?? 1,
-        gemiNumber: optionalGemiNumber(body),
       };
     }
 
@@ -256,15 +232,13 @@ export const PUT = defineRoute({
       badRequest(entityArraysError);
     }
 
-    // ADR-440 · Γ3: audited repository ⇒ μία συναλλαγή — μάσκα πεδίων + ίχνος (ιδιοκτησία, επωνυμία).
+    // ADR-440 · Γ3: audited repository ⇒ μία συναλλαγή — μάσκα πεδίων + ίχνος (ιδιοκτησία).
     const auditedRepository = createAuditedRepository(repository, auth.uid, auth.companyId);
     const saved = await auditedRepository.saveCompanySetup(data, {
       fields: mask.kind === 'fields' ? mask.fields : undefined,
-      // ADR-841 §7 Α23.12: αντίγραφο ΓΕΜΗ άλλου αριθμού σβήνεται ΣΤΗΝ ΙΔΙΑ συναλλαγή, με ίχνος.
-      companion: registryRetentionCompanion(getAdminFirestore(), auth.companyId, auth.uid),
     });
 
-    scheduleProfileConsequences(auth.companyId, auth.uid, saved);
+    scheduleProfileConsequences(auth.companyId, saved);
     await ensureCurrentFiscalYear(repository, auth.companyId, saved.after.businessStart ?? null);
 
     return ok();

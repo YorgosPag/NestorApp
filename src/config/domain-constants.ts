@@ -1465,6 +1465,8 @@ export const API_ROUTES = {
   COMPANY_SELF_CONTACT: '/api/companies/self-contact',
   /** Προεπισκόπηση «τρέχον λογότυπο ↔ εικόνα της επαφής» πριν τη σύνδεση (ADR-951 §4.4). */
   COMPANY_SELF_CONTACT_LOGO_PREVIEW: '/api/companies/self-contact/logo-preview',
+  /** Η ταυτότητα της επιχείρησης άλλαξε στην επαφή — ανανέωση όσων παράγονται από αυτήν (ADR-964). */
+  COMPANY_SELF_CONTACT_IDENTITY_CHANGED: '/api/companies/self-contact/identity-changed',
   /** Ποια επαφή είναι ο χώρος + το λογότυπο που δείχνει — για κάθε οθόνη επαφών (ADR-951 §4.8). */
   COMPANY_IDENTITY: '/api/companies/identity',
   /**

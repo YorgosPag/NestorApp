@@ -58,7 +58,8 @@
       "businessNameRequired": "Business name is required",
       "taxOfficeRequired": "Tax office is required",
       "mainKadRequired": "Main activity code is required",
-      "gemiNumberInvalid": "Invalid GEMI number (digits only, up to 12)"
+      "gemiNumberInvalid": "Invalid GEMI number (digits only, up to 12)",
+      "professionRequired": "Profession is required"
     },
     "entityType": {
       "title": "Legal Entity Type",
@@ -349,6 +350,17 @@
       "alt": "Company logo",
       "empty": "Not set — documents are issued with text only.",
       "manage": "Manage in company settings"
+    },
+    "mobile": "Mobile",
+    "website": "Website",
+    "identity": {
+      "description": "Business name, VAT number, tax office, GEMI number, registered seat and contact details. They are edited only on the company contact.",
+      "legacyNotice": "No company contact is linked. You are seeing the old Setup copy, read-only — link the contact to correct the details.",
+      "notSet": "—",
+      "professionSuggestion": "Use the main activity code description: “{description}”",
+      "professionHint": "The profession text printed on documents.",
+      "kadDescription": "Activity codes live in the “Activities & KAD” tab of the company contact.",
+      "noKads": "The company contact has no activity codes yet."
     }
   },
   "reconciliation": {

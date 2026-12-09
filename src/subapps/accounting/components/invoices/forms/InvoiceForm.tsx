@@ -22,6 +22,7 @@ import { LineItemsEditor } from './LineItemsEditor';
 import { InvoicePreview } from './InvoicePreview';
 import { useServicePresets } from '@/subapps/accounting/hooks';
 import { useCompanySetup } from '@/subapps/accounting/hooks/useCompanySetup';
+import { IssuerKadSelect } from './IssuerKadSelect';
 import type {
   Invoice,
   InvoiceType,
@@ -67,6 +68,8 @@ interface InvoiceFormState {
   paymentMethod: PaymentMethod;
   withholdingRate: WithholdingRateOption;
   notes: string;
+  /** ADR-964 — ο ΚΑΔ του παραστατικού· `''` ⇒ ο κύριος της επαφής. */
+  issuerKadCode: string;
 }
 
 const DEFAULT_CUSTOMER: InvoiceCustomer = {
@@ -82,10 +85,11 @@ const DEFAULT_CUSTOMER: InvoiceCustomer = {
 };
 
 /**
- * Build InvoiceIssuer snapshot from company profile (ADR-ACC-018).
- * Self-contained document — snapshot at invoice creation time.
+ * Build InvoiceIssuer snapshot from company profile (ADR-ACC-018) — **προεπισκόπηση**. Ο διακομιστής ξαναχτίζει
+ * ολόκληρο τον εκδότη από την επαφή της εταιρείας (ADR-964)· από εδώ κρατά μόνο τον ζητούμενο κωδικό ΚΑΔ.
  */
-function buildIssuerSnapshot(profile: ReturnType<typeof useCompanySetup>['profile']): InvoiceIssuer {
+function buildIssuerSnapshot(profile: ReturnType<typeof useCompanySetup>['profile'], kadCode: string): InvoiceIssuer {
+  const kad = kadCode === '' ? undefined : { code: kadCode, description: '' };
   if (!profile) {
     return {
       name: '',
@@ -100,6 +104,7 @@ function buildIssuerSnapshot(profile: ReturnType<typeof useCompanySetup>['profil
       website: null,
       profession: '',
       bankAccounts: [],
+      kad,
     };
   }
 
@@ -116,6 +121,7 @@ function buildIssuerSnapshot(profile: ReturnType<typeof useCompanySetup>['profil
     website: profile.website ?? null,
     profession: profile.profession,
     bankAccounts: [], // ADR-ACC-018 §15: τα γράφει ο διακομιστής από το μητρώο λογαριασμών — ό,τι σταλεί εδώ αγνοείται
+    kad,
   };
 }
 
@@ -133,6 +139,7 @@ function buildFormStateFromInvoice(invoice: Invoice): InvoiceFormState {
     paymentMethod: invoice.paymentMethod,
     withholdingRate: (invoice.withholdingRate ?? 0) as WithholdingRateOption,
     notes: invoice.notes ?? '',
+    issuerKadCode: invoice.issuer.kad?.code ?? '',
   };
 }
 
@@ -142,7 +149,7 @@ export function InvoiceForm({ onSuccess, onCancel, editMode, initialData }: Invo
   const { t: tPolicy } = usePolicyTranslation([...POLICY_ERROR_NAMESPACES]);
   const { user } = useAuth();
   const { presets } = useServicePresets();
-  const { profile: companyProfile } = useCompanySetup();
+  const { profile: companyProfile, identity: companyIdentity } = useCompanySetup();
 
 
   const [submitting, setSubmitting] = useState(false);
@@ -161,6 +168,7 @@ export function InvoiceForm({ onSuccess, onCancel, editMode, initialData }: Invo
           paymentMethod: 'bank_transfer',
           withholdingRate: 0,
           notes: '',
+          issuerKadCode: '',
         }
   );
 
@@ -222,7 +230,7 @@ export function InvoiceForm({ onSuccess, onCancel, editMode, initialData }: Invo
         series: form.series,
         issueDate: form.issueDate || today,
         dueDate: form.dueDate || null,
-        issuer: buildIssuerSnapshot(companyProfile),
+        issuer: buildIssuerSnapshot(companyProfile, form.issuerKadCode),
         customer: form.customer,
         lineItems: processedLineItems,
         currency: 'EUR',
@@ -314,6 +322,12 @@ export function InvoiceForm({ onSuccess, onCancel, editMode, initialData }: Invo
                 onChange={(e) => updateField('issueDate', e.target.value)}
               />
             </fieldset>
+
+            <IssuerKadSelect
+              identity={companyIdentity}
+              value={form.issuerKadCode}
+              onChange={(code) => updateField('issuerKadCode', code)}
+            />
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mt-4">

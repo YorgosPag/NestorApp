@@ -37,6 +37,7 @@ import type { AuthContext, PermissionCache } from '@/lib/auth';
 import { ADMINISTRATIVE_ROLES } from '@/lib/auth/roles';
 import { getAdminFirestore } from '@/lib/firebaseAdmin';
 import { withSensitiveRateLimit } from '@/lib/middleware/with-rate-limit';
+import { propagateContactNameChange } from '@/lib/firestore/cascade-propagation.service';
 import { propagateCompanyRename } from '@/services/company/company-rename.service';
 import {
   adoptRegistryLegalName,
@@ -77,6 +78,11 @@ async function handler(request: NextRequest, ctx: AuthContext): Promise<NextResp
   });
   if (outcome.kind === 'adopted' || outcome.kind === 'already-adopted') {
     after(() => propagateCompanyRename(adminDb, companyId, ctx.uid));
+  }
+  // ADR-964: η επωνυμία ζει στην επαφή της εταιρείας — το νέο όνομα διαδίδεται όπως από τη φόρμα επαφής (ADR-249).
+  const renamed = outcome.renamedContact;
+  if (renamed) {
+    after(() => propagateContactNameChange(renamed.contactId, renamed.name));
   }
   return respond(outcome);
 }

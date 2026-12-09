@@ -368,10 +368,10 @@ describe('journal POST — reversal lineage is written ONLY by the reversal writ
 });
 
 describe('setup + presets — manual validation', () => {
-  it('PUT setup empty → 400 businessName is required', async () => {
+  it('PUT setup empty → 400 profession is required (ADR-964: η ταυτότητα δεν απαιτείται — ζει στην επαφή)', async () => {
     const res = (await setupPut(req({}, 'https://app.test/api/accounting/setup'))) as Envelope;
     expect(res.status).toBe(400);
-    expect((await res.json()).error).toBe('businessName is required');
+    expect((await res.json()).error).toBe('profession is required');
   });
 
   it('PUT presets non-array → 400', async () => {

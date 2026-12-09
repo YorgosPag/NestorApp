@@ -11,11 +11,14 @@
  * - γράφονται **μόνο** τα πεδία της μάσκας (`mergeProfileFields` — Figma · AIP-134 · Protobuf `oneof`)·
  * - το ίχνος (`auditOf`) μπαίνει στην **ίδια** συναλλαγή — αλλαγή χωρίς ίχνος είναι αδύνατη·
  * - τίποτα δεν άλλαξε ⇒ **καμία** γραφή (ιδεμποτής: ούτε `updatedAt`, ούτε ίχνος).
- * - ο **σύντροφος** (`options.companion`, Α23.12) δεσμεύεται στην **ίδια** συναλλαγή — π.χ. η διαγραφή του
- *   αντιγράφου ΓΕΜΗ όταν άλλαξε ο αριθμός: αλλαγή αριθμού με παλιό αντίγραφο να επιζεί είναι αδύνατη.
  *
  * ⚠️ Το σώμα μπορεί να τρέξει **πολλές** φορές: μόνο αναγνώσεις/γραφές της συναλλαγής και καθαρές
  * συναρτήσεις. Οι συνέπειες (βιτρίνα, αγγελίες) ανήκουν στον καλούντα, **μετά** το commit.
+ *
+ * 🔑 ADR-964 — το προφίλ που **διαβάζεται** είναι ρόλος ⨝ ταυτότητα (`readCompanyProfileRecord`): επωνυμία,
+ * ΑΦΜ, ΔΟΥ, ΓΕΜΗ, έδρα, επικοινωνία και ΚΑΔ έρχονται από την επαφή της εταιρείας. Το προφίλ που **γράφεται**
+ * είναι μόνο ο ρόλος (`CompanyRole`)· τα παλιά πεδία ταυτότητας του εγγράφου περνούν αυτούσια από τη
+ * συγχώνευση — κανείς δεν τα γράφει, κανείς δεν τα σβήνει.
  *
  * ⚖️ GDPR: άρθ. 6(1)(β) — πράξη του κατόχου στο δικό του προφίλ · ίχνος 6(1)(γ) (ΚΦΔ) + 5(2) ·
  * 5(1)(γ) — γράφεται μόνο ό,τι άλλαξε.
@@ -26,7 +29,9 @@ import type { Firestore, Transaction } from 'firebase-admin/firestore';
 import { safeFirestoreOperation } from '@/lib/firebaseAdmin';
 import { COLLECTIONS } from '@/config/firestore-collections';
 
-import type { CompanyProfile, CompanySetupInput } from '../../types/company';
+import { readCompanyProfileRecord, type CompanyProfileRecord } from '@/server/company/company-profile-record.server';
+
+import type { CompanyIdentityView, CompanyProfile, CompanyRole, CompanySetupInput, CompanySetupView } from '../../types/company';
 import { LEGACY_DEFAULT_ENTITY_TYPE } from '../../types/entity';
 import type { TenantContext } from '../../types/common';
 import type { CompanySetupSaveOptions, CompanySetupSaveResult } from '../../types/interfaces';
@@ -58,45 +63,65 @@ function withoutRetiredPersonFields(raw: Record<string, unknown>): Record<string
 }
 
 /**
- * Ο ΕΝΑΣ κανονικοποιητής για **κάθε** ανάγνωση: έγγραφο χωρίς `entityType` ⇒ ατομική (ADR-841 Α23)·
+ * Ο ΕΝΑΣ κανονικοποιητής του **αποθηκευμένου ρόλου**: έγγραφο χωρίς `entityType` ⇒ ατομική (ADR-841 Α23)·
  * χωρίς/άκυρο `businessStart` ⇒ `null`· αποσυρμένα πεδία προσώπων ⇒ εκτός.
  */
-function companyProfileOf(raw: Record<string, unknown>): CompanyProfile {
-  const profile = {
+function companyRoleOf(raw: Record<string, unknown>): CompanyRole {
+  const role = {
     ...withoutRetiredPersonFields(raw),
     entityType: raw.entityType || LEGACY_DEFAULT_ENTITY_TYPE,
     businessStart: storedBusinessStart(raw.businessStart),
   };
-  return profile as unknown as CompanyProfile;
+  return role as unknown as CompanyRole;
 }
 
 function profileRefOf(db: Firestore, tenant: TenantContext) {
   return db.collection(COLLECTIONS.ACCOUNTING_SETTINGS).doc(tenant.companyId);
 }
 
+/**
+ * Το προφίλ = ο αποθηκευμένος ρόλος **με την ταυτότητα της επαφής από πάνω** (ADR-964). Χωρίς αποθηκευμένο
+ * ρόλο ⇒ `null`: η Ρύθμιση δεν έχει γίνει ακόμη (η ταυτότητα μόνη της δεν είναι προφίλ λογιστικού).
+ */
+function identityViewOf(record: CompanyProfileRecord): CompanyIdentityView {
+  return { ...record.identity, identitySource: record.identitySource, selfContactId: record.selfContactId };
+}
+
+function profileOf(record: CompanyProfileRecord): CompanyProfile | null {
+  if (record.stored === null) return null;
+  return { ...companyRoleOf(record.stored), ...identityViewOf(record) } as CompanyProfile;
+}
+
 export async function getCompanySetup(tenant: TenantContext): Promise<CompanyProfile | null> {
-  return safeFirestoreOperation(async (db) => {
-    const snap = await profileRefOf(db, tenant).get();
-    return snap.exists ? companyProfileOf(snap.data() as Record<string, unknown>) : null;
-  }, null);
+  return safeFirestoreOperation(async (db) => profileOf(await readCompanyProfileRecord(db, tenant.companyId)), null);
+}
+
+/**
+ * Η οθόνη της Ρύθμισης (ADR-964): ο ρόλος **και** η ταυτότητα, από **μία** ανάγνωση. Η ταυτότητα υπάρχει και
+ * χωρίς αποθηκευμένο ρόλο — ένας χώρος με επαφή αλλά χωρίς ρύθμιση λογιστικού βλέπει ήδη τα στοιχεία του.
+ * Αποτυχία ανάγνωσης **πετά** (καμία ψευδής «κενή» ταυτότητα).
+ */
+export async function getCompanySetupView(db: Firestore, tenant: TenantContext): Promise<CompanySetupView> {
+  const record = await readCompanyProfileRecord(db, tenant.companyId);
+  return { profile: profileOf(record), identity: identityViewOf(record) };
 }
 
 /** Ίδιο περιεχόμενο **και** ήδη σφραγισμένο για τον οργανισμό ⇒ τίποτα να γραφτεί. */
 function isUnchanged(
   stored: Record<string, unknown> | null,
-  before: CompanyProfile | null,
+  before: CompanyRole | null,
   merged: CompanySetupInput,
   tenant: TenantContext,
-): before is CompanyProfile {
+): before is CompanyRole {
   return before !== null
     && stored?.companyId === tenant.companyId
     && changedProfileFields(before, merged).length === 0;
 }
 
 /** Σφραγίδες του διακομιστή — ο πελάτης δεν τις γράφει ποτέ. */
-function stampedProfile(merged: CompanySetupInput, before: CompanyProfile | null, tenant: TenantContext): CompanyProfile {
+function stampedRole(merged: CompanySetupInput, before: CompanyRole | null, tenant: TenantContext): CompanyRole {
   const now = isoNow();
-  return companyProfileOf({ ...merged, companyId: tenant.companyId, createdAt: before?.createdAt ?? now, updatedAt: now });
+  return companyRoleOf({ ...merged, companyId: tenant.companyId, createdAt: before?.createdAt ?? now, updatedAt: now });
 }
 
 async function writeCompanySetup(
@@ -107,19 +132,17 @@ async function writeCompanySetup(
   options: CompanySetupSaveOptions,
 ): Promise<CompanySetupSaveResult> {
   const ref = profileRefOf(db, tenant);
-  // ⚠️ Firestore: όλες οι αναγνώσεις ΠΡΙΝ από κάθε γραφή — ο σύντροφος διαβάζει εδώ, γράφει στο τέλος.
-  const [snap, companionWrite] = await Promise.all([transaction.get(ref), options.companion?.(transaction)]);
+  const snap = await transaction.get(ref);
   const stored = snap.exists ? (snap.data() as Record<string, unknown>) : null;
-  const before = stored === null ? null : companyProfileOf(stored);
+  const before = stored === null ? null : companyRoleOf(stored);
   const merged = mergeProfileFields(before, data, options.fields);
   if (isUnchanged(stored, before, merged, tenant)) return { before, after: before };
 
-  const after = stampedProfile(merged, before, tenant);
+  const after = stampedRole(merged, before, tenant);
   transaction.set(ref, sanitizeForFirestore({ ...after }));
   for (const entry of options.auditOf?.(before, after) ?? []) {
     appendAuditEntryInTransaction(db, transaction, tenant, entry);
   }
-  companionWrite?.(before, after);
   return { before, after };
 }
 

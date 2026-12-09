@@ -200,7 +200,7 @@ export async function createInvoice(
     ? {
       ...data,
       issuer: await liveInvoiceIssuer(data.issuer, {
-        readAccounts: () => getBankAccounts(tenant), companyId: tenant.companyId, subject: data,
+        readAccounts: () => getBankAccounts(tenant), companyId: tenant.companyId, subject: data, mode: 'write',
       }),
     }
     : data;

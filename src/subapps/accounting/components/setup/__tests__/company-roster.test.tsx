@@ -1,6 +1,6 @@
 /**
  * @fileoverview Άγκυρες του **κοινού σκελετού σύνθεσης εταιρείας** — ADR-841 §7 Α23 (Φ2, N.0.2).
- * @related useRosterEditing.ts · ShareSumStatus.tsx · GemiNumberField.tsx
+ * @related useRosterEditing.ts · ShareSumStatus.tsx
  *
  * 🔴 Τρεις ενότητες (ΟΕ · ΕΠΕ · ΑΕ) έγιναν καταναλωτές **ενός** σκελετού. Χωρίς άγκυρες η εξαγωγή
  * δεν αποδεικνύει ότι κράτησε τη συμπεριφορά: ανενεργοί εκτός αθροίσματος, ανοχή στρογγυλοποίησης,
@@ -10,7 +10,6 @@
 import { act, render, renderHook, screen } from '@testing-library/react';
 import React from 'react';
 
-import { GemiNumberField } from '../GemiNumberField';
 import { ShareSumStatus } from '../ShareSumStatus';
 import { useRosterEditing } from '../useRosterEditing';
 
@@ -68,20 +67,3 @@ describe('Σ — ShareSumStatus', () => {
   });
 });
 
-describe('Γ — GemiNumberField', () => {
-  it('Γ1 — 🔴 σφάλμα ⇒ aria-invalid + role=alert δεμένο με aria-describedby', () => {
-    render(<GemiNumberField id="gemi" value="12a" required={false} note="NOTE" error="ERR" onChange={jest.fn()} />);
-    const input = screen.getByLabelText('setup.gemiNumber');
-    expect(input.getAttribute('aria-invalid')).toBe('true');
-    expect(input.getAttribute('aria-describedby')).toBe('gemi-note gemi-error');
-    expect(screen.getByRole('alert').textContent).toBe('ERR');
-  });
-
-  it('Γ2 — υποχρεωτικό ⇒ αστερίσκος στην ετικέτα και required· χωρίς σφάλμα, κανένα aria-invalid', () => {
-    render(<GemiNumberField id="gemi" value="" required onChange={jest.fn()} />);
-    const input = screen.getByLabelText('setup.gemiNumber *') as HTMLInputElement;
-    expect(input.required).toBe(true);
-    expect(input.hasAttribute('aria-invalid')).toBe(false);
-    expect(input.hasAttribute('aria-describedby')).toBe(false);
-  });
-});

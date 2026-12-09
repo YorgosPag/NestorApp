@@ -17,7 +17,7 @@
  * @compliance CLAUDE.md Enterprise Standards — zero `any`
  */
 
-import type { CompanyProfile, CompanySetupInput } from '../../types/company';
+import type { CompanyRole, CompanySetupInput } from '../../types/company';
 import {
   getProfilePartners,
   getProfileMembers,
@@ -40,7 +40,7 @@ export interface OwnershipAuditResult {
   metadata: Record<string, string | number | boolean | null>;
 }
 
-type ProfileOrInput = CompanyProfile | CompanySetupInput;
+type ProfileOrInput = CompanyRole | CompanySetupInput;
 
 /** Normalise the ownership array of a profile/input into id+name+share records. */
 function ownersOf(p: ProfileOrInput): OwnerRecord[] {
@@ -61,7 +61,7 @@ function ownersOf(p: ProfileOrInput): OwnerRecord[] {
  * `null` on first setup) and the incoming `after` payload.
  */
 export function diffCompanyOwnership(
-  before: CompanyProfile | null,
+  before: CompanyRole | null,
   after: CompanySetupInput
 ): OwnershipAuditResult {
   const formChanged = !!before && before.entityType !== after.entityType;

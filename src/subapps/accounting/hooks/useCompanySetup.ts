@@ -15,6 +15,7 @@ import { useAuth } from '@/hooks/useAuth';
 import { API_ROUTES } from '@/config/domain-constants';
 import { changedProfileFields } from '@/subapps/accounting/services/setup/company-profile-field-mask';
 import type { CompanyProfile, CompanySetupInput } from '@/subapps/accounting/types';
+import type { CompanyIdentityView, CompanySetupView } from '@/subapps/accounting/types/company';
 
 /**
  * ADR-841 §7 Α23 Φ3.2 Γ3 — ό,τι **άλλαξε ο άνθρωπος** από το προφίλ που φόρτωσε η οθόνη (μάσκα
@@ -34,6 +35,8 @@ function saveBodyOf(base: CompanyProfile | null, data: CompanySetupInput) {
 interface UseCompanySetupReturn {
   /** Φορτωμένο προφίλ (null αν δεν υπάρχει ακόμα) */
   profile: CompanyProfile | null;
+  /** ADR-964 — η ταυτότητα της επιχείρησης (από την επαφή), και πριν από την πρώτη ρύθμιση· `null` πριν φορτώσει. */
+  identity: CompanyIdentityView | null;
   /** Κατάσταση φόρτωσης */
   loading: boolean;
   /** Κατάσταση αποθήκευσης */
@@ -53,7 +56,8 @@ interface UseCompanySetupReturn {
 export function useCompanySetup(): UseCompanySetupReturn {
   const { user } = useAuth();
 
-  const [profile, setProfile] = useState<CompanyProfile | null>(null);
+  const [view, setView] = useState<CompanySetupView | null>(null);
+  const profile = view?.profile ?? null;
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -79,12 +83,12 @@ export function useCompanySetup(): UseCompanySetupReturn {
         throw new Error(errorData.error ?? `HTTP ${response.status}`);
       }
 
-      const result: { success: boolean; data: CompanyProfile | null } = await response.json();
-      setProfile(result.data);
+      const result: { success: boolean; data: CompanySetupView } = await response.json();
+      setView(result.data);
     } catch (err) {
       const message = err instanceof Error ? err.message : 'accounting.errors.setupLoadFailed';
       setError(message);
-      setProfile(null);
+      setView(null);
     } finally {
       setLoading(false);
     }
@@ -133,6 +137,7 @@ export function useCompanySetup(): UseCompanySetupReturn {
 
   return {
     profile,
+    identity: view?.identity ?? null,
     loading,
     saving,
     error,

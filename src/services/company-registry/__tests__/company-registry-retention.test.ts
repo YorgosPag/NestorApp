@@ -4,9 +4,10 @@
  * @fileoverview 🔴 **ΔΙΑΤΗΡΗΣΗ ΤΟΥ ΑΝΤΙΓΡΑΦΟΥ ΓΕΜΗ, ΣΤΟΝ ΔΙΣΚΟ** — ADR-841 §7 Α23.12 (GDPR άρθ. 5(1)(ε) · 5(2) · 17).
  * @related services/company-registry/company-registry-retention.service.ts
  *
- * Ρωτά **τον δίσκο** (FakeFirestore με αληθινή επανάληψη συναλλαγής) μέσα από την **αληθινή** αποθήκευση
- * προφίλ (`FirestoreAccountingRepository`) — ώστε το «στην ίδια συναλλαγή» να είναι μετρημένο, όχι δηλωμένο:
- *   • Δ — αλλαγή/σβήσιμο αριθμού ⇒ διαγραφή + ΕΝΑ ίχνος · ίδιος αριθμός ⇒ τίποτα · race · ατομικότητα
+ * Ρωτά **τον δίσκο** (FakeFirestore με αληθινή επανάληψη συναλλαγής) — ώστε το «στην ίδια συναλλαγή» να
+ * είναι μετρημένο, όχι δηλωμένο:
+ *   • Δ — ADR-964: ο αριθμός ζει στην ΕΠΑΦΗ· αλλαγή/σβήσιμο ⇒ διαγραφή + ΕΝΑ ίχνος · ίδιος αριθμός ⇒ τίποτα ·
+ *     race · ιδεμποτία (κρίση από την ΤΡΕΧΟΥΣΑ κατάσταση)
  *   • Α — αίτημα διαγραφής: ίχνος · ιδεμποτές
  *   • Ν — «δεν υπάρχει» σβήνει ΜΟΝΟ το αντίγραφο του αριθμού που ρωτήθηκε
  *
@@ -37,16 +38,15 @@ import { REGISTRY_CHECKED_AT, registryRecord } from '@/lib/company/__fixtures__/
 import type { FakeFirestore } from '@/test-utils/fake-firestore/fake-firestore';
 import {
   COMPANY_PROFILE,
+  givenCompanyContact,
   givenCompanyProfile,
   givenRegistryCheck,
 } from '@/services/mandate/__tests__/showcase-legal-fixture';
-import { FirestoreAccountingRepository } from '@/subapps/accounting/services/repository/firestore-accounting-repository';
-import type { CompanyProfileField, CompanySetupInput } from '@/subapps/accounting/types/company';
 
 import {
   eraseRegistryCopyOnRequest,
   forgetAbsentRegistryNumber,
-  registryRetentionCompanion,
+  reconcileRegistryCopyWithIdentity,
 } from '../company-registry-retention.service';
 
 const { fake } = jest.requireMock('@/lib/firebaseAdmin') as { fake: FakeFirestore };
@@ -57,14 +57,12 @@ const ACTOR = 'user_admin';
 const OLD_NUMBER = COMPANY_PROFILE.gemiNumber;
 const NEW_NUMBER = '999999999000';
 
-function saveProfile(overrides: Record<string, unknown>, fields: CompanyProfileField[], auditOf?: () => never) {
-  const repository = new FirestoreAccountingRepository({ companyId: COMPANY_ID, userId: ACTOR });
-  return repository.saveCompanySetup({ ...COMPANY_PROFILE, ...overrides } as unknown as CompanySetupInput, {
-    fields,
-    auditOf,
-    companion: registryRetentionCompanion(adminDb, COMPANY_ID, ACTOR),
-  });
+/** ADR-964: ο αριθμός ΓΕΜΗ αλλάζει **στην επαφή της εταιρείας** — η Ρύθμιση δεν τον γράφει πια. */
+function contactNumber(gemiNumber: string | null): void {
+  givenCompanyContact(fake, COMPANY_ID, { gemiNumber });
 }
+
+const reconcile = () => reconcileRegistryCopyWithIdentity(adminDb, COMPANY_ID, ACTOR);
 
 const copies = () => fake.all<{ record: { registrationNumber: string } }>(COLLECTIONS.COMPANY_REGISTRY_RECORDS);
 const erasures = () =>
@@ -75,15 +73,17 @@ const erasures = () =>
 beforeEach(() => {
   fake.reset();
   fake.interfere = null;
-  givenCompanyProfile(fake, COMPANY_ID, { companyId: COMPANY_ID, phone: '2310000000' });
+  givenCompanyProfile(fake, COMPANY_ID, { companyId: COMPANY_ID });
+  givenCompanyContact(fake, COMPANY_ID);
   givenRegistryCheck(fake, COMPANY_ID);
 });
 
-describe('Δ — η αποθήκευση προφίλ κατέχει τη διατήρηση', () => {
-  it('🔴 Δ1 — ο αριθμός ΑΛΛΑΞΕ ⇒ το αντίγραφο του παλιού σβήνεται, με ΕΝΑ ίχνος στην ίδια δέσμευση', async () => {
-    const { after } = await saveProfile({ gemiNumber: NEW_NUMBER }, ['gemiNumber']);
+describe('Δ — το αντίγραφο ακολουθεί τον ΤΡΕΧΟΝΤΑ αριθμό της επαφής (ADR-964)', () => {
+  it('🔴 Δ1 — ο αριθμός της επαφής ΑΛΛΑΞΕ ⇒ το αντίγραφο του παλιού σβήνεται, με ΕΝΑ ίχνος στην ίδια δέσμευση', async () => {
+    contactNumber(NEW_NUMBER);
 
-    expect(after.gemiNumber).toBe(NEW_NUMBER);
+    await expect(reconcile()).resolves.toBe('erased');
+
     expect(copies()).toHaveLength(0);
     expect(erasures()).toEqual([
       expect.objectContaining({
@@ -96,50 +96,60 @@ describe('Δ — η αποθήκευση προφίλ κατέχει τη δια
     ]);
   });
 
-  it('🔴 Δ2 — ο αριθμός ΣΒΗΣΤΗΚΕ ⇒ το αντίγραφο σβήνεται', async () => {
-    await saveProfile({ gemiNumber: null }, ['gemiNumber']);
+  it('🔴 Δ2 — ο αριθμός ΣΒΗΣΤΗΚΕ από την επαφή ⇒ το αντίγραφο σβήνεται', async () => {
+    contactNumber(null);
+
+    await expect(reconcile()).resolves.toBe('erased');
 
     expect(copies()).toHaveLength(0);
     expect(erasures()).toHaveLength(1);
   });
 
-  it('🔑 Δ3 — ΘΕΤΙΚΟΣ ΜΑΡΤΥΡΑΣ: άλλαξε το τηλέφωνο, ίδιος αριθμός ⇒ το αντίγραφο ΜΕΝΕΙ, κανένα ίχνος διαγραφής', async () => {
-    const { after } = await saveProfile({ phone: '2310999999' }, ['phone']);
+  it('🔑 Δ3 — ΘΕΤΙΚΟΣ ΜΑΡΤΥΡΑΣ: ίδιος αριθμός ⇒ το αντίγραφο ΜΕΝΕΙ, ΚΑΜΙΑ γραφή', async () => {
+    await expect(reconcile()).resolves.toBe('already-absent');
 
-    expect(after).toMatchObject({ phone: '2310999999', gemiNumber: OLD_NUMBER });
     expect(copies()).toHaveLength(1);
     expect(erasures()).toHaveLength(0);
+    expect(fake.writes).toBe(0);
   });
 
   it('🔴 Δ4 — RACE: επαλήθευση του ΝΕΟΥ αριθμού γράφει ανάμεσα σε ανάγνωση και δέσμευση ⇒ ξανατρέχει, το ΝΕΟ αντίγραφο ΕΠΙΖΕΙ', async () => {
+    contactNumber(NEW_NUMBER);
     fake.interfere = () => givenRegistryCheck(fake, COMPANY_ID, registryRecord({ registrationNumber: NEW_NUMBER }));
 
-    await saveProfile({ gemiNumber: NEW_NUMBER }, ['gemiNumber']);
+    await expect(reconcile()).resolves.toBe('already-absent');
 
     expect(copies().map((copy) => copy.record.registrationNumber)).toEqual([NEW_NUMBER]);
     expect(erasures()).toHaveLength(0);
   });
 
-  it('🔴 Δ5 — ΑΤΟΜΙΚΟΤΗΤΑ: η αποθήκευση αποτυγχάνει ⇒ ΟΥΤΕ διαγραφή, ΟΥΤΕ ίχνος', async () => {
-    const failingAudit = () => {
-      throw new Error('AUDIT_FAILED');
-    };
+  it('🔑 Δ5 — ΙΔΕΜΠΟΤΙΑ: δεύτερη κλήση (π.χ. επανάληψη ειδοποίησης) ⇒ `already-absent`, κανένα δεύτερο ίχνος', async () => {
+    contactNumber(NEW_NUMBER);
 
-    await expect(saveProfile({ gemiNumber: NEW_NUMBER }, ['gemiNumber'], failingAudit)).rejects.toThrow('AUDIT_FAILED');
+    await reconcile();
+    const writesAfterFirst = fake.writes;
+    await expect(reconcile()).resolves.toBe('already-absent');
 
-    expect(copies()).toHaveLength(1);
-    expect(erasures()).toHaveLength(0);
+    expect(fake.writes).toBe(writesAfterFirst);
+    expect(erasures()).toHaveLength(1);
   });
 
-  it('🔴 Δ6 — χαλασμένο αντίγραφο (δεν αφορά κανέναν αριθμό) + αλλαγή αριθμού ⇒ σβήνεται, ίχνος χωρίς αριθμό', async () => {
+  it('🔴 Δ6 — χαλασμένο αντίγραφο (δεν αφορά κανέναν αριθμό) ⇒ σβήνεται, ίχνος χωρίς αριθμό', async () => {
     fake.seed(COLLECTIONS.COMPANY_REGISTRY_RECORDS, COMPANY_ID, { companyId: COMPANY_ID, checkedAt: 'x', record: {} });
 
-    await saveProfile({ gemiNumber: NEW_NUMBER }, ['gemiNumber']);
+    await expect(reconcile()).resolves.toBe('erased');
 
     expect(copies()).toHaveLength(0);
     expect(erasures()).toEqual([
       expect.objectContaining({ metadata: expect.objectContaining({ registrationNumber: null, registryCheckedAt: null }) }),
     ]);
+  });
+
+  it('🔑 Δ7 — η επαφή είναι η αλήθεια: παλιός αριθμός στο αντίγραφο της Ρύθμισης ΔΕΝ «σώζει» το αντίγραφο ΓΕΜΗ', async () => {
+    givenCompanyProfile(fake, COMPANY_ID, { companyId: COMPANY_ID, gemiNumber: OLD_NUMBER });
+    contactNumber(NEW_NUMBER);
+
+    await expect(reconcile()).resolves.toBe('erased');
   });
 });
 

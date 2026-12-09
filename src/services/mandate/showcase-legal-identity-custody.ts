@@ -50,6 +50,7 @@ import {
 } from '@/lib/agency/showcase-legal-identity';
 import { createModuleLogger } from '@/lib/telemetry';
 import { registryDeclarationOf, seatDeclarationOf } from '@/services/company/company-legal-identity';
+import { readComposedProfileInTransaction } from '@/server/company/company-profile-record.server';
 import { registryCheckOf, registryRecordRef } from '@/services/company-registry/company-registry-record.service';
 import {
   attestFromRegistry,
@@ -81,12 +82,11 @@ export async function readLegalIdentityInputs(
   companyId: string,
   locations: readonly ShowcaseLocation[],
 ): Promise<LegalIdentityInputs> {
-  const profileRef = adminDb.collection(COLLECTIONS.ACCOUNTING_SETTINGS).doc(companyId);
-  const [profile, record] = await Promise.all([
-    transaction.get(profileRef),
+  // ADR-964: ρόλος ⨝ ταυτότητα της επαφής, μέσα στη συναλλαγή — αλλαγή της επαφής ⇒ η κρίση ξανατρέχει.
+  const [data, record] = await Promise.all([
+    readComposedProfileInTransaction(adminDb, transaction, companyId),
     transaction.get(registryRecordRef(adminDb, companyId)),
   ]);
-  const data = profile.exists ? profile.data() : undefined;
   return {
     declaration: data ? registryDeclarationOf(data) : null,
     seat: data ? seatDeclarationOf(data) : null,

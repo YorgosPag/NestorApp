@@ -41,12 +41,22 @@ jest.mock('@/services/firestore/firestore-query.service', () => ({
   firestoreQueryService: { getById: jest.fn(async () => storedContact) },
 }));
 
-/** Το σύνορο προς τον διακομιστή: καταγράφει και απαντά ό,τι ορίσει το test. */
+/**
+ * Το σύνορο προς τον διακομιστή: καταγράφει και απαντά ό,τι ορίσει το test.
+ * ⚠️ ADR-964: μια αλλαγή διευθύνσεων ειδοποιεί **και** τον διακομιστή ότι ίσως άλλαξε η ταυτότητα του χώρου
+ * (`identity-changed`, μετά την αποθήκευση) — άλλη ερώτηση, με δικές της άγκυρες· εδώ μόνο καταμετράται.
+ */
+var IDENTITY_CHANGED_URL ='/api/companies/self-contact/identity-changed';
 var posts: Array<{ url: string; body: { addresses: Array<{ id: string }>; relocateAddressIds?: string[] } }> = [];
+var identityNotices: Array<{ contactId: string }> = [];
 var respond: (body: { addresses: Array<{ id: string }> }) => unknown = () => ({ positions: [], positionAdvisories: [] });
 jest.mock('@/lib/api/enterprise-api-client', () => ({
   apiClient: {
     post: jest.fn(async (url: string, body: never) => {
+      if (url === IDENTITY_CHANGED_URL) {
+        identityNotices.push(body);
+        return { applied: false };
+      }
       posts.push({ url, body });
       return respond(body);
     }),
@@ -81,6 +91,7 @@ beforeEach(() => {
   updateDocCalls.length = 0;
   setDocCalls.length = 0;
   posts = [];
+  identityNotices = [];
   storedContact = {
     id: 'cont_alfa', type: 'company', companyName: 'ALFA', companyId: 'comp_alpha', status: 'active',
     customFields: { companyAddresses: [HQ] },
@@ -130,6 +141,15 @@ describe('ADR-332 D27 Β-ΙΙ Φ3 — ενημέρωση', () => {
   it('αποθήκευση χωρίς διευθύνσεις ⇒ καμία ερώτηση στον γραφέα', async () => {
     await ContactsService.updateContactFromForm('cont_alfa', { notes: 'σημείωση' });
     expect(posts).toEqual([]);
+    expect(identityNotices).toEqual([]);
+  });
+
+  it('ADR-964: αλλαγή διευθύνσεων ⇒ ΜΙΑ ειδοποίηση `identity-changed` με την επαφή (ο διακομιστής κρίνει αν είναι ο χώρος)', async () => {
+    await ContactsService.updateContactFromForm('cont_alfa', {
+      companyAddresses: [{ ...HQ, coordinates: HUMAN, source: 'dragged' }],
+    });
+
+    expect(identityNotices).toEqual([{ contactId: 'cont_alfa' }]);
   });
 
   it('η συμβουλή απόκλισης φτάνει στο store της καρτέλας', async () => {

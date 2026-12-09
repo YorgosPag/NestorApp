@@ -25,12 +25,8 @@ import { nowISO } from '@/lib/date-local';
 
 interface MemberManagementSectionProps {
   members: Member[];
-  gemiNumber: string;
-  /** ADR-841 §7 Α23 — έτοιμο κείμενο σφάλματος μορφής του αριθμού ΓΕΜΗ. */
-  gemiError?: string;
   shareCapital: number;
   onMembersChange: (members: Member[]) => void;
-  onGemiNumberChange: (gemiNumber: string) => void;
   onShareCapitalChange: (shareCapital: number) => void;
 }
 
@@ -64,11 +60,8 @@ const memberDividendShareOf = (member: Member): number => member.dividendSharePe
 
 export function MemberManagementSection({
   members,
-  gemiNumber,
-  gemiError,
   shareCapital,
   onMembersChange,
-  onGemiNumberChange,
   onShareCapitalChange,
 }: MemberManagementSectionProps) {
   const { t } = useTranslation(['accounting', 'accounting-tax-offices']);
@@ -78,14 +71,6 @@ export function MemberManagementSection({
     <CompanyRosterCard
       title={t('setup.members.title')}
       notice={t('setup.members.doubleEntryNotice')}
-      gemi={{
-        id: 'gemiNumber',
-        value: gemiNumber,
-        required: true,
-        note: t('setup.members.gemiRequired'),
-        error: gemiError,
-        onChange: onGemiNumberChange,
-      }}
       capital={
         <fieldset className="max-w-sm space-y-1">
           <Label htmlFor="shareCapital">{t('setup.members.shareCapital')}</Label>

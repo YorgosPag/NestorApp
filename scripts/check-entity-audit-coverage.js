@@ -234,6 +234,12 @@ const HARD_EXEMPT_PATTERNS = [
   //   · legal-form-codes (ADR-948 §8 · CHECK 3.73, 2026-11-23): `AE` ➜ `ae`, ο κωδικός της ρίζας
   //     (`canonicalLegalForm`). ΜΟΝΟ `contacts` ⇒ CDC όπως πάνω· ο γραφέας σφραγίζει τον διαχειριστή (ADR-704).
   /[\\/]api[\\/]admin[\\/]migrate-legal-form-codes[\\/]migration-operations\.ts$/,
+  // 2026-12-09 — ADR-964 §3.3: η «Υιοθέτηση επωνυμίας ΓΕΜΗ» γράφει πλέον την επωνυμία στην ΕΠΑΦΗ της εταιρείας
+  // (`companyName`), ΜΟΝΟ `contacts` ⇒ CDC (`auditContactWrite`) όπως πάνω· ο γραφέας σφραγίζει τον άνθρωπο
+  // (`performerStamp`), άρα η γραμμή του CDC λέει «από ποιον». `recordChange` εδώ = το διπλότυπο της Φάσης 3 του
+  // ADR-195. Η λογιστική πλευρά (`COMPANY_LEGAL_NAME_CHANGED`) γράφεται ήδη στην ΙΔΙΑ συναλλαγή.
+  // Άγκυρα: `services/company-registry/__tests__/legal-name-adoption.test.ts` Υ1 (σφραγίδα `_lastModifiedBy` στην επαφή).
+  /[\\/]services[\\/]company-registry[\\/]legal-name-adoption\.service\.ts$/,
 ];
 /**
  * Write operations to detect.

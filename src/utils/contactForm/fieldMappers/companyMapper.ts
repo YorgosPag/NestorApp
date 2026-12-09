@@ -1,66 +1,13 @@
-import type { Contact, CompanyContact, SocialMediaInfo } from '@/types/contacts';
-import type { ContactFormData, KadActivity } from '@/types/ContactFormTypes';
+import type { Contact, SocialMediaInfo } from '@/types/contacts';
+import type { ContactFormData } from '@/types/ContactFormTypes';
 import { initialFormData, toLegacyKadActivityType } from '@/types/ContactFormTypes';
-import { isNonEmptyArray } from '@/lib/type-guards';
 import { legalFormFromHumanText } from '@/lib/contact/legal-form-label-bundle';
 import { getSafeFieldValue } from '../contactMapper';
 // ADR-332 D18: η ανάγνωση της λίστας διευθύνσεων ζει σε ΕΝΑ σημείο και για τα
 // τρία είδη επαφής — ήταν ιδιωτική εδώ, ενώ individual/service δεν είχαν καμία.
 import { resolveContactAddresses } from '@/utils/contacts/contact-addresses-reader';
 import { readCompanyGallery, readCompanyLocalizedFields, readCompanyScalarFields } from '../schema/company-field-schema';
-
-/** Extended company contact with custom fields access */
-interface ExtendedCompanyContact extends CompanyContact {
-  customFields?: Record<string, unknown>;
-}
-
-/**
- * Get value from contact object or customFields
- * Tries root level first, then customFields
- */
-function getContactValue(contact: ExtendedCompanyContact, fieldName: string): string {
-  // Try root level first
-  const rootValue = getSafeFieldValue<string>(contact, fieldName, '');
-  if (rootValue) return rootValue;
-
-  // Try customFields
-  const customValue = contact.customFields?.[fieldName];
-  return typeof customValue === 'string' ? customValue : '';
-}
-
-// ============================================================================
-// HELPERS
-// ============================================================================
-
-/**
- * Resolve activities array from Firestore contact.
- * Reads `customFields.activities[]` first; falls back to legacy singular fields.
- */
-function resolveActivities(contact: ExtendedCompanyContact): KadActivity[] {
-  // Primary: customFields.activities
-  const stored = contact.customFields?.activities;
-  if (isNonEmptyArray(stored)) {
-    return stored as KadActivity[];
-  }
-
-  // Secondary fallback: root-level activities (legacy data from EnterpriseContactSaver)
-  const rootActivities = (contact as unknown as Record<string, unknown>).activities;
-  if (isNonEmptyArray(rootActivities)) {
-    return rootActivities as KadActivity[];
-  }
-
-  // Tertiary fallback: build from legacy singular fields
-  const code = getContactValue(contact, 'activityCodeKAD');
-  if (code) {
-    return [{
-      code,
-      description: getContactValue(contact, 'activityDescription'),
-      type: 'primary',
-    }];
-  }
-
-  return [];
-}
+import { getContactValue, resolveActivities, type ExtendedCompanyContact } from './company-activities';
 
 // ============================================================================
 // COMPANY CONTACT MAPPER

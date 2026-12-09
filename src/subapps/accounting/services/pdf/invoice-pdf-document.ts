@@ -16,14 +16,8 @@ import type jsPDF from 'jspdf';
 
 import type { PdfBrandImage } from '@/lib/company/brand-logo-image';
 
-import type { CompanyProfile, Invoice } from '../../types';
+import type { Invoice } from '../../types';
 import { renderInvoicePDF } from './invoice-pdf-template';
-
-/** Ο κύριος ΚΑΔ της εταιρείας για την ενότητα myDATA, ή `null`. */
-export function extractKadFromProfile(profile: CompanyProfile | null): string | null {
-  if (!profile) return null;
-  return profile.mainKad?.code ?? null;
-}
 
 /** Το όνομα αρχείου (ADR-ACC-018 §8): `{σειρά}-{αριθμός}_{πελάτης}_{ΕΕΕΕΜΜΗΗ}.pdf`. */
 export function invoicePdfFilename(invoice: Pick<Invoice, 'series' | 'number' | 'customer' | 'issueDate'>): string {
@@ -39,7 +33,6 @@ export interface InvoicePdfDocumentOptions {
   readonly invoice: Invoice;
   /** Τα bytes της αναφοράς `invoice.issuer.logo` — `null` ⇒ χωρίς λογότυπο (και κάθε τιμολόγιο πριν τη Φ1β). */
   readonly logo: PdfBrandImage | null;
-  readonly kadCode: string | null;
   /** Παρακράτηση: 0 σε κάθε σημερινό καλούντα (ADR-ACC-018 §15, «Εκτός εμβέλειας»). */
   readonly withholdingAmount?: number;
   /** Μόνο στο PDF που συνοδεύει σύνδεσμο πληρωμής (email). */
@@ -51,7 +44,6 @@ export async function renderInvoicePdfDocument(options: InvoicePdfDocumentOption
   return renderInvoicePDF({
     invoice: options.invoice,
     logo: options.logo,
-    kadCode: options.kadCode,
     withholdingAmount: options.withholdingAmount ?? 0,
     paymentPageUrl: options.paymentPageUrl ?? null,
   });

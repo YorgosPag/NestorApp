@@ -227,6 +227,9 @@ const DEFAULTS = Object.freeze({
     // ADR-957 §3.25 Β3 · ADR-880 §4.8 — το σημείο εστίασης μιας φωτογραφίας εταιρείας: μόνο μέσα στον διάλογο λεπτομερειών,
     // με `property-market` · `video-studio` στο chunk — στατικά, χρέος εισδοχής 335 > 332 (μετρημένο, μέσω `TabbedAddNewContactDialog`).
     'src/components/contacts/details/company/company-photo-surfaces.tsx',
+    // ADR-951 · ADR-963 §4.8 — η κάρτα «Η επαφή του χώρου» στη Ρύθμιση Λογιστικού: μόνο όταν ο χώρος δεν έχει επαφή, με το
+    // `org-structure` στο chunk — όχι στο σύγχρονο i18n της Ρύθμισης (σκέτο `next/dynamic`: χρέος εισδοχής 333 > 332).
+    'src/components/settings/company/self-contact/self-contact-surfaces.tsx',
     // ADR-954 — τα μητρώα διαδρομών ΑΝΑ ΤΟΜΕΑ (feature modules): η σελίδα εισάγει μόνο το μητρώο του τομέα της,
     // ώστε η μεταγλώττισή της να μη φτάνει σε άλλους τομείς (το κοινό `LazyRoutes` έφερνε ΟΛΗ την εφαρμογή).
     'src/components/building-management/building-routes.tsx',

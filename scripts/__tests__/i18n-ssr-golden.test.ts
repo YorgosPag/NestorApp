@@ -23,7 +23,7 @@ import { ENTERPRISE_ID_PREFIXES } from '@/services/enterprise-id-prefixes';
 import { hasAreaMarketPage } from '@/types/area-market';
 import legalManifest from '@/config/legal-document-versions/manifest.json';
 
-import { validateSetupInput } from '@/subapps/accounting/services/setup/company-setup-input';
+import { identityFieldsIn, validateSetupInput } from '@/subapps/accounting/services/setup/company-setup-input';
 import type { SubcontractAgreementDraftInput } from '@/subapps/procurement/subcontracts/agreements/agreement-draft';
 import { judgeAgreementDraft } from '@/subapps/procurement/subcontracts/agreements/judge-agreement-draft';
 import { createAgreementBodySchema } from '@/subapps/procurement/subcontracts/schema/agreement.schema';
@@ -39,7 +39,7 @@ import {
   goldenSubcontractIds,
 } from '../lib/emulator/golden-subcontracts';
 import { WITNESS_COLLECTIONS, witnessCollectionPath, witnessId } from '../lib/emulator/golden-witnesses';
-import { COMPANY_ALIAS, COMPANY_ID, COMPANY_NAME } from '../lib/emulator/personas';
+import { COMPANY_ALIAS, COMPANY_ID } from '../lib/emulator/personas';
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const GC = require('../lib/i18n-ssr/golden-catalog');
@@ -266,11 +266,11 @@ describe('Γ10 — τα σώματα του σπορέα golden περνούν �
     expect(approveClauseVersionBodySchema.safeParse(goldenApproveBody(1)).success).toBe(true);
   });
 
-  test('Γ10δ — εκδότης: ο κριτής του setup δέχεται το σώμα, με την επωνυμία του χώρου (αλλιώς μετονομασία)', () => {
-    const body = goldenIssuerSetupBody(COMPANY_NAME);
+  test('Γ10δ — εκδότης: ο κριτής του setup δέχεται το σώμα, που είναι ΜΟΝΟ ρόλος (ADR-964: αλλιώς 400 IDENTITY_LIVES_ON_CONTACT)', () => {
+    const body = goldenIssuerSetupBody();
     expect(validateSetupInput(body)).toBeNull();
-    expect(validateSetupInput({ ...body, vatNumber: '12' })).not.toBeNull();
-    expect(body.businessName).toBe(COMPANY_NAME);
+    expect(validateSetupInput({ ...body, profession: '  ' })).not.toBeNull();
+    expect(identityFieldsIn(body as Record<string, unknown>)).toEqual([]);
   });
 
   test('Γ10ε — τα ids έχουν το πρόθεμα του καταλόγου, και η ρήτρα της σελίδας είναι από όσες εγκρίνει ο σπορέας', () => {

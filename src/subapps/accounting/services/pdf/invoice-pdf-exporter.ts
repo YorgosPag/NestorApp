@@ -23,12 +23,10 @@ import { openBlobInNewTab } from '@/lib/exports/trigger-export-download';
 // ============================================================================
 
 /**
- * Ρυθμίσεις σχεδίασης που ΔΕΝ ζουν στο τιμολόγιο (ΚΑΔ, παρακράτηση). Οι λογαριασμοί πληρωμής **δεν** είναι εδώ:
+ * Ρυθμίσεις σχεδίασης που ΔΕΝ ζουν στο τιμολόγιο (παρακράτηση). Ο ΚΑΔ ζει πλέον στο τιμολόγιο (`issuer.kad`, ADR-964). Οι λογαριασμοί πληρωμής **δεν** είναι εδώ:
  * τυπώνεται μόνο το snapshot του τιμολογίου (ADR-ACC-018 §15) — ποτέ «εφεδρεία» από το σημερινό μητρώο.
  */
 export interface InvoicePDFSettings {
-  /** Primary KAD code for myDATA section */
-  kadCode?: string | null;
   /** Withholding tax amount (default: 0) */
   withholdingAmount?: number;
 }
@@ -37,15 +35,11 @@ export interface InvoicePDFSettings {
 // HELPERS
 // ============================================================================
 
-/** Ο κύριος ΚΑΔ: ζει στο `invoice-pdf-document.ts` (ένας ορισμός για browser και διακομιστή). */
-export { extractKadFromProfile } from './invoice-pdf-document';
-
 /** Το PDF στη συσκευή: λογότυπο από την αναφορά του τιμολογίου (ή κανένα) + ρυθμίσεις σχεδίασης. */
 async function renderOnDevice(invoice: Invoice, settings?: InvoicePDFSettings): Promise<jsPDF> {
   return renderInvoicePdfDocument({
     invoice,
     logo: await fetchPdfBrandImage(brandLogoRefOf(invoice.issuer.logo)),
-    kadCode: settings?.kadCode ?? null,
     withholdingAmount: settings?.withholdingAmount ?? 0,
   });
 }

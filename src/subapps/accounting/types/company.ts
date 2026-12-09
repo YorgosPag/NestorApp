@@ -11,6 +11,7 @@
 import type { InvoiceSeries } from './invoice';
 import type { KadCatalogVersion } from '@/lib/kad/kad-types';
 import type { EntityType, Partner, Member, Shareholder } from './entity';
+import type { CompanyIdentity, CompanyIdentitySource } from '@/lib/company/company-identity';
 
 // ============================================================================
 // ΚΑΔ — Κωδικοί Αριθμοί Δραστηριότητας
@@ -75,47 +76,23 @@ export type CompanyVatRegime = (typeof COMPANY_VAT_REGIMES)[number];
 // ============================================================================
 
 /**
- * Κοινά πεδία προφίλ επιχείρησης
+ * Κοινά πεδία του **ρόλου** του Λογιστικού — ό,τι αποθηκεύεται στο `accounting_settings/{companyId}`
+ * (ADR-439 Phase 2) και γράφει η Ρύθμιση Επιχείρησης.
  *
- * Firestore path: `accounting_settings/{companyId}` (per-tenant SSoT, ADR-439 Phase 2).
- * Χρησιμοποιείται ως βάση για discriminated union.
+ * 🔑 ADR-964: η **ταυτότητα** (επωνυμία, ΑΦΜ, ΔΟΥ, ΓΕΜΗ, διεύθυνση, επικοινωνία, ΚΑΔ) **ΔΕΝ** είναι πεδίο
+ * αυτού του τύπου — ζει στην επαφή της εταιρείας και **συντίθεται** στο {@link CompanyProfile} στην
+ * ανάγνωση. Άρα ο πελάτης δεν μπορεί καν να τη στείλει για εγγραφή: το {@link CompanyProfileField}
+ * παράγεται από εδώ, και ο μεταγλωττιστής αρνείται ό,τι λείπει.
  */
-interface CompanyProfileBase {
+interface CompanyRoleBase {
   // ── Βασικά Στοιχεία ─────────────────────────────────────────────────────
   /** Νομική μορφή επιχείρησης */
   entityType: EntityType;
-  /** Επωνυμία επιχείρησης */
-  businessName: string;
-  /** Επάγγελμα (π.χ. "Αρχιτέκτονας Μηχανικός") */
+  /**
+   * Επάγγελμα — **κείμενο που τυπώνεται στο παραστατικό** (π.χ. "Αρχιτέκτονας Μηχανικός"). Ρόλος του
+   * Λογιστικού, όχι ταυτότητα: κενό ⇒ η οθόνη προτείνει την περιγραφή του κύριου ΚΑΔ της επαφής.
+   */
   profession: string;
-  /** ΑΦΜ (9 ψηφία) */
-  vatNumber: string;
-  /** ΔΟΥ */
-  taxOffice: string;
-
-  // ── Διεύθυνση ───────────────────────────────────────────────────────────
-  /** Οδός & αριθμός */
-  address: string;
-  /** Πόλη */
-  city: string;
-  /** Ταχυδρομικός κώδικας */
-  postalCode: string;
-
-  // ── Επικοινωνία ─────────────────────────────────────────────────────────
-  /** Τηλέφωνο */
-  phone: string | null;
-  /** Κινητό (ADR-ACC-018) */
-  mobile: string | null;
-  /** Email */
-  email: string | null;
-  /** Website */
-  website: string | null;
-
-  // ── ΚΑΔ ─────────────────────────────────────────────────────────────────
-  /** Κύρια δραστηριότητα */
-  mainKad: KadEntry;
-  /** Δευτερεύουσες δραστηριότητες */
-  secondaryKads: KadEntry[];
 
   // ── Φορολογικά ──────────────────────────────────────────────────────────
   /** Κατηγορία βιβλίων: Β' Απλογραφικά ή Γ' Διπλογραφικά */
@@ -152,28 +129,18 @@ interface CompanyProfileBase {
 // SOLE PROPRIETOR — Ατομική Επιχείρηση
 // ============================================================================
 
-export interface SoleProprietorProfile extends CompanyProfileBase {
+export interface SoleProprietorRole extends CompanyRoleBase {
   entityType: 'sole_proprietor';
   /** Κατηγορία ασφαλιστικών εισφορών (1η–6η) */
   efkaCategory: 1 | 2 | 3 | 4 | 5 | 6;
-  /**
-   * Αριθμός ΓΕΜΗ — **`null` για ελεύθερο επαγγελματία** (μηχανικός, δικηγόρος) που δεν εγγράφεται.
-   *
-   * 🔴 ADR-841 §7 Α23: ως τις 2026-09-14 το πεδίο **δεν υπήρχε** στην ατομική (ADR-ACC-012:
-   * «αδύνατο σε ατομική») — νομικά λάθος: ατομική με **εμπορική** δραστηριότητα εγγράφεται στο
-   * ΓΕΜΗ (ν. 4919/2022 άρθ. 16) και οφείλει να δείχνει τον αριθμό (άρθ. 22).
-   */
-  gemiNumber: string | null;
 }
 
 // ============================================================================
 // OE — Ομόρρυθμη Εταιρεία (General Partnership)
 // ============================================================================
 
-export interface OECompanyProfile extends CompanyProfileBase {
+export interface OECompanyRole extends CompanyRoleBase {
   entityType: 'oe';
-  /** Αριθμός ΓΕΜΗ */
-  gemiNumber: string | null;
   /** Εταίροι ΟΕ */
   partners: Partner[];
 }
@@ -182,10 +149,8 @@ export interface OECompanyProfile extends CompanyProfileBase {
 // EPE — Εταιρεία Περιορισμένης Ευθύνης (LLC)
 // ============================================================================
 
-export interface EPECompanyProfile extends CompanyProfileBase {
+export interface EPECompanyRole extends CompanyRoleBase {
   entityType: 'epe';
-  /** Αριθμός ΓΕΜΗ (υποχρεωτικό για ΕΠΕ) */
-  gemiNumber: string;
   /** Μέλη ΕΠΕ */
   members: Member[];
   /** Μετοχικό κεφάλαιο (EUR) */
@@ -196,10 +161,8 @@ export interface EPECompanyProfile extends CompanyProfileBase {
 // AE — Ανώνυμη Εταιρεία (Corporation / SA)
 // ============================================================================
 
-export interface AECompanyProfile extends CompanyProfileBase {
+export interface AECompanyRole extends CompanyRoleBase {
   entityType: 'ae';
-  /** Αριθμός ΓΕΜΗ (υποχρεωτικό για ΑΕ) */
-  gemiNumber: string;
   /** Μέτοχοι ΑΕ (ενσωματώνει και μέλη ΔΣ) */
   shareholders: Shareholder[];
   /** Μετοχικό κεφάλαιο (EUR) — ελάχιστο 25.000€ (Ν.4548/2018) */
@@ -207,13 +170,36 @@ export interface AECompanyProfile extends CompanyProfileBase {
 }
 
 // ============================================================================
-// DISCRIMINATED UNION — CompanyProfile
+// DISCRIMINATED UNION — ρόλος (αποθηκευμένος) ⨝ ταυτότητα (της επαφής) = CompanyProfile
 // ============================================================================
 
+/** Ο **αποθηκευμένος** ρόλος του Λογιστικού — Ατομική vs ΟΕ vs ΕΠΕ vs ΑΕ. */
+export type CompanyRole = SoleProprietorRole | OECompanyRole | EPECompanyRole | AECompanyRole;
+
 /**
- * Discriminated union: CompanyProfile
+ * Η ταυτότητα όπως τη βλέπει το προφίλ: τα πεδία της επαφής **και** από πού ήρθαν (ADR-964).
+ * Μόνο για ανάγνωση — κανένας γραφέας του προφίλ δεν τη δέχεται.
+ */
+export interface CompanyIdentityView extends CompanyIdentity {
+  readonly identitySource: CompanyIdentitySource;
+  /** Η επαφή της εταιρείας (`companies/{id}.selfContact`), ή `null` όταν δεν έχει συνδεθεί ακόμη. */
+  readonly selfContactId: string | null;
+}
+
+/** Ό,τι δείχνει η οθόνη της Ρύθμισης: ο ρόλος (ή `null`, πρώτη ρύθμιση) και η ταυτότητα — πάντα. */
+export interface CompanySetupView {
+  readonly profile: CompanyProfile | null;
+  readonly identity: CompanyIdentityView;
+}
+
+export type SoleProprietorProfile = SoleProprietorRole & CompanyIdentityView;
+export type OECompanyProfile = OECompanyRole & CompanyIdentityView;
+export type EPECompanyProfile = EPECompanyRole & CompanyIdentityView;
+export type AECompanyProfile = AECompanyRole & CompanyIdentityView;
+
+/**
+ * Discriminated union: CompanyProfile = ρόλος ⨝ ταυτότητα (πρακτική Odoo `res.company` ⨝ `partner_id`).
  *
- * Ατομική vs ΟΕ vs ΕΠΕ vs ΑΕ.
  * Backward compatibility: docs χωρίς entityType → 'sole_proprietor' στο repository.
  */
 export type CompanyProfile = SoleProprietorProfile | OECompanyProfile | EPECompanyProfile | AECompanyProfile;
@@ -223,15 +209,15 @@ export type CompanyProfile = SoleProprietorProfile | OECompanyProfile | EPECompa
 // ============================================================================
 
 /**
- * Input για δημιουργία/ενημέρωση company setup
- * Εξαιρεί auto-generated πεδία (timestamps)
+ * Input για δημιουργία/ενημέρωση company setup — **μόνο ο ρόλος** (ADR-964): η ταυτότητα γράφεται
+ * μόνο στην επαφή της εταιρείας. Εξαιρεί auto-generated πεδία (timestamps).
  *
  * Distributive Omit: διατηρεί discriminated union (entityType discriminant)
  */
-export type SoleProprietorSetupInput = Omit<SoleProprietorProfile, 'createdAt' | 'updatedAt'>;
-export type OESetupInput = Omit<OECompanyProfile, 'createdAt' | 'updatedAt'>;
-export type EPESetupInput = Omit<EPECompanyProfile, 'createdAt' | 'updatedAt'>;
-export type AESetupInput = Omit<AECompanyProfile, 'createdAt' | 'updatedAt'>;
+export type SoleProprietorSetupInput = Omit<SoleProprietorRole, 'createdAt' | 'updatedAt'>;
+export type OESetupInput = Omit<OECompanyRole, 'createdAt' | 'updatedAt'>;
+export type EPESetupInput = Omit<EPECompanyRole, 'createdAt' | 'updatedAt'>;
+export type AESetupInput = Omit<AECompanyRole, 'createdAt' | 'updatedAt'>;
 export type CompanySetupInput = SoleProprietorSetupInput | OESetupInput | EPESetupInput | AESetupInput;
 
 // ============================================================================

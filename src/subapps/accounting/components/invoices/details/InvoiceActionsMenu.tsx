@@ -11,19 +11,14 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import type { Invoice, CompanyProfile } from '@/subapps/accounting/types';
-import {
-  exportInvoicePDF,
-  printInvoicePDF,
-  extractKadFromProfile,
-} from '@/subapps/accounting/services/pdf/invoice-pdf-exporter';
+import type { Invoice } from '@/subapps/accounting/types';
+import { exportInvoicePDF, printInvoicePDF } from '@/subapps/accounting/services/pdf/invoice-pdf-exporter';
 import type { InvoicePDFSettings } from '@/subapps/accounting/services/pdf/invoice-pdf-exporter';
 import { isPayableByLink } from '@/subapps/accounting/services/payments/invoice-payment-link';
 
 interface InvoiceActionsMenuProps {
   invoice: Invoice;
   onRefresh: () => void;
-  companyProfile: CompanyProfile | null;
   onSendEmail: () => void;
   onEdit?: () => void;
   onCancel?: () => void;
@@ -32,29 +27,22 @@ interface InvoiceActionsMenuProps {
 }
 
 /**
- * Ρυθμίσεις σχεδίασης από το προφίλ (ΚΑΔ). Οι λογαριασμοί πληρωμής τυπώνονται ΜΟΝΟ από το snapshot του
- * τιμολογίου (ADR-ACC-018 §15) — καμία εφεδρεία από το σημερινό μητρώο.
+ * Ρυθμίσεις σχεδίασης. ΚΑΔ (ADR-964) και λογαριασμοί πληρωμής (ADR-ACC-018 §15) τυπώνονται ΜΟΝΟ από το
+ * στιγμιότυπο του τιμολογίου — καμία εφεδρεία από το σημερινό προφίλ ή μητρώο.
  */
-function buildPDFSettings(profile: CompanyProfile | null): InvoicePDFSettings {
-  return {
-    kadCode: extractKadFromProfile(profile),
-    withholdingAmount: 0,
-  };
-}
+const PDF_SETTINGS: InvoicePDFSettings = { withholdingAmount: 0 };
 
 export function InvoiceActionsMenu({
-  invoice, onRefresh, companyProfile, onSendEmail, onEdit, onCancel, onPaymentLink,
+  invoice, onRefresh, onSendEmail, onEdit, onCancel, onPaymentLink,
 }: InvoiceActionsMenuProps) {
   const { t } = useTranslation(['accounting', 'accounting-tax-offices']);
   const [downloading, setDownloading] = useState(false);
   const [printing, setPrinting] = useState(false);
 
-  const pdfSettings = buildPDFSettings(companyProfile);
-
   const handleDownload = async () => {
     setDownloading(true);
     try {
-      await exportInvoicePDF(invoice, pdfSettings);
+      await exportInvoicePDF(invoice, PDF_SETTINGS);
     } catch (err) {
       console.error('[InvoiceActionsMenu] PDF download failed:', err);
     } finally {
@@ -65,7 +53,7 @@ export function InvoiceActionsMenu({
   const handlePrint = async () => {
     setPrinting(true);
     try {
-      await printInvoicePDF(invoice, pdfSettings);
+      await printInvoicePDF(invoice, PDF_SETTINGS);
     } catch (err) {
       console.error('[InvoiceActionsMenu] PDF print failed:', err);
     } finally {

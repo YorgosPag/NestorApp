@@ -4,11 +4,11 @@
  * =============================================================================
  *
  * Server-only reader for a tenant's **legal identity** (επωνυμία / διακριτικός
- * τίτλος). The canonical source is the per-tenant company profile document at
- * `accounting_settings/{companyId}` — the legal-identity Single Source of Truth
- * (ADR-439). The accounting subsystem already owns this profile (ΑΦΜ, ΔΟΥ, ΚΑΔ,
- * entity type, share capital); identity derivation reads from it rather than
- * falling back to a user's `displayName`.
+ * τίτλος). ADR-964: the identity lives on the **company contact**
+ * (`companies/{id}.selfContact`, ADR-951) and is composed with the accounting role
+ * (`accounting_settings/{companyId}`: entity type, share capital…) by the ONE reader
+ * `readCompanyProfileRecord`. Identity derivation reads from it rather than falling
+ * back to a user's `displayName`.
  *
  * This reader feeds {@link resolveCompanyDisplayName}: the resolved business
  * name becomes the derived cache stored in `companies/{id}.name`.
@@ -24,7 +24,7 @@
 import 'server-only';
 
 import { getAdminFirestore } from '@/lib/firebaseAdmin';
-import { COLLECTIONS } from '@/config/firestore-collections';
+import { composedProfileOrNull, readCompanyProfileRecord } from '@/server/company/company-profile-record.server';
 import { createModuleLogger } from '@/lib/telemetry';
 import { getErrorMessage } from '@/lib/error-utils';
 import {
@@ -67,11 +67,14 @@ type ProfileDocumentRead =
   | { readonly kind: 'absent' }
   | { readonly kind: 'unavailable' };
 
-/** The ONE read of `accounting_settings/{companyId}` for this module's consumers. */
+/**
+ * The ONE read of the company profile for this module's consumers — **role ⨝ identity** (ADR-964): the
+ * identity fields (name, ΑΦΜ, ΓΕΜΗ, seat, contact details) come from the company contact, never from the
+ * legacy copy in `accounting_settings`. A linked contact is a profile even before accounting setup.
+ */
 async function readProfileDocument(companyId: string): Promise<ProfileDocumentRead> {
   try {
-    const snap = await getAdminFirestore().collection(COLLECTIONS.ACCOUNTING_SETTINGS).doc(companyId).get();
-    const data = snap.exists ? snap.data() : undefined;
+    const data = composedProfileOrNull(await readCompanyProfileRecord(getAdminFirestore(), companyId));
     return data ? { kind: 'present', data } : { kind: 'absent' };
   } catch (error) {
     logger.warn('[CompanyLegalIdentity] profile read failed', { companyId, error: getErrorMessage(error) });
@@ -158,7 +161,7 @@ export async function readCompanyContactDeclaration(companyId: string): Promise<
 // ============================================================================
 
 /**
- * 🔑 The ΓΕΜΗ number lives **once**, in the profile (the legal-identity SSoT, ADR-439). The
+ * 🔑 The ΓΕΜΗ number lives **once**, on the company contact (ADR-964), read through the composed profile. The
  * showcase and the brokerage declaration **read** it — they never ask again (pattern: Stripe
  * `company.registration_number`). The shape lives in `types/company-registry.ts` so screens see it.
  */
@@ -214,7 +217,7 @@ export async function readCompanyTaxDeclaration(companyId: string): Promise<Comp
 // ============================================================================
 
 /**
- * The registry declaration from an **already-read** profile document.
+ * The registry declaration from an **already-read, composed** profile document (`composedProfileData`).
  *
  * 🔑 Exported so the showcase publication can `transaction.get` the profile and judge it inside the
  * same transaction: a concurrent rename then **retries** the publication instead of letting it write a

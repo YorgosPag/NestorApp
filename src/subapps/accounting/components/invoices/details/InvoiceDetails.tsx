@@ -10,7 +10,6 @@ import { useAuth } from '@/hooks/useAuth';
 import { apiClient } from '@/lib/api/enterprise-api-client';
 import { API_ROUTES } from '@/config/domain-constants';
 import type { Invoice } from '@/subapps/accounting/types';
-import { useCompanySetup } from '@/subapps/accounting/hooks/useCompanySetup';
 import { InvoiceSummaryCard } from './InvoiceSummaryCard';
 import { InvoiceActionsMenu } from './InvoiceActionsMenu';
 import { SendInvoiceEmailDialog } from './SendInvoiceEmailDialog';
@@ -39,7 +38,6 @@ export function InvoiceDetails({ invoiceId, onBack }: InvoiceDetailsProps) {
   const uomLabel = useUomLabel();
   const router = useRouter();
   const { user } = useAuth();
-  const { profile: companyProfile } = useCompanySetup();
 
   const [invoice, setInvoice] = useState<Invoice | null>(invoiceDetailsCache.get(invoiceId) ?? null);
   const [loading, setLoading] = useState(!invoiceDetailsCache.hasLoaded(invoiceId));
@@ -117,7 +115,6 @@ export function InvoiceDetails({ invoiceId, onBack }: InvoiceDetailsProps) {
         <InvoiceActionsMenu
           invoice={invoice}
           onRefresh={fetchInvoice}
-          companyProfile={companyProfile}
           onSendEmail={() => setEmailDialogOpen(true)}
           onEdit={() => router.push(`/accounting/invoices/${invoiceId}/edit`)}
           onCancel={() => setCancelDialogOpen(true)}

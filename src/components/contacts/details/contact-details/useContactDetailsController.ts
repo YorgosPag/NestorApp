@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useReportUnsavedEdits, useUnsavedEditsSaver } from '@/providers/DirtyFormProvider';
+import { CONTACT_TAB_QUERY_PARAM } from '@/lib/routes/entityRoutes';
 import type { Contact, IndividualContact } from '@/types/contacts';
 import type { ContactFormData } from '@/types/ContactFormTypes';
 import type { PhotoSlot } from '@/components/ui/MultiplePhotosUpload';
@@ -101,7 +102,9 @@ export function useContactDetailsController({
   const endEditSession = useCallback(() => setViewResetToken(n => n + 1), []);
   const [activeTab, setActiveTab] = useState<string>(() => {
     if (typeof window !== 'undefined' && contact?.id) {
-      return sessionStorage.getItem(`contact-tab-${contact.id}`) || 'basicInfo';
+      // Ο σύνδεσμος που ζητά καρτέλα (`ENTITY_ROUTES.contacts.withTab`, ADR-964) νικά την απομνημονευμένη.
+      const requested = new URLSearchParams(window.location.search).get(CONTACT_TAB_QUERY_PARAM);
+      return requested || sessionStorage.getItem(`contact-tab-${contact.id}`) || 'basicInfo';
     }
 
     return 'basicInfo';

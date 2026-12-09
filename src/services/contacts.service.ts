@@ -41,6 +41,7 @@ import { firestoreQueryService } from '@/services/firestore/firestore-query.serv
 import { apiClient } from '@/lib/api/enterprise-api-client';
 import { API_ROUTES, ENTITY_TYPES } from '@/config/domain-constants';
 import { PhotoUploadService } from '@/services/photo-upload.service';
+import { runContactSaveConsequences } from './contacts/contact-save-consequences';
 import { cleanupOrphanedPhotos } from '@/utils/contactForm/photo-cleanup';
 
 // Re-export read operations for backward compatibility
@@ -323,12 +324,9 @@ export class ContactsService {
     // ADR-332 §D30 Φάση 2 — repair-on-write: κλειδιά διεύθυνσης ρίζας παλαιού εγγράφου σβήνουν εδώ.
     await this.updateContact(id, { ...positioned, ...legacyRootAddressRepairPatch(existingContact as unknown as Record<string, unknown>, positioned) });
 
-    // ADR-249: Contact name cascade (fire-and-forget)
-    const oldName = this.getDisplayName(existingContact);
-    const newName = this.getDisplayName({ ...existingContact, ...enterpriseFull });
-    if (oldName !== newName && newName.length > 0) {
-      apiClient.post(`/api/contacts/${id}/name-cascade`, { newDisplayName: newName }).catch(() => {});
-    }
+    // ADR-249 name cascade + ADR-964 company identity consequences (fire-and-forget)
+    runContactSaveConsequences(id, formData, this.getDisplayName(existingContact),
+      this.getDisplayName({ ...existingContact, ...enterpriseFull }));
 
     // Audit trail: covered by CDC Cloud Function (auditContactWrite) — ADR-195 Phase 2 cutover.
   }

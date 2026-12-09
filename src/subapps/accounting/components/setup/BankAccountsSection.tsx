@@ -25,14 +25,13 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/component
 import { Landmark, Pencil, Plus, Ban, RotateCcw, ChevronDown, Trash2 } from 'lucide-react';
 import { formatIBAN } from '@/types/contacts/banking';
 import { useWorkspaceIdentityRefresh, useWorkspaceIdentityView } from '@/contexts/WorkspaceIdentityContext';
-import { getEntityHref } from '@/lib/navigation/entity-href';
-import { Link } from '@/lib/workspace/navigation';
 import { BANK_ACCOUNTS_SECTION_ANCHOR } from '@/lib/routes/appRoutes';
 import { isSelfContactRequired, namedBankAccountRefusalKey } from '@/components/banking/bank-account-refusals';
 import type { BankAccountConfig } from '../../types';
 import { useCompanyBankAccounts, type UseCompanyBankAccountsReturn } from '../../hooks/useCompanyBankAccounts';
 import { BankAccountDialog } from './BankAccountDialog';
 import { BankAccountRemoveDialog } from './BankAccountRemoveDialog';
+import { CompanyContactLink } from './CompanyContactLink';
 import { BankAccountTermsHelp, InvoiceDefaultSuggestion, SelfContactRequiredNotice } from './BankAccountsGuidance';
 import { createInputOf, updateInputOf, type BankAccountFormState } from './bank-account-form-state';
 
@@ -145,9 +144,7 @@ function LinkedBankAccounts({ selfContactId, bank, onEdit, onStatusChange }: Lin
     <>
       <p className="text-sm text-muted-foreground">
         {t('setup.bankAccounts.description')}{' '}
-        <Link href={getEntityHref('contact', selfContactId)} className="underline underline-offset-2">
-          {t('banking:invoicing.ownerContactLink')}
-        </Link>
+        <CompanyContactLink contactId={selfContactId} />
       </p>
       <BankAccountTermsHelp />
       {!bank.loading && !bank.loadFailed && <InvoiceDefaultSuggestion accounts={bank.accounts} onApply={applyDefault} />}

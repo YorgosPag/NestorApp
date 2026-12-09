@@ -11,6 +11,9 @@
  * 🔑 **Ο σκελετός ζει εδώ· ό,τι διαφέρει έρχεται ως περιεχόμενο**: η γραμμή κάθε προσώπου
  * (`rows`), το πεδίο κεφαλαίου (`capital` — με άλλο ελάχιστο στην ΑΕ), τα κείμενα. Όλα **έτοιμο
  * κείμενο** από τον γονέα, ώστε κάθε `t()` να μένει κυριολεκτικό (CHECK 3.8).
+ *
+ * 🔑 ADR-964: ο αριθμός ΓΕΜΗ **δεν** γράφεται πια εδώ — ζει στην επαφή της εταιρείας και φαίνεται στην
+ * ενότητα «Στοιχεία επιχείρησης» μόνο για ανάγνωση.
  */
 
 import type { ReactNode } from 'react';
@@ -20,7 +23,6 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 
 import { DoubleEntryNotice } from './DoubleEntryNotice';
-import { GemiNumberField, type GemiNumberFieldProps } from './GemiNumberField';
 import { ShareSumStatus } from './ShareSumStatus';
 
 interface ShareSumTexts {
@@ -33,7 +35,6 @@ interface CompanyRosterCardProps {
   readonly title: string;
   /** Ειδοποίηση διπλογραφικών — μόνο όπου ισχύει (ΕΠΕ · ΑΕ). */
   readonly notice?: string;
-  readonly gemi: GemiNumberFieldProps;
   /** Το πεδίο κεφαλαίου — μόνο όπου υπάρχει (ΕΠΕ · ΑΕ). */
   readonly capital?: ReactNode;
   readonly rows: ReactNode;
@@ -47,7 +48,6 @@ interface CompanyRosterCardProps {
 export function CompanyRosterCard({
   title,
   notice,
-  gemi,
   capital,
   rows,
   rowCount,
@@ -63,7 +63,6 @@ export function CompanyRosterCard({
       </CardHeader>
       <CardContent className="space-y-4">
         {notice && <DoubleEntryNotice text={notice} />}
-        <GemiNumberField {...gemi} />
         {capital}
         <section className="space-y-3">{rows}</section>
         {rowCount > 0 && <ShareSumStatus sum={activeShareSum} {...shareSumTexts} />}

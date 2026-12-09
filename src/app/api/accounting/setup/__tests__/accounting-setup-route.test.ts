@@ -1,14 +1,14 @@
 /**
  * @jest-environment node
  *
- * @fileoverview **Η ΑΠΟΘΗΚΕΥΣΗ ΤΟΥ ΠΡΟΦΙΛ ΚΑΤΕΧΕΙ ΤΗ ΣΥΝΕΠΕΙΑ ΤΗΣ** — ADR-841 §7 Α23 · ADR-439.
+ * @fileoverview **Η ΑΠΟΘΗΚΕΥΣΗ ΤΟΥ ΠΡΟΦΙΛ ΓΡΑΦΕΙ ΜΟΝΟ ΤΟΝ ΡΟΛΟ** — ADR-964 · ADR-841 §7 Α23 · ADR-439.
  * @related app/api/accounting/setup/route.ts
  *
- * 🔴 Ως τις 2026-09-14 το `PUT` άλλαζε την επωνυμία **χωρίς** να ενημερώνει `companies.name` ή τις
- * δημόσιες αγγελίες. Εδώ φυλάγεται: (α) ο αριθμός ΓΕΜΗ ελέγχεται ως προς τη μορφή σε **κάθε** νομική
- * μορφή, (β) αλλαγμένη επωνυμία ⇒ διάδοση, ίδια ⇒ **καμία** (N αγγελίες δεν ξαναγράφονται για τίποτα),
- * (γ) Γ3 — η μάσκα πεδίων φτάνει στη συναλλαγή, άγνωστο πεδίο ⇒ 400, και οι συνέπειες κρίνονται από το
- * «πριν/μετά» **της συναλλαγής**, ποτέ από τη φόρμα ή από δεύτερη ανάγνωση.
+ * 🔴 ADR-964: επωνυμία, ΑΦΜ, ΔΟΥ, ΓΕΜΗ, έδρα, επικοινωνία και ΚΑΔ ζουν **μόνο** στην επαφή της εταιρείας.
+ * Εδώ φυλάγεται: (α) πεδίο ταυτότητας στο σώμα ή στη μάσκα ⇒ 400 `IDENTITY_LIVES_ON_CONTACT`, τίποτα δεν
+ * γράφεται· (β) η μετονομασία **δεν** ξεκινά ποτέ από εδώ (την κατέχει η αποθήκευση της επαφής)· (γ) Γ3 — η
+ * μάσκα πεδίων φτάνει στη συναλλαγή, άγνωστο πεδίο ⇒ 400, και η μόνη συνέπεια (νομική μορφή ⇒ βιτρίνα)
+ * κρίνεται από το «πριν/μετά» **της συναλλαγής**, ποτέ από τη φόρμα ή από δεύτερη ανάγνωση.
  *
  * 🔑 Μέσα από τον **πραγματικό** `defineRoute` (φάκελοι σφαλμάτων, `after`) — ψεύτικα μόνο το
  * repository, ο γραφέας ελέγχου και η διάδοση.
@@ -80,24 +80,12 @@ jest.mock('@/services/company/company-rename.service', () => ({
   reconcileShowcaseLegalIdentity: (...args: unknown[]) => reconcileMock(...args),
 }));
 
-const companionMock = jest.fn();
-const companionFactoryMock = jest.fn((..._args: unknown[]) => companionMock);
-jest.mock('@/services/company-registry/company-registry-retention.service', () => ({
-  registryRetentionCompanion: (...args: unknown[]) => companionFactoryMock(...args),
-}));
-
 import { PUT } from '../route';
 
+/** Ο ρόλος — ADR-964: η φόρμα της Ρύθμισης στέλνει ΜΟΝΟ αυτόν (η ταυτότητα ζει στην επαφή). */
 const VALID = {
   entityType: 'oe',
-  businessName: 'ΠΑΓΩΝΗΣ Ο.Ε.',
-  vatNumber: '123456789',
-  taxOffice: 'Δ.Ο.Υ. Θεσσαλονίκης',
-  address: 'Σαμοθράκης 16',
-  city: 'Θεσσαλονίκη',
-  postalCode: '54248',
   profession: 'Κατασκευές',
-  mainKad: { code: '41.20', description: 'Κατασκευή κτιρίων' },
   partners: [],
 };
 
@@ -122,37 +110,51 @@ function givenTransaction(before: Record<string, unknown> | null, after?: Record
 beforeEach(() => {
   jest.clearAllMocks();
   afterTasks = [];
-  // Το «πριν» = ό,τι γράφει το `VALID` — ώστε «καμία αλλαγή» να είναι πραγματικά καμία.
-  givenTransaction({ ...VALID, gemiNumber: null });
-  propagateMock.mockResolvedValue({ name: 'x', wasRepaired: true, republished: null });
+  // Το «πριν» = ό,τι γράφει το `VALID` (με τις προεπιλογές του διακομιστή) — ώστε «καμία αλλαγή» να είναι πραγματικά καμία.
+  givenTransaction({
+    ...VALID, bookCategory: 'simplified', vatRegime: 'normal', vatExemptionCategory: null, fiscalYearEnd: 12,
+    currency: 'EUR', businessStart: null, invoiceSeries: [],
+  });
   reconcileMock.mockResolvedValue({ kind: 'refreshed', publicNameChanged: false });
 });
 
-describe('Γ — ο αριθμός ΓΕΜΗ στο προφίλ', () => {
-  it.each(['ΑΒΓ-1', '12a45', '1234567890123'])('🔴 Γ1 — άκυρος αριθμός «%s» ⇒ 400, και ΤΙΠΟΤΑ δεν γράφεται', async (gemiNumber) => {
-    const answer = await put({ ...VALID, gemiNumber });
+describe('Ι — η ταυτότητα ζει ΜΟΝΟ στην επαφή της εταιρείας (ADR-964)', () => {
+  it.each([
+    ['επωνυμία', { businessName: 'ΠΑΓΩΝΗΣ Ο.Ε.' }],
+    ['αριθμός ΓΕΜΗ', { gemiNumber: '001234567000' }],
+    ['ΚΑΔ', { mainKad: { code: '41.20', description: 'Κατασκευή κτιρίων' } }],
+    ['τηλέφωνο (ακόμη και `null`)', { phone: null }],
+  ])('🔴 Ι1 — %s στο σώμα ⇒ 400 `IDENTITY_LIVES_ON_CONTACT`, και ΤΙΠΟΤΑ δεν γράφεται', async (_label, identity) => {
+    const answer = await put({ ...VALID, ...identity });
 
     expect(answer.status).toBe(400);
-    expect(answer.body.success).toBe(false);
+    expect(answer.body.error).toBe('IDENTITY_LIVES_ON_CONTACT');
     expect(repo.saveCompanySetup).not.toHaveBeenCalled();
   });
 
-  it('🔑 Γ2 — ΑΤΟΜΙΚΗ ΜΕ ΓΕΜΗ: ο αριθμός γράφεται (ADR-ACC-012 έλεγε «αδύνατο» — νομικά λάθος)', async () => {
-    await put({ ...VALID, entityType: 'sole_proprietor', gemiNumber: ' 001234567000 ' });
+  it('🔴 Ι2 — πεδίο ταυτότητας στη ΜΑΣΚΑ ⇒ 400 `IDENTITY_LIVES_ON_CONTACT` (όχι «άγνωστο πεδίο»)', async () => {
+    const answer = await put({ ...VALID, fields: ['profession', 'businessName'] });
 
-    expect(repo.saveCompanySetup).toHaveBeenCalledWith(
-      expect.objectContaining({ entityType: 'sole_proprietor', gemiNumber: '001234567000' }),
-      expect.anything(),
-    );
+    expect(answer.status).toBe(400);
+    expect(answer.body.error).toBe('IDENTITY_LIVES_ON_CONTACT');
+    expect(repo.saveCompanySetup).not.toHaveBeenCalled();
   });
 
-  it('🔴 Γ3 — ΚΕΝΟΣ αριθμός στην ατομική/ΟΕ ⇒ `null`, ΠΟΤΕ `""` («δηλωμένος» για κάθε `!== null`)', async () => {
-    await put({ ...VALID, gemiNumber: '   ' });
+  it('🔴 Ι3 — μόνο ρόλος ⇒ γράφεται, και το σώμα που φτάνει στη συναλλαγή ΔΕΝ έχει κανένα πεδίο ταυτότητας', async () => {
+    const answer = await put(VALID);
 
-    expect(repo.saveCompanySetup).toHaveBeenCalledWith(
-      expect.objectContaining({ entityType: 'oe', gemiNumber: null }),
-      expect.anything(),
-    );
+    expect(answer.status).toBe(200);
+    const written = repo.saveCompanySetup.mock.calls[0][0] as Record<string, unknown>;
+    for (const field of ['businessName', 'vatNumber', 'taxOffice', 'gemiNumber', 'address', 'phone', 'mainKad', 'secondaryKads']) {
+      expect(written).not.toHaveProperty(field);
+    }
+  });
+
+  it('🔑 Ι4 — κενό επάγγελμα ⇒ 400 `profession is required` (το μόνο υποχρεωτικό του ρόλου)', async () => {
+    const answer = await put({ ...VALID, profession: '   ' });
+
+    expect(answer.status).toBe(400);
+    expect(answer.body.error).toBe('profession is required');
   });
 });
 
@@ -219,119 +221,74 @@ describe('Π — καθεστώς ΦΠΑ: ΠΟΙΑ απαλλαγή (ADR-ACC-003
 
 describe('Φ — μάσκα πεδίων (ADR-841 Α23 Γ3 · AIP-134 / AIP-161)', () => {
   it('🔴 Φ1 — άγνωστο πεδίο στη μάσκα ⇒ 400 με τα απορριφθέντα, και ΤΙΠΟΤΑ δεν γράφεται', async () => {
-    const answer = await put({ ...VALID, fields: ['phone', 'companyId'] });
+    const answer = await put({ ...VALID, fields: ['profession', 'companyId'] });
 
     expect(answer.status).toBe(400);
+    expect(answer.body.error).toBe('fields contains unknown profile fields');
     expect(repo.saveCompanySetup).not.toHaveBeenCalled();
   });
 
   it('🔴 Φ2 — η μάσκα ΦΤΑΝΕΙ στη συναλλαγή · χωρίς μάσκα ⇒ `undefined` (πλήρης αντικατάσταση)', async () => {
-    await put({ ...VALID, fields: ['phone', 'city'] });
+    await put({ ...VALID, fields: ['profession', 'fiscalYearEnd'] });
     await put(VALID);
 
-    expect(repo.saveCompanySetup.mock.calls[0][1]).toEqual({ fields: ['phone', 'city'], companion: companionMock });
-    expect(repo.saveCompanySetup.mock.calls[1][1]).toEqual({ fields: undefined, companion: companionMock });
-  });
-
-  it('🔴 Φ4 — Α23.12: ο σύντροφος διατήρησης ΓΕΜΗ ταξιδεύει στη ΣΥΝΑΛΛΑΓΗ, για οργανισμό και άνθρωπο της απόδειξης', async () => {
-    // Χωρίς αυτόν, αλλαγή αριθμού ΓΕΜΗ αφήνει το αντίγραφο του παλιού αριθμού να ζει για πάντα (5(1)(ε)).
-    await put({ ...VALID, gemiNumber: '001234567000', fields: ['gemiNumber'] });
-
-    expect(companionFactoryMock).toHaveBeenCalledWith(expect.anything(), 'comp_alfa', 'user_1');
-    expect(repo.saveCompanySetup.mock.calls[0][1].companion).toBe(companionMock);
+    expect(repo.saveCompanySetup.mock.calls[0][1]).toEqual({ fields: ['profession', 'fiscalYearEnd'] });
+    expect(repo.saveCompanySetup.mock.calls[1][1]).toEqual({ fields: undefined });
   });
 
   it('🔑 Φ3 — η μάσκα ΔΕΝ μπαίνει στο έγγραφο (το σώμα χτίζεται ρητά)', async () => {
-    await put({ ...VALID, fields: ['phone'] });
+    await put({ ...VALID, fields: ['profession'] });
 
     expect(repo.saveCompanySetup.mock.calls[0][0]).not.toHaveProperty('fields');
   });
 });
 
-describe('Μ — η αλλαγή επωνυμίας διαδίδεται, μόνο όταν η ΣΥΝΑΛΛΑΓΗ την έγραψε', () => {
-  it('🔴 Μ1 — ΑΛΛΑΓΜΕΝΗ επωνυμία ⇒ `propagateCompanyRename` για τον οργανισμό της απόδειξης, ΜΕΤΑ την απάντηση', async () => {
-    givenTransaction({ ...VALID, businessName: 'Δοκιμαστικό Γραφείο' });
-
-    const answer = await put(VALID);
+describe('Β — συνέπειες: μόνο η νομική μορφή, μόνο όταν η ΣΥΝΑΛΛΑΓΗ την έγραψε', () => {
+  it('🔴 Β1 — άλλαξε νομική μορφή ⇒ ανανέωση της νομικής ταυτότητας της βιτρίνας, ΜΕΤΑ την απάντηση', async () => {
+    const answer = await put({ ...VALID, entityType: 'sole_proprietor' });
 
     expect(answer.status).toBe(200);
-    // ⚠️ `after`, όχι `await`: ο άνθρωπος δεν περιμένει N αγγελίες για να δει «Αποθηκεύτηκε».
-    expect(propagateMock).not.toHaveBeenCalled();
+    // ⚠️ `after`, όχι `await`: ο άνθρωπος δεν περιμένει τη βιτρίνα για να δει «Αποθηκεύτηκε».
+    expect(reconcileMock).not.toHaveBeenCalled();
     await runAfterTasks();
-    expect(propagateMock).toHaveBeenCalledWith(expect.anything(), 'comp_alfa', 'user_1');
+    expect(reconcileMock).toHaveBeenCalledWith(expect.anything(), 'comp_alfa');
   });
 
-  it('🔑 Μ2 — ΙΔΙΑ επωνυμία ⇒ ΚΑΜΙΑ διάδοση', async () => {
-    await put(VALID);
-    await runAfterTasks();
+  it('🔑 Β2 — ίδια μορφή, άλλαξε άλλο πεδίο ρόλου ⇒ ΚΑΜΙΑ συνέπεια', async () => {
+    await put({ ...VALID, profession: 'Μηχανικός' });
 
     expect(afterTasks).toHaveLength(0);
-    expect(propagateMock).not.toHaveBeenCalled();
   });
 
-  it('🔑 Μ3 — ΠΡΩΤΗ αποθήκευση (κανένα προφίλ πριν) ⇒ διάδοση', async () => {
+  it('🔴 Β3 — ADR-964: το PUT ΔΕΝ μετονομάζει ποτέ — η διάδοση επωνυμίας ανήκει στην αποθήκευση της ΕΠΑΦΗΣ', async () => {
     givenTransaction(null);
 
     await put(VALID);
     await runAfterTasks();
 
-    expect(propagateMock).toHaveBeenCalledTimes(1);
+    expect(propagateMock).not.toHaveBeenCalled();
   });
 
-  it('🔴 Μ4 — αποτυχία διάδοσης ΔΕΝ ρίχνει την αποθήκευση: η αλήθεια γράφτηκε', async () => {
-    givenTransaction({ ...VALID, businessName: 'Παλιά' });
-    propagateMock.mockRejectedValue(new Error('firestore down'));
+  it('🔴 Β4 — αποτυχία ανανέωσης ΔΕΝ ρίχνει την αποθήκευση: η αλήθεια γράφτηκε', async () => {
+    reconcileMock.mockRejectedValue(new Error('firestore down'));
 
-    const answer = await put(VALID);
+    const answer = await put({ ...VALID, entityType: 'sole_proprietor' });
 
     expect(answer.status).toBe(200);
     await expect(runAfterTasks()).resolves.toBeUndefined();
   });
 
-  it.each([
-    ['αριθμός ΓΕΜΗ', { gemiNumber: '001234567000' }],
-    ['διεύθυνση έδρας', { address: 'Τσιμισκή 12' }],
-    ['νομική μορφή', { entityType: 'sole_proprietor' }],
-  ])('🔴 Μ6 — άλλαξε %s ΧΩΡΙΣ μετονομασία ⇒ ανανέωση ΜΟΝΟ της νομικής ταυτότητας της βιτρίνας', async (_label, change) => {
-    // Α23: το στιγμιότυπο της βιτρίνας θα έλεγε παλιό αριθμό/έδρα ως «επαληθευμένα» — η αποθήκευση το κατέχει.
-    await put({ ...VALID, ...change });
+  it('🔴 Β5 — ΜΠΑΓΙΑΤΙΚΗ ΦΟΡΜΑ: λέει «ατομική», η συναλλαγή κράτησε «ΟΕ» ⇒ ΚΑΜΙΑ συνέπεια (κρίνει η συναλλαγή, όχι η φόρμα)', async () => {
+    const disk = { ...VALID, profession: 'Κατασκευές' };
+    givenTransaction(disk, { ...disk, profession: 'Μηχανικός' });
+
+    await put({ ...VALID, entityType: 'sole_proprietor', profession: 'Μηχανικός', fields: ['profession'] });
     await runAfterTasks();
 
-    expect(reconcileMock).toHaveBeenCalledWith(expect.anything(), 'comp_alfa');
-    expect(propagateMock).not.toHaveBeenCalled();
-  });
-
-  it('🔑 Μ7 — μετονομασία ⇒ ΜΟΝΟ η διάδοση (που περιέχει ήδη τη βιτρίνα), όχι και δεύτερη ανανέωση', async () => {
-    givenTransaction({ ...VALID, businessName: 'Παλιά', gemiNumber: null });
-
-    await put({ ...VALID, gemiNumber: '001234567000' });
-    await runAfterTasks();
-
-    expect(propagateMock).toHaveBeenCalledTimes(1);
     expect(reconcileMock).not.toHaveBeenCalled();
   });
 
-  it('🔴 Μ5 — άκυρη αποθήκευση ⇒ ΚΑΜΙΑ διάδοση: τίποτα δεν άλλαξε', async () => {
-    givenTransaction({ ...VALID, businessName: 'Παλιά' });
-
-    await put({ ...VALID, gemiNumber: 'ΑΒΓ' });
-    await runAfterTasks();
-
-    expect(propagateMock).not.toHaveBeenCalled();
-  });
-
-  it('🔴 Μ8 — ΜΠΑΓΙΑΤΙΚΗ ΦΟΡΜΑ: λέει «Παλιά», η συναλλαγή κράτησε «ΓΕΜΗ» ⇒ ΚΑΜΙΑ διάδοση (κρίνει η συναλλαγή, όχι η φόρμα)', async () => {
-    const disk = { ...VALID, businessName: 'ΓΕΜΗ', gemiNumber: null };
-    givenTransaction(disk, { ...disk, phone: '2310999999' });
-
-    await put({ ...VALID, businessName: 'Παλιά', phone: '2310999999', fields: ['phone'] });
-    await runAfterTasks();
-
-    expect(propagateMock).not.toHaveBeenCalled();
-    expect(reconcileMock).not.toHaveBeenCalled();
-  });
-
-  it('🔴 Μ9 — ΚΑΜΙΑ δεύτερη ανάγνωση του προφίλ: οι συνέπειες έρχονται από το «πριν/μετά» της συναλλαγής', async () => {
+  it('🔴 Β6 — ΚΑΜΙΑ δεύτερη ανάγνωση του προφίλ: οι συνέπειες έρχονται από το «πριν/μετά» της συναλλαγής', async () => {
     await put(VALID);
 
     expect(repo.getCompanySetup).not.toHaveBeenCalled();

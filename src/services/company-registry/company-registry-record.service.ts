@@ -31,6 +31,7 @@ import { nowISO } from '@/lib/date-local';
 import { getErrorMessage } from '@/lib/error-utils';
 import { createModuleLogger } from '@/lib/telemetry';
 import { registryDeclarationOf } from '@/services/company/company-legal-identity';
+import { readComposedProfileInTransaction } from '@/server/company/company-profile-record.server';
 import type {
   RegistryCheck,
   RegistryCheckRead,
@@ -50,7 +51,7 @@ function recordRef(adminDb: AdminFirestore, companyId: string) {
  * **έπαψε** να δίνει (π.χ. αφαιρέθηκε διακριτικός τίτλος) δεν επιτρέπεται να επιζήσει από την
  * προηγούμενη ερώτηση.
  *
- * 🔴 **ΜΟΝΟ αν αφορά τον αριθμό που δηλώνει ΤΩΡΑ το προφίλ** (ADR-841 §7 Α23.12) — ξαναδιαβασμένο **μέσα**
+ * 🔴 **ΜΟΝΟ αν αφορά τον αριθμό που δηλώνει ΤΩΡΑ η επαφή της εταιρείας (ADR-964)** (ADR-841 §7 Α23.12) — ξαναδιαβασμένο **μέσα**
  * στη συναλλαγή. Μια επαλήθευση του **παλιού** αριθμού που τελειώνει αφού ο άνθρωπος τον άλλαξε θα
  * ξανάγραφε αντίγραφο χωρίς σκοπό, **για πάντα** (5(1)(ε)). `null` ⇒ δεν γράφτηκε τίποτα.
  */
@@ -60,10 +61,10 @@ export async function recordRegistryCheck(
   record: RegistryCompanyRecord,
   checkedAt: string = nowISO(),
 ): Promise<RegistryCheck | null> {
-  const profileRef = adminDb.collection(COLLECTIONS.ACCOUNTING_SETTINGS).doc(companyId);
   return adminDb.runTransaction(async (transaction): Promise<RegistryCheck | null> => {
-    const profile = await transaction.get(profileRef);
-    const declared = profile.exists ? registryDeclarationOf(profile.data() ?? {}).gemiNumber : null;
+    // ADR-964: ο αριθμός ΓΕΜΗ ζει στην επαφή της εταιρείας — ξαναδιαβάζεται μέσα στη συναλλαγή.
+    const profile = await readComposedProfileInTransaction(adminDb, transaction, companyId);
+    const declared = profile ? registryDeclarationOf(profile).gemiNumber : null;
     if (!isAnswerForNumber(declared, record)) return null;
     transaction.set(recordRef(adminDb, companyId), { companyId, checkedAt, record });
     return { record, checkedAt };
