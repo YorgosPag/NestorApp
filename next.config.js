@@ -45,6 +45,13 @@ const resolveDistDir = () => {
 
 /** @type {import('next').NextConfig} */
 // Vercel rebuild trigger: 2026-03-23
+/**
+ * ADR-963 §4.10 Βήμα 3 — τα αρχεία του worker του tesseract.js για το standalone. SSoT: `src/config/ocr/tesseract-worker-trace.json`
+ * — το ίδιο αρχείο διαβάζει η άγκυρα `src/server/ocr/__tests__/tesseract-worker-trace.test.ts`, που απαιτεί κάθε εξάρτηση
+ * του node worker να καλύπτεται εκεί (ή να δηλώνεται «δεν χρειάζεται» με λόγο).
+ */
+const TESSERACT_TRACE_INCLUDES = require('./src/config/ocr/tesseract-worker-trace.json').includes;
+
 const nextConfig = {
   // ══════════════════════════════════════════════════════════════════════════
   // 🔴 Ο ΠΕΛΑΤΗΣ ΜΙΛΟΥΣΕ ΣΤΗΝ **ΠΑΡΑΓΩΓΗ** ΕΝΩ ΤΟ SCRIPT ΕΛΕΓΕ «EMULATOR»
@@ -138,7 +145,20 @@ const nextConfig = {
   // Πακεταρισμένο από το webpack, το require αποτυγχάνει και τυπώνει «Couldn't load fs/zlib» σε κάθε ψυχρή
   // φόρτωση του `/capture-facts`. Ακίνδυνο (δίνουμε bytes, όχι διαδρομή· JPEG χωρίς zlib), αλλά θόρυβος που
   // κρύβει αληθινά σφάλματα. Εξωτερικό ⇒ το φορτώνει το Node. Μόνο server: ο browser (DXF ImageProvider) δεν αλλάζει.
-  serverExternalPackages: ['@resvg/resvg-js', 'rimraf', '@napi-rs/canvas', 'pdfjs-dist', 'exifr'],
+  // tesseract.js (2026-12-09, ADR-963 §4.10 Βήμα 3 — τοπικό OCR βεβαιώσεων τράπεζας): ο worker του ξεκινά από
+  // διαδρομή που υπολογίζεται στον χρόνο εκτέλεσης (`path.join(__dirname, …, 'worker-script/node/index.js')`).
+  // Πακεταρισμένο από το webpack, η διαδρομή ξαναγράφεται και ο worker δεν βρίσκεται ⇒ εξωτερικό.
+  serverExternalPackages: ['@resvg/resvg-js', 'rimraf', '@napi-rs/canvas', 'pdfjs-dist', 'exifr', 'tesseract.js'],
+
+  // ADR-963 §4.10 Βήμα 3 — ο worker του tesseract.js και ό,τι ζητά (`new Worker(διαδρομή)` + `require` του WASM ανάλογα
+  // με το SIMD της CPU) είναι ΑΟΡΑΤΑ στο file tracing του standalone: κανένα στατικό `require` δεν οδηγεί εκεί. Χωρίς
+  // αυτή τη λίστα το image δεν έχει worker ⇒ κάθε ανάγνωση αποτυγχάνει σιωπηλά σε «δεν διαβάστηκε». Μόνο οι παραλλαγές
+  // LSTM του πυρήνα (η μηχανή τρέχει `OEM.LSTM_ONLY`). Το `node-fetch` λείπει σκόπιμα: Node 22 έχει `global.fetch`
+  // και ο worker το ζητά μόνο ελλείψει αυτού. Τα μοντέλα γλώσσας φτάνουν από το `data/models/ocr` (Dockerfile).
+  outputFileTracingIncludes: {
+    '/api/accounting/bank-accounts/[id]/attestation': TESSERACT_TRACE_INCLUDES,
+    '/api/contacts/[contactId]/bank-accounts/[accountId]/attestation': TESSERACT_TRACE_INCLUDES,
+  },
 
   // [OK] NEXT.JS 15: Fix workspace root detection (multiple lockfiles)
   outputFileTracingRoot: __dirname,

@@ -455,3 +455,47 @@ describe('Ρ — η θέση της εγγραφής αποφασίζει τον
     expect(euDownloads).toEqual([]);
   });
 });
+
+// =============================================================================
+// Β — 🏦 ΤΑ BYTES «ΜΟΝΟ ΔΙΑΚΟΜΙΣΤΗΣ» ΔΕΝ ΦΕΥΓΟΥΝ ΑΠΟ ΤΗ ΓΕΝΙΚΗ ΠΟΡΤΑ (ADR-963 §4.10)
+// =============================================================================
+
+describe('Β — βεβαίωση τράπεζας: η γενική πόρτα κατά `fileId` αρνείται, και το bucket ΔΕΝ αγγίζεται', () => {
+  const ATTESTATION_PATH = `companies/${COMPANY}/entities/bank_account/bacc_1/domains/financial/categories/documents/files/${FILE_ID}.pdf`;
+  const PROJECT_ATTESTATION_PATH = `companies/${COMPANY}/projects/${PROJECT}/entities/bank_account/bacc_1/files/${FILE_ID}.pdf`;
+
+  it.each([['εταιρική', ATTESTATION_PATH], ['έργου', PROJECT_ATTESTATION_PATH]])(
+    '🔴 Β1 — διαδρομή %s `bank_account` ⇒ refused ΚΑΙ κανένα byte (μετάλλαξη: αφαίρεση του κριτή server-only από τον εταιρικό κλάδο)',
+    async (_label, storagePath) => {
+      seedFile({ entityType: 'bank_account', entityId: 'bacc_1', purpose: 'bank-attestation', storagePath });
+
+      const result = await load();
+
+      expect(result.outcome).toBe('refused');
+      expect(downloads).toEqual([]);
+      expect(euDownloads).toEqual([]);
+    },
+  );
+
+  it('Β2 — παρονομαστής: το ΙΔΙΟ έγγραφο με συνηθισμένη εταιρική διαδρομή ⇒ bytes (αλλιώς το Β1 κρύβει «αρνούμαι τα πάντα»)', async () => {
+    seedFile({ entityType: 'bank_account', entityId: 'bacc_1', purpose: 'bank-attestation' });
+
+    expect((await load()).outcome).toBe('bytes');
+    expect(downloads).toHaveLength(1);
+  });
+
+  it('Β3 — ΑΛΛΟΣ τύπος οντότητας στο ίδιο σχήμα διαδρομής ⇒ bytes (η άρνηση δεν είναι «οτιδήποτε με entities/»)', async () => {
+    seedFile({ storagePath: `companies/${COMPANY}/entities/contact/c_1/domains/x/categories/y/files/${FILE_ID}.pdf` });
+
+    expect((await load()).outcome).toBe('bytes');
+  });
+
+  it('Β4 — η ΕΓΓΡΑΦΗ χωρίς storagePath δεν περνά ως «κανονική» διαδρομή (μετάλλαξη: `?? \'\'` ⇒ server-only αγνοείται)', async () => {
+    seedFile({ storagePath: undefined });
+
+    const result = await load();
+
+    expect(result.outcome).toBe('refused');
+    expect(downloads).toEqual([]);
+  });
+});

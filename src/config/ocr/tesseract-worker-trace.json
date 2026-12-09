@@ -1,0 +1,15 @@
+{
+  "$comment": "ADR-963 §4.10 Βήμα 3 — ΤΙ χρειάζεται ο node worker του tesseract.js στο standalone image και το file tracing ΔΕΝ βλέπει (κανένα στατικό require δεν οδηγεί εκεί). Το διαβάζει το next.config.js (outputFileTracingIncludes) ΚΑΙ η άγκυρα src/server/ocr/__tests__/tesseract-worker-trace.test.ts, που απαιτεί κάθε εξάρτηση του worker να καλύπτεται εδώ ή να δηλώνεται στο notTraced με λόγο. pnpm node-linker=isolated: ο worker λύνει τις εξαρτήσεις του από το .pnpm/tesseract.js@*/node_modules/<dep>. Μόνο οι παραλλαγές LSTM του πυρήνα: η μηχανή τρέχει OEM.LSTM_ONLY.",
+  "includes": [
+    "./node_modules/.pnpm/tesseract.js@*/node_modules/tesseract.js/**",
+    "./node_modules/.pnpm/tesseract.js@*/node_modules/{regenerator-runtime,is-url,bmp-js,wasm-feature-detect}/**",
+    "./node_modules/.pnpm/tesseract.js@*/node_modules/tesseract.js-core/{package.json,index.js,LICENSE}",
+    "./node_modules/.pnpm/tesseract.js@*/node_modules/tesseract.js-core/tesseract-core-{lstm,simd-lstm,relaxedsimd-lstm}.{js,wasm}"
+  ],
+  "notTraced": {
+    "idb-keyval": "μόνο ο browser worker (src/worker-script/browser) — ο server δεν τον φορτώνει",
+    "node-fetch": "ο node worker το ζητά μόνο ελλείψει global.fetch (Node ≥ 18 το έχει) — και τα μοντέλα είναι τοπικά",
+    "zlibjs": "μόνο ο browser worker (src/worker-script/browser/gunzip.js) — ο node worker αποσυμπιέζει με το ενσωματωμένο zlib",
+    "opencollective-postinstall": "script εγκατάστασης, ποτέ στον χρόνο εκτέλεσης"
+  }
+}

@@ -52,6 +52,7 @@ import {
   judgeStorageCustody,
   storagePathCustody,
   STORAGE_ROOT_CUSTODY_TABLE,
+  SERVER_ONLY_COMPANY_ENTITY_TYPES_TABLE,
   type StorageCustodyCaller,
 } from '../storage-path-custody';
 
@@ -295,5 +296,53 @@ describe('Χ — isCompanyStorageCustody: ο ΕΝΑΣ κριτής των υπη
 
   it('🔴 Χ5 — κενός χώρος καλούντος δεν ταιριάζει με καμία πραγματική διαδρομή', () => {
     expect(isCompanyStorageCustody(storagePathCustody(`companies/${COMPANY}/a.png`), '')).toBe(false);
+  });
+});
+
+// =============================================================================
+// Β — 🏦 ΤΟ ΥΠΟ-ΔΕΝΤΡΟ ΤΗΣ ΒΕΒΑΙΩΣΗΣ ΤΡΑΠΕΖΑΣ ΕΙΝΑΙ `server-only` (ADR-963 §4.10)
+// =============================================================================
+
+describe('Β — εταιρικό υπο-δέντρο `bank_account` ⇒ server-only, όλα τα άλλα μένουν εταιρικά', () => {
+  const FILE = 'domains/financial/categories/documents/files/file_1.pdf';
+
+  it.each([
+    [`companies/${COMPANY}/entities/bank_account/bacc_1/${FILE}`],
+    [`companies/${COMPANY}/projects/proj_1/entities/bank_account/bacc_1/${FILE}`],
+    [`companies/${OTHER_COMPANY}/entities/bank_account/bacc_1/${FILE}`],
+  ])('Β1 — %s ⇒ kind «server-only» (μετάλλαξη: αφαίρεση του bank_account από τον πίνακα)', (path) => {
+    expect(storagePathCustody(path)).toEqual({ kind: 'server-only', root: 'companies' });
+  });
+
+  it('Β2 — ΚΑΙ για τον ΙΔΙΟ χώρο: η γενική πόρτα δεν σερβίρει (judge ⇒ server-mediated, μη σερβιριζόμενο)', () => {
+    const verdict = judgeStorageCustody(`companies/${COMPANY}/entities/bank_account/bacc_1/${FILE}`, caller);
+    expect(verdict).toBe('server-mediated');
+    expect(isStorageCustodyServable(verdict)).toBe(false);
+    expect(isCompanyStorageCustody(storagePathCustody(`companies/${COMPANY}/entities/bank_account/bacc_1/${FILE}`), COMPANY)).toBe(false);
+  });
+
+  it.each([
+    [`companies/${COMPANY}/entities/contact/c_1/${FILE}`],
+    [`companies/${COMPANY}/entities/company/x/logo.png`],
+    [`companies/${COMPANY}/projects/proj_1/entities/property/p_1/${FILE}`],
+    [`companies/${COMPANY}/entities/bank_accounts/x/${FILE}`],
+    [`companies/${COMPANY}/entities/bank_account_x/x/${FILE}`],
+    [`companies/${COMPANY}/entities/contact/bank_account/${FILE}`],
+  ])('Β3 — %s μένει «company» (μετάλλαξη: includes/startsWith αντί ακριβούς ισότητας ή αναζήτηση σε κάθε τμήμα)', (path) => {
+    expect(storagePathCustody(path)).toEqual({ kind: 'company', root: 'companies', companyId: COMPANY });
+  });
+
+  it('Β4 — ο τύπος κρίνεται από τη ΘΕΣΗ του (τμήμα 3 ή 5), όχι από όπου εμφανίζεται', () => {
+    // `companies/{c}/projects/{p}/entities/bank_account` — τμήμα 5· αλλά `…/projects/{p}/files/bank_account/…` όχι.
+    expect(storagePathCustody(`companies/${COMPANY}/projects/proj_1/files/bank_account/x.pdf`).kind).toBe('company');
+    expect(storagePathCustody(`companies/${COMPANY}/dxf-external-references/bank_account/x.pdf`).kind).toBe('company');
+  });
+
+  it('Β5 — κάτοπτρο με το `isServerOnlyEntity()` του storage.rules: ΤΑ ΙΔΙΑ ονόματα (ο κανόνας κι ο κριτής δεν αποκλίνουν)', () => {
+    const source = readFileSync(join(process.cwd(), 'storage.rules'), 'utf8');
+    const body = /function isServerOnlyEntity\(\)\s*\{([^}]*)\}/.exec(source)?.[1] ?? '';
+    const inRules = [...body.matchAll(/entityType\s*==\s*'([^']+)'/g)].map((m) => m[1]).sort();
+    expect(inRules.length).toBeGreaterThan(0);
+    expect([...SERVER_ONLY_COMPANY_ENTITY_TYPES_TABLE].sort()).toEqual(inRules);
   });
 });

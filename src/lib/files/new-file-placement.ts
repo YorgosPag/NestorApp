@@ -50,6 +50,13 @@ export type NewFileContext =
        * (ADR-895 §6), όπως το Πρωτόκολλο. Το αντίγραφο στο μέσο (Μ-δ) ακολουθεί αυτό, rewrite μέσα στην ίδια περιοχή.
        */
       readonly kind: 'catalog-media';
+    }
+  | {
+      /**
+       * ADR-963 §4.10 — η **βεβαίωση τράπεζας** τραπεζικού λογαριασμού, ανεβασμένη **μόνο** από τον server. Κρατά όνομα
+       * δικαιούχου και IBAN (προσωπικό οικονομικό δεδομένο) ⇒ απόφαση **Ε1 = όλα τα νέα πρωτότυπα στην ΕΕ** (ADR-895 §6).
+       */
+      readonly kind: 'bank-attestation';
     };
 
 /** Κάθε θέση μέσων περιήγησης έχει **δηλωμένη** απάντηση — νέα θέση χωρίς γραμμή εδώ δεν μεταγλωττίζεται. */
@@ -67,6 +74,7 @@ export function placementForNewFile(context: NewFileContext): FileStoragePlaceme
       return context.sourcePlacement;
     case 'handover-protocol':
     case 'catalog-media':
+    case 'bank-attestation':
       return 'eu-originals';
   }
 }

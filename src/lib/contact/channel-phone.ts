@@ -79,6 +79,20 @@ export function splitCountryCallingCode(
   return { countryCode: `+${parsed.countryCallingCode}`, number: parsed.nationalNumber };
 }
 
+/** Πόσα τελευταία ψηφία μένουν ορατά στο `maskPhone`. */
+const MASKED_PHONE_VISIBLE_DIGITS = 3;
+
+/**
+ * **Κρύβει όλα εκτός από τα τελευταία ψηφία** — `***567`. Ο ΕΝΑΣ τρόπος να **καταγράψεις** ποιον αριθμό κάλεσε ο
+ * άνθρωπος χωρίς να **αποθηκεύσεις** τον αριθμό (αδελφό του `maskEmail`).
+ * Καταναλωτής: η τηλεφωνική επιβεβαίωση τραπεζικού λογαριασμού (ADR-963 §4.10) — ιστορικό + έγγραφο ταυτότητας.
+ */
+export function maskPhone(phone: string): string {
+  const digits = phone.replace(/\D+/g, '');
+  if (digits.length <= MASKED_PHONE_VISIBLE_DIGITS) return '***';
+  return `***${digits.slice(-MASKED_PHONE_VISIBLE_DIGITS)}`;
+}
+
 /**
  * **Ένας αποθηκευμένος E.164 → ό,τι βλέπει ο επισκέπτης.** `null` αν ο δίσκος κρατά
  * σκουπίδι — ο αναγνώστης δεν ζωγραφίζει αριθμό που δεν μπορεί να καλεστεί.

@@ -23,6 +23,12 @@
  * Μια πρόβλεψη εδώ θα ήταν **δεύτερος κριτής**, ελεύθερος να διαφωνήσει με τον πρώτο (μάθημα
  * `storage-path-custody`). Ο αναγνώστης λέει **ποιο** URL· ο proxy λέει **αν**.
  *
+ * 🔒 **Η μία ερώτηση που ΚΑΝΕΙ (ADR-963 §4.10)**: *«υπάρχει γενικό URL για αυτό το μονοπάτι;»* — και τη ρωτά τον **ΕΝΑ**
+ * κριτή διαδρομής ({@link isServedOnlyByOwnDoor} → `storagePathCustody`), όχι δική του πρόβλεψη. Διαδρομή `server-only`
+ * (π.χ. βεβαίωση τράπεζας) **δεν** σερβίρεται ποτέ από τον proxy, για κανέναν· ένα URL προς αυτόν θα ήταν σίγουρο 403.
+ * Πρότυπο Stripe: αρχείο σκοπού `identity_document` δεν έχει `url`· τα bytes δίνονται μόνο από τη δική του πόρτα
+ * (βραχύβιος σύνδεσμος με ίχνος).
+ *
  * 🔑 **Ονομασμένη έκβαση, ποτέ σιωπηλό `undefined`**: «δεν υπάρχει μονοπάτι» (π.χ. μετά από purge) και
  * «άγνωστη θέση bytes» (ADR-895 — ποτέ μαντεψιά κάδου) είναι **διαφορετικές** αιτίες, με διαφορετικό log.
  *
@@ -41,6 +47,7 @@ import {
 } from '@/lib/storage/storage-object-url';
 
 import { imageDimensionsOf, type ImageDimensions } from '@/lib/images/image-dimensions';
+import { storagePathCustody } from '@/lib/storage/storage-path-custody';
 
 import { isPreviewableContentType } from './file-preview-ladder';
 
@@ -62,7 +69,9 @@ export type FileDisplayUrlGap =
   /** Ούτε `downloadUrl` ούτε `storagePath` — π.χ. εγγραφή μετά από purge/GDPR. */
   | 'no-storage-path'
   /** Το `storagePlacement` έχει τιμή εκτός λεξιλογίου (ADR-895) — ο κάδος **δεν** μαντεύεται. */
-  | 'unknown-placement';
+  | 'unknown-placement'
+  /** Η διαδρομή είναι `server-only` (ADR-963 §4.10) — τα bytes δίνονται μόνο από τη δική τους πόρτα, ποτέ από τον proxy. */
+  | 'own-door-only';
 
 export type FileDisplayUrl =
   | {
@@ -105,8 +114,19 @@ function storedUrlNamesAnotherObject(downloadUrl: string, storagePath: string): 
 }
 
 /**
+ * **Δίνονται τα bytes αυτού του μονοπατιού ΜΟΝΟ από τη δική τους πόρτα;** — η απάντηση του ΕΝΑ κριτή διαδρομής
+ * (`server-only`), ποτέ τοπική πρόβλεψη. Τη ρωτούν ο αναγνώστης (καμία εμφάνιση) **και** ο γραφέας της εγγραφής
+ * (κανένα `downloadUrl` που θα ήταν σίγουρο 403).
+ */
+export function isServedOnlyByOwnDoor(storagePath: string | null | undefined): boolean {
+  return nonEmpty(storagePath) && storagePathCustody(storagePath).kind === 'server-only';
+}
+
+/**
  * **Με ποιο URL δείχνεται αυτό το αρχείο;**
  *
+ * 0. Διαδρομή `server-only` ⇒ ονομασμένη απουσία, **πριν** από κάθε αποθηκευμένο URL (εγγραφή που γράφτηκε πριν
+ *    κλείσει η πόρτα κρατά ακόμη URL προς τον proxy).
  * 1. Αποθηκευμένο `downloadUrl` που **δεν διαφωνεί** με το `storagePath` ⇒ αυτό, αυτούσιο (μπορεί να είναι και
  *    παλιό URL τρίτου — δεν ξαναγράφεται).
  * 2. Αλλιώς `storagePath` ⇒ το proxy URL του **ενός** γραφέα, με τη θέση bytes της εγγραφής (`derived` όταν δεν
@@ -114,6 +134,7 @@ function storedUrlNamesAnotherObject(downloadUrl: string, storagePath: string): 
  * 3. Αλλιώς ονομασμένη απουσία.
  */
 export function fileDisplayUrlOf(record: FileDisplayUrlSubject): FileDisplayUrl {
+  if (isServedOnlyByOwnDoor(record.storagePath)) return { kind: 'unavailable', why: 'own-door-only' };
   const placement = record.storagePlacement;
   const knownPlacement = placement === undefined || placement === null || isFileStoragePlacement(placement);
   const dimensions = imageDimensionsOf(record.imageDimensions);

@@ -193,6 +193,25 @@ export const STORAGE_ROOT_CUSTODY_TABLE = STORAGE_ROOT_CUSTODY;
 const TENANT_IN_PATH: readonly StorageCustodyKind[] = ['company', 'user'];
 
 /**
+ * **Τύποι οντοτήτων κάτω από `companies/{c}/…` που οι κανόνες κλείνουν για ΚΑΘΕ client** — κάτοπτρο του
+ * `isServerOnlyEntity()` στα μπλοκ οντοτήτων του `storage.rules` (ADR-963 §4.10). Η εταιρική ρίζα μένει εταιρική· μόνο
+ * αυτό το υπο-δέντρο γίνεται `server-only`, ώστε **καμία** γενική πόρτα λήψης κατά μονοπάτι (`/api/storage/file` ·
+ * `/api/download?url=`) να μην το σερβίρει: η μόνη πόρτα είναι η δική του (βραχύβιος σύνδεσμος με ίχνος). Πρότυπο Stripe:
+ * αρχεία σκοπού `identity_document` δεν έχουν URL λήψης ούτε δημόσιο σύνδεσμο.
+ */
+const SERVER_ONLY_COMPANY_ENTITY_TYPES: readonly string[] = ['bank_account'];
+
+/** ⚠️ Εξάγεται ΜΟΝΟ για την άγκυρα (διασταύρωση με το `isServerOnlyEntity()` του `storage.rules`). */
+export const SERVER_ONLY_COMPANY_ENTITY_TYPES_TABLE = SERVER_ONLY_COMPANY_ENTITY_TYPES;
+
+/** Ο τύπος οντότητας μιας εταιρικής διαδρομής οντοτήτων (`…/entities/{type}/…`, με ή χωρίς `projects/{p}/`). */
+function companyEntityTypeOf(segments: readonly string[]): string | null {
+  if (segments[2] === 'entities') return segments[3] ?? null;
+  if (segments[2] === 'projects' && segments[4] === 'entities') return segments[5] ?? null;
+  return null;
+}
+
+/**
  * **Ποιανού είναι αυτή η διαδρομή;** — καθαρή συνάρτηση, κανένα I/O.
  *
  * @param storagePath Το object name **όπως ζει στο bucket**, χωρίς αρχική κάθετο.
@@ -232,9 +251,13 @@ export function storagePathCustody(storagePath: string): StoragePathCustody {
     return { kind: 'unknown', root, why: 'tenant-segment-missing' };
   }
 
-  return kind === 'company'
-    ? { kind: 'company', root, companyId: tenant }
-    : { kind: 'user', root, uid: tenant };
+  if (kind === 'company') {
+    const entityType = companyEntityTypeOf(segments);
+    return entityType !== null && SERVER_ONLY_COMPANY_ENTITY_TYPES.includes(entityType)
+      ? { kind: 'server-only', root }
+      : { kind: 'company', root, companyId: tenant };
+  }
+  return { kind: 'user', root, uid: tenant };
 }
 
 /**

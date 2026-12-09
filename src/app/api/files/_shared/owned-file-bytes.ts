@@ -210,7 +210,13 @@ async function ownedCompanyRecord(
   });
   if (refusal !== null) return refusal;
 
-  return { outcome: 'record', data: owned.doc.data as FileBytesRecord };
+  // 🔴 ADR-963 §4.10 — bytes «μόνο διακομιστής» (π.χ. βεβαίωση τράπεζας) έχουν **δική τους** πόρτα με δικό της κριτή
+  //    και ίχνος πρόσβασης· η γενική πόρτα κατά `fileId` δεν τα σερβίρει σε κανένα μέλος. Ίδιος κριτής με τον
+  //    προσωπικό κλάδο και τις πόρτες κατά μονοπάτι (`storagePathCustody`), ίδιο δόγμα με το `SERVABLE_VERDICTS`.
+  const data = owned.doc.data as FileBytesRecord;
+  if (storagePathCustody(data.storagePath ?? '').kind === 'server-only') return REFUSED;
+
+  return { outcome: 'record', data };
 }
 
 /**

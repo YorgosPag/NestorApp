@@ -166,7 +166,18 @@ service firebase.storage {
       // - Authenticated users can read files from their company
       // - Super admins can read any file
       // NOTE: Firestore-based isFileCreator() had latency issues during upload flow
-      allow read: if isAuthenticated() && (belongsToCompany(companyId) || isSuperAdmin());
+      allow read: if isAuthenticated() && !isServerOnlyEntity() && (belongsToCompany(companyId) || isSuperAdmin());
+
+      // 🏦 ADR-963 §4.10 — η βεβαίωση τράπεζας ανεβαίνει, ανοίγει, κλειδώνεται και σβήνεται ΜΟΝΟ από τον server
+      // (`server/banking/bank-account-attestation*.server.ts`, Admin SDK). Κανένας πελάτης — ούτε μέλος του χώρου, ούτε
+      // ο super_admin — δεν διαβάζει, γράφει ή σβήνει εδώ: η ανάγνωση γίνεται ΜΟΝΟ με βραχύβιο σύνδεσμο που γράφει ίχνος
+      // πρόσβασης, και η εγγραφή θα αντικαθιστούσε τα bytes ενός τεκμηρίου πληρωμής χωρίς ίχνος (πρότυπο Stripe:
+      // αρχεία `identity_document` χωρίς URL λήψης). Κάτοπτρο: `SERVER_ONLY_COMPANY_ENTITY_TYPES` στο
+      // `lib/storage/storage-path-custody.ts` (ο κριτής των γενικών πορτών λήψης). Τα bytes ζουν στον κάδο
+      // `eu-originals`, που δεν έχει κανόνες πελάτη· αυτό εδώ είναι η δεύτερη ζώνη.
+      function isServerOnlyEntity() {
+        return entityType == 'bank_account';
+      }
 
       // 🎬 ADR-907 §10 (Φάση 4) — το βίντεο αγγελίας παίρνει ΜΕΓΑΛΥΤΕΡΟ ταβάνι, τίποτε άλλο.
       // Προσθετικό σκέλος: ό,τι περνούσε με το `isValidFileSize()` περνά ακόμη, αυτούσιο.
@@ -219,11 +230,12 @@ service firebase.storage {
       // ✍️ WRITE: Company-scoped + size validation
       // 🏢 ENTERPRISE: Multi-tenant isolation
       allow write: if isAuthenticated()
+                   && !isServerOnlyEntity()
                    && (belongsToCompany(companyId) || isSuperAdmin())
                    && (isValidFileSize() || isListingVideoUpload() || isCatalogAssetUpload() || isCatalogImportUpload() || isProjectVideoUpload() || isProjectRenderStillUpload());
 
       // 🗑️ DELETE: Company-scoped access
-      allow delete: if isAuthenticated() && (belongsToCompany(companyId) || isSuperAdmin());
+      allow delete: if isAuthenticated() && !isServerOnlyEntity() && (belongsToCompany(companyId) || isSuperAdmin());
     }
 
     // =========================================================================

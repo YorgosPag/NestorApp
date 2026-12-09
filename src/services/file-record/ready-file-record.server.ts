@@ -14,6 +14,7 @@ import 'server-only';
  */
 
 import { FILE_STATUS } from '@/config/domain-constants';
+import { isServedOnlyByOwnDoor } from '@/lib/files/file-display-url';
 import type { FileStoragePlacement } from '@/lib/files/file-storage-placement';
 import { FieldValue } from '@/lib/firebaseAdmin';
 import { buildProxyUrl } from '@/lib/storage/storage-object-url';
@@ -29,11 +30,14 @@ export interface ReadyFileFacts {
 
 /** **Τα δεδομένα της εγγραφής**, `ready` από τη γέννηση — για `tx.create` (ποτέ `set`, που θα σκέπαζε υπάρχουσα). */
 export function readyFileRecordData(built: ReturnType<typeof buildPendingFileRecordData>, ready: ReadyFileFacts): Record<string, unknown> {
+  const { downloadUrl, ...finalized } = buildFinalizeFileRecordUpdate({
+    sizeBytes: ready.sizeBytes, downloadUrl: buildProxyUrl(built.storagePath, ready.placement), hash: ready.hash, nextStatus: FILE_STATUS.READY,
+  });
   return {
     ...built.recordBase,
-    ...buildFinalizeFileRecordUpdate({
-      sizeBytes: ready.sizeBytes, downloadUrl: buildProxyUrl(built.storagePath, ready.placement), hash: ready.hash, nextStatus: FILE_STATUS.READY,
-    }),
+    ...finalized,
+    // ADR-963 §4.10 — διαδρομή `server-only` (βεβαίωση τράπεζας): ο proxy δεν τη σερβίρει ποτέ ⇒ κανένα URL προς αυτόν.
+    ...(isServedOnlyByOwnDoor(built.storagePath) ? {} : { downloadUrl }),
     createdAt: FieldValue.serverTimestamp(), updatedAt: FieldValue.serverTimestamp(),
   };
 }

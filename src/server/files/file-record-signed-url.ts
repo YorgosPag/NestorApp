@@ -14,12 +14,17 @@ import { fileRecordBucket } from '@/server/files/file-record-bucket';
 
 export type FileRecordSignedUrl = { readonly url: string } | { readonly error: 'NOT_FOUND' | 'UNAVAILABLE' };
 
-export async function signedUrlOfFileRecord(fileSnap: DocumentSnapshot): Promise<FileRecordSignedUrl> {
+/** `downloadFileName`: ουδέτερο όνομα λήψης όταν το αρχικό όνομα μπορεί να κρατά ευαίσθητα στοιχεία (π.χ. IBAN, ADR-963 §4.10). */
+export async function signedUrlOfFileRecord(
+  fileSnap: DocumentSnapshot,
+  options: { readonly downloadFileName?: string } = {},
+): Promise<FileRecordSignedUrl> {
   const storagePath = fileSnap.get('storagePath');
   if (!fileSnap.exists || typeof storagePath !== 'string') return { error: 'NOT_FOUND' };
   const signed = await signedDownloadUrl({
     bucket: fileRecordBucket({ storagePlacement: fileSnap.get('storagePlacement') }),
     storagePath,
+    ...(options.downloadFileName !== undefined && { downloadFileName: options.downloadFileName }),
   });
   return signed.outcome === 'signed' ? { url: signed.url } : { error: 'UNAVAILABLE' };
 }

@@ -9,11 +9,13 @@
  * - Π2: τύπος που δεν προεπισκοπείται (svg/pdf) παίρνει `srcset` ⇒ 415 σε κάθε πλάτος.
  * - Π3: η θέση bytes χάνεται από το `srcset`.
  * - Π4 (ADR-899 §3.7): οι μετρημένες διαστάσεις δεν κόβουν την κλίμακα / δεν εκτίθενται · άκυρη τιμή γίνεται «διάσταση».
+ * - Σ1 (ADR-963 §4.10): διαδρομή `server-only` παίρνει URL προς τον proxy (σίγουρο 403) — ή το αποθηκευμένο URL νικά τον κριτή.
+ * - Σ2: ο αναγνώστης κρατά δική του λίστα τύπων αντί να ρωτά τον ΕΝΑ κριτή διαδρομής ⇒ άλλη οντότητα κλείνει λάθος.
  */
 
 import { buildProxyPreview, buildProxyUrl } from '@/lib/storage/storage-object-url';
 
-import { fileDisplayUrl, fileDisplayUrlOf } from '../file-display-url';
+import { fileDisplayUrl, fileDisplayUrlOf, isServedOnlyByOwnDoor } from '../file-display-url';
 
 const PATH = 'companies/c1/entities/property/p1/domains/sales/categories/photos/files/file_1.jpg';
 
@@ -112,5 +114,30 @@ describe('fileDisplayUrlOf', () => {
       expect(unknown.kind === 'url' && unknown.dimensions).toBeNull();
       expect(unknown.kind === 'url' && unknown.preview).toEqual(buildProxyPreview(PATH));
     }
+  });
+});
+
+// ADR-963 §4.10 — η βεβαίωση τράπεζας ζει σε διαδρομή `server-only`: ο proxy δεν τη σερβίρει ΠΟΤΕ, για κανέναν.
+describe('🔒 διαδρομή server-only ⇒ καμία γενική διεύθυνση (Stripe `identity_document`)', () => {
+  const BANK = 'companies/c1/entities/bank_account/bacc_1/domains/financial/categories/documents/files/file_7.pdf';
+  const BANK_IN_PROJECT = 'companies/c1/projects/p1/entities/bank_account/bacc_1/files/file_8.png';
+
+  test('🔴 Σ1 ονομασμένη απουσία — και ΠΡΙΝ από αποθηκευμένο URL (εγγραφή γραμμένη πριν κλείσει η πόρτα)', () => {
+    expect(fileDisplayUrlOf({ storagePath: BANK, contentType: 'application/pdf' }))
+      .toEqual({ kind: 'unavailable', why: 'own-door-only' });
+    expect(fileDisplayUrlOf({ downloadUrl: buildProxyUrl(BANK, 'eu-originals'), storagePath: BANK, storagePlacement: 'eu-originals' }))
+      .toEqual({ kind: 'unavailable', why: 'own-door-only' });
+    expect(fileDisplayUrlOf({ storagePath: BANK_IN_PROJECT, contentType: 'image/png' }))
+      .toEqual({ kind: 'unavailable', why: 'own-door-only' });
+    expect(fileDisplayUrl({ storagePath: BANK })).toBeNull();
+  });
+
+  test('🔴 Σ2 ο ΕΝΑΣ κριτής διαδρομής αποφασίζει — όχι λίστα του αναγνώστη', () => {
+    expect(isServedOnlyByOwnDoor(BANK)).toBe(true);
+    expect(isServedOnlyByOwnDoor(BANK_IN_PROJECT)).toBe(true);
+    expect(isServedOnlyByOwnDoor('asset-packs/pack_1/model.glb')).toBe(true);
+    expect(isServedOnlyByOwnDoor(PATH)).toBe(false);
+    expect(isServedOnlyByOwnDoor('companies/c1/entities/contact/c_1/files/file_1.pdf')).toBe(false);
+    for (const empty of ['', '   ', null, undefined]) expect(isServedOnlyByOwnDoor(empty)).toBe(false);
   });
 });
