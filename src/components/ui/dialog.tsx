@@ -89,6 +89,12 @@ interface DialogContentProps extends
   VariantProps<typeof dialogContentVariants> {
   /** Hide the default close button (useful when providing custom close UI) */
   hideCloseButton?: boolean;
+  /**
+   * `false` ⇒ το κλικ/εστίαση **έξω** από τον διάλογο ΔΕΝ τον κλείνει (ADR-912 §12.12). Για διαλόγους φόρμας: ένα αδέξιο
+   * κλικ στο σκοτεινό φόντο δεν πρέπει να σβήνει ό,τι γράφτηκε. Το Esc · ✕ · «Ακύρωση» περνούν όλα από το `onOpenChange`
+   * του `Dialog`, όπου ο καλών ρωτά πριν χαθούν αλλαγές (`guardDiscard`). Προεπιλογή `true` (συμπεριφορά Radix).
+   */
+  dismissOnOutsideInteraction?: boolean;
 }
 
 /**
@@ -102,7 +108,7 @@ interface DialogContentProps extends
 const DialogContent = React.forwardRef<
   React.ComponentRef<typeof DialogPrimitive.Content>,
   DialogContentProps
->(({ className, children, hideCloseButton = false, size, onOpenAutoFocus, onCloseAutoFocus, onEscapeKeyDown, ...props }, ref) => {
+>(({ className, children, hideCloseButton = false, dismissOnOutsideInteraction = true, size, onOpenAutoFocus, onCloseAutoFocus, onEscapeKeyDown, onInteractOutside, ...props }, ref) => {
   const { quick } = useBorderTokens();
   const colors = useSemanticColors();
   // ADR-711 Ε2 — ο Radix επαναφέρει το focus ΜΟΝΟ στον <DialogTrigger>· 161/170 αρχεία
@@ -129,6 +135,10 @@ const DialogContent = React.forwardRef<
         )}
         {...props}
         {...autoFocusHandlers}
+        onInteractOutside={(event) => {
+          onInteractOutside?.(event);
+          if (!dismissOnOutsideInteraction) event.preventDefault();
+        }}
         // ADR-364 §10.15 — δήλωση Κ3: ο Radix κατέχει νόμιμα το Esc εδώ. Χωρίς αυτήν, ΚΑΘΕ
         // διάλογος της εφαρμογής τυπώνει SHADOW-OWNER σε dev (μετρημένο, όχι συναγόμενο).
         onEscapeKeyDown={withRadixEscapeOwner('ui/dialog-content', onEscapeKeyDown)}
