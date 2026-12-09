@@ -33,7 +33,7 @@
 'use strict';
 
 const { spawnSync } = require('child_process');
-const { knipEnv } = require('./lib/knip/env');
+const { runKnip } = require('./lib/knip/run');
 const fs = require('fs');
 const path = require('path');
 
@@ -116,14 +116,7 @@ function checkInBaseline(relPath, baselineSet) {
 // Called ONCE per batch (knip takes ~30s). Returns Set of currently-unused files.
 function getFreshUnusedSet() {
   console.log('\n🔎 Running fresh knip scan to verify current state (~30s)...');
-  const result = spawnSync('npx', ['knip', '--reporter', 'json'], {
-    cwd: ROOT,
-    env: knipEnv(),
-    encoding: 'utf8',
-    maxBuffer: 50 * 1024 * 1024,
-    stdio: ['ignore', 'pipe', 'ignore'],
-    shell: true,
-  });
+  const result = runKnip(['--reporter', 'json'], { cwd: ROOT, stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 50 * 1024 * 1024 });
   let report;
   try {
     report = JSON.parse(result.stdout ?? '');

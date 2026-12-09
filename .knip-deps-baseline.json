@@ -1,13 +1,13 @@
 {
-  "description": "ADR-598 G15 — knip dependency-hygiene ratchet baseline. total = unused dependencies/devDependencies + unlisted + binaries + unresolved (knip --dependencies --reporter json). Ratchet DOWN only: a rise blocks the PR. File-level dead-code scope is unchanged (dxf-viewer stays knip-ignored — see G15 note). Reseed via CI dispatch.",
+  "description": "ADR-598 G15 — knip dependency-hygiene ratchet baseline. total = unused dependencies/devDependencies + unlisted + binaries + unresolved (knip --dependencies --reporter json). Ratchet DOWN only — the total AND every category (perCat): a rise in either blocks the PR. Scope (2026-08-25): explicit knip workspaces — \".\" + src/subapps/dxf-viewer. The question is package declaration ONLY; relative-specifier resolution belongs to tsc / CHECK 3.29 (ignoreUnresolved). packages/** stays out — measured +0 (no entry: main points at an unbuilt dist/). File-level dead-code scope (CHECK 3.22) unchanged. Reseed via CI dispatch.",
   "generatedBy": "scripts/check-knip-deps-ratchet.js --write-baseline",
   "adr": "ADR-598 G15",
-  "total": 456,
+  "total": 97,
   "perCat": {
-    "dependencies": 9,
-    "devDependencies": 29,
-    "binaries": 5,
-    "unresolved": 6,
-    "unlisted": 407
+    "dependencies": 8,
+    "devDependencies": 24,
+    "binaries": 3,
+    "unresolved": 1,
+    "unlisted": 61
   }
 }

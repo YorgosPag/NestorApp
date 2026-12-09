@@ -1,12 +1,13 @@
 /**
  * Removes confirmed-dead TypeScript type declarations using ts-morph.
- * Only removes types verified to have zero external usage (from check-dead-types.mjs output).
+ * Only removes types verified to have zero external usage (από την έξοδο του `npm run deadcode:audit:exports`·
+ * το παλιό `check-dead-types.mjs` αφαιρέθηκε 2026-12-09, ADR-598).
  */
 
 import { Project, SyntaxKind } from 'ts-morph';
 
 // Map of file → array of type names to remove
-// Source: check-dead-types.mjs output, grep-verified zero external usage
+// Source: knip types report (`npm run deadcode:audit:exports`), grep-verified zero external usage
 const DEAD_TYPES = {
   'src/components/admin/role-management/types.ts': ['ChangeStatusResponse', 'ProjectMemberAction'],
   'src/components/generic/UniversalTabsRenderer.tsx': ['PropertyComponentMapping', 'BuildingComponentMapping', 'StorageComponentMapping', 'ParkingComponentMapping'],

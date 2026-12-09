@@ -6,7 +6,7 @@
  *   G9  cycles    ┐ dependency-cruiser engine: summarize / parseArgs / getGate
  *   G10 boundaries┘
  *   G11 a11y      — collectCoveredFiles (relative · @/ alias · barrel) / computeUncovered
- *   G15 knip-deps — summarize (both knip json shapes)
+ *   G15 knip-deps — summarize (both knip json shapes) + ταβάνι ανά κατηγορία (budgets)
  *
  * We never spawn the real tools (jest --coverage / depcruise / knip) — those are
  * heavy and belong to CI (N.17). Each gate's measurement is driven by synthetic
@@ -250,5 +250,23 @@ describe('G15 knip-deps: summarize', () => {
   test('descriptor is a DOWN ratchet on total', () => {
     expect(knipDeps.DESCRIPTOR.direction).toBe('down');
     expect(knipDeps.DESCRIPTOR.metricKey).toBe('total');
+  });
+
+  // 2026-12-09: με knip 6.6.2 → 6.49.0 το σύνολο κρατήθηκε (96 → 97) ενώ unlisted 53 → 61 — η ανταλλαγή περνούσε.
+  test('budgets: κατηγορία που ανεβαίνει σπάει το ταβάνι της, ακόμη κι αν το σύνολο κρατιέται', () => {
+    const baseline = { total: 10, perCat: { unlisted: 5, unresolved: 5 } };
+    const measured = { total: 10, perCat: { unlisted: 8, unresolved: 2 } };
+    const over = knipDeps.budgets(measured, baseline).filter((b) => b.current > b.ceiling).map((b) => b.id);
+    expect(over).toEqual(['unlisted']);
+    expect(() => knipDeps.assertWithinBudgets(measured, baseline)).toThrow(/unlisted 8 > 5/);
+    expect(() => knipDeps.assertWithinBudgets({ total: 9, perCat: { unlisted: 5, unresolved: 4 } }, baseline)).not.toThrow();
+  });
+  test('budgets: καινούργια κατηγορία (χωρίς γραμμή στη baseline) έχει ταβάνι 0', () => {
+    const over = knipDeps.budgets({ total: 1, perCat: { binaries: 1 } }, { total: 5, perCat: { unlisted: 5 } })
+      .filter((b) => b.current > b.ceiling).map((b) => b.id);
+    expect(over).toEqual(['binaries']);
+  });
+  test('budgets: baseline χωρίς perCat ⇒ καμία ετυμηγορία (ρίχνει — fail-closed)', () => {
+    expect(() => knipDeps.budgets({ total: 1, perCat: {} }, { total: 5 })).toThrow(/perCat/);
   });
 });

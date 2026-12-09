@@ -39,6 +39,7 @@
 
 const { spawnSync } = require('node:child_process');
 const { knipEnv } = require('./env');
+const { knipInvocation: knipCommand, spawnKnipInvocation } = require('./run');
 
 /**
  * Τα ορίσματα του αρχείο-επίπεδου ερωτήματος. `--cache` **μόνο** στην πύλη: ο
@@ -46,7 +47,7 @@ const { knipEnv } = require('./env');
  * απαντήσει από κρυφή μνήμη προηγούμενης διαμόρφωσης.
  */
 function fileScopeArgs({ cache = false } = {}) {
-  return ['knip', '--workspace', '.', '--reporter', 'json', ...(cache ? ['--cache'] : [])];
+  return ['--workspace', '.', '--reporter', 'json', ...(cache ? ['--cache'] : [])];
 }
 
 /**
@@ -76,9 +77,9 @@ function stderrTailOf(stderr) {
   return String(stderr ?? '').split(/\r?\n/).filter((line) => line.trim() !== '').slice(-STDERR_TAIL_LINES);
 }
 
-/** Η προεπιλεγμένη κλήση· οι δοκιμές περνούν συνθετικό εκτελέσιμο με την ΙΔΙΑ διαδρομή spawn. */
+/** Η προεπιλεγμένη κλήση (το ΕΝΑ σημείο, `./run`)· οι δοκιμές περνούν συνθετικό εκτελέσιμο με την ΙΔΙΑ διαδρομή spawn. */
 function knipInvocation({ cache = false } = {}) {
-  return { command: 'npx', args: fileScopeArgs({ cache }), shell: true };
+  return knipCommand(fileScopeArgs({ cache }));
 }
 
 /**
@@ -87,14 +88,7 @@ function knipInvocation({ cache = false } = {}) {
  * `[]` θα διαβαζόταν ως «καθαρό».
  */
 function readUnusedFiles(root, { cache = false, invocation = knipInvocation({ cache }), env = knipEnv() } = {}) {
-  const result = spawnSync(invocation.command, invocation.args, {
-    cwd: root,
-    env,
-    encoding: 'utf8',
-    maxBuffer: 50 * 1024 * 1024,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    shell: invocation.shell,
-  });
+  const result = spawnKnipInvocation(invocation, { cwd: root, env, maxBuffer: 50 * 1024 * 1024 });
 
   const raw = result.stdout ?? '';
   // Το `.npmrc` ορίζει loglevel=info, οπότε το npx προτάσσει «npm info using npm@…»

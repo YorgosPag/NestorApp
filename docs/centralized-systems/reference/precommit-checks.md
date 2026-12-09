@@ -284,7 +284,7 @@ Dedicated `jest.config.firestore-rules.js` (node env, isolated from main suite).
 ### Scope (pre-commit)
 - Trigger: staged `.ts/.tsx` files (όχι `.d.ts`, όχι `node_modules`)
 - Layer 0 script: inline στο `scripts/git-hooks/pre-commit` lines ~119-177
-- Layer 1 script: `scripts/check-deadcode-ratchet.js` invokes `npx knip --reporter json`
+- Layer 1 script: `scripts/check-deadcode-ratchet.js` invokes knip via the ONE runner `scripts/lib/knip/run.js` (local binary, `knipEnv()`, no shell — ADR-598 2026-12-09)
 - Smart-skip detector: inline lines ~179-203 (3 git diff calls, no extra spawn)
 
 ### Scope (CI)

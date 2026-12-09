@@ -54,8 +54,7 @@
 'use strict';
 
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
-const { knipEnv } = require('./lib/knip/env');
+const { runKnip } = require('./lib/knip/run');
 const ratchet = require('./lib/ratchet-baseline');
 
 const PROJECT_ROOT = ratchet.PROJECT_ROOT;
@@ -94,14 +93,7 @@ function summarize(report) {
 // dependency issue types; --reporter json gives a machine-readable report. knip
 // exits non-zero when it finds issues, so we parse stdout regardless of exit code.
 function measure() {
-  const result = spawnSync('npx', ['knip', '--dependencies', '--reporter', 'json'], {
-    cwd: PROJECT_ROOT,
-    env: knipEnv(),
-    encoding: 'utf8',
-    maxBuffer: 256 * 1024 * 1024,
-    stdio: ['ignore', 'pipe', 'pipe'],
-    shell: true,
-  });
+  const result = runKnip(['--dependencies', '--reporter', 'json'], { cwd: PROJECT_ROOT });
   const stdout = (result.stdout || '').trim();
   if (!stdout) {
     const detail = (result.stderr || '').toString().slice(0, 800);
@@ -121,7 +113,8 @@ function buildPayload(m) {
     description:
       'ADR-598 G15 — knip dependency-hygiene ratchet baseline. total = unused ' +
       'dependencies/devDependencies + unlisted + binaries + unresolved (knip ' +
-      '--dependencies --reporter json). Ratchet DOWN only: a rise blocks the PR. ' +
+      '--dependencies --reporter json). Ratchet DOWN only — the total AND every category ' +
+      '(perCat): a rise in either blocks the PR. ' +
       'Scope (2026-08-25): explicit knip workspaces — "." + src/subapps/dxf-viewer. The ' +
       'question is package declaration ONLY; relative-specifier resolution belongs to tsc / ' +
       'CHECK 3.29 (ignoreUnresolved). packages/** stays out — measured +0 (no entry: main ' +
@@ -142,6 +135,41 @@ function describe({ measured, baseline }) {
   return `dep issues:${measured.total}/${baseline.total} (${sign}${Math.abs(delta)}) — ${cats}`;
 }
 
+/**
+ * Ταβάνι ΑΝΑ ΚΑΤΗΓΟΡΙΑ (2026-12-09): το σύνολο μόνο του επιτρέπει ανταλλαγή — με knip 6.6.2 → 6.49.0 μετρήθηκε
+ * 96 → 97 ενώ `unlisted` 53 → 61 και `unresolved` 5 → 1. Κάθε κατηγορία κρίνεται απέναντι στη ΔΙΚΗ της baseline·
+ * baseline χωρίς `perCat` = καμία ετυμηγορία (ρίχνει ⇒ fail-closed).
+ */
+function budgets(measured, baseline) {
+  if (!baseline) return [];
+  if (!baseline.perCat || typeof baseline.perCat !== 'object') throw new Error('η baseline δεν έχει perCat — reseed');
+  return DEP_CATEGORIES.map((cat) => ({
+    id: cat,
+    current: measured.perCat[cat] || 0,
+    ceiling: baseline.perCat[cat] || 0,
+  }));
+}
+
+/** Ρίχνει αν κάποια κατηγορία ξεπέρασε το ταβάνι της — το μήνυμα ονομάζει ΠΟΙΑ. */
+function assertWithinBudgets(measured, baseline) {
+  const over = budgets(measured, baseline).filter((b) => b.current > b.ceiling);
+  if (over.length === 0) return;
+  throw new Error(`ανέβηκε κατηγορία (το σύνολο δεν φτάνει): ${over.map((b) => `${b.id} ${b.current} > ${b.ceiling}`).join(' · ')}`);
+}
+
+/**
+ * Η μέτρηση της πύλης: στον ΕΛΕΓΧΟ (όχι στη σπορά) κρίνει και κάθε κατηγορία. Ζει εδώ, όχι στο
+ * `lib/ratchet-baseline.js`: εκείνο είναι είσοδος του γεννήτορα του CHECK 3.34, και η αναγέννηση μπλοκάρεται
+ * σήμερα από ξένο χρέος εισδοχής (2026-12-09). Σφάλμα μέτρησης ⇒ το `runRatchetCli` τυπώνει ❌ και exit 1.
+ */
+function measureWithinBudgets(argv = process.argv) {
+  const measured = measure();
+  if (ratchet.parseArgs(argv).writeBaseline) return measured;
+  const baseline = ratchet.loadBaseline(getBaselineFile(), ['total']);
+  if (baseline && !baseline.__invalid) assertWithinBudgets(measured, baseline);
+  return measured;
+}
+
 const DESCRIPTOR = {
   adr: 'ADR-598 G15',
   scriptName: 'scripts/check-knip-deps-ratchet.js',
@@ -153,12 +181,12 @@ const DESCRIPTOR = {
   slackNoun: 'ευρήματα εξαρτήσεων',
   slackCommand: 'workflow_dispatch στο knip-deps-ratchet.yml με seed=true, και commit το JSON',
   resolveTolerancePct: () => 0,
-  measure,
+  measure: () => measureWithinBudgets(),
   buildPayload,
   describe,
   remediation:
     'Unused/unlisted dependencies rose.\n' +
-    '  1) Inspect: npx knip --dependencies (remove unused, add unlisted to package.json).\n' +
+    '  1) Inspect: node scripts/knip.js --dependencies (remove unused, add unlisted to package.json).\n' +
     '  2) Dependency hygiene is DOWN-only — you cannot raise the ceiling by editing the baseline.\n' +
     '  3) After cleanup, reseed the baseline via CI dispatch.',
 };
@@ -172,6 +200,8 @@ module.exports = {
   getBaselineFile,
   DEP_CATEGORIES,
   DESCRIPTOR,
+  budgets,
+  assertWithinBudgets,
 };
 
 if (require.main === module) {
