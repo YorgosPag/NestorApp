@@ -44,6 +44,7 @@ import {
   seedIdentity,
   type SeedIdentity,
 } from './lib/emulator/identity';
+import { seedAddressableCompany } from './lib/emulator/workspace-company';
 
 // ============================================================================
 // ΣΤΑΘΕΡΕΣ — μία πηγή για ό,τι τυπώνεται και ό,τι γράφεται
@@ -71,6 +72,19 @@ const DEMO = {
   displayName: 'Demo Διαχειριστής',
   companyId: 'comp_demo_emulator',
   companyName: 'Παγώνης Ενεργειακή (DEMO)',
+  /**
+   * Η διεύθυνση του χώρου (`/o/pagonis-energeiaki/…`). Το `comp_demo_emulator` **δεν**
+   * είναι έγκυρη enterprise ταυτότητα, άρα χωρίς ψευδώνυμο ο χώρος δεν έχει
+   * διεύθυνση και κάθε σελίδα σκάει (ADR-819 §5 Α7). Καθαρά λατινικό.
+   *
+   * ⚠️ **Το κλειδί είναι `skeleton(alias)` — ΜΕΤΡΗΜΕΝΟ, όχι υποθετικό.** Ο πίνακας
+   * UTS #39 αντιστοιχίζει `m → rn`: το πρώτο υποψήφιο `demo-energeiaki` είχε σκελετό
+   * `derno-energeiaki`, και ο σπορέας έγραψε το ευρετήριο σε λάθος κλειδί ⇒ 404
+   * (2026-12-09). Το `pagonis-energeiaki` δεν περιέχει κανέναν χαρακτήρα του πίνακα,
+   * άρα σκελετός = κείμενο (μετρημένο με τον `generated/confusable-skeleton.json`).
+   */
+  companyAlias: 'pagonis-energeiaki',
+  companyAliasKey: 'pagonis-energeiaki',
   projectId: 'proj_demo_emulator',
   projectName: 'Πολυκατοικία Δημοσθένους 12 (DEMO)',
   contactId: 'cont_demo_emulator',
@@ -107,10 +121,12 @@ const DEMO_IDENTITY: SeedIdentity = {
 async function seedTenantDocuments(db: Firestore, uid: string): Promise<void> {
   const base = { companyId: DEMO.companyId, createdBy: uid, updatedAt: FieldValue.serverTimestamp() };
 
-  await db.collection('companies').doc(DEMO.companyId).set(
-    { name: DEMO.companyName, status: 'active', createdAt: FieldValue.serverTimestamp() },
-    { merge: true },
-  );
+  await seedAddressableCompany(db, {
+    companyId: DEMO.companyId,
+    name: DEMO.companyName,
+    alias: DEMO.companyAlias,
+    aliasKey: DEMO.companyAliasKey,
+  });
 
   await db.collection('projects').doc(DEMO.projectId).set(
     {
@@ -162,7 +178,7 @@ async function seedTenantDocuments(db: Firestore, uid: string): Promise<void> {
     { merge: true },
   );
 
-  console.log(`   ✚ companies/${DEMO.companyId}`);
+  console.log(`   ✚ companies/${DEMO.companyId} · workspace_aliases/${DEMO.companyAliasKey} → /o/${DEMO.companyAlias}/`);
   console.log(`   ✚ projects/${DEMO.projectId}`);
   console.log(`   ✚ contacts/${DEMO.contactId}`);
 }

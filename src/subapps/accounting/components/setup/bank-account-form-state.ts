@@ -8,7 +8,7 @@
 
 import {
   bankAccountIdentityErrors, bankAccountIdentityOf, cleanedBankAccountIdentity, emptyBankAccountIdentity,
-  type BankAccountIdentityErrors, type BankAccountIdentityState,
+  type BankAccountIdentityErrors, type BankAccountIdentityRules, type BankAccountIdentityState,
 } from '@/components/banking/bank-account-identity-state';
 import {
   BANK_ACCOUNT_TYPES,
@@ -46,9 +46,14 @@ export function bankAccountFormOf(account: BankAccountConfig, defaultHolderName:
   };
 }
 
-/** Τα προβλήματα της φόρμας ανά πεδίο. Ο δικαιούχος τυπώνεται (EPC QR) ⇒ υποχρεωτικός. */
+/** Οι κανόνες της φόρμας του Λογιστικού. Ο δικαιούχος τυπώνεται (EPC QR) ⇒ υποχρεωτικός. */
+export function bankAccountFormRules(isCreate: boolean): BankAccountIdentityRules {
+  return { isCreate, holderRequired: true };
+}
+
+/** Τα προβλήματα της φόρμας ανά πεδίο — ο ίδιος κριτής με τους ίδιους κανόνες. */
 export function bankAccountFormErrors(form: BankAccountFormState, isCreate: boolean): BankAccountIdentityErrors {
-  return bankAccountIdentityErrors(form.identity, { isCreate, holderRequired: true });
+  return bankAccountIdentityErrors(form.identity, bankAccountFormRules(isCreate));
 }
 
 /** Φρουρός: ο τύπος της επαφής ανήκει στο λεξιλόγιο του Λογιστικού; (το `other` της επαφής δεν ανήκει) */

@@ -21,10 +21,10 @@ import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { ACCOUNT_TYPE_OPTIONS, type BankAccount, type BankAccountInput } from '@/types/contacts/banking';
 import { BankAccountIdentityFields } from './BankAccountIdentityFields';
 import {
-  bankAccountIdentityErrors, bankAccountIdentityOf, cleanedBankAccountIdentity, emptyBankAccountIdentity,
-  hasIdentityErrors, type BankAccountIdentityErrors, type BankAccountIdentityState,
+  bankAccountIdentityOf, cleanedBankAccountIdentity, emptyBankAccountIdentity, type BankAccountIdentityState,
 } from './bank-account-identity-state';
 import { bankAccountRefusalKey } from './bank-account-refusals';
+import { useBankAccountIdentityEditor } from './useBankAccountIdentityEditor';
 import type { BankAccountFormProps } from './bank-account-form-types';
 
 /** Το πλαίσιο της επαφής πάνω στην κοινή ταυτότητα. */
@@ -48,31 +48,30 @@ export function bankAccountInputOf(identity: BankAccountIdentityState, flags: Co
   };
 }
 
-/** Κατάσταση + υποβολή: έλεγχος όλων των πεδίων, μετά αποστολή· άρνηση ⇒ κλειδί i18n. */
+/** Κατάσταση + υποβολή: ο ΕΝΑΣ επεξεργαστής ταυτότητας (σφάλματα ποτέ μπαγιάτικα), μετά αποστολή· άρνηση ⇒ κλειδί i18n. */
 function useContactBankAccountForm({ account, contactName, onSubmit }: BankAccountFormProps) {
-  const [identity, setIdentity] = useState(() => initialIdentity(account, contactName));
+  const editor = useBankAccountIdentityEditor(
+    () => initialIdentity(account, contactName),
+    { isCreate: !account, holderRequired: false },
+  );
   const [flags, setFlags] = useState<ContactAccountFlags>(() => ({
     isPrimary: account?.isPrimary ?? false, isActive: account?.isActive ?? true,
   }));
-  const [errors, setErrors] = useState<BankAccountIdentityErrors>({});
-  const [submitError, setSubmitError] = useState<string | null>(null);
-
-  const patchIdentity = (changes: Partial<BankAccountIdentityState>) => setIdentity((current) => ({ ...current, ...changes }));
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const found = bankAccountIdentityErrors(identity, { isCreate: !account, holderRequired: false });
-    setErrors(found);
-    setSubmitError(null);
-    if (hasIdentityErrors(found)) return;
+    if (!editor.validate()) return;
     try {
-      await onSubmit(bankAccountInputOf(identity, flags));
+      await onSubmit(bankAccountInputOf(editor.identity, flags));
     } catch (cause) {
-      setSubmitError(bankAccountRefusalKey(cause));
+      editor.refuse(bankAccountRefusalKey(cause));
     }
   };
 
-  return { identity, patchIdentity, flags, setFlags, errors, submitError, handleSubmit };
+  return {
+    identity: editor.identity, patchIdentity: editor.patch, flags, setFlags,
+    errors: editor.errors, submitError: editor.submitError, handleSubmit,
+  };
 }
 
 export function BankAccountForm(props: BankAccountFormProps) {

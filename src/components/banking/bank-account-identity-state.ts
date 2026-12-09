@@ -117,6 +117,45 @@ export function bankAccountIdentityErrors(
 
 export const hasIdentityErrors = (errors: BankAccountIdentityErrors): boolean => Object.keys(errors).length > 0;
 
+/**
+ * Από ποια πεδία της φόρμας εξαρτάται το σφάλμα κάθε πεδίου. Η ασυμφωνία BIC είναι **ζεύγος** (BIC ↔ IBAN), άρα μια
+ * αλλαγή του IBAN ξανακρίνει και το BIC· η τράπεζα που ακολουθεί το IBAN (`withDetectedBank`) αλλάζει μόνη της.
+ */
+const ERROR_INPUTS: Readonly<Record<BankAccountIdentityField, readonly (keyof BankAccountIdentityState)[]>> = {
+  iban: ['iban'],
+  bankName: ['bankName'],
+  bankCode: ['bankCode', 'iban'],
+  holderName: ['holderName'],
+};
+
+const IDENTITY_ERROR_FIELDS = Object.keys(ERROR_INPUTS) as BankAccountIdentityField[];
+
+/**
+ * Τα σφάλματα μετά από μια αλλαγή — **ποτέ μπαγιάτικα** (ADR-963 §4.8, εύρημα Β 2026-12-08).
+ *
+ * «Reward early, punish late» (Baymard · NN/g · Material «error text»): κάθε πεδίο που άγγιξε η αλλαγή **ξανακρίνεται**·
+ * το σφάλμα του φεύγει τη στιγμή που διορθώνεται. Πριν την πρώτη υποβολή (`rules === null`) δεν **εμφανίζεται** κανένα
+ * νέο σφάλμα — ο άνθρωπος δεν τιμωρείται όσο ακόμη γράφει· μετά την υποβολή ο έλεγχος είναι ζωντανός. Πεδίο που δεν
+ * άγγιξε η αλλαγή κρατά ό,τι είχε. Καθαρή συνάρτηση, ο ίδιος κριτής (`bankAccountIdentityErrors`) με την υποβολή.
+ */
+export function reconcileIdentityErrors(
+  previous: BankAccountIdentityErrors,
+  before: BankAccountIdentityState,
+  after: BankAccountIdentityState,
+  rules: BankAccountIdentityRules | null,
+): BankAccountIdentityErrors {
+  const touched = IDENTITY_ERROR_FIELDS.filter((field) => ERROR_INPUTS[field].some((input) => before[input] !== after[input]));
+  if (touched.length === 0) return previous;
+  const fresh = rules ? bankAccountIdentityErrors(after, rules) : {};
+  const next: BankAccountIdentityErrors = { ...previous };
+  for (const field of touched) {
+    const key = fresh[field];
+    if (key) next[field] = key;
+    else delete next[field];
+  }
+  return next;
+}
+
 /** Τα καθαρισμένα πεδία ταυτότητας για αποστολή (κενό ⇒ `null`). */
 export function cleanedBankAccountIdentity(state: BankAccountIdentityState) {
   return {

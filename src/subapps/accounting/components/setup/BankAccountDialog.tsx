@@ -10,7 +10,7 @@
  * @compliance CLAUDE.md Enterprise Standards — zero `any`, no inline styles, semantic HTML, i18n
  */
 
-import { useCallback, useEffect, useId, useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react';
 import { useTranslation } from '@/i18n/hooks/useTranslation';
 import { useUnsavedEdits, useUnsavedEditsSaver } from '@/hooks/useUnsavedEdits';
 import { guardDiscard } from '@/lib/unsaved-edits/leave-guard';
@@ -22,11 +22,11 @@ import { Spinner } from '@/components/ui/spinner';
 import { InfoLabel } from '@/components/ui/InfoLabel';
 import { FormField } from '@/components/ui/form/FormComponents';
 import { BankAccountIdentityFields } from '@/components/banking/BankAccountIdentityFields';
-import { hasIdentityErrors, type BankAccountIdentityErrors } from '@/components/banking/bank-account-identity-state';
 import { bankAccountRefusalKey } from '@/components/banking/bank-account-refusals';
+import { useBankAccountIdentityEditor, type BankAccountIdentityEditor } from '@/components/banking/useBankAccountIdentityEditor';
 import { BANK_ACCOUNT_TYPES, type BankAccountConfig } from '../../types';
 import {
-  bankAccountFormErrors, bankAccountFormOf, emptyBankAccountForm,
+  bankAccountFormOf, bankAccountFormRules, emptyBankAccountForm,
   type BankAccountFormState, type InvoiceRoleFormState,
 } from './bank-account-form-state';
 
@@ -47,70 +47,67 @@ function pristineFormOf(editing: BankAccountConfig | null, defaultHolderName: st
 
 type SubmissionInput = Pick<BankAccountDialogProps, 'onOpenChange' | 'editing' | 'onSubmit'> & {
   form: BankAccountFormState;
+  editor: BankAccountIdentityEditor;
 };
 
-/** Υποβολή: έλεγχος όλων των πεδίων, άρνηση διακομιστή ως κλειδί i18n. Ένας δρόμος για το κουμπί ΚΑΙ για την ερώτηση εξόδου. */
-function useBankAccountSubmission({ form, editing, onSubmit, onOpenChange }: SubmissionInput) {
-  const [errors, setErrors] = useState<BankAccountIdentityErrors>({});
-  const [submitError, setSubmitError] = useState<string | null>(null);
+/**
+ * Υποβολή: ο ΕΝΑΣ επεξεργαστής ταυτότητας κρίνει τα πεδία και κρατά την άρνηση του server (ποτέ μπαγιάτικα, ADR-963
+ * §4.8). Ένας δρόμος για το κουμπί ΚΑΙ για την ερώτηση εξόδου (ADR-912 §12.12).
+ */
+function useBankAccountSubmission({ form, editor, editing, onSubmit, onOpenChange }: SubmissionInput) {
   const [saving, setSaving] = useState(false);
-
-  const resetFeedback = useCallback(() => {
-    setErrors({});
-    setSubmitError(null);
-  }, []);
 
   /** `true` ⇒ αποθηκεύτηκε και ο διάλογος κλείνει· `false` ⇒ μένει ανοιχτός με το σφάλμα του. */
   const submit = async (): Promise<boolean> => {
-    const found = bankAccountFormErrors(form, editing === null);
-    setErrors(found);
-    setSubmitError(null);
-    if (hasIdentityErrors(found)) return false;
+    if (!editor.validate()) return false;
     setSaving(true);
     try {
       await onSubmit(form, editing);
       onOpenChange(false);
       return true;
     } catch (cause) {
-      setSubmitError(bankAccountRefusalKey(cause));
+      editor.refuse(bankAccountRefusalKey(cause));
       return false;
     } finally {
       setSaving(false);
     }
   };
 
-  return { errors, submitError, saving, submit, resetFeedback };
+  return { saving, submit };
 }
 
 /** Κατάσταση της φόρμας: επαναφορά σε κάθε άνοιγμα, δήλωση αλλαγών, «Αποθήκευση» για την ερώτηση εξόδου. */
 function useBankAccountForm({ open, onOpenChange, editing, defaultHolderName, onSubmit }: BankAccountDialogProps) {
   const pristine = useMemo(() => pristineFormOf(editing, defaultHolderName), [editing, defaultHolderName]);
-  const [form, setForm] = useState<BankAccountFormState>(pristine);
-  const { errors, submitError, saving, submit, resetFeedback } =
-    useBankAccountSubmission({ form, editing, onSubmit, onOpenChange });
+  const editor = useBankAccountIdentityEditor(() => pristine.identity, bankAccountFormRules(editing === null));
+  const [role, setRole] = useState<InvoiceRoleFormState>(pristine.role);
+  const { reset } = editor;
 
   useEffect(() => {
     if (!open) return;
-    setForm(pristine);
-    resetFeedback();
-  }, [open, pristine, resetFeedback]);
+    reset(pristine.identity);
+    setRole(pristine.role);
+  }, [open, pristine, reset]);
+
+  const form = useMemo<BankAccountFormState>(() => ({ identity: editor.identity, role }), [editor.identity, role]);
+  const { saving, submit } = useBankAccountSubmission({ form, editor, editing, onSubmit, onOpenChange });
 
   // Σύγκριση περιεχομένου (ADR-912 §12.12): γράμμα που γράφτηκε και σβήστηκε ΔΕΝ είναι αλλαγή.
   const dirty = useUnsavedEdits(open, form, pristine);
   // Η «Αποθήκευση» της ερώτησης εξόδου τρέχει την ΙΔΙΑ υποβολή — με τον ίδιο έλεγχο πεδίων και την ίδια άρνηση.
   useUnsavedEditsSaver(dirty, submit);
 
-  const patchIdentity = (changes: Partial<BankAccountFormState['identity']>) =>
-    setForm((current) => ({ ...current, identity: { ...current.identity, ...changes } }));
-  const patchRole = (changes: Partial<InvoiceRoleFormState>) =>
-    setForm((current) => ({ ...current, role: { ...current.role, ...changes } }));
+  const patchRole = (changes: Partial<InvoiceRoleFormState>) => setRole((current) => ({ ...current, ...changes }));
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     void submit();
   };
 
-  return { form, dirty, patchIdentity, patchRole, errors, submitError, saving, handleSubmit };
+  return {
+    form, dirty, patchIdentity: editor.patch, patchRole,
+    errors: editor.errors, submitError: editor.submitError, saving, handleSubmit,
+  };
 }
 
 export function BankAccountDialog(props: BankAccountDialogProps) {
