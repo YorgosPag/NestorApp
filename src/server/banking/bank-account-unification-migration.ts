@@ -27,7 +27,6 @@
  * @see ADR-963 §6 · §9
  */
 
-import { isArchivedBankAccount } from '@/config/banking/bank-account-removal';
 import { resolveInvoiceDefault } from '@/subapps/accounting/services/payments/invoice-payment-accounts';
 import { cleanBIC, cleanIBAN, maskIBAN, validateIBAN } from '@/types/contacts/banking';
 import { bicAgreementWithIBAN } from '@/constants/greek-banks';
@@ -35,7 +34,7 @@ import { bicAgreementWithIBAN } from '@/constants/greek-banks';
 import { isPayloadOwnedByCompany } from '@/lib/auth/tenant-ownership';
 import { resolvePrimaryAccount } from './bank-account-invariants';
 import {
-  invoiceRoleOf, isLegacyAccountingDocument, projectCompanyBankAccounts,
+  invoiceRoleOf, isLegacyAccountingDocument, isLiveLegacyAccountingDocument, projectCompanyBankAccounts,
   type IdentityRecord, type InvoiceRole, type RoleDocument,
 } from './bank-account-projection';
 
@@ -333,8 +332,7 @@ function planInvoices(input: UnificationInput, draft: Draft, records: readonly I
  * §4.5.1) μένουν όπου είναι: μεταφορά θα τα ξανάφερνε στη λίστα της επαφής.
  */
 export function pendingLegacyDocuments(roles: readonly RoleDocument[]): RoleDocument[] {
-  return roles.filter((doc) =>
-    isLegacyAccountingDocument(doc.data) && text(doc.data.supersededBy) === null && !isArchivedBankAccount(doc.data));
+  return roles.filter((doc) => isLiveLegacyAccountingDocument(doc.data));
 }
 
 export function planBankAccountUnification(input: UnificationInput): UnificationPlan {

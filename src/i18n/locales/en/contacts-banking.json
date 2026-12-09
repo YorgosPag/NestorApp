@@ -46,6 +46,7 @@
       "setPrimary": "The account {bankName} was set as primary.",
       "setPrimaryError": "The primary account could not be set.",
       "updated": "The account {bankName} was updated successfully.",
+      "reactivated": "The existing account was reactivated — no second account with the same IBAN was added.",
       "created": "The account {bankName} was added successfully."
     },
     "impact": {

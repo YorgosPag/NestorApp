@@ -77,6 +77,11 @@ export function isLegacyAccountingDocument(data: Readonly<Record<string, unknown
   return str(data.iban) !== null;
 }
 
+/** Παλιό πλήρες έγγραφο που **ζει** ακόμη: ούτε αρχειοθετημένο ούτε συγχωνευμένο (`supersededBy`) σε ταυτότητα της επαφής. */
+export function isLiveLegacyAccountingDocument(data: Readonly<Record<string, unknown>>): boolean {
+  return isLegacyAccountingDocument(data) && !isArchivedBankAccount(data) && str(data.supersededBy) === null;
+}
+
 function isBankAccountType(value: string): value is BankAccountType {
   return (BANK_ACCOUNT_TYPES as readonly string[]).includes(value);
 }
@@ -137,9 +142,7 @@ function activeLegacyIbans(legacy: readonly RoleDocument[]): ReadonlySet<string>
 export function projectCompanyBankAccounts(input: ProjectionInput): BankAccountConfig[] {
   const identityIds = new Set(input.identities.map((identity) => identity.id));
   const rolesById = new Map(input.roles.map((doc) => [doc.id, doc]));
-  const legacy = input.roles.filter((doc) =>
-    isLegacyAccountingDocument(doc.data) && !identityIds.has(doc.id) && str(doc.data.supersededBy) === null
-    && !isArchivedBankAccount(doc.data));
+  const legacy = input.roles.filter((doc) => isLiveLegacyAccountingDocument(doc.data) && !identityIds.has(doc.id));
   const shadowed = activeLegacyIbans(legacy);
 
   const composed = input.identities.flatMap((identity) => {

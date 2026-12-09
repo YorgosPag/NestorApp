@@ -12,7 +12,7 @@ import {
   BankAccountMutationError, bankAccountMutationErrorFromBody, bankAccountMutationErrorOf,
 } from '@/services/banking/bank-account-mutation-error';
 import {
-  BANK_ACCOUNT_REFUSAL_KEY, bankAccountRefusalKey, isSelfContactRequired, namedBankAccountRefusalKey,
+  BANK_ACCOUNT_REFUSAL_KEY, bankAccountRefusalKey, isSelfContactRequired, namedBankAccountRefusalKey, reactivatableAccountOf,
 } from '../bank-account-refusals';
 
 /** Η τιμή ενός κλειδιού με τελείες μέσα σε locale JSON, ή `undefined`. */
@@ -91,5 +91,28 @@ describe('isBankAccountRefusalCode', () => {
     expect(isBankAccountRefusalCode('DuplicateBankAccountError')).toBe(true);
     expect(isBankAccountRefusalCode('Duplicate')).toBe(false);
     expect(isBankAccountRefusalCode(409)).toBe(false);
+  });
+});
+
+describe('«υπάρχει ήδη ανενεργός» ⇒ το id του υπάρχοντος φτάνει ως την οθόνη (ADR-963 Ε4)', () => {
+  const body = { success: false, error: 'x', errorCode: 'InactiveDuplicateBankAccountError', existingAccountId: 'bacc_old' };
+
+  it('Λογιστικό (apiClient): το id από το ωμό σώμα της άρνησης', () => {
+    const error = bankAccountMutationErrorOf(
+      new ApiClientError('x', 409, 'InactiveDuplicateBankAccountError', undefined, undefined, undefined, body),
+    );
+    expect(error).toMatchObject({ statusCode: 409, refusal: 'InactiveDuplicateBankAccountError', reactivatableAccountId: 'bacc_old' });
+    expect(reactivatableAccountOf(error)).toBe('bacc_old');
+  });
+
+  it('Επαφές (fetch): το id από το σώμα', () => {
+    expect(reactivatableAccountOf(bankAccountMutationErrorFromBody(409, body))).toBe('bacc_old');
+  });
+
+  it('μόνο η δική του άρνηση προσφέρει επανενεργοποίηση — ποτέ από id που έτυχε να υπάρχει στο σώμα', () => {
+    const otherRefusal = bankAccountMutationErrorFromBody(409, { ...body, errorCode: 'DuplicateBankAccountError' });
+    expect(reactivatableAccountOf(otherRefusal)).toBeNull();
+    expect(reactivatableAccountOf(bankAccountMutationErrorFromBody(409, { ...body, existingAccountId: '' }))).toBeNull();
+    expect(reactivatableAccountOf(new Error('offline'))).toBeNull();
   });
 });

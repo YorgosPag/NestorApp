@@ -117,6 +117,7 @@ export function BankAccountsSection({ defaultHolderName }: BankAccountsSectionPr
       <BankAccountDialog
         open={dialogOpen} onOpenChange={setDialogOpen} editing={editing}
         defaultHolderName={defaultHolderName} onSubmit={handleSubmit}
+        onReactivate={async (accountId) => { await bank.reactivateAccount(accountId); }}
       />
       <BankAccountStatusDialog
         change={statusChange?.kind === 'remove' ? null : statusChange} onClose={() => setStatusChange(null)}

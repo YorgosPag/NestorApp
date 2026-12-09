@@ -15,6 +15,7 @@ import 'server-only';
 import { getErrorMessage } from '@/lib/error-utils';
 import { isDomainRefusal, type DomainRefusalStatus } from '@/lib/errors/domain-refusal';
 import { createModuleLogger } from '@/lib/telemetry';
+import { bankAccountRefusalDetails } from '@/server/banking/bank-account-errors';
 import {
   createBankAccount, deactivateBankAccount, setPrimaryBankAccount, updateBankAccount,
   type BankAccountOwnerScope,
@@ -41,6 +42,8 @@ interface ErrorResult {
   error: string;
   status: DomainRefusalStatus | 500;
   code?: string;
+  /** Πεδία της άρνησης για το σώμα (`bankAccountRefusalDetails` — π.χ. `existingAccountId`). */
+  details?: Record<string, string>;
 }
 
 export type BankAccountServiceResult<T = void> = SuccessResult<T> | ErrorResult;
@@ -56,7 +59,8 @@ async function run<T>(
     return { success: true, data: await action() };
   } catch (error) {
     if (isDomainRefusal(error)) {
-      return { success: false, error: error.message, status: error.httpStatus, code: error.name };
+      const details = bankAccountRefusalDetails(error);
+      return { success: false, error: error.message, status: error.httpStatus, code: error.name, ...(details && { details }) };
     }
     const message = getErrorMessage(error, `Failed to ${operation} bank account`);
     logger.error(`${operation} bank account failed`, { contactId: scope.contactId, error: message });

@@ -29,6 +29,8 @@ const IDENTITIES = `${COLLECTIONS.CONTACTS}/${CONTACT}/${SUBCOLLECTIONS.BANK_ACC
 const ROLES = COLLECTIONS.ACCOUNTING_BANK_ACCOUNTS;
 const IBAN = 'GR1201704900000012345678901';
 const ACTOR = { companyId: COMPANY, performedBy: 'uid_admin', performedByName: null };
+/** Ό,τι ελέγχεται — με τη σειρά του `DELETION_REGISTRY['bank-account']`. */
+const CHECKED = [COLLECTIONS.ACCOUNTING_INVOICES, COLLECTIONS.ACCOUNTING_BANK_TRANSACTIONS, COLLECTIONS.ACCOUNTING_IMPORT_BATCHES];
 
 function seedWorkspace(): void {
   fake.seed(COLLECTIONS.COMPANIES, COMPANY, {
@@ -165,7 +167,7 @@ describe('previewCompanyBankAccountRemoval — η ΙΔΙΑ κρίση με τη�
   it('αχρησιμοποίητος ⇒ outcome «deleted»', async () => {
     seedIdentity('bacc_a');
     await expect(previewCompanyBankAccountRemoval(COMPANY, 'bacc_a'))
-      .resolves.toEqual({ outcome: 'deleted', blockedBy: null, usageUnknown: false, usage: [] });
+      .resolves.toEqual({ outcome: 'deleted', blockedBy: null, usageUnknown: false, usage: [], checked: CHECKED });
   });
 
   it('χρησιμοποιημένος ⇒ outcome «archived» + πού', async () => {
@@ -179,5 +181,47 @@ describe('previewCompanyBankAccountRemoval — η ΙΔΙΑ κρίση με τη�
   it('ενεργός ⇒ blockedBy «active», καμία προσφορά διαγραφής', async () => {
     seedIdentity('bacc_a', { isActive: true });
     await expect(previewCompanyBankAccountRemoval(COMPANY, 'bacc_a')).resolves.toMatchObject({ outcome: null, blockedBy: 'active' });
+  });
+});
+
+describe('ο server δεν εμπιστεύεται την προεπισκόπηση — ξανακρίνει τη στιγμή της διαγραφής', () => {
+  it('προεπισκόπηση «deleted», μετά εκδόθηκε παραστατικό ⇒ η διαγραφή αρχειοθετεί, δεν σβήνει', async () => {
+    seedIdentity('bacc_a');
+    seedRole('bacc_a');
+    await expect(previewCompanyBankAccountRemoval(COMPANY, 'bacc_a')).resolves.toMatchObject({ outcome: 'deleted' });
+    seedFrozenInvoiceUsing('bacc_a');
+    await expect(removeCompanyBankAccount(ACTOR, 'bacc_a', '8901')).resolves.toEqual({ accountId: 'bacc_a', outcome: 'archived' });
+    expect(fake.getData(IDENTITIES, 'bacc_a')).toMatchObject({ iban: IBAN, archivedBy: 'uid_admin' });
+  });
+
+  it('προεπισκόπηση «deleted», μετά ενεργοποιήθηκε ⇒ 409, καμία εγγραφή', async () => {
+    seedIdentity('bacc_a');
+    await expect(previewCompanyBankAccountRemoval(COMPANY, 'bacc_a')).resolves.toMatchObject({ outcome: 'deleted' });
+    fake.seed(IDENTITIES, 'bacc_a', { ...fake.getData(IDENTITIES, 'bacc_a'), isActive: true });
+    fake.clearWriteLog();
+    await expect(removeCompanyBankAccount(ACTOR, 'bacc_a', '8901')).rejects.toMatchObject({ name: 'ActiveBankAccountRemovalError', httpStatus: 409 });
+    expect(fake.writeLog()).toHaveLength(0);
+  });
+});
+
+describe('έλεγχος χρήσης που δεν ολοκληρώθηκε ⇒ ποτέ διαγραφή («δεν ξέρω» ≠ «καμία χρήση»)', () => {
+  it('προεπισκόπηση: usageUnknown, καμία προσφορά, και λέει ΠΟΙΟ δεν απάντησε', async () => {
+    seedIdentity('bacc_a');
+    fake.failReadsIn.add(COLLECTIONS.ACCOUNTING_BANK_TRANSACTIONS);
+    await expect(previewCompanyBankAccountRemoval(COMPANY, 'bacc_a')).resolves.toEqual({
+      outcome: null, blockedBy: null, usageUnknown: true,
+      usage: [{ collection: COLLECTIONS.ACCOUNTING_BANK_TRANSACTIONS, count: -1 }], checked: CHECKED,
+    });
+  });
+
+  it('διαγραφή: το ερώτημα μέσα στη συναλλαγή πέφτει ⇒ απόρριψη, καμία εγγραφή, κανένα Ιστορικό', async () => {
+    seedIdentity('bacc_a');
+    seedRole('bacc_a');
+    fake.failReadsIn.add(COLLECTIONS.ACCOUNTING_IMPORT_BATCHES);
+    await expect(removeCompanyBankAccount(ACTOR, 'bacc_a', '8901')).rejects.toThrow();
+    expect(fake.writeLog()).toHaveLength(0);
+    expect(fake.getData(IDENTITIES, 'bacc_a')).toBeDefined();
+    expect(fake.getData(ROLES, 'bacc_a')).toBeDefined();
+    expect(recordChange).not.toHaveBeenCalled();
   });
 });

@@ -26,4 +26,9 @@ export interface BankAccountFormProps {
   formId?: string;
   /** ADR-317: Hide internal Save/Cancel so the header owns submission */
   hideActions?: boolean;
+  /**
+   * Επανενεργοποίηση του **υπάρχοντος** ανενεργού λογαριασμού όταν ο server αρνηθεί δεύτερο με το ίδιο IBAN (ADR-963 Ε4).
+   * Χωρίς αυτό ⇒ η άρνηση δείχνει μόνο το μήνυμα.
+   */
+  onReactivate?: (accountId: string) => Promise<void>;
 }

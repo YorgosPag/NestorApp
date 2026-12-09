@@ -90,6 +90,8 @@
   },
   "refusals": {
     "duplicateIban": "An active account with this IBAN already exists.",
+    "inactiveDuplicateIban": "An inactive account with this IBAN already exists. Reactivate it from the list instead of adding a second one.",
+    "reactivateExisting": "Reactivate the existing account",
     "bicMismatch": "The BIC belongs to a different bank than the IBAN — correct the bank or the BIC.",
     "ibanImmutable": "The IBAN cannot be changed. Add a new account with the correct IBAN and deactivate this one.",
     "inactivePrimary": "An inactive account cannot be the primary account.",

@@ -65,7 +65,13 @@ export interface BankAccountRemovalPreview {
   readonly blockedBy: BankAccountRemovalBlock | null;
   /** Ο έλεγχος χρήσης απέτυχε — η οθόνη δεν προσφέρει διαγραφή. */
   readonly usageUnknown: boolean;
+  /** Όπου βρέθηκε χρήση (`count > 0`) ή όπου ο έλεγχος απέτυχε (`count: -1`). */
   readonly usage: readonly BankAccountUsage[];
+  /**
+   * **Τι ελέγχθηκε** — οι συλλογές του `DELETION_REGISTRY['bank-account']`, με τη σειρά του μητρώου. Η οθόνη δείχνει
+   * «Ελέγχθηκαν: …» από εδώ, ποτέ από δική της λίστα: νέα εξάρτηση στο μητρώο ⇒ φαίνεται χωρίς αλλαγή στην οθόνη.
+   */
+  readonly checked: readonly string[];
 }
 
 /** Η απάντηση της εκτέλεσης `POST …/removal`. */

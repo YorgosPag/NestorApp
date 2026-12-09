@@ -22,7 +22,8 @@ import { Spinner } from '@/components/ui/spinner';
 import { InfoLabel } from '@/components/ui/InfoLabel';
 import { FormField } from '@/components/ui/form/FormComponents';
 import { BankAccountIdentityFields } from '@/components/banking/BankAccountIdentityFields';
-import { bankAccountRefusalKey } from '@/components/banking/bank-account-refusals';
+import { bankAccountRefusalKey, reactivatableAccountOf } from '@/components/banking/bank-account-refusals';
+import { BankAccountRefusalNotice } from '@/components/banking/BankAccountRefusalNotice';
 import { useBankAccountIdentityEditor, type BankAccountIdentityEditor } from '@/components/banking/useBankAccountIdentityEditor';
 import { BANK_ACCOUNT_TYPES, type BankAccountConfig } from '../../types';
 import {
@@ -38,6 +39,8 @@ interface BankAccountDialogProps {
   /** Η επωνυμία της εταιρείας — προτεινόμενος δικαιούχος */
   defaultHolderName: string;
   onSubmit: (form: BankAccountFormState, editing: BankAccountConfig | null) => Promise<void>;
+  /** Επανενεργοποίηση του υπάρχοντος ανενεργού όταν ο server αρνηθεί δεύτερο με το ίδιο IBAN (ADR-963 Ε4). */
+  onReactivate: (accountId: string) => Promise<void>;
 }
 
 /** Η φόρμα όπως θα ήταν αν δεν την άγγιζε κανείς — η ΙΔΙΑ συνάρτηση που τη γεμίζει σε κάθε άνοιγμα. */
@@ -66,7 +69,7 @@ function useBankAccountSubmission({ form, editor, editing, onSubmit, onOpenChang
       onOpenChange(false);
       return true;
     } catch (cause) {
-      editor.refuse(bankAccountRefusalKey(cause));
+      editor.refuse(bankAccountRefusalKey(cause), reactivatableAccountOf(cause));
       return false;
     } finally {
       setSaving(false);
@@ -77,7 +80,7 @@ function useBankAccountSubmission({ form, editor, editing, onSubmit, onOpenChang
 }
 
 /** Κατάσταση της φόρμας: επαναφορά σε κάθε άνοιγμα, δήλωση αλλαγών, «Αποθήκευση» για την ερώτηση εξόδου. */
-function useBankAccountForm({ open, onOpenChange, editing, defaultHolderName, onSubmit }: BankAccountDialogProps) {
+function useBankAccountForm({ open, onOpenChange, editing, defaultHolderName, onSubmit, onReactivate }: BankAccountDialogProps) {
   const pristine = useMemo(() => pristineFormOf(editing, defaultHolderName), [editing, defaultHolderName]);
   const editor = useBankAccountIdentityEditor(() => pristine.identity, bankAccountFormRules(editing === null));
   const [role, setRole] = useState<InvoiceRoleFormState>(pristine.role);
@@ -104,16 +107,22 @@ function useBankAccountForm({ open, onOpenChange, editing, defaultHolderName, on
     void submit();
   };
 
+  // Επανενεργοποιήθηκε ο υπάρχων ⇒ ό,τι γράφτηκε εδώ δεν χρειάζεται: κλείνει χωρίς ερώτηση εξόδου (ο άνθρωπος το επέλεξε).
+  const reactivateExisting = async (accountId: string) => {
+    await onReactivate(accountId);
+    onOpenChange(false);
+  };
+
   return {
-    form, dirty, patchIdentity: editor.patch, patchRole,
-    errors: editor.errors, submitError: editor.submitError, saving, handleSubmit,
+    form, dirty, patchIdentity: editor.patch, patchRole, errors: editor.errors, saving, handleSubmit,
+    refusal: { messageKey: editor.submitError, reactivatableAccountId: editor.reactivatableAccountId, onReactivate: reactivateExisting },
   };
 }
 
 export function BankAccountDialog(props: BankAccountDialogProps) {
   const { open, onOpenChange, editing } = props;
   const { t } = useTranslation(['accounting', 'banking']);
-  const { form, dirty, patchIdentity, patchRole, errors, submitError, saving, handleSubmit } = useBankAccountForm(props);
+  const { form, dirty, patchIdentity, patchRole, errors, refusal, saving, handleSubmit } = useBankAccountForm(props);
 
   // Esc · ✕ · «Ακύρωση»: ΜΙΑ πόρτα εξόδου — ρωτά πριν χαθεί ό,τι γράφτηκε. Το κλικ έξω δεν κλείνει ποτέ.
   const requestOpenChange = (next: boolean) => {
@@ -134,7 +143,7 @@ export function BankAccountDialog(props: BankAccountDialogProps) {
             disabled={saving} accountTypes={BANK_ACCOUNT_TYPES} showBankDetails={false} holderRequired
           />
           <InvoiceRoleFields role={form.role} disabled={saving} onChange={patchRole} />
-          {submitError && <p role="alert" className="text-sm text-destructive">{t(`banking:${submitError}`)}</p>}
+          <BankAccountRefusalNotice {...refusal} disabled={saving} />
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => requestOpenChange(false)} disabled={saving}>
               {t('setup.bankAccounts.cancel')}

@@ -5,10 +5,11 @@
 
 import { resolveExclusiveChoice } from '@/lib/selection/resolve-exclusive-choice';
 import {
-  BicIbanMismatchError, DuplicateBankAccountError, IbanImmutableError, InactivePrimaryError,
+  BicIbanMismatchError, DuplicateBankAccountError, IbanImmutableError, InactiveDuplicateBankAccountError, InactivePrimaryError,
+  bankAccountRefusalDetails,
 } from '../bank-account-errors';
 import {
-  assertBicAgreesWithIban, assertIbanUnchanged, assertPrimaryRequestAllowed, assertUniqueActiveIban,
+  assertBicAgreesWithIban, assertIbanNotHeld, assertIbanUnchanged, assertPrimaryRequestAllowed, assertUniqueActiveIban,
   resolvePrimaryAccount, type PrimaryCandidate,
 } from '../bank-account-invariants';
 
@@ -36,7 +37,7 @@ describe('resolveExclusiveChoice — ποτέ δύο, ποτέ μηδέν όσο
   });
 });
 
-describe('assertUniqueActiveIban — μοναδικός μόνο μεταξύ ενεργών (Ε4)', () => {
+describe('assertUniqueActiveIban — επανενεργοποίηση: μοναδικός μεταξύ ενεργών (Ε4)', () => {
   const accounts = [
     { id: 'a', iban: PIRAEUS_IBAN, isActive: true },
     { id: 'b', iban: OTHER_IBAN, isActive: false },
@@ -51,6 +52,33 @@ describe('assertUniqueActiveIban — μοναδικός μόνο μεταξύ ε
   });
   it('ο ίδιος ο λογαριασμός δεν συγκρούεται με τον εαυτό του', () => {
     expect(() => assertUniqueActiveIban(accounts, PIRAEUS_IBAN, 'a')).not.toThrow();
+  });
+});
+
+describe('assertIbanNotHeld — νέος λογαριασμός: ένα IBAN ανά κάτοχο, και στους ανενεργούς (Ε4 · πρότυπο Odoo)', () => {
+  it('ίδιο IBAN σε ενεργό (με κενά/πεζά) ⇒ 409 DuplicateBankAccountError', () => {
+    const accounts = [{ id: 'a', iban: PIRAEUS_IBAN, isActive: true }];
+    expect(() => assertIbanNotHeld(accounts, 'gr16 0172 0010 0050 0101 2345 678')).toThrow(DuplicateBankAccountError);
+  });
+  it('ίδιο IBAN μόνο σε ανενεργό ⇒ 409 InactiveDuplicateBankAccountError με το id του (επανενεργοποίηση, όχι δεύτερο)', () => {
+    const accounts = [{ id: 'b', iban: OTHER_IBAN, isActive: false }];
+    let caught: unknown = null;
+    try { assertIbanNotHeld(accounts, ` ${OTHER_IBAN.toLowerCase()} `); } catch (error) { caught = error; }
+    expect(caught).toBeInstanceOf(InactiveDuplicateBankAccountError);
+    expect(caught).toMatchObject({ httpStatus: 409, existingAccountId: 'b', name: 'InactiveDuplicateBankAccountError' });
+  });
+  it('δύο ανενεργοί (διπλότυπα πριν από τον κανόνα) ⇒ ίδια άρνηση· ενεργός ανάμεσά τους ⇒ η άρνηση του ενεργού', () => {
+    const inactive = [{ id: 'b1', iban: OTHER_IBAN, isActive: false }, { id: 'b2', iban: OTHER_IBAN, isActive: false }];
+    expect(() => assertIbanNotHeld(inactive, OTHER_IBAN)).toThrow(InactiveDuplicateBankAccountError);
+    expect(() => assertIbanNotHeld([...inactive, { id: 'b3', iban: OTHER_IBAN, isActive: true }], OTHER_IBAN))
+      .toThrow(DuplicateBankAccountError);
+  });
+  it('άλλο IBAN ⇒ δεκτό', () => {
+    expect(() => assertIbanNotHeld([{ id: 'a', iban: PIRAEUS_IBAN, isActive: false }], OTHER_IBAN)).not.toThrow();
+  });
+  it('το σώμα της άρνησης κουβαλά ΜΟΝΟ το id του υπάρχοντος — ποτέ IBAN· άλλες αρνήσεις τίποτα', () => {
+    expect(bankAccountRefusalDetails(new InactiveDuplicateBankAccountError(OTHER_IBAN, 'b'))).toEqual({ existingAccountId: 'b' });
+    expect(bankAccountRefusalDetails(new DuplicateBankAccountError(OTHER_IBAN))).toBeUndefined();
   });
 });
 

@@ -72,10 +72,21 @@ function RemovalExplanation({ state }: { state: PreviewState }) {
     const key = preview.blockedBy === 'active' ? 'setup.bankAccounts.remove.blockedActive' : 'setup.bankAccounts.remove.blockedDefault';
     return <p role="alert" className="text-sm text-destructive">{t(key)}</p>;
   }
+  const label = (collection: string) => t(USAGE_KEY[collection] ?? OTHER_USAGE_KEY);
+  if (preview.usageUnknown) {
+    const failed = preview.usage.filter((entry) => entry.count < 0).map((entry) => label(entry.collection)).join(', ');
+    return <p role="alert" className="text-sm text-destructive">{t('setup.bankAccounts.remove.usageUnknown', { failed })}</p>;
+  }
   if (preview.outcome === null) return <p role="alert" className="text-sm text-destructive">{t('setup.bankAccounts.remove.checkFailed')}</p>;
-  if (preview.outcome === 'deleted') return <p className="text-sm">{t('setup.bankAccounts.remove.deleteExplanation')}</p>;
-  const usage = preview.usage.map((entry) => t(USAGE_KEY[entry.collection] ?? OTHER_USAGE_KEY)).join(', ');
-  return <p className="text-sm">{t('setup.bankAccounts.remove.archiveExplanation', { usage })}</p>;
+  const explanation = preview.outcome === 'deleted'
+    ? t('setup.bankAccounts.remove.deleteExplanation')
+    : t('setup.bankAccounts.remove.archiveExplanation', { usage: preview.usage.map((entry) => label(entry.collection)).join(', ') });
+  return (
+    <>
+      <p className="text-sm">{explanation}</p>
+      <p className="text-sm text-muted-foreground">{t('setup.bankAccounts.remove.checked', { checked: preview.checked.map(label).join(', ') })}</p>
+    </>
+  );
 }
 
 interface BankAccountRemoveDialogProps {

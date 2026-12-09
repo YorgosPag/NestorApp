@@ -62,7 +62,7 @@ export class FakeDocRef {
   }
 
   async get(): Promise<FakeDocSnapshot> {
-    assertReadable(this.ctx);
+    assertReadable(this.ctx, this.collectionName);
     return snapshotOf(this, this.bucket.get(this.id));
   }
 
@@ -159,7 +159,7 @@ export class FakeQuery {
   }
 
   async get(): Promise<FakeQuerySnapshot> {
-    assertReadable(this.ctx);
+    assertReadable(this.ctx, this.collectionName);
     const docs = runQuery(this.scan(), this.spec).map((row) => {
       const ref = new FakeDocRef(this.ctx, row.path, row.id);
       const data = this.projected(row.data);

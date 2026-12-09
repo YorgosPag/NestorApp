@@ -12,6 +12,7 @@ import { BankAccountMutationError } from '@/services/banking/bank-account-mutati
 /** Κλειδιά του namespace `banking`. */
 export const BANK_ACCOUNT_REFUSAL_KEY: Readonly<Record<BankAccountRefusalCode, string>> = {
   DuplicateBankAccountError: 'refusals.duplicateIban',
+  InactiveDuplicateBankAccountError: 'refusals.inactiveDuplicateIban',
   BicIbanMismatchError: 'refusals.bicMismatch',
   IbanImmutableError: 'refusals.ibanImmutable',
   InactivePrimaryError: 'refusals.inactivePrimary',
@@ -43,6 +44,16 @@ export function bankAccountRefusalKey(cause: unknown): string {
   const named = namedBankAccountRefusalKey(cause);
   if (named !== null) return named;
   return cause instanceof BankAccountMutationError && cause.statusCode === 404 ? NOT_FOUND_KEY : FALLBACK_KEY;
+}
+
+/**
+ * Η άρνηση λέει «υπάρχει ήδη **ανενεργός** με αυτό το IBAN» ⇒ το id του, ώστε η οθόνη να προσφέρει επανενεργοποίηση
+ * (ADR-963 Ε4 — ένας λογαριασμός ανά IBAN, ποτέ δεύτερος). Κάθε άλλη αποτυχία ⇒ `null`.
+ */
+export function reactivatableAccountOf(cause: unknown): string | null {
+  return cause instanceof BankAccountMutationError && cause.refusal === 'InactiveDuplicateBankAccountError'
+    ? cause.reactivatableAccountId
+    : null;
 }
 
 /** Η άρνηση ζητά πρόσφατη σύνδεση — η οθόνη ανοίγει την επιβεβαίωση ταυτότητας και ξαναστέλνει (ADR-963 §4.10). */

@@ -8,7 +8,9 @@
  */
 
 import { ApiClientError } from '@/lib/api/api-client-types';
-import { isBankAccountRefusalCode, type BankAccountRefusalCode } from '@/config/banking/bank-account-refusal-codes';
+import {
+  isBankAccountRefusalCode, reactivatableAccountIdOf, type BankAccountRefusalCode,
+} from '@/config/banking/bank-account-refusal-codes';
 
 export class BankAccountMutationError extends Error {
   constructor(
@@ -16,6 +18,8 @@ export class BankAccountMutationError extends Error {
     readonly statusCode: number | null,
     /** Η άρνηση του τομέα, ή `null` (βλάβη, δίκτυο, επικύρωση σχήματος) */
     readonly refusal: BankAccountRefusalCode | null,
+    /** Ο υπάρχων ανενεργός λογαριασμός με το ίδιο IBAN (`InactiveDuplicateBankAccountError`), ή `null` */
+    readonly reactivatableAccountId: string | null = null,
   ) {
     super(`Bank account mutation failed (${refusal ?? statusCode ?? 'network'})`);
     this.name = 'BankAccountMutationError';
@@ -26,11 +30,13 @@ export class BankAccountMutationError extends Error {
 export function bankAccountMutationErrorOf(cause: unknown): BankAccountMutationError {
   if (cause instanceof BankAccountMutationError) return cause;
   if (!ApiClientError.isApiClientError(cause)) return new BankAccountMutationError(null, null);
-  return new BankAccountMutationError(cause.statusCode, isBankAccountRefusalCode(cause.errorCode) ? cause.errorCode : null);
+  return new BankAccountMutationError(
+    cause.statusCode, isBankAccountRefusalCode(cause.errorCode) ? cause.errorCode : null, reactivatableAccountIdOf(cause.errorBody),
+  );
 }
 
 /** Από απάντηση `fetch` που δεν πέτυχε (σώμα `{ success:false, error, errorCode? }`). */
 export function bankAccountMutationErrorFromBody(status: number, body: unknown): BankAccountMutationError {
   const code = typeof body === 'object' && body !== null ? (body as { readonly errorCode?: unknown }).errorCode : undefined;
-  return new BankAccountMutationError(status, isBankAccountRefusalCode(code) ? code : null);
+  return new BankAccountMutationError(status, isBankAccountRefusalCode(code) ? code : null, reactivatableAccountIdOf(body));
 }

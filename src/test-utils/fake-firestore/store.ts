@@ -79,15 +79,15 @@ export class FakeStore {
 /** Ό,τι χρειάζονται οι αναφορές από τη «βάση» — χωρίς να εισάγουν την ίδια την κλάση (καμία κυκλική εξάρτηση). */
 export interface FakeContext {
   readonly store: FakeStore;
-  /** Συνάρτηση, όχι τιμή: ο διακόπτης βλάβης γυρίζει **μετά** τη δημιουργία των αναφορών. */
-  readonly failing: () => boolean;
+  /** Συνάρτηση, όχι τιμή: ο διακόπτης βλάβης γυρίζει **μετά** τη δημιουργία των αναφορών. Ρωτά ανά συλλογή. */
+  readonly failing: (collection: string) => boolean;
 }
 
 /** Η βλάβη ανάγνωσης — «δεν μάθαμε» ≠ «δεν υπάρχει» (ADR-749 §5). */
 export const FAKE_UNAVAILABLE = 'FAKE_FIRESTORE_UNAVAILABLE';
 
-export function assertReadable(ctx: FakeContext): void {
-  if (ctx.failing()) throw new Error(FAKE_UNAVAILABLE);
+export function assertReadable(ctx: FakeContext, collection: string): void {
+  if (ctx.failing(collection)) throw new Error(FAKE_UNAVAILABLE);
 }
 
 /** Σφάλμα με κωδικό gRPC, όπως το SDK (6 = ALREADY_EXISTS, 5 = NOT_FOUND, 10 = ABORTED) — ADR-864 §20. */

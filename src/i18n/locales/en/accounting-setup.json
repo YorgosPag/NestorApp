@@ -312,6 +312,8 @@
         "blockedActive": "This account is active. Deactivate it first.",
         "blockedDefault": "This account is the default for invoices. Make another account the default first.",
         "checkFailed": "Could not check whether this account has been used. Please try again.",
+        "checked": "Checked: {checked}.",
+        "usageUnknown": "The usage check did not complete — no answer from: {failed}. Deletion is not allowed until everything has been checked. Please try again shortly.",
         "forbidden": "Only company administrators can delete a bank account.",
         "digitsLabel": "To confirm, type the last 4 digits of the IBAN",
         "confirmDelete": "Delete permanently",

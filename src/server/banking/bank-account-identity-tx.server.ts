@@ -33,7 +33,7 @@ import type { BankAccountInput, BankAccountUpdate } from '@/types/contacts/banki
 
 import { BankAccountNotFoundError, BankAccountOwnerNotFoundError, InvalidBankAccountInputError } from './bank-account-errors';
 import {
-  assertBicAgreesWithIban, assertIbanUnchanged, assertPrimaryRequestAllowed, assertUniqueActiveIban,
+  assertBicAgreesWithIban, assertIbanNotHeld, assertIbanUnchanged, assertPrimaryRequestAllowed, assertUniqueActiveIban,
   resolvePrimaryAccount,
 } from './bank-account-invariants';
 import type { IdentityRecord } from './bank-account-projection';
@@ -213,7 +213,7 @@ export async function stageCreateBankAccount(
   assertPrimaryRequestAllowed(input.isActive, input.isPrimary);
   const accountId = generateBankAccountId();
   const accounts = await readOwnerAccounts(db, tx, scope);
-  if (input.isActive) assertUniqueActiveIban(accounts, iban, null);
+  assertIbanNotHeld(accounts, iban);
 
   const { primaryId, flips } = planPrimary(accounts, {
     id: accountId, isActive: input.isActive, isPrimary: false, createdAtMs: Number.MAX_SAFE_INTEGER,

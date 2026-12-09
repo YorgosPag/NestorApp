@@ -9,6 +9,7 @@ import { z } from 'zod';
 
 import { ApiError } from '@/lib/api/api-error-types';
 import { isDomainRefusal } from '@/lib/errors/domain-refusal';
+import { bankAccountRefusalDetails } from '@/server/banking/bank-account-errors';
 import type { AuthContext } from '@/lib/auth';
 import { createAccountingServices } from '@/subapps/accounting/services/create-accounting-services';
 import { createAuditedRepository } from '@/subapps/accounting/services/audited-repository-wrapper';
@@ -74,7 +75,8 @@ export async function withBankAccountErrors<T>(operation: () => Promise<T>): Pro
   } catch (error) {
     // `errorCode` (3ο όρισμα) = το κανάλι που ΔΙΑΒΑΖΕΙ ο client (`ApiClientError.errorCode`, ADR-284). Πριν (Βήμα 3)
     // πήγαινε ως `details.code` ⇒ έφτανε στο σώμα αλλά κανένας δεν το διάβαζε (ADR-963 Βήμα 8).
-    if (isDomainRefusal(error)) throw new ApiError(error.httpStatus, error.message, error.name);
+    // `details` απλώνεται στο σώμα (`define-route`): π.χ. `existingAccountId` ⇒ «Επανενεργοποίηση» στην οθόνη (ADR-963 Ε4).
+    if (isDomainRefusal(error)) throw new ApiError(error.httpStatus, error.message, error.name, bankAccountRefusalDetails(error));
     throw error;
   }
 }

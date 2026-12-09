@@ -24,6 +24,8 @@ interface EditorState {
   readonly errors: BankAccountIdentityErrors;
   /** Κλειδί i18n της άρνησης του server (`banking:*`), ή `null`. */
   readonly submitError: string | null;
+  /** Η άρνηση έδειξε υπάρχοντα **ανενεργό** λογαριασμό με το ίδιο IBAN ⇒ προσφέρεται επανενεργοποίηση (ADR-963 Ε4). */
+  readonly reactivatableAccountId: string | null;
   /** Έγινε έστω μία υποβολή ⇒ ο έλεγχος είναι πλέον ζωντανός. */
   readonly submitted: boolean;
 }
@@ -32,11 +34,11 @@ type EditorAction =
   | { readonly type: 'patch'; readonly changes: Partial<BankAccountIdentityState>; readonly rules: BankAccountIdentityRules }
   | { readonly type: 'validate'; readonly errors: BankAccountIdentityErrors }
   | { readonly type: 'rules'; readonly rules: BankAccountIdentityRules }
-  | { readonly type: 'refused'; readonly key: string }
+  | { readonly type: 'refused'; readonly key: string; readonly reactivatableAccountId: string | null }
   | { readonly type: 'reset'; readonly identity: BankAccountIdentityState };
 
 function freshState(identity: BankAccountIdentityState): EditorState {
-  return { identity, errors: {}, submitError: null, submitted: false };
+  return { identity, errors: {}, submitError: null, reactivatableAccountId: null, submitted: false };
 }
 
 function editorReducer(state: EditorState, action: EditorAction): EditorState {
@@ -44,14 +46,14 @@ function editorReducer(state: EditorState, action: EditorAction): EditorState {
     case 'patch': {
       const identity = { ...state.identity, ...action.changes };
       const errors = reconcileIdentityErrors(state.errors, state.identity, identity, state.submitted ? action.rules : null);
-      return { ...state, identity, errors, submitError: null };
+      return { ...state, identity, errors, submitError: null, reactivatableAccountId: null };
     }
     case 'validate':
-      return { ...state, errors: action.errors, submitError: null, submitted: true };
+      return { ...state, errors: action.errors, submitError: null, reactivatableAccountId: null, submitted: true };
     case 'rules':
       return state.submitted ? { ...state, errors: bankAccountIdentityErrors(state.identity, action.rules) } : state;
     case 'refused':
-      return { ...state, submitError: action.key };
+      return { ...state, submitError: action.key, reactivatableAccountId: action.reactivatableAccountId };
     case 'reset':
       return freshState(action.identity);
   }
@@ -61,10 +63,11 @@ export interface BankAccountIdentityEditor {
   readonly identity: BankAccountIdentityState;
   readonly errors: BankAccountIdentityErrors;
   readonly submitError: string | null;
+  readonly reactivatableAccountId: string | null;
   readonly patch: (changes: Partial<BankAccountIdentityState>) => void;
   /** Κρίνει όλα τα πεδία· `true` ⇒ μπορεί να σταλεί. */
   readonly validate: () => boolean;
-  readonly refuse: (key: string) => void;
+  readonly refuse: (key: string, reactivatableAccountId?: string | null) => void;
   readonly reset: (identity: BankAccountIdentityState) => void;
 }
 
@@ -89,8 +92,12 @@ export function useBankAccountIdentityEditor(
     return !hasIdentityErrors(errors);
   }, [state.identity, isCreate, holderRequired]);
 
-  const refuse = useCallback((key: string) => dispatch({ type: 'refused', key }), []);
+  const refuse = useCallback((key: string, reactivatableAccountId: string | null = null) =>
+    dispatch({ type: 'refused', key, reactivatableAccountId }), []);
   const reset = useCallback((identity: BankAccountIdentityState) => dispatch({ type: 'reset', identity }), []);
 
-  return { identity: state.identity, errors: state.errors, submitError: state.submitError, patch, validate, refuse, reset };
+  return {
+    identity: state.identity, errors: state.errors, submitError: state.submitError,
+    reactivatableAccountId: state.reactivatableAccountId, patch, validate, refuse, reset,
+  };
 }

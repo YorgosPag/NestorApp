@@ -23,7 +23,8 @@ import { BankAccountIdentityFields } from './BankAccountIdentityFields';
 import {
   bankAccountIdentityOf, cleanedBankAccountIdentity, emptyBankAccountIdentity, type BankAccountIdentityState,
 } from './bank-account-identity-state';
-import { bankAccountRefusalKey } from './bank-account-refusals';
+import { bankAccountRefusalKey, reactivatableAccountOf } from './bank-account-refusals';
+import { BankAccountRefusalNotice } from './BankAccountRefusalNotice';
 import { useBankAccountIdentityEditor } from './useBankAccountIdentityEditor';
 import type { BankAccountFormProps } from './bank-account-form-types';
 
@@ -64,20 +65,21 @@ function useContactBankAccountForm({ account, contactName, onSubmit }: BankAccou
     try {
       await onSubmit(bankAccountInputOf(editor.identity, flags));
     } catch (cause) {
-      editor.refuse(bankAccountRefusalKey(cause));
+      editor.refuse(bankAccountRefusalKey(cause), reactivatableAccountOf(cause));
     }
   };
 
   return {
     identity: editor.identity, patchIdentity: editor.patch, flags, setFlags,
-    errors: editor.errors, submitError: editor.submitError, handleSubmit,
+    errors: editor.errors, submitError: editor.submitError, reactivatableAccountId: editor.reactivatableAccountId, handleSubmit,
   };
 }
 
 export function BankAccountForm(props: BankAccountFormProps) {
-  const { account, onCancel, loading = false, className, formId, hideActions = false } = props;
-  const { t } = useTranslation('banking');
-  const { identity, patchIdentity, flags, setFlags, errors, submitError, handleSubmit } = useContactBankAccountForm(props);
+  const { account, onCancel, onReactivate, loading = false, className, formId, hideActions = false } = props;
+  const {
+    identity, patchIdentity, flags, setFlags, errors, submitError, reactivatableAccountId, handleSubmit,
+  } = useContactBankAccountForm(props);
 
   return (
     <form id={formId} onSubmit={handleSubmit} className={cn('space-y-6', className)} noValidate>
@@ -86,9 +88,9 @@ export function BankAccountForm(props: BankAccountFormProps) {
         disabled={loading} accountTypes={ACCOUNT_TYPE_OPTIONS} showBankDetails holderRequired={false}
       />
       <ContactAccountFlagFields flags={flags} disabled={loading} onChange={(changes) => setFlags((f) => ({ ...f, ...changes }))} />
-      {submitError && (
-        <p role="alert" className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{t(submitError)}</p>
-      )}
+      <BankAccountRefusalNotice
+        messageKey={submitError} reactivatableAccountId={reactivatableAccountId} onReactivate={onReactivate} disabled={loading}
+      />
       {!hideActions && <BankAccountFormActions isEditing={account !== undefined} loading={loading} onCancel={onCancel} />}
     </form>
   );

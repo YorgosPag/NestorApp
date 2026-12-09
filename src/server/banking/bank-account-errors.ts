@@ -9,16 +9,30 @@
  * @see ADR-963 §4.2 · ADR-ACC-008 §2
  */
 
-import type { BankAccountRefusalCode } from '@/config/banking/bank-account-refusal-codes';
+import { REACTIVATABLE_ACCOUNT_FIELD, type BankAccountRefusalCode } from '@/config/banking/bank-account-refusal-codes';
 import { DomainRefusal } from '@/lib/errors/domain-refusal';
 
-/** Το IBAN υπάρχει ήδη σε **ενεργό** λογαριασμό του ίδιου κατόχου (ADR-963 Ε4: μοναδικότητα μόνο μεταξύ ενεργών). */
+/** Το IBAN υπάρχει ήδη σε **ενεργό** λογαριασμό του ίδιου κατόχου (ADR-963 §4.2 · Ε4). */
 export class DuplicateBankAccountError extends DomainRefusal {
   readonly httpStatus = 409;
 
   constructor(readonly iban: string) {
     super('An active bank account with this IBAN already exists');
     this.name = 'DuplicateBankAccountError' satisfies BankAccountRefusalCode;
+  }
+}
+
+/**
+ * Νέος λογαριασμός με IBAN που ο κάτοχος έχει ήδη **ανενεργό** ⇒ άρνηση, με το id του υπάρχοντος: επανενεργοποίηση,
+ * ποτέ δεύτερο έγγραφο (ADR-963 §4.2 · Ε4 — πρότυπο Odoo `res.partner.bank`: «already exists … but is archived.
+ * Please unarchive it instead»). Ο αρχειοθετημένος (`archivedAt`) δεν μετρά: δεν υπάρχει για κανέναν αναγνώστη.
+ */
+export class InactiveDuplicateBankAccountError extends DomainRefusal {
+  readonly httpStatus = 409;
+
+  constructor(readonly iban: string, readonly existingAccountId: string) {
+    super('An inactive bank account with this IBAN already exists — reactivate it instead');
+    this.name = 'InactiveDuplicateBankAccountError' satisfies BankAccountRefusalCode;
   }
 }
 
@@ -185,4 +199,14 @@ export class ReauthenticationRequiredError extends DomainRefusal {
     super('This action requires a recent sign-in');
     this.name = 'ReauthenticationRequiredError' satisfies BankAccountRefusalCode;
   }
+}
+
+/**
+ * Τα πεδία που μια άρνηση προσθέτει στο σώμα της απάντησης (Λογιστικό: `ApiError.details` · Επαφές: σώμα της υπηρεσίας).
+ * Ποτέ IBAN — μόνο id λογαριασμού του **ίδιου** κατόχου, που ο καλών ήδη βλέπει στη λίστα του.
+ */
+export function bankAccountRefusalDetails(error: DomainRefusal): Record<string, string> | undefined {
+  return error instanceof InactiveDuplicateBankAccountError
+    ? { [REACTIVATABLE_ACCOUNT_FIELD]: error.existingAccountId }
+    : undefined;
 }

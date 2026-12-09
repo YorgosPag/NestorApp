@@ -204,6 +204,15 @@ export function ContactBankingTab({
     }
   };
 
+  /** Άρνηση «υπάρχει ανενεργός με αυτό το IBAN» ⇒ επανενεργοποίηση του υπάρχοντος, ποτέ δεύτερος (ADR-963 Ε4). */
+  const handleReactivateExisting = async (accountId: string) => {
+    if (!contactId) return;
+    await updateBankAccountWithPolicy({ contactId, accountId, updates: { isActive: true } });
+    success(t('bankingTab.toasts.reactivated'));
+    setIsFormOpen(false);
+    setEditingAccount(undefined);
+  };
+
   const handleFormSubmit = async (formData: BankAccountInput) => {
     if (!contactId) return;
 
@@ -348,6 +357,7 @@ export function ContactBankingTab({
               </header>
               <BankAccountForm
                 onSubmit={handleFormSubmit}
+                onReactivate={handleReactivateExisting}
                 onCancel={handleFormCancel}
                 loading={actionLoading}
                 contactName={getContactDisplayName(data)}
@@ -429,6 +439,7 @@ export function ContactBankingTab({
             <BankAccountForm
               account={editingAccount}
               onSubmit={handleFormSubmit}
+              onReactivate={handleReactivateExisting}
               onCancel={handleFormCancel}
               contactName={getContactDisplayName(data)}
               loading={actionLoading}

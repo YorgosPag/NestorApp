@@ -27,7 +27,7 @@ import 'server-only';
 import type { DocumentReference, Firestore, Transaction } from 'firebase-admin/firestore';
 
 import {
-  BANK_ACCOUNT_ARCHIVE_FIELDS, isArchivedBankAccount, matchesConfirmationDigits,
+  BANK_ACCOUNT_ARCHIVE_FIELDS, matchesConfirmationDigits,
   type BankAccountRemovalPreview, type BankAccountRemovalResult, type BankAccountUsage,
 } from '@/config/banking/bank-account-removal';
 import { verificationOf } from '@/config/banking/bank-account-verification';
@@ -47,7 +47,7 @@ import {
 import { recordBankAccountHistory, removedAccountChanges, type BankAccountHistoryActor } from './bank-account-history.server';
 import { readOwnerAccounts } from './bank-account-identity-tx.server';
 import { findInvoiceRole, invoiceRoleRef, readCompanyBankAccounts, readRoleDocumentsInTx } from './bank-account-invoice-role.server';
-import { composeBankAccount, isLegacyAccountingDocument, type RoleDocument } from './bank-account-projection';
+import { composeBankAccount, isLiveLegacyAccountingDocument, type RoleDocument } from './bank-account-projection';
 import { decideBankAccountRemoval, type RemovalDecision, type RemovalSubject } from './bank-account-removal-policy';
 
 const logger = createModuleLogger('BankAccountRemoval');
@@ -80,8 +80,7 @@ async function readSelfContactIdOrNull(db: Firestore, tx: Transaction, companyId
 /** Παλιό πλήρες έγγραφο του Λογιστικού που δεν έχει μεταφερθεί ούτε αρχειοθετηθεί. */
 function legacyTargetOf(db: Firestore, roles: readonly RoleDocument[], accountId: string): RemovalTarget | null {
   const doc = roles.find((candidate) => candidate.id === accountId);
-  if (!doc || !isLegacyAccountingDocument(doc.data) || isArchivedBankAccount(doc.data)) return null;
-  if (typeof doc.data.supersededBy === 'string' && doc.data.supersededBy !== '') return null;
+  if (!doc || !isLiveLegacyAccountingDocument(doc.data)) return null;
   return {
     accountId, ownerContactId: null, bankName: String(doc.data.bankName ?? ''), iban: String(doc.data.iban),
     isActive: doc.data.isActive === true, showOnInvoices: doc.data.showOnInvoices === true,
@@ -206,5 +205,6 @@ export async function previewCompanyBankAccountRemoval(companyId: string, accoun
     blockedBy: decision.kind === 'blocked' ? decision.by : null,
     usageUnknown: decision.kind === 'usage-unknown',
     usage: usage.filter((entry) => entry.count !== 0),
+    checked: USAGE_DEPENDENCIES.map((dep) => dep.collection),
   };
 }

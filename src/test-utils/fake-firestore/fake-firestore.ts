@@ -29,10 +29,19 @@ export type { FakeBatch } from './batch';
 
 export class FakeFirestore {
   private readonly store = new FakeStore();
-  private readonly ctx: FakeContext = { store: this.store, failing: () => this.failReads };
+  private readonly ctx: FakeContext = {
+    store: this.store,
+    failing: (collection) => this.failReads || this.failReadsIn.has(collection),
+  };
 
   /** Η βάση **δεν απαντά**: κάθε ανάγνωση πετά — «δεν μάθαμε» ≠ «δεν υπάρχει» χρειάζεται απόδειξη ζωής (ADR-749 §5). */
   public failReads = false;
+
+  /**
+   * **Μία** συλλογή δεν απαντά (διαδρομή, όπως στο `collection()`), οι υπόλοιπες ναι — π.χ. ένα από τα ερωτήματα χρήσης
+   * ενός φύλακα διαγραφής πέφτει σε timeout ενώ ο στόχος διαβάστηκε (ADR-963 §4.5.1).
+   */
+  public readonly failReadsIn = new Set<string>();
 
   /**
    * **Ο ανταγωνιστής** (ADR-827 §9.21): καλείται μία φορά, αμέσως μετά την πρώτη ανάγνωση μιας συναλλαγής, και
@@ -132,6 +141,7 @@ export class FakeFirestore {
   reset(): void {
     this.store.clear();
     this.failReads = false;
+    this.failReadsIn.clear();
     this.interfere = null;
   }
 }

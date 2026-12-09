@@ -18,7 +18,10 @@ type FailedResult = Extract<BankAccountServiceResult<unknown>, { success: false 
 /** Η απάντηση μιας αποτυχίας — άρνηση με `errorCode`, βλάβη χωρίς. */
 export function bankAccountRefusalResponse(failure: FailedResult): NextResponse {
   return NextResponse.json(
-    { success: false, error: failure.error, ...(failure.code !== undefined && { errorCode: failure.code }) },
+    {
+      ...failure.details,
+      success: false, error: failure.error, ...(failure.code !== undefined && { errorCode: failure.code }),
+    },
     { status: failure.status },
   );
 }

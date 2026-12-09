@@ -3,7 +3,9 @@
  * @description Ό,τι κρίνει ο γραφέας **μέσα** στη συναλλαγή, πάνω στο σύνολο λογαριασμών του κατόχου που μόλις
  *   διάβασε. Χωριστά από τη συναλλαγή ώστε να ελέγχονται χωρίς emulator (ADR-963 §8 — invariants / tx / adapter).
  *
- *   1. Ένα IBAN εμφανίζεται **μία** φορά ανάμεσα στους **ενεργούς** λογαριασμούς του κατόχου (Ε4).
+ *   1. Ένα IBAN εμφανίζεται **μία** φορά ανάμεσα στους λογαριασμούς του κατόχου (Ε4): νέος λογαριασμός συγκρίνεται με
+ *      **όλους** τους μη αρχειοθετημένους (ενεργούς **και** ανενεργούς — ανενεργός ⇒ «επανενεργοποίησέ τον»)·
+ *      η επανενεργοποίηση συγκρίνεται με τους **ενεργούς** (τα διπλότυπα πριν από τον κανόνα μένουν επανενεργοποιήσιμα, ένα τη φορά).
  *   2. Ο BIC (αν υπάρχει) ανήκει στην τράπεζα του IBAN (`bicAgreementWithIBAN` — άγνωστη τράπεζα ⇒ δεκτό).
  *   3. Το IBAN δεν αλλάζει μετά τη δημιουργία.
  *   4. **Ακριβώς ένας** κύριος όσο υπάρχει ενεργός λογαριασμός· ανενεργός ≠ κύριος.
@@ -17,7 +19,7 @@ import { resolveExclusiveChoice } from '@/lib/selection/resolve-exclusive-choice
 import { cleanIBAN } from '@/types/contacts/banking';
 
 import {
-  BicIbanMismatchError, DuplicateBankAccountError, IbanImmutableError, InactivePrimaryError,
+  BicIbanMismatchError, DuplicateBankAccountError, IbanImmutableError, InactiveDuplicateBankAccountError, InactivePrimaryError,
 } from './bank-account-errors';
 
 /** Ό,τι χρειάζονται οι αναλλοίωτες από έναν λογαριασμό — κοινό υποσύνολο Επαφών και Λογιστικού. */
@@ -42,6 +44,19 @@ export function assertUniqueActiveIban(accounts: readonly IbanHolding[], iban: s
   if (accounts.some((a) => a.isActive && a.id !== selfId && cleanIBAN(a.iban) === normalized)) {
     throw new DuplicateBankAccountError(normalized);
   }
+}
+
+/**
+ * (1β) **Νέος** λογαριασμός: κανένας λογαριασμός του κατόχου (μη αρχειοθετημένος — τους αρχειοθετημένους δεν τους
+ * φέρνει ο αναγνώστης) με το ίδιο κανονικοποιημένο IBAN. Ενεργός ⇒ `DuplicateBankAccountError`· μόνο ανενεργός ⇒
+ * `InactiveDuplicateBankAccountError` με το id του, ώστε η οθόνη να προτείνει επανενεργοποίηση.
+ */
+export function assertIbanNotHeld(accounts: readonly IbanHolding[], iban: string): void {
+  const normalized = cleanIBAN(iban);
+  const holders = accounts.filter((a) => cleanIBAN(a.iban) === normalized);
+  if (holders.length === 0) return;
+  if (holders.some((a) => a.isActive)) throw new DuplicateBankAccountError(normalized);
+  throw new InactiveDuplicateBankAccountError(normalized, holders[0].id);
 }
 
 /** (2) Ο BIC που γράφεται κρίνεται απέναντι στο IBAN του λογαριασμού. */

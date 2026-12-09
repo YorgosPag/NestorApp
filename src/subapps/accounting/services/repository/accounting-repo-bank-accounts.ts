@@ -25,7 +25,7 @@ import { safeFirestoreOperation } from '@/lib/firebaseAdmin';
 import {
   BankAccountNotFoundError, LegacyBankAccountPendingMigrationError,
 } from '@/server/banking/bank-account-errors';
-import { assertUniqueActiveIban } from '@/server/banking/bank-account-invariants';
+import { assertIbanNotHeld } from '@/server/banking/bank-account-invariants';
 import type { BankAccountOwnerScope } from '@/server/banking/bank-account-identity-tx.server';
 import {
   findInvoiceRole, readCompanyBankAccounts, readRoleDocumentsInTx, readSelfContactIdInTx, withdrawnRole,
@@ -33,7 +33,8 @@ import {
 } from '@/server/banking/bank-account-invoice-role.server';
 import { accountingAccountChanges, recordBankAccountHistory } from '@/server/banking/bank-account-history.server';
 import {
-  composeBankAccount, isLegacyAccountingDocument, type IdentityRecord, type InvoiceRole, type RoleDocument,
+  composeBankAccount, isLegacyAccountingDocument, isLiveLegacyAccountingDocument,
+  type IdentityRecord, type InvoiceRole, type RoleDocument,
 } from '@/server/banking/bank-account-projection';
 import {
   stageCreateBankAccount, stageUpdateBankAccount, withdrawFromInvoicesIfDeactivated,
@@ -115,11 +116,11 @@ function assertMigrated(roles: readonly RoleDocument[], accountId: string): void
   if (doc && isLegacyAccountingDocument(doc.data)) throw new LegacyBankAccountPendingMigrationError();
 }
 
-/** Ενεργό παλιό έγγραφο με το ίδιο IBAN ⇒ διπλός λογαριασμός κατά τη μετάβαση (ίδιος κανόνας, ίδια άρνηση). */
-function assertNoActiveLegacyIban(roles: readonly RoleDocument[], iban: string): void {
-  const legacy = roles.filter((doc) => isLegacyAccountingDocument(doc.data))
+/** Παλιό έγγραφο με το ίδιο IBAN ⇒ διπλός λογαριασμός κατά τη μετάβαση (ίδιος κανόνας, ίδιες αρνήσεις με την επαφή). */
+function assertIbanNotHeldByLegacy(roles: readonly RoleDocument[], iban: string): void {
+  const legacy = roles.filter((doc) => isLiveLegacyAccountingDocument(doc.data))
     .map((doc) => ({ id: doc.id, iban: String(doc.data.iban), isActive: doc.data.isActive === true }));
-  assertUniqueActiveIban(legacy, iban, null);
+  assertIbanNotHeld(legacy, iban);
 }
 
 function blankRole(tenant: TenantContext, ownerContactId: string, accountId: string, sortOrder: number): InvoiceRole {
@@ -178,7 +179,7 @@ function roleChangeOf(role: InvoiceRole, updates: UpdateBankAccountInput): Invoi
 export async function createBankAccount(tenant: TenantContext, input: CreateBankAccountInput): Promise<BankAccountConfig> {
   const written = await safeFirestoreOperation((db) => db.runTransaction(async (tx): Promise<WrittenAccount> => {
     const { scope, roles } = await readAccountingScope(db, tx, tenant);
-    assertNoActiveLegacyIban(roles, cleanIBAN(input.iban));
+    assertIbanNotHeldByLegacy(roles, cleanIBAN(input.iban));
     const stage = await stageCreateBankAccount(db, tx, scope, identityInputOf(input), { createdBy: tenant.userId });
     const role = { ...blankRole(tenant, scope.contactId, stage.accountId, roles.length), label: input.label.trim(), showOnInvoices: input.showOnInvoices };
     stage.commit();
