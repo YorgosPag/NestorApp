@@ -304,8 +304,9 @@ export async function executeDeletion(
 ): Promise<{ success: true; entityId: string }> {
   const config = DELETION_REGISTRY[entityType];
 
-  // ADR-963 §4.5: ο τραπεζικός λογαριασμός ΔΕΝ διαγράφεται οριστικά από εδώ — η ταυτότητα ζει σε υποσυλλογή επαφής
-  // (το `getEntityCollection` δίνει μόνο τον ρόλο του Λογιστικού). Έξοδος = απενεργοποίηση.
+  // ADR-963 §4.5.1: ο τραπεζικός λογαριασμός ΔΕΝ διαγράφεται από εδώ — η ταυτότητα ζει σε υποσυλλογή επαφής (το
+  // `getEntityCollection` δίνει μόνο τον ρόλο του Λογιστικού). Η διαγραφή του έχει τον δικό της ΕΝΑ γραφέα, σε μία
+  // συναλλαγή: `server/banking/bank-account-removal.server.ts` (`POST /api/accounting/bank-accounts/{id}/removal`).
   if (entityType === 'bank-account') {
     throw new ApiError(405, 'Bank accounts are deactivated, never hard-deleted', 'DELETION_NOT_SUPPORTED');
   }
@@ -411,6 +412,31 @@ export async function executeDeletion(
 /**
  * Query a single dependency collection for blocking records.
  */
+/**
+ * Το ΕΝΑ ερώτημα «ποιος αναφέρει αυτή την οντότητα;» μιας εξάρτησης — το ρωτούν ο έλεγχος εδώ **και** όποιος
+ * γραφέας χρειάζεται την ίδια απάντηση μέσα σε δική του συναλλαγή (π.χ. διαγραφή τραπεζικού λογαριασμού, ADR-963
+ * §4.5.1). Χωρίς `limit`: το ορίζει ο καλών.
+ */
+export function dependencyQuery(
+  db: FirebaseFirestore.Firestore,
+  dep: DependencyDef,
+  entityId: string,
+  companyId: string
+): FirebaseFirestore.Query {
+  // Tenant isolation — skip only for collections without companyId
+  // (e.g. accounting_invoices). Ο κανόνας ζει μία φορά: ADR-742 §7novies.
+  const query = tenantScopedDependencyQuery(db, dep.collection, dep, companyId);
+
+  // Apply optional normalizer: some foreign keys may be stored as a different
+  // type in Firestore (e.g., legacy numeric projectId as number vs string).
+  // Firestore uses strict type matching — string '123' ≠ number 123.
+  const queryValue: string | number = dep.valueNormalizer ? dep.valueNormalizer(entityId) : entityId;
+
+  return dep.queryType === 'array-contains'
+    ? query.where(dep.foreignKey, 'array-contains', queryValue)
+    : query.where(dep.foreignKey, '==', queryValue);
+}
+
 async function checkSingleDependency(
   db: FirebaseFirestore.Firestore,
   dep: DependencyDef,
@@ -418,23 +444,8 @@ async function checkSingleDependency(
   companyId: string
 ): Promise<DependencyCheckResult['dependencies'][number]> {
   try {
-    // Tenant isolation — skip only for collections without companyId
-    // (e.g. accounting_invoices). Ο κανόνας ζει μία φορά: ADR-742 §7novies.
-    let query = tenantScopedDependencyQuery(db, dep.collection, dep, companyId);
-
-    // Apply optional normalizer: some foreign keys may be stored as a different
-    // type in Firestore (e.g., legacy numeric projectId as number vs string).
-    // Firestore uses strict type matching — string '123' ≠ number 123.
-    const queryValue: string | number = dep.valueNormalizer ? dep.valueNormalizer(entityId) : entityId;
-
-    if (dep.queryType === 'array-contains') {
-      query = query.where(dep.foreignKey, 'array-contains', queryValue);
-    } else {
-      query = query.where(dep.foreignKey, '==', queryValue);
-    }
-
     // Limit to MAX_PREVIEW_IDS + 1 to know if there are more
-    const snapshot = await query.limit(MAX_PREVIEW_IDS + 1).get();
+    const snapshot = await dependencyQuery(db, dep, entityId, companyId).limit(MAX_PREVIEW_IDS + 1).get();
 
     return toDependencyOutcome(dep, snapshot);
   } catch (err) {

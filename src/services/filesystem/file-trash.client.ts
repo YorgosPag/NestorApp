@@ -38,7 +38,8 @@ function chunksOf(fileIds: readonly string[]): string[][] {
  * 🗂️ ADR-920 §14.11 Ζ3b — **μόνο το είδος** στο σύρμα (`?custody=`)· ο κάτοχος έρχεται από την ταυτότητα του
  * διακομιστή. Υποχρεωτικό στον τύπο: προεπιλογή θα σήμαινε «μάντεψε εταιρεία».
  *
- * @returns Τι **έγινε πραγματικά**: `files` = όσα άλλαξαν · `errors` = ονομασμένη άρνηση ανά αρχείο.
+ * @returns Τι **έγινε πραγματικά**: `files` = όσα άλλαξαν · `errors` = ονομασμένη άρνηση ανά αρχείο ·
+ * `proofsInUse` = το είδος απόδειξης κάθε άρνησης `in-use-as-proof` (ADR-963 §4.10).
  * Ο καλών αποφασίζει τι θα δει ο άνθρωπος — εδώ καμία ρίψη για άρνηση, μόνο για βλάβη δικτύου.
  */
 export async function requestFileTrash(
@@ -51,6 +52,7 @@ export async function requestFileTrash(
     errors: [] as string[],
     listings: [] as FileTrashResponse['listings'][number][],
     files: [] as FileTrashResponse['files'][number][],
+    proofsInUse: [] as FileTrashResponse['proofsInUse'][number][],
   };
 
   for (const chunk of chunksOf(fileIds)) {
@@ -63,6 +65,8 @@ export async function requestFileTrash(
     merged.errors.push(...part.errors);
     merged.listings.push(...part.listings);
     merged.files.push(...part.files);
+    // Απάντηση παλιότερου διακομιστή (πριν το ADR-963 §4.10) δεν έχει το πεδίο — απουσία = κανένα είδος, ποτέ σφάλμα.
+    merged.proofsInUse.push(...(part.proofsInUse ?? []));
   }
 
   return { success: true, ...merged };

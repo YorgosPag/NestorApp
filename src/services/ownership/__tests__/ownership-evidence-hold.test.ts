@@ -187,7 +187,7 @@ describe('Δ9 — ο κάδος: ρητή άρνηση με λόγο όσο το
     const data = fileOf(fake, 'ownp_a') as Record<string, unknown>;
     const ref = fake.collection('files_personal').doc('file_ownp_a') as unknown as Parameters<typeof writePersonalFileTrashState>[0]['ref'];
     expect(await writePersonalFileTrashState({ fileId: 'file_ownp_a', ref, data, action: 'trash', uid: 'user-1' }))
-      .toEqual({ kind: 'refused', why: 'in-use-as-proof' });
+      .toEqual({ kind: 'refused', why: 'in-use-as-proof', proofKind: 'ownership-verification' });
 
     await withdraw(fake, id);
     expect(visibleProofKindOf(fileOf(fake, 'ownp_a'))).toBeNull();

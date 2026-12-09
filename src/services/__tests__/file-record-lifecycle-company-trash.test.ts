@@ -31,10 +31,19 @@ jest.mock('firebase/firestore', () => {
 
 const { moveToTrash, restoreFromTrash, moveManyToTrash } =
   require('@/services/file-record-lifecycle') as typeof import('@/services/file-record-lifecycle');
+const { FileTrashRefusedError } =
+  require('@/services/filesystem/file-trash-refusal') as typeof import('@/services/filesystem/file-trash-refusal');
+const { isDomainRefusal } = require('@/lib/errors/domain-refusal') as typeof import('@/lib/errors/domain-refusal');
 
-const answer = (files: unknown[], errors: string[] = []) => ({
-  success: true, processedCount: files.length, errors, listings: [], files,
+const answer = (files: unknown[], errors: string[] = [], proofsInUse: unknown[] = []) => ({
+  success: true, processedCount: files.length, errors, listings: [], files, proofsInUse,
 });
+
+/** Η ρίψη μιας υπόσχεσης — για να κριθούν τα ΠΕΔΙΑ της, όχι μόνο το κείμενο. */
+async function refusalOf(pending: Promise<unknown>): Promise<unknown> {
+  try { await pending; } catch (error) { return error; }
+  throw new Error('expected a refusal');
+}
 
 beforeEach(() => {
   clientWrites.length = 0;
@@ -150,5 +159,40 @@ describe('ADR-920 §14.11 Ζ3b — και ο ΠΡΟΣΩΠΙΚΟΣ κάδος ε�
 
     expect(requestFileTrash).toHaveBeenCalledWith(['p1'], 'restore', 'personal');
     expect(dispatch).toHaveBeenCalledWith('FILE_RESTORED', expect.objectContaining({ fileId: 'p1', restoredBy: 'u_alpha' }));
+  });
+});
+
+// ADR-963 §4.10 — η άρνηση είναι ΤΥΠΟΠΟΙΗΜΕΝΗ (`ErrorInfo`, AIP-193): σταθερό κείμενο για logs, είδος απόδειξης ως πεδίο.
+// Μεταλλάξεις: ο πελάτης ξαναγίνεται `new Error(...)` (το hook χάνει το είδος) · το είδος δένεται στο ΠΡΩΤΟ στοιχείο του
+// `proofsInUse` αντί για το πρώτο ΑΡΝΗΜΕΝΟ αρχείο · άγνωστο είδος από το σύρμα περνά ανέλεγκτο.
+describe('ADR-963 §4.10 — η άρνηση του κάδου κουβαλά ΠΟΙΑ διαδικασία κρατά το αρχείο', () => {
+  it('🔴 Ρ1 — αρχείο-απόδειξη ⇒ `FileTrashRefusedError` (αποφασισμένη άρνηση) με το είδος του, κείμενο αμετάβλητο', async () => {
+    requestFileTrash.mockResolvedValue(answer([], ['f1: in-use-as-proof'], [{ fileId: 'f1', proofKind: 'bank-attestation' }]));
+
+    const error = await refusalOf(moveToTrash('f1', 'company', 'u_alpha'));
+
+    expect(error).toBeInstanceOf(FileTrashRefusedError);
+    expect(isDomainRefusal(error)).toBe(true);
+    expect(error).toMatchObject({ message: 'FILE_TRASH_REFUSED: f1: in-use-as-proof', proofKind: 'bank-attestation' });
+  });
+
+  it('🔴 Ρ2 — το είδος είναι του ΠΡΩΤΟΥ ΑΡΝΗΜΕΝΟΥ αρχείου, όχι του πρώτου στη λίστα ειδών', async () => {
+    requestFileTrash.mockResolvedValue(answer([], ['f2: in-use-as-proof', 'f1: in-use-as-proof'], [
+      { fileId: 'f1', proofKind: 'ownership-verification' },
+      { fileId: 'f2', proofKind: 'bank-attestation' },
+    ]));
+
+    expect(await refusalOf(moveToTrash('f2', 'company', 'u_alpha'))).toMatchObject({ proofKind: 'bank-attestation' });
+  });
+
+  it('Ρ3 — άλλη αιτία · άγνωστο είδος · απάντηση χωρίς το πεδίο ⇒ `proofKind: null`, ποτέ ρίψη πάνω στη ρίψη', async () => {
+    requestFileTrash.mockResolvedValueOnce(answer([], ['f1: not-owner']));
+    expect(await refusalOf(moveToTrash('f1', 'company', 'u_alpha'))).toMatchObject({ proofKind: null });
+
+    requestFileTrash.mockResolvedValueOnce(answer([], ['f1: in-use-as-proof'], [{ fileId: 'f1', proofKind: 'mars-proof' }]));
+    expect(await refusalOf(moveToTrash('f1', 'company', 'u_alpha'))).toMatchObject({ proofKind: null });
+
+    requestFileTrash.mockResolvedValueOnce({ success: true, processedCount: 0, errors: ['f1: in-use-as-proof'], listings: [], files: [] });
+    expect(await refusalOf(moveToTrash('f1', 'company', 'u_alpha'))).toMatchObject({ proofKind: null });
   });
 });

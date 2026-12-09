@@ -99,6 +99,13 @@
     "selfContactRequired": "This workspace has no linked company contact. Link it first — that is where the accounts live.",
     "unverifiedIban": "This account’s IBAN has not been verified, so it cannot be printed on invoices.",
     "pendingMigration": "This account is waiting to be moved to the company contact and cannot be changed yet.",
+    "activeAccountRemoval": "This account is active. Deactivate it first, then delete it.",
+    "defaultAccountRemoval": "This account is the default for invoices. Make another account the default first.",
+    "removalConfirmationMismatch": "The digits do not match the IBAN of this account.",
+    "attestationFileRejected": "The file was not accepted. Use a PDF, JPG or PNG up to 10 MB.",
+    "selfConfirmation": "You added this account, so another administrator must confirm it.",
+    "phoneNotOnFile": "Choose a number already on file for this contact, not one that came with the request.",
+    "reauthenticationRequired": "Please confirm your identity again to do this.",
     "saveFailed": "Saving failed. Please try again."
   },
   "invoicing": {

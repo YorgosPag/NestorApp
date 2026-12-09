@@ -240,3 +240,41 @@ describe('🏆 ADR-895 — «τίμιο 404»: ο κάδος έρχεται ΑΠ
     expect(update).not.toHaveBeenCalled();
   });
 });
+
+describe('🏦 ADR-963 §4.10 — η βεβαίωση τράπεζας είναι ΟΡΑΤΗ απόδειξη (πρόθεμα `bacc_`)', () => {
+  const ACCOUNT = 'bacc_test1';
+
+  it('🔴 preservedFor [bacc_…] ⇒ visibleProofKindOf «bank-attestation» (μετάλλαξη: λείπει η γραμμή στο VISIBLE_PROOF_KINDS ⇒ σιωπηλή διατήρηση)', () => {
+    expect(judge.visibleProofKindOf({ preservedFor: [ACCOUNT] })).toBe('bank-attestation');
+  });
+
+  it('🔴 ο κάδος αρνείται με λόγο «in-use-as-proof» — όχι σιωπηλά (και παραμένει διατηρημένο για κάθε οριστική διαγραφή)', () => {
+    expect(judge.fileTrashBlockOf({ preservedFor: [ACCOUNT], companyId: 'c' })).toBe('in-use-as-proof');
+    expect(isFileHeld({ preservedFor: [ACCOUNT] })).toBe(true);
+    expect(isFileHeld({ hold: 'none', preservedFor: [ACCOUNT] })).toBe(true);
+  });
+
+  it('🔑 μαζί με άλλη (σιωπηλή) απόδειξη ⇒ πάλι «bank-attestation» (η σιωπηλή δεν επισκιάζει την ορατή)', () => {
+    expect(judge.visibleProofKindOf({ preservedFor: ['phdl_1', ACCOUNT] })).toBe('bank-attestation');
+    expect(judge.visibleProofKindOf({ preservedFor: [ACCOUNT, 'ownv_1'] })).toBe('bank-attestation');
+  });
+
+  it('🔑 η ΑΠΟΣΥΡΣΗ της απόδειξης (κενός πίνακας) ⇒ ο κάδος ξανανοίγει, καμία ορατή απόδειξη', () => {
+    expect(judge.visibleProofKindOf({ preservedFor: [] })).toBeNull();
+    expect(judge.fileTrashBlockOf({ preservedFor: [], companyId: 'c' })).toBeNull();
+  });
+
+  it('🔑 το record (μόνιμο) προηγείται της βεβαίωσης (παροδική) στον κριτή κάδου', () => {
+    expect(judge.fileTrashBlockOf({ hold: 'record', preservedFor: [ACCOUNT], companyId: 'c' })).toBe('record');
+  });
+
+  it('ξένο πρόθεμα ή μη-string ⇒ ΟΧΙ bank-attestation (μετάλλαξη: includes(\'bacc\') αντί προθέματος id)', () => {
+    expect(judge.visibleProofKindOf({ preservedFor: ['bank-account:bacc_x'] })).toBeNull();
+    expect(judge.visibleProofKindOf({ preservedFor: ['xbacc_1', 7 as unknown as string] })).toBeNull();
+  });
+
+  it('φρουρός σύρματος: το είδος «bank-attestation» αναγνωρίζεται, το τυχαίο κείμενο όχι', () => {
+    expect(judge.isVisibleProofKind('bank-attestation')).toBe(true);
+    expect(judge.isVisibleProofKind('bank_account')).toBe(false);
+  });
+});

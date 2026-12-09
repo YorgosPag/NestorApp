@@ -73,7 +73,8 @@
     "interior": "Interior",
     "contract": "Contract",
     "report": "Report",
-    "stamp-signature": "Stamp & Signature"
+    "stamp-signature": "Stamp & Signature",
+    "bank-attestation": "Bank attestation"
   },
   "labels": {
     "revision": "Version",
@@ -322,7 +323,9 @@
     "recordExplain": "Legal evidence of the handover. Kept unchanged — it cannot be moved to the bin or deleted, by anyone.",
     "proofInUse": {
       "ownershipVerification": "In use · ownership verification",
-      "ownershipVerificationExplain": "This is the certificate of your ownership verification (under review or verified), so it cannot be deleted. To delete it, first withdraw the request or release the ownership from the “Ownership verification” card."
+      "ownershipVerificationExplain": "This is the certificate of your ownership verification (under review or verified), so it cannot be deleted. To delete it, first withdraw the request or release the ownership from the “Ownership verification” card.",
+      "bankAttestation": "In use · bank attestation",
+      "bankAttestationExplain": "This is the bank attestation of a bank account, so it cannot be deleted. To remove it, withdraw it from the account card; it is permanently deleted only together with the account."
     },
     "retryClassification": "Retry classification",
     "readEvidence": "Read details",
@@ -422,7 +425,7 @@
     "cannotTrashWithHold": "Cannot delete file with active hold",
     "holdRecord": "Record",
     "cannotTrashRecord": "This document is legal evidence (a record) and cannot be deleted.",
-    "cannotTrashInUseAsProof": "This certificate is used in your ownership verification and cannot be deleted. First withdraw the request or release the ownership from the “Ownership verification” card.",
+    "cannotTrashInUseAsProof": "This file is used as proof in an active process and cannot be deleted. First withdraw it from the process that uses it.",
     "stats": {
       "totalFiles": "Total files",
       "totalSize": "Total size",

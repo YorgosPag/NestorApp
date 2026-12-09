@@ -62,6 +62,16 @@ export function stagePreservation(tx: Transaction, ref: DocumentReference, curre
 }
 
 /**
+ * **Η διατήρηση στη ΓΕΝΝΗΣΗ** — για εγγραφή που γεννιέται (`tx.create`) **ήδη** ως απόδειξη, οπότε δεν υπάρχει `current`
+ * για το {@link stagePreservation}. Ο καλών τα ενώνει στο **ίδιο** `create` (ένα έγγραφο, μία εγγραφή) και έχει κλειδώσει
+ * τα bytes **πριν** ({@link preserveObjectBytes}). Το όνομα του πεδίου μένει εδώ — κανένας καλών δεν το γράφει με το χέρι.
+ * Καταναλωτής: η βεβαίωση τράπεζας (ADR-963 §4.10).
+ */
+export function preservationFieldsAtBirth(proofId: string): Readonly<Record<typeof PRESERVATION_FIELD, readonly string[]>> {
+  return { [PRESERVATION_FIELD]: [proofId] };
+}
+
+/**
  * **Βγάλε την απόδειξη από τη διατήρηση** — μέσα στη συναλλαγή που **ολοκληρώνει** την απόδειξη (ή διαπιστώνει ότι
  * δεν χρειάζεται πια). Ιδεμπότητο. Αλλοιωμένη τιμή ⇒ **δεν** αγγίζεται (fail-closed: μένει διατήρηση, με σφάλμα στο log).
  */

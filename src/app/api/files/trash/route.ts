@@ -35,11 +35,13 @@ import { getAdminFirestore } from '@/lib/firebaseAdmin';
 import { withSensitiveRateLimit } from '@/lib/middleware/with-rate-limit';
 import type {
   FileTrashChange,
+  FileTrashProofInUse,
   FileTrashResponse,
 } from '@/services/file-record/file-batch-act.types';
 import {
   createLivePropertyProbe,
   isFileTrashAction,
+  type FileTrashOutcome,
   writeFileTrashState,
   writePersonalFileTrashState,
 } from '@/services/file-record/file-trash.service';
@@ -72,29 +74,41 @@ function changeOf(file: OwnedBatchFile, purgeAt: string | null): FileTrashChange
   };
 }
 
+type TrashExtra = Pick<FileTrashResponse, 'files' | 'proofsInUse'>;
+
 /** Το `files` του σύρματος — ό,τι **άλλαξε**, κενό στην άρνηση ολόκληρου του αιτήματος. */
-function filesOf(
-  changed: readonly ChangedBatchFile<string | null>[],
-): { readonly files: readonly FileTrashChange[] } {
+function filesOf(changed: readonly ChangedBatchFile<string | null>[]): Pick<FileTrashResponse, 'files'> {
   return { files: changed.map(({ file, detail }) => changeOf(file, detail)) };
+}
+
+/**
+ * Η έκβαση του γραφέα → ετυμηγορία, **κρατώντας** το είδος απόδειξης μιας άρνησης `in-use-as-proof` (ADR-963 §4.10).
+ * Ο κοινός σκελετός μεταφέρει μόνο τον κωδικό· το `metadata` το μαζεύει η πόρτα, ανά αίτημα, για το `proofsInUse`.
+ */
+function trashVerdict(outcome: FileTrashOutcome, fileId: string, proofs: FileTrashProofInUse[]) {
+  if (outcome.kind === 'refused' && outcome.proofKind !== undefined) proofs.push({ fileId, proofKind: outcome.proofKind });
+  return verdictOf(outcome, outcome.kind === 'changed' ? outcome.purgeAt : null);
+}
+
+/** Το `extra` ενός αιτήματος: τα αλλαγμένα **και** τα είδη των αρνημένων αποδείξεων (μαζεύτηκαν πριν κληθεί). */
+function extraOf(proofs: readonly FileTrashProofInUse[]) {
+  return (changed: readonly ChangedBatchFile<string | null>[]): TrashExtra => ({ ...filesOf(changed), proofsInUse: proofs });
 }
 
 async function handlePost(request: NextRequest, caller: FileCustodyCaller): Promise<NextResponse<FileTrashResponse>> {
   const payload = await readJsonBody(request);
   const { action } = payload;
 
-  if (!isFileTrashAction(action)) return batchRefusal(400, 'action is invalid', filesOf([]));
+  const proofs: FileTrashProofInUse[] = [];
+  if (!isFileTrashAction(action)) return batchRefusal(400, 'action is invalid', extraOf(proofs)([]));
 
   if (caller.custody === 'personal') {
     return runPersonalFileBatch({
       payload,
       uid: caller.uid,
       action: `trash:${action}`,
-      extra: filesOf,
-      act: async (file) => {
-        const outcome = await writePersonalFileTrashState({ ...file, action, uid: caller.uid });
-        return verdictOf(outcome, outcome.kind === 'changed' ? outcome.purgeAt : null);
-      },
+      extra: extraOf(proofs),
+      act: async (file) => trashVerdict(await writePersonalFileTrashState({ ...file, action, uid: caller.uid }), file.fileId, proofs),
     });
   }
 
@@ -105,11 +119,8 @@ async function handlePost(request: NextRequest, caller: FileCustodyCaller): Prom
     payload,
     ctx: caller.ctx,
     action: `trash:${action}`,
-    extra: filesOf,
-    act: async (file, actor) => {
-      const outcome = await writeFileTrashState({ ...file, action, actor, propertyIsLive });
-      return verdictOf(outcome, outcome.kind === 'changed' ? outcome.purgeAt : null);
-    },
+    extra: extraOf(proofs),
+    act: async (file, actor) => trashVerdict(await writeFileTrashState({ ...file, action, actor, propertyIsLive }), file.fileId, proofs),
   });
 }
 

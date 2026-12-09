@@ -302,6 +302,27 @@
       "editAriaLabel": "Edit account {iban}",
       "deactivateAriaLabel": "Deactivate account {iban}",
       "reactivateAriaLabel": "Reactivate account {iban}",
+      "deleteAriaLabel": "Delete account {iban}",
+      "remove": {
+        "title": "Delete bank account",
+        "checking": "Checking whether the account has been used…",
+        "deleteExplanation": "This account has not been used on any document or transaction. It will be deleted permanently, from Setup and from the company contact.",
+        "archiveExplanation": "This account has been used ({usage}), so it is not deleted permanently: it will be hidden from every list, and documents already issued stay as they are.",
+        "blockedActive": "This account is active. Deactivate it first.",
+        "blockedDefault": "This account is the default for invoices. Make another account the default first.",
+        "checkFailed": "Could not check whether this account has been used. Please try again.",
+        "forbidden": "Only company administrators can delete a bank account.",
+        "digitsLabel": "To confirm, type the last 4 digits of the IBAN",
+        "confirmDelete": "Delete permanently",
+        "confirmArchive": "Hide account",
+        "failed": "Deletion failed. Please try again.",
+        "usage": {
+          "accounting_invoices": "documents",
+          "accounting_bank_transactions": "bank transactions",
+          "accounting_import_batches": "transaction imports",
+          "other": "other records"
+        }
+      },
       "inactiveGroup": "{count, plural, one {# inactive account} other {# inactive accounts}}",
       "reactivateTitle": "Reactivate account",
       "reactivateDescription": "Account {iban} will become active again, but it will not be printed on invoices until you explicitly choose so.",

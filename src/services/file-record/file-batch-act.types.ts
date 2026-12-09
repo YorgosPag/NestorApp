@@ -39,7 +39,18 @@ export interface FileTrashChange {
   readonly entityType?: string;
 }
 
-/** Η απάντηση του `POST /api/files/trash` — ο κοινός φάκελος **συν** τα αλλαγμένα αρχεία. */
+/**
+ * Ένα αρχείο που ο κάδος **αρνήθηκε** επειδή είναι απόδειξη ενεργής διαδικασίας — το `metadata` του σταθερού κωδικού
+ * `in-use-as-proof` (πρότυπο `ErrorInfo`, AIP-193): **ποια** διαδικασία, ώστε ο άνθρωπος να δει τη **δική της** διέξοδο.
+ * ⚠️ `string` στο σύρμα, επίτηδες: ο πελάτης το στενεύει με `isVisibleProofKind` — ποτέ εμπιστοσύνη στο σύρμα.
+ */
+export interface FileTrashProofInUse {
+  readonly fileId: string;
+  readonly proofKind: string;
+}
+
+/** Η απάντηση του `POST /api/files/trash` — ο κοινός φάκελος **συν** τα αλλαγμένα αρχεία **συν** το είδος κάθε απόδειξης. */
 export interface FileTrashResponse extends FileBatchActResponse {
   readonly files: readonly FileTrashChange[];
+  readonly proofsInUse: readonly FileTrashProofInUse[];
 }

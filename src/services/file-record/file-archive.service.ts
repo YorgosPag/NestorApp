@@ -123,8 +123,11 @@ export function judgeFileArchive(
  * ⚠️ Η επαναφορά **καθαρίζει** το `archivedAt` / `archivedBy` — η διαδρομή τα άφηνε, και ενεργό
  * αρχείο έφερε για πάντα *«αρχειοθετήθηκε στις…»* *(μετρημένο ζωντανά 2026-10-08)*. Ίδιο ιδίωμα
  * με την επαναφορά από τον κάδο: `null`, ποτέ `undefined`.
+ *
+ * Εξάγεται για γραφέα που αρχειοθετεί **μέσα στη δική του συναλλαγή** (η παλιά βεβαίωση τράπεζας όταν έρχεται νέα,
+ * ADR-963 §4.10) — ίδια πεδία, ποτέ δεύτερη διατύπωση.
  */
-function archiveUpdates(action: FileArchiveAction, uid: string): Record<string, string | null> {
+export function archiveUpdates(action: FileArchiveAction, uid: string): Record<string, string | null> {
   const now = nowISO();
   return action === 'archive'
     ? { lifecycleState: FILE_LIFECYCLE_STATES.ARCHIVED, archivedAt: now, archivedBy: uid, updatedAt: now }

@@ -32,6 +32,8 @@ import {
   type SupersedeOutcome,
 } from '@/services/filesystem/container-transition.client';
 import { requestFileTrash } from '@/services/filesystem/file-trash.client';
+import { FileTrashRefusedError, proofKindOfRefusal } from '@/services/filesystem/file-trash-refusal';
+import type { FileTrashResponse } from '@/services/file-record/file-batch-act.types';
 
 const logger = createModuleLogger('FILE_RECORD_LIFECYCLE');
 
@@ -111,10 +113,13 @@ async function queryLifecycleFiles(
  * Η άρνηση του διακομιστή γίνεται **ρίψη με όνομα** — όπως πριν το `permission-denied` των κανόνων.
  * Σιωπηλή μερική επιτυχία θα έλεγε στον άνθρωπο «έγινε» για αρχείο που **έμεινε** όπως ήταν.
  */
-function throwIfRefused(code: string, errors: readonly string[]): void {
-  if (errors.length === 0) return;
-  logger.error('File trash request refused for some files', { code, errors });
-  throw new Error(`${code}: ${errors[0]}`);
+function throwIfRefused(code: string, result: Pick<FileTrashResponse, 'errors' | 'proofsInUse'>): void {
+  const [firstError] = result.errors;
+  if (firstError === undefined) return;
+  logger.error('File trash request refused for some files', { code, errors: result.errors });
+  // Το σύρμα γράφει `"{fileId}: {λόγος}"` (`FileBatchActResponse.errors`) — το id του πρώτου αρνημένου, για το είδος του.
+  const firstFileId = firstError.split(': ', 1)[0];
+  throw new FileTrashRefusedError(code, firstError, proofKindOfRefusal(result, firstFileId));
 }
 
 /**
@@ -141,7 +146,7 @@ async function trashFiles(fileIds: readonly string[], custody: CustodyKind, tras
     });
   }
 
-  throwIfRefused('FILE_TRASH_REFUSED', result.errors);
+  throwIfRefused('FILE_TRASH_REFUSED', result);
 }
 
 /** ♻️ Επαναφορά αρχείου — ο διακομιστής κρίνει· το γεγονός μετά την επιβεβαίωση. */
@@ -152,7 +157,7 @@ async function restoreFile(fileId: string, custody: CustodyKind, restoredBy: str
     RealtimeService.dispatch('FILE_RESTORED', { fileId: file.fileId, restoredBy, timestamp: Date.now() });
   }
 
-  throwIfRefused('FILE_RESTORE_REFUSED', result.errors);
+  throwIfRefused('FILE_RESTORE_REFUSED', result);
 }
 
 /** Ένα αρχείο προς τον κάδο, **με το διαμέρισμά του** — το αποδεικνύει το ίδιο το έγγραφο. */

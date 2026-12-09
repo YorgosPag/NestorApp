@@ -47,7 +47,7 @@ import {
 } from '@/config/domain-constants';
 import { COLLECTIONS } from '@/config/firestore-collections';
 import { decideCapability } from '@/lib/auth/authority';
-import { fileTrashBlockOf, visibleProofKindOf } from '@/lib/files/file-hold';
+import { fileTrashBlockOf, visibleProofKindOf, type VisibleProofKind } from '@/lib/files/file-hold';
 import { calculatePurgeDate, isInTrash } from '@/lib/files/file-trash-state';
 import { fileRestoreFields, fileTrashFields } from '@/lib/files/file-trash-fields';
 import { FieldValue, getAdminFirestore } from '@/lib/firebaseAdmin';
@@ -114,7 +114,21 @@ type FileData = Readonly<Record<string, unknown>>;
 export type FileTrashOutcome =
   | { readonly kind: 'changed'; readonly purgeAt: string | null }
   | { readonly kind: 'unchanged' }
-  | { readonly kind: 'refused'; readonly why: FileTrashRefusal };
+  | {
+      readonly kind: 'refused';
+      readonly why: FileTrashRefusal;
+      /**
+       * Μόνο για `in-use-as-proof`: **ποια** διαδικασία κρατά το αρχείο (ADR-963 §4.10) — το `metadata` δίπλα στο σταθερό
+       * `reason`, όπως το `ErrorInfo` της Google (AIP-193). Ο κωδικός μένει ένας· η διέξοδος που δείχνεται είναι ανά είδος.
+       */
+      readonly proofKind?: VisibleProofKind;
+    };
+
+/** Η άρνηση **με** το είδος απόδειξης όταν η αιτία είναι η χρήση ως απόδειξη — ο ΕΝΑΣ κριτής (`visibleProofKindOf`) το λέει. */
+function refusedOutcome(why: FileTrashRefusal, data: FileData): FileTrashOutcome {
+  const proofKind = why === 'in-use-as-proof' ? visibleProofKindOf(data) : null;
+  return proofKind === null ? { kind: 'refused', why } : { kind: 'refused', why, proofKind };
+}
 
 /** «Ζει ακόμη το ακίνητο αυτού του αρχείου;» — μία ανάγνωση ανά ακίνητο για όλη τη δέσμη. */
 export type LivePropertyProbe = (data: FileData) => Promise<boolean>;
@@ -246,7 +260,7 @@ export async function writeFileTrashState(params: WriteFileTrashParams): Promise
   if (settled !== null) return settled;
 
   const refusal = judgeFileTrash(action, data, actor);
-  if (refusal !== null) return { kind: 'refused', why: refusal };
+  if (refusal !== null) return refusedOutcome(refusal, data);
   if (!(await params.propertyIsLive(data))) return { kind: 'refused', why: 'retired-property' };
 
   const purgeAt = purgeAtOf(action, data);
@@ -295,7 +309,7 @@ export async function writePersonalFileTrashState(params: WritePersonalFileTrash
   const { fileId, ref, data, action, uid } = params;
   const settled = settledTransition(action, data);
   if (settled !== null) return settled;
-  if (action === 'trash' && visibleProofKindOf(data) !== null) return { kind: 'refused', why: 'in-use-as-proof' };
+  if (action === 'trash' && visibleProofKindOf(data) !== null) return refusedOutcome('in-use-as-proof', data);
   if (action === 'trash' && data.status !== READY_STATUS) return { kind: 'refused', why: 'not-ready' };
 
   const purgeAt = purgeAtOf(action, data);

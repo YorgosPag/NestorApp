@@ -93,6 +93,7 @@ interface Wire {
   errors: string[];
   listings: { propertyId: string; outcome: string }[];
   files: { fileId: string; purgeAt: string | null; displayName?: string; entityId?: string; entityType?: string }[];
+  proofsInUse: { fileId: string; proofKind: string }[];
 }
 
 async function call(body: unknown, custody?: 'company' | 'personal'): Promise<{ status: number; body: Wire }> {
@@ -214,6 +215,7 @@ describe('ADR-845 §7.17 Α2 — ποιος επιτρέπεται (ό,τι έκ
     const { body } = await call({ fileIds: [OTHERS], action: 'trash' });
 
     expect(body.errors).toEqual([`${OTHERS}: not-owner`]);
+    expect(body.proofsInUse).toEqual([]);
     expect(stored(OTHERS).isDeleted).toBeUndefined();
     expect(auditRows()).toEqual([]);
   });
@@ -302,6 +304,25 @@ describe('ADR-845 §7.17 Α2 — ποιος επιτρέπεται (ό,τι έκ
     expect(stored('file_held')).toMatchObject({ isDeleted: true, lifecycleState: 'trashed', ...HELD });
   });
 
+  // ADR-963 §4.10 — ο σταθερός κωδικός (`in-use-as-proof`) + το ΕΙΔΟΣ ως metadata (`ErrorInfo`, AIP-193). Μεταλλάξεις:
+  //   ο κωδικός αλλάζει ανά είδος (σπάει κάθε αναγνώστη του κλειστού συνόλου) · το είδος χάνεται (ο άνθρωπος βλέπει διέξοδο
+  //   άλλης διαδικασίας) · το είδος δένεται σε λάθος αρχείο της δέσμης · άρνηση άλλης αιτίας αποκτά είδος.
+  it('🔴 Κ18 — αρχείο-ΑΠΟΔΕΙΞΗ: `in-use-as-proof` στον κωδικό, ΤΟ ΕΙΔΟΣ στο `proofsInUse`, ανά αρχείο, καμία γραφή', async () => {
+    seedFile('file_bank_proof', { entityType: 'bank_account', entityId: 'bacc_1', preservedFor: ['bacc_1'] });
+    seedFile('file_ownership_proof', { entityType: 'contact', entityId: 'cont_1', preservedFor: ['ovr_1'] });
+
+    const { body } = await call({ fileIds: ['file_bank_proof', OTHERS, 'file_ownership_proof', MINE], action: 'trash' });
+
+    expect(body.errors).toEqual(['file_bank_proof: in-use-as-proof', `${OTHERS}: not-owner`, 'file_ownership_proof: in-use-as-proof']);
+    expect(body.proofsInUse).toEqual([
+      { fileId: 'file_bank_proof', proofKind: 'bank-attestation' },
+      { fileId: 'file_ownership_proof', proofKind: 'ownership-verification' },
+    ]);
+    expect(body.processedCount).toBe(1);
+    expect(stored('file_bank_proof').isDeleted).toBeUndefined();
+    expect(stored('file_ownership_proof').isDeleted).toBeUndefined();
+  });
+
   it('Κ16 — άκυρο σώμα ⇒ 400 με όνομα, καμία γραφή', async () => {
     const bad = await call({ fileIds: [MINE], action: 'purge' });
     const empty = await call({ fileIds: [], action: 'trash' });
@@ -309,6 +330,7 @@ describe('ADR-845 §7.17 Α2 — ποιος επιτρέπεται (ό,τι έκ
     expect(bad.status).toBe(400);
     expect(bad.body.errors).toEqual(['action is invalid']);
     expect(bad.body.files).toEqual([]);
+    expect(bad.body.proofsInUse).toEqual([]);
     expect(empty.status).toBe(400);
     expect(stored(MINE).isDeleted).toBeUndefined();
   });
@@ -413,6 +435,16 @@ describe('ADR-920 §14.11 Ζ3b — ο κάδος ΠΡΟΣΩΠΙΚΟΥ αρχεί
     expect(pending.body.errors).toEqual(['pfile_pending: not-ready']);
     expect(notTrashed.body.errors).toEqual([`${DRAWING}: not-in-trash`]);
     expect(personalAuditRows()).toEqual([]);
+  });
+
+  it('🔴 Π8 — ΠΚΑ σε χρήση ως απόδειξη: ο ΠΡΟΣΩΠΙΚΟΣ κάδος λέει τον ίδιο κωδικό ΚΑΙ το είδος', async () => {
+    seedPersonal('pfile_ownership_proof', { preservedFor: ['ovr_1'] });
+
+    const { body } = await call({ fileIds: ['pfile_ownership_proof'], action: 'trash' }, 'personal');
+
+    expect(body.errors).toEqual(['pfile_ownership_proof: in-use-as-proof']);
+    expect(body.proofsInUse).toEqual([{ fileId: 'pfile_ownership_proof', proofKind: 'ownership-verification' }]);
+    expect(storedPersonal('pfile_ownership_proof').isDeleted).toBeUndefined();
   });
 
   it('Π7 — άκυρο `custody` ⇒ 400, ποτέ «μάντεψε εταιρεία»', async () => {
