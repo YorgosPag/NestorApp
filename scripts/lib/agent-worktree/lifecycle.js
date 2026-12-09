@@ -204,6 +204,7 @@ function removeWorkspace(task, { cwd = process.cwd(), env = process.env, retry =
 module.exports = {
   clearResidue,
   createWorkspace,
+  installDependencies,
   freeBytes,
   isInside,
   listWorkspaces,

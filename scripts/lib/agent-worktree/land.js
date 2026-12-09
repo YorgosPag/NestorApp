@@ -7,6 +7,10 @@
  * rebase, ένα commit, πλήρες pre-commit. Το ίδιο και όταν το `main` ΔΕΝ κινήθηκε αλλά
  * κάποιο commit έχει δέντρο που το hook δεν ενέκρινε ποτέ (χειροκίνητο rebase, §18 ·
  * `verified-trees.js`). Δεν κάνει ποτέ push.
+ *
+ * Πριν τις πύλες, το `node_modules` του worktree συγχρονίζεται με το lockfile του αποτελέσματος (§19): το rebase μπορεί
+ * να φέρει εξάρτηση που το `main` πρόσθεσε αφού στήθηκε το worktree. Η ερώτηση είναι η ΙΔΙΑ του CHECK 3.84
+ * (`checkLockfileDrift`) — μία αυθεντία για το «ταιριάζει η εγκατάσταση;», όχι δεύτερο κριτήριο.
  */
 
 const fs = require('node:fs');
@@ -15,7 +19,8 @@ const path = require('node:path');
 const { LAND_LOCK, MAIN_BRANCH, locate } = require('./config');
 const { commitsAhead, git, isDirty, primaryDir, revision, tryGit } = require('./git');
 const { tryHarvest } = require('./handoffs');
-const { requireWorkspace } = require('./lifecycle');
+const { installDependencies, requireWorkspace } = require('./lifecycle');
+const { checkLockfileDrift } = require('../license-policy/inventory');
 const { unverifiedCommits } = require('./verified-trees');
 const { cleanGitEnv } = require('../git-hook-env');
 
@@ -47,6 +52,27 @@ function rebaseOntoMain(dir) {
   if (rebased.ok) return;
   tryGit(dir, ['rebase', '--abort']);
   throw new Error(`Σύγκρουση με το ${MAIN_BRANCH}. Το κλαδί έμεινε ως είχε· λύσ' την μέσα στο worktree.\n${rebased.out}`);
+}
+
+const REAL_DEPENDENCIES = Object.freeze({
+  drift: (dir) => checkLockfileDrift({ repoRoot: dir, source: 'worktree' }).state,
+  install: installDependencies,
+});
+
+/**
+ * §19 — ιδεμπότητο: εγκαθιστά ΜΟΝΟ όταν η εγκατάσταση διαφέρει από το lockfile (`drift`). Το `unmeasurable` (π.χ. χωρίς
+ * `node_modules`) δεν το κρίνει η ένταξη — το λένε οι πύλες με τον δικό τους λόγο. Offline + frozen: ποτέ δίκτυο, ποτέ
+ * αλλαγή lockfile· αν λείπει πακέτο από το store, αποτυγχάνει εδώ, πριν από τις πύλες, με τυπωμένο λόγο.
+ * @returns {boolean} αν έγινε εγκατάσταση
+ */
+function syncInstalledDependencies(dir, dependencies) {
+  if (dependencies.drift(dir) !== 'drift') return false;
+  try {
+    dependencies.install(dir);
+  } catch (error) {
+    throw new Error(`Το node_modules του ${dir} δεν ταιριάζει με το lockfile και το pnpm install --offline απέτυχε· τίποτα δεν εντάχθηκε.\n${error.message}`);
+  }
+  return true;
 }
 
 const HANDOFF_SUBJECT = /^docs\(handoff\)/;
@@ -102,7 +128,7 @@ function fastForwardMain(primary, branch, base) {
   }
 }
 
-function land(task, { cwd = process.cwd(), env = process.env } = {}) {
+function land(task, { cwd = process.cwd(), env = process.env, dependencies = REAL_DEPENDENCIES } = {}) {
   const target = locate(task, env);
   const entry = requireWorkspace(cwd, target);
   const primary = primaryDir(cwd);
@@ -111,13 +137,14 @@ function land(task, { cwd = process.cwd(), env = process.env } = {}) {
     const base = revision(primary, MAIN_BRANCH);
     const moved = git(primary, ['merge-base', MAIN_BRANCH, target.branch]) !== base;
     if (moved) rebaseOntoMain(entry.dir);
+    const reinstalled = syncInstalledDependencies(entry.dir, dependencies);
     // §18: όχι μόνο «κινήθηκε το main;» — και «ενέκρινε το hook ΑΥΤΑ τα δέντρα;» (χειροκίνητο rebase).
     const reverified = moved || unverifiedCommits(entry.dir, base, cleanGitEnv()).length > 0;
     if (reverified) recommitThroughGates(entry.dir, base);
     fastForwardMain(primary, target.branch, base);
     // Μετά την ένταξη, όχι πριν: το `main` ήδη κινήθηκε, άρα μια αποτυχία εδώ αναφέρεται, δεν ακυρώνει.
     const handoffs = tryHarvest(entry.dir, primary);
-    return { ...target, reverified, head: revision(primary, MAIN_BRANCH), handoffs };
+    return { ...target, reverified, reinstalled, head: revision(primary, MAIN_BRANCH), handoffs };
   });
 }
 

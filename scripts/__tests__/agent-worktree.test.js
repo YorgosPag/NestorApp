@@ -398,6 +398,44 @@ describe('ένταξη', () => {
   });
 });
 
+describe('§19 συγχρονισμός εξαρτήσεων πριν τις πύλες', () => {
+  const withDependencies = (state, install) => ({ ...options(), dependencies: { drift: () => state, install } });
+
+  it('🔴 εγκατάσταση που δεν ταιριάζει με το lockfile ⇒ εγκαθιστά στο worktree ΠΡΙΝ κρίνουν οι πύλες', () => {
+    const { seen } = installStampingHook({ sandbox, primary });
+    const { dir } = open('task-one');
+    commitIn(dir, 'a.txt', 'a\n');
+    commitIn(primary, 'other.txt', 'o\n');
+    fs.writeFileSync(seen, '');
+    const calls = [];
+    const install = (target) =>
+      calls.push({ target: path.resolve(target), gatesRan: fs.readFileSync(seen, 'utf8').trim() !== '' });
+    const result = land('task-one', withDependencies('drift', install));
+    expect(result.reinstalled).toBe(true);
+    expect(calls).toEqual([{ target: path.resolve(dir), gatesRan: false }]);
+    expect(fs.readFileSync(seen, 'utf8')).toContain('a.txt'); // οι πύλες έτρεξαν ΜΕΤΑ
+  });
+
+  it.each(['in-sync', 'unmeasurable'])('κατάσταση %s ⇒ καμία εγκατάσταση (ιδεμπότητο)', (state) => {
+    const { dir } = open('task-one');
+    commitIn(dir, 'a.txt', 'a\n');
+    const install = jest.fn();
+    expect(land('task-one', withDependencies(state, install)).reinstalled).toBe(false);
+    expect(install).not.toHaveBeenCalled();
+  });
+
+  it('🔴 αποτυχημένη εγκατάσταση ⇒ τίποτα δεν εντάσσεται, με τυπωμένο λόγο', () => {
+    const { dir } = open('task-one');
+    commitIn(dir, 'a.txt', 'a\n');
+    commitIn(primary, 'other.txt', 'o\n');
+    const before = git(primary, ['rev-parse', 'main']);
+    const install = () => { throw new Error('ERR_PNPM_NO_OFFLINE_TARBALL'); };
+    expect(() => land('task-one', withDependencies('drift', install)))
+      .toThrow(/pnpm install --offline απέτυχε[\s\S]*NO_OFFLINE_TARBALL/);
+    expect(git(primary, ['rev-parse', 'main'])).toBe(before);
+  });
+});
+
 describe('μήνυμα ένταξης (καθαρή συνάρτηση)', () => {
   it('τίτλος = το παλαιότερο που δεν είναι handoff· το σώμα κρατά όλα τα άλλα, νεότερο πρώτο', () => {
     const message = composeLandMessage(['docs(handoff): νέο', 'feat: Β\n\nσώμα Β', 'feat: Α', 'docs(handoff): παλιό']);

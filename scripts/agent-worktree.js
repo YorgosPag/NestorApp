@@ -87,6 +87,7 @@ function printLanded(task) {
   const result = land(task);
   const note = result.reverified ? ' (ξανακρίθηκε πάνω στο τρέχον main)' : '';
   console.log(`✅ Το ${result.branch} εντάχθηκε στο main: ${result.head}${note}. Δεν έγινε push.`);
+  if (result.reinstalled) console.log('   ↻ Το node_modules του worktree συγχρονίστηκε με το lockfile πριν τις πύλες (ADR-925 §19).');
   if (!printHarvest(result.handoffs, primaryDir(process.cwd()))) {
     console.error(`   Τα handoffs έμειναν στο worktree. Λύσε τη σύγκρουση και τρέξε: npm run wt:handoffs -- ${task}`);
     process.exitCode = 1;

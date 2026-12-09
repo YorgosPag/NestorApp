@@ -111,6 +111,7 @@
 
 | ημερομηνία | αλλαγή |
 |---|---|
+| 2026-12-09 | §19: το `wt:land` συγχρονίζει το `node_modules` του worktree με το lockfile του αποτελέσματος **πριν** τις πύλες, με την ίδια ερώτηση του CHECK 3.84 (`checkLockfileDrift`) και τις ίδιες σημαίες του `wt:new` (`installDependencies`). Περιστατικό: ένταξη `company-identity-ssot`, το CHECK 3.84 απέρριψε το αποτέλεσμα γιατί το rebase έφερε το `tesseract.js` (`4ebb51d878`) σε εγκατάσταση της παλιάς βάσης. |
 | 2026-11-18 | §18: το `wt:land` ξανακρίνει και όταν το `main` **δεν** κινήθηκε, αν κάποιο commit του κλαδιού έχει δέντρο που το hook δεν ενέκρινε. Αιτία: χειροκίνητο `git rebase main` έφερε το `80226268` (κλήσεις σε διαγραμμένο `namedError`) στο `main` χωρίς πύλες· το CHECK 3.70 το είδε μόνο στο CI. Νέο `verified-trees.js` (καταγραφή `write-tree` στο τέλος του pre-commit, ανάγνωση στο `land.js`)· tests: χειροκίνητο rebase ⇒ ξανακρίνεται, χωρίς καταγραφή ⇒ ξανακρίνεται, εγκεκριμένο δέντρο ⇒ fast-forward. |
 | 2026-11-16 | §17: νέα εντολή `wt:prune` (`prune.js`). Ορφανοί φάκελοι worktree (`.claude/worktrees/agent-*` του harness ~1,2 GB · υπολείμματα EPERM του `wt:remove`) έριξαν τον δίσκο στο 1,2 GB και το `wt:new` αρνιόταν. Ξερή εκτέλεση εξ ορισμού, σβήσιμο με `--yes`· πρώτα `git worktree prune`· σβήνεται μόνο άμεσο παιδί των δύο ριζών που το git δεν γνωρίζει, με φράχτες (junction · ανεξάρτητο repo · worktree άλλου repo · cwd · handoffs που δεν υπάρχουν στο κύριο αντίγραφο) και νέο έλεγχο του git πριν από κάθε φάκελο. Επαναχρησιμοποιεί `clearResidue` / `freeBytes` / `isInside` του `lifecycle.js`· νέο `gitReport` στο `git.js` (το `--verbose` γράφει στο stderr). Το μήνυμα του `wt:new` για λίγο δίσκο προτείνει `wt:prune`. Το `deny: Bash(rm -rf:*)` μένει. |
 | 2026-11-16 | §15.4: ο τίτλος του ενιαίου commit του `wt:land` γίνεται το **παλαιότερο** μη-handoff μήνυμα του κλαδιού (GitHub «Squash and merge»), όχι το νεότερο. Αιτία: το `fde89989` μπήκε με τίτλο `chore(native-tooltip)…` (διόρθωση baseline για την πύλη) ενώ περιείχε όλο το `feat(adr-929): §6.25`. `findIndex` → `findLastIndex` στο `composeLandMessage`· tests: καθαρή συνάρτηση `chore` πάνω από `feat` και ένταξη `feat → chore` πάνω σε κινημένο `main`. |
@@ -462,3 +463,37 @@ Commit στο worktree `accounting-competitive-parity`. Μετά το pre-commit
 - Η καταγραφή λέει «το hook ενέκρινε τη μετάβαση γονέας → δέντρο»· μετά από handoff-only commit (ADR-924 §9) καταγράφεται με την ίδια εμβέλεια.
 - Δεν ξέρω αν τα χειροκίνητα rebase της 18/11 (11:45 · 12:49 · 15:36 στο reflog του `adr-915-f6c-review-fixes`) μπήκαν επίσης χωρίς πύλες· δεν διερευνήθηκε. Το CI έτρεξε πάνω τους.
 - Tests: `scripts/__tests__/agent-worktree.test.js` («ένταξη», §18), με `installStampingHook` στο `agent-worktree-fixture.js`.
+
+## 19. Η ένταξη συγχρονίζει τις εξαρτήσεις πριν τις πύλες (2026-12-09)
+
+### 19.1 Το περιστατικό
+
+Το worktree `company-identity-ssot` στήθηκε στο `0983516ea1` με δικό του `node_modules` (§8). Στο μεταξύ το `main`
+πρόσθεσε το `tesseract.js` (`4ebb51d878`, ADR-963). Το `wt:land` έκανε rebase, άρα το `pnpm-lock.yaml` του αποτελέσματος
+είχε το πακέτο ενώ η εγκατάσταση όχι. Το CHECK 3.84 απέρριψε σωστά (`το pnpm-lock.yaml ΔΙΑΦΕΡΕΙ από εκείνο με το οποίο
+εγκαταστάθηκε το node_modules`). Ο κώδικας δεν έφταιγε· η διόρθωση ήταν χειροκίνητο `pnpm install` και δεύτερο land
+(~6½′ πύλες χαμένες).
+
+### 19.2 Απόφαση
+
+| Σημείο | Κανόνας |
+|---|---|
+| Πότε | Μετά το rebase, πριν το `recommitThroughGates` — σε **κάθε** ένταξη |
+| Κριτήριο | `checkLockfileDrift` του `license-policy/inventory.js` (η ερώτηση του CHECK 3.84) — μία αυθεντία, όχι «άλλαξε το lockfile στο rebase;» |
+| Πράξη | Μόνο σε `drift`: `installDependencies` του `lifecycle.js` (`--offline --frozen-lockfile --ignore-scripts --package-import-method=hardlink` + patch Radix) — ίδια με το `wt:new` |
+| Ιδεμπότητα | `in-sync` ⇒ τίποτα· `unmeasurable` ⇒ τίποτα (το λένε οι πύλες με δικό τους λόγο) |
+| Αποτυχία | Τυπωμένος λόγος, το `main` δεν αγγίζεται (π.χ. πακέτο που λείπει από το store στο offline) |
+
+### 19.3 Απορριφθείσες εναλλακτικές
+
+- **Κριτήριο «το rebase άλλαξε το `pnpm-lock.yaml`»**: δεύτερη ερώτηση δίπλα στην πύλη· δεν πιάνει worktree που ξέμεινε
+  για άλλο λόγο (χειροκίνητο rebase, αποτυχημένο install), και θα διέφερε από αυτό που κρίνει το CHECK 3.84.
+- **Πάντα `pnpm install`**: σωστό αλλά ~2′ σε κάθε ένταξη χωρίς λόγο.
+- **Online install**: το lockfile είναι κλειδωμένο και ό,τι λείπει από το store σημαίνει ότι κανείς δεν το εγκατέστησε
+  στο κύριο αντίγραφο — αποτυχία με λόγο, όχι σιωπηλή λήψη.
+
+### 19.4 Όρια
+
+- Το `wt:land` τυπώνει `↻` όταν έγινε εγκατάσταση (`reinstalled`).
+- Tests: `scripts/__tests__/agent-worktree.test.js` («§19 συγχρονισμός εξαρτήσεων πριν τις πύλες»), με εξαρτήσεις
+  με έγχυση (`dependencies: { drift, install }`).
