@@ -247,7 +247,7 @@ export async function listCustomCategories(
 
     const snap = await query.get();
     return snap.docs.map((d) => d.data() as CustomCategoryDocument);
-  }, []);
+  }); // Σφάλμα βάσης ⇒ ΣΦΑΛΜΑ, ποτέ σιωπηλή κενή λίστα («Δεν υπάρχουν» ενώ υπάρχουν — όπως `listBankAccounts`).
 }
 
 export async function updateCustomCategory(

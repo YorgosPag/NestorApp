@@ -40,7 +40,8 @@ import type {
   CreateJournalEntryInput,
   JournalEntry,
 } from '@/subapps/accounting/types';
-import { getCategoryByCode } from '../../config/account-categories';
+import { categoryTaxCodesOf } from '../../utils/category-tax-codes';
+import { useCustomCategories } from '../../hooks/useCustomCategories';
 import { formatAccountingCurrency } from '../../utils/format';
 
 import { useSemanticColors } from '@/ui-adapters/react/useSemanticColors';
@@ -121,6 +122,9 @@ export function JournalEntryForm({ onSuccess, onCancel, correctionOf }: JournalE
   const formId = useId();
   const colors = useSemanticColors();
   const { user } = useAuth();
+  // Και οι ανενεργές: διόρθωση εγγραφής σε απενεργοποιημένη κατηγορία πρέπει να βρει τους κωδικούς της (ο επιλογέας
+  // δείχνει μόνο τις ενεργές).
+  const { categories: customCategories } = useCustomCategories({ includeInactive: true });
 
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -169,7 +173,7 @@ export function JournalEntryForm({ onSuccess, onCancel, correctionOf }: JournalE
 
     try {
       const token = await user.getIdToken();
-      const categoryDef = getCategoryByCode(form.category);
+      const categoryDef = categoryTaxCodesOf(form.category, customCategories);
       const quarter = getQuarterFromDate(form.date);
       const fiscalYear = new Date(form.date).getFullYear();
 
@@ -214,7 +218,7 @@ export function JournalEntryForm({ onSuccess, onCancel, correctionOf }: JournalE
     } finally {
       setSubmitting(false);
     }
-  }, [user, form, calculations, t, onSuccess]);
+  }, [user, form, calculations, t, onSuccess, customCategories]);
 
   return (
     <form id={formId} className="space-y-6" aria-label={t('journal.newEntry')}
@@ -260,6 +264,7 @@ export function JournalEntryForm({ onSuccess, onCancel, correctionOf }: JournalE
                 value={form.category}
                 onValueChange={(cat) => updateField('category', cat)}
                 type={form.type}
+                customCategories={customCategories}
               />
             </fieldset>
           </div>

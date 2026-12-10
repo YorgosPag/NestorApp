@@ -1174,7 +1174,7 @@
     },
     "manage": {
       "title": "Fiscal years",
-      "description": "The periods of each fiscal year and their status. The current and the next year open automatically; here you open earlier years and close or lock periods.",
+      "description": "The periods of each fiscal year and their status. The current year opens automatically; the next one opens by itself with the first entry dated in it. Here you open earlier years and close or lock periods.",
       "yearLabel": "Fiscal year",
       "notOpen": "Fiscal year {year} has not been opened yet — it does not accept postings.",
       "openYear": "Open fiscal year {year}",

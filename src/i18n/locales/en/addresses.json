@@ -207,8 +207,8 @@
       "never": "Never verified",
       "fresh": "Fresh",
       "recent": "Recent",
-      "aging": "Aging",
-      "stale": "Stale",
+      "aging": "Older verification",
+      "stale": "Needs refresh",
       "tooltip": {
         "verifiedAt": "Last verified: {when}",
         "never": "This address has never been geocode-verified",

@@ -95,8 +95,10 @@ export function useCustomCategories(
       const res = await fetch(`${API_ROUTES.ACCOUNTING.CATEGORIES.LIST}?${params.toString()}`);
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
-      const data = (await res.json()) as { categories: CustomCategoryDocument[] };
-      setCategories(data.categories ?? []);
+      // Φάκελος `ok()` του `defineRoute` (ADR-603): `{ success, data }`. Μέχρι 2026-12-10 διαβαζόταν `categories`
+      // (το σχήμα ΠΡΙΝ το `6e52db0252`) ⇒ πάντα `undefined` ⇒ η Ρύθμιση έδειχνε «Δεν υπάρχουν» για κάθε χώρο.
+      const body = (await res.json()) as { data?: CustomCategoryDocument[] };
+      setCategories(body.data ?? []);
     } catch (err) {
       setError(err instanceof Error ? err.message : t('setup.customCategories.errors.fetchFailed'));
     } finally {
@@ -123,7 +125,8 @@ export function useCustomCategories(
         throw new Error(body.error ?? t('setup.customCategories.errors.createFailed'));
       }
 
-      const result = (await res.json()) as { id: string; code: string };
+      // Φάκελος `created()` (ADR-603): `{ success, data: { id, code } }`.
+      const { data: result } = (await res.json()) as { data: { id: string; code: string } };
       await fetchCategories();
       return result;
     },
