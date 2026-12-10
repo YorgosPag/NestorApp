@@ -67,11 +67,11 @@ function formatDuration(ms) {
   return minutes === 0 ? `${seconds}″` : `${minutes}′${String(seconds).padStart(2, '0')}″`;
 }
 
-/** Ένα GET που **ποτέ** δεν πετά: `{http, body, error}`. */
-async function getJson(url, headers, deps) {
+/** Ένα αίτημα που **ποτέ** δεν πετά: `{http, body, error}`. */
+async function requestJson(method, url, headers, deps) {
   try {
     const response = await deps.fetchImpl(url, {
-      method: 'GET',
+      method,
       headers: { accept: 'application/json', 'user-agent': NETCUP.userAgent, 'cache-control': 'no-store', ...headers },
       signal: AbortSignal.timeout(deps.timing.requestTimeoutMs),
     });
@@ -88,13 +88,21 @@ async function getJson(url, headers, deps) {
   }
 }
 
+/** Παρατήρηση = GET (κατάσταση deployment · build-info). */
+const getJson = (url, headers, deps) => requestJson('GET', url, headers, deps);
+
 const coolifyHeaders = (token) => ({ authorization: `Bearer ${token}` });
 
-/** Ενεργοποίηση: `{deploymentUuid}` ή `{deploymentUuid:null, reason}`. */
+/**
+ * Ενεργοποίηση: `{deploymentUuid}` ή `{deploymentUuid:null, reason}`.
+ * ⚠️ **POST**: μετά από αναβάθμιση, το Coolify απαντά στο GET `…/start` με
+ * `405 This endpoint has changed to a POST request.` (run 48517451105, 2026-12-10).
+ * Μόνο η ενεργοποίηση άλλαξε — οι παρατηρήσεις μένουν GET.
+ */
 async function triggerCoolify(token, deps) {
   if (!token) return { deploymentUuid: null, reason: 'λείπει COOLIFY_TOKEN' };
   const url = `${NETCUP.coolifyApi}/applications/${NETCUP.applicationUuid}/start`;
-  const res = await getJson(url, coolifyHeaders(token), deps);
+  const res = await requestJson('POST', url, coolifyHeaders(token), deps);
   const uuid = res.body && typeof res.body.deployment_uuid === 'string' ? res.body.deployment_uuid : null;
   if (res.ok && uuid) return { deploymentUuid: uuid, reason: null };
   const said = res.error ?? (res.body && res.body.message ? clip(res.body.message) : 'χωρίς deployment_uuid');

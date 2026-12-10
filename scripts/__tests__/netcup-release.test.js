@@ -30,7 +30,7 @@ const reply = (status, body) => ({ status, ok: status >= 200 && status < 300, te
  */
 function fakeWorld({ start = reply(200, { message: 'Deployment request queued.', deployment_uuid: DEPLOYMENT }), timeline }) {
   let clock = 0;
-  const seen = { coolify: 0, live: 0, urls: [], headers: [] };
+  const seen = { coolify: 0, live: 0, urls: [], headers: [], methods: [] };
   const pick = (kind) => {
     const step = timeline[Math.min(seen[kind], timeline.length - 1)][kind];
     seen[kind] += 1;
@@ -40,7 +40,12 @@ function fakeWorld({ start = reply(200, { message: 'Deployment request queued.',
   const fetchImpl = async (url, init) => {
     seen.urls.push(url);
     seen.headers.push(init.headers);
-    if (url.endsWith(`/applications/${NETCUP.applicationUuid}/start`)) return start;
+    seen.methods.push(init.method);
+    if (url.endsWith(`/applications/${NETCUP.applicationUuid}/start`)) {
+      // Όπως το αναβαθμισμένο Coolify (run 48517451105): GET ⇒ 405.
+      return init.method === 'POST' ? start : reply(405, { message: 'This endpoint has changed to a POST request.' });
+    }
+    if (init.method !== 'GET') throw new Error(`απρόσμενη μέθοδος ${init.method} στο ${url}`);
     if (url.endsWith(`/deployments/${DEPLOYMENT}`)) return pick('coolify');
     if (url === `${NETCUP.liveOrigin}${NETCUP.buildInfoPath}`) return pick('live');
     throw new Error(`απρόσμενο URL ${url}`);
@@ -153,6 +158,16 @@ describe('netcup-release — η ενεργοποίηση', () => {
     const result = await releaseToNetcup({ expectedSha: NEW, token: '' }, world.deps);
     expect(result.verdict).toBe(VERDICT.NOT_TRIGGERED);
     expect(world.seen.urls).toEqual([]);
+  });
+
+  it('📮 ενεργοποίηση = POST (το Coolify απαντά 405 στο GET) · παρατηρήσεις = GET', async () => {
+    const world = fakeWorld({ timeline: [{ coolify: coolify('finished'), live: live(NEW) }] });
+    const result = await run(world);
+    expect(result.verdict).toBe(VERDICT.LIVE);
+    world.seen.urls.forEach((url, i) => {
+      const expected = url.endsWith(`/applications/${NETCUP.applicationUuid}/start`) ? 'POST' : 'GET';
+      expect(world.seen.methods[i]).toBe(expected);
+    });
   });
 
   it('🔑 το token πάει ΜΟΝΟ στο Coolify — ποτέ στο δημόσιο build-info', async () => {
