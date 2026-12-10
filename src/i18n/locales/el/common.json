@@ -27,7 +27,9 @@
     "nextSlide": "Επόμενη διαφάνεια",
     "previousSlide": "Προηγούμενη διαφάνεια",
     "moveToTrash": "Μεταφορά στον Κάδο",
-    "confirm": "Επιβεβαίωση"
+    "confirm": "Επιβεβαίωση",
+    "showMore": "Περισσότερα",
+    "showLess": "Λιγότερα"
   },
   "periods": {
     "day": "Ημέρα",

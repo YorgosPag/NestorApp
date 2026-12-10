@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { cn } from '@/lib/utils';
+import { ClampedText } from '@/components/shared/ClampedText';
 import type { BankAccount } from '@/types/contacts/banking';
 import { formatIBAN } from '@/types/contacts/banking';
 import { getBankByCode } from '@/constants/greek-banks';
@@ -243,9 +244,7 @@ export function BankAccountCard({
             )}
             {/* Notes */}
             {account.notes && (
-              <p className={cn("text-sm line-clamp-2", colors.text.muted)}>
-                {account.notes}
-              </p>
+              <ClampedText text={account.notes} className={cn("text-sm", colors.text.muted)} />
             )}
           </div>
 
